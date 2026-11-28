@@ -72,6 +72,33 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
+// Colour for the terminal log. Only when the output is a terminal: piped or redirected output, a
+// terminal that says it is dumb, and a NO_COLOR environment all get plain text.
+let useColor = isatty(STDOUT_FILENO) != 0
+    && ProcessInfo.processInfo.environment["NO_COLOR"] == nil
+    && ProcessInfo.processInfo.environment["TERM"] != "dumb"
+enum Ink: String {
+    case bold = "1", dim = "2", red = "31", green = "32", yellow = "33", magenta = "35", cyan = "36"
+}
+func paint(_ text: String, _ inks: Ink...) -> String {
+    guard useColor, !inks.isEmpty else { return text }
+    return "\u{1B}[" + inks.map { $0.rawValue }.joined(separator: ";") + "m" + text + "\u{1B}[0m"
+}
+func padLeft(_ text: String, _ width: Int) -> String {
+    String(repeating: " ", count: max(0, width - text.count)) + text
+}
+/// "2026-11-28T07-03-42" → "07:03:42", and "…T07-03-42-754" → "07:03:42.754". The date is already
+/// in the folder name.
+func clock(_ capturedAt: String) -> String {
+    guard let time = capturedAt.split(separator: "T").last, capturedAt.contains("T") else { return capturedAt }
+    // A reread takes the time from the file name, which also carries milliseconds.
+    let parts = time.split(separator: "-").map(String.init)
+    return parts.prefix(3).joined(separator: ":") + (parts.count > 3 ? "." + parts[3] : "")
+}
+/// A log line's leading time, dimmed.
+func timePrefix(_ capturedAt: String) -> String { paint(clock(capturedAt), .dim) + "  " }
+func warning(_ text: String) -> String { paint("! " + text, .yellow) }
+
 func parseOptions() -> Options {
     var options = Options()
     var args = Array(CommandLine.arguments.dropFirst())
@@ -624,15 +651,33 @@ func append(_ line: String, to path: String) {
 }
 
 func describe(_ reading: Reading) -> String {
-    guard reading.panelOpen else { return "Wave Info panel not found in the capture" }
-    let chances = ["Basic", "Fast", "Tank", "Ranged", "Protector"].map { reading.enemies[$0]?.first ?? "?" }.joined(separator: " / ")
-    // The elite and fleet chances are part of what counts as a change, so they are shown too.
-    func chanceList(_ names: [String]) -> String { names.map { reading.enemies[$0]?.first ?? "?" }.joined(separator: " / ") }
-    let elites = chanceList(["Vampire", "Scatter", "Ray"])
-    let fleets = chanceList(["Saboteur", "Commander", "Overcharge"])
+    guard reading.panelOpen else { return warning("Wave Info panel not found in the capture") }
+    func chance(_ name: String) -> String { reading.enemies[name]?.first ?? "?" }
+    // A zero chance is dimmed so the rows that matter stand out.
+    func value(_ text: String, width: Int = 0) -> String {
+        let padded = padLeft(text, width)
+        return text == "0%" ? paint(padded, .dim) : padded
+    }
+    let separator = paint(" │ ", .dim)
+    let ordinary = [("Basic", "Basic"), ("Fast", "Fast"), ("Tank", "Tank"), ("Ranged", "Ranged"), ("Prot", "Protector")]
+        .map { paint($0.0, .dim) + " " + value(chance($0.1), width: 4) }.joined(separator: "  ")
+    // The elite and fleet chances are part of what counts as a change, so they are shown too. The
+    // three in each group are normally equal and are then shown once.
+    func group(_ label: String, _ names: [String]) -> String {
+        let chances = names.map(chance)
+        let shown = Set(chances).count == 1 ? value(chances[0], width: 5) : chances.map { value($0) }.joined(separator: " / ")
+        return paint(label, .dim) + " " + shown
+    }
     let speed = reading.enemies["Basic"].flatMap { $0.count > 3 ? $0[3] : nil } ?? "?"
-    return "T\(reading.tier!) W\(reading.panelWave!)  chances \(chances)  elites \(elites)  fleets \(fleets)  speed \(speed)  spawn rate \(reading.spawnRate.map(String.init) ?? "?")"
-        + (reading.complete ? "" : "  [incomplete read]") + (reading.stale ? "  [panel is stale: header shows \(reading.headerWave!)]" : "")
+    var line = paint("T\(reading.tier!)", .bold, .cyan) + " " + paint("W" + padLeft(String(reading.panelWave!), 5), .bold)
+    line += separator + ordinary
+    line += separator + group("elites", ["Vampire", "Scatter", "Ray"])
+    line += separator + group("fleets", ["Saboteur", "Commander", "Overcharge"])
+    line += separator + paint("speed", .dim) + " " + padLeft(speed, 5)
+    line += separator + paint("rate", .dim) + " " + padLeft(reading.spawnRate.map(String.init) ?? "?", 2)
+    if !reading.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
+    if reading.stale { line += "  " + paint("⚠ panel is stale: header shows \(reading.headerWave!)", .magenta) }
+    return line
 }
 
 // MARK: - Modes
@@ -663,7 +708,7 @@ if let dir = options.reread {
     append(csvHeader, to: csv)
     var incomplete = 0
     for file in files {
-        guard let image = loadImage("\(dir)/\(file)") else { print("\(file)  could not be read"); continue }
+        guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); continue }
         let words = recognise(image)
         let reading = parse(words, image: image)
         rememberBasicHealth(reading)
@@ -671,9 +716,9 @@ if let dir = options.reread {
         append(csvLine(reading, capturedAt: capturedAt, file: file), to: csv)
         append(jsonLine(reading, capturedAt: capturedAt, file: file), to: json)
         if reading.panelOpen, !reading.complete { incomplete += 1 }
-        print("\(capturedAt)  \(describe(reading))")
+        print(timePrefix(capturedAt) + describe(reading))
     }
-    print("Read \(files.count) screenshots, \(incomplete) incomplete. Wrote \(csv).")
+    print(paint("Read \(files.count) screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
     exit(0)
 }
 
@@ -705,10 +750,14 @@ let csvPath = "\(outDir)/readings.csv"
 let jsonPath = "\(outDir)/readings.jsonl"
 if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
 
-print(options.everyWave
-    ? "Writing to \(outDir). One reading per wave, looking every \(options.interval)s. Ctrl-C to stop."
-    : "Writing to \(outDir). Capturing every \(Int(options.interval))s. Ctrl-C to stop.")
-if options.reopen != nil { print("--reopen is on: this will click in the game window before every capture.") }
+print(paint("Tower panel capture", .bold, .cyan))
+print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
+print("  " + paint("mode", .dim) + "       " + (options.everyWave
+    ? "one reading per wave, looking every \(options.interval)s"
+    : "capturing every \(Int(options.interval))s"))
+if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
+print("  " + paint("Ctrl-C to stop", .dim))
+print("")
 
 let deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
 var lastSignature: String? = nil
@@ -739,7 +788,7 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     if changed, count > 1, reading.panelOpen {
         let now = watchedValues(reading)
         differences = zip(lastWatched, now).filter { $0.value != $1.value }
-            .map { "\($1.name) \($0.value) -> \($1.value)" }.joined(separator: ", ")
+            .map { "\($1.name) " + paint($0.value, .dim) + " → " + paint($1.value, .bold) }.joined(separator: ", ")
     }
     if reading.panelOpen {
         lastSignature = reading.signature
@@ -749,7 +798,8 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     let name = (path as NSString).lastPathComponent
     append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
     append(jsonLine(reading, capturedAt: capturedAt, file: name), to: jsonPath)
-    print("\(capturedAt)  \(describe(reading))\(changed && count > 1 ? "  <- changed\(differences.isEmpty ? "" : ": " + differences)" : "")")
+    let changeNote = changed && count > 1 ? "  " + paint("▲ changed", .bold, .yellow) + (differences.isEmpty ? "" : "  " + differences) : ""
+    print(timePrefix(capturedAt) + describe(reading) + changeNote)
 }
 
 // --every-wave state: the wave being watched, whether a complete reading of it is written, and
@@ -809,16 +859,16 @@ while deadline.map({ Date() < $0 }) ?? true {
                 record(reading, capturedAt: capturedAt, path: path)
             }
             missing = reading.panelOpen ? 0 : missing + 1
-            if missing == (options.everyWave ? 10 : 3) { print("\(capturedAt)  The Wave Info panel is not showing. Open it in the game.") }
+            if missing == (options.everyWave ? 10 : 3) { print(timePrefix(capturedAt) + warning("The Wave Info panel is not showing. Open it in the game.")) }
         } else {
-            print("\(capturedAt)  capture failed. Check Screen Recording permission for the app running this script.")
+            print(timePrefix(capturedAt) + paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red))
         }
     } else {
-        print("\(stamp())  no window owned by \"\(options.app)\" is on screen")
+        print(timePrefix(stamp()) + warning("no window owned by \"\(options.app)\" is on screen"))
     }
     if options.once { break }
     let remaining = options.interval - Date().timeIntervalSince(started)
     if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
 }
 flushHeld()
-print("Stopped. Readings are in \(csvPath).")
+print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
