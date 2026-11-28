@@ -357,7 +357,8 @@ struct Reading {
     /// wrong case ("4.14S" where the rows beside it read "4.14s"). The wrong case is a thousand
     /// times off, and no health in the panel is that far from Basic health, so the case is settled
     /// by size: Basic, Fast, Ranged and Ray show one health and take the spelling most of them
-    /// have; every other row takes whichever case puts it between half and 500 times Basic.
+    /// have; every other row takes whichever case puts it between half and 500 times Basic. The same
+    /// rule recovers a suffix read as a zero.
     mutating func settleSuffixCase() {
         let otherCase: [Character: Character] = ["q": "Q", "Q": "q", "s": "S", "S": "s"]
         func flipped(_ text: String) -> String? {
@@ -380,6 +381,21 @@ struct Reading {
             if !near(basic), near(alternative) {
                 basicText = other
                 basic = alternative
+            }
+        }
+        // A q or Q suffix is also sometimes read as a zero, leaving three decimals ("7.44q" as
+        // "7.440"). The panel writes exactly two, so the third is the suffix, and the same size rule
+        // says which one. The row still has to agree with the rows that repeat it.
+        for name in enemyNames {
+            guard let text = health(name), let m = firstMatch(#"^(\d+\.\d{2})0$"#, in: text) else { continue }
+            for suffix in ["q", "Q"] {
+                let candidate = m[1] + suffix
+                guard let amount = panelAmount(candidate) else { continue }
+                let fits = shared.contains(name) ? candidate == basicText : (amount / basic >= 0.5 && amount / basic < 500)
+                if fits {
+                    enemies[name]?[1] = candidate
+                    break
+                }
             }
         }
         for name in enemyNames {
