@@ -287,6 +287,10 @@ func repairNumber(_ token: String) -> String {
     if let m = firstMatch(#"^(\d+\.\d{2})5$"#, in: result) {
         result = m[1] + "s"
     }
+    // Likewise a third decimal that is a 9 is the q suffix: "2.44q" read as "2.449".
+    if let m = firstMatch(#"^(\d+\.\d{2})9$"#, in: result) {
+        result = m[1] + "q"
+    }
     return result
 }
 
