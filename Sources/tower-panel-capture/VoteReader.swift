@@ -10,7 +10,7 @@ import Vision
 
 // MARK: - Reading the panel
 
-struct Word {
+struct Word: Sendable {
     let text: String
     let box: CGRect // Vision's normalised box: origin bottom-left, 0...1.
 }
@@ -21,7 +21,7 @@ func loadImage(_ path: String) -> CGImage? {
 }
 
 /// One way of showing a screenshot to the recogniser.
-struct Preparation: Hashable {
+struct Preparation: Hashable, Sendable {
     let scale: CGFloat
     let grey: Bool
     let invert: Bool
@@ -40,6 +40,23 @@ let preparations = [
     Preparation(scale: 2, grey: true, invert: true),
 ]
 let ciContext = CIContext()
+
+/// What several threads each put one result into, by place.
+final class Gathered<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var slots: [Value?]
+    init(_ count: Int) { slots = [Value?](repeating: nil, count: count) }
+    func set(_ index: Int, _ value: Value) {
+        lock.lock()
+        slots[index] = value
+        lock.unlock()
+    }
+    var values: [Value?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return slots
+    }
+}
 
 /// A screenshot, with the prepared copies of it made so far. One is made for each read and
 /// handed down through it, so reads on different threads share nothing.
@@ -228,13 +245,6 @@ let massFractionsOfSaboteur: [(name: String, fraction: Double)] = [("Tank", 0.00
 /// Half a hundredth of display rounding, and a little for the arithmetic.
 let massFractionTolerance = 0.0056
 
-/// The last complete reading: Basic health for settleSuffixCase, and the wave and skip counters
-/// for settleBySequence.
-var lastBasicHealth: Double? = nil
-var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? = nil
-/// Waves in a row whose counters would not follow on from `lastSeen`, and the last such wave.
-var sequenceMisses = 0
-var lastSequenceMissWave: Int? = nil
 
 func rememberReading(_ reading: Reading) {
     guard reading.complete else { return }
@@ -260,7 +270,7 @@ func panelAmount(_ text: String) -> Double? {
     return number * (units[m[2]] ?? 1)
 }
 
-struct Reading {
+struct Reading: Sendable {
     var tier: Int? = nil
     var panelWave: Int? = nil
     var headerWave: Int? = nil
@@ -668,9 +678,6 @@ func voted(_ reads: [Reading], firstPass: Bool) -> Reading {
     return result
 }
 
-/// The panel in a screenshot, by whichever reader --reader names.
-/// The last wave a vote reading was announced for.
-var lastVoteSaidWave = -1
 
 func readPanel(_ image: CGImage) -> Reading {
     if readerKind == "match" { return matchPanel(image) }
@@ -705,16 +712,12 @@ func votePanel(_ image: CGImage) -> Reading {
     /// Several preparations at once, each on its own thread; their readings are kept in the
     /// preparations' order, so the vote is the same as if they had been read one after another.
     func readTogether(_ list: ArraySlice<Preparation>) {
-        var results = [(reading: Reading, bands: [String: CGRect])?](repeating: nil, count: list.count)
-        let lock = NSLock()
+        let results = Gathered<(reading: Reading, bands: [String: CGRect])>(list.count)
         DispatchQueue.concurrentPerform(iterations: list.count) { index in
             let preparation = list[list.startIndex + index]
-            let result = parseOnce(recognise(shot, as: preparation), shot: shot, as: preparation)
-            lock.lock()
-            results[index] = result
-            lock.unlock()
+            results.set(index, parseOnce(recognise(shot, as: preparation), shot: shot, as: preparation))
         }
-        reads += results.compactMap { $0 }
+        reads += results.values.compactMap { $0 }
     }
     read(preparations[0])
     // Nothing to vote on if the panel is not showing.

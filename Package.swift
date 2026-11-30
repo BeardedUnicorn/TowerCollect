@@ -28,8 +28,7 @@ let package = Package(
         .product(name: "SwiftTUITransitions", package: "swift-tui-transitions"),
         .product(name: "SwiftTUIEffects", package: "swift-tui-effects"),
       ],
-      // The capture code keeps its state in globals; Swift 6 checking would reject it wholesale.
-      swiftSettings: [.swiftLanguageMode(.v5)]
+      swiftSettings: [.swiftLanguageMode(.v6)]
     ),
     // `swift test`. The re-read test needs a folder of saved screenshots: see ReReadTests.swift.
     .testTarget(
@@ -41,7 +40,7 @@ let package = Package(
         .product(name: "SwiftTUIRuntime", package: "swift-tui"),
         .product(name: "SwiftTUICLI", package: "swift-tui"),
       ],
-      swiftSettings: [.swiftLanguageMode(.v5)]
+      swiftSettings: [.swiftLanguageMode(.v6)]
     ),
   ]
 )

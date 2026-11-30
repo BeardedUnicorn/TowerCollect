@@ -17,7 +17,7 @@ import Vision
 // values are known by --build-templates).
 
 /// A screenshot's pixels, top row first, four bytes each (red, green, blue, alpha).
-struct Pixels {
+struct Pixels: Sendable {
     let width: Int
     let height: Int
     let data: [UInt8]
@@ -47,14 +47,14 @@ struct Pixels {
 }
 
 /// The box around one glyph, in pixels. The upper bounds are one past the last pixel.
-struct Piece {
+struct Piece: Sendable {
     var x0: Int, x1: Int, y0: Int, y1: Int
     var width: Int { x1 - x0 }
     var height: Int { y1 - y0 }
 }
 
 /// A run of glyphs that form one value, the row of pixels their tops sit on, and the digit height.
-struct GlyphRun {
+struct GlyphRun: Sendable {
     var pieces: [Piece]
     var top: Int
     var unit: Int
@@ -106,7 +106,7 @@ func median(_ values: [Int]) -> Int? {
 }
 
 /// Everything on the panel that has to be read, cut into glyphs but not yet recognised.
-struct PanelGlyphs {
+struct PanelGlyphs: Sendable {
     var table: [[GlyphRun]] = [] // twelve enemy rows of five cells
     var footer: [GlyphRun] = [] // active enemies and spawn rate, attack skips, health skips
     var title: GlyphRun
@@ -117,10 +117,6 @@ struct PanelGlyphs {
     var box: CGRect // the panel's text, in the recogniser's fractions, for --save-all
 }
 
-/// Finds the panel and cuts its text into glyphs. Nil when the panel is not showing, or is not
-/// laid out as expected (twelve rows of five cells, three footer counters, a title).
-/// Why the last screenshot could not be cut into glyphs, for TOWER_MATCH_DEBUG.
-var matchFailure = ""
 func panelGlyphs(_ pixels: Pixels) -> PanelGlyphs? {
     // The panel is the widest run of columns that are mostly its background colour.
     var best = 0..<0, run: Int? = nil
@@ -196,7 +192,7 @@ func panelGlyphs(_ pixels: Pixels) -> PanelGlyphs? {
 /// quarter of a digit above the line's top (brackets rise that far) and runs to three quarters
 /// below a digit's foot (tails of "q" and "Q"), by the glyph's own width. Where it sits in that
 /// window is what tells "s" from "S" and a point from anything else.
-struct GlyphShape: Codable, Hashable {
+struct GlyphShape: Codable, Hashable, Sendable {
     var width: Int
     var rows: Int
     var ink: [UInt8] // one byte a pixel, row by row: 1 for ink
@@ -244,13 +240,13 @@ struct GlyphShape: Codable, Hashable {
 
 /// One way the game was seen to draw a character. A character has several: the game places text
 /// at fractions of a pixel, so the same glyph lands on the pixel grid a few different ways.
-struct GlyphTemplate: Codable {
+struct GlyphTemplate: Codable, Sendable {
     var character: String
     var shape: GlyphShape
     var samples: Int
 }
 
-struct GlyphTemplates: Codable {
+struct GlyphTemplates: Codable, Sendable {
     var values: [GlyphTemplate] = [] // the cyan of the table and the footer
     var title: [GlyphTemplate] = [] // the white of the title
     var stats: [GlyphTemplate] = [] // the cyan counts of the STATS tab, a lighter typeface
@@ -299,7 +295,7 @@ let packageFolder: URL? = {
     return nil
 }()
 /// A glyph's pixels packed sixty-four to a word, so two can be compared a word at a time.
-struct PackedGlyph {
+struct PackedGlyph: Sendable {
     let character: String
     let shape: GlyphShape
     let words: [UInt64]
@@ -327,7 +323,6 @@ func indexed(_ templates: [GlyphTemplate]) -> TemplateIndex {
     return index
 }
 
-var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? = nil
 func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     learningLock.lock()
     defer { learningLock.unlock() }
@@ -342,8 +337,6 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     loadedTemplates = ready
     return ready
 }
-/// The STATS tab's drawings, loaded with the others.
-var statsIndex: TemplateIndex = [:]
 
 /// Writes the drawings learned so far beside the templates, while capturing.
 func saveLearned() {
@@ -362,19 +355,10 @@ func saveLearned() {
 // it becomes a template. A drawing the matcher already took for some other character, closely, is
 // never learned: that is a disagreement, not a new drawing.
 
-/// Whether the matcher learns from the vote. Off with --no-learning.
-var learningEnabled = true
-/// Whether what is learned is also written to `learnedPath`. On while capturing; off when old
-/// screenshots are read again, so a re-read never changes what a later capture knows.
-var learningPersists = false
 /// Guards what learning changes: the template indexes, the drawings learned and waiting, and
 /// the learned file. The Wave Info reader and the STATS reader both learn, on their own threads.
 let learningLock = NSRecursiveLock()
 let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.json"
-var learned = GlyphTemplates()
-/// Drawings waiting to be learned: the character the vote gave each, and the waves it gave it at.
-var noted: [Bool: [GlyphShape: [String: Set<Int>]]] = [false: [:], true: [:]]
-var learnedCount = 0
 
 func learnFromVote(_ image: CGImage, _ voted: Reading) {
     guard learningEnabled, voted.complete, let tier = voted.tier, let wave = voted.panelWave,
@@ -529,8 +513,6 @@ func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, whi
     return (text, sure)
 }
 
-/// How many readings each reader gave under --reader auto.
-var readerCounts = (match: 0, vote: 0)
 
 /// Whether --reader auto can use the matcher. Without the templates file it reads by vote alone.
 let matcherAvailable: Bool = {

@@ -12,7 +12,7 @@ import Vision
 
 // MARK: - Finding and capturing the window
 
-struct GameWindow {
+struct GameWindow: Sendable {
     let id: CGWindowID
     let bounds: CGRect
     let pid: pid_t
@@ -69,7 +69,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     /// How the last picture was taken, for the checks: "memory" or "file".
     private(set) var lastWay = ""
     /// The colour space the screenshot command's pictures are in, once one has been looked at.
-    private var colours: CFString? = nil
+    private var colours: String? = nil
     private var coloursKnown = false
 
     func picture(of window: GameWindow) -> CGImage? {
@@ -129,7 +129,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         // learn the colour space the stream must use (Display P3 on the screen this was built on).
         if !coloursKnown {
             let path = NSTemporaryDirectory() + "tower-panel-capture-colours-\(getpid()).png"
-            if capture(window, to: path), let image = loadImage(path) { colours = image.colorSpace?.name }
+            if capture(window, to: path), let image = loadImage(path) { colours = image.colorSpace?.name as String? }
             try? FileManager.default.removeItem(atPath: path)
             coloursKnown = true
         }
@@ -148,7 +148,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             configuration.ignoreShadowsSingleWindow = true
             configuration.scalesToFit = false
             configuration.pixelFormat = kCVPixelFormatType_32BGRA
-            if let colours = colours { configuration.colorSpaceName = colours }
+            if let colours = colours { configuration.colorSpaceName = colours as CFString }
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
             configuration.queueDepth = 3
             let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
@@ -172,7 +172,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         streaming = nil
         newest = nil
         lock.unlock()
-        if let old = old { _ = waitFor(2) { () -> Bool? in try? await old.stopCapture(); return true } }
+        if let old = old.map(Unchecked.init) { _ = waitFor(2) { () -> Bool? in try? await old.value.stopCapture(); return true } }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -195,6 +195,13 @@ func waitFor<Value>(_ seconds: Double, _ work: @escaping @Sendable () async -> V
         done.signal()
     }
     return done.wait(timeout: .now() + seconds) == .success ? box.value : nil
+}
+
+/// A value handed to another thread on the caller's word that it is safe to: used once, by one
+/// thread at a time.
+struct Unchecked<Value>: @unchecked Sendable {
+    let value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 /// What `waitFor` hands back across threads: written once, before the semaphore is signalled.
@@ -227,9 +234,6 @@ func cropped(_ image: CGImage, to box: CGRect) -> CGImage? {
 enum ClickMode: String {
     case background, screen
 }
-var clickMode = ClickMode.screen
-/// The game window the last look was at: where a background click is meant for.
-var clickWindow: GameWindow? = nil
 
 /// Sets where in its window an event happened. An event handed straight to a process skips the
 /// step where the system works that out, and the game goes by it. The function is part of
@@ -240,19 +244,6 @@ let setWindowLocation: (@convention(c) (CGEvent, CGPoint) -> Void)? = {
     return unsafeBitCast(symbol, to: (@convention(c) (CGEvent, CGPoint) -> Void).self)
 }()
 
-// Background mouse events. An iOS app on the Mac ignores the mouse while it believes it is
-// inactive, and goes by where in its window an event happened, not where on the screen. So a click
-// or drag goes out as this sequence, which is what the game was seen to act on (found by listening
-// to the events its process receives from a tool that could already do this):
-//
-//   1. the notice an app gets when it becomes active;
-//   2. a Command-click at the window's corner, as when a person Command-clicks a window that is
-//      not in front;
-//   3. the real events, each built as a window event (so it carries the window's number), marked
-//      as a touch and as meant for this window, with its position inside the window measured from
-//      the window's top left;
-//   4. the notice an app gets when it stops being active.
-var backgroundEventNumber = 0
 func backgroundNotice(active: Bool, _ window: GameWindow) {
     NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                        windowNumber: Int(window.id), context: nil, subtype: active ? 1 : 2, data1: 0, data2: 0)?.cgEvent?.postToPid(window.pid)
@@ -318,9 +309,6 @@ func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? 
     return nil
 }
 
-/// When the script was launched, and how long after that the game was paused.
-var launched = Date()
-var pausedAfter: Double? = nil
 
 /// Pauses the game as the very first thing --stats does. Everything after it is slow (loading the
 /// readers, then the set-up), and until the game is paused waves go by unrecorded: early waves at

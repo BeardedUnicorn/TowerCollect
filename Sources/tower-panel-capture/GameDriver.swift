@@ -17,7 +17,7 @@ import Vision
 // screen shows afterwards is checked before going on.
 
 /// One look at the game: the window, a screenshot of it, and the words on it.
-struct Look {
+struct Look: Sendable {
     let window: GameWindow
     let image: CGImage
     let words: [Word]
@@ -74,13 +74,10 @@ func look() -> Look? {
     return seen
 }
 
-/// Where the WAVE INFO and STATS tabs were last found, as fractions of the window.
-var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? = nil
 
 // Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
 // script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
 
-var escapeHeldSince: Date? = nil
 /// Looks for a request to stop: Escape held for a second, whichever app is in front; or, when the
 /// script is using the real mouse, the pointer pushed into the top-left corner of the screen.
 func pollStop() {
@@ -108,8 +105,6 @@ func pause(_ seconds: Double) {
     } while Date() < end && !stopRequested
 }
 
-/// Where the script last left the real pointer, when it is the one moving it.
-var pointerLeftAt: CGPoint? = nil
 /// With the real mouse: if the user has moved the pointer since the script's last click, they want
 /// the machine. Clicking is held off until the pointer has been still for three seconds, which is
 /// time enough to reach the terminal or to push the pointer into the corner.
@@ -172,12 +167,6 @@ func say(_ text: String) {
     fflush(stdout)
 }
 
-/// Looks, and while the screen is not yet as it should be, acts and looks again.
-///
-/// During the set-up a step that cannot be done ends the run: nothing has been recorded yet and
-/// the message says what to check. Once the capture is running it does not: the step gives nil,
-/// and the loop waits for the game to come back (see `findTheWayBack`).
-var settingUp = false
 func giveUp(_ message: String) -> Look? {
     if settingUp { fail(message) }
     return nil
@@ -195,10 +184,6 @@ func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (
     return giveUp("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
 }
 
-/// Clicks the minus or plus button until the speed reads `target`. The modal must be closed: it
-/// covers the speed control.
-/// How much one click on "+" or "-" changes the speed, once a click has shown it.
-var speedStep: Double? = nil
 
 func setSpeed(_ target: Double) {
     var stuck = 0, last: Double? = nil
@@ -329,18 +314,13 @@ func cropFile(_ path: String, to box: CGRect) {
 // It then goes to WAVE INFO for one screenshot (the table does not change within a wave) and
 // comes straight back. The time on WAVE INFO is a click, a screenshot and a click.
 
-/// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
-var currentTrip = 0
-var lastPanelKey: String? = nil
-/// The modal's part of a STATS screenshot, for --save-all. Found when STATS is scrolled into place.
-var statsCropBox: CGRect? = nil
 
 /// The modal's title, "Tier 1 - Wave 50", as the recogniser returns it.
 let titlePattern = #"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#
 
 /// Where the title sits in a screenshot, learned from a WAVE INFO screenshot (whose layout the
 /// matcher can find). It is in the same place on STATS, which has no layout to find it by.
-struct TitlePlace {
+struct TitlePlace: Sendable {
     var span: Range<Int>
     var line: Range<Int>
     var top: Int
@@ -348,7 +328,6 @@ struct TitlePlace {
     var width: Int
     var height: Int
 }
-var titlePlace: TitlePlace? = nil
 
 /// What the title says, as a key to compare from one look to the next: "Tier1-Wave50". Nil when
 /// there is no title where it should be (the modal is closed or covered), or its place is unknown.
@@ -406,7 +385,7 @@ func showing(_ image: CGImage) -> Showing {
 }
 
 /// One screenshot of the game, in memory, with the file it would be kept as.
-struct Screenshot {
+struct Screenshot: Sendable {
     var path: String
     var capturedAt: String
     /// The file's name without its extension.
@@ -527,9 +506,6 @@ func setUpForStats() {
     print("")
 }
 
-/// When the game last showed something the driver knows: the modal, the tile that opens it, or
-/// the speed control. Nil while it does.
-var nothingKnownSince: Date? = nil
 
 /// The WAVE INFO table is not showing. Looks once and takes one step back towards it, clicking
 /// only at something just found: the WAVE INFO tab if the modal is open, the Tier / Wave tile if

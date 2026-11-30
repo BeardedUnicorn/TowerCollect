@@ -13,16 +13,21 @@ import Foundation
 
 enum OutputView { case plain, dashboard }
 
-/// Which view is in use. Set once, before the capture starts.
-var outputView = OutputView.plain
 
 /// Guards the log and the lines kept for after the dashboard closes: the capture thread and the
 /// main thread both write.
 private let outputLock = NSLock()
-private var logHandle: FileHandle? = nil
-/// Once the run is ending, text is kept and printed after the dashboard has left the screen.
-private var closing = false
-private var closingLines: [String] = []
+
+/// The log, and what ending the program needs. Every use is made with `outputLock` held.
+private final class OutputState: @unchecked Sendable {
+    var logHandle: FileHandle? = nil
+    /// Once the run is ending, text is kept and printed after the dashboard has left the screen.
+    var closing = false
+    var closingLines: [String] = []
+    var endCode: Int32 = 0
+    var workHasEnded = false
+}
+private let kept = OutputState()
 
 func stripColor(_ text: String) -> String {
     text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
@@ -34,7 +39,7 @@ func openLog(in folder: String) {
     // Append mode: stderr is sent to the same file below, and each write must land at the end.
     let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
     outputLock.lock()
-    logHandle = descriptor >= 0 ? FileHandle(fileDescriptor: descriptor, closeOnDealloc: true) : nil
+    kept.logHandle = descriptor >= 0 ? FileHandle(fileDescriptor: descriptor, closeOnDealloc: true) : nil
     outputLock.unlock()
     if outputView == .dashboard {
         // A stray system message on stderr would draw over the dashboard. Send it to the log.
@@ -45,7 +50,7 @@ func openLog(in folder: String) {
 
 private func log(_ text: String) {
     outputLock.lock()
-    logHandle?.write((stripColor(text) + "\n").data(using: .utf8)!)
+    kept.logHandle?.write((stripColor(text) + "\n").data(using: .utf8)!)
     outputLock.unlock()
 }
 
@@ -58,8 +63,8 @@ func print(_ items: Any..., separator: String = " ", terminator: String = "\n") 
         Swift.print(text, terminator: terminator)
     case .dashboard:
         outputLock.lock()
-        let keep = closing
-        if keep { closingLines.append(text) }
+        let keep = kept.closing
+        if keep { kept.closingLines.append(text) }
         outputLock.unlock()
         let plain = stripColor(text)
         if !keep { onMain { dashboardModel.note(plain); if terminator == "\n" { dashboardModel.log(plain) } } }
@@ -67,22 +72,22 @@ func print(_ items: Any..., separator: String = " ", terminator: String = "\n") 
 }
 
 /// Runs on the main thread, in order, without waiting.
-func onMain(_ work: @escaping @MainActor () -> Void) {
+func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
     DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
 }
 
 /// From here on the run is ending: what is printed is the closing summary.
 func beginClosing() {
     outputLock.lock()
-    closing = true
+    kept.closing = true
     outputLock.unlock()
 }
 
 func takeClosingLines() -> [String] {
     outputLock.lock()
     defer { outputLock.unlock() }
-    let lines = closingLines
-    closingLines = []
+    let lines = kept.closingLines
+    kept.closingLines = []
     return lines
 }
 
@@ -92,7 +97,7 @@ func reportFailure(_ message: String) {
     if outputView == .dashboard {
         beginClosing()
         outputLock.lock()
-        closingLines.append(message)
+        kept.closingLines.append(message)
         outputLock.unlock()
     } else {
         FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
@@ -102,8 +107,6 @@ func reportFailure(_ message: String) {
 // MARK: - Ending the program
 
 private let workEnded = DispatchSemaphore(value: 0)
-private var endCode: Int32 = 0
-private var workHasEnded = false
 
 /// Ends the program. From the capture thread under the dashboard it cannot simply exit, because
 /// the terminal is in the dashboard's hands: it asks the dashboard to close and waits there; the
@@ -112,8 +115,8 @@ func endProgram(_ code: Int32) -> Never {
     if outputView == .dashboard, !Thread.isMainThread {
         beginClosing()
         outputLock.lock()
-        endCode = code
-        workHasEnded = true
+        kept.endCode = code
+        kept.workHasEnded = true
         outputLock.unlock()
         workEnded.signal()
         onMain { dashboardModel.status = .stopped; dashboardModel.finished = true }
@@ -126,7 +129,7 @@ func endProgram(_ code: Int32) -> Never {
 /// what it was doing, then prints the closing lines as ordinary text and exits.
 func finishAfterDashboard() -> Never {
     outputLock.lock()
-    let ended = workHasEnded
+    let ended = kept.workHasEnded
     outputLock.unlock()
     if !ended {
         // The dashboard closed first (quit twice, or the terminal went away). Ask the loop to stop.
@@ -139,7 +142,7 @@ func finishAfterDashboard() -> Never {
     outputView = .plain
     for line in takeClosingLines() { Swift.print(line) }
     outputLock.lock()
-    let code = endCode
+    let code = kept.endCode
     outputLock.unlock()
     exit(code)
 }
@@ -157,10 +160,6 @@ func ink(_ text: String, _ code: String) -> String {
 
 // MARK: - Records
 
-/// What the plain log needs to remember between waves.
-private var plainPrevious: WaveRecord? = nil
-private var plainLastTotal: (wave: Int, total: Double)? = nil
-private var plainWaves = 0
 
 /// A recorded wave, with the STATS reading taken for it if there was one.
 func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int, waiting: Int) {

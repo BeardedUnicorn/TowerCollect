@@ -105,11 +105,6 @@ func describe(_ reading: Reading) -> String {
     return line
 }
 
-var lastSignature: String? = nil
-/// The last screenshot, if nothing has made it worth keeping yet: the next reading may (a step keeps the one before it too).
-var previousUnkept: (path: String, image: CGImage?)? = nil
-var count = 0
-var missing = 0
 
 
 /// Writes one reading to the CSV and JSONL, with its wave's STATS reading if there is one, and
@@ -196,7 +191,7 @@ func statsRecord(_ stats: StatsReading) -> StatsRecord {
 
 /// A reading on its way to the files. `trip` is the visit to STATS made for its wave: the row
 /// waits until that visit's reading has arrived, so the two are written together.
-struct Row {
+struct Row: Sendable {
     var reading: Reading
     var capturedAt: String
     var path: String
@@ -206,21 +201,6 @@ struct Row {
     var queuedAt = Date()
 }
 
-/// The wave being watched, whether a complete reading of it is written, and the best incomplete
-/// reading of it so far, held back in case a later look reads it completely.
-var watchedWave: (tier: Int, wave: Int)? = nil
-var watchedWaveWritten = false
-var heldIncomplete: Row? = nil
-/// Rows whose reading is settled, oldest first, waiting for their STATS reading.
-var waitingRows: [Row] = []
-/// Visits to STATS that will send nothing more.
-var finishedTrips: Set<Int> = []
-/// The complete STATS readings not yet written with a row, by tier and wave.
-var statsByWave: [String: StatsReading] = [:]
-/// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
-/// its visit to be timed, so the time goes into the row.
-var visitsUnderWay: Set<Int> = []
-var visitSeconds: [Int: Double] = [:]
 /// A row waits this long for its STATS reading, then is written without one.
 let longestWaitForStats = 90.0
 
@@ -289,8 +269,6 @@ func writeReadyRows(force: Bool = false) {
     }
 }
 
-/// The STATS reading kept so far for each wave still under way, with its screenshot.
-var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?, image: CGImage?)] = [:]
 
 /// One of a wave's STATS screenshots has been read. Every one is read; the one kept is the last
 /// that read completely (the count as the wave ended), or the last of all if none did. The

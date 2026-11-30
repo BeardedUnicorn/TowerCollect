@@ -27,7 +27,7 @@ import Synchronization
 /// A thread that does jobs one at a time, in the order they were given.
 final class Lane: @unchecked Sendable {
     private let condition = NSCondition()
-    private var jobs: [() -> Void] = []
+    private var jobs: [@Sendable () -> Void] = []
     private var busy = false
 
     init(_ name: String) {
@@ -38,7 +38,7 @@ final class Lane: @unchecked Sendable {
         thread.start()
     }
 
-    func async(_ job: @escaping () -> Void) {
+    func async(_ job: @escaping @Sendable () -> Void) {
         condition.lock()
         jobs.append(job)
         condition.signal()
@@ -77,7 +77,7 @@ final class Lane: @unchecked Sendable {
 
 /// A screenshot of the WAVE INFO tab for the Wave Info lane. `trip` numbers the wave as the
 /// driver counts them; the STATS screenshots taken during that wave carry the same number.
-struct WaveJob {
+struct WaveJob: Sendable {
     /// Where the screenshot is kept if it is kept. The file is there already only when `image` is nil.
     var path: String
     var capturedAt: String
@@ -87,7 +87,7 @@ struct WaveJob {
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
-struct StatsJob {
+struct StatsJob: Sendable {
     var path: String
     var capturedAt: String
     /// The file's name, as stats.csv gives it.
@@ -118,16 +118,18 @@ final class ReadPipeline: @unchecked Sendable {
 
     // MARK: From the driver
 
-    func read(_ job: WaveJob) {
-        var job = job
-        if let image = job.image, crowded, writePNG(image, to: job.path) { job.image = nil }
+    func read(_ given: WaveJob) {
+        var waiting = given
+        if let image = given.image, crowded, writePNG(image, to: given.path) { waiting.image = nil }
+        let job = waiting
         waveLane.async { self.readWave(job) }
         sayBehind()
     }
 
-    func read(_ job: StatsJob) {
-        var job = job
-        if let image = job.image, crowded, writePNG(image, to: job.path) { job.image = nil }
+    func read(_ given: StatsJob) {
+        var waiting = given
+        if let image = given.image, crowded, writePNG(image, to: given.path) { waiting.image = nil }
+        let job = waiting
         statsLane.async { self.readStatsTab(job) }
         sayBehind()
     }

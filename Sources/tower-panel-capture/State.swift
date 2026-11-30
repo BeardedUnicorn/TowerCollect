@@ -1,0 +1,239 @@
+// The program's state, gathered by who owns it.
+//
+// Each group below is one object with one owner: a thread, or a lock. The compiler cannot check
+// that (the classes are marked unchecked), so the rule is written on each: who may touch it.
+// The names the code has always used (`options`, `lastSeen`, `waitingRows`, …) remain, as
+// accessors at the foot of this file onto the group that holds each value.
+
+import CoreGraphics
+import Foundation
+
+/// What the run was started with. Written while the program starts, on the main thread, before
+/// any other thread exists; only read after that.
+final class Settings: @unchecked Sendable {
+    /// Whether a reading must also pass the cross-checks between cells. Off with --no-cross-checks.
+    var crossChecksEnabled: Bool = true
+    /// Whether the wave and the skip counters are held to the reading before. Off with
+    /// --no-sequence-checks.
+    var sequenceChecksEnabled: Bool = true
+    /// Which reader reads the panel: "vote", "match", or "auto" (match, then vote). Set with --reader.
+    var readerKind: String = "vote"
+    /// The options this run was started with. Set first thing, before anything reads them.
+    var options: Options = Options()
+    /// Whether the matcher learns from the vote. Off with --no-learning.
+    var learningEnabled: Bool = true
+    /// Whether what is learned is also written to `learnedPath`. On while capturing; off when old
+    /// screenshots are read again, so a re-read never changes what a later capture knows.
+    var learningPersists: Bool = false
+    /// Where this run writes. Set once, when a capture starts.
+    var outDir: String = ""
+    /// When --hours says to stop.
+    var deadline: Date? = nil
+    /// When the script was launched, and how long after that the game was paused.
+    var launched: Date = Date()
+    /// Which view is in use. Set once, before the capture starts.
+    var outputView: OutputView = .plain
+}
+let settings = Settings()
+
+/// What the Wave Info reader remembers from one reading to the next. It belongs to whichever
+/// thread reads Wave Info screenshots: the Wave Info lane under --stats, the capture thread otherwise.
+final class ReaderMemory: @unchecked Sendable {
+    /// The last complete reading: Basic health for settleSuffixCase, and the wave and skip counters
+    /// for settleBySequence.
+    var lastBasicHealth: Double? = nil
+    var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? = nil
+    /// Waves in a row whose counters would not follow on from `lastSeen`, and the last such wave.
+    var sequenceMisses: Int = 0
+    var lastSequenceMissWave: Int? = nil
+    /// The panel in a screenshot, by whichever reader --reader names.
+    /// The last wave a vote reading was announced for.
+    var lastVoteSaidWave: Int = -1
+    /// Finds the panel and cuts its text into glyphs. Nil when the panel is not showing, or is not
+    /// laid out as expected (twelve rows of five cells, three footer counters, a title).
+    /// Why the last screenshot could not be cut into glyphs, for TOWER_MATCH_DEBUG.
+    var matchFailure: String = ""
+    /// How many readings each reader gave under --reader auto.
+    var readerCounts: (match: Int, vote: Int) = (0, 0)
+}
+let readerMemory = ReaderMemory()
+
+/// What the STATS reader remembers from one reading to the next. It belongs to the thread that
+/// reads STATS screenshots: the STATS lane.
+final class StatsMemory: @unchecked Sendable {
+    /// Enemies in this battle's Total Enemies that are in none of its type rows.
+    ///
+    /// The type rows add up to the total until a Scatter is destroyed. On the Tier 1 run read to wave
+    /// 1003 the first Scatter left the total 28 above the rows for the rest of the run, and the battle
+    /// record showed the same 28. So the sum check allows for this many. It only ever moves when the
+    /// Scatters row has risen, and then only once two separate looks agree on the new figure: the
+    /// counts move between looks, a misread digit does not keep the same gap.
+    var statsUntyped: Double = 0.0
+    /// A gap seen once and not yet confirmed, with the look it was seen on.
+    var statsUntypedSeen: (gap: Double, look: Int)? = nil
+    var statsLooks: Int = 0
+    /// The last complete STATS reading, which a new one may not fall below.
+    var lastStats: StatsReading? = nil
+}
+let statsMemory = StatsMemory()
+
+/// The matcher's templates and what it is learning. Shared by both readers and the driver, and
+/// guarded by `learningLock`: every change is made with the lock held.
+final class Learning: @unchecked Sendable {
+    var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? = nil
+    /// The STATS tab's drawings, loaded with the others.
+    var statsIndex: TemplateIndex = [:]
+    var learned: GlyphTemplates = GlyphTemplates()
+    /// Drawings waiting to be learned: the character the vote gave each, and the waves it gave it at.
+    var noted: [Bool: [GlyphShape: [String: Set<Int>]]] = [false: [:], true: [:]]
+    /// Drawings from the STATS tab waiting to be learned: the character each was given, and at which waves.
+    var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
+    var learnedCount: Int = 0
+}
+let learning = Learning()
+
+/// What is on its way to the files. It belongs to whoever records: the writer lane under
+/// --stats, the capture thread otherwise. Never both in one run.
+final class Recording: @unchecked Sendable {
+    var lastSignature: String? = nil
+    /// The last screenshot, if nothing has made it worth keeping yet: the next reading may (a step keeps the one before it too).
+    var previousUnkept: (path: String, image: CGImage?)? = nil
+    var count: Int = 0
+    var missing: Int = 0
+    /// The wave being watched, whether a complete reading of it is written, and the best incomplete
+    /// reading of it so far, held back in case a later look reads it completely.
+    var watchedWave: (tier: Int, wave: Int)? = nil
+    var watchedWaveWritten: Bool = false
+    var heldIncomplete: Row? = nil
+    /// Rows whose reading is settled, oldest first, waiting for their STATS reading.
+    var waitingRows: [Row] = []
+    /// Visits to STATS that will send nothing more.
+    var finishedTrips: Set<Int> = []
+    /// The complete STATS readings not yet written with a row, by tier and wave.
+    var statsByWave: [String: StatsReading] = [:]
+    /// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
+    /// its visit to be timed, so the time goes into the row.
+    var visitsUnderWay: Set<Int> = []
+    var visitSeconds: [Int: Double] = [:]
+    /// The STATS reading kept so far for each wave still under way, with its screenshot.
+    var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?, image: CGImage?)] = [:]
+    /// What the plain log needs to remember between waves.
+    var plainPrevious: WaveRecord? = nil
+    var plainLastTotal: (wave: Int, total: Double)? = nil
+    var plainWaves: Int = 0
+}
+let recording = Recording()
+
+/// What the thread that works the game keeps: where it clicks, what it last saw, how far it has
+/// got. It belongs to that one thread (the capture thread).
+final class Driver: @unchecked Sendable {
+    var clickMode: ClickMode = .screen
+    /// The game window the last look was at: where a background click is meant for.
+    var clickWindow: GameWindow? = nil
+    /// Background mouse events. An iOS app on the Mac ignores the mouse while it believes it is
+    /// inactive, and goes by where in its window an event happened, not where on the screen. So a click
+    /// or drag goes out as this sequence, which is what the game was seen to act on (found by listening
+    /// to the events its process receives from a tool that could already do this):
+    ///
+    ///   1. the notice an app gets when it becomes active;
+    ///   2. a Command-click at the window's corner, as when a person Command-clicks a window that is
+    ///      not in front;
+    ///   3. the real events, each built as a window event (so it carries the window's number), marked
+    ///      as a touch and as meant for this window, with its position inside the window measured from
+    ///      the window's top left;
+    ///   4. the notice an app gets when it stops being active.
+    var backgroundEventNumber: Int = 0
+    var pausedAfter: Double? = nil
+    /// Where the WAVE INFO and STATS tabs were last found, as fractions of the window.
+    var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? = nil
+    var escapeHeldSince: Date? = nil
+    /// Where the script last left the real pointer, when it is the one moving it.
+    var pointerLeftAt: CGPoint? = nil
+    /// Looks, and while the screen is not yet as it should be, acts and looks again.
+    ///
+    /// During the set-up a step that cannot be done ends the run: nothing has been recorded yet and
+    /// the message says what to check. Once the capture is running it does not: the step gives nil,
+    /// and the loop waits for the game to come back (see `findTheWayBack`).
+    var settingUp: Bool = false
+    /// Clicks the minus or plus button until the speed reads `target`. The modal must be closed: it
+    /// covers the speed control.
+    /// How much one click on "+" or "-" changes the speed, once a click has shown it.
+    var speedStep: Double? = nil
+    /// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
+    var currentTrip: Int = 0
+    var lastPanelKey: String? = nil
+    /// The modal's part of a STATS screenshot, for --save-all. Found when STATS is scrolled into place.
+    var statsCropBox: CGRect? = nil
+    var titlePlace: TitlePlace? = nil
+    /// When the game last showed something the driver knows: the modal, the tile that opens it, or
+    /// the speed control. Nil while it does.
+    var nothingKnownSince: Date? = nil
+    /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
+    /// minute, not on every look.
+    var standingProblem: (text: String, saidAt: Date)? = nil
+    /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.
+    var capturing: Bool = false
+}
+let driver = Driver()
+
+// MARK: - The names the code uses
+
+var crossChecksEnabled: Bool { get { settings.crossChecksEnabled } set { settings.crossChecksEnabled = newValue } }
+var sequenceChecksEnabled: Bool { get { settings.sequenceChecksEnabled } set { settings.sequenceChecksEnabled = newValue } }
+var readerKind: String { get { settings.readerKind } set { settings.readerKind = newValue } }
+var options: Options { get { settings.options } set { settings.options = newValue } }
+var learningEnabled: Bool { get { settings.learningEnabled } set { settings.learningEnabled = newValue } }
+var learningPersists: Bool { get { settings.learningPersists } set { settings.learningPersists = newValue } }
+var outDir: String { get { settings.outDir } set { settings.outDir = newValue } }
+var deadline: Date? { get { settings.deadline } set { settings.deadline = newValue } }
+var launched: Date { get { settings.launched } set { settings.launched = newValue } }
+var outputView: OutputView { get { settings.outputView } set { settings.outputView = newValue } }
+var lastBasicHealth: Double? { get { readerMemory.lastBasicHealth } set { readerMemory.lastBasicHealth = newValue } }
+var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? { get { readerMemory.lastSeen } set { readerMemory.lastSeen = newValue } }
+var sequenceMisses: Int { get { readerMemory.sequenceMisses } set { readerMemory.sequenceMisses = newValue } }
+var lastSequenceMissWave: Int? { get { readerMemory.lastSequenceMissWave } set { readerMemory.lastSequenceMissWave = newValue } }
+var lastVoteSaidWave: Int { get { readerMemory.lastVoteSaidWave } set { readerMemory.lastVoteSaidWave = newValue } }
+var matchFailure: String { get { readerMemory.matchFailure } set { readerMemory.matchFailure = newValue } }
+var readerCounts: (match: Int, vote: Int) { get { readerMemory.readerCounts } set { readerMemory.readerCounts = newValue } }
+var statsUntyped: Double { get { statsMemory.statsUntyped } set { statsMemory.statsUntyped = newValue } }
+var statsUntypedSeen: (gap: Double, look: Int)? { get { statsMemory.statsUntypedSeen } set { statsMemory.statsUntypedSeen = newValue } }
+var statsLooks: Int { get { statsMemory.statsLooks } set { statsMemory.statsLooks = newValue } }
+var lastStats: StatsReading? { get { statsMemory.lastStats } set { statsMemory.lastStats = newValue } }
+var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? { get { learning.loadedTemplates } set { learning.loadedTemplates = newValue } }
+var statsIndex: TemplateIndex { get { learning.statsIndex } set { learning.statsIndex = newValue } }
+var learned: GlyphTemplates { get { learning.learned } set { learning.learned = newValue } }
+var noted: [Bool: [GlyphShape: [String: Set<Int>]]] { get { learning.noted } set { learning.noted = newValue } }
+var notedStats: [GlyphShape: [String: Set<Int>]] { get { learning.notedStats } set { learning.notedStats = newValue } }
+var learnedCount: Int { get { learning.learnedCount } set { learning.learnedCount = newValue } }
+var lastSignature: String? { get { recording.lastSignature } set { recording.lastSignature = newValue } }
+var previousUnkept: (path: String, image: CGImage?)? { get { recording.previousUnkept } set { recording.previousUnkept = newValue } }
+var count: Int { get { recording.count } set { recording.count = newValue } }
+var missing: Int { get { recording.missing } set { recording.missing = newValue } }
+var watchedWave: (tier: Int, wave: Int)? { get { recording.watchedWave } set { recording.watchedWave = newValue } }
+var watchedWaveWritten: Bool { get { recording.watchedWaveWritten } set { recording.watchedWaveWritten = newValue } }
+var heldIncomplete: Row? { get { recording.heldIncomplete } set { recording.heldIncomplete = newValue } }
+var waitingRows: [Row] { get { recording.waitingRows } set { recording.waitingRows = newValue } }
+var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.finishedTrips = newValue } }
+var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
+var visitsUnderWay: Set<Int> { get { recording.visitsUnderWay } set { recording.visitsUnderWay = newValue } }
+var visitSeconds: [Int: Double] { get { recording.visitSeconds } set { recording.visitSeconds = newValue } }
+var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?, image: CGImage?)] { get { recording.tripStats } set { recording.tripStats = newValue } }
+var plainPrevious: WaveRecord? { get { recording.plainPrevious } set { recording.plainPrevious = newValue } }
+var plainLastTotal: (wave: Int, total: Double)? { get { recording.plainLastTotal } set { recording.plainLastTotal = newValue } }
+var plainWaves: Int { get { recording.plainWaves } set { recording.plainWaves = newValue } }
+var clickMode: ClickMode { get { driver.clickMode } set { driver.clickMode = newValue } }
+var clickWindow: GameWindow? { get { driver.clickWindow } set { driver.clickWindow = newValue } }
+var backgroundEventNumber: Int { get { driver.backgroundEventNumber } set { driver.backgroundEventNumber = newValue } }
+var pausedAfter: Double? { get { driver.pausedAfter } set { driver.pausedAfter = newValue } }
+var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? { get { driver.tabPlaces } set { driver.tabPlaces = newValue } }
+var escapeHeldSince: Date? { get { driver.escapeHeldSince } set { driver.escapeHeldSince = newValue } }
+var pointerLeftAt: CGPoint? { get { driver.pointerLeftAt } set { driver.pointerLeftAt = newValue } }
+var settingUp: Bool { get { driver.settingUp } set { driver.settingUp = newValue } }
+var speedStep: Double? { get { driver.speedStep } set { driver.speedStep = newValue } }
+var currentTrip: Int { get { driver.currentTrip } set { driver.currentTrip = newValue } }
+var lastPanelKey: String? { get { driver.lastPanelKey } set { driver.lastPanelKey = newValue } }
+var statsCropBox: CGRect? { get { driver.statsCropBox } set { driver.statsCropBox = newValue } }
+var titlePlace: TitlePlace? { get { driver.titlePlace } set { driver.titlePlace = newValue } }
+var nothingKnownSince: Date? { get { driver.nothingKnownSince } set { driver.nothingKnownSince = newValue } }
+var standingProblem: (text: String, saidAt: Date)? { get { driver.standingProblem } set { driver.standingProblem = newValue } }
+var capturing: Bool { get { driver.capturing } set { driver.capturing = newValue } }

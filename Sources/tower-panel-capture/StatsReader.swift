@@ -18,7 +18,7 @@ let statNames = ["Total Enemies", "Basic", "Fast", "Tank", "Ranged", "Boss", "Pr
 let statParts = Array(statNames[1...12])
 
 /// What the Total Enemies section showed, each row as it was written: "4329", "0", "1.00K".
-struct StatsReading {
+struct StatsReading: Sendable {
     var tier: Int? = nil
     var wave: Int? = nil
     var texts: [String: String] = [:]
@@ -45,20 +45,7 @@ struct StatsReading {
     }
 }
 
-/// Enemies in this battle's Total Enemies that are in none of its type rows.
-///
-/// The type rows add up to the total until a Scatter is destroyed. On the Tier 1 run read to wave
-/// 1003 the first Scatter left the total 28 above the rows for the rest of the run, and the battle
-/// record showed the same 28. So the sum check allows for this many. It only ever moves when the
-/// Scatters row has risen, and then only once two separate looks agree on the new figure: the
-/// counts move between looks, a misread digit does not keep the same gap.
-var statsUntyped = 0.0
-/// A gap seen once and not yet confirmed, with the look it was seen on.
-var statsUntypedSeen: (gap: Double, look: Int)? = nil
-var statsLooks = 0
 
-/// The last complete STATS reading, which a new one may not fall below.
-var lastStats: StatsReading? = nil
 
 /// A count as the tab writes it, with the recogniser's lookalikes put right: in a whole number an
 /// O or D is a 0 and an l or I is a 1. An abbreviated count ("1.00K") is left as it is.
@@ -96,8 +83,6 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
     return cells
 }
 
-/// Drawings from the STATS tab waiting to be learned: the character each was given, and at which waves.
-var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
 
 /// The Total Enemies section in a screenshot of the STATS tab.
 ///

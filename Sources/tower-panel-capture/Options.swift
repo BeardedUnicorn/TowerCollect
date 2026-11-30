@@ -7,15 +7,8 @@ import Foundation
 import ImageIO
 import Vision
 
-/// Whether a reading must also pass the cross-checks between cells. Off with --no-cross-checks.
-var crossChecksEnabled = true
 
-/// Whether the wave and the skip counters are held to the reading before. Off with
-/// --no-sequence-checks.
-var sequenceChecksEnabled = true
 
-/// Which reader reads the panel: "vote", "match", or "auto" (match, then vote). Set with --reader.
-var readerKind = "vote"
 
 /// Measurement switches, read from the environment, for scoring the recogniser against screenshots
 /// whose values are known. TOWER_OCR_RAW=1 stops after the vote: no second looks, no cross-check
@@ -27,7 +20,7 @@ let maxReads = max(1, Int(environment["TOWER_OCR_READS"] ?? "") ?? 5)
 
 // MARK: - Arguments
 
-struct Options {
+struct Options: Sendable {
     var interval: Double = 45
     var outDir: String? = nil
     var app = "The Tower"
@@ -57,8 +50,6 @@ struct Options {
     var captureCheck = false
 }
 
-/// The options this run was started with. Set first thing, before anything reads them.
-var options = Options()
 
 func fail(_ message: String) -> Never {
     reportFailure(message)
@@ -70,8 +61,6 @@ func fail(_ message: String) -> Never {
     endProgram(1)
 }
 
-/// Set once a capture has somewhere to write, so a failure knows there may be readings to save.
-var capturing = false
 
 // Colour for the terminal log. Only when the output is a terminal: piped or redirected output, a
 // terminal that says it is dumb, and a NO_COLOR environment all get plain text.

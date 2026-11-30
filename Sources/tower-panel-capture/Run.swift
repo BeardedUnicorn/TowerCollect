@@ -66,12 +66,8 @@ func captureStamp() -> (capturedAt: String, name: String) {
     return (capturedAt, "\(capturedAt)-\(String(format: "%03d", Int(now.timeIntervalSince1970 * 1000) % 1000))")
 }
 
-/// Where this run writes. Set once, when a capture starts.
-var outDir = ""
 var csvPath: String { "\(outDir)/readings.csv" }
 var jsonPath: String { "\(outDir)/readings.jsonl" }
-/// When --hours says to stop.
-var deadline: Date? = nil
 
 var modeNote: String {
     (options.everyWave ? "one reading per wave, looking every \(options.interval)s" : "capturing every \(Int(options.interval))s")
@@ -142,15 +138,12 @@ func getReady() {
     fflush(stdout)
 }
 
-/// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
-/// minute, not on every look.
-var standingProblem: (text: String, saidAt: Date)? = nil
 func sayStanding(_ text: String) {
     if let standing = standingProblem, standing.text == text, Date().timeIntervalSince(standing.saidAt) < 60 { return }
     standingProblem = (text, Date())
     print(timePrefix(stamp()) + text)
 }
-let noWindowText = { warning("no window owned by \"\(options.app)\" is on screen") }
+func noWindowText() -> String { warning("no window owned by \"\(options.app)\" is on screen") }
 let captureFailedText = paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red)
 
 func runStats() -> Never {
