@@ -19,6 +19,8 @@ import Testing
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        visitsUnderWay = []
+        visitSeconds = [:]
         lastSignature = nil
         previousUnkept = nil
         count = 0
@@ -117,6 +119,19 @@ import Testing
         see(wave(4), trip: 2)
         tripFinished(2)
         #expect(written() == ["W3", "W4 total 71"])
+    }
+
+    @Test func aRowWaitsForItsVisitToBeTimedAndCarriesTheTime() throws {
+        visitBegan(1)
+        see(wave(3), trip: 1)
+        statsArrived(stats(3, total: 42), trip: 1, final: true)
+        #expect(written() == [])
+        visitEnded(1, seconds: 2.5)
+        #expect(written() == ["W3 total 42"])
+        let line = try String(contentsOfFile: jsonPath, encoding: .utf8)
+        let row = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(row["statsVisitSeconds"] as? Double == 2.5)
+        #expect(row["learned"] as? Int != nil)
     }
 
     @Test func theEndOfTheRunWritesWhatIsHeldAndWaiting() {

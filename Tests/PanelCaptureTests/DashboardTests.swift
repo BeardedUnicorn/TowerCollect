@@ -172,8 +172,10 @@ import Testing
         model.folder = "out/a-run"
         play(model, waves: 1...320)
         for line in ["04:19:28  T1 W    3 │ B 93 F  5", "          · W2 STATS read by vote: Basic, Fast"] { model.log(line) }
-        for view in 0..<7 {
+        // The seven views, then the Capture view's five graphs.
+        for (view, inner) in (0..<7).map({ ($0, 0) }) + (0..<5).map({ (7, $0) }) {
             model.graph = view
+            model.captureView = inner
             let lines = draw(model, width, height)
             #expect(lines.count <= height, "view \(view + 1) at \(width)x\(height) takes \(lines.count) rows")
             #expect(lines.allSatisfy { $0.count <= width }, "view \(view + 1) at \(width)x\(height) is wider than the terminal")
@@ -181,6 +183,49 @@ import Testing
             #expect(lines.contains { $0.contains("TOTAL ENEMIES") })
             #expect(lines.last?.contains("q stop") == true, "view \(view + 1) at \(width)x\(height) has lost its footer")
         }
+    }
+
+    @Test func theHealthStripMarksVotesIncompleteReadingsAndMissingWaves() {
+        let model = CaptureModel()
+        play(model, waves: 1...4, withStats: false)
+        var odd = WaveRecord(tier: 1, wave: 5)
+        odd.reader = "vote"
+        model.record(odd)
+        odd.wave = 6
+        odd.reader = "glyph"
+        odd.complete = false
+        model.record(odd)
+        // Wave 7 is never read.
+        play(model, waves: 8...10, withStats: false)
+        let health = model.health(cells: 100)
+        #expect(health.waveInfo == [0, 0, 0, 0, 1, 2, 3, 0, 0, 0])
+        #expect(health.waveInfoCounts == [7, 1, 1, 1])
+        #expect(health.from == 1)
+        #expect(health.to == 10)
+        // Squeezed to five cells, each takes the worst of its two waves.
+        #expect(model.health(cells: 5).waveInfo == [0, 0, 2, 3, 0])
+        model.graph = 7
+        model.captureView = 0
+        #expect(draw(model, 120, 34).contains { $0.contains("1 incomplete") && $0.contains("1 no reading") })
+    }
+
+    @Test func theCapturesTimingsAreDrawnWhenARunHasThem() {
+        let model = CaptureModel()
+        play(model, waves: 1...40)
+        model.graph = 7
+        model.captureView = 2
+        #expect(draw(model, 150, 44).contains { $0.contains("no times for its visits to STATS") })
+        for index in model.waves.indices {
+            model.waves[index].visitSeconds = 2.5
+            model.waves[index].readSeconds = 3
+            model.waves[index].learned = index / 10
+        }
+        #expect(draw(model, 150, 44).contains { $0.contains("away at STATS 2.5s") })
+        model.captureView = 3
+        #expect(draw(model, 150, 44).contains { $0.contains("screenshot to row 3.0s") })
+        model.captureView = 4
+        // (Drawn without a terminal, the arrow in the legend becomes a plain character.)
+        #expect(draw(model, 150, 44).contains { $0.contains("drawings learned 0") && $0.contains("3 (own scale)") })
     }
 
     @Test func theSetUpScreenShowsItsChecklist() {

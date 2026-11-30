@@ -35,6 +35,8 @@ private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        visitsUnderWay = []
+        visitSeconds = [:]
         lastStats = nil
 
         var trip = 0

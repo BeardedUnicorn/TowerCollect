@@ -142,7 +142,7 @@ struct DashboardView: View {
                     } else if model.showDetail {
                         detail.transition(.wipe(from: .top))
                     } else {
-                        graph.id(model.graph).transition(.crossfade)
+                        graph.id(model.graph * 10 + model.captureView).transition(.crossfade)
                     }
                 }
                 .frame(width: width, height: graphRows, alignment: .topLeading)
@@ -165,7 +165,7 @@ struct DashboardView: View {
         .tint(Palette.tank)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // What a key changes is animated briefly; the first wave arriving a little longer.
-        .animation(.easeInOut(duration: .milliseconds(180)), value: model.graph)
+        .animation(.easeInOut(duration: .milliseconds(180)), value: model.graph * 10 + model.captureView)
         .animation(.easeInOut(duration: .milliseconds(180)), value: model.showHelp)
         .animation(.easeInOut(duration: .milliseconds(180)), value: model.showDetail)
         .animation(.easeInOut(duration: .milliseconds(220)), value: logOn)
@@ -183,8 +183,10 @@ struct DashboardView: View {
 
     // MARK: Keys
 
-    /// The six graphs and the by-hundred-waves table.
-    private let viewCount = 7
+    /// The six graphs, the by-hundred-waves table, and the Capture view, which has five graphs
+    /// of its own about how the reading went (the left and right arrows move through them).
+    private let viewCount = 8
+    private let captureNames = ["how each wave was read", "seconds per wave", "time at STATS", "readers behind", "learning"]
 
     private func keyPressed(_ press: KeyPress) -> KeyPressResult {
         // Any key puts the help away; q still stops.
@@ -259,12 +261,27 @@ struct DashboardView: View {
         case .end:
             model.logScroll = 0
             return .handled
-        case .arrowRight, .tab:
+        case .tab:
             model.graph = (model.graph + 1) % viewCount
             model.showDetail = false
             return .handled
+        case .arrowRight:
+            // Inside the Capture view the arrows go through its graphs before moving on.
+            if model.graph == viewCount - 1, model.captureView < captureNames.count - 1 {
+                model.captureView += 1
+            } else {
+                model.graph = (model.graph + 1) % viewCount
+                if model.graph == viewCount - 1 { model.captureView = 0 }
+            }
+            model.showDetail = false
+            return .handled
         case .arrowLeft:
-            model.graph = (model.graph + viewCount - 1) % viewCount
+            if model.graph == viewCount - 1, model.captureView > 0 {
+                model.captureView -= 1
+            } else {
+                model.graph = (model.graph + viewCount - 1) % viewCount
+                if model.graph == viewCount - 1 { model.captureView = captureNames.count - 1 }
+            }
             model.showDetail = false
             return .handled
         default:
@@ -335,7 +352,7 @@ struct DashboardView: View {
         var readers = "wave info \(model.waveByGlyph) glyph \(model.waveByVote) vote"
         if model.statsByGlyph + model.statsByVote > 0 { readers += " · stats \(model.statsByGlyph) glyph \(model.statsByVote) vote" }
         // The keys are always shown; on a narrow terminal the counts give way to them.
-        let keys = "? keys · 1-7 view · l log · q stop "
+        let keys = "? keys · 1-8 view · l log · q stop "
         let head = " \(model.waves.count) waves · "
         let count = "\(incomplete) incomplete" + (streak ? " (the last \(model.incompleteRun) in a row)" : "")
         var room = width - keys.count - head.count - count.count - 1
@@ -367,7 +384,7 @@ struct DashboardView: View {
     /// Every key, over the graph until any key is pressed.
     private var help: some View {
         let keys: [(String, String)] = [
-            ("1 to 7, ← →, Tab", "choose the view: six graphs and the run by the hundred waves"),
+            ("1 to 8, ← →, Tab", "choose the view: six graphs, the run by the hundred waves, and the capture's own five"),
             ("d", "every row of a wave's table;  ,  and  .  step to older and newer waves; Esc closes"),
             ("l", "the log panel: everything, only votes and training, off"),
             ("↑ ↓ PgUp PgDn Home End", "scroll the log panel"),
@@ -537,8 +554,9 @@ struct DashboardView: View {
     // MARK: Graphs
 
     private var graphNames: [String] {
-        width >= 132 ? ["Enemies per wave", "Per spawn rate", "Mix: panel vs seen", "Chances", "Wave info", "By type", "By the hundred"]
-            : width >= 110 ? ["Per wave", "Per rate", "Mix", "Chances", "Wave info", "By type", "By 100"] : ["Wave", "Rate", "Mix", "Chance", "Info", "Type", "100s"]
+        width >= 150 ? ["Enemies per wave", "Per spawn rate", "Mix: panel vs seen", "Chances", "Wave info", "By type", "By the hundred", "Capture"]
+            : width >= 118 ? ["Per wave", "Per rate", "Mix", "Chances", "Wave info", "By type", "By 100", "Capture"]
+            : ["Wave", "Rate", "Mix", "Chance", "Info", "Type", "100s", "Capt"]
     }
 
     private var graphTabs: some View {
@@ -561,7 +579,7 @@ struct DashboardView: View {
     }
 
     @ViewBuilder private var graph: some View {
-        let waiting = Text(model.stats.isEmpty && (model.graph < 3 || model.graph >= 5) ? "  this view needs the enemy counts from the STATS tab: run with --stats"
+        let waiting = Text(model.stats.isEmpty && [0, 1, 2, 5, 6].contains(model.graph) ? "  this view needs the enemy counts from the STATS tab: run with --stats"
             : "  not enough readings yet").foregroundStyle(Palette.muted)
         switch model.graph {
         case 0:
@@ -651,8 +669,155 @@ struct DashboardView: View {
                     .chartBaseline(.zero)
                 }
             }
-        default:
+        case 6:
             hundredsTable
+        default:
+            captureGraph
+        }
+    }
+
+    // MARK: The capture's own graphs
+
+    /// How the reading itself went, as opposed to what was read.
+    @ViewBuilder private var captureGraph: some View {
+        let place = "  ← →  \(model.captureView + 1) of \(captureNames.count): \(captureNames[model.captureView])"
+        VStack(alignment: .leading, spacing: 0) {
+            switch model.captureView {
+            case 0: healthStrip
+            case 1: paceGraph
+            case 2: visitGraph
+            case 3: delayGraph
+            default: learningGraph
+            }
+            Text(place).foregroundStyle(Palette.accent).lineLimit(1)
+        }
+    }
+
+    /// One cell for each wave (or each few waves) of the battle, in two rows: how WAVE INFO was
+    /// read and how STATS was. Trouble shows as a stretch of colour, where it began and ended.
+    @ViewBuilder private var healthStrip: some View {
+        let health = model.health(cells: max(10, width - 14))
+        let marks = ["█", "▒", "×", "·"], names = ["by glyph", "by vote", "incomplete", "no reading"]
+        let colours = [Palette.good, Palette.warn, Palette.bad, Palette.muted]
+        if health.waveInfo.isEmpty {
+            Text("  not enough readings yet").foregroundStyle(Palette.muted)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(" How each wave was read" + (health.per > 1 ? ": a cell is \(health.per) waves and shows the worst of them" : ": a cell is one wave"))
+                    .foregroundStyle(Palette.muted).lineLimit(1)
+                ForEach(Array([("Wave Info", health.waveInfo, health.waveInfoCounts), ("STATS", health.stats, health.statsCounts)].enumerated()), id: \.offset) { _, row in
+                    if row.0 == "Wave Info" || !model.stats.isEmpty {
+                        HStack(spacing: 0) {
+                            Text(" " + fit(row.0, 10)).foregroundStyle(Palette.text)
+                            ForEach(Array(runs(row.1).enumerated()), id: \.offset) { _, run in
+                                Text(String(repeating: marks[run.state], count: run.count)).foregroundStyle(colours[run.state])
+                            }
+                        }
+                        .lineLimit(1)
+                        HStack(spacing: 0) {
+                            Text(fit("", 11))
+                            ForEach(0..<4, id: \.self) { state in
+                                Text("\(marks[state]) \(row.2[state]) \(names[state])   ").foregroundStyle(row.2[state] == 0 ? Palette.rule : colours[state])
+                            }
+                        }
+                        .lineLimit(1)
+                    }
+                }
+                HStack(spacing: 0) {
+                    Text(fit("", 11) + "wave \(health.from)").foregroundStyle(Palette.muted)
+                    Spacer(minLength: 1)
+                    Text("wave \(health.to)").foregroundStyle(Palette.muted)
+                }
+                .lineLimit(1)
+                .frame(width: min(width, 11 + health.waveInfo.count))
+            }
+        }
+    }
+
+    /// Runs of the same state, so a row of the strip is a few pieces of text and not one a cell.
+    private func runs(_ states: [Int]) -> [(state: Int, count: Int)] {
+        var out: [(state: Int, count: Int)] = []
+        for state in states {
+            if let last = out.last, last.state == state { out[out.count - 1].count += 1 } else { out.append((state, 1)) }
+        }
+        return out
+    }
+
+    /// A chart of seconds by wave for the capture's graphs.
+    private func secondsChart(_ title: String, _ lines: [(name: String, tone: BannerTone, points: [(wave: Int, value: Double)])]) -> some View {
+        let last = lines.compactMap { $0.points.last?.wave }.max() ?? 0, first = lines.compactMap { $0.points.first?.wave }.min() ?? 0
+        return lined(from: first, to: last) {
+            LineChart(title,
+                      series: lines.map { line in
+                          let now = line.points.suffix(10).map { $0.value }
+                          let recent = now.isEmpty ? "" : String(format: " %.1fs", now.reduce(0, +) / Double(now.count))
+                          return LineChartSeries(line.name + recent, points: buckets(line.points, into: width - 10).map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: line.tone)
+                      },
+                      height: graphRows - 5, width: width - 4)
+                .chartXAxis(.hidden)
+                .chartBaseline(.zero)
+        }
+    }
+
+    @ViewBuilder private var paceGraph: some View {
+        if model.paces.count < 2 {
+            Text("  not enough readings yet").foregroundStyle(Palette.muted)
+        } else {
+            secondsChart("Seconds each wave took, from when each was screenshotted (the figure after a name is its mean over the last ten)",
+                         [("a wave", .info, model.paces)])
+        }
+    }
+
+    @ViewBuilder private var visitGraph: some View {
+        let visits = model.waves.compactMap { wave in wave.visitSeconds.map { (wave: wave.wave, value: $0) } }
+        if visits.count < 2 {
+            Text("  this run has no times for its visits to STATS (they are recorded under --stats, in runs made since this graph was added)")
+                .foregroundStyle(Palette.muted).lineLimit(1)
+        } else {
+            // Both are seconds: while the visit stays well under the wave, no wave is missed.
+            secondsChart("Seconds away from WAVE INFO on each visit to STATS, against the seconds the wave took",
+                         [("a wave", .info, model.paces), ("away at STATS", .warning, visits)])
+        }
+    }
+
+    @ViewBuilder private var delayGraph: some View {
+        let delays = model.waves.compactMap { wave in wave.readSeconds.map { (wave: wave.wave, value: $0) } }
+        if delays.count < 2 || model.replaying && delays.allSatisfy({ $0.value > 86_400 }) {
+            Text("  this run has no times from screenshot to written row (recorded in runs made since this graph was added)")
+                .foregroundStyle(Palette.muted).lineLimit(1)
+        } else {
+            secondsChart("Seconds from a wave's screenshot to its row being written: reading it, and waiting for its STATS count"
+                         + (model.readingBehind > 0 ? " (\(model.readingBehind) waiting now)" : ""),
+                         [("screenshot to row", .warning, delays)])
+        }
+    }
+
+    /// The matcher converging: the share of readings that needed the vote should fall as drawings
+    /// are learned. The count of drawings has its own scale (0 to its latest value), as its name says.
+    @ViewBuilder private var learningGraph: some View {
+        let complete = model.waves.filter { $0.complete }
+        let counted = model.stats.filter { $0.complete }
+        if complete.count < 2 {
+            Text("  not enough readings yet").foregroundStyle(Palette.muted)
+        } else {
+            let plot = width - 10
+            let learned = model.waves.compactMap { wave in wave.learned.map { (wave: wave.wave, value: Double($0)) } }
+            let most = learned.map { $0.value }.max() ?? 0
+            let lines: [LineChartSeries] = [
+                LineChartSeries("Wave Info by vote", points: buckets(complete.map { ($0.wave, $0.reader == "vote" ? 100.0 : 0) }, into: plot)
+                    .map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: .info),
+                counted.count < 2 ? nil : LineChartSeries("STATS by vote", points: buckets(counted.map { ($0.wave, $0.byGlyph ? 0 : 100.0) }, into: plot)
+                    .map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: .warning),
+                most <= 0 ? nil : LineChartSeries("drawings learned 0→\(Int(most)) (own scale)", points: buckets(learned.map { ($0.wave, 100 * $0.value / most) }, into: plot)
+                    .map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: .success),
+            ].compactMap { $0 }
+            lined(from: complete.first!.wave, to: complete.last!.wave) {
+                LineChart("Share of readings that needed the vote, in percent" + (model.waiting > 0 ? " (\(model.waiting) drawings wait for a second sighting)" : ""),
+                          series: lines, height: graphRows - 5, width: width - 4)
+                    .chartXAxis(.hidden)
+                    .chartYAxis(wholePercent)
+                    .chartBaseline(.zero)
+            }
         }
     }
 
@@ -928,6 +1093,9 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         wave.attackSkips = object["attackSkips"] as? Int
         wave.healthSkips = object["healthSkips"] as? Int
         wave.activeEnemies = object["activeEnemies"] as? Int
+        wave.visitSeconds = object["statsVisitSeconds"] as? Double
+        wave.readSeconds = object["readSeconds"] as? Double
+        wave.learned = object["learned"] as? Int
         wave.complete = object["complete"] as? Bool ?? false
         wave.reader = (object["reader"] as? String) == "match" ? "glyph" : "vote"
         if let at = (object["capturedAt"] as? String).flatMap({ formatter.date(from: $0) }) { wave.at = at }

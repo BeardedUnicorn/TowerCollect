@@ -52,6 +52,11 @@ private let stampFormatter: DateFormatter = {
 }()
 func stamp(_ date: Date = Date()) -> String { stampFormatter.string(from: date) }
 func stampDate(_ capturedAt: String) -> Date? { stampFormatter.date(from: String(capturedAt.prefix(19))) }
+/// When a screenshot was taken, from its name ("2026-11-30T04-19-28-409.png"), to the millisecond.
+func shotDate(_ name: String) -> Date? {
+    guard name.count >= 23, let second = stampDate(name), let millis = Int(name.dropFirst(20).prefix(3)) else { return nil }
+    return second.addingTimeInterval(Double(millis) / 1000)
+}
 
 /// The time for a reading and the name its screenshot is kept under, from one reading of the
 /// clock. The name carries milliseconds: two captures can fall in one second.
@@ -415,10 +420,14 @@ func runMain() -> Never {
                     if let stats = step.stats { dashboardModel.record(stats) }
                     dashboardModel.record(step.wave)
                 }
-                for graph in 0..<7 {
+                // Every view, and each of the Capture view's five graphs.
+                for graph in 0..<8 {
                     dashboardModel.graph = graph
-                    Swift.print(renderDashboard(width: size.width, height: size.height))
-                    Swift.print("")
+                    for inner in 0..<(graph == 7 ? 5 : 1) {
+                        dashboardModel.captureView = inner
+                        Swift.print(renderDashboard(width: size.width, height: size.height))
+                        Swift.print("")
+                    }
                 }
             }
             exit(0)

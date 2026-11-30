@@ -28,6 +28,13 @@ struct WaveRecord: Sendable {
     /// "glyph" or "vote".
     var reader = "glyph"
     var at = Date()
+    // How the capture itself went for this wave. Nil where a run did not record it.
+    /// Seconds the driver was away from WAVE INFO on its visit to STATS.
+    var visitSeconds: Double? = nil
+    /// Seconds from the wave's screenshot to its row being written.
+    var readSeconds: Double? = nil
+    /// Drawings the matcher had learned in the run by the time this wave was written.
+    var learned: Int? = nil
 }
 
 /// One reading of the STATS tab's Total Enemies section.
@@ -115,6 +122,8 @@ final class CaptureModel {
     /// The keys' help, and one wave's whole table, shown over the graph when asked for.
     var showHelp = false
     var showDetail = false
+    /// Which of the Capture view's graphs is showing (0 to 4).
+    var captureView = 0
     /// How many waves back from the newest the table shown is.
     var detailBack = 0
 
@@ -354,6 +363,32 @@ final class CaptureModel {
         guard !replaying, status == .capturing, let last = lastWaveAt else { return (0, 0) }
         let seconds = now.timeIntervalSince(last), pace = max(recentPace ?? 10, 3)
         return (seconds, seconds > 10 * pace ? 2 : seconds > max(3 * pace, 15) ? 1 : 0)
+    }
+
+    /// How each wave of the battle was read, squeezed to `cells` cells: 0 by glyph, 1 by vote,
+    /// 2 incomplete, 3 no reading at all. A cell that covers several waves takes the worst of them.
+    /// The counts are by wave, in the same order.
+    func health(cells: Int) -> (waveInfo: [Int], stats: [Int], from: Int, to: Int, per: Int, waveInfoCounts: [Int], statsCounts: [Int]) {
+        // The battle in hand: from the last time the wave number fell.
+        var start = 0
+        for index in waves.indices.dropFirst() where waves[index].wave < waves[index - 1].wave || waves[index].tier != waves[index - 1].tier { start = index }
+        let battle = waves[start...]
+        guard let first = battle.first?.wave, let last = battle.last?.wave, last >= first, cells > 0 else { return ([], [], 0, 0, 1, [], []) }
+        let span = last - first + 1
+        var info = [Int](repeating: 3, count: span), counted = [Int](repeating: 3, count: span)
+        for wave in battle where wave.wave >= first && wave.wave <= last {
+            info[wave.wave - first] = !wave.complete ? 2 : wave.reader == "vote" ? 1 : 0
+        }
+        for reading in stats where reading.wave >= first && reading.wave <= last {
+            // A wave read twice keeps its better reading.
+            counted[reading.wave - first] = min(counted[reading.wave - first], !reading.complete ? 2 : reading.byGlyph ? 0 : 1)
+        }
+        let per = max(1, (span + cells - 1) / cells)
+        func squeeze(_ states: [Int]) -> [Int] {
+            stride(from: 0, to: span, by: per).map { states[$0..<min(span, $0 + per)].max() ?? 3 }
+        }
+        func tally(_ states: [Int]) -> [Int] { (0...3).map { state in states.filter { $0 == state }.count } }
+        return (squeeze(info), squeeze(counted), first, last, per, tally(info), tally(counted))
     }
 
     /// The wave the enemy totals are as of, when that is behind the wave being shown.

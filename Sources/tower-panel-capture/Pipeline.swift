@@ -135,6 +135,10 @@ final class ReadPipeline: @unchecked Sendable {
         return trip >= 0 ? trip : nil
     }
 
+    /// The driver is leaving WAVE INFO for STATS, and is back. The time away goes into the wave's row.
+    func visitBegins(_ trip: Int) { writer.async { visitBegan(trip) } }
+    func visitEnds(_ trip: Int, seconds: Double) { writer.async { visitEnded(trip, seconds: seconds) } }
+
     /// The driver will send no more STATS screenshots for a trip: its wave's row need not wait.
     func finishTrip(_ trip: Int) {
         writer.async { tripFinished(trip) }

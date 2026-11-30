@@ -32,7 +32,7 @@ func csvLine(_ reading: Reading, capturedAt: String, file: String) -> String {
     return fields.map(csvField).joined(separator: ",")
 }
 
-func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: StatsReading? = nil) -> String {
+func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: StatsReading? = nil, more: [String: Any] = [:]) -> String {
     var enemies: [String: [String: String]] = [:]
     for (name, values) in reading.enemies {
         var row: [String: String] = [:]
@@ -46,6 +46,7 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
         object["stats"] = stats.texts
         object["statsReader"] = stats.byGlyph ? "glyph" : "vote"
     }
+    for (name, value) in more { object[name] = value }
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
     object["headerWave"] = reading.headerWave
@@ -109,7 +110,7 @@ var missing = 0
 
 /// Writes one reading to the CSV and JSONL, with its wave's STATS reading if there is one, and
 /// decides whether its screenshot is kept.
-func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil) {
+func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -124,7 +125,13 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
 
     let name = (path as NSString).lastPathComponent
     append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
-    append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken), to: jsonPath)
+    // How the capture went for this wave: the delay from its screenshot to this row, the time the
+    // driver spent on its visit to STATS, and the drawings learned so far. Hundredths are enough.
+    var about: [String: Any] = ["learned": learnedSoFar]
+    let delay = shotDate(name).map { (Date().timeIntervalSince($0) * 100).rounded() / 100 }
+    if let delay = delay { about["readSeconds"] = delay }
+    if let visit = visit { about["statsVisitSeconds"] = (visit * 100).rounded() / 100 }
+    append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
         return
@@ -132,6 +139,9 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // The dashboard times the waves by when each was screenshotted, not when it was read.
     var wave = waveRecord(reading)
     if let taken = stampDate(capturedAt) { wave.at = taken }
+    wave.readSeconds = delay
+    wave.visitSeconds = visit
+    wave.learned = learnedSoFar
     emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings)
 }
 
@@ -189,6 +199,10 @@ var waitingRows: [Row] = []
 var finishedTrips: Set<Int> = []
 /// The complete STATS readings not yet written with a row, by tier and wave.
 var statsByWave: [String: StatsReading] = [:]
+/// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
+/// its visit to be timed, so the time goes into the row.
+var visitsUnderWay: Set<Int> = []
+var visitSeconds: [Int: Double] = [:]
 /// A row waits this long for its STATS reading, then is written without one.
 let longestWaitForStats = 90.0
 
@@ -234,7 +248,7 @@ func queue(_ row: Row) {
 /// finish in. `force` writes everything: the run is ending.
 func writeReadyRows(force: Bool = false) {
     while let first = waitingRows.first {
-        let ready = force || first.trip == nil || finishedTrips.contains(first.trip!)
+        let ready = force || first.trip == nil || (finishedTrips.contains(first.trip!) && !visitsUnderWay.contains(first.trip!))
             || Date().timeIntervalSince(first.queuedAt) > longestWaitForStats
         guard ready else { return }
         waitingRows.removeFirst()
@@ -244,7 +258,9 @@ func writeReadyRows(force: Bool = false) {
             // Readings for waves already written will never be asked for.
             statsByWave = statsByWave.filter { $0.value.tier != tier || ($0.value.wave ?? 0) > wave }
         }
-        record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats)
+        let visit = first.trip.flatMap { visitSeconds[$0] }
+        if let trip = first.trip { visitSeconds = visitSeconds.filter { $0.key > trip } }
+        record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit)
     }
 }
 
@@ -253,6 +269,14 @@ func writeReadyRows(force: Bool = false) {
 func statsArrived(_ stats: StatsReading, trip: Int, final: Bool) {
     if stats.complete, let tier = stats.tier, let wave = stats.wave { statsByWave["\(tier)|\(wave)"] = stats }
     if final { finishedTrips.insert(trip) }
+    writeReadyRows()
+}
+
+/// The driver has set off for STATS, and come back after so many seconds.
+func visitBegan(_ trip: Int) { visitsUnderWay.insert(trip) }
+func visitEnded(_ trip: Int, seconds: Double) {
+    visitsUnderWay.remove(trip)
+    visitSeconds[trip, default: 0] += seconds
     writeReadyRows()
 }
 

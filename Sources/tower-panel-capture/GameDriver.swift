@@ -344,6 +344,9 @@ let titlePattern = #"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#
 /// Goes to STATS, takes two screenshots of Total Enemies for the STATS lane, and comes straight
 /// back. Nothing is read here: a reading that will not come out costs the game no time.
 func statsVisit(trip: Int, last: Bool) {
+    let left = Date()
+    pipeline.visitBegins(trip)
+    defer { pipeline.visitEnds(trip, seconds: Date().timeIntervalSince(left)) }
     guard let seen = showStats() else {
         pipeline.finishTrip(trip)
         return

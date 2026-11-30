@@ -47,7 +47,7 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `statsVisitSeconds` (time away at STATS), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | Every STATS reading in the order taken, complete or not: Total Enemies, the twelve types, Summoned Enemies. |
 | `capture.log` | Every line the tool said, without colour. |
@@ -76,11 +76,16 @@ what you get when the output is not a terminal.
 - **Views** (keys 1 to 7): enemies per wave; per unit of spawn rate; the mix seen against the
   panel's chances; the chances by wave; Basic's health, attack, speed and the spawn rate by wave;
   each type's share by wave; and the run by the hundred waves, in figures.
+- **Capture** (key 8, then `←` `→` through its five graphs): how the reading itself went. A strip
+  with a cell for each wave showing how it was read (by glyph, by vote, incomplete, not at all),
+  for both tabs; the seconds each wave took; the seconds the driver was away at STATS, against
+  the wave's length; the seconds from a screenshot to its written row; and the share of readings
+  that needed the vote beside the drawings learned.
 - **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
 
 | Key | What it does |
 |---|---|
-| `1` to `7`, `←` `→`, Tab | Choose the view. |
+| `1` to `8`, `←` `→`, Tab | Choose the view. |
 | `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
 | `l` | Log panel: everything, only votes and training, off. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
