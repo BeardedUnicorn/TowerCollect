@@ -148,7 +148,7 @@ func drag(from start: CGPoint, to end: CGPoint) {
     }
     Thread.sleep(forTimeInterval: 0.25)
     post(.leftMouseUp, end)
-    if let window = window { backgroundNotice(active: false, window) }
+    if let window = window { backgroundEnd(window) }
     Thread.sleep(forTimeInterval: 0.5)
 }
 
@@ -408,8 +408,10 @@ func takeShot() -> Screenshot? {
 /// a click and a screenshot or two. If that does not bring the tab up (the tabs have moved, the
 /// STATS list is no longer on Total Enemies), the slow way is used: recognised looks, as in the set-up.
 func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
+    var looked = 0
     func arrived() -> (shot: Screenshot, key: String)? {
         guard let shot = takeShot() else { return nil }
+        looked += 1
         switch showing(shot.image) {
         case .stats(let key) where stats: return (shot, key)
         case .waveInfo(let key) where !stats: return (shot, key)
@@ -417,15 +419,45 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
             return nil
         }
     }
+    let began = Date()
+    /// TOWER_DRIVE_DEBUG=1 says how each switch went, for timing the driver.
+    func note(_ text: String) {
+        guard environment["TOWER_DRIVE_DEBUG"] != nil else { return }
+        FileHandle.standardError.write(String(format: "switch to %@: %@ after %.2fs (pictures by %@, %d looked at)\n", stats ? "STATS" : "WAVE INFO", text, Date().timeIntervalSince(began), camera.lastWay, looked).data(using: .utf8)!)
+    }
     if let places = tabPlaces, let window = findWindow(owner: options.app), !statsLost.load(ordering: .relaxed) || !stats {
         clickWindow = window
         let place = stats ? places.stats : places.waveInfo
-        tap(pointIn(window, fx: Double(place.x), fy: Double(place.y)), wait: 0.1)
-        for _ in 0..<6 {
+        // A picture costs nothing, so the screen is watched closely for the tab to come up. A
+        // click that has not brought it up within half a second is made again.
+        let point = pointIn(window, fx: Double(place.x), fy: Double(place.y))
+        var taps = 0
+        let limit = Date().addingTimeInterval(2.2)
+        while Date() < limit {
             guard !stopRequested else { return nil }
-            if let found = arrived() { return found }
-            pause(0.1)
+            tap(point, wait: 0.05)
+            taps += 1
+            let again = Date().addingTimeInterval(0.5)
+            while Date() < again {
+                if let found = arrived() {
+                    note("by its place, \(taps) click\(taps == 1 ? "" : "s")")
+                    return found
+                }
+                pause(0.04)
+            }
         }
+        note("NOT by its place")
+        if environment["TOWER_DRIVE_DEBUG"] != nil, let shot = takeShot() {
+            // What the screen showed when the quick way gave up, and what the driver made of it.
+            var seen = "neither"
+            if case .stats(let key) = showing(shot.image) { seen = "STATS \(key)" }
+            if case .waveInfo(let key) = showing(shot.image) { seen = "WAVE INFO \(key)" }
+            let pixels = Pixels(shot.image)
+            FileHandle.standardError.write("  the driver saw: \(seen); table found: \(pixels.flatMap(panelGlyphs) != nil) (\(matchFailure)); title key: \(pixels.flatMap { titleKey($0, shot.image) } ?? "none"); place \(place)\n".data(using: .utf8)!)
+            writePNG(shot.image, to: "\(outDir)/debug-\(stats ? "stats" : "waveinfo")-\(shot.name).png")
+        }
+    } else {
+        note("no place known for the tab")
     }
     guard !stopRequested else { return nil }
     if stats {
@@ -434,6 +466,7 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
     } else {
         guard showWaveInfo() else { return nil }
     }
+    note("the slow way")
     return arrived()
 }
 
@@ -443,6 +476,8 @@ let statsLost = Atomic<Bool>(false)
 
 /// A STATS screenshot goes to be read, under the name STATS screenshots are kept by.
 func sendStats(_ shot: Screenshot) {
+    // A run started with --no-setup has not yet found the modal's edges to cut kept screenshots to.
+    if statsCropBox == nil, options.cropKept, let seen = look(), statsInView(seen) { statsCropBox = modalBox(seen) }
     let name = "\(shot.name)-stats.png"
     pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image))
 }

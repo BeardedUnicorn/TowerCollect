@@ -215,6 +215,9 @@ final class ReadPipeline: @unchecked Sendable {
 
     // MARK: The STATS lane
 
+    /// The last "read by vote" line said. Only the STATS lane touches it.
+    private var lastVoteSaid = ""
+
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
         guard let image = job.image ?? loadImage(job.path) else {
@@ -226,7 +229,10 @@ final class ReadPipeline: @unchecked Sendable {
         let stats = readStats(image, expecting: waveOf(job.trip, upTo: 20))
         if stats.complete {
             lastStats = stats
-            if !stats.voteRows.isEmpty {
+            // Said once for a wave and a set of rows: STATS is read every second.
+            let said = "\(stats.wave ?? 0) \(stats.voteRows)"
+            if !stats.voteRows.isEmpty, said != lastVoteSaid {
+                lastVoteSaid = said
                 print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
             }
         } else if stats.texts.count < statNames.count / 2 {

@@ -141,7 +141,7 @@ WAVE INFO for the wave it is paused at, sets the speed, and then stays on STATS:
 3. When the next wave begins, the last STATS screenshot of the wave that read completely is the
    count written for it, and the wave's row is written.
 
-The time away from STATS is a click, a screenshot and a click. The price of staying on STATS is
+The time away from STATS is a click, a screenshot and a click: about 0.4 seconds a wave, measured. The price of staying on STATS is
 that a wave's table is screenshotted a moment after the wave begins, not before: a wave shorter
 than that moment (a second or two) would lose its WAVE INFO row. The Capture view's third graph
 shows the time away against the wave's length.
@@ -149,6 +149,9 @@ shows the time away against the wave's length.
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system;
   `--foreground-clicks` uses the real mouse where it does not.
+- The game's window is streamed into memory (ScreenCaptureKit), and a look is the stream's newest
+  frame, which costs nothing measurable. The screenshot command it replaced took about a second a
+  picture. A PNG is written only for a screenshot that is kept.
 - One thread drives the game and reads nothing. Screenshots are read on two other threads (Wave
   Info, STATS) and written in wave order by a third, so a slow reading costs the game no time.
 - The tabs are told apart, and a new wave seen, from the screenshot's pixels. If the tabs cannot be
@@ -170,12 +173,15 @@ shows the time away against the wave's length.
 ./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
 ```
 
-`--stats-probe` prints what `--stats` can find on the screen as it is, and clicks nothing. Every
+`--stats-probe` prints what `--stats` can find on the screen as it is, and clicks nothing. `--capture-check`
+takes the window's picture both ways (from the stream, and by the screenshot command) and says
+whether they match and how long each takes; it clicks nothing either. Every
 option is listed in the header of `Sources/tower-panel-capture/main.swift`.
 
 Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
 looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
-names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could not cut a panel.
+names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could not cut a panel, `TOWER_DRIVE_DEBUG=1`
+says how each tab switch went and how long it took.
 
 ## When readings are incomplete
 
@@ -194,6 +200,7 @@ names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could n
 |---|---|
 | `main.swift` | The option list, and the call that starts the program. |
 | `Options.swift` | Options and their parsing. |
+| `State.swift` | The program's state, in six groups, each with its owner written on it. |
 | `GameWindow.swift` | Finding the window, screenshotting it, clicks. |
 | `VoteReader.swift` | The text recogniser, the vote, and the checks and repairs on a reading. |
 | `GlyphMatcher.swift` | The glyph matcher, its templates, learning. |

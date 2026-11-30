@@ -61,6 +61,17 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     private var stream: SCStream? = nil
     private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat)? = nil
     private var newest: CVPixelBuffer? = nil
+    private var newestAt = Date.distantPast
+    /// When the game was last clicked. A picture must be newer than this: after a background
+    /// click the stream was seen to go silent, still holding the frame from before the click.
+    private var clickedAt = Date.distantPast
+
+    /// The driver has just clicked in the game: what the stream holds is from before it.
+    func clicked() {
+        lock.lock()
+        clickedAt = Date()
+        lock.unlock()
+    }
     /// When the system last sent anything, a frame or word that nothing has changed.
     private var heardAt = Date.distantPast
     private let frames = DispatchQueue(label: "window frames")
@@ -68,6 +79,8 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     private var failures = 0
     /// How the last picture was taken, for the checks: "memory" or "file".
     private(set) var lastWay = ""
+    /// Why the stream last gave no picture, for the checks.
+    private var why = ""
     /// The colour space the screenshot command's pictures are in, once one has been looked at.
     private var colours: String? = nil
     private var coloursKnown = false
@@ -80,6 +93,9 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
                 return image
             }
             failures += 1
+            if environment["TOWER_DRIVE_DEBUG"] != nil {
+                FileHandle.standardError.write("  camera: the stream gave no picture (\(why)); failure \(failures) of 3\n".data(using: .utf8)!)
+            }
             stop()
         }
         let path = NSTemporaryDirectory() + "tower-panel-capture-\(getpid()).png"
@@ -102,10 +118,39 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         // (the system says so at least once a second while it is alive) is started again.
         if let now = current, now.id != window.id || now.width != Int((window.bounds.width * now.scale).rounded())
             || now.height != Int((window.bounds.height * now.scale).rounded()) || silentFor > 5 {
+            why = "restarted: window \(now.id)→\(window.id), \(now.width)x\(now.height) against \(Int((window.bounds.width * now.scale).rounded()))x\(Int((window.bounds.height * now.scale).rounded())), silent \(String(format: "%.1f", silentFor))s"
+            if environment["TOWER_DRIVE_DEBUG"] != nil { FileHandle.standardError.write("  camera: \(why)\n".data(using: .utf8)!) }
             stop()
             current = nil
         }
-        if current == nil, !start(window) { return nil }
+        if current == nil, !start(window) {
+            why = "the stream would not start"
+            return nil
+        }
+        // After a click, wait a moment for a frame taken since. If none comes the stream has
+        // stalled: a new one starts with the window as it is now.
+        lock.lock()
+        let since = clickedAt
+        var fresh = newestAt > since
+        lock.unlock()
+        if !fresh {
+            let patience = Date().addingTimeInterval(0.3)
+            while !fresh && Date() < patience {
+                Thread.sleep(forTimeInterval: 0.01)
+                lock.lock()
+                fresh = newestAt > since
+                lock.unlock()
+            }
+            if !fresh {
+                // (Not seen since pictures stopped holding the stream's buffers; kept as a guard.)
+                if environment["TOWER_DRIVE_DEBUG"] != nil { FileHandle.standardError.write("  camera: no frame since the click; a new stream\n".data(using: .utf8)!) }
+                stop()
+                guard start(window) else {
+                    why = "the stream would not start again"
+                    return nil
+                }
+            }
+        }
         // The first frame takes a moment after a start.
         let limit = Date().addingTimeInterval(2)
         var frame: CVPixelBuffer? = nil
@@ -115,10 +160,30 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             lock.unlock()
             if frame == nil { Thread.sleep(forTimeInterval: 0.01) }
         } while frame == nil && Date() < limit
-        guard let buffer = frame else { return nil }
-        var image: CGImage? = nil
-        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
-        return image
+        guard let buffer = frame else {
+            why = "no frame within two seconds of starting"
+            return nil
+        }
+        return copied(buffer)
+    }
+
+    /// A frame's pixels, copied out of the stream's buffer into a picture of their own.
+    ///
+    /// The stream has only a few buffers and reuses them. A picture that merely pointed at one
+    /// would hold it for as long as the picture lived, and the tool keeps several pictures at a
+    /// time (waiting to be read, or kept for a wave): the stream ran out of buffers and stopped
+    /// sending frames. The copy is ten megabytes and takes a millisecond or two.
+    private func copied(_ buffer: CVPixelBuffer) -> CGImage? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer), rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        let space = CVImageBufferGetColorSpace(buffer)?.takeUnretainedValue() ?? colours.flatMap { CGColorSpace(name: $0 as CFString) } ?? CGColorSpaceCreateDeviceRGB()
+        // The stream's frames are blue, green, red, then a byte that is not used.
+        let layout = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
+        guard let provider = CGDataProvider(data: Data(bytes: base, count: rowBytes * height) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes, space: space,
+                       bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     private func start(_ window: GameWindow) -> Bool {
@@ -150,7 +215,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             configuration.pixelFormat = kCVPixelFormatType_32BGRA
             if let colours = colours { configuration.colorSpaceName = colours as CFString }
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-            configuration.queueDepth = 3
+            configuration.queueDepth = 5
             let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
             guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)) != nil,
                   (try? await stream.startCapture()) != nil else { return nil }
@@ -171,6 +236,9 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         stream = nil
         streaming = nil
         newest = nil
+        newestAt = .distantPast
+        // A new stream's first frame is the window as it is: nothing older is left to mistake.
+        clickedAt = .distantPast
         lock.unlock()
         if let old = old.map(Unchecked.init) { _ = waitFor(2) { () -> Bool? in try? await old.value.stopCapture(); return true } }
     }
@@ -182,7 +250,10 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         lock.lock()
         heardAt = Date()
         // Only a complete frame carries a picture; the rest say the window has not changed.
-        if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) { newest = pixels }
+        if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) {
+            newest = pixels
+            newestAt = Date()
+        }
         lock.unlock()
     }
 }
@@ -262,6 +333,11 @@ func backgroundMouse(_ type: NSEvent.EventType, at point: CGPoint, command: Bool
     }
     event.postToPid(window.pid)
 }
+/// The end of a background click: the notice an app gets when it stops being active.
+func backgroundEnd(_ window: GameWindow) {
+    backgroundNotice(active: false, window)
+}
+
 func backgroundBegin(_ window: GameWindow, at point: CGPoint) {
     backgroundNotice(active: true, window)
     backgroundMouse(.leftMouseDown, at: .zero, command: true, window)
@@ -274,12 +350,13 @@ func screenMouse(_ type: CGEventType, at point: CGPoint) {
 }
 
 func click(at point: CGPoint, press: Double = 0.08) {
+    defer { camera.clicked() }
     if clickMode == .background, let window = clickWindow {
         backgroundBegin(window, at: point)
         backgroundMouse(.leftMouseDown, at: point, window)
         Thread.sleep(forTimeInterval: press)
         backgroundMouse(.leftMouseUp, at: point, window)
-        backgroundNotice(active: false, window)
+        backgroundEnd(window)
         return
     }
     for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
