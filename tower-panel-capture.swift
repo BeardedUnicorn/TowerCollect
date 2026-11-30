@@ -65,6 +65,9 @@
 //                          the script hold off until it has been still for three seconds.
 //   --click-probe          Check that background clicks work here: opens the modal, changes tab,
 //                          drags the STATS list and closes the modal, and reports each.
+//                          Launch it before starting a battle and it waits for the battle and
+//                          pauses it the moment it appears, so wave 1 is recorded; launched during
+//                          a battle, it pauses that battle within about two seconds.
 //   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if
 //                          a wave ends before both tabs have been read.
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
@@ -329,18 +332,82 @@ func screenMouse(_ type: CGEventType, at point: CGPoint) {
     CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
-func click(at point: CGPoint) {
+func click(at point: CGPoint, press: Double = 0.08) {
     if clickMode == .background, let window = clickWindow {
         backgroundBegin(window, at: point)
         backgroundMouse(.leftMouseDown, at: point, window)
-        Thread.sleep(forTimeInterval: 0.08)
+        Thread.sleep(forTimeInterval: press)
         backgroundMouse(.leftMouseUp, at: point, window)
         backgroundNotice(active: false, window)
         return
     }
     for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
         screenMouse(type, at: point)
-        Thread.sleep(forTimeInterval: 0.08)
+        Thread.sleep(forTimeInterval: press)
+    }
+}
+
+/// Several quick clicks on one spot, for a button that steps a value (the game's speed).
+func burst(_ point: CGPoint, count: Int) {
+    for _ in 0..<max(0, count) {
+        click(at: point, press: 0.025)
+        Thread.sleep(forTimeInterval: 0.035)
+    }
+}
+
+/// The game's speed and where its text is, from the strip of the window the speed control sits
+/// in. Reading just that strip is several times quicker than reading the whole window.
+func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? {
+    let strip = CGRect(x: 0.5, y: 0.40, width: 0.46, height: 0.22)
+    for word in recognise(image, region: strip) {
+        let text = word.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
+        guard let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) else { continue }
+        // A region's words are placed within the region: put this one back in the window.
+        return (value, strip.minX + word.box.midX * strip.width, strip.minY + word.box.midY * strip.height)
+    }
+    return nil
+}
+
+/// When the script was launched, and how long after that the game was paused.
+let launched = Date()
+var pausedAfter: Double? = nil
+
+/// Pauses the game as the very first thing --stats does. Everything after it is slow (loading the
+/// readers, then the set-up), and until the game is paused waves go by unrecorded: early waves at
+/// x5.0 last only a few seconds. One screenshot, one read of the speed strip, then enough quick
+/// clicks on "-" to reach zero from the speed shown (clicks past zero do nothing). The set-up
+/// that follows confirms the pause and finishes it step by step if the burst fell short.
+func pauseAtOnce(app: String, folder: String, foreground: Bool) {
+    guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
+    let path = "\(folder)/pause.png"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    var waiting = false
+    let giveUp = Date().addingTimeInterval(600)
+    while Date() < giveUp {
+        guard let window = findWindow(owner: app), capture(window, to: path), let image = loadImage(path) else {
+            Thread.sleep(forTimeInterval: 0.5)
+            continue
+        }
+        if let speed = speedInStrip(image) {
+            clickMode = foreground ? .screen : .background
+            clickWindow = window
+            if speed.value > 0 {
+                // The buttons sit either side of the number. A step is half a unit or less.
+                burst(pointIn(window, fx: Double(speed.x - 0.075), fy: Double(1 - speed.y)), count: Int((speed.value / 0.25).rounded(.up)) + 2)
+            }
+            pausedAfter = Date().timeIntervalSince(launched)
+            return
+        }
+        if !waiting {
+            // No speed control. If the modal is open it is only hidden, and the set-up will close
+            // the modal and pause. Otherwise no battle is showing yet: wait for one, so the script
+            // can be launched first and the battle paused the moment it starts.
+            if recognise(image).contains(where: { firstMatch(#"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
+            waiting = true
+            print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (Ctrl-C to give up.)", .bold, .yellow))
+            fflush(stdout)
+        }
+        Thread.sleep(forTimeInterval: 0.2)
     }
 }
 
@@ -2014,6 +2081,7 @@ let stamp: () -> String = {
 let outDir = options.outDir ?? "out/\(stamp())"
 learningPersists = true
 do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
+if options.stats, !options.noSetup { pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks) }
 let csvPath = "\(outDir)/readings.csv"
 let jsonPath = "\(outDir)/readings.jsonl"
 if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
@@ -2337,13 +2405,17 @@ func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (
 
 /// Clicks the minus or plus button until the speed reads `target`. The modal must be closed: it
 /// covers the speed control.
+/// How much one click on "+" or "-" changes the speed, once a click has shown it.
+var speedStep: Double? = nil
+
 func setSpeed(_ target: Double) {
     var stuck = 0, last: Double? = nil
-    for _ in 0..<60 {
+    for _ in 0..<40 {
         pollStop()
         guard stopRequested == 0 else { stopNow() }
         guard let seen = look(), let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
         if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
+        if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
         stuck = speed.value == last ? stuck + 1 : 0
         if stuck > 3 {
             say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
@@ -2351,7 +2423,14 @@ func setSpeed(_ target: Double) {
         }
         last = speed.value
         // The buttons sit either side of the number, a little under a tenth of the window away.
-        tap(seen.point(speed.word, right: speed.value > target ? -0.075 : 0.075), wait: 0.3)
+        let button = seen.point(speed.word, right: speed.value > target ? -0.075 : 0.075)
+        if let step = speedStep, step > 0 {
+            // The size of a step is known: send the rest of the clicks together, then look once.
+            burst(button, count: min(40, Int((abs(target - speed.value) / step).rounded())))
+            pause(0.25)
+        } else {
+            tap(button, wait: 0.3)
+        }
     }
     fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
@@ -2470,10 +2549,16 @@ func takeStats() {
 func setUpForStats() {
     print(paint("Setting the game up…", .dim))
     fflush(stdout)
+    if pausedAfter != nil { say(paint("✓", .green) + " pause sent as soon as the battle was seen") }
     if let seen = look(), seen.modalOpen { closeModal() }
     setSpeed(0)
-    _ = openModal()
+    let opened = openModal()
     say(paint("✓", .green) + " modal open")
+    // Say which wave the game was caught at, so a late start shows here and not later in the data.
+    if let title = opened.title, let m = firstMatch(#"Wave\s*(\d+)"#, in: title.text), let wave = Int(m[1]) {
+        say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
+            : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
+    }
     _ = showStats()
     say(paint("✓", .green) + " STATS scrolled to Total Enemies")
     closeModal()
