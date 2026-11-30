@@ -120,8 +120,7 @@ func getReady() {
     }
     var state = warning("no window owned by \"\(options.app)\" is on screen yet. Waiting for it.")
     if let window = findWindow(owner: options.app) {
-        let probe = "\(outDir)/ready-check.png"
-        if options.reopen == nil, capture(window, to: probe), let image = loadImage(probe) {
+        if options.reopen == nil, let image = picture(of: window) {
             let reading = readPanel(image)
             readerCounts = (0, 0)
             if reading.panelOpen {
@@ -135,7 +134,6 @@ func getReady() {
         } else {
             state = paint("✗ the game window is found but could not be captured. Check Screen Recording permission.", .bold, .red)
         }
-        try? FileManager.default.removeItem(atPath: probe)
     }
     print("  " + state)
     print(paint("● Ready", .bold, .green) + paint(String(format: " after %.1fs.", Date().timeIntervalSince(began)), .dim)
@@ -219,16 +217,11 @@ func runStats() -> Never {
                 nothingKnownSince = nil
                 if key != lastPanelKey {
                     newWave(key)
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip))
-                } else {
-                    try? FileManager.default.removeItem(atPath: shot.path)
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
                 }
-                if let (back, backKey) = switchTo(stats: true) {
-                    if backKey == lastPanelKey { sendStats(back) } else { try? FileManager.default.removeItem(atPath: back.path) }
-                }
+                if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
             case .neither:
                 // The modal was closed, or something is in front of it.
-                try? FileManager.default.removeItem(atPath: shot.path)
                 lost += 1
                 if lost == 5 {
                     sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
@@ -260,14 +253,14 @@ func runLoop() {
         }
         let (capturedAt, shot) = captureStamp()
         let path = "\(outDir)/\(shot).png"
-        if capture(window, to: path), let image = loadImage(path) {
+        if let image = picture(of: window) {
             standingProblem = nil
             let reading = readPanel(image)
             rememberReading(reading)
             if options.everyWave {
-                recordOncePerWave(reading, capturedAt: capturedAt, path: path)
+                recordOncePerWave(reading, capturedAt: capturedAt, path: path, image: image)
             } else {
-                record(reading, capturedAt: capturedAt, path: path)
+                record(reading, capturedAt: capturedAt, path: path, image: image)
             }
             missing = reading.panelOpen ? 0 : missing + 1
             if missing == (options.everyWave ? 10 : 3) { print(timePrefix(capturedAt) + warning("The Wave Info panel is not showing. Open it in the game.")) }
@@ -309,6 +302,74 @@ func runAll() {
     getReady()
     if options.stats { runStats() }
     runLoop()
+}
+
+/// --capture-check: takes the window's picture both ways, in memory and by the screenshot command,
+/// and says whether they are the same picture, how long each takes, and what each reads as.
+/// Clicks nothing.
+func checkCapture() {
+    guard let window = findWindow(owner: options.app) else { fail("no window owned by \"\(options.app)\" is on screen") }
+    func timed<Value>(_ work: () -> Value) -> (Value, Double) {
+        let began = Date()
+        let value = work()
+        return (value, Date().timeIntervalSince(began))
+    }
+    let file = NSTemporaryDirectory() + "tower-capture-check-\(getpid()).png"
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    _ = picture(of: window) // the first one finds the window, which takes longer
+    var quickTimes: [Double] = [], slowTimes: [Double] = []
+    var quick: CGImage? = nil, slow: CGImage? = nil
+    for _ in 0..<5 {
+        let (image, seconds) = timed { picture(of: window) }
+        quick = image
+        quickTimes.append(seconds)
+    }
+    print("in memory:          \(quick.map { "\($0.width) x \($0.height)" } ?? "failed")  taken by \(camera.lastWay)  "
+        + String(format: "%.0f ms each", 1000 * quickTimes.sorted()[quickTimes.count / 2]))
+    for _ in 0..<3 {
+        let (image, seconds) = timed { capture(window, to: file) ? loadImage(file) : nil }
+        slow = image
+        slowTimes.append(seconds)
+    }
+    print("screenshot command: \(slow.map { "\($0.width) x \($0.height)" } ?? "failed")  "
+        + String(format: "%.0f ms each (before the file is read)", 1000 * slowTimes.sorted()[slowTimes.count / 2]))
+    guard let quick = quick, let slow = slow else { return }
+    if let a = Pixels(quick), let b = Pixels(slow), a.width == b.width, a.height == b.height {
+        var differ = 0, far = 0
+        for index in stride(from: 0, to: a.data.count, by: 4) {
+            let distance = max(abs(Int(a.data[index]) - Int(b.data[index])), abs(Int(a.data[index + 1]) - Int(b.data[index + 1])), abs(Int(a.data[index + 2]) - Int(b.data[index + 2])))
+            if distance > 0 { differ += 1 }
+            if distance > 8 { far += 1 }
+        }
+        // The top of the modal (its title and tabs) does not move between the two pictures.
+        var still = 0, stillDiffer = 0, stillFar = 0, worst = 0
+        for y in (a.height * 3 / 100)..<(a.height * 12 / 100) {
+            for x in (a.width / 5)..<(a.width * 4 / 5) {
+                let index = (y * a.width + x) * 4
+                let distance = max(abs(Int(a.data[index]) - Int(b.data[index])), abs(Int(a.data[index + 1]) - Int(b.data[index + 1])), abs(Int(a.data[index + 2]) - Int(b.data[index + 2])))
+                still += 1
+                if distance > 0 { stillDiffer += 1 }
+                if distance > 2 { stillFar += 1 }
+                worst = max(worst, distance)
+            }
+        }
+        print(String(format: "in the title and tabs, which hardly move: %.2f%% of pixels differ, %.2f%% by more than 2, by %d at most", 100 * Double(stillDiffer) / Double(max(1, still)), 100 * Double(stillFar) / Double(max(1, still)), worst)
+            + "  (in memory: \(quick.colorSpace?.name as String? ?? "no colour space"); command: \(slow.colorSpace?.name as String? ?? "unnamed colour space"))")
+        let all = a.width * a.height
+        print(String(format: "pixels that differ: %.2f%%; by more than 8 in a channel: %.2f%% (the game draws between the two, so some do)", 100 * Double(differ) / Double(all), 100 * Double(far) / Double(all)))
+    } else {
+        print(paint("the two pictures are different sizes: the glyph templates would not fit the in-memory one", .bold, .red))
+    }
+    for (name, image) in [("in memory", quick), ("screenshot command", slow)] {
+        let matched = matchPanel(image)
+        let shown: String
+        switch showing(image) {
+        case .waveInfo(let key): shown = "WAVE INFO, \(key)"
+        case .stats(let key): shown = "STATS, \(key)"
+        case .neither: shown = "neither tab"
+        }
+        print("\(name): the driver sees \(shown); the matcher reads " + (matched.panelOpen ? "Tier \(matched.tier!) wave \(matched.panelWave!), \(matched.complete ? "complete" : "incomplete: unsure of \(matched.unsettled.prefix(5))")" : "no panel"))
+    }
 }
 
 /// The program, start to finish: the option decides the mode.
@@ -481,6 +542,11 @@ func runMain() -> Never {
     do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
     if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
     deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
+
+    if options.captureCheck {
+        checkCapture()
+        exit(0)
+    }
 
     if options.statsProbe {
         probeForStats()

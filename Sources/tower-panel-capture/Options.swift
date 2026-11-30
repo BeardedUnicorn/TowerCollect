@@ -54,6 +54,7 @@ struct Options {
     var replay: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
+    var captureCheck = false
 }
 
 /// The options this run was started with. Set first thing, before anything reads them.
@@ -137,6 +138,7 @@ func parseOptions() -> Options {
         case "--once": options.once = true
         case "--plain": options.plain = true
         case "--no-motion": options.noMotion = true
+        case "--capture-check": options.captureCheck = true
         case "--replay": options.replay = value(flag)
         case "--render":
             let parts = value(flag).lowercased().split(separator: "x").compactMap { Int($0) }

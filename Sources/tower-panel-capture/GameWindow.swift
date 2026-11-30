@@ -5,6 +5,9 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import ImageIO
+import CoreMedia
+import ScreenCaptureKit
+import VideoToolbox
 import Vision
 
 // MARK: - Finding and capturing the window
@@ -33,6 +36,8 @@ func findWindow(owner: String) -> GameWindow? {
     return best
 }
 
+/// The window's picture by the system's screenshot command, written to a file. This is the slow
+/// way (a process, a PNG written and read back); it is kept for when the quick way fails.
 func capture(_ window: GameWindow, to path: String) -> Bool {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -41,6 +46,176 @@ func capture(_ window: GameWindow, to path: String) -> Bool {
     do { try process.run() } catch { return false }
     process.waitUntilExit()
     return process.terminationStatus == 0 && FileManager.default.fileExists(atPath: path)
+}
+
+/// Takes the window's picture straight into memory, with ScreenCaptureKit: no process, and no
+/// file unless the screenshot turns out to be one that is kept. The window need not be in front.
+///
+/// A stream of the window is kept running, and a picture is its newest frame, which costs almost
+/// nothing. (A single ScreenCaptureKit screenshot, like the screenshot command, took about a
+/// second on the game's window; the stream delivers thirty frames a second.) The system sends a
+/// frame when the window's content changes, so the newest frame is always what the window shows.
+final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
+    // Guards the frame and the stream's state: frames arrive on their own queue.
+    private let lock = NSLock()
+    private var stream: SCStream? = nil
+    private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat)? = nil
+    private var newest: CVPixelBuffer? = nil
+    /// When the system last sent anything, a frame or word that nothing has changed.
+    private var heardAt = Date.distantPast
+    private let frames = DispatchQueue(label: "window frames")
+    /// Stream captures that have failed in a row. After a few the slow way is used for good.
+    private var failures = 0
+    /// How the last picture was taken, for the checks: "memory" or "file".
+    private(set) var lastWay = ""
+    /// The colour space the screenshot command's pictures are in, once one has been looked at.
+    private var colours: CFString? = nil
+    private var coloursKnown = false
+
+    func picture(of window: GameWindow) -> CGImage? {
+        if failures < 3 {
+            if let image = fromStream(window) {
+                failures = 0
+                lastWay = "memory"
+                return image
+            }
+            failures += 1
+            stop()
+        }
+        let path = NSTemporaryDirectory() + "tower-panel-capture-\(getpid()).png"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        guard capture(window, to: path), let image = loadImage(path) else { return nil }
+        // The file is about to go: have the pixels in memory first.
+        guard let pixels = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        pixels.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        lastWay = "file"
+        return pixels.makeImage()
+    }
+
+    private func fromStream(_ window: GameWindow) -> CGImage? {
+        lock.lock()
+        var current = streaming
+        let silentFor = Date().timeIntervalSince(heardAt)
+        lock.unlock()
+        // A stream for another window, for this one at another size, or one that has gone quiet
+        // (the system says so at least once a second while it is alive) is started again.
+        if let now = current, now.id != window.id || now.width != Int((window.bounds.width * now.scale).rounded())
+            || now.height != Int((window.bounds.height * now.scale).rounded()) || silentFor > 5 {
+            stop()
+            current = nil
+        }
+        if current == nil, !start(window) { return nil }
+        // The first frame takes a moment after a start.
+        let limit = Date().addingTimeInterval(2)
+        var frame: CVPixelBuffer? = nil
+        repeat {
+            lock.lock()
+            frame = newest
+            lock.unlock()
+            if frame == nil { Thread.sleep(forTimeInterval: 0.01) }
+        } while frame == nil && Date() < limit
+        guard let buffer = frame else { return nil }
+        var image: CGImage? = nil
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+        return image
+    }
+
+    private func start(_ window: GameWindow) -> Bool {
+        let id = window.id, bounds = window.bounds
+        // The glyph templates were cut from the screenshot command's pictures, and match pixel
+        // for pixel. Left to itself a stream gives its frames in another colour space, where
+        // nearly every pixel is a little off. So one picture is taken the slow way first, to
+        // learn the colour space the stream must use (Display P3 on the screen this was built on).
+        if !coloursKnown {
+            let path = NSTemporaryDirectory() + "tower-panel-capture-colours-\(getpid()).png"
+            if capture(window, to: path), let image = loadImage(path) { colours = image.colorSpace?.name }
+            try? FileManager.default.removeItem(atPath: path)
+            coloursKnown = true
+        }
+        let colours = self.colours
+        let made: (stream: SCStream, width: Int, height: Int, scale: CGFloat)? = waitFor(4) { [self] in
+            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+                  let found = content.windows.first(where: { $0.windowID == id }) else { return nil }
+            let filter = SCContentFilter(desktopIndependentWindow: found)
+            let configuration = SCStreamConfiguration()
+            // The window at the screen's own resolution, without its shadow or the pointer: what
+            // the screenshot command gives with -o, the size the glyph templates were cut at.
+            let scale = CGFloat(filter.pointPixelScale)
+            configuration.width = Int((bounds.width * scale).rounded())
+            configuration.height = Int((bounds.height * scale).rounded())
+            configuration.showsCursor = false
+            configuration.ignoreShadowsSingleWindow = true
+            configuration.scalesToFit = false
+            configuration.pixelFormat = kCVPixelFormatType_32BGRA
+            if let colours = colours { configuration.colorSpaceName = colours }
+            configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+            configuration.queueDepth = 3
+            let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
+            guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)) != nil,
+                  (try? await stream.startCapture()) != nil else { return nil }
+            return (stream, configuration.width, configuration.height, scale)
+        }
+        guard let made = made else { return false }
+        lock.lock()
+        stream = made.stream
+        streaming = (id, made.width, made.height, made.scale)
+        heardAt = Date()
+        lock.unlock()
+        return true
+    }
+
+    private func stop() {
+        lock.lock()
+        let old = stream
+        stream = nil
+        streaming = nil
+        newest = nil
+        lock.unlock()
+        if let old = old { _ = waitFor(2) { () -> Bool? in try? await old.stopCapture(); return true } }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen else { return }
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
+        let status = (attachments?.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
+        lock.lock()
+        heardAt = Date()
+        // Only a complete frame carries a picture; the rest say the window has not changed.
+        if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) { newest = pixels }
+        lock.unlock()
+    }
+}
+
+/// Runs a piece of asynchronous work and waits for it, for a caller that is an ordinary thread.
+func waitFor<Value>(_ seconds: Double, _ work: @escaping @Sendable () async -> Value?) -> Value? {
+    let box = WaitBox<Value>(), done = DispatchSemaphore(value: 0)
+    Task.detached {
+        box.value = await work()
+        done.signal()
+    }
+    return done.wait(timeout: .now() + seconds) == .success ? box.value : nil
+}
+
+/// What `waitFor` hands back across threads: written once, before the semaphore is signalled.
+final class WaitBox<Value>: @unchecked Sendable { var value: Value? = nil }
+
+let camera = WindowCamera()
+/// The game window's picture, in memory.
+func picture(of window: GameWindow) -> CGImage? { camera.picture(of: window) }
+
+/// Writes a picture to a file as a PNG. Lossless, so it reads the same afterwards.
+@discardableResult
+func writePNG(_ image: CGImage, to path: String) -> Bool {
+    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return false }
+    CGImageDestinationAddImage(destination, image, nil)
+    return CGImageDestinationFinalize(destination)
+}
+
+/// One part of a picture, given in the recogniser's fractions (which measure up from the bottom).
+func cropped(_ image: CGImage, to box: CGRect) -> CGImage? {
+    let width = CGFloat(image.width), height = CGFloat(image.height)
+    return image.cropping(to: CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height).integral)
 }
 
 /// How a click reaches the game.
@@ -154,12 +329,10 @@ var pausedAfter: Double? = nil
 /// that follows confirms the pause and finishes it step by step if the burst fell short.
 func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
-    let path = "\(folder)/pause.png"
-    defer { try? FileManager.default.removeItem(atPath: path) }
     var waiting = false
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
-        guard let window = findWindow(owner: app), capture(window, to: path), let image = loadImage(path) else {
+        guard let window = findWindow(owner: app), let image = picture(of: window) else {
             Thread.sleep(forTimeInterval: 0.5)
             continue
         }

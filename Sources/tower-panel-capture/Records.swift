@@ -106,24 +106,37 @@ func describe(_ reading: Reading) -> String {
 }
 
 var lastSignature: String? = nil
-var previousUnkept: String? = nil // the last screenshot, if nothing has made it worth keeping yet
+/// The last screenshot, if nothing has made it worth keeping yet: the next reading may (a step keeps the one before it too).
+var previousUnkept: (path: String, image: CGImage?)? = nil
 var count = 0
 var missing = 0
 
 
 /// Writes one reading to the CSV and JSONL, with its wave's STATS reading if there is one, and
 /// decides whether its screenshot is kept.
-func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil) {
+///
+/// A screenshot arrives as a picture in memory, and its file is written here, only if it is kept.
+/// (One that arrives as a file already written, with no picture, is deleted here if it is not.)
+func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil, image: CGImage? = nil) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
     // Keep a changed reading and the one before it, so each step has a before and an after.
     // An incomplete read is kept too: the screenshot is then the only record.
     let keep = options.keepAll || changed || sample || (reading.panelOpen && !reading.complete)
-    if changed, lastSignature != nil { previousUnkept = nil }
-    if let stale = previousUnkept { try? FileManager.default.removeItem(atPath: stale) }
-    previousUnkept = keep ? nil : path
-    if keep, options.cropKept { cropToPanel(path, reading) }
+    if changed, lastSignature != nil {
+        if let before = previousUnkept, let picture = before.image { writePNG(picture, to: before.path) }
+        previousUnkept = nil
+    }
+    if let stale = previousUnkept, stale.image == nil { try? FileManager.default.removeItem(atPath: stale.path) }
+    previousUnkept = keep ? nil : (path, image)
+    if keep {
+        if let image = image {
+            writePNG(options.cropKept ? panelOnly(image, reading) ?? image : image, to: path)
+        } else if options.cropKept {
+            cropToPanel(path, reading)
+        }
+    }
     if reading.panelOpen { lastSignature = reading.signature }
 
     let name = (path as NSString).lastPathComponent
@@ -188,6 +201,8 @@ struct Row {
     var capturedAt: String
     var path: String
     var trip: Int?
+    /// The screenshot, when it is still only in memory.
+    var image: CGImage? = nil
     var queuedAt = Date()
 }
 
@@ -216,7 +231,7 @@ func flushHeld() {
 
 /// One reading per wave: the first complete read of each wave is written, and every later look at
 /// the same wave is discarded. A wave that never reads completely is written as incomplete.
-func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, trip: Int? = nil) {
+func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, trip: Int? = nil, image: CGImage? = nil) {
     guard reading.panelOpen, let tier = reading.tier, let wave = reading.panelWave else {
         try? FileManager.default.removeItem(atPath: path)
         return
@@ -226,7 +241,7 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
         watchedWave = (tier, wave)
         watchedWaveWritten = false
     }
-    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip)
+    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image)
     if watchedWaveWritten {
         try? FileManager.default.removeItem(atPath: path)
     } else if reading.complete {
@@ -270,23 +285,24 @@ func writeReadyRows(force: Bool = false) {
         }
         let visit = first.trip.flatMap { visitSeconds[$0] }
         if let trip = first.trip { visitSeconds = visitSeconds.filter { $0.key > trip } }
-        record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit)
+        record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image)
     }
 }
 
 /// The STATS reading kept so far for each wave still under way, with its screenshot.
-var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?)] = [:]
+var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?, image: CGImage?)] = [:]
 
 /// One of a wave's STATS screenshots has been read. Every one is read; the one kept is the last
 /// that read completely (the count as the wave ended), or the last of all if none did. The
 /// screenshot of a reading that is not kept, or is replaced, is deleted.
-func statsRead(_ stats: StatsReading, trip: Int, capturedAt: String, name: String, path: String?, crop: CGRect? = nil) {
+func statsRead(_ stats: StatsReading, trip: Int, capturedAt: String, name: String, path: String?, crop: CGRect? = nil, image: CGImage? = nil) {
+    // A screenshot still only in memory has no file to delete: letting go of it is enough.
     if let kept = tripStats[trip], kept.stats.complete, !stats.complete {
-        if let path = path { try? FileManager.default.removeItem(atPath: path) }
+        if let path = path, image == nil { try? FileManager.default.removeItem(atPath: path) }
         return
     }
-    if let old = tripStats[trip]?.path { try? FileManager.default.removeItem(atPath: old) }
-    tripStats[trip] = (stats, capturedAt, name, path, crop)
+    if let old = tripStats[trip], let path = old.path, old.image == nil { try? FileManager.default.removeItem(atPath: path) }
+    tripStats[trip] = (stats, capturedAt, name, path, crop, image)
 }
 
 /// A wave is over. Its kept STATS reading is written to stats.csv and waits for the wave's row;
@@ -296,8 +312,12 @@ func tripFinished(_ trip: Int) {
     if let kept = tripStats.removeValue(forKey: trip) {
         if let path = kept.path {
             if options.keepAll || !kept.stats.complete {
-                if options.cropKept, let box = kept.crop { cropFile(path, to: box) }
-            } else {
+                if let image = kept.image {
+                    writePNG(options.cropKept ? kept.crop.flatMap { cropped(image, to: $0) } ?? image : image, to: path)
+                } else if options.cropKept, let box = kept.crop {
+                    cropFile(path, to: box)
+                }
+            } else if kept.image == nil {
                 try? FileManager.default.removeItem(atPath: path)
             }
         }

@@ -806,14 +806,13 @@ func rereadRow(_ shot: Shot, as preparation: Preparation, band: CGRect, name: St
 /// the footer's second lines and the panel's border. Lossless, so it reads the same afterwards.
 /// A screenshot whose panel was not found is left whole.
 func cropToPanel(_ path: String, _ reading: Reading) {
-    guard let box = reading.panelBox, let image = loadImage(path) else { return }
-    let padded = CGRect(x: box.minX - 0.07, y: box.minY - 0.05, width: box.width + 0.10, height: box.height + 0.07)
-        .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-    // The recogniser measures up from the bottom; pixels are counted down from the top.
-    let width = CGFloat(image.width), height = CGFloat(image.height)
-    let pixels = CGRect(x: padded.minX * width, y: (1 - padded.maxY) * height, width: padded.width * width, height: padded.height * height).integral
-    guard let cropped = image.cropping(to: pixels),
-          let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
-    CGImageDestinationAddImage(destination, cropped, nil)
-    CGImageDestinationFinalize(destination)
+    guard let image = loadImage(path), let panel = panelOnly(image, reading) else { return }
+    writePNG(panel, to: path)
+}
+
+/// A screenshot cut down to the panel, or nil if the reading did not find the panel.
+func panelOnly(_ image: CGImage, _ reading: Reading) -> CGImage? {
+    guard let box = reading.panelBox else { return nil }
+    return cropped(image, to: CGRect(x: box.minX - 0.07, y: box.minY - 0.05, width: box.width + 0.10, height: box.height + 0.07)
+        .intersection(CGRect(x: 0, y: 0, width: 1, height: 1)))
 }

@@ -85,6 +85,9 @@
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
 //                          modal must be open and STATS already scrolled to Total Enemies.
 //   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
+//   --capture-check        Take the window's picture both ways (in memory, and by the screenshot
+//                          command) and say whether they match, how long each takes and what
+//                          each reads as. Clicks nothing.
 //   --where                Print the mouse position as window fractions once a second, to find
 //                          the two points --reopen needs. No capture.
 //   --reopen cx,cy,ox,oy   Before each capture, click the panel's close button at (cx,cy) and

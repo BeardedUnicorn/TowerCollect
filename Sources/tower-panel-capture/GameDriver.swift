@@ -60,9 +60,8 @@ struct Look {
     }
 }
 
-var lookPath: String { "\(outDir)/look.png" }
 func look() -> Look? {
-    guard let window = findWindow(owner: options.app), capture(window, to: lookPath), let image = loadImage(lookPath) else { return nil }
+    guard let window = findWindow(owner: options.app), let image = picture(of: window) else { return nil }
     clickWindow = window
     let seen = Look(window: window, image: image, words: recognise(image))
     // Where the two tabs are, as fractions of the window, for switching without a recognised look.
@@ -164,7 +163,6 @@ func stopNow() -> Never {
     print("")
     // Everything screenshotted is read and written before the totals are said.
     pipeline.drain()
-    try? FileManager.default.removeItem(atPath: lookPath)
     sayClosingSummary()
     endProgram(0)
 }
@@ -407,7 +405,7 @@ func showing(_ image: CGImage) -> Showing {
     return words.contains { firstMatch(#"^Chance\b"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil } ? .waveInfo(key) : .stats(key)
 }
 
-/// One screenshot of the game, kept as a file for a reader.
+/// One screenshot of the game, in memory, with the file it would be kept as.
 struct Screenshot {
     var path: String
     var capturedAt: String
@@ -420,10 +418,7 @@ func takeShot() -> Screenshot? {
     guard let window = findWindow(owner: options.app) else { return nil }
     let (capturedAt, name) = captureStamp()
     let path = "\(outDir)/\(name).png"
-    guard capture(window, to: path), let image = loadImage(path) else {
-        try? FileManager.default.removeItem(atPath: path)
-        return nil
-    }
+    guard let image = picture(of: window) else { return nil }
     clickWindow = window
     return Screenshot(path: path, capturedAt: capturedAt, name: name, image: image)
 }
@@ -440,7 +435,6 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
         case .stats(let key) where stats: return (shot, key)
         case .waveInfo(let key) where !stats: return (shot, key)
         default:
-            try? FileManager.default.removeItem(atPath: shot.path)
             return nil
         }
     }
@@ -470,9 +464,8 @@ let statsLost = Atomic<Bool>(false)
 
 /// A STATS screenshot goes to be read, under the name STATS screenshots are kept by.
 func sendStats(_ shot: Screenshot) {
-    let name = "\(shot.name)-stats.png", path = "\(outDir)/\(name)"
-    try? FileManager.default.moveItem(atPath: shot.path, toPath: path)
-    pipeline.read(StatsJob(path: path, capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox))
+    let name = "\(shot.name)-stats.png"
+    pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image))
 }
 
 /// The wave has changed (or its WAVE INFO has to be looked at again): go to WAVE INFO for one
@@ -490,13 +483,11 @@ func visitWaveInfo() {
             currentTrip += 1
             lastPanelKey = key
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
     } else {
         pipeline.noWaveInfo(for: currentTrip)
     }
-    if let (shot, key) = switchTo(stats: true) {
-        if key == lastPanelKey { sendStats(shot) } else { try? FileManager.default.removeItem(atPath: shot.path) }
-    }
+    if let (shot, key) = switchTo(stats: true), key == lastPanelKey { sendStats(shot) }
 }
 
 /// The user's set-up: pause, open the modal, find Total Enemies on STATS, screenshot WAVE INFO
@@ -523,7 +514,7 @@ func setUpForStats() {
     showWaveInfo()
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         lastPanelKey = key
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: 0))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: 0, image: shot.image))
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else {
         pipeline.noWaveInfo(for: 0)
@@ -562,8 +553,7 @@ func findTheWayBack() -> Bool {
         let since = nothingKnownSince ?? Date()
         nothingKnownSince = since
         if Date().timeIntervalSince(since) >= 60 {
-            try? FileManager.default.removeItem(atPath: "\(outDir)/battle-ended.png")
-            try? FileManager.default.copyItem(atPath: lookPath, toPath: "\(outDir)/battle-ended.png")
+            writePNG(seen.image, to: "\(outDir)/battle-ended.png")
             return true
         }
     }
@@ -586,7 +576,6 @@ func probeForStats() {
     print("Total Enemies section in view: \(statsInView(seen))")
     if seen.modalOpen, !seen.onWaveInfo { print(describe(readStats(seen.image))) }
     print("accessibility permission (needed to click): \(AXIsProcessTrusted())")
-    try? FileManager.default.removeItem(atPath: lookPath)
 }
 
 /// --click-probe: checks that background clicks work here. With the game not in front it opens
@@ -637,5 +626,4 @@ func probeClicks() {
     let moved = hypot(cursor().x - before.x, cursor().y - before.y) > 2
     print("open the modal: \(yes(opened))   change tab: \(yes(tabs))   drag the list: \(yes(dragged))   close the modal: \(yes(closed))")
     print("cursor moved meanwhile: \(moved)   front app: \(frontBefore) → \(front())")
-    try? FileManager.default.removeItem(atPath: lookPath)
 }

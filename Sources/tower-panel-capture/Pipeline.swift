@@ -78,9 +78,12 @@ final class Lane: @unchecked Sendable {
 /// A screenshot of the WAVE INFO tab for the Wave Info lane. `trip` numbers the wave as the
 /// driver counts them; the STATS screenshots taken during that wave carry the same number.
 struct WaveJob {
+    /// Where the screenshot is kept if it is kept. The file is there already only when `image` is nil.
     var path: String
     var capturedAt: String
     var trip: Int?
+    /// The screenshot, in memory.
+    var image: CGImage? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -92,6 +95,8 @@ struct StatsJob {
     var trip: Int
     /// The modal's part of the screenshot, for --save-all.
     var crop: CGRect?
+    /// The screenshot, in memory. The file at `path` is there already only when this is nil.
+    var image: CGImage? = nil
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -114,14 +119,22 @@ final class ReadPipeline: @unchecked Sendable {
     // MARK: From the driver
 
     func read(_ job: WaveJob) {
+        var job = job
+        if let image = job.image, crowded, writePNG(image, to: job.path) { job.image = nil }
         waveLane.async { self.readWave(job) }
         sayBehind()
     }
 
     func read(_ job: StatsJob) {
+        var job = job
+        if let image = job.image, crowded, writePNG(image, to: job.path) { job.image = nil }
         statsLane.async { self.readStatsTab(job) }
         sayBehind()
     }
+
+    /// Screenshots wait in memory. When the readers are this far behind, a new one is written to
+    /// its file and waits there, so a long backlog costs disk and not memory.
+    private var crowded: Bool { behind > 12 }
 
     /// Whether the Wave Info lane has asked for another screenshot of this trip's wave (its
     /// reading of the last one was incomplete). Asking clears the request.
@@ -162,7 +175,7 @@ final class ReadPipeline: @unchecked Sendable {
 
     private func readWave(_ job: WaveJob) {
         defer { sayBehind() }
-        guard let image = loadImage(job.path) else {
+        guard let image = job.image ?? loadImage(job.path) else {
             if let trip = job.trip { settle(trip, nil) }
             return
         }
@@ -174,7 +187,7 @@ final class ReadPipeline: @unchecked Sendable {
             // An incomplete reading: another look at the same wave may read completely.
             if reading.panelOpen, !reading.complete { frameWanted.store(trip, ordering: .relaxed) }
         }
-        writer.async { recordOncePerWave(reading, capturedAt: job.capturedAt, path: job.path, trip: job.trip) }
+        writer.async { recordOncePerWave(reading, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image) }
     }
 
     private func settle(_ trip: Int, _ wave: (tier: Int, wave: Int)?) {
@@ -202,7 +215,7 @@ final class ReadPipeline: @unchecked Sendable {
 
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
-        guard let image = loadImage(job.path) else {
+        guard let image = job.image ?? loadImage(job.path) else {
             try? FileManager.default.removeItem(atPath: job.path)
             return
         }
@@ -218,7 +231,7 @@ final class ReadPipeline: @unchecked Sendable {
             // Hardly any of the section's rows: the list is no longer scrolled to Total Enemies.
             statsLost.store(true, ordering: .relaxed)
         }
-        writer.async { statsRead(stats, trip: job.trip, capturedAt: job.capturedAt, name: job.name, path: job.path, crop: job.crop) }
+        writer.async { statsRead(stats, trip: job.trip, capturedAt: job.capturedAt, name: job.name, path: job.path, crop: job.crop, image: job.image) }
     }
 
     // MARK: The dashboard
