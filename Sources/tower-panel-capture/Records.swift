@@ -45,6 +45,9 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
     if let stats = stats {
         object["stats"] = stats.texts
         object["statsReader"] = stats.byGlyph ? "glyph" : "vote"
+        // The count is the last one read before the wave ended. (Runs made while the tool dwelt
+        // on WAVE INFO have no such mark: their count was read as the wave began.)
+        object["statsAt"] = "end"
     }
     for (name, value) in more { object[name] = value }
     object["tier"] = reading.tier
@@ -130,7 +133,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     var about: [String: Any] = ["learned": learnedSoFar]
     let delay = shotDate(name).map { (Date().timeIntervalSince($0) * 100).rounded() / 100 }
     if let delay = delay { about["readSeconds"] = delay }
-    if let visit = visit { about["statsVisitSeconds"] = (visit * 100).rounded() / 100 }
+    if let visit = visit { about["tabVisitSeconds"] = (visit * 100).rounded() / 100 }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
@@ -166,7 +169,7 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
 }
 
 func statsRecord(_ stats: StatsReading) -> StatsRecord {
-    var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph)
+    var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph, atEnd: true)
     for (name, text) in stats.texts {
         if firstMatch(#"^\d+$"#, in: text) != nil, let value = Double(text) { record.counts[name] = value } else { record.texts[name] = text }
     }
@@ -240,6 +243,13 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
 /// A settled reading joins the rows waiting to be written.
 func queue(_ row: Row) {
     waitingRows.append(row)
+    // A row that waits for its wave to end is shown on the dashboard now; the same wave comes
+    // again, with its count, when the row is written.
+    if row.trip != nil, outputView == .dashboard {
+        var wave = waveRecord(row.reading)
+        if let taken = stampDate(row.capturedAt) { wave.at = taken }
+        onMain { dashboardModel.record(wave) }
+    }
     writeReadyRows()
 }
 
@@ -264,15 +274,58 @@ func writeReadyRows(force: Bool = false) {
     }
 }
 
-/// A STATS reading has been read. A complete one waits for its wave's row. `final` says the trip
-/// that took it will send nothing more.
-func statsArrived(_ stats: StatsReading, trip: Int, final: Bool) {
-    if stats.complete, let tier = stats.tier, let wave = stats.wave { statsByWave["\(tier)|\(wave)"] = stats }
-    if final { finishedTrips.insert(trip) }
+/// The STATS reading kept so far for each wave still under way, with its screenshot.
+var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?)] = [:]
+
+/// One of a wave's STATS screenshots has been read. Every one is read; the one kept is the last
+/// that read completely (the count as the wave ended), or the last of all if none did. The
+/// screenshot of a reading that is not kept, or is replaced, is deleted.
+func statsRead(_ stats: StatsReading, trip: Int, capturedAt: String, name: String, path: String?, crop: CGRect? = nil) {
+    if let kept = tripStats[trip], kept.stats.complete, !stats.complete {
+        if let path = path { try? FileManager.default.removeItem(atPath: path) }
+        return
+    }
+    if let old = tripStats[trip]?.path { try? FileManager.default.removeItem(atPath: old) }
+    tripStats[trip] = (stats, capturedAt, name, path, crop)
+}
+
+/// A wave is over. Its kept STATS reading is written to stats.csv and waits for the wave's row;
+/// its screenshot stays when every one is kept, and when it did not read completely (it is then
+/// the only record).
+func tripFinished(_ trip: Int) {
+    if let kept = tripStats.removeValue(forKey: trip) {
+        if let path = kept.path {
+            if options.keepAll || !kept.stats.complete {
+                if options.cropKept, let box = kept.crop { cropFile(path, to: box) }
+            } else {
+                try? FileManager.default.removeItem(atPath: path)
+            }
+        }
+        if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
+        append(statsCsvLine(kept.stats, capturedAt: kept.capturedAt, file: kept.name), to: statsCsvPath)
+        if kept.stats.complete, let tier = kept.stats.tier, let wave = kept.stats.wave {
+            statsByWave["\(tier)|\(wave)"] = kept.stats
+        } else {
+            // A complete reading goes out with its wave; an incomplete one is reported here.
+            emitIncomplete(stats: statsRecord(kept.stats), detail: stripColor(describe(kept.stats)).trimmingCharacters(in: .whitespaces))
+        }
+    }
+    finishedTrips.insert(trip)
     writeReadyRows()
 }
 
-/// The driver has set off for STATS, and come back after so many seconds.
+/// The run is ending: every wave still under way is over.
+func finishEveryTrip() {
+    for trip in tripStats.keys.sorted() { tripFinished(trip) }
+}
+
+/// One reading for a wave, and whether it is the wave's last. (What a test hands the writer.)
+func statsArrived(_ stats: StatsReading, trip: Int, final: Bool) {
+    statsRead(stats, trip: trip, capturedAt: "", name: "", path: nil)
+    if final { tripFinished(trip) }
+}
+
+/// The driver has left STATS for WAVE INFO, and come back after so many seconds.
 func visitBegan(_ trip: Int) { visitsUnderWay.insert(trip) }
 func visitEnded(_ trip: Int, seconds: Double) {
     visitsUnderWay.remove(trip)
@@ -280,7 +333,3 @@ func visitEnded(_ trip: Int, seconds: Double) {
     writeReadyRows()
 }
 
-func tripFinished(_ trip: Int) {
-    finishedTrips.insert(trip)
-    writeReadyRows()
-}

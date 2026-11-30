@@ -23,7 +23,7 @@
 //                          (change with --interval) and writes a row the first time each wave
 //                          reads completely. A wave the Wave Skip card skips is never shown by
 //                          the game, so it cannot be recorded.
-//   --interval <seconds>   Time between captures (default 45, or 2 with --every-wave).
+//   --interval <seconds>   Time between captures (default 45; 2 with --every-wave; 1 with --stats).
 //   --out <dir>            Where to write (default out/<start time> beside Package.swift).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
@@ -61,7 +61,11 @@
 //   --stats                Also record the STATS tab's Total Enemies each wave (a running count of
 //                          every enemy type). The script works the game itself: it pauses it,
 //                          opens the modal, scrolls STATS to Total Enemies, sets the game speed,
-//                          then switches between the two tabs every wave. Implies --every-wave.
+//                          and then stays on STATS, screenshotting it every second. When the
+//                          title shows a new wave it goes to WAVE INFO for one screenshot and
+//                          comes straight back. Every STATS screenshot is read; the last one read
+//                          completely before the wave ends is the count written for that wave.
+//                          Implies --every-wave.
 //                          Its clicks go to the game in the background: the mouse is left alone
 //                          and the game window can sit behind other windows (not minimised).
 //                          Counts go to stats.csv and into each wave's row of readings.jsonl.

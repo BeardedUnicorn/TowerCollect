@@ -5,6 +5,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import ImageIO
+import Synchronization
 import Vision
 
 // MARK: - Driving the game for --stats
@@ -63,8 +64,19 @@ var lookPath: String { "\(outDir)/look.png" }
 func look() -> Look? {
     guard let window = findWindow(owner: options.app), capture(window, to: lookPath), let image = loadImage(lookPath) else { return nil }
     clickWindow = window
-    return Look(window: window, image: image, words: recognise(image))
+    let seen = Look(window: window, image: image, words: recognise(image))
+    // Where the two tabs are, as fractions of the window, for switching without a recognised look.
+    if seen.modalOpen, let waveInfo = seen.tab(stats: false), let stats = seen.tab(stats: true) {
+        func fraction(_ point: CGPoint) -> CGPoint {
+            CGPoint(x: (point.x - window.bounds.minX) / window.bounds.width, y: (point.y - window.bounds.minY) / window.bounds.height)
+        }
+        tabPlaces = (fraction(waveInfo), fraction(stats))
+    }
+    return seen
 }
+
+/// Where the WAVE INFO and STATS tabs were last found, as fractions of the window.
+var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? = nil
 
 // Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
 // script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
@@ -236,8 +248,9 @@ func closeModal() {
     }
 }
 
-func showWaveInfo() {
-    bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
+@discardableResult
+func showWaveInfo() -> Bool {
+    return nil != bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
         guard let tab = seen.tab(stats: false) else { return false }
         tap(tab)
         return true
@@ -264,7 +277,10 @@ func showStats() -> Look? {
             if let tab = seen.tab(stats: true) { tap(tab) }
             continue
         }
-        if statsInView(seen) { return seen }
+        if statsInView(seen) {
+            statsCropBox = modalBox(seen)
+            return seen
+        }
         guard let title = seen.title else { continue }
         // Drag inside the list, well below the tabs. Up moves on through the list; if the section's
         // end is showing but not its start, the list has gone too far and is dragged back a little.
@@ -307,65 +323,184 @@ func cropFile(_ path: String, to box: CGRect) {
     CGImageDestinationFinalize(destination)
 }
 
-/// The visit to STATS the driver is on, counted from the set-up's (0), and what the WAVE INFO
-/// title showed when it was made.
+// The order of a wave under --stats.
+//
+// The driver stays on STATS. Each look there is a screenshot of Total Enemies, and every one is
+// read; the last one read completely before the wave ends is the count written for that wave. The
+// modal's title is on both tabs, so the driver sees a new wave begin from STATS, by its pixels.
+// It then goes to WAVE INFO for one screenshot (the table does not change within a wave) and
+// comes straight back. The time on WAVE INFO is a click, a screenshot and a click.
+
+/// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
 var currentTrip = 0
 var lastPanelKey: String? = nil
-
-/// What the WAVE INFO tab's title shows, without reading the panel; nil when the table is not
-/// showing. The driver compares it from one look to the next to see a new wave begin.
-///
-/// The panel is found by its pixels and the title spelled from the stored drawings, which takes a
-/// few hundredths of a second. A title with a drawing not yet known is told apart by its shapes.
-/// Where the layout cannot be found by pixels at all (a window size the cut does not fit), the
-/// recogniser is asked.
-func panelKey(_ image: CGImage) -> String? {
-    if let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) {
-        if matcherAvailable {
-            // The Wave Info lane adds to the templates as it learns.
-            learningLock.lock()
-            defer { learningLock.unlock() }
-            let title = spell(pixels, glyphs.title, with: glyphTemplates().title, white: true)
-            if title.sure { return title.text }
-        }
-        var hasher = Hasher()
-        for piece in glyphs.title.pieces { hasher.combine(GlyphShape(pixels, piece, in: glyphs.title, white: true)) }
-        return "#\(hasher.finalize())"
-    }
-    let words = recognise(image)
-    guard words.contains(where: { firstMatch(#"^Chance\b"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }),
-          let title = words.first(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) else { return nil }
-    return title.text.filter { !$0.isWhitespace }
-}
+/// The modal's part of a STATS screenshot, for --save-all. Found when STATS is scrolled into place.
+var statsCropBox: CGRect? = nil
 
 /// The modal's title, "Tier 1 - Wave 50", as the recogniser returns it.
 let titlePattern = #"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#
 
-/// Goes to STATS, takes two screenshots of Total Enemies for the STATS lane, and comes straight
-/// back. Nothing is read here: a reading that will not come out costs the game no time.
-func statsVisit(trip: Int, last: Bool) {
-    let left = Date()
-    pipeline.visitBegins(trip)
-    defer { pipeline.visitEnds(trip, seconds: Date().timeIntervalSince(left)) }
-    guard let seen = showStats() else {
-        pipeline.finishTrip(trip)
-        return
+/// Where the title sits in a screenshot, learned from a WAVE INFO screenshot (whose layout the
+/// matcher can find). It is in the same place on STATS, which has no layout to find it by.
+struct TitlePlace {
+    var span: Range<Int>
+    var line: Range<Int>
+    var top: Int
+    var unit: Int
+    var width: Int
+    var height: Int
+}
+var titlePlace: TitlePlace? = nil
+
+/// What the title says, as a key to compare from one look to the next: "Tier1-Wave50". Nil when
+/// there is no title where it should be (the modal is closed or covered), or its place is unknown.
+///
+/// The title is spelled from the stored drawings, which takes hundredths of a second. If a glyph
+/// is not known for sure, the recogniser reads just the title's strip.
+func titleKey(_ pixels: Pixels, _ image: CGImage) -> String? {
+    guard let place = titlePlace, place.width == pixels.width, place.height == pixels.height else { return nil }
+    let pieces = glyphPieces(pixels, white: true, x: place.span, line: place.line)
+    guard pieces.count >= 10 else { return nil }
+    if matcherAvailable {
+        // The Wave Info lane adds to the templates as it learns.
+        learningLock.lock()
+        let title = spell(pixels, GlyphRun(pieces: pieces, top: place.top, unit: place.unit), with: glyphTemplates().title, white: true)
+        learningLock.unlock()
+        if title.sure, firstMatch(#"^Tier\d+-Wave\d+$"#, in: title.text) != nil { return title.text }
     }
-    let (capturedAt, shot) = captureStamp()
-    let first = "\(outDir)/\(shot)-stats.png"
-    try? FileManager.default.copyItem(atPath: lookPath, toPath: first)
-    var paths = [first]
-    // A second one a moment later: the counts have moved on, so a digit that would not read in
-    // the first is likely a different digit, or sits differently, in the second.
-    pause(0.15)
-    let second = "\(outDir)/\(shot)-stats-b.png"
-    if !stopRequested, capture(seen.window, to: second) { paths.append(second) }
-    pipeline.read(StatsJob(paths: paths, capturedAt: capturedAt, name: "\(shot)-stats.png", trip: trip, crop: modalBox(seen), last: last))
-    showWaveInfo()
+    let tall = CGFloat(place.line.count) / CGFloat(place.height)
+    let strip = CGRect(x: 0, y: 1 - CGFloat(place.line.upperBound) / CGFloat(place.height) - tall, width: 1, height: tall * 3)
+        .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    return recognise(image, region: strip).lazy.compactMap { titleKey(in: $0.text) }.first
 }
 
-/// The user's set-up: pause, open the modal, find Total Enemies on STATS, close, set the speed,
-/// open again on WAVE INFO.
+/// A title the recogniser read, as the same key the matcher gives.
+func titleKey(in text: String) -> String? {
+    guard let m = firstMatch(#"^Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)$"#, in: text.trimmingCharacters(in: .whitespaces)) else { return nil }
+    return "Tier\(m[1])-Wave\(m[2])"
+}
+
+/// What a screenshot shows, as far as the driver needs: which tab, and the title's key.
+enum Showing {
+    case waveInfo(String)
+    case stats(String)
+    case neither
+}
+
+/// Tells the two tabs apart without reading them. WAVE INFO is the one whose table the matcher
+/// can find by its pixels; with the title in place and no table, the modal is on STATS. Where the
+/// layout cannot be found by pixels at all (a window size the cut does not fit), the recogniser
+/// is asked, which is slower.
+func showing(_ image: CGImage) -> Showing {
+    guard let pixels = Pixels(image) else { return .neither }
+    if let glyphs = panelGlyphs(pixels) {
+        titlePlace = TitlePlace(span: glyphs.titleSpan, line: glyphs.titleLine, top: glyphs.title.top, unit: glyphs.title.unit,
+                                width: pixels.width, height: pixels.height)
+        if let key = titleKey(pixels, image) { return .waveInfo(key) }
+    } else if let key = titleKey(pixels, image) {
+        return .stats(key)
+    }
+    guard titlePlace == nil || titlePlace!.width != pixels.width || titlePlace!.height != pixels.height else { return .neither }
+    // No WAVE INFO screenshot has been cut yet at this size: read the screen once.
+    let words = recognise(image)
+    guard let key = words.lazy.compactMap({ titleKey(in: $0.text) }).first else { return .neither }
+    return words.contains { firstMatch(#"^Chance\b"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil } ? .waveInfo(key) : .stats(key)
+}
+
+/// One screenshot of the game, kept as a file for a reader.
+struct Screenshot {
+    var path: String
+    var capturedAt: String
+    /// The file's name without its extension.
+    var name: String
+    var image: CGImage
+}
+
+func takeShot() -> Screenshot? {
+    guard let window = findWindow(owner: options.app) else { return nil }
+    let (capturedAt, name) = captureStamp()
+    let path = "\(outDir)/\(name).png"
+    guard capture(window, to: path), let image = loadImage(path) else {
+        try? FileManager.default.removeItem(atPath: path)
+        return nil
+    }
+    clickWindow = window
+    return Screenshot(path: path, capturedAt: capturedAt, name: name, image: image)
+}
+
+/// Clicks a tab and looks until the screen shows it, and gives the screenshot that does.
+///
+/// The click goes where the tab was last found, and the screen is told by its pixels, so this is
+/// a click and a screenshot or two. If that does not bring the tab up (the tabs have moved, the
+/// STATS list is no longer on Total Enemies), the slow way is used: recognised looks, as in the set-up.
+func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
+    func arrived() -> (shot: Screenshot, key: String)? {
+        guard let shot = takeShot() else { return nil }
+        switch showing(shot.image) {
+        case .stats(let key) where stats: return (shot, key)
+        case .waveInfo(let key) where !stats: return (shot, key)
+        default:
+            try? FileManager.default.removeItem(atPath: shot.path)
+            return nil
+        }
+    }
+    if let places = tabPlaces, let window = findWindow(owner: options.app), !statsLost.load(ordering: .relaxed) || !stats {
+        clickWindow = window
+        let place = stats ? places.stats : places.waveInfo
+        tap(pointIn(window, fx: Double(place.x), fy: Double(place.y)), wait: 0.1)
+        for _ in 0..<6 {
+            guard !stopRequested else { return nil }
+            if let found = arrived() { return found }
+            pause(0.1)
+        }
+    }
+    guard !stopRequested else { return nil }
+    if stats {
+        guard showStats() != nil else { return nil }
+        statsLost.store(false, ordering: .relaxed)
+    } else {
+        guard showWaveInfo() else { return nil }
+    }
+    return arrived()
+}
+
+/// Set by the STATS reader when a screenshot showed too few of Total Enemies' rows: the list has
+/// been scrolled away, and the driver must find the section again.
+let statsLost = Atomic<Bool>(false)
+
+/// A STATS screenshot goes to be read, under the name STATS screenshots are kept by.
+func sendStats(_ shot: Screenshot) {
+    let name = "\(shot.name)-stats.png", path = "\(outDir)/\(name)"
+    try? FileManager.default.moveItem(atPath: shot.path, toPath: path)
+    pipeline.read(StatsJob(path: path, capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox))
+}
+
+/// The wave has changed (or its WAVE INFO has to be looked at again): go to WAVE INFO for one
+/// screenshot and come straight back to STATS.
+func visitWaveInfo() {
+    let left = Date(), trip = currentTrip
+    pipeline.visitBegins(trip)
+    defer { pipeline.visitEnds(trip, seconds: Date().timeIntervalSince(left)) }
+    if let (shot, key) = switchTo(stats: false) {
+        if key != lastPanelKey {
+            // The wave turned again on the way here: this is the next wave's table, and the one
+            // meant has gone unread.
+            pipeline.noWaveInfo(for: currentTrip)
+            pipeline.finishTrip(currentTrip)
+            currentTrip += 1
+            lastPanelKey = key
+        }
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip))
+    } else {
+        pipeline.noWaveInfo(for: currentTrip)
+    }
+    if let (shot, key) = switchTo(stats: true) {
+        if key == lastPanelKey { sendStats(shot) } else { try? FileManager.default.removeItem(atPath: shot.path) }
+    }
+}
+
+/// The user's set-up: pause, open the modal, find Total Enemies on STATS, screenshot WAVE INFO
+/// for the wave it is paused at, set the speed, and open again on STATS.
 func setUpForStats() {
     settingUp = true
     defer { settingUp = false }
@@ -381,27 +516,23 @@ func setUpForStats() {
         say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
             : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
     }
-    // While the game is still paused, both tabs are screenshotted for the wave it is paused at.
-    // Once it runs again that wave is nearly over before the first look, and its count would be
-    // the next wave's.
-    statsVisit(trip: 0, last: true)
-    say(paint("✓", .green) + " STATS scrolled to Total Enemies, and read for this wave")
-    if let window = findWindow(owner: options.app) {
-        let (capturedAt, shot) = captureStamp()
-        let path = "\(outDir)/\(shot).png"
-        if capture(window, to: path), let image = loadImage(path), let key = panelKey(image) {
-            lastPanelKey = key
-            pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: 0))
-        } else {
-            try? FileManager.default.removeItem(atPath: path)
-            pipeline.finishTrip(0)
-        }
+    _ = showStats()
+    say(paint("✓", .green) + " STATS scrolled to Total Enemies")
+    // While the game is still paused, WAVE INFO is screenshotted for the wave it is paused at:
+    // once it runs again that wave may be over before the first look.
+    showWaveInfo()
+    if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
+        lastPanelKey = key
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: 0))
+        say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
+    } else {
+        pipeline.noWaveInfo(for: 0)
     }
     closeModal()
     setSpeed(options.gameSpeed)
     openModal()
-    showWaveInfo()
-    say(paint("✓", .green) + " modal open on WAVE INFO")
+    _ = showStats()
+    say(paint("✓", .green) + " modal open on STATS: WAVE INFO is visited as each wave begins")
     print("")
 }
 
@@ -418,6 +549,8 @@ var nothingKnownSince: Date? = nil
 func findTheWayBack() -> Bool {
     guard let seen = look() else { return false }
     if seen.modalOpen {
+        // The loop could not tell the tab by its pixels, so no WAVE INFO screenshot has been cut
+        // since the screen last changed: bring WAVE INFO up, and the loop takes it from there.
         nothingKnownSince = nil
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
     } else if let tile = seen.tile {

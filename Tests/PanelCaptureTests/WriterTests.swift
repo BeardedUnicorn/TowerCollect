@@ -19,6 +19,7 @@ import Testing
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        tripStats = [:]
         visitsUnderWay = []
         visitSeconds = [:]
         lastSignature = nil
@@ -130,15 +131,60 @@ import Testing
         #expect(written() == ["W3 total 42"])
         let line = try String(contentsOfFile: jsonPath, encoding: .utf8)
         let row = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
-        #expect(row["statsVisitSeconds"] as? Double == 2.5)
+        #expect(row["tabVisitSeconds"] as? Double == 2.5)
+        #expect(row["statsAt"] as? String == "end")
         #expect(row["learned"] as? Int != nil)
+    }
+
+    @Test func theLastCompleteReadingOfAWaveIsTheOneWritten() throws {
+        see(wave(3), trip: 1)
+        statsArrived(stats(3, total: 42), trip: 1, final: false)
+        statsArrived(stats(3, total: 50), trip: 1, final: false)
+        statsArrived(stats(3, total: 61), trip: 1, final: false)
+        #expect(written() == [])
+        tripFinished(1)
+        #expect(written() == ["W3 total 61"])
+        // stats.csv has the one line, for the reading that was kept.
+        let lines = try String(contentsOfFile: statsCsvPath, encoding: .utf8).split(whereSeparator: \.isNewline)
+        #expect(lines.count == 2)
+        #expect(lines[1].contains(",61,"))
+    }
+
+    @Test func anIncompleteLastReadingDoesNotReplaceACompleteOne() {
+        see(wave(3), trip: 1)
+        statsArrived(stats(3, total: 50), trip: 1, final: false)
+        var poor = stats(3, total: 61)
+        poor.texts["Rays"] = nil
+        statsArrived(poor, trip: 1, final: true)
+        #expect(written() == ["W3 total 50"])
+    }
+
+    @Test func aScreenshotThatIsNotKeptIsDeleted() throws {
+        options.keepAll = true
+        func shot(_ name: String) -> String {
+            let path = "\(outDir)/\(name)"
+            FileManager.default.createFile(atPath: path, contents: Data())
+            return path
+        }
+        let first = shot("a-stats.png"), second = shot("b-stats.png"), third = shot("c-stats.png")
+        var poor = stats(3, total: 70)
+        poor.texts["Rays"] = nil
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "", name: "a-stats.png", path: first)
+        statsRead(stats(3, total: 50), trip: 1, capturedAt: "", name: "b-stats.png", path: second)
+        statsRead(poor, trip: 1, capturedAt: "", name: "c-stats.png", path: third)
+        tripFinished(1)
+        #expect(!FileManager.default.fileExists(atPath: first))
+        #expect(FileManager.default.fileExists(atPath: second))
+        #expect(!FileManager.default.fileExists(atPath: third))
     }
 
     @Test func theEndOfTheRunWritesWhatIsHeldAndWaiting() {
         see(wave(3), trip: 1)
         see(wave(4, complete: false), trip: 2)
+        statsArrived(stats(4, total: 71), trip: 2, final: false)
+        finishEveryTrip()
         flushHeld()
         writeReadyRows(force: true)
-        #expect(written() == ["W3", "W4 incomplete"])
+        #expect(written() == ["W3", "W4 incomplete total 71"])
     }
 }

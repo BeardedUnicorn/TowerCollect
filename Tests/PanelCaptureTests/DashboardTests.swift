@@ -46,6 +46,42 @@ import Testing
         #expect(model.gains.last?.parts["Basic"] == 28)
     }
 
+    @Test func aCountReadAsTheWaveEndedBelongsToThatWave() {
+        // The tool dwelling on STATS: each wave's count is the last one read before it ended.
+        let model = CaptureModel()
+        for wave in 1...60 {
+            var record = WaveRecord(tier: 1, wave: wave)
+            record.spawnRate = 10 + (wave - 1) / 50
+            var stats = StatsRecord(wave: wave, atEnd: true)
+            stats.counts = ["Total Enemies": 40 * Double(wave), "Basic": 28 * Double(wave)]
+            model.record(record, stats: stats)
+        }
+        // The first wave's count is all its own: the battle began with nothing.
+        #expect(model.gains.map { $0.wave } == Array(1...60))
+        #expect(model.gains.allSatisfy { $0.total == 40 })
+        #expect(model.gains.first { $0.wave == 50 }?.spawnRate == 10)
+        #expect(model.gains.first { $0.wave == 51 }?.spawnRate == 11)
+    }
+
+    @Test func aWaveShownEarlyTakesItsCountLaterWithoutBecomingANewWave() {
+        // The dashboard is given a wave when it is read, and again with its count when it ends,
+        // by which time the next wave is already showing.
+        let model = CaptureModel()
+        var one = WaveRecord(tier: 1, wave: 1), two = WaveRecord(tier: 1, wave: 2)
+        one.spawnRate = 10
+        two.spawnRate = 10
+        model.record(one)
+        model.record(two)
+        var stats = StatsRecord(wave: 1, atEnd: true)
+        stats.counts = ["Total Enemies": 40]
+        model.record(one, stats: stats)
+        #expect(model.waves.map { $0.wave } == [1, 2])
+        #expect(model.waveByGlyph == 2)
+        #expect(!model.events.contains { $0.text.hasPrefix("a new battle") })
+        #expect(model.gains.map { $0.wave } == [1])
+        #expect(model.latest?.wave == 2)
+    }
+
     @Test func theRatioIsEnemiesOverSpawnRate() throws {
         let model = CaptureModel()
         play(model, waves: 1...51)
@@ -214,13 +250,13 @@ import Testing
         play(model, waves: 1...40)
         model.graph = 7
         model.captureView = 2
-        #expect(draw(model, 150, 44).contains { $0.contains("no times for its visits to STATS") })
+        #expect(draw(model, 150, 44).contains { $0.contains("no times for its visits to WAVE INFO") })
         for index in model.waves.indices {
             model.waves[index].visitSeconds = 2.5
             model.waves[index].readSeconds = 3
             model.waves[index].learned = index / 10
         }
-        #expect(draw(model, 150, 44).contains { $0.contains("away at STATS 2.5s") })
+        #expect(draw(model, 150, 44).contains { $0.contains("away at WAVE INFO 2.5s") })
         model.captureView = 3
         #expect(draw(model, 150, 44).contains { $0.contains("screenshot to row 3.0s") })
         model.captureView = 4

@@ -5,7 +5,11 @@
 // read goes to a third, which writes it:
 //
 //   driver ──► Wave Info lane ──┐
-//      └─────► STATS lane ──────┴──► writer ──► readings.csv, readings.jsonl, the log, the dashboard
+//      └─────► STATS lane ──────┴──► writer ──► readings.csv, readings.jsonl, stats.csv, the log, the dashboard
+//
+// The driver stays on STATS and screenshots it on every look; each wave it makes one short visit
+// to WAVE INFO. So the STATS lane reads several screenshots a wave, every one of them, and the
+// writer keeps the last that read completely: the count as the wave ended.
 //
 // Each lane is one thread doing its jobs in the order they were given. The order matters: a
 // reading is checked against the one before it (the wave only goes up, a count never falls), and
@@ -13,7 +17,7 @@
 // has its own lock (learningLock), so they run side by side.
 //
 // A slow reading (a vote, a STATS tab that will not add up) therefore costs the game nothing: the
-// driver has already gone back to watching for the next wave. The lanes fall behind and catch up.
+// driver is already taking the next screenshot. The lanes fall behind and catch up.
 
 import AppKit
 import CoreGraphics
@@ -71,26 +75,23 @@ final class Lane: @unchecked Sendable {
     }
 }
 
-/// A screenshot of the WAVE INFO tab for the Wave Info lane. `trip` numbers the visit to STATS
-/// the driver made for this wave; later screenshots of the same wave carry the same number.
+/// A screenshot of the WAVE INFO tab for the Wave Info lane. `trip` numbers the wave as the
+/// driver counts them; the STATS screenshots taken during that wave carry the same number.
 struct WaveJob {
     var path: String
     var capturedAt: String
     var trip: Int?
 }
 
-/// Screenshots of the STATS tab from one visit, for the STATS lane: the first is read, and the
-/// next only if that one does not read completely.
+/// A screenshot of the STATS tab for the STATS lane.
 struct StatsJob {
-    var paths: [String]
+    var path: String
     var capturedAt: String
-    /// The name the screenshot that was used is kept under.
+    /// The file's name, as stats.csv gives it.
     var name: String
     var trip: Int
     /// The modal's part of the screenshot, for --save-all.
     var crop: CGRect?
-    /// The driver will not visit again for this wave.
-    var last: Bool
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -104,9 +105,8 @@ final class ReadPipeline: @unchecked Sendable {
     /// The newest trip the STATS lane has asked about: older ones are no longer needed.
     private var newestTripAsked = 0
 
-    // What the lanes ask of the driver: the trip a reader wants another screenshot for, or -1.
+    // What the Wave Info lane asks of the driver: the trip it wants another screenshot for, or -1.
     private let frameWanted = Atomic<Int>(-1)
-    private let revisitWanted = Atomic<Int>(-1)
 
     /// Screenshots handed over and not yet read.
     var behind: Int { waveLane.waiting + statsLane.waiting }
@@ -129,19 +129,19 @@ final class ReadPipeline: @unchecked Sendable {
         frameWanted.compareExchange(expected: trip, desired: -1, ordering: .relaxed).exchanged
     }
 
-    /// The trip the STATS lane wants one more visit for, if it has asked. Asking clears the request.
-    func takeRevisitRequest() -> Int? {
-        let trip = revisitWanted.exchange(-1, ordering: .relaxed)
-        return trip >= 0 ? trip : nil
-    }
-
-    /// The driver is leaving WAVE INFO for STATS, and is back. The time away goes into the wave's row.
+    /// The driver is leaving STATS for WAVE INFO, and is back. The time away goes into the wave's row.
     func visitBegins(_ trip: Int) { writer.async { visitBegan(trip) } }
     func visitEnds(_ trip: Int, seconds: Double) { writer.async { visitEnded(trip, seconds: seconds) } }
 
-    /// The driver will send no more STATS screenshots for a trip: its wave's row need not wait.
+    /// The wave is over: the driver will send no more STATS screenshots for it. This goes through
+    /// the STATS lane, so it reaches the writer after every screenshot of the wave has been read.
     func finishTrip(_ trip: Int) {
-        writer.async { tripFinished(trip) }
+        statsLane.async { self.writer.async { tripFinished(trip) } }
+    }
+
+    /// No WAVE INFO screenshot could be taken for a wave: the STATS lane need not wait for its reading.
+    func noWaveInfo(for trip: Int) {
+        settle(trip, nil)
     }
 
     /// Reads everything still waiting and writes it, saying so if there is much.
@@ -151,6 +151,7 @@ final class ReadPipeline: @unchecked Sendable {
         waveLane.drain()
         statsLane.drain()
         writer.async {
+            finishEveryTrip()
             flushHeld()
             writeReadyRows(force: true)
         }
@@ -201,49 +202,23 @@ final class ReadPipeline: @unchecked Sendable {
 
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
-        let expected = waveOf(job.trip, upTo: 30)
-        var best: StatsReading? = nil
-        var used = 0
-        for (index, path) in job.paths.enumerated() {
-            guard let image = loadImage(path) else { continue }
-            let stats = readStats(image, expecting: expected)
-            if best == nil || stats.complete {
-                best = stats
-                used = index
-            }
-            if stats.complete { break }
-        }
-        guard let stats = best else {
-            for path in job.paths { try? FileManager.default.removeItem(atPath: path) }
-            finishTrip(job.trip)
+        guard let image = loadImage(job.path) else {
+            try? FileManager.default.removeItem(atPath: job.path)
             return
         }
-        // The screenshot that was used is kept when every one is, and when it did not read
-        // completely (it is then the only record). The others go.
-        let kept = "\(outDir)/\(job.name)"
-        for (index, path) in job.paths.enumerated() {
-            if index == used, options.keepAll || !stats.complete {
-                if path != kept { try? FileManager.default.moveItem(atPath: path, toPath: kept) }
-                if options.cropKept, let box = job.crop { cropFile(kept, to: box) }
-            } else {
-                try? FileManager.default.removeItem(atPath: path)
-            }
-        }
-        if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
-        append(statsCsvLine(stats, capturedAt: job.capturedAt, file: job.name), to: statsCsvPath)
+        // The title is held to the wave the Wave Info lane read for this trip. The first STATS
+        // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
+        let stats = readStats(image, expecting: waveOf(job.trip, upTo: 20))
         if stats.complete {
             lastStats = stats
             if !stats.voteRows.isEmpty {
                 print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
             }
-        } else {
-            // A complete reading goes out with its wave; an incomplete one is reported here.
-            emitIncomplete(stats: statsRecord(stats), detail: stripColor(describe(stats)).trimmingCharacters(in: .whitespaces))
+        } else if stats.texts.count < statNames.count / 2 {
+            // Hardly any of the section's rows: the list is no longer scrolled to Total Enemies.
+            statsLost.store(true, ordering: .relaxed)
         }
-        let final = stats.complete || job.last
-        // Neither screenshot read completely: ask for one more visit while the wave lasts.
-        if !final { revisitWanted.store(job.trip, ordering: .relaxed) }
-        writer.async { statsArrived(stats, trip: job.trip, final: final) }
+        writer.async { statsRead(stats, trip: job.trip, capturedAt: job.capturedAt, name: job.name, path: job.path, crop: job.crop) }
     }
 
     // MARK: The dashboard

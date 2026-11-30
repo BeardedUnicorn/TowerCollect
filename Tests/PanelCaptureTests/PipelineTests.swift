@@ -1,5 +1,5 @@
-// A saved --stats run sent through the reading lanes again, as its driver would send it: each
-// Wave Info screenshot, then the STATS screenshot from the visit made for it. What comes out of
+// A saved --stats run sent through the reading lanes again, as a driver would send it: each
+// wave's Wave Info screenshot and its STATS screenshot, then word that the wave is over. What comes out of
 // the writer has to be the waves the run recorded, in order, each with the STATS count read for it.
 //
 // Runs only when TOWER_FIXTURES names the run's folder (one written with --stats --save-all), and
@@ -35,6 +35,7 @@ private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        tripStats = [:]
         visitsUnderWay = []
         visitSeconds = [:]
         lastStats = nil
@@ -45,8 +46,9 @@ private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
             try FileManager.default.copyItem(atPath: "\(source)/\(name)", toPath: copy)
             let capturedAt = String(name.prefix(19))
             if name.hasSuffix("-stats.png") {
-                pipeline.read(StatsJob(paths: [copy], capturedAt: capturedAt, name: name, trip: trip, crop: nil, last: true))
+                pipeline.read(StatsJob(path: copy, capturedAt: capturedAt, name: name, trip: trip, crop: nil))
             } else {
+                if trip > 0 { pipeline.finishTrip(trip) }
                 trip += 1
                 pipeline.read(WaveJob(path: copy, capturedAt: capturedAt, trip: trip))
             }

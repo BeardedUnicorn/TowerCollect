@@ -169,8 +169,7 @@ func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?
         let line = stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
         log(line)
         onMain {
-            if let stats = stats { dashboardModel.record(stats) }
-            dashboardModel.record(wave)
+            dashboardModel.record(wave, stats: stats)
             dashboardModel.learned = learned
             dashboardModel.waiting = waiting
             dashboardModel.log(line)
@@ -223,12 +222,14 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     line += bar + paint("speed ", .dim) + padLeft(wave.speed, 5) + " " + (rateChanged ? paint(rate, .bold, .yellow) : rate)
     var readers = wave.reader
     if let stats = stats, stats.complete, let total = stats.counts["Total Enemies"] {
-        // The count is read as a wave starts, so what it has gained since the last reading was
-        // added during the wave before: the gain is written with that wave's number.
+        // A gain is written with the wave it was added in. A count read as the wave ended has
+        // gained this wave's enemies; one read as a wave began (older runs), the wave before's.
         var gain = String(repeating: " ", count: 14)
+        if plainLastTotal == nil, stats.atEnd, stats.wave == 1 { plainLastTotal = (0, 0) }
         if let last = plainLastTotal, stats.wave > last.wave, total >= last.total {
             let amount = "+" + grouped(total - last.total)
-            let during = (stats.wave - last.wave == 1 ? " in W" : " since W") + String(last.wave)
+            let single = stats.wave - last.wave == 1
+            let during = stats.atEnd ? (single ? " in W\(stats.wave)" : " since W\(last.wave)") : (single ? " in W" : " since W") + String(last.wave)
             gain = paint(amount, .bold, .green) + paint(during, .dim) + String(repeating: " ", count: max(0, 14 - amount.count - during.count))
         }
         line += bar + padLeft(grouped(total), 7) + "  " + gain

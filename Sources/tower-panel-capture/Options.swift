@@ -164,7 +164,9 @@ func parseOptions() -> Options {
         default: fail("unknown option: \(flag)")
         }
     }
-    // Looking every two seconds catches every wave at the game's fastest speed.
-    if options.everyWave, !options.intervalGiven { options.interval = 2 }
+    // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
+    // look is a screenshot of STATS, and the sooner a new wave is seen the sooner its WAVE INFO
+    // is screenshotted, so it looks every second.
+    if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 1 : 2 }
     return options
 }

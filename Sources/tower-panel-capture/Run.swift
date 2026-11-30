@@ -173,69 +173,73 @@ func runStats() -> Never {
     }
     print("")
     if !options.noSetup { setUpForStats() }
-    // From here this thread only drives: it screenshots, watches the title for a new wave, and
-    // makes the visit to STATS. Reading is the lanes' work (Pipeline.swift).
+    // From here this thread only drives. It stays on STATS and screenshots it on every look;
+    // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
+    // Reading is the lanes' work (Pipeline.swift).
     var lost = 0
     var extraFrames = 0
-    var revisited = false
     var ended = false
+    func newWave(_ key: String) {
+        pipeline.finishTrip(currentTrip)
+        currentTrip += 1
+        lastPanelKey = key
+        extraFrames = 0
+    }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
         let started = Date()
-        if let window = findWindow(owner: options.app) {
-            let (capturedAt, shot) = captureStamp()
-            let path = "\(outDir)/\(shot).png"
-            if capture(window, to: path), let image = loadImage(path) {
-                standingProblem = nil
-                clickWindow = window
-                let key = panelKey(image)
-                var used = false
-                if let key = key {
-                    lost = 0
-                    nothingKnownSince = nil
-                    if key != lastPanelKey {
-                        // A new wave: its screenshot goes to be read, and STATS is visited at once.
-                        lastPanelKey = key
-                        currentTrip += 1
-                        extraFrames = 0
-                        revisited = false
-                        used = true
-                        pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: currentTrip))
-                        statsVisit(trip: currentTrip, last: false)
+        if findWindow(owner: options.app) == nil {
+            sayStanding(noWindowText())
+        } else if let shot = takeShot() {
+            standingProblem = nil
+            switch showing(shot.image) {
+            case .stats(let key):
+                lost = 0
+                nothingKnownSince = nil
+                if key != lastPanelKey {
+                    // A new wave. This screenshot is its first count; its table is on WAVE INFO.
+                    newWave(key)
+                    sendStats(shot)
+                    visitWaveInfo()
+                } else {
+                    sendStats(shot)
+                    if statsLost.load(ordering: .relaxed) {
+                        // The reader found the list scrolled away from Total Enemies: find it again.
+                        if showStats() != nil { statsLost.store(false, ordering: .relaxed) }
                     } else if extraFrames < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
-                        // The reader could not read this wave's first screenshot completely.
+                        // The reader could not read this wave's WAVE INFO screenshot completely.
                         extraFrames += 1
-                        used = true
-                        pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: currentTrip))
+                        visitWaveInfo()
                     }
                 }
-                if !used { try? FileManager.default.removeItem(atPath: path) }
-                // The STATS reader could not read either screenshot of a visit: go once more if
-                // the game is still on that wave, and otherwise let the wave's row go without.
-                if let wanted = pipeline.takeRevisitRequest() {
-                    if wanted == currentTrip, key != nil, !used, !revisited {
-                        revisited = true
-                        statsVisit(trip: currentTrip, last: true)
-                    } else {
-                        pipeline.finishTrip(wanted)
-                    }
+            case .waveInfo(let key):
+                // Not where the driver stays (a run started with --no-setup, or just found again):
+                // take what it shows if it is new, and go to STATS.
+                lost = 0
+                nothingKnownSince = nil
+                if key != lastPanelKey {
+                    newWave(key)
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip))
+                } else {
+                    try? FileManager.default.removeItem(atPath: shot.path)
                 }
-                if key == nil {
-                    // The modal was closed, was left on STATS, or something is in front of it.
-                    lost += 1
-                    if lost == 5 {
-                        sayStanding(warning("the Wave Info table is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
-                    }
-                    if findTheWayBack() {
-                        print(timePrefix(stamp()) + paint("The battle seems to have ended: no modal, tile or speed control for a minute. Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
-                        ended = true
-                    }
+                if let (back, backKey) = switchTo(stats: true) {
+                    if backKey == lastPanelKey { sendStats(back) } else { try? FileManager.default.removeItem(atPath: back.path) }
                 }
-            } else {
-                sayStanding(captureFailedText)
+            case .neither:
+                // The modal was closed, or something is in front of it.
+                try? FileManager.default.removeItem(atPath: shot.path)
+                lost += 1
+                if lost == 5 {
+                    sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
+                }
+                if findTheWayBack() {
+                    print(timePrefix(stamp()) + paint("The battle seems to have ended: no modal, tile or speed control for a minute. Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+                    ended = true
+                }
             }
         } else {
-            sayStanding(noWindowText())
+            sayStanding(captureFailedText)
         }
         if ended { break }
         while !stopRequested, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
@@ -417,8 +421,7 @@ func runMain() -> Never {
         if let size = options.render {
             MainActor.assumeIsolated {
                 for step in run {
-                    if let stats = step.stats { dashboardModel.record(stats) }
-                    dashboardModel.record(step.wave)
+                    dashboardModel.record(step.wave, stats: step.stats)
                 }
                 // Every view, and each of the Capture view's five graphs.
                 for graph in 0..<8 {
@@ -457,8 +460,7 @@ func runMain() -> Never {
                 let batch = Array(run[shown..<min(run.count, shown + (replayToEnd.load(ordering: .relaxed) ? run.count : stride))])
                 onMain {
                     for step in batch {
-                        if let stats = step.stats { dashboardModel.record(stats) }
-                        dashboardModel.record(step.wave)
+                        dashboardModel.record(step.wave, stats: step.stats)
                     }
                 }
                 shown += batch.count

@@ -186,7 +186,7 @@ struct DashboardView: View {
     /// The six graphs, the by-hundred-waves table, and the Capture view, which has five graphs
     /// of its own about how the reading went (the left and right arrows move through them).
     private let viewCount = 8
-    private let captureNames = ["how each wave was read", "seconds per wave", "time at STATS", "readers behind", "learning"]
+    private let captureNames = ["how each wave was read", "seconds per wave", "time away at WAVE INFO", "readers behind", "learning"]
 
     private func keyPressed(_ press: KeyPress) -> KeyPressResult {
         // Any key puts the help away; q still stops.
@@ -771,12 +771,12 @@ struct DashboardView: View {
     @ViewBuilder private var visitGraph: some View {
         let visits = model.waves.compactMap { wave in wave.visitSeconds.map { (wave: wave.wave, value: $0) } }
         if visits.count < 2 {
-            Text("  this run has no times for its visits to STATS (they are recorded under --stats, in runs made since this graph was added)")
+            Text("  this run has no times for its visits to WAVE INFO (they are recorded under --stats, in runs made since this graph was added)")
                 .foregroundStyle(Palette.muted).lineLimit(1)
         } else {
-            // Both are seconds: while the visit stays well under the wave, no wave is missed.
-            secondsChart("Seconds away from WAVE INFO on each visit to STATS, against the seconds the wave took",
-                         [("a wave", .info, model.paces), ("away at STATS", .warning, visits)])
+            // Both are seconds. The visit is the only time STATS is not being watched.
+            secondsChart("Seconds away from STATS on each wave's visit to WAVE INFO, against the seconds the wave took",
+                         [("a wave", .info, model.paces), ("away at WAVE INFO", .warning, visits)])
         }
     }
 
@@ -786,7 +786,7 @@ struct DashboardView: View {
             Text("  this run has no times from screenshot to written row (recorded in runs made since this graph was added)")
                 .foregroundStyle(Palette.muted).lineLimit(1)
         } else {
-            secondsChart("Seconds from a wave's screenshot to its row being written: reading it, and waiting for its STATS count"
+            secondsChart("Seconds from a wave's WAVE INFO screenshot to its row being written: the row waits for the wave to end, for its last count"
                          + (model.readingBehind > 0 ? " (\(model.readingBehind) waiting now)" : ""),
                          [("screenshot to row", .warning, delays)])
         }
@@ -1093,7 +1093,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         wave.attackSkips = object["attackSkips"] as? Int
         wave.healthSkips = object["healthSkips"] as? Int
         wave.activeEnemies = object["activeEnemies"] as? Int
-        wave.visitSeconds = object["statsVisitSeconds"] as? Double
+        wave.visitSeconds = object["tabVisitSeconds"] as? Double
         wave.readSeconds = object["readSeconds"] as? Double
         wave.learned = object["learned"] as? Int
         wave.complete = object["complete"] as? Bool ?? false
@@ -1102,7 +1102,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         var stats: StatsRecord? = nil
         if let texts = object["stats"] as? [String: String] {
             // Runs written before the row named its STATS reader count as read by glyph.
-            var record = StatsRecord(wave: waveNumber, byGlyph: (object["statsReader"] as? String) != "vote")
+            var record = StatsRecord(wave: waveNumber, byGlyph: (object["statsReader"] as? String) != "vote", atEnd: (object["statsAt"] as? String) == "end")
             for (name, value) in texts {
                 if let number = Double(value) { record.counts[name] = number } else { record.texts[name] = value }
             }

@@ -110,6 +110,10 @@ struct PanelGlyphs {
     var table: [[GlyphRun]] = [] // twelve enemy rows of five cells
     var footer: [GlyphRun] = [] // active enemies and spawn rate, attack skips, health skips
     var title: GlyphRun
+    /// The columns and the rows of pixels the title is looked for in. The modal draws its title
+    /// in the same place on both tabs.
+    var titleSpan: Range<Int>
+    var titleLine: Range<Int>
     var box: CGRect // the panel's text, in the recogniser's fractions, for --save-all
 }
 
@@ -185,7 +189,7 @@ func panelGlyphs(_ pixels: Pixels) -> PanelGlyphs? {
     let bottom = lines[14].upperBound
     let box = CGRect(x: CGFloat(panel.lowerBound + wide * 12 / 100) / width, y: 1 - CGFloat(bottom) / height,
                      width: CGFloat(wide * 85 / 100) / width, height: CGFloat(bottom - titleLine.lowerBound) / height)
-    return PanelGlyphs(table: table, footer: footer, title: title, box: box)
+    return PanelGlyphs(table: table, footer: footer, title: title, titleSpan: titleSpan, titleLine: titleLine, box: box)
 }
 
 /// A glyph as the pixels it inks, at the size the game drew it: a window of rows that starts a

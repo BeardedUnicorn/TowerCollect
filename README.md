@@ -47,19 +47,26 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `statsVisitSeconds` (time away at STATS), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
-| `stats.csv` | Every STATS reading in the order taken, complete or not: Total Enemies, the twelve types, Summoned Enemies. |
+| `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
 | `capture.log` | Every line the tool said, without colour. |
-| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and each STATS screenshot that was kept. An incomplete reading's screenshot is always kept. |
+| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
 
 A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
 ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
 the reading before. A STATS reading is complete only if its type rows add up to its total.
 
-**Which wave a gain belongs to.** The STATS count is read as a wave starts, so the difference
-between two readings is what the earlier wave added. The log writes `+29 in W3` on wave 4's line,
-and the dashboard lists +29 against wave 3, with wave 3's spawn rate.
+**Which wave a count belongs to.** Under `--stats` the tool stays on the STATS tab, and the count
+written for a wave is the last one read before that wave ended. So wave 4's count includes wave
+4's enemies, and the difference from wave 3's count is what wave 4 added: the log writes
+`+29 in W4` on wave 4's line, and the dashboard lists +29 against wave 4, with wave 4's spawn rate.
+A row written this way carries `"statsAt": "end"`. Runs made before the tool worked this way read
+the count as each wave began; their rows have no such mark, and a replay puts their gains on the
+wave before.
+
+A wave's row is written when the wave ends, since that is when its count is known. The dashboard
+shows the wave as soon as its WAVE INFO has been read.
 
 ## The dashboard
 
@@ -78,8 +85,8 @@ what you get when the output is not a terminal.
   each type's share by wave; and the run by the hundred waves, in figures.
 - **Capture** (key 8, then `←` `→` through its five graphs): how the reading itself went. A strip
   with a cell for each wave showing how it was read (by glyph, by vote, incomplete, not at all),
-  for both tabs; the seconds each wave took; the seconds the driver was away at STATS, against
-  the wave's length; the seconds from a screenshot to its written row; and the share of readings
+  for both tabs; the seconds each wave took; the seconds the driver was away from STATS at
+  WAVE INFO, against the wave's length; the seconds from a screenshot to its written row; and the share of readings
   that needed the vote beside the drawings learned.
 - **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
 
@@ -124,21 +131,34 @@ screenshots whose readings are known:
 
 ## What `--stats` does to the game
 
-It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, takes a
-first reading of both tabs while still paused, sets the speed, and then on every new wave switches
-to STATS, screenshots it, and switches back. Every click is aimed at something just found on a
-fresh screenshot.
+It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, screenshots
+WAVE INFO for the wave it is paused at, sets the speed, and then stays on STATS:
+
+1. Every look (once a second) is a screenshot of STATS. Each is read.
+2. The title is on both tabs. When it shows a new wave, the tool clicks WAVE INFO, screenshots the
+   table once, and clicks straight back to STATS. The table does not change within a wave, so one
+   screenshot is enough.
+3. When the next wave begins, the last STATS screenshot of the wave that read completely is the
+   count written for it, and the wave's row is written.
+
+The time away from STATS is a click, a screenshot and a click. The price of staying on STATS is
+that a wave's table is screenshotted a moment after the wave begins, not before: a wave shorter
+than that moment (a second or two) would lose its WAVE INFO row. The Capture view's third graph
+shows the time away against the wave's length.
 
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system;
   `--foreground-clicks` uses the real mouse where it does not.
 - One thread drives the game and reads nothing. Screenshots are read on two other threads (Wave
   Info, STATS) and written in wave order by a third, so a slow reading costs the game no time.
+- The tabs are told apart, and a new wave seen, from the screenshot's pixels. If the tabs cannot be
+  found that way, or the STATS list has been scrolled off Total Enemies, it falls back to
+  recognised looks and scrolls it back.
 - If the modal is closed or covered, it waits and clicks only when the modal or its tile is found
   again. If the screen shows no modal, tile or speed control for a minute, it takes the battle to
   have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
-- Lower `--speed` if waves end before both tabs have been screenshotted (waves go missing from
-  `readings.jsonl`).
+- Lower `--speed` if waves go missing from `readings.jsonl`: they are ending before their WAVE INFO
+  can be screenshotted.
 
 ## Without the game
 

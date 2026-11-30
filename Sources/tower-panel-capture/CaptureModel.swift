@@ -46,6 +46,9 @@ struct StatsRecord: Sendable {
     var texts: [String: String] = [:]
     var complete = true
     var byGlyph = true
+    /// Whether the count was read as the wave ended (the tool dwelling on STATS), and so includes
+    /// that wave's enemies; false for one read as the wave began.
+    var atEnd = false
 }
 
 /// A line of the log, as the dashboard keeps it.
@@ -223,18 +226,32 @@ final class CaptureModel {
         }
     }
 
+    /// A wave and its count, in the order that suits when the count was read.
+    func record(_ wave: WaveRecord, stats: StatsRecord?) {
+        if let stats = stats, !stats.atEnd { record(stats) }
+        record(wave)
+        // A count read as the wave ended is the wave's own: the wave is recorded first, so its
+        // spawn rate is there to set against what it added.
+        if let stats = stats, stats.atEnd { record(stats) }
+    }
+
     func record(_ wave: WaveRecord) {
         if status == .starting { status = .capturing }
+        // A wave that is already there, a little way back, is being given again with its count:
+        // it takes its place, and is not a new wave.
+        if let index = waves.indices.suffix(4).last(where: { waves[$0].tier == wave.tier && waves[$0].wave == wave.wave }) {
+            let old = waves[index]
+            if !old.complete { incompleteWaves -= 1 }
+            if !wave.complete { incompleteWaves += 1 }
+            if old.reader == "glyph" { waveByGlyph -= 1 } else { waveByVote -= 1 }
+            if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
+            if !old.complete, wave.complete { incompleteRun = 0 }
+            waves[index] = wave
+            return
+        }
         changedNow = []
-        if let previous = waves.last {
-            if previous.tier == wave.tier, previous.wave == wave.wave {
-                // A second reading of the same wave replaces the first.
-                waves.removeLast()
-                if !previous.complete { incompleteWaves -= 1 }
-                if previous.reader == "glyph" { waveByGlyph -= 1 } else { waveByVote -= 1 }
-            } else if wave.wave < previous.wave || wave.tier != previous.tier {
-                addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
-            }
+        if let previous = waves.last, wave.wave < previous.wave || wave.tier != previous.tier {
+            addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
         // A step back through the waves stays on the wave it was showing.
@@ -296,10 +313,17 @@ final class CaptureModel {
             for (name, count) in reading.counts where name != "Total Enemies" {
                 parts[name] = (count - (previous.counts[name] ?? 0)) / span
             }
-            for wave in previous.wave..<reading.wave {
+            // A count read as a wave begins was added by the waves before it; one read as a wave
+            // ends, by the waves up to and including it.
+            for wave in reading.atEnd ? Array((previous.wave + 1)...reading.wave) : Array(previous.wave..<reading.wave) {
                 let rate = waves.last { $0.wave == wave }?.spawnRate ?? waves.last { $0.wave <= wave }?.spawnRate
                 gains.append(WaveGain(wave: wave, total: (total - before) / span, parts: parts, spawnRate: rate))
             }
+        } else if latestStats == nil, reading.atEnd, reading.wave == 1 {
+            // The battle began with nothing: the first wave's count is all its own.
+            var parts: [String: Double] = [:]
+            for (name, count) in reading.counts where name != "Total Enemies" { parts[name] = count }
+            gains.append(WaveGain(wave: 1, total: total, parts: parts, spawnRate: waves.last { $0.wave == 1 }?.spawnRate))
         }
         stats.append(reading)
     }
