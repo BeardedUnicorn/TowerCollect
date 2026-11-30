@@ -1,29 +1,21 @@
 // tower-panel-capture
 //
-// Screenshots the game's window on a timer, reads the Wave Info panel out of each screenshot with
-// the system text recogniser, and writes what it read to a CSV and a JSONL file. It keeps the
-// screenshots that matter (the ones either side of any change) and deletes the rest.
+// Screenshots the game's window, reads the Wave Info panel out of each screenshot (and, with
+// --stats, the STATS tab's Total Enemies), and writes what it read to a CSV and a JSONL file.
 //
-// It is a Swift package (Package.swift, two folders up). Run it through the wrapper beside that
-// file, which builds it when the sources have changed and keeps the Mac awake:
+// README.md, beside Package.swift, says how to run it, what it writes and how the dashboard
+// works. This file keeps the option list; the code is in the files beside it, by subject.
 //
-//   ./capture --every-wave --reader auto
 //   ./capture --stats --reader auto --save-all
-//
-// The first build fetches and compiles SwiftTUI and SwiftTUICharts, which takes a few minutes.
-//
-// In a terminal a capture shows a live dashboard (Dashboard.swift): the wave being read, the
-// enemy totals, graphs of what has been collected, and what has changed. Keys: 1 to 6 or the
-// left and right arrows choose the graph; l switches the log panel between everything, only the
-// lines about votes and glyph training, and off; the up and down arrows (and Page Up, Page Down,
-// Home, End) scroll it; q or Ctrl-C stops (the look in hand is finished first; press again to
-// leave at once). Everything said during the run is also written to capture.log in the run's
-// folder.
+//   ./capture --every-wave --reader auto
 //
 // Options:
 //   --plain                The scrolling log instead of the dashboard: one coloured line a wave.
 //                          Used by itself when the output is not a terminal.
-//   --replay <dir>         Show a finished run's folder in the dashboard, played through quickly.
+//   --no-motion            The dashboard without its effects and transitions. (NO_COLOR and
+//                          SWIFTTUI_REDUCE_MOTION=1 do the same.)
+//   --replay <dir>         Show a finished run's folder in the dashboard, played through in about
+//                          ten seconds (space pauses, e jumps to the end).
 //                          Captures nothing and writes nothing. With --plain it prints the run as
 //                          the log would have; with --render 120x34 it draws each graph's
 //                          dashboard once, as text, at that size.
@@ -32,7 +24,7 @@
 //                          reads completely. A wave the Wave Skip card skips is never shown by
 //                          the game, so it cannot be recorded.
 //   --interval <seconds>   Time between captures (default 45, or 2 with --every-wave).
-//   --out <dir>            Where to write (default ./out/<start time>).
+//   --out <dir>            Where to write (default out/<start time> beside Package.swift).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
 //   --keep-all             Keep the screenshot of every reading written, whole and as captured.
@@ -73,7 +65,10 @@
 //                          Its clicks go to the game in the background: the mouse is left alone
 //                          and the game window can sit behind other windows (not minimised).
 //                          Counts go to stats.csv and into each wave's row of readings.jsonl.
-//                          Stop it with Ctrl-C, or by holding Escape for a second in any app.
+//                          Stop it with q or Ctrl-C, or by holding Escape for a second in any app.
+//                          Launch it before starting a battle and it waits for the battle and
+//                          pauses it the moment it appears, so wave 1 is recorded; launched during
+//                          a battle, it pauses that battle within about two seconds.
 //   --foreground-clicks    With --stats: click with the real mouse instead, for a system where
 //                          background clicks do not work. The game window must then be in front
 //                          and uncovered. Stop by holding Escape for a second or by pushing the
@@ -81,9 +76,6 @@
 //                          the script hold off until it has been still for three seconds.
 //   --click-probe          Check that background clicks work here: opens the modal, changes tab,
 //                          drags the STATS list and closes the modal, and reports each.
-//                          Launch it before starting a battle and it waits for the battle and
-//                          pauses it the moment it appears, so wave 1 is recorded; launched during
-//                          a battle, it pauses that battle within about two seconds.
 //   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if
 //                          a wave ends before both tabs have been read.
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The

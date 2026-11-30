@@ -1,0 +1,191 @@
+# Tower panel capture
+
+A macOS tool that watches a battle in The Tower and writes down, wave by wave, what the game's own
+Wave Info modal shows: every enemy's spawn chance, health, attack, speed and mass, the spawn rate
+and the skip counters, and (with `--stats`) the running count of every enemy type from the STATS
+tab. It reads screenshots of the game's window; it does not touch the game's memory or files.
+
+It is separate from the SDK's TypeScript code and is not part of `pnpm verify`.
+
+## What it needs
+
+- macOS 15 or later, and the Swift toolchain (Xcode or the command line tools).
+- The game running in a window on this Mac (the iOS app).
+- **Screen & System Audio Recording** permission for the terminal you run it from, always.
+- **Accessibility** permission as well for `--stats` and `--reopen`, which click in the game.
+
+Both are under System Settings > Privacy & Security.
+
+## Start
+
+```bash
+./capture --stats --reader auto --save-all
+```
+
+`./capture` builds the tool when its sources have changed, then runs it with the Mac kept awake.
+The first build fetches and compiles the dashboard's libraries and takes about five minutes.
+
+Start it before a battle, or during one:
+
+- Before: it waits for the battle, pauses it the moment it appears, sets itself up, then sets the
+  game speed (`--speed`, default 5.0) and records from wave 1.
+- During: it pauses the battle within about two seconds and records from the wave it caught.
+
+Without `--stats` it clicks nothing. Open the Wave Info modal yourself and run:
+
+```bash
+./capture --every-wave --reader auto
+```
+
+Stop with `q` (or Ctrl-C). Under `--stats`, holding Escape for a second in any app also stops it.
+What has been screenshotted is read and written before it leaves.
+
+## What it writes
+
+Everything goes to `out/<start time>/` beside this file (or to `--out`). That folder is a player's
+own game and is kept out of git.
+
+| File | What it holds |
+|---|---|
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. |
+| `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
+| `stats.csv` | Every STATS reading in the order taken, complete or not: Total Enemies, the twelve types, Summoned Enemies. |
+| `capture.log` | Every line the tool said, without colour. |
+| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and each STATS screenshot that was kept. An incomplete reading's screenshot is always kept. |
+
+A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
+ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
+the reading before. A STATS reading is complete only if its type rows add up to its total.
+
+**Which wave a gain belongs to.** The STATS count is read as a wave starts, so the difference
+between two readings is what the earlier wave added. The log writes `+29 in W3` on wave 4's line,
+and the dashboard lists +29 against wave 3, with wave 3's spawn rate.
+
+## The dashboard
+
+In a terminal a capture shows a live dashboard. `--plain` gives one line per wave instead, and is
+what you get when the output is not a terminal.
+
+- **Header:** tier and wave, state, game speed, seconds per wave, time running. It turns yellow,
+  then red ("stalled"), when no new wave has been read for several wave-lengths, and says how far
+  the readers are behind the capture when they are.
+- **THIS WAVE:** the ordinary chances as bars, elites, fleets, speed, spawn rate, skips. A value
+  that changed this wave is lit.
+- **TOTAL ENEMIES:** the counts by type, each type's share, what the last wave added. It says
+  "as of wave N" when the counts are behind the wave shown.
+- **Views** (keys 1 to 7): enemies per wave; per unit of spawn rate; the mix seen against the
+  panel's chances; the chances by wave; Basic's health, attack, speed and the spawn rate by wave;
+  each type's share by wave; and the run by the hundred waves, in figures.
+- **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
+
+| Key | What it does |
+|---|---|
+| `1` to `7`, `←` `→`, Tab | Choose the view. |
+| `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
+| `l` | Log panel: everything, only votes and training, off. |
+| `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
+| `p` | Pause the capture: no looking, no clicking, so you can use the game. `p` again carries on. |
+| space, `e` | In a replay: pause, and jump to the end. |
+| `q`, Ctrl-C | Stop. Press again to leave at once. |
+| `?` | The keys. |
+
+A changed chance, a new wave and a learned drawing catch the light briefly; an incomplete reading
+shakes its count; panels wipe and fade as they come and go. `--no-motion` (or `NO_COLOR`, or
+`SWIFTTUI_REDUCE_MOTION=1`) shows the dashboard without any of it.
+
+## How it reads
+
+`--reader` chooses:
+
+- `match` compares each glyph with stored pictures of the game's characters
+  (`glyph-templates.json`). It takes a few hundredths of a second and, when it reads a panel
+  completely, has not been wrong on the screenshots it was tested on. The pictures only fit the
+  window size they were cut at.
+- `vote` asks the system text recogniser up to five ways and votes. About a second and a half.
+- `auto` matches first and falls back to the vote. Use this.
+
+Under `auto` the matcher learns: a drawing it was unsure of becomes a template once the vote has
+given it the same character at two different waves. Learned drawings go to
+`glyph-templates.learned.json` beside the templates (not in git). `--no-learning` turns this off.
+
+If you resize the game window, or the matcher reads nothing, rebuild the templates from a folder of
+screenshots whose readings are known:
+
+```bash
+./capture --reader vote --reread out/<run>            # writes reread.jsonl beside the screenshots
+./capture --build-templates out/<run>
+./capture --build-stats-templates out/<run>           # the STATS tab's typeface, from stats.csv
+```
+
+## What `--stats` does to the game
+
+It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, takes a
+first reading of both tabs while still paused, sets the speed, and then on every new wave switches
+to STATS, screenshots it, and switches back. Every click is aimed at something just found on a
+fresh screenshot.
+
+- Clicks go to the game in the background: the mouse is left alone and the game window can sit
+  behind other windows, but not minimised. `--click-probe` checks that this works on your system;
+  `--foreground-clicks` uses the real mouse where it does not.
+- One thread drives the game and reads nothing. Screenshots are read on two other threads (Wave
+  Info, STATS) and written in wave order by a third, so a slow reading costs the game no time.
+- If the modal is closed or covered, it waits and clicks only when the modal or its tile is found
+  again. If the screen shows no modal, tile or speed control for a minute, it takes the battle to
+  have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
+- Lower `--speed` if waves end before both tabs have been screenshotted (waves go missing from
+  `readings.jsonl`).
+
+## Without the game
+
+```bash
+./capture --replay out/<run>                  # the dashboard, played through in about ten seconds
+./capture --replay out/<run> --plain          # the run as the log would have printed it
+./capture --replay out/<run> --render 120x34  # each view drawn once as text, for checking a layout
+./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl
+./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
+```
+
+`--stats-probe` prints what `--stats` can find on the screen as it is, and clicks nothing. Every
+option is listed in the header of `Sources/tower-panel-capture/main.swift`.
+
+Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
+looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
+names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could not cut a panel.
+
+## When readings are incomplete
+
+- **Every reading incomplete on some tier or account:** an enemy-specific lab or battle condition
+  can make cells differ that the checks expect to match. `--no-cross-checks` turns those off;
+  `--no-sequence-checks` is for a battle condition where a skip counter can fall.
+- **`stale` is `yes` in the CSV:** the panel's wave is behind the wave in the battle's header, so
+  the panel is not updating while open. Use `--reopen` (see `--where`).
+- **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
+- **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
+  rows did not add up to the total.
+
+## Code and tests
+
+| File | What is in it |
+|---|---|
+| `main.swift` | The option list, and the call that starts the program. |
+| `Options.swift` | Options and their parsing. |
+| `GameWindow.swift` | Finding the window, screenshotting it, clicks. |
+| `VoteReader.swift` | The text recogniser, the vote, and the checks and repairs on a reading. |
+| `GlyphMatcher.swift` | The glyph matcher, its templates, learning. |
+| `StatsReader.swift` | The STATS tab. |
+| `GameDriver.swift` | Working the game for `--stats`. |
+| `Pipeline.swift` | The reading lanes and what they hand to the writer. |
+| `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
+| `Run.swift` | The modes and the capture loops. |
+| `Output.swift`, `CaptureModel.swift`, `Dashboard.swift` | The log, and the dashboard. |
+
+```bash
+swift test
+```
+
+runs the tests that need no screenshot. Two more read a saved run again and hold the readers and
+the reading lanes to what the run recorded. They need a run's folder and an optimised build:
+
+```bash
+TOWER_FIXTURES=$PWD/out/<a --stats --save-all run> swift test --no-parallel -c release -Xswiftc -enable-testing
+```
