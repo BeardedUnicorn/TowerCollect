@@ -1589,6 +1589,8 @@ func describe(_ reading: Reading) -> String {
     line += separator + group("fleets", ["Saboteur", "Commander", "Overcharge"])
     line += separator + paint("speed", .dim) + " " + padLeft(speed, 5)
     line += separator + paint("rate", .dim) + " " + padLeft(reading.spawnRate.map(String.init) ?? "?", 2)
+    // Which reader gave this reading. Under --reader auto, "vote" marks one the matcher passed on.
+    line += separator + (reading.reader == "match" ? paint("glyph", .dim) : paint("vote ", readerKind == "auto" ? .yellow : .dim))
     if !reading.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     if reading.stale { line += "  " + paint("⚠ panel is stale: header shows \(reading.headerWave!)", .magenta) }
     return line
@@ -1688,6 +1690,49 @@ if options.cropKept {
 if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
 print("  " + paint("Ctrl-C to stop", .dim))
 print("")
+
+// Getting ready. The first use of each reader is slow (the templates are a few megabytes, and the
+// text recogniser loads its models on its first request), so both are done once here, and then one
+// look at the game says whether there is anything to read. Nothing from this look is recorded.
+if !options.once {
+    print(paint("Getting ready…", .dim))
+    fflush(stdout)
+    let began = Date()
+    if readerKind == "match" || (readerKind == "auto" && matcherAvailable) {
+        let templates = glyphTemplates()
+        print("  " + paint("✓", .green) + " glyph templates loaded (\(templates.values.values.reduce(0) { $0 + $1.count } + templates.title.values.reduce(0) { $0 + $1.count }) drawings)")
+    }
+    if readerKind != "match" {
+        if let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let blank = context.makeImage() {
+            _ = recognise(blank)
+        }
+        print("  " + paint("✓", .green) + " text recogniser loaded")
+    }
+    var state = warning("no window owned by \"\(options.app)\" is on screen yet. Waiting for it.")
+    if let window = findWindow(owner: options.app) {
+        let probe = "\(outDir)/ready-check.png"
+        if options.reopen == nil, capture(window, to: probe), let image = loadImage(probe) {
+            let reading = readPanel(image)
+            readerCounts = (0, 0)
+            if reading.panelOpen {
+                state = "the Wave Info panel is showing: " + paint("Tier \(reading.tier!), wave \(reading.panelWave!)", .bold)
+            } else {
+                state = warning("the game window is found, but the Wave Info panel is not showing. Open it in the game.")
+            }
+        } else if options.reopen != nil {
+            state = "the game window is found"
+        } else {
+            state = paint("✗ the game window is found but could not be captured. Check Screen Recording permission.", .bold, .red)
+        }
+        try? FileManager.default.removeItem(atPath: probe)
+    }
+    print("  " + state)
+    print(paint("● Ready", .bold, .green) + paint(String(format: " after %.1fs.", Date().timeIntervalSince(began)), .dim)
+        + (options.everyWave ? " Each wave is written below as it is read." : " Each capture is written below."))
+    print("")
+    fflush(stdout)
+}
 
 let deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
 var lastSignature: String? = nil
