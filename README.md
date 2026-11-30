@@ -198,8 +198,10 @@ than that moment (a second or two) would lose its WAVE INFO row. The Capture vie
 shows the time away against the wave's length.
 
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
-  behind other windows, but not minimised. `--click-probe` checks that this works on your system;
-  `--foreground-clicks` uses the real mouse where it does not.
+  behind other windows, but not minimised. `--click-probe` checks that this works on your system,
+  and says whether any part of a click moves the game's window among the others;
+  `--foreground-clicks` uses the real mouse where it does not. If the window does come forward
+  during a run, the log says so and names what the script had just done.
 - The game's window is streamed into memory (ScreenCaptureKit), and a look is the stream's newest
   frame, which costs nothing measurable. The screenshot command it replaced took about a second a
   picture. A PNG is written only for a screenshot that is kept.

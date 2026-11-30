@@ -119,12 +119,33 @@ func yieldToUser() {
     }
 }
 
+/// With background clicks the game's window is meant to stay where it is among the others. This
+/// says so when it has come forward since the driver last checked (a window that was in front of
+/// it is now behind it), and what the driver had just done, so that whatever brings it forward
+/// can be found. A window opening or closing in front of the game is not that, and neither is
+/// someone bringing the game forward by hand, which makes it the front app first.
+func watchWindowOrder(after what: String) {
+    guard clickMode == .background, let window = clickWindow, let now = windowsInFront(of: window) else { return }
+    let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid
+    let wasFront = gameWasFrontApp, before = windowsInFrontSeen, rankBefore = windowRankSeen
+    windowsInFrontSeen = now.inFront
+    windowRankSeen = now.inFront.count
+    gameWasFrontApp = isFront
+    guard let before = before, !isFront, !wasFront else { return }
+    let passed = before.intersection(now.all).subtracting(now.inFront)
+    guard !passed.isEmpty else { return }
+    let sinceClick = lastClickAt.map { String(format: ", %.2f s after the last click", Date().timeIntervalSince($0)) } ?? ", before any click"
+    print(timePrefix(stamp()) + warning("the game's window came forward past \(passed.count) other\(passed.count == 1 ? "" : "s") (place \(rankBefore ?? before.count) → \(now.inFront.count) from the top) after \(what)\(sinceClick)."))
+    fflush(stdout)
+}
+
 func tap(_ point: CGPoint, wait: Double = 0.4) {
     yieldToUser()
     guard !stopRequested else { return }
     click(at: point)
     if clickMode == .screen { pointerLeftAt = point }
     pause(wait)
+    watchWindowOrder(after: "the wait that follows a click")
 }
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
@@ -135,7 +156,8 @@ func drag(from start: CGPoint, to end: CGPoint) {
     let window = clickMode == .background ? clickWindow : nil
     func post(_ type: CGEventType, _ point: CGPoint) {
         guard let window = window else { screenMouse(type, at: point); return }
-        backgroundMouse(type == .leftMouseDown ? .leftMouseDown : (type == .leftMouseUp ? .leftMouseUp : .leftMouseDragged), at: point, window)
+        // Command held throughout, as for a click: it keeps the press from bringing the window forward.
+        backgroundMouse(type == .leftMouseDown ? .leftMouseDown : (type == .leftMouseUp ? .leftMouseUp : .leftMouseDragged), at: point, command: true, located: true, window)
     }
     if let window = window { backgroundBegin(window, at: start) }
     post(.leftMouseDown, start)
@@ -149,7 +171,9 @@ func drag(from start: CGPoint, to end: CGPoint) {
     Thread.sleep(forTimeInterval: 0.25)
     post(.leftMouseUp, end)
     if let window = window { backgroundEnd(window) }
+    lastClickAt = Date()
     Thread.sleep(forTimeInterval: 0.5)
+    watchWindowOrder(after: "a drag")
 }
 
 /// Stops from inside a step: writes what is held, prints the totals, and leaves.
@@ -408,6 +432,7 @@ func takeShot() -> Screenshot? {
     let path = "\(outDir)/\(name).png"
     guard let image = picture(of: window) else { return nil }
     clickWindow = window
+    watchWindowOrder(after: "a screenshot")
     return Screenshot(path: path, capturedAt: capturedAt, name: name, image: image)
 }
 
@@ -621,6 +646,83 @@ func probeForStats() {
     print("accessibility permission (needed to click): \(AXIsProcessTrusted())")
 }
 
+/// Part of --click-probe: what a background click does to where the game's window sits among the
+/// others. The front app and the cursor can both stay put while the window still comes forward, so
+/// its rank is read around each part of a click, around each way of making one, and around clicks
+/// made in quick succession. The modal has to be open: the clicks go to its two tabs.
+func probeWindowOrder(_ seen: Look) {
+    let window = seen.window
+    guard let waveInfoTab = seen.tab(stats: false), let statsTab = seen.tab(stats: true) else {
+        print("window order: not tried (the tabs were not found)")
+        return
+    }
+    func rank() -> Int { windowRank(window) ?? -1 }
+    /// Puts the other windows back over the game after it has come forward, by leaving the front
+    /// app and coming back to it.
+    func cover(to wanted: Int) {
+        guard rank() < wanted, let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != window.pid else { return }
+        NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" && $0.processIdentifier != app.processIdentifier }?.activate()
+        Thread.sleep(forTimeInterval: 0.5)
+        app.activate(options: [.activateAllWindows])
+        Thread.sleep(forTimeInterval: 0.9)
+        if rank() < wanted { print("    (the game could not be covered again: rank \(rank()); what follows starts from there)") }
+    }
+    let start = rank()
+    print("window order: the game's window is at rank \(start) (0 is on top)")
+    if start <= 0 {
+        print("  the game is already on top, so nothing can be learned: put another window over it and run this again.")
+        return
+    }
+    func report(_ name: String, _ was: Int, extra: String = "") {
+        let now = rank()
+        print("  " + name.padding(toLength: 44, withPad: " ", startingAt: 0) + "rank \(was) → \(now)" + (now < was ? "  ROSE" : "") + extra)
+        cover(to: start)
+    }
+
+    print(" the parts of one click, each on its own:")
+    func part(_ name: String, _ send: () -> Void) {
+        let was = rank()
+        send()
+        Thread.sleep(forTimeInterval: 0.4)
+        report(name, was)
+    }
+    part("the notice that the app is active") { backgroundNotice(active: true, window) }
+    part("a Command-click at the corner") {
+        backgroundMouse(.leftMouseDown, at: .zero, command: true, window)
+        backgroundMouse(.leftMouseUp, at: .zero, command: true, window)
+    }
+    part("the pointer moved to the tab") { backgroundMouse(.mouseMoved, at: statsTab, window) }
+    part("the press") { backgroundMouse(.leftMouseDown, at: statsTab, window) }
+    part("the release") { backgroundMouse(.leftMouseUp, at: statsTab, window) }
+    part("the notice that the app is not active") { backgroundNotice(active: false, window) }
+
+    print(" ways of making a click (each one changes tab, to show whether the game took it):")
+    func way(_ name: String, _ recipe: ClickRecipe) {
+        guard let before = look(), before.modalOpen else { print("  \(name): the modal is gone"); return }
+        let was = rank()
+        backgroundClick(window, at: before.onWaveInfo ? statsTab : waveInfoTab, recipe: recipe)
+        Thread.sleep(forTimeInterval: 0.7)
+        let took = look().map { $0.modalOpen && $0.onWaveInfo != before.onWaveInfo } ?? false
+        report(name, was, extra: took ? "   the game took it" : "   the game IGNORED it")
+    }
+    way("as the driver clicks now", ClickRecipe())
+    way("without Command on the press", ClickRecipe(commandOnPress: false))
+    way("without the Command-click at the corner", ClickRecipe(cornerClick: false))
+    way("without the two notices", ClickRecipe(notices: false))
+    way("the press alone", ClickRecipe(notices: false, cornerClick: false, commandOnPress: false))
+
+    print(" five clicks on one tab, one after another:")
+    for gap in [0.05, 0.4] {
+        let was = rank()
+        for _ in 0..<5 {
+            backgroundClick(window, at: statsTab)
+            Thread.sleep(forTimeInterval: gap)
+        }
+        Thread.sleep(forTimeInterval: 0.4)
+        report(String(format: "%.2f s apart", gap), was)
+    }
+}
+
 /// --click-probe: checks that background clicks work here. With the game not in front it opens
 /// the modal, changes tab, drags the STATS list and closes the modal, and says which of those the
 /// game acted on, and whether the cursor or the front app moved. It never sends a real click to
@@ -661,6 +763,7 @@ func probeClicks() {
             dragged = look().map { rowPlaces($0) != was } ?? false
             if dragged == true { drag(from: CGPoint(x: x, y: high), to: CGPoint(x: x, y: low)) }
         }
+        if let now = look(), now.modalOpen { probeWindowOrder(now) }
         if let now = look(), let title = now.title {
             tap(now.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012), wait: 0.7)
             closed = !(look()?.modalOpen ?? true)

@@ -36,6 +36,26 @@ func findWindow(owner: String) -> GameWindow? {
     return best
 }
 
+/// How far back the window sits among the ordinary windows on screen: 0 is on top, and a number
+/// that falls means the window has come forward. Background clicks are meant to leave it alone.
+func windowRank(_ window: GameWindow) -> Int? {
+    let listOptions: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let list = CGWindowListCopyWindowInfo(listOptions, kCGNullWindowID) as? [[String: Any]] else { return nil }
+    return list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+        .firstIndex { ($0[kCGWindowNumber as String] as? Int) == Int(window.id) }
+}
+
+/// The ordinary windows on screen: those in front of the game's window, and all of them. A window
+/// that was in front and is now behind is the game's window having come forward; one that has
+/// merely opened or closed in front of it is not, though it changes the rank.
+func windowsInFront(of window: GameWindow) -> (inFront: Set<Int>, all: Set<Int>)? {
+    let listOptions: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let list = CGWindowListCopyWindowInfo(listOptions, kCGNullWindowID) as? [[String: Any]] else { return nil }
+    let numbers = list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }.compactMap { $0[kCGWindowNumber as String] as? Int }
+    guard let place = numbers.firstIndex(of: Int(window.id)) else { return nil }
+    return (Set(numbers[..<place]), Set(numbers))
+}
+
 /// The window's picture by the system's screenshot command, written to a file. This is the slow
 /// way (a process, a PNG written and read back); it is kept for when the quick way fails.
 func capture(_ window: GameWindow, to path: String) -> Bool {
@@ -319,13 +339,15 @@ func backgroundNotice(active: Bool, _ window: GameWindow) {
     NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                        windowNumber: Int(window.id), context: nil, subtype: active ? 1 : 2, data1: 0, data2: 0)?.cgEvent?.postToPid(window.pid)
 }
-func backgroundMouse(_ type: NSEvent.EventType, at point: CGPoint, command: Bool = false, _ window: GameWindow) {
+/// `located` (by default, every event but a Command one) gives the event its window and its place
+/// in it; the Command-click at the corner goes without.
+func backgroundMouse(_ type: NSEvent.EventType, at point: CGPoint, command: Bool = false, located: Bool? = nil, _ window: GameWindow) {
     if type == .leftMouseDown { backgroundEventNumber += 1 }
     let made = NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
                                   windowNumber: Int(window.id), context: nil, eventNumber: backgroundEventNumber, clickCount: 1,
                                   pressure: type == .leftMouseUp ? 0 : 1)
     guard let event = made?.cgEvent else { return }
-    if !command {
+    if located ?? !command {
         event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.id))
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.id))
         event.setIntegerValueField(.mouseEventSubtype, value: 3)
@@ -338,11 +360,36 @@ func backgroundEnd(_ window: GameWindow) {
     backgroundNotice(active: false, window)
 }
 
-func backgroundBegin(_ window: GameWindow, at point: CGPoint) {
-    backgroundNotice(active: true, window)
-    backgroundMouse(.leftMouseDown, at: .zero, command: true, window)
-    backgroundMouse(.leftMouseUp, at: .zero, command: true, window)
+/// Which parts of a background click are sent. The default is the sequence the driver uses; the
+/// others are for --click-probe, which tries each to see what the game's window does.
+struct ClickRecipe: Sendable {
+    /// The notices an app gets when it becomes active and when it stops being.
+    var notices = true
+    /// The Command-click at the window's corner that goes before the press.
+    var cornerClick = true
+    /// Command held on the press itself. A press without it now and then brought the game's window
+    /// forward, to just under the front app's (about one click in a hundred, in a run that logged
+    /// it): what an app does with a click on a window of its own that is not its key window. A
+    /// Command-click is the one that leaves a window where it is, and the game takes it the same.
+    var commandOnPress = true
+}
+
+func backgroundBegin(_ window: GameWindow, at point: CGPoint, recipe: ClickRecipe = ClickRecipe()) {
+    if recipe.notices { backgroundNotice(active: true, window) }
+    if recipe.cornerClick {
+        backgroundMouse(.leftMouseDown, at: .zero, command: true, window)
+        backgroundMouse(.leftMouseUp, at: .zero, command: true, window)
+    }
     backgroundMouse(.mouseMoved, at: point, window)
+}
+
+/// One click handed to the game's process.
+func backgroundClick(_ window: GameWindow, at point: CGPoint, press: Double = 0.08, recipe: ClickRecipe = ClickRecipe()) {
+    backgroundBegin(window, at: point, recipe: recipe)
+    backgroundMouse(.leftMouseDown, at: point, command: recipe.commandOnPress, located: true, window)
+    Thread.sleep(forTimeInterval: press)
+    backgroundMouse(.leftMouseUp, at: point, command: recipe.commandOnPress, located: true, window)
+    if recipe.notices { backgroundEnd(window) }
 }
 
 func screenMouse(_ type: CGEventType, at point: CGPoint) {
@@ -352,11 +399,10 @@ func screenMouse(_ type: CGEventType, at point: CGPoint) {
 func click(at point: CGPoint, press: Double = 0.08) {
     defer { camera.clicked() }
     if clickMode == .background, let window = clickWindow {
-        backgroundBegin(window, at: point)
-        backgroundMouse(.leftMouseDown, at: point, window)
-        Thread.sleep(forTimeInterval: press)
-        backgroundMouse(.leftMouseUp, at: point, window)
-        backgroundEnd(window)
+        watchWindowOrder(after: "waiting")
+        backgroundClick(window, at: point, press: press)
+        lastClickAt = Date()
+        watchWindowOrder(after: "a click")
         return
     }
     for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {

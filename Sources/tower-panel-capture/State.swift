@@ -146,9 +146,16 @@ final class Driver: @unchecked Sendable {
     ///      not in front;
     ///   3. the real events, each built as a window event (so it carries the window's number), marked
     ///      as a touch and as meant for this window, with its position inside the window measured from
-    ///      the window's top left;
+    ///      the window's top left, and with Command held: without it a press now and then brought the
+    ///      game's window forward, to just under the front app's;
     ///   4. the notice an app gets when it stops being active.
     var backgroundEventNumber: Int = 0
+    /// Where the game's window last sat among the others (0 is on top), what the driver had just
+    /// done then, and when it last clicked: for saying so when the window comes forward.
+    var windowRankSeen: Int? = nil
+    var windowsInFrontSeen: Set<Int>? = nil
+    var gameWasFrontApp = false
+    var lastClickAt: Date? = nil
     var pausedAfter: Double? = nil
     /// Where the WAVE INFO and STATS tabs were last found, as fractions of the window.
     var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? = nil
@@ -230,6 +237,10 @@ var plainWaves: Int { get { recording.plainWaves } set { recording.plainWaves = 
 var clickMode: ClickMode { get { driver.clickMode } set { driver.clickMode = newValue } }
 var clickWindow: GameWindow? { get { driver.clickWindow } set { driver.clickWindow = newValue } }
 var backgroundEventNumber: Int { get { driver.backgroundEventNumber } set { driver.backgroundEventNumber = newValue } }
+var windowRankSeen: Int? { get { driver.windowRankSeen } set { driver.windowRankSeen = newValue } }
+var windowsInFrontSeen: Set<Int>? { get { driver.windowsInFrontSeen } set { driver.windowsInFrontSeen = newValue } }
+var gameWasFrontApp: Bool { get { driver.gameWasFrontApp } set { driver.gameWasFrontApp = newValue } }
+var lastClickAt: Date? { get { driver.lastClickAt } set { driver.lastClickAt = newValue } }
 var pausedAfter: Double? { get { driver.pausedAfter } set { driver.pausedAfter = newValue } }
 var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? { get { driver.tabPlaces } set { driver.tabPlaces = newValue } }
 var escapeHeldSince: Date? { get { driver.escapeHeldSince } set { driver.escapeHeldSince = newValue } }
