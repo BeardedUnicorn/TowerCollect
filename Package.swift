@@ -24,6 +24,12 @@ let package = Package(
       ],
       // The capture code keeps its state in globals; Swift 6 checking would reject it wholesale.
       swiftSettings: [.swiftLanguageMode(.v5)]
-    )
+    ),
+    // `swift test`. The re-read test needs a folder of saved screenshots: see ReReadTests.swift.
+    .testTarget(
+      name: "PanelCaptureTests",
+      dependencies: ["tower-panel-capture"],
+      swiftSettings: [.swiftLanguageMode(.v5)]
+    ),
   ]
 )

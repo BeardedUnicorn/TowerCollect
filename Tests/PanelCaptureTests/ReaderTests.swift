@@ -1,0 +1,274 @@
+// The parts of the readers that need no screenshot: repairing what the recogniser returns, the
+// checks a reading must pass, and the vote.
+
+import Foundation
+import Testing
+@testable import tower_panel_capture
+
+/// Tier 1, wave 3, as the panel showed it (a reading the tool recorded as complete).
+func waveThree() -> Reading {
+    var reading = Reading()
+    reading.tier = 1
+    reading.panelWave = 3
+    reading.enemies = [
+        "Basic": ["93%", "4.41", "1.63", "1.00", "1.05"],
+        "Fast": ["5%", "4.41", "1.63", "2.10", "1.05"],
+        "Tank": ["2%", "22.09", "1.63", "0.60", "5.10"],
+        "Ranged": ["0%", "4.41", "1.63", "1.20", "1.05"],
+        "Boss": ["0%", "88.38", "1.63", "0.40", "13.00"],
+        "Protector": ["0%", "2.65", "1.63", "0.40", "2.10"],
+        "Vampire": ["0%", "8.83", "1.63", "0.40", "200.00"],
+        "Scatter": ["0%", "8.83", "0.81", "0.60", "200.00"],
+        "Ray": ["0%", "4.41", "1.63", "0.40", "500.00"],
+        "Saboteur": ["0%", "88.38", "0.00", "2.10", "1000.00"],
+        "Commander": ["0%", "88.38", "0.00", "0.20", "1000.00"],
+        "Overcharge": ["0%", "88.38", "1.17", "0.20", "1000.00"],
+    ]
+    reading.activeEnemies = 4
+    reading.spawnRate = 11
+    reading.attackSkips = 0
+    reading.healthSkips = 0
+    return reading
+}
+
+@Suite struct RepairTests {
+    @Test func lookalikeCharactersBecomeDigits() {
+        #expect(repairNumber("O") == "0")
+        #expect(repairNumber("1O.5O") == "10.50")
+        #expect(repairNumber("919.10g") == "919.10q")
+        #expect(repairNumber("Boss") == "Boss")
+    }
+
+    @Test func aLostPointOrSuffixIsPutBack() {
+        #expect(repairNumber("133%") == "1.33%")
+        #expect(repairNumber("1.415") == "1.41s")
+        #expect(repairNumber("2.449") == "2.44q")
+        #expect(repairNumber("1.100") == "1.10O")
+        #expect(repairNumber("8%") == "8%")
+    }
+
+    @Test func mergedCellsAreSplit() {
+        #expect(splitMergedCells("484.08M5.47") == ["484.08M", "5.47"])
+        #expect(splitMergedCells("28.39M") == ["28.39M"])
+    }
+
+    @Test func lookalikeSpellingsExchangeOneOrTwoDigits() {
+        #expect(lookalikeSpellings("6572").contains("6672"))
+        #expect(lookalikeSpellings("15.00").contains("13.00"))
+        #expect(lookalikeSpellings("2.51").contains("2.61"))
+        #expect(!lookalikeSpellings("2.44").contains("2.44"))
+    }
+
+    @Test func panelAmountsCarryTheirSuffix() {
+        #expect(panelAmount("28.39M") == 28_390_000)
+        #expect(panelAmount("0.00") == 0)
+        // The larger units are held to a part in a million: the product is not exact.
+        func near(_ text: String, _ value: Double) -> Bool { panelAmount(text).map { abs($0 / value - 1) < 1e-6 } ?? false }
+        #expect(near("1.06Q", 1.06e18))
+        #expect(near("1.12s", 1.12e21))
+        #expect(near("4.14S", 4.14e24))
+        #expect(near("1.10O", 1.10e27))
+        #expect(panelAmount("Boss") == nil)
+    }
+
+    @Test func aRowIsFiveCellsAsThePanelWritesThem() {
+        #expect(rowIsWellFormed(["8%", "28.39M", "1.00", "0.00", "1000.00"]))
+        #expect(rowIsWellFormed(["1.33%", "4.41", "1.63", "1.00", "1.05"]))
+        #expect(!rowIsWellFormed(["8%", "2839M", "1.00", "0.00", "1000.00"]))
+        #expect(!rowIsWellFormed(["8", "28.39M", "1.00", "0.00", "1000.00"]))
+        #expect(!rowIsWellFormed(["8%", "28.39M", "1.00", "0.00"]))
+    }
+
+    @Test func aCapturedAtBecomesAClock() {
+        #expect(clock("2026-11-28T07-03-42") == "07:03:42")
+        #expect(clock("2026-11-28T07-03-42-754") == "07:03:42.754")
+    }
+
+    @Test func activeEnemiesAndSpawnRateAreReadTogether() {
+        #expect(activeAndSpawnRate(in: "56 (34)")?.rate == 34)
+        #expect(activeAndSpawnRate(in: "4 (11)")?.active == 4)
+        #expect(activeAndSpawnRate(in: "56") == nil)
+    }
+}
+
+@Suite struct ReadingCheckTests {
+    @Test func aGoodReadingIsComplete() {
+        let reading = waveThree()
+        #expect(reading.ordinaryChancesTotal == 100)
+        #expect(reading.cellsAgree)
+        #expect(reading.complete)
+    }
+
+    @Test func chancesThatDoNotTotalAHundredAreIncomplete() {
+        var reading = waveThree()
+        reading.enemies["Basic"]![0] = "95%"
+        #expect(!reading.complete)
+    }
+
+    @Test func aCellThatDisagreesWithItsRepeatsIsIncomplete() {
+        var reading = waveThree()
+        reading.enemies["Fast"]![1] = "4.47"
+        #expect(!reading.cellsAgree)
+        #expect(!reading.complete)
+    }
+
+    @Test func oneLookalikeDigitIsOutvotedByTheCellsThatRepeatIt() {
+        var reading = waveThree()
+        reading.enemies["Fast"]![1] = "4.47"
+        reading.settleRepeatedCells()
+        #expect(reading.enemies["Fast"]![1] == "4.41")
+        #expect(reading.complete)
+    }
+
+    @Test func aCellFurtherOffIsLeftAlone() {
+        var reading = waveThree()
+        reading.enemies["Fast"]![1] = "9.99"
+        reading.settleRepeatedCells()
+        #expect(reading.enemies["Fast"]![1] == "9.99")
+        #expect(!reading.complete)
+    }
+
+    @Test func massIsPinnedBySaboteurMass() {
+        var reading = waveThree()
+        reading.enemies["Boss"]![4] = "15.00"
+        reading.settleRepeatedCells()
+        #expect(reading.enemies["Boss"]![4] == "13.00")
+    }
+
+    @Test func aMissingCounterIsIncomplete() {
+        var reading = waveThree()
+        reading.healthSkips = nil
+        #expect(!reading.complete)
+    }
+
+    @Test func theSignatureLeavesTheBossOut() {
+        var boss = waveThree()
+        boss.enemies["Boss"]![0] = "100%"
+        #expect(boss.signature == waveThree().signature)
+        var rate = waveThree()
+        rate.spawnRate = 12
+        #expect(rate.signature != waveThree().signature)
+    }
+}
+
+@Suite struct VoteTests {
+    @Test func threeReadingsThatAgreeSettleEverything() {
+        let result = voted([waveThree(), waveThree(), waveThree()], firstPass: true)
+        #expect(result.unsettled.isEmpty)
+        #expect(result.complete)
+    }
+
+    @Test func onTheFirstPassOneDissentLeavesTheCellUnsettled() {
+        var odd = waveThree()
+        odd.enemies["Tank"]![1] = "22.69"
+        let result = voted([waveThree(), odd, waveThree()], firstPass: true)
+        #expect(result.unsettled == ["Tank health"])
+        #expect(result.enemies["Tank"]![1] == "22.09")
+    }
+
+    @Test func afterwardsThreeOfFiveSettleIt() {
+        var odd = waveThree()
+        odd.enemies["Tank"]![1] = "22.69"
+        let result = voted([waveThree(), odd, waveThree(), odd, waveThree()], firstPass: false)
+        #expect(result.unsettled.isEmpty)
+        #expect(result.enemies["Tank"]![1] == "22.09")
+    }
+
+    @Test func aRowNoReadingGotWholeKeepsTheFirstAttempt() {
+        var broken = waveThree()
+        broken.enemies["Ray"] = ["0%", "441", "1.63", "0.40", "500.00"]
+        let result = voted([broken, broken, broken], firstPass: true)
+        #expect(result.enemies["Ray"]! == ["0%", "441", "1.63", "0.40", "500.00"])
+        #expect(!result.complete)
+    }
+}
+
+@Suite struct StatsCheckTests {
+    func stats(total: String, basic: String, scatters: String = "0") -> StatsReading {
+        var reading = StatsReading()
+        reading.tier = 1
+        reading.wave = 10
+        for name in statNames { reading.texts[name] = "0" }
+        reading.texts["Total Enemies"] = total
+        reading.texts["Basic"] = basic
+        reading.texts["Scatters"] = scatters
+        return reading
+    }
+
+    @Test func theTypeRowsAndTheTotalGiveTheUntypedEnemies() {
+        #expect(stats(total: "33", basic: "33").untyped == 0)
+        #expect(stats(total: "61", basic: "32", scatters: "1").untyped == 28)
+    }
+
+    @Test func anAbbreviatedRowHasNoExactGap() {
+        var reading = stats(total: "33", basic: "33")
+        reading.texts["Summoned Enemies"] = "1.12K"
+        #expect(reading.untyped == 0)
+        reading.texts["Basic"] = "1.31M"
+        #expect(reading.untyped == nil)
+    }
+
+    @Test func aMissingRowIsIncomplete() {
+        var reading = stats(total: "33", basic: "33")
+        reading.texts["Rays"] = nil
+        #expect(!reading.complete)
+    }
+
+    @Test func countsAreRepaired() {
+        #expect(repairCount("1,O24") == "1024")
+        #expect(repairCount("l7") == "17")
+        #expect(repairCount("1.00K") == "1.00K")
+    }
+}
+
+@Suite struct GlyphShapeTests {
+    @Test func aShapeSurvivesItsEncoding() throws {
+        let json = #"{"ink":"a5c","rows":3,"width":4}"#
+        let shape = try JSONDecoder().decode(GlyphShape.self, from: Data(json.utf8))
+        #expect(shape.ink == [1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        #expect(String(data: try encoder.encode(shape), encoding: .utf8) == json)
+    }
+
+    @Test func theNearestTemplateIsTheOneWithTheSamePixels() throws {
+        let one = try JSONDecoder().decode(GlyphShape.self, from: Data(#"{"ink":"f00f","rows":4,"width":4}"#.utf8))
+        let other = try JSONDecoder().decode(GlyphShape.self, from: Data(#"{"ink":"0ff0","rows":4,"width":4}"#.utf8))
+        let index = indexed([GlyphTemplate(character: "a", shape: one, samples: 1), GlyphTemplate(character: "b", shape: other, samples: 1)])
+        let match = nearest(one, in: index)
+        #expect(match.character == "a")
+        #expect(match.distance == 0)
+        #expect(match.margin > glyphMinMargin)
+    }
+}
+
+@Suite struct DisplayTests {
+    @Test func bucketsKeepTheirFirstWaveAndTheMean() {
+        let series = (1...10).map { (wave: $0, value: Double($0)) }
+        let two = buckets(series, into: 2)
+        #expect(two.map { $0.wave } == [1, 6])
+        #expect(two.map { $0.value } == [3, 8])
+        #expect(buckets(series, into: 20).count == 10)
+    }
+
+    @Test func figuresAreWrittenShort() {
+        #expect(percent(12) == "12")
+        #expect(percent(0.5) == "0.5")
+        #expect(grouped(22479) == "22,479")
+        #expect(grouped(999) == "999")
+        #expect(grouped(1_000_000) == "1,000,000")
+    }
+
+    @Test func logLinesAreToldApart() {
+        #expect(LogLine.kind(of: "04:19:28  T1 W    3 │ B 93 F  5") == .wave)
+        #expect(LogLine.kind(of: "          · W2 STATS read by vote: Basic, Fast") == .vote)
+        #expect(LogLine.kind(of: "          + the matcher learned 1 new STATS drawing: 2") == .learned)
+        #expect(LogLine.kind(of: "01:59:43  ! no window owned by \"The Tower\" is on screen") == .warning)
+        #expect(LogLine.kind(of: "          ✗ STATS incomplete read  enemies ?") == .problem)
+        #expect(LogLine.kind(of: "Getting ready…") == .note)
+    }
+
+    @Test func colourIsStripped() {
+        #expect(stripColor("\u{1B}[1;36mT1\u{1B}[0m W3") == "T1 W3")
+    }
+}
