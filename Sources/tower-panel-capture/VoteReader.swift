@@ -4,6 +4,7 @@
 import AppKit
 import CoreGraphics
 import CoreImage
+import CoreML
 import Foundation
 import ImageIO
 import Vision
@@ -97,20 +98,101 @@ final class Shot: @unchecked Sendable {
     }
 }
 
-/// The words in a screenshot (or in one region of it), as one preparation shows it.
-func recognise(_ shot: Shot, as preparation: Preparation = preparations[0], region: CGRect? = nil,
-               level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
-    let image = shot.prepared(preparation)
+/// The system recogniser, and whether it is working.
+///
+/// A request can fail outright: on 2026-11-30 the Neural Engine lost its compiled model in the
+/// middle of a run (the disk was nearly full) and every request after that threw, for as long as
+/// the process lived. A failure is not "no text on the screen", so it is kept here for the
+/// readers and the driver to ask about. (Making the failed request again on the CPU was tried and
+/// failed the same way.) Guarded by its lock: any thread may ask.
+final class Recogniser: @unchecked Sendable {
+    typealias Request = @Sendable (_ image: CGImage, _ region: CGRect?, _ level: VNRequestTextRecognitionLevel, _ onCPU: Bool) throws -> [Word]
+    private let lock = NSLock()
+    private var request: Request
+    private var failed: String? = nil
+    private var asked = 0
+    /// TOWER_RECOGNISER_CPU=1 runs every request on the CPU.
+    private let onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
+    /// TOWER_RECOGNISER_FAILS_AFTER=N makes every request after the Nth fail, to try what a run
+    /// does when the recogniser stops.
+    private let failsAfter = environment["TOWER_RECOGNISER_FAILS_AFTER"].flatMap { Int($0) }
+
+    init(_ request: @escaping Request = visionWords) { self.request = request }
+
+    /// Why the last request failed, or nil when it did not.
+    var failure: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return failed
+    }
+
+    /// The words, or nil when the request failed.
+    func words(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel) -> [Word]? {
+        lock.lock()
+        asked += 1
+        let (request, number) = (self.request, asked)
+        lock.unlock()
+        /// Keeps how this request went, and gives how the one before it went.
+        func settle(_ failure: String?) -> String? {
+            lock.lock()
+            defer { lock.unlock() }
+            let before = failed
+            failed = failure
+            return before
+        }
+        do {
+            if let limit = failsAfter, number > limit { throw RecogniserStopped() }
+            let words = try request(image, region, level, onCPU)
+            if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
+            return words
+        } catch {
+            let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
+            if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
+            return nil
+        }
+    }
+
+    /// Puts another recogniser in place of the system's, for a test, and forgets what went before.
+    func replace(with request: @escaping Request = visionWords) {
+        lock.lock()
+        self.request = request
+        failed = nil
+        lock.unlock()
+    }
+
+    private func say(_ text: String) {
+        print(timePrefix(stamp()) + text)
+        fflush(stdout)
+    }
+}
+struct RecogniserStopped: Error {}
+let recogniser = Recogniser()
+
+/// One request to the system recogniser.
+func visionWords(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel, onCPU: Bool) throws -> [Word] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
     request.usesLanguageCorrection = false
     request.recognitionLanguages = ["en-US"]
     if let region = region { request.regionOfInterest = region }
-    do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { return [] }
+    if onCPU, let stages = try? request.supportedComputeStageDevices {
+        for (stage, devices) in stages {
+            let cpu = devices.first { if case .cpu = $0 { return true } else { return false } }
+            if let cpu = cpu { request.setComputeDevice(cpu, for: stage) }
+        }
+    }
+    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
     return (request.results ?? []).compactMap { observation in
         guard let candidate = observation.topCandidates(1).first else { return nil }
         return Word(text: candidate.string, box: observation.boundingBox)
     }
+}
+
+/// The words in a screenshot (or in one region of it), as one preparation shows it. A request
+/// that failed gives none: ask `recogniser.failure` to tell that from a screen with no text.
+func recognise(_ shot: Shot, as preparation: Preparation = preparations[0], region: CGRect? = nil,
+               level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    recogniser.words(shot.prepared(preparation), region: region, level: level) ?? []
 }
 
 /// The same for an image read once, in the first preparation.

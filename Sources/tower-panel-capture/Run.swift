@@ -112,7 +112,7 @@ func getReady() {
                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let blank = context.makeImage() {
             _ = recognise(blank)
         }
-        print("  " + paint("✓", .green) + " text recogniser loaded")
+        if recogniser.failure == nil { print("  " + paint("✓", .green) + " text recogniser loaded") }
     }
     var state = warning("no window owned by \"\(options.app)\" is on screen yet. Waiting for it.")
     if let window = findWindow(owner: options.app) {
@@ -196,7 +196,15 @@ func runStats() -> Never {
                     sendStats(shot)
                     if statsLost.load(ordering: .relaxed) {
                         // The reader found the list scrolled away from Total Enemies: find it again.
-                        if showStats() != nil { statsLost.store(false, ordering: .relaxed) }
+                        // (Not on every look when the search has just failed: see `switchTo`.)
+                        if statsSearchFailedAt.map({ Date().timeIntervalSince($0) >= 30 }) ?? true {
+                            if showStats() != nil {
+                                statsLost.store(false, ordering: .relaxed)
+                                statsSearchFailedAt = nil
+                            } else {
+                                statsSearchFailedAt = Date()
+                            }
+                        }
                     } else if extraFrames < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
                         // The reader could not read this wave's WAVE INFO screenshot completely.
                         extraFrames += 1

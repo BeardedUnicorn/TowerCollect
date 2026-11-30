@@ -167,6 +167,13 @@ func say(_ text: String) {
     fflush(stdout)
 }
 
+/// Why a look cannot be acted on, when the recogniser failed for it: nothing it shows is known,
+/// and a click made on what it seems to show (no modal, so "open the modal") would be made blind.
+func unreadable(_ seen: Look) -> String? {
+    guard seen.words.isEmpty, let why = recogniser.failure else { return nil }
+    return "--stats could not read the screen: text recognition is failing (\(why))."
+}
+
 func giveUp(_ message: String) -> Look? {
     if settingUp { fail(message) }
     return nil
@@ -178,6 +185,7 @@ func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (
         pollStop()
         guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
+        if let unread = unreadable(seen) { return giveUp(unread) }
         if done(seen) { return seen }
         if !act(seen) { Thread.sleep(forTimeInterval: 0.5) }
     }
@@ -252,6 +260,7 @@ func showStats() -> Look? {
         pollStop()
         guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
+        if let unread = unreadable(seen) { return giveUp(unread) }
         if !seen.modalOpen {
             guard openModal() != nil else { return nil }
             continue
@@ -425,7 +434,12 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
         guard environment["TOWER_DRIVE_DEBUG"] != nil else { return }
         FileHandle.standardError.write(String(format: "switch to %@: %@ after %.2fs (pictures by %@, %d looked at)\n", stats ? "STATS" : "WAVE INFO", text, Date().timeIntervalSince(began), camera.lastWay, looked).data(using: .utf8)!)
     }
-    if let places = tabPlaces, let window = findWindow(owner: options.app), !statsLost.load(ordering: .relaxed) || !stats {
+    /// The quick way: a click where the tab was last found, and pictures until it shows.
+    func byPlace() -> (shot: Screenshot, key: String)? {
+        guard let places = tabPlaces, let window = findWindow(owner: options.app) else {
+            note("no place known for the tab")
+            return nil
+        }
         clickWindow = window
         let place = stats ? places.stats : places.waveInfo
         // A picture costs nothing, so the screen is watched closely for the tab to come up. A
@@ -456,13 +470,31 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
             FileHandle.standardError.write("  the driver saw: \(seen); table found: \(pixels.flatMap(panelGlyphs) != nil) (\(matchFailure)); title key: \(pixels.flatMap { titleKey($0, shot.image) } ?? "none"); place \(place)\n".data(using: .utf8)!)
             writePNG(shot.image, to: "\(outDir)/debug-\(stats ? "stats" : "waveinfo")-\(shot.name).png")
         }
-    } else {
-        note("no place known for the tab")
+        return nil
     }
+    // With the STATS list scrolled away, the tab coming up is not enough: the section has to be
+    // found again, which is the slow way's work.
+    let listLost = stats && statsLost.load(ordering: .relaxed)
+    if !listLost, let found = byPlace() { return found }
     guard !stopRequested else { return nil }
     if stats {
-        guard showStats() != nil else { return nil }
-        statsLost.store(false, ordering: .relaxed)
+        // A search that has just failed (the recogniser is down, something covers the list) is not
+        // made again on every wave: each one holds the driver off STATS for seconds.
+        let failedLately = statsSearchFailedAt.map { Date().timeIntervalSince($0) < 30 } ?? false
+        if !failedLately, showStats() != nil {
+            statsLost.store(false, ordering: .relaxed)
+            statsSearchFailedAt = nil
+        } else {
+            if !failedLately {
+                statsSearchFailedAt = Date()
+                print(timePrefix(stamp()) + warning("the Total Enemies section could not be found again" + (recogniser.failure.map { " (text recognition is failing: \($0))" } ?? "")
+                    + ". Going back to the STATS tab as it is; its screenshots are still kept."))
+            }
+            // The tab itself can still be brought up by its place. Without this the driver stayed
+            // on WAVE INFO for the rest of the run and no STATS screenshot was taken again.
+            guard listLost, let found = byPlace() else { return nil }
+            return found
+        }
     } else {
         guard showWaveInfo() else { return nil }
     }

@@ -24,6 +24,10 @@ struct StatsReading: Sendable {
     var texts: [String: String] = [:]
     /// The rows the glyph matcher could not read, so the recogniser did.
     var voteRows: [String] = []
+    /// The recogniser gave no word at all, however the screenshot was shown to it. The driver
+    /// only sends screenshots whose pixels show the STATS tab, so this is the recogniser failing
+    /// and says nothing about what the tab showed.
+    var unread: Bool = false
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
@@ -101,6 +105,7 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 /// and the reading is left without a wave (which leaves it incomplete).
 func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil) -> StatsReading {
     var best = StatsReading()
+    var anyWords = false
     statsLooks += 1
     let look = statsLooks
     let pixels = Pixels(image)
@@ -109,6 +114,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     for preparation in preparations {
         var reading = StatsReading()
         let words = recognise(shot, as: preparation)
+        if !words.isEmpty { anyWords = true }
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
         for row in groupIntoRows(words) {
@@ -217,7 +223,15 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         best.texts["Total Enemies"] = nil
         best.voteRows.removeAll { $0 == "Total Enemies" }
     }
+    best.unread = !anyWords
     return best
+}
+
+/// Whether a reading shows the list scrolled away from Total Enemies: words were read, and
+/// hardly any of the section's rows were among them. A screenshot the recogniser could not read
+/// shows no rows either, and says nothing about where the list is.
+func statsListLost(_ stats: StatsReading) -> Bool {
+    !stats.complete && !stats.unread && stats.texts.count < statNames.count / 2
 }
 
 /// --build-stats-templates: rebuilds the STATS set of the templates file from a folder's STATS
@@ -288,6 +302,6 @@ func describe(_ stats: StatsReading) -> String {
     line += paint("  summoned ", .dim) + count("Summoned Enemies")
     // How the counts were read: all by glyph, or some by the recogniser.
     line += paint(" │ ", .dim) + (stats.byGlyph ? paint("glyph", .dim) : paint("vote \(stats.texts.count - stats.voteRows.count)/\(statNames.count) by glyph", .dim))
-    if !stats.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
+    if !stats.complete { line += "  " + paint(stats.unread ? "✗ not read: text recognition gave nothing" : "✗ incomplete read", .bold, .red) }
     return line
 }

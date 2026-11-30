@@ -177,6 +177,8 @@ final class Driver: @unchecked Sendable {
     /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
     /// minute, not on every look.
     var standingProblem: (text: String, saidAt: Date)? = nil
+    /// When the search for the Total Enemies section last failed during the run.
+    var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.
     var capturing: Bool = false
 }
@@ -240,4 +242,5 @@ var statsCropBox: CGRect? { get { driver.statsCropBox } set { driver.statsCropBo
 var titlePlace: TitlePlace? { get { driver.titlePlace } set { driver.titlePlace = newValue } }
 var nothingKnownSince: Date? { get { driver.nothingKnownSince } set { driver.nothingKnownSince = newValue } }
 var standingProblem: (text: String, saidAt: Date)? { get { driver.standingProblem } set { driver.standingProblem = newValue } }
+var statsSearchFailedAt: Date? { get { driver.statsSearchFailedAt } set { driver.statsSearchFailedAt = newValue } }
 var capturing: Bool { get { driver.capturing } set { driver.capturing = newValue } }

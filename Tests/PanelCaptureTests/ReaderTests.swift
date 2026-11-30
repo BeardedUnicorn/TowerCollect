@@ -1,6 +1,7 @@
 // The parts of the readers that need no screenshot: repairing what the recogniser returns, the
 // checks a reading must pass, and the vote.
 
+import CoreGraphics
 import Foundation
 import Testing
 @testable import tower_panel_capture
@@ -218,6 +219,57 @@ func waveThree() -> Reading {
         #expect(repairCount("1,O24") == "1024")
         #expect(repairCount("l7") == "17")
         #expect(repairCount("1.00K") == "1.00K")
+    }
+}
+
+/// What the run of 2026-11-30T09-32-00 met: the recogniser failing for every request from wave
+/// 147 on, which the tool took for the STATS list having been scrolled away.
+@Suite(.serialized) struct RecogniserFailureTests {
+    struct Down: Error {}
+    static let blank: CGImage = {
+        let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        return context.makeImage()!
+    }()
+    static let word = Word(text: "Basic", box: CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.02))
+
+    @Test func aFailedRequestIsNotAnEmptyScreen() {
+        let failing = Recogniser { _, _, _, _ in throw Down() }
+        #expect(failing.words(Self.blank, region: nil, level: .accurate) == nil)
+        #expect(failing.failure != nil)
+        let empty = Recogniser { _, _, _, _ in [] }
+        #expect(empty.words(Self.blank, region: nil, level: .accurate)?.isEmpty == true)
+        #expect(empty.failure == nil)
+    }
+
+    @Test func aFailureIsForgottenWhenARequestWorksAgain() {
+        let one = Recogniser { _, _, _, _ in throw Down() }
+        _ = one.words(Self.blank, region: nil, level: .accurate)
+        #expect(one.failure != nil)
+        one.replace { _, _, _, _ in [Self.word] }
+        #expect(one.words(Self.blank, region: nil, level: .accurate)?.count == 1)
+        #expect(one.failure == nil)
+    }
+
+    @Test func aScreenshotTheRecogniserCouldNotReadDoesNotSayTheListIsLost() {
+        recogniser.replace { _, _, _, _ in throw Down() }
+        defer { recogniser.replace() }
+        let reading = readStats(Self.blank)
+        #expect(reading.unread)
+        #expect(reading.texts.isEmpty)
+        #expect(!statsListLost(reading))
+    }
+
+    @Test func wordsWithHardlyAnyRowsAmongThemSayTheListIsLost() {
+        recogniser.replace { _, _, _, _ in [Self.word] }
+        defer { recogniser.replace() }
+        let reading = readStats(Self.blank)
+        #expect(!reading.unread)
+        #expect(statsListLost(reading))
+        // Half the rows or more, and the list is where it should be: the reading is only incomplete.
+        var half = StatsReading()
+        for name in statNames.prefix(7) { half.texts[name] = "0" }
+        #expect(!statsListLost(half))
     }
 }
 

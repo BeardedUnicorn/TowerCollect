@@ -217,7 +217,9 @@ option is listed in the header of `Sources/tower-panel-capture/main.swift`.
 Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
 looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
 names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could not cut a panel, `TOWER_DRIVE_DEBUG=1`
-says how each tab switch went and how long it took.
+says how each tab switch went and how long it took, `TOWER_RECOGNISER_CPU=1` runs the text recogniser on
+the CPU, and `TOWER_RECOGNISER_FAILS_AFTER=n` makes every recogniser request after the nth fail, to
+try what a run does when the recogniser stops.
 
 ## When readings are incomplete
 
@@ -229,6 +231,12 @@ says how each tab switch went and how long it took.
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
+- **`✗ text recognition is failing` / `✗ STATS is not being read`:** the system's text recogniser
+  stopped answering (seen once when the disk was nearly full and the Neural Engine lost its
+  compiled model; it stayed down for as long as the process lived). Wave Info is still read (the
+  matcher needs no recogniser) and the driver still returns to STATS and keeps each wave's
+  `-stats.png`, but no count is read until the recogniser answers again: free some disk space and
+  start the run again.
 
 ## Code and tests
 
