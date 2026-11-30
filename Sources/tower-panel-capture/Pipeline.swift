@@ -13,7 +13,7 @@
 //
 // Each lane is one thread doing its jobs in the order they were given. The order matters: a
 // reading is checked against the one before it (the wave only goes up, a count never falls), and
-// a drawing is learned from two different waves. The two lanes share nothing but learning, which
+// a drawing is learned from two sightings. The two lanes share nothing but learning, which
 // has its own lock (learningLock), so they run side by side.
 //
 // A slow reading (a vote, a STATS tab that will not add up) therefore costs the game nothing: the

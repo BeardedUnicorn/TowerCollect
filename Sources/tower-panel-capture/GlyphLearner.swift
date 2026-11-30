@@ -2,8 +2,11 @@
 // new drawings keep turning up, and a new character can (the O suffix was one). Under --reader auto
 // each costs a slow vote for as long as it stays on the panel. So when the vote has read a
 // screenshot completely, any drawing the matcher was unsure of is noted with the character the
-// vote gave it, and once the same drawing has been given the same character at two different waves
-// it becomes a template.
+// vote gave it, and once the same drawing has been given the same character at two sightings it
+// becomes a template. A sighting is a cell of the panel at a wave of a run: another cell of the
+// same reading counts (each cell is voted on by itself), another look at the same cell in the same
+// wave does not. Drawings still waiting are kept in the learned file, so a later run can be the
+// second sighting; one not seen again for thirty days is dropped.
 //
 // Each tab has its own set of drawings (the Wave Info values, the title, the STATS counts), and
 // within a set every row reads from the same drawings: nothing here is kept by row.
@@ -23,6 +26,38 @@ enum GlyphSet: String, Codable, Sendable, CaseIterable {
     case stats // the cyan counts of the STATS tab, a lighter typeface
 }
 
+/// Where and when a vote named a drawing: a cell of the panel, at a wave, in a run.
+struct Sighting: Codable, Hashable, Sendable {
+    var run: String
+    var wave: Int
+    var cell: String
+}
+
+/// A drawing a vote has named and that waits for a second sighting, as the learned file keeps it.
+/// `shapes` are the same character seen a pixel apart: one drawing, as far as waiting goes.
+struct PendingGlyph: Codable, Sendable {
+    var set: GlyphSet
+    var character: String
+    var shapes: [GlyphShape]
+    var place: GlyphPlace
+    var sightings: [Sighting]
+    var tier: Int? = nil
+    /// When it was last sighted.
+    var seenAt: String
+}
+
+/// How long a drawing may wait for its second sighting before it is forgotten.
+let pendingKeptSeconds: TimeInterval = 30 * 24 * 3600
+
+/// The waiting drawings of `pending` that were sighted recently enough to keep.
+func recentPending(_ pending: [PendingGlyph], now: Date = Date()) -> [PendingGlyph] {
+    let formatter = ISO8601DateFormatter()
+    return pending.filter { entry in
+        guard let seen = formatter.date(from: entry.seenAt) else { return false }
+        return now.timeIntervalSince(seen) <= pendingKeptSeconds
+    }
+}
+
 /// What the vote's name for one drawing came to.
 enum Lesson: Equatable, Sendable {
     /// The matcher already reads this drawing as that character, surely.
@@ -30,10 +65,11 @@ enum Lesson: Equatable, Sendable {
     /// This very drawing is a template of that character already. It is only unsure because some
     /// other character's drawing is close to it, which learning it again cannot change.
     case alreadyTemplate
-    /// Noted, and waiting for another wave to name it the same.
-    case waiting(firstThisWave: Bool)
-    /// Named the same at two waves (these): it is a template from now on.
-    case promoted(waves: [Int])
+    /// Noted, and waiting for another sighting to name it the same.
+    case waiting(newSighting: Bool)
+    /// Named the same at two sightings (at these waves): it is a template from now on. `others`
+    /// are the drawings that waited with it as the same one, a pixel apart.
+    case promoted(waves: [Int], sightings: Int, others: [GlyphShape])
     /// The matcher takes this drawing for another character, closely. `retire` says the template
     /// it took it from is a learned one that votes have now contradicted at two waves.
     case disagreement(read: String, firstThisWave: Bool, retire: Bool)
@@ -42,25 +78,88 @@ enum Lesson: Equatable, Sendable {
 /// What one set of drawings is waiting to learn, and what it has been contradicted on. It decides;
 /// the templates themselves are changed by whoever asks (see `Lessons`).
 struct GlyphLearner: Sendable {
-    /// Drawings not yet learned: the characters votes have given each, and at which waves.
-    private(set) var noted: [GlyphShape: [String: Set<Int>]] = [:]
-    /// The same drawings, packed for comparing.
+    /// One drawing not yet learned: the characters votes have given it and where, and the shapes
+    /// it has been seen as.
+    struct Waiting: Sendable {
+        var names: [String: Set<Sighting>] = [:]
+        var shapes: [GlyphShape]
+        var place: GlyphPlace
+        var tier: Int?
+        var seenAt: String
+    }
+
+    /// Drawings not yet learned, by the shape each was first seen as.
+    private(set) var noted: [GlyphShape: Waiting] = [:]
+    /// Which noted drawing a shape belongs to.
+    private var home: [GlyphShape: GlyphShape] = [:]
+    /// Every noted shape, packed for comparing.
     private var packed: [GlyphShape: PackedGlyph] = [:]
     /// Drawings the matcher read as something other than the vote did, and at which waves.
     private(set) var disputed: [GlyphShape: Set<Int>] = [:]
     /// Learned templates a vote has contradicted, and at which waves.
     private(set) var doubted: [GlyphShape: Set<Int>] = [:]
 
-    /// Drawings a vote has named once and that wait for a second wave. One that votes have given
+    /// Drawings a vote has named and that wait for a second sighting. One that votes have given
     /// two different characters can never be learned, so it is not waiting.
-    var waiting: Int { noted.values.reduce(0) { $0 + ($1.count == 1 ? 1 : 0) } }
+    var waiting: Int { noted.values.reduce(0) { $0 + ($1.names.count == 1 ? 1 : 0) } }
 
-    /// Takes the vote's `character` for a drawing the matcher read as `match`, at `wave`.
-    /// `templateIsLearned` says whether the template the matcher went by was a learned one.
-    mutating func lesson(_ shape: GlyphShape, named character: String, wave: Int, match: GlyphMatch, templateIsLearned: Bool) -> Lesson {
+    /// How many drawings of each character are waiting.
+    var waitingCharacters: [String: Int] {
+        var counts: [String: Int] = [:]
+        for entry in noted.values where entry.names.count == 1 { counts[entry.names.keys.first!, default: 0] += 1 }
+        return counts
+    }
+
+    /// The waiting drawings, as the learned file keeps them.
+    func pending(_ set: GlyphSet) -> [PendingGlyph] {
+        noted.values.filter { $0.names.count == 1 }.map { entry in
+            let (character, sightings) = entry.names.first!
+            return PendingGlyph(set: set, character: character, shapes: entry.shapes, place: entry.place,
+                                sightings: sightings.sorted { ($0.run, $0.wave, $0.cell) < ($1.run, $1.wave, $1.cell) }, tier: entry.tier, seenAt: entry.seenAt)
+        }.sorted { ($0.seenAt, $0.character, $0.shapes.first?.ink.count ?? 0) < ($1.seenAt, $1.character, $1.shapes.first?.ink.count ?? 0) }
+    }
+
+    /// Takes up drawings an earlier run left waiting.
+    mutating func load(_ pending: [PendingGlyph]) {
+        for entry in pending {
+            guard let key = entry.shapes.first, noted[key] == nil, !entry.sightings.isEmpty else { continue }
+            noted[key] = Waiting(names: [entry.character: Set(entry.sightings)], shapes: entry.shapes, place: entry.place, tier: entry.tier, seenAt: entry.seenAt)
+            for shape in entry.shapes {
+                home[shape] = key
+                packed[shape] = PackedGlyph(shape)
+            }
+        }
+    }
+
+    private mutating func forget(_ key: GlyphShape) {
+        for shape in noted[key]?.shapes ?? [] {
+            home[shape] = nil
+            packed[shape] = nil
+        }
+        noted[key] = nil
+    }
+
+    /// Stops waiting on what the templates have come to read: a drawing noted before one like it
+    /// was learned is not taught again, and would otherwise wait for ever. `readsSurely` says
+    /// whether the matcher now reads a shape as a character at a place.
+    mutating func settle(_ readsSurely: (GlyphShape, String, GlyphPlace) -> Bool) {
+        for (key, entry) in noted where entry.names.count == 1 {
+            let character = entry.names.keys.first!
+            if entry.shapes.allSatisfy({ readsSurely($0, character, entry.place) }) { forget(key) }
+        }
+    }
+
+    /// Takes the vote's `character` for a drawing the matcher read as `match`, sighted at
+    /// `sighting`. `templateIsLearned` says whether the template the matcher went by was a learned one.
+    mutating func lesson(_ shape: GlyphShape, named character: String, at sighting: Sighting, place: GlyphPlace = .figure, tier: Int? = nil, seenAt: String = "",
+                         match: GlyphMatch, templateIsLearned: Bool) -> Lesson {
+        let wave = sighting.wave
         if match.character == character {
-            if match.sure { return .known }
-            if match.distance == 0 { return .alreadyTemplate }
+            // What the matcher reads is not waiting, whatever was noted before it could.
+            if match.sure || match.distance == 0 {
+                if let key = home[shape], noted[key]?.names.count == 1 { forget(key) }
+                return match.sure ? .known : .alreadyTemplate
+            }
         } else if match.distance <= glyphMaxDistance || match.sure {
             let first = disputed[shape, default: []].insert(wave).inserted
             var retire = false
@@ -74,22 +173,31 @@ struct GlyphLearner: Sendable {
             return .disagreement(read: match.character, firstThisWave: first, retire: retire)
         }
         // The same character a pixel higher, lower or across is the same drawing seen again, not
-        // another to wait for: one noted in one row is confirmed by any other row, at another wave.
-        var key = shape
-        if noted[shape] == nil {
+        // another to wait for: one noted in one cell is confirmed by any other. How far apart two
+        // may be is the matcher's own limit for the character: looser for the closed sets (a
+        // figure, the title) than for a suffix letter, which a letter not yet met may resemble.
+        let key: GlyphShape
+        if let known = home[shape] {
+            key = known
+        } else {
             let glyph = PackedGlyph(shape)
-            if let near = noted.first(where: { $0.value[character] != nil && glyph.isComparable(to: packed[$0.key]!) && slidDistance(glyph, packed[$0.key]!) <= glyphMaxDistance })?.key {
-                key = near
-            } else {
-                packed[shape] = glyph
-            }
+            let limit = place == .title || figureCharacters.contains(character) ? glyphLooseDistance : glyphMaxDistance
+            let near = noted.first { entry in
+                entry.value.names[character] != nil && entry.value.shapes.contains { glyph.isComparable(to: packed[$0]!) && slidDistance(glyph, packed[$0]!) <= limit }
+            }?.key
+            key = near ?? shape
+            if near == nil { noted[shape] = Waiting(shapes: [], place: place, tier: tier, seenAt: seenAt) }
+            noted[key]!.shapes.append(shape)
+            home[shape] = key
+            packed[shape] = glyph
         }
-        // Several looks fall in one wave and show the same panel, so they are one sighting.
-        let first = noted[key, default: [:]][character, default: []].insert(wave).inserted
-        guard let votes = noted[key], votes.count == 1, let waves = votes[character], waves.count >= 2 else { return .waiting(firstThisWave: first) }
-        noted[key] = nil
-        packed[key] = nil
-        return .promoted(waves: waves.sorted())
+        // Several looks at one cell in one wave show the same glyph, so they are one sighting.
+        let new = noted[key]!.names[character, default: []].insert(sighting).inserted
+        if new { noted[key]!.seenAt = seenAt }
+        let entry = noted[key]!
+        guard entry.names.count == 1, let sightings = entry.names[character], sightings.count >= 2 else { return .waiting(newSighting: new) }
+        forget(key)
+        return .promoted(waves: Set(sightings.map { $0.wave }).sorted(), sightings: sightings.count, others: entry.shapes.filter { $0 != shape })
     }
 }
 
@@ -124,7 +232,18 @@ private func changeIndex(_ set: GlyphSet, _ change: (inout TemplateIndex) -> Voi
 struct Lessons {
     let tier: Int?
     let wave: Int
-    private var seen: Set<GlyphShape> = []
+    private struct Seen: Hashable {
+        let shape: GlyphShape
+        let cell: String
+    }
+    private struct Asked: Hashable {
+        let shape: GlyphShape
+        let place: GlyphPlace
+    }
+    private var seen: Set<Seen> = []
+    /// What the matcher made of each drawing, until the templates change.
+    private var matches: [GlyphSet: [Asked: GlyphMatch]] = [:]
+    private var grown: Set<GlyphSet> = []
     private var fresh: [String] = []
     private var notedNow: [String] = []
     private var disputedNow: [String] = []
@@ -135,27 +254,41 @@ struct Lessons {
         self.wave = wave
     }
 
-    /// Teaches a set the glyphs of one value, which the reading says spell `truth`.
-    mutating func teach(_ set: GlyphSet, _ pixels: Pixels, _ run: GlyphRun, _ truth: String) {
+    /// Teaches a set the glyphs of one value, which the reading says spell `truth`. `cell` names
+    /// where on the panel the value stands.
+    mutating func teach(_ set: GlyphSet, _ pixels: Pixels, _ run: GlyphRun, _ truth: String, cell: String) {
         // Glyphs that touch come out as one piece, and then there is no telling which is which.
         let letters = truth.map(String.init)
         guard run.pieces.count == letters.count else { return }
         for (index, piece) in run.pieces.enumerated() {
             let character = letters[index]
             let shape = GlyphShape(pixels, piece, in: run, white: set == .title)
-            guard seen.insert(shape).inserted else { continue }
+            guard seen.insert(Seen(shape: shape, cell: cell)).inserted else { continue }
             let place: GlyphPlace = set == .title ? .title : glyphPlace(after: letters[..<index].joined(), last: index == letters.count - 1)
-            let match = nearest(shape, in: templateIndex(set), at: place)
+            let asked = Asked(shape: shape, place: place)
+            let match = matches[set]?[asked] ?? nearest(shape, in: templateIndex(set), at: place)
+            matches[set, default: [:]][asked] = match
             let templateIsLearned = match.template.map { used in learned[set].contains { $0.shape == used && $0.character == match.character } } ?? false
-            switch learning.learners[set]!.lesson(shape, named: character, wave: wave, match: match, templateIsLearned: templateIsLearned) {
+            let sighting = Sighting(run: learning.runID, wave: wave, cell: cell)
+            switch learning.learners[set]!.lesson(shape, named: character, at: sighting, place: place, tier: tier, seenAt: isoStamp(), match: match, templateIsLearned: templateIsLearned) {
             case .known, .alreadyTemplate:
                 continue
-            case .waiting(let firstThisWave):
-                if firstThisWave { notedNow.append(character) }
-            case .promoted(let waves):
-                changeIndex(set) { $0[shape.width * 1000 + shape.rows, default: []].append(PackedGlyph(shape, character: character)) }
-                learned[set].append(GlyphTemplate(character: character, shape: shape, samples: waves.count, learnedAt: isoStamp(), tier: tier, waves: waves))
-                fresh.append(character)
+            case .waiting(let newSighting):
+                if newSighting { notedNow.append(character) }
+            case .promoted(let waves, let sightings, let others):
+                // The drawing itself, and of those that waited with it any the matcher still
+                // cannot read from it.
+                for (order, drawing) in ([shape] + others).enumerated() {
+                    if order > 0 {
+                        let read = nearest(drawing, in: templateIndex(set), at: place)
+                        if read.character == character, read.sure { continue }
+                    }
+                    changeIndex(set) { $0[drawing.width * 1000 + drawing.rows, default: []].append(PackedGlyph(drawing, character: character)) }
+                    learned[set].append(GlyphTemplate(character: character, shape: drawing, samples: sightings, learnedAt: isoStamp(), tier: tier, waves: waves))
+                    fresh.append(character)
+                }
+                matches[set] = nil
+                grown.insert(set)
             case .disagreement(let read, let firstThisWave, let retire):
                 if firstThisWave { disputedNow.append("\(character) where the matcher reads \(read)") }
                 guard retire, let used = match.template else { continue }
@@ -169,12 +302,14 @@ struct Lessons {
                     learned.retired = (learned.retired ?? []) + [RetiredGlyph(set: set, template: template, retiredAt: isoStamp(), votedAs: character, wave: wave)]
                 }
                 retiredNow.append("\(read) (votes read it as \(character))")
+                matches[set] = nil
             }
         }
     }
 
     /// Says what was noted, learned, contradicted and retired, and saves what changed.
     func report(what: String) {
+        for set in grown { settleWaiting(set) }
         sayNoted(notedNow, wave: wave, what: what)
         if !disputedNow.isEmpty {
             learning.disputedCount += disputedNow.count
@@ -183,7 +318,7 @@ struct Lessons {
         if !retiredNow.isEmpty {
             print(paint("          ! W\(wave) \(what): retired \(retiredNow.count) learned drawing\(retiredNow.count == 1 ? "" : "s") that votes contradicted twice: \(retiredNow.joined(separator: ", "))", .yellow))
         }
-        guard !fresh.isEmpty || !retiredNow.isEmpty else { return }
+        guard !fresh.isEmpty || !retiredNow.isEmpty || !notedNow.isEmpty else { return }
         learnedCount += fresh.count
         saveLearned()
         guard !fresh.isEmpty else { return }
@@ -193,6 +328,15 @@ struct Lessons {
 }
 
 private func isoStamp() -> String { ISO8601DateFormatter().string(from: Date()) }
+
+/// Stops a set waiting on drawings its templates now read. The learning lock must be held.
+func settleWaiting(_ set: GlyphSet) {
+    let index = templateIndex(set)
+    learning.learners[set]!.settle { shape, character, place in
+        let match = nearest(shape, in: index, at: place)
+        return match.character == character && match.sure
+    }
+}
 
 /// Teaches the matcher the Wave Info drawings it did not know, from a vote whose title and table
 /// passed every check. The footer teaches only what the vote settled there: the two skip counters
@@ -208,21 +352,21 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
     var lessons = Lessons(tier: tier, wave: wave)
     for (index, name) in enemyNames.enumerated() {
         guard let values = voted.enemies[name], values.count == columnNames.count else { continue }
-        for column in columnNames.indices { lessons.teach(.values, pixels, glyphs.table[index][column], values[column]) }
+        for column in columnNames.indices { lessons.teach(.values, pixels, glyphs.table[index][column], values[column], cell: "\(name)/\(columnNames[column])") }
     }
-    if let active = voted.activeEnemies, let rate = voted.spawnRate, !voted.unsettled.contains("spawn rate") { lessons.teach(.values, pixels, glyphs.footer[0], "\(active)(\(rate))") }
+    if let active = voted.activeEnemies, let rate = voted.spawnRate, !voted.unsettled.contains("spawn rate") { lessons.teach(.values, pixels, glyphs.footer[0], "\(active)(\(rate))", cell: "active enemies") }
     if voted.complete {
-        if let skips = voted.attackSkips { lessons.teach(.values, pixels, glyphs.footer[1], String(skips)) }
-        if let skips = voted.healthSkips { lessons.teach(.values, pixels, glyphs.footer[2], String(skips)) }
+        if let skips = voted.attackSkips { lessons.teach(.values, pixels, glyphs.footer[1], String(skips), cell: "attack skips") }
+        if let skips = voted.healthSkips { lessons.teach(.values, pixels, glyphs.footer[2], String(skips), cell: "health skips") }
     }
-    lessons.teach(.title, pixels, glyphs.title, "Tier\(tier)-Wave\(wave)")
+    lessons.teach(.title, pixels, glyphs.title, "Tier\(tier)-Wave\(wave)", cell: "title")
     lessons.report(what: "WAVE INFO")
 }
 
 /// Teaches the matcher the STATS drawings it did not know, from a reading that passed every check.
 /// The total and the twelve types are covered by the sum check. Summoned Enemies is not, but it is
 /// the only row with a point and a suffix ("2.08K"), so it teaches too; like every drawing, one of
-/// its glyphs is only kept once two different waves have given it the same character.
+/// its glyphs is only kept once a second sighting has given it the same character.
 func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsReading, only: String? = nil) {
     guard learningEnabled, let wave = reading.wave else { return }
     learningLock.lock()
@@ -230,7 +374,7 @@ func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsR
     var lessons = Lessons(tier: reading.tier, wave: wave)
     for name in statNames where only == nil || name == only {
         guard let run = cells[name], let text = reading.texts[name] else { continue }
-        lessons.teach(.stats, pixels, run, text)
+        lessons.teach(.stats, pixels, run, text, cell: name)
     }
     lessons.report(what: "STATS")
 }
@@ -242,11 +386,24 @@ var learnedSoFar: Int {
     return learnedCount
 }
 
-/// Drawings the vote has named once and that wait for a second wave to name them the same.
+/// Drawings the vote has named and that wait for a second sighting to name them the same.
 var waitingDrawings: Int {
     learningLock.lock()
     defer { learningLock.unlock() }
     return learning.learners.values.reduce(0) { $0 + $1.waiting }
+}
+
+/// Which characters each set is still waiting on, for the closing summary: "values ( ) O×3; stats K".
+/// Nil when nothing waits.
+var waitingSummary: String? {
+    learningLock.lock()
+    defer { learningLock.unlock() }
+    let parts: [String] = GlyphSet.allCases.compactMap { set in
+        let counts = learning.learners[set]!.waitingCharacters
+        guard !counts.isEmpty else { return nil }
+        return set.rawValue + " " + counts.sorted { $0.key < $1.key }.map { $0.value == 1 ? $0.key : "\($0.key)×\($0.value)" }.joined(separator: " ")
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: "; ")
 }
 
 /// Times in this run a complete vote read a drawing as one character where the matcher, closely,
@@ -258,10 +415,10 @@ var disputedSoFar: Int {
 }
 
 /// Says which unknown drawings a vote has just put a name to. One is learned only when a second
-/// wave gives it the same name, so this is the step between "read by vote" and "learned".
+/// sighting gives it the same name, so this is the step between "read by vote" and "learned".
 func sayNoted(_ characters: [String], wave: Int, what: String) {
     guard !characters.isEmpty else { return }
-    print(paint("          · W\(wave) \(what) noted for training: \(characters.joined(separator: " "))  (\(waitingDrawings) drawing\(waitingDrawings == 1 ? "" : "s") waiting for a second wave)", .dim))
+    print(paint("          · W\(wave) \(what) noted for training: \(characters.joined(separator: " "))  (\(waitingDrawings) drawing\(waitingDrawings == 1 ? "" : "s") waiting for a second sighting)", .dim))
 }
 
 // MARK: - The learned file
@@ -296,6 +453,8 @@ func writeLearned(_ templates: GlyphTemplates, to path: String, keepingOld: Bool
 /// could not be read whole is kept, under another name, the first time this writes.
 func saveLearned() {
     guard learningPersists else { return }
+    let pending = GlyphSet.allCases.flatMap { learning.learners[$0]!.pending($0) }
+    learned.pending = pending.isEmpty ? nil : pending
     do {
         if let aside = try writeLearned(learned, to: learnedPath, keepingOld: learning.learnedFileSuspect != nil) {
             print(warning("the learned drawings in \(learnedPath) were kept as \(aside): \(learning.learnedFileSuspect ?? "")."))

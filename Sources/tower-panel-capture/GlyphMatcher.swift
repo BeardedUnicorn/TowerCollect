@@ -281,10 +281,12 @@ struct GlyphTemplates: Codable, Sendable {
     var stats: [GlyphTemplate] = [] // the cyan counts of the STATS tab, a lighter typeface
     /// Learned drawings taken out of use. Only the learned file has any.
     var retired: [RetiredGlyph]? = nil
+    /// Drawings a vote has named once, waiting for a second sighting. Only the learned file has any.
+    var pending: [PendingGlyph]? = nil
     /// Entries of the file that were not drawings (see GlyphShape) and were left out. Not written.
     var rejected = 0
 
-    enum CodingKeys: String, CodingKey { case values, title, stats, retired }
+    enum CodingKeys: String, CodingKey { case values, title, stats, retired, pending }
 
     init(values: [GlyphTemplate] = [], title: [GlyphTemplate] = [], stats: [GlyphTemplate] = []) {
         self.values = values
@@ -309,6 +311,7 @@ struct GlyphTemplates: Codable, Sendable {
         title = try list(.title)
         stats = try list(.stats)
         retired = try? container.decodeIfPresent([RetiredGlyph].self, forKey: .retired)
+        pending = try? container.decodeIfPresent([PendingGlyph].self, forKey: .pending)
         rejected = left
     }
 
@@ -440,6 +443,12 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     let ready = (indexed(decoded.values + learned.values), indexed(decoded.title + learned.title))
     statsIndex = indexed(decoded.stats + learned.stats)
     loadedTemplates = ready
+    // What earlier runs left waiting, less what is too old and what the templates now read.
+    let waiting = recentPending(learned.pending ?? [])
+    for set in GlyphSet.allCases {
+        learning.learners[set]!.load(waiting.filter { $0.set == set })
+        settleWaiting(set)
+    }
     return ready
 }
 
@@ -468,7 +477,7 @@ let figureCharacters: Set<String> = Set("0123456789.%()".map { String($0) })
 /// ("28.39M"); a percent sign can stand there too ("1.33%"). Everywhere else is a figure. Going by
 /// the place keeps a digit from being weighed against a letter that looks like it (8 and B, 0 and
 /// O, 5 and S), which no comparison of pixels does well. The title is its own set of drawings.
-enum GlyphPlace: Sendable {
+enum GlyphPlace: String, Codable, Sendable {
     case figure, ending, title
 
     func holds(_ glyph: PackedGlyph) -> Bool {

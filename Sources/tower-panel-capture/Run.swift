@@ -280,6 +280,9 @@ func sayClosingSummary() {
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+        if let waiting = waitingSummary {
+            print("Drawings still waiting for a second sighting (kept for the next run): \(waiting).")
+        }
     }
 }
 

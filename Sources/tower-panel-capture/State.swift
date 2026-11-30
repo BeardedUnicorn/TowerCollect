@@ -87,6 +87,8 @@ final class Learning: @unchecked Sendable {
     /// What each set is waiting to learn and has been contradicted on.
     var learners: [GlyphSet: GlyphLearner] = [.values: GlyphLearner(), .title: GlyphLearner(), .stats: GlyphLearner()]
     var learnedCount: Int = 0
+    /// This run's name in a sighting: a drawing left waiting by one run is confirmed by another.
+    let runID: String = ISO8601DateFormatter().string(from: Date())
     /// Times a complete vote read a drawing as one character where the matcher, closely, reads another.
     var disputedCount: Int = 0
     /// Why the learned file as it was found must be kept before anything is saved over it, if it must.

@@ -117,6 +117,10 @@ shakes its count; panels wipe and fade as they come and go. `--no-motion` (or `N
 - `auto` matches first and falls back to the vote. Use this.
 
 Each tab has its own set of drawings: the Wave Info values, the title, and the STATS counts.
+They are kept apart because they are different drawings: the title is white and larger, and STATS
+is a lighter typeface at another size. Read against the Wave Info templates, none of the 1,115
+shipped STATS drawings comes out sure (nor any Wave Info drawing against the STATS or title
+templates), so one shared set would share nothing and only add look-alikes to weigh.
 Within a set every row reads from the same drawings. The game sets text at fractions of a pixel,
 so a character lands a pixel higher or lower from one row to the next; the matcher compares
 drawings lined up on their own ink and slid a pixel either way, so what is known from one row is
@@ -124,9 +128,18 @@ read in all of them. It also goes by a glyph's place: a suffix letter can only e
 its two decimals, so a digit is never weighed against a letter that looks like it (8 and B).
 
 Under `auto` the matcher learns: a drawing it was unsure of becomes a template once the vote has
-given it the same character at two different waves. Learned drawings go to
+given it the same character at two sightings. A sighting is a cell of the panel, at a wave, in a
+run: a second cell of the same reading counts (each cell is voted on by itself), and so does a
+later wave or a later run; another look at the same cell in the same wave does not. The same
+character a pixel apart is the same drawing, by the limit the matcher itself reads it at (looser
+for digits and the title than for suffix letters). Learned drawings go to
 `glyph-templates.learned.json` beside the templates (not in git), each with the tier and waves it
 was learned at. `--no-learning` turns this off.
+
+Drawings named once and still waiting are kept in the same file, under `pending`, so the next
+run can confirm them; one not seen again for thirty days is dropped. A drawing stops waiting as
+soon as the templates read it (because one like it was learned), so the count on the dashboard
+is only what the matcher still cannot read. The closing summary lists which characters those are.
 
 When a complete vote reads a drawing as one character and the matcher, closely, reads another,
 nothing is learned from it: the log says so and the dashboard counts it ("disputed by a vote").

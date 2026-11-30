@@ -146,29 +146,36 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
     }
 }
 
+private extension GlyphLearner {
+    /// A lesson from the one cell these tests look at, in the one run.
+    mutating func lesson(_ shape: GlyphShape, named character: String, wave: Int, match: GlyphMatch, templateIsLearned: Bool) -> Lesson {
+        lesson(shape, named: character, at: Sighting(run: "a", wave: wave, cell: "Basic/health"), match: match, templateIsLearned: templateIsLearned)
+    }
+}
+
 @Suite struct GlyphLearnerTests {
     private let unknown = GlyphMatch(character: "?", distance: .infinity, margin: 0)
 
     @Test func aDrawingIsLearnedAtItsSecondWave() {
         var learner = GlyphLearner()
         let shape = drawing(ring)
-        #expect(learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
+        #expect(learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
         // Another look at the same wave is the same sighting.
-        #expect(learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: false))
+        #expect(learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(newSighting: false))
         #expect(learner.waiting == 1)
-        #expect(learner.lesson(shape, named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5]))
+        #expect(learner.lesson(shape, named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5], sightings: 2, others: []))
         #expect(learner.waiting == 0)
     }
 
     @Test func theSameDrawingARowLowerAtAnotherWaveIsTheSecondSighting() {
         var learner = GlyphLearner()
-        #expect(learner.lesson(drawing(ring), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
+        #expect(learner.lesson(drawing(ring), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
         // In the same wave it is the same sighting, wherever it sits.
-        #expect(learner.lesson(drawing(ring, top: 7), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: false))
+        #expect(learner.lesson(drawing(ring, top: 7), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(newSighting: false))
         #expect(learner.waiting == 1)
-        #expect(learner.lesson(drawing(ring, top: 5, left: 2), named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5]))
+        #expect(learner.lesson(drawing(ring, top: 5, left: 2), named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5], sightings: 2, others: [drawing(ring), drawing(ring, top: 7)]))
         // A different drawing is not.
-        #expect(learner.lesson(drawing(bar), named: "0", wave: 6, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
+        #expect(learner.lesson(drawing(bar), named: "0", wave: 6, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
     }
 
     @Test func aDrawingGivenTwoNamesIsNeverLearnedAndDoesNotWait() {
@@ -176,7 +183,7 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
         let shape = drawing(ring)
         _ = learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false)
         _ = learner.lesson(shape, named: "8", wave: 5, match: unknown, templateIsLearned: false)
-        #expect(learner.lesson(shape, named: "0", wave: 6, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
+        #expect(learner.lesson(shape, named: "0", wave: 6, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
         #expect(learner.waiting == 0)
     }
 
@@ -223,7 +230,87 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
     @Test func aFarMatchToAnotherCharacterIsAnUnknownDrawingNotADisagreement() {
         var learner = GlyphLearner()
         let far = GlyphMatch(character: "8", distance: 0.3, margin: 0.01, template: drawing(squared))
-        #expect(learner.lesson(drawing(ring), named: "6", wave: 4, match: far, templateIsLearned: false) == .waiting(firstThisWave: true))
+        #expect(learner.lesson(drawing(ring), named: "6", wave: 4, match: far, templateIsLearned: false) == .waiting(newSighting: true))
+    }
+}
+
+@Suite struct SightingTests {
+    private let unknown = GlyphMatch(character: "?", distance: .infinity, margin: 0)
+    private func at(_ wave: Int, _ cell: String, run: String = "a") -> Sighting { Sighting(run: run, wave: wave, cell: cell) }
+
+    @Test func anotherCellOfTheSameReadingIsASecondSightingAndTheSameCellIsNot() {
+        var learner = GlyphLearner()
+        let shape = drawing(ring)
+        #expect(learner.lesson(shape, named: "0", at: at(4, "Basic/health"), match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
+        #expect(learner.lesson(shape, named: "0", at: at(4, "Basic/health"), match: unknown, templateIsLearned: false) == .waiting(newSighting: false))
+        #expect(learner.lesson(shape, named: "0", at: at(4, "Fast/attack"), match: unknown, templateIsLearned: false) == .promoted(waves: [4], sightings: 2, others: []))
+    }
+
+    @Test func aLaterRunIsTheSecondSightingOfWhatAnEarlierOneLeftWaiting() {
+        var earlier = GlyphLearner()
+        _ = earlier.lesson(drawing(ring), named: "0", at: at(4, "Basic/health"), place: .figure, tier: 1, seenAt: "2026-11-30T08:00:00Z", match: unknown, templateIsLearned: false)
+        let kept = earlier.pending(.values)
+        #expect(kept.count == 1 && kept[0].character == "0" && kept[0].tier == 1)
+        var later = GlyphLearner()
+        later.load(kept)
+        #expect(later.waiting == 1)
+        // The same wave and cell, a pixel across, in another run.
+        #expect(later.lesson(drawing(ring, left: 2), named: "0", at: at(4, "Basic/health", run: "b"), match: unknown, templateIsLearned: false)
+            == .promoted(waves: [4], sightings: 2, others: [drawing(ring)]))
+        #expect(later.waiting == 0)
+    }
+
+    @Test func aFigureATenthOffIsTheSameDrawingAndASuffixLetterIsNot() {
+        // `worn` is further from `ring` than the strict limit and within the loose one.
+        var figures = GlyphLearner()
+        _ = figures.lesson(drawing(ring), named: "0", at: at(4, "Basic/health"), place: .figure, match: unknown, templateIsLearned: false)
+        #expect(figures.lesson(drawing(worn), named: "0", at: at(5, "Basic/health"), place: .figure, match: unknown, templateIsLearned: false)
+            == .promoted(waves: [4, 5], sightings: 2, others: [drawing(ring)]))
+        var letters = GlyphLearner()
+        _ = letters.lesson(drawing(ring), named: "Q", at: at(4, "Basic/health"), place: .ending, match: unknown, templateIsLearned: false)
+        #expect(letters.lesson(drawing(worn), named: "Q", at: at(5, "Basic/health"), place: .ending, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
+        #expect(letters.waiting == 2)
+    }
+
+    @Test func aDrawingStopsWaitingOnceTheTemplatesReadIt() {
+        var learner = GlyphLearner()
+        _ = learner.lesson(drawing(worn), named: "0", at: at(4, "Basic/health"), place: .figure, match: unknown, templateIsLearned: false)
+        _ = learner.lesson(drawing(bar), named: "1", at: at(4, "Basic/health"), place: .figure, match: unknown, templateIsLearned: false)
+        #expect(learner.waiting == 2)
+        // A ring is learned from elsewhere: the worn one is now read from it. The bar is not read
+        // from anything: every other digit's drawing sits too low in its window to be it.
+        let known = templates([("0", drawing(ring))] + (1...9).map { (String($0), drawing(squared, top: 12)) })
+        learner.settle { shape, character, place in
+            let match = nearest(shape, in: known, at: place)
+            return match.character == character && match.sure
+        }
+        #expect(learner.waitingCharacters == ["1": 1])
+    }
+
+    @Test func whatTheMatcherNowReadsIsNoLongerWaiting() {
+        var learner = GlyphLearner()
+        let shape = drawing(ring)
+        _ = learner.lesson(shape, named: "0", at: at(4, "Basic/health"), match: unknown, templateIsLearned: false)
+        #expect(learner.waiting == 1)
+        let sure = GlyphMatch(character: "0", distance: 0.02, margin: 0.4)
+        #expect(learner.lesson(shape, named: "0", at: at(5, "Basic/health"), match: sure, templateIsLearned: false) == .known)
+        #expect(learner.waiting == 0)
+    }
+
+    @Test func aDrawingGivenTwoNamesIsNotKeptForTheNextRun() {
+        var learner = GlyphLearner()
+        _ = learner.lesson(drawing(ring), named: "0", at: at(4, "Basic/health"), match: unknown, templateIsLearned: false)
+        _ = learner.lesson(drawing(ring), named: "8", at: at(5, "Basic/health"), match: unknown, templateIsLearned: false)
+        #expect(learner.pending(.values).isEmpty)
+    }
+
+    @Test func aDrawingNotSeenForThirtyDaysIsForgotten() {
+        let now = ISO8601DateFormatter().date(from: "2026-11-30T08:00:00Z")!
+        func entry(_ seenAt: String) -> PendingGlyph {
+            PendingGlyph(set: .values, character: "0", shapes: [drawing(ring)], place: .figure, sightings: [at(4, "Basic/health")], seenAt: seenAt)
+        }
+        let kept = recentPending([entry("2026-11-29T08:00:00Z"), entry("2026-10-01T08:00:00Z"), entry("no date")], now: now)
+        #expect(kept.map { $0.seenAt } == ["2026-11-29T08:00:00Z"])
     }
 }
 
@@ -245,7 +332,7 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
     @Test func aLearnedFileFromBeforeStillLoadsAndAShippedTemplateIsWrittenAsBefore() throws {
         let json = #"{"stats":[],"title":[],"values":[{"character":"1","samples":2,"shape":{"ink":"f00f","rows":4,"width":4}}]}"#
         let found = try JSONDecoder().decode(GlyphTemplates.self, from: Data(json.utf8))
-        #expect(found.values.count == 1 && found.rejected == 0 && found.retired == nil)
+        #expect(found.values.count == 1 && found.rejected == 0 && found.retired == nil && found.pending == nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         #expect(String(data: try encoder.encode(found), encoding: .utf8) == json)
@@ -263,6 +350,18 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
         #expect(back.templates.stats.first?.tier == 1)
         #expect(back.templates.retired?.first?.votedAs == "6")
         #expect(back.templates.retired?.first?.set == .values)
+    }
+
+    @Test func whatIsWaitingSurvivesTheFile() throws {
+        let path = try scratch()
+        var learned = GlyphTemplates()
+        learned.pending = [PendingGlyph(set: .stats, character: "K", shapes: [drawing(ring), drawing(ring, top: 7)], place: .ending,
+                                        sightings: [Sighting(run: "2026-11-30T08:00:00Z", wave: 40, cell: "Summoned Enemies")], tier: 1, seenAt: "2026-11-30T08:00:05Z")]
+        try writeLearned(learned, to: path, keepingOld: false)
+        let back = try #require(readLearned(from: path).templates.pending?.first)
+        #expect(back.set == .stats && back.character == "K" && back.place == .ending && back.tier == 1)
+        #expect(back.shapes == [drawing(ring), drawing(ring, top: 7)])
+        #expect(back.sightings == [Sighting(run: "2026-11-30T08:00:00Z", wave: 40, cell: "Summoned Enemies")])
     }
 
     @Test func aLearnedFileThatCannotBeReadIsKeptNotWrittenOver() throws {

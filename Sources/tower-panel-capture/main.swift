@@ -45,7 +45,7 @@
 //                          the pictures were cut at. "auto" matches first and falls back to the
 //                          vote for any screenshot the matcher cannot read completely.
 //   --no-learning          Under --reader auto the matcher keeps any drawing it was unsure of once the
-//                          vote has given it the same character at two different waves, and writes
+//                          vote has given it the same character at two sightings, and writes
 //                          it to glyph-templates.learned.json for later runs. This turns that off.
 //   --build-templates <dir>  Build glyph-templates.json from a folder of screenshots and the
 //                          reread.jsonl (or readings.jsonl) that says what each one shows.
