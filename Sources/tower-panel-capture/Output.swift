@@ -1,0 +1,254 @@
+// One place every message goes through.
+//
+// The capture code says three kinds of thing: a line of text (set-up steps, warnings, totals), a
+// recorded wave, and a STATS reading. Where they go depends on the view:
+//
+//   plain      text is printed; a wave is printed as one compact coloured line
+//   dashboard  text and records go to the model the dashboard draws from
+//
+// In both, every line is also appended, without colour, to capture.log in the run's folder, so a
+// dashboard run leaves a complete record even though it leaves nothing in the scrollback.
+
+import Foundation
+
+enum OutputView { case plain, dashboard }
+
+/// Which view is in use. Set once, before the capture starts.
+var outputView = OutputView.plain
+
+/// Guards the log and the lines kept for after the dashboard closes: the capture thread and the
+/// main thread both write.
+private let outputLock = NSLock()
+private var logHandle: FileHandle? = nil
+/// Once the run is ending, text is kept and printed after the dashboard has left the screen.
+private var closing = false
+private var closingLines: [String] = []
+
+func stripColor(_ text: String) -> String {
+    text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+}
+
+/// Starts capture.log in a run's folder.
+func openLog(in folder: String) {
+    let path = "\(folder)/capture.log"
+    if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+    outputLock.lock()
+    logHandle = FileHandle(forWritingAtPath: path)
+    logHandle?.seekToEndOfFile()
+    outputLock.unlock()
+    if outputView == .dashboard {
+        // A stray system message on stderr would draw over the dashboard. Send it to the log.
+        freopen(path, "a", stderr)
+        setvbuf(stderr, nil, _IONBF, 0)
+    }
+}
+
+private func log(_ text: String) {
+    outputLock.lock()
+    logHandle?.write((stripColor(text) + "\n").data(using: .utf8)!)
+    outputLock.unlock()
+}
+
+/// Every `print` in this program comes here; it stands in front of Swift's own.
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {
+    let text = items.map { "\($0)" }.joined(separator: separator)
+    if terminator == "\n" { log(text) }
+    switch outputView {
+    case .plain:
+        Swift.print(text, terminator: terminator)
+    case .dashboard:
+        outputLock.lock()
+        let keep = closing
+        if keep { closingLines.append(text) }
+        outputLock.unlock()
+        let plain = stripColor(text)
+        if !keep { onMain { dashboardModel.note(plain) } }
+    }
+}
+
+/// Runs on the main thread, in order, without waiting.
+func onMain(_ work: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
+}
+
+/// From here on the run is ending: what is printed is the closing summary.
+func beginClosing() {
+    outputLock.lock()
+    closing = true
+    outputLock.unlock()
+}
+
+func takeClosingLines() -> [String] {
+    outputLock.lock()
+    defer { outputLock.unlock() }
+    let lines = closingLines
+    closingLines = []
+    return lines
+}
+
+/// A message that ends the program. In the dashboard it is shown after the screen is restored.
+func reportFailure(_ message: String) {
+    log("✗ " + message)
+    if outputView == .dashboard {
+        beginClosing()
+        outputLock.lock()
+        closingLines.append(message)
+        outputLock.unlock()
+    } else {
+        FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
+    }
+}
+
+// MARK: - Ending the program
+
+private let workEnded = DispatchSemaphore(value: 0)
+private var endCode: Int32 = 0
+private var workHasEnded = false
+
+/// Ends the program. From the capture thread under the dashboard it cannot simply exit, because
+/// the terminal is in the dashboard's hands: it asks the dashboard to close and waits there; the
+/// main thread restores the screen, prints what was kept, and exits.
+func endProgram(_ code: Int32) -> Never {
+    if outputView == .dashboard, !Thread.isMainThread {
+        beginClosing()
+        outputLock.lock()
+        endCode = code
+        workHasEnded = true
+        outputLock.unlock()
+        workEnded.signal()
+        onMain { dashboardModel.status = .stopped; dashboardModel.finished = true }
+        while true { Thread.sleep(forTimeInterval: 3600) }
+    }
+    exit(code)
+}
+
+/// On the main thread, after the dashboard has closed: waits for the capture thread to finish
+/// what it was doing, then prints the closing lines as ordinary text and exits.
+func finishAfterDashboard() -> Never {
+    outputLock.lock()
+    let ended = workHasEnded
+    outputLock.unlock()
+    if !ended {
+        // The dashboard closed first (quit twice, or the terminal went away). Ask the loop to stop.
+        stopRequested = 1
+        _ = workEnded.wait(timeout: .now() + 20)
+    }
+    outputView = .plain
+    for line in takeClosingLines() { Swift.print(line) }
+    outputLock.lock()
+    let code = endCode
+    outputLock.unlock()
+    exit(code)
+}
+
+// MARK: - Colour for the plain log
+
+/// The colour each enemy type has everywhere: the log, the panels and the single-series graphs.
+/// The values are the 256-colour codes nearest the dashboard's.
+let typeInk: [String: String] = ["Basic": "38;5;203", "Fast": "38;5;221", "Tank": "38;5;208", "Ranged": "38;5;80",
+                                 "Boss": "38;5;176", "Protector": "38;5;114"]
+
+func ink(_ text: String, _ code: String) -> String {
+    useColor ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
+}
+
+// MARK: - Records
+
+/// What the plain log needs to remember between waves.
+private var plainPrevious: WaveRecord? = nil
+private var plainLastTotal: (wave: Int, total: Double)? = nil
+private var plainWaves = 0
+
+/// A recorded wave, with the STATS reading taken for it if there was one.
+func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int) {
+    switch outputView {
+    case .dashboard:
+        log(stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale)))
+        onMain {
+            if let stats = stats { dashboardModel.record(stats) }
+            dashboardModel.record(wave)
+            dashboardModel.learned = learned
+        }
+    case .plain:
+        print(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
+        plainWaves += 1
+        if plainWaves % 25 == 0, let stats = stats, stats.complete { print(plainTotals(stats)) }
+    }
+}
+
+/// A STATS reading that did not read completely. (A complete one travels with its wave.)
+func emitIncomplete(stats: StatsRecord, detail: String) {
+    switch outputView {
+    case .dashboard:
+        log("          STATS incomplete read  " + detail)
+        onMain { dashboardModel.record(stats) }
+    case .plain:
+        print("          " + paint("✗ STATS incomplete read", .bold, .red) + "  " + paint(detail, .dim))
+    }
+}
+
+/// One line for one wave: chances in each type's colour, what changed lit up, the enemies added.
+private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?) -> String {
+    let bar = paint(" │ ", .dim)
+    let previous = plainPrevious.flatMap { $0.tier == wave.tier ? $0 : nil }
+    func changed(_ name: String) -> Bool {
+        guard let before = previous?.chances[name], let after = wave.chances[name] else { return false }
+        return before != after
+    }
+    func chance(_ letter: String, _ name: String) -> String {
+        let value = wave.chances[name].map(percent) ?? "?"
+        let text = letter + " " + padLeft(value, 2)
+        if value == "0" { return paint(text, .dim) }
+        return ink(text, (changed(name) ? "1;" : "") + (typeInk[name] ?? "0"))
+    }
+    func group(_ label: String, _ names: [String]) -> String {
+        let values = names.map { wave.chances[$0].map(percent) ?? "?" }
+        let shown = Set(values).count == 1 ? values[0] : values.joined(separator: "/")
+        let text = label + " " + shown
+        return values.allSatisfy { $0 == "0" } ? paint(text, .dim) : paint(text, .bold, .magenta)
+    }
+    var line = timePrefix(capturedAt) + paint("T\(wave.tier)", .bold, .cyan) + " " + paint("W" + padLeft(String(wave.wave), 5), .bold)
+    line += bar + [chance("B", "Basic"), chance("F", "Fast"), chance("T", "Tank"), chance("R", "Ranged")].joined(separator: " ")
+    if (wave.chances["Protector"] ?? 0) > 0 { line += " " + chance("P", "Protector") }
+    line += bar + group("elites", ["Vampire", "Scatter", "Ray"]) + " " + group("fleets", ["Saboteur", "Commander", "Overcharge"])
+    let rateChanged = previous?.spawnRate != nil && previous?.spawnRate != wave.spawnRate
+    let rate = "rate " + padLeft(wave.spawnRate.map(String.init) ?? "?", 2)
+    line += bar + paint("speed ", .dim) + padLeft(wave.speed, 5) + " " + (rateChanged ? paint(rate, .bold, .yellow) : rate)
+    var readers = wave.reader
+    if let stats = stats, stats.complete, let total = stats.counts["Total Enemies"] {
+        var gain = paint("    ", .dim)
+        if let last = plainLastTotal, stats.wave > last.wave, total >= last.total {
+            gain = paint(padLeft("+" + grouped(total - last.total), 4), .bold, .green)
+        }
+        line += bar + gain + paint(" → ", .dim) + padLeft(grouped(total), 7)
+        plainLastTotal = (stats.wave, total)
+        readers += "/" + (stats.byGlyph ? "glyph" : "vote")
+    }
+    line += bar + (readers.contains("vote") ? paint(readers, .yellow) : paint(readers, .dim))
+    // The tail is for what happened.
+    var tail: [String] = []
+    if let previous = previous, wave.complete, previous.complete {
+        for name in ordinaryTypes + ["Vampire", "Scatter", "Ray", "Saboteur", "Commander", "Overcharge"] where changed(name) {
+            tail.append(ink("\(name) \(percent(previous.chances[name]!))→\(percent(wave.chances[name]!))", "1;" + (typeInk[name] ?? "35")))
+        }
+        if rateChanged { tail.append(paint("rate \(previous.spawnRate!)→\(wave.spawnRate.map(String.init) ?? "?")", .bold, .yellow)) }
+    }
+    if !tail.isEmpty { line += "  " + paint("▲", .bold, .yellow) + " " + tail.joined(separator: " ") }
+    if !wave.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
+    if let header = stale { line += "  " + paint("⚠ panel is stale: header shows \(header)", .magenta) }
+    if wave.complete { plainPrevious = wave }
+    return line
+}
+
+/// Every 25 waves: the counts by type, with each type's share.
+private func plainTotals(_ stats: StatsRecord) -> String {
+    guard let total = stats.counts["Total Enemies"], total > 0 else { return "" }
+    var line = "          " + paint("totals", .dim) + " " + paint(grouped(total), .bold)
+    for name in ["Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampires", "Rays", "Scatters", "Saboteur", "Commander", "Overcharge"] {
+        guard let count = stats.counts[name], count > 0 else { continue }
+        let share = String(format: " %.1f%%", 100 * count / total)
+        line += "  " + ink(name + " " + grouped(count), typeInk[name] ?? "0") + paint(share, .dim)
+    }
+    if let summoned = stats.texts["Summoned Enemies"] { line += paint("  summoned ", .dim) + summoned }
+    return line
+}

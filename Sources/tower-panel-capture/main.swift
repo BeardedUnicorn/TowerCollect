@@ -1,19 +1,30 @@
-// tower-panel-capture.swift
+// tower-panel-capture
 //
 // Screenshots the game's window on a timer, reads the Wave Info panel out of each screenshot with
 // the system text recogniser, and writes what it read to a CSV and a JSONL file. It keeps the
 // screenshots that matter (the ones either side of any change) and deletes the rest.
 //
-// Run from this folder:
+// It is a Swift package (Package.swift, two folders up). Run it through the wrapper beside that
+// file, which builds it when the sources have changed and keeps the Mac awake:
 //
-//   caffeinate -dim swift -swift-version 5 tower-panel-capture.swift
+//   ./capture --every-wave --reader auto
+//   ./capture --stats --reader auto --save-all
 //
-// or, for the glyph matcher's speed (--reader match or auto), compile it once and run that:
+// The first build fetches and compiles SwiftTUI and SwiftTUICharts, which takes a few minutes.
 //
-//   swiftc -O -swift-version 5 tower-panel-capture.swift -o tower-panel-capture
-//   caffeinate -dim ./tower-panel-capture --every-wave --reader auto
+// In a terminal a capture shows a live dashboard (Dashboard.swift): the wave being read, the
+// enemy totals, graphs of what has been collected, and what has changed. Keys: 1 to 6 or the
+// arrows choose the graph; q or Ctrl-C stops (the look in hand is finished first; press again to
+// leave at once). Everything said during the run is also written to capture.log in the run's
+// folder.
 //
 // Options:
+//   --plain                The scrolling log instead of the dashboard: one coloured line a wave.
+//                          Used by itself when the output is not a terminal.
+//   --replay <dir>         Show a finished run's folder in the dashboard, played through quickly.
+//                          Captures nothing and writes nothing. With --plain it prints the run as
+//                          the log would have; with --render 120x34 it draws each graph's
+//                          dashboard once, as text, at that size.
 //   --every-wave           Record one reading for every wave. Looks at the game every 2 seconds
 //                          (change with --interval) and writes a row the first time each wave
 //                          reads completely. A wave the Wave Skip card skips is never shown by
@@ -140,11 +151,14 @@ struct Options {
     var foregroundClicks = false
     var noSetup = false
     var gameSpeed = 5.0
+    var plain = false
+    var replay: String? = nil
+    var render: (width: Int, height: Int)? = nil
 }
 
 func fail(_ message: String) -> Never {
-    FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
-    exit(1)
+    reportFailure(message)
+    endProgram(1)
 }
 
 // Colour for the terminal log. Only when the output is a terminal: piped or redirected output, a
@@ -210,6 +224,12 @@ func parseOptions() -> Options {
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
             options.hours = v
         case "--once": options.once = true
+        case "--plain": options.plain = true
+        case "--replay": options.replay = value(flag)
+        case "--render":
+            let parts = value(flag).lowercased().split(separator: "x").compactMap { Int($0) }
+            guard parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { fail("--render needs a size such as 120x34 (60x20 or more)") }
+            options.render = (parts[0], parts[1])
         case "--ocr-file": options.ocrFile = value(flag)
         case "--where": options.whereMode = true
         case "--reread": options.reread = value(flag)
@@ -1462,11 +1482,12 @@ struct GlyphTemplates: Codable {
 /// beside the script if the script is there, else in the current folder.
 let templatesPath: String = {
     if let named = environment["TOWER_TEMPLATES"] { return named }
-    let folders = [URL(fileURLWithPath: #filePath).deletingLastPathComponent(),
+    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let folders = [source.deletingLastPathComponent().deletingLastPathComponent(), source,
                    Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent(),
                    URL(fileURLWithPath: FileManager.default.currentDirectoryPath)].compactMap { $0 }
     let exists = { (folder: URL, name: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
-    let home = folders.first { exists($0, "glyph-templates.json") } ?? folders.first { exists($0, "tower-panel-capture.swift") } ?? folders[folders.count - 1]
+    let home = folders.first { exists($0, "glyph-templates.json") } ?? folders.first { exists($0, "Package.swift") } ?? folders[folders.count - 1]
     return home.appendingPathComponent("glyph-templates.json").path
 }()
 /// A glyph's pixels packed sixty-four to a word, so two can be compared a word at a time.
@@ -2163,6 +2184,17 @@ func describe(_ reading: Reading) -> String {
 
 let options = parseOptions()
 
+// Ctrl-C asks the loop to finish its current look and stop, so the last held reading is written
+// and the closing totals are printed. A second Ctrl-C quits at once. (Under the dashboard the
+// terminal hands Ctrl-C over as a key, and the dashboard sets the same flag.)
+var stopRequested: sig_atomic_t = 0
+func watchForInterrupt() {
+    signal(SIGINT) { _ in
+        if stopRequested != 0 { _exit(130) }
+        stopRequested = 1
+    }
+}
+
 if let folder = options.buildTemplates {
     buildTemplates(from: folder)
     exit(0)
@@ -2251,6 +2283,60 @@ if options.whereMode {
     }
 }
 
+// --replay: a finished run's readings, shown in the dashboard (or, with --render, drawn once as
+// text). Nothing is captured and nothing is written.
+if let folder = options.replay {
+    let run = loadRun(folder)
+    MainActor.assumeIsolated {
+        dashboardModel.folder = folder
+        dashboardModel.replaying = true
+        if let first = run.first { dashboardModel.startedAt = first.wave.at }
+    }
+    if let size = options.render {
+        MainActor.assumeIsolated {
+            for step in run {
+                if let stats = step.stats { dashboardModel.record(stats) }
+                dashboardModel.record(step.wave)
+            }
+            for graph in 0..<6 {
+                dashboardModel.graph = graph
+                Swift.print(renderDashboard(width: size.width, height: size.height))
+                Swift.print("")
+            }
+        }
+        exit(0)
+    }
+    if options.plain {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
+        for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: formatter.string(from: step.wave.at), stale: nil, learned: 0) }
+        exit(0)
+    }
+    outputView = .dashboard
+    runUnderDashboard {
+        print("Replaying \(folder)")
+        print(paint("✓", .green) + " \(run.count) waves loaded")
+        Thread.sleep(forTimeInterval: 0.8)
+        // About a hundred waves a second, so a long run plays through in seconds. It stops the
+        // way a capture does: the flag is seen, the closing line is said, and the screen is left.
+        var shown = 0
+        for step in run {
+            if stopRequested != 0 { break }
+            onMain {
+                if let stats = step.stats { dashboardModel.record(stats) }
+                dashboardModel.record(step.wave)
+            }
+            shown += 1
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        while stopRequested == 0 { Thread.sleep(forTimeInterval: 0.1) }
+        beginClosing()
+        print(paint("Stopped.", .bold, .green) + " Replayed \(shown) of \(run.count) waves from \(folder).")
+    }
+}
+
+watchForInterrupt()
+
 let stamp: () -> String = {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
@@ -2260,32 +2346,39 @@ let stamp: () -> String = {
 let outDir = options.outDir ?? "out/\(stamp())"
 learningPersists = true
 do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
-if options.stats, !options.noSetup { pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks) }
 let csvPath = "\(outDir)/readings.csv"
 let jsonPath = "\(outDir)/readings.jsonl"
 if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
 
-print(paint("Tower panel capture", .bold, .cyan))
-print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
-print("  " + paint("mode", .dim) + "       " + (options.everyWave
-    ? "one reading per wave, looking every \(options.interval)s"
-    : "capturing every \(Int(options.interval))s"))
-print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
-                                                   "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
-    + (readerKind == "auto" && learningEnabled ? paint(" (and it learns from the vote)", .dim) : ""))
-if options.cropKept {
-    print("  " + paint("keeping", .dim) + "    every reading's screenshot, cut down to the panel (about 0.7 MB each)")
-} else if options.keepAll {
-    print("  " + paint("keeping", .dim) + "    every reading's screenshot, whole (about 1.3 MB each)")
+let modeNote = (options.everyWave ? "one reading per wave, looking every \(options.interval)s" : "capturing every \(Int(options.interval))s")
+    + ", read by the " + ["vote": "text recogniser (five-way vote)", "match": "glyph matcher",
+                          "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
+
+/// Says what this run is.
+func announce() {
+    print(paint("Tower panel capture", .bold, .cyan))
+    print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
+    print("  " + paint("mode", .dim) + "       " + (options.everyWave
+        ? "one reading per wave, looking every \(options.interval)s"
+        : "capturing every \(Int(options.interval))s"))
+    print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
+                                                       "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
+        + (readerKind == "auto" && learningEnabled ? paint(" (and it learns from the vote)", .dim) : ""))
+    if options.cropKept {
+        print("  " + paint("keeping", .dim) + "    every reading's screenshot, cut down to the panel (about 0.7 MB each)")
+    } else if options.keepAll {
+        print("  " + paint("keeping", .dim) + "    every reading's screenshot, whole (about 1.3 MB each)")
+    }
+    if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
+    print("  " + paint(outputView == .dashboard ? "q or Ctrl-C to stop" : "Ctrl-C to stop", .dim))
+    print("")
 }
-if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
-print("  " + paint("Ctrl-C to stop", .dim))
-print("")
 
 // Getting ready. The first use of each reader is slow (the templates are a few megabytes, and the
 // text recogniser loads its models on its first request), so both are done once here, and then one
 // look at the game says whether there is anything to read. Nothing from this look is recorded.
-if !options.once {
+func getReady() {
+    guard !options.once else { return }
     print(paint("Getting ready…", .dim))
     fflush(stdout)
     let began = Date()
@@ -2365,8 +2458,44 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     let name = (path as NSString).lastPathComponent
     append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
     append(jsonLine(reading, capturedAt: capturedAt, file: name), to: jsonPath)
-    let changeNote = changed && count > 1 ? "  " + paint("▲ changed", .bold, .yellow) + (differences.isEmpty ? "" : "  " + differences) : ""
-    print(timePrefix(capturedAt) + describe(reading) + changeNote)
+    _ = differences
+    guard reading.panelOpen else {
+        print(timePrefix(capturedAt) + describe(reading))
+        return
+    }
+    var stats: StatsRecord? = nil
+    if let taken = statsToWrite, taken.wave == reading.panelWave, taken.tier == reading.tier { stats = statsRecord(taken, byGlyph: statsWasByGlyph) }
+    emit(wave: waveRecord(reading), stats: stats, capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedCount)
+}
+
+/// A reading as the dashboard and the log take it: the chances as numbers, and the few other
+/// values they show.
+func waveRecord(_ reading: Reading) -> WaveRecord {
+    var record = WaveRecord(tier: reading.tier ?? 0, wave: reading.panelWave ?? 0)
+    for name in enemyNames {
+        if let text = reading.enemies[name]?.first, text.hasSuffix("%"), let value = Double(text.dropLast()) { record.chances[name] = value }
+    }
+    record.speed = reading.enemies["Basic"].flatMap { $0.count > 3 ? $0[3] : nil } ?? "?"
+    record.health = reading.enemies["Basic"].flatMap { $0.count > 1 ? $0[1] : nil }
+    record.attack = reading.enemies["Basic"].flatMap { $0.count > 2 ? $0[2] : nil }
+    record.spawnRate = reading.spawnRate
+    record.attackSkips = reading.attackSkips
+    record.healthSkips = reading.healthSkips
+    record.activeEnemies = reading.activeEnemies
+    record.complete = reading.complete
+    record.reader = reading.reader == "match" ? "glyph" : "vote"
+    return record
+}
+
+/// Whether the last STATS reading was read wholly by glyph.
+var statsWasByGlyph = true
+
+func statsRecord(_ stats: StatsReading, byGlyph: Bool) -> StatsRecord {
+    var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: byGlyph)
+    for (name, text) in stats.texts {
+        if firstMatch(#"^\d+$"#, in: text) != nil, let value = Double(text) { record.counts[name] = value } else { record.texts[name] = text }
+    }
+    return record
 }
 
 // --every-wave state: the wave being watched, whether a complete reading of it is written, and
@@ -2403,14 +2532,6 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String) {
         if let held = heldIncomplete { try? FileManager.default.removeItem(atPath: held.path) }
         heldIncomplete = (reading, capturedAt, path)
     }
-}
-
-// Ctrl-C asks the loop to finish its current look and stop, so the last held reading is written
-// and the closing totals are printed. A second Ctrl-C quits at once.
-var stopRequested: sig_atomic_t = 0
-signal(SIGINT) { _ in
-    if stopRequested != 0 { _exit(130) }
-    stopRequested = 1
 }
 
 // MARK: - Driving the game for --stats
@@ -2554,6 +2675,7 @@ func drag(from start: CGPoint, to end: CGPoint) {
 
 /// Stops from inside a step: writes what is held, prints the totals, and leaves.
 func stopNow() -> Never {
+    beginClosing()
     print("")
     flushHeld()
     try? FileManager.default.removeItem(atPath: lookPath)
@@ -2562,7 +2684,7 @@ func stopNow() -> Never {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
     }
-    exit(0)
+    endProgram(0)
 }
 
 func say(_ text: String) {
@@ -2715,11 +2837,16 @@ func takeStats() {
     }
     if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
     append(statsCsvLine(stats, capturedAt: capturedAt, file: name), to: statsCsvPath)
+    statsWasByGlyph = statsRowsByGlyph >= stats.texts.count && !stats.texts.isEmpty
     if stats.complete {
         lastStats = stats
         statsToWrite = stats
+    } else {
+        // A complete reading goes out with its wave; an incomplete one is reported here.
+        var record = statsRecord(stats, byGlyph: statsWasByGlyph)
+        record.complete = false
+        emitIncomplete(stats: record, detail: stripColor(describe(stats)).trimmingCharacters(in: .whitespaces))
     }
-    print(describe(stats))
     showWaveInfo()
 }
 
@@ -2828,7 +2955,7 @@ if options.clickProbe {
     exit(0)
 }
 
-if options.stats {
+func runStats() -> Never {
     guard AXIsProcessTrusted() else {
         fail("--stats clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility).")
     }
@@ -2882,7 +3009,8 @@ if options.stats {
     stopNow()
 }
 
-while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
+func runLoop() {
+  while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
     let started = Date()
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
@@ -2914,10 +3042,38 @@ while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
     // Wait out the interval in short steps, so Ctrl-C is answered straight away.
     while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { Thread.sleep(forTimeInterval: 0.1) }
 }
-if stopRequested != 0 { print("") }
-flushHeld()
-print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
-if readerKind == "auto", matcherAvailable {
-    print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
-        + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+  beginClosing()
+  if stopRequested != 0 { print("") }
+  flushHeld()
+  print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
+  if readerKind == "auto", matcherAvailable {
+      print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
+          + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+  }
 }
+
+/// The whole run, start to finish. Under the dashboard this is what the capture thread does.
+func runAll() {
+    // First, before anything slow: a --stats run pauses the game the moment it can.
+    if options.stats, !options.noSetup { pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks) }
+    announce()
+    getReady()
+    if options.stats { runStats() }
+    runLoop()
+}
+
+// The dashboard is the view in a terminal; --plain, a pipe or a dumb terminal get the log.
+let useDashboard = !options.plain && !options.once && isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0
+    && environment["TERM"] != "dumb"
+if useDashboard {
+    outputView = .dashboard
+    openLog(in: outDir)
+    MainActor.assumeIsolated {
+        dashboardModel.folder = outDir
+        dashboardModel.modeNote = modeNote
+        dashboardModel.gameSpeed = options.stats ? options.gameSpeed : nil
+    }
+    runUnderDashboard(runAll)
+}
+openLog(in: outDir)
+runAll()
