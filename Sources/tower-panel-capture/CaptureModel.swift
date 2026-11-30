@@ -39,6 +39,28 @@ struct StatsRecord: Sendable {
     var byGlyph = true
 }
 
+/// A line of the log, as the dashboard keeps it.
+struct LogLine: Sendable, Identifiable {
+    enum Kind: Sendable { case wave, vote, learned, warning, problem, note }
+    var id: Int
+    var text: String
+    var kind: Kind
+
+    /// What a line is, from how the tool writes it.
+    static func kind(of line: String) -> Kind {
+        let text = line.replacingOccurrences(of: #"^\s*\d\d:\d\d:\d\d(\.\d+)?\s+"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("+") || text.contains("matcher learned") { return .learned }
+        if text.hasPrefix("·") { return .vote }
+        if text.hasPrefix("✗") || text.contains("incomplete read") && !text.hasPrefix("T") { return .problem }
+        if text.hasPrefix("!") { return .warning }
+        if text.range(of: #"^T\d+ W\s*\d+"#, options: .regularExpression) != nil { return .wave }
+        return .note
+    }
+}
+
+enum LogFilter: Sendable { case all, readers, off }
+
 struct EventRecord: Sendable, Identifiable {
     enum Kind: Sendable { case change, warning, problem, note }
     var id: Int
@@ -87,6 +109,37 @@ final class CaptureModel {
     var statsByGlyph = 0
     var statsByVote = 0
     var learned = 0
+    /// Drawings a vote has named once, waiting for a second wave before they are learned.
+    var waiting = 0
+
+    // The log, as written to capture.log.
+    var logLines: [LogLine] = []
+    /// What the log panel shows. Until `l` is pressed it is everything, where there is room.
+    var logFilter = LogFilter.all
+    var logFilterChosen = false
+    /// How far back from the newest line the panel is scrolled.
+    var logScroll = 0
+    /// Set when the log came from a finished run's capture.log, so a replay does not add its own.
+    var logFromFile = false
+    private var nextLogLine = 0
+
+    func log(_ line: String) {
+        guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        logLines.append(LogLine(id: nextLogLine, text: line, kind: LogLine.kind(of: line)))
+        nextLogLine += 1
+        if logLines.count > 1000 { logLines.removeFirst(logLines.count - 1000) }
+        // A panel that is scrolled back stays on the lines it was showing.
+        if logScroll > 0 { logScroll += 1 }
+    }
+
+    /// The lines the panel shows under its filter. A wave line counts as a reader line when a
+    /// vote read any of it.
+    var shownLog: [LogLine] {
+        switch logFilter {
+        case .all, .off: return logLines
+        case .readers: return logLines.filter { $0.kind == .vote || $0.kind == .learned || ($0.kind == .wave && $0.text.contains("vote")) }
+        }
+    }
 
     /// Which graph is showing, 0 to 5. Until one is chosen it is the first that has data: enemies
     /// per wave when STATS is being read, the spawn chances when it is not.

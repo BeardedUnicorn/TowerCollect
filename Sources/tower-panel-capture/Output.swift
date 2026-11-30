@@ -62,7 +62,7 @@ func print(_ items: Any..., separator: String = " ", terminator: String = "\n") 
         if keep { closingLines.append(text) }
         outputLock.unlock()
         let plain = stripColor(text)
-        if !keep { onMain { dashboardModel.note(plain) } }
+        if !keep { onMain { dashboardModel.note(plain); if terminator == "\n" { dashboardModel.log(plain) } } }
     }
 }
 
@@ -160,14 +160,17 @@ private var plainLastTotal: (wave: Int, total: Double)? = nil
 private var plainWaves = 0
 
 /// A recorded wave, with the STATS reading taken for it if there was one.
-func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int) {
+func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int, waiting: Int) {
     switch outputView {
     case .dashboard:
-        log(stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale)))
+        let line = stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
+        log(line)
         onMain {
             if let stats = stats { dashboardModel.record(stats) }
             dashboardModel.record(wave)
             dashboardModel.learned = learned
+            dashboardModel.waiting = waiting
+            dashboardModel.log(line)
         }
     case .plain:
         print(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
@@ -180,8 +183,9 @@ func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?
 func emitIncomplete(stats: StatsRecord, detail: String) {
     switch outputView {
     case .dashboard:
-        log("          STATS incomplete read  " + detail)
-        onMain { dashboardModel.record(stats) }
+        let line = "          ✗ STATS incomplete read  " + detail
+        log(line)
+        onMain { dashboardModel.record(stats); dashboardModel.log(line) }
     case .plain:
         print("          " + paint("✗ STATS incomplete read", .bold, .red) + "  " + paint(detail, .dim))
     }

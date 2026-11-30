@@ -14,7 +14,9 @@
 //
 // In a terminal a capture shows a live dashboard (Dashboard.swift): the wave being read, the
 // enemy totals, graphs of what has been collected, and what has changed. Keys: 1 to 6 or the
-// arrows choose the graph; q or Ctrl-C stops (the look in hand is finished first; press again to
+// left and right arrows choose the graph; l switches the log panel between everything, only the
+// lines about votes and glyph training, and off; the up and down arrows (and Page Up, Page Down,
+// Home, End) scroll it; q or Ctrl-C stops (the look in hand is finished first; press again to
 // leave at once). Everything said during the run is also written to capture.log in the run's
 // folder.
 //
@@ -1088,6 +1090,9 @@ func voted(_ reads: [Reading], firstPass: Bool) -> Reading {
 }
 
 /// The panel in a screenshot, by whichever reader --reader names.
+/// The last wave a vote reading was announced for.
+var lastVoteSaidWave = -1
+
 func readPanel(_ image: CGImage) -> Reading {
     if readerKind == "match" { return matchPanel(image) }
     guard readerKind == "auto", matcherAvailable else { return votePanel(image) }
@@ -1102,6 +1107,11 @@ func readPanel(_ image: CGImage) -> Reading {
     }
     readerCounts.vote += 1
     let voted = votePanel(image)
+    // Said once a wave: the loop looks at the same wave several times.
+    if voted.complete, let wave = voted.panelWave, wave != lastVoteSaidWave {
+        lastVoteSaidWave = wave
+        print(paint("          · W\(wave) WAVE INFO read by vote" + (matched.unsettled.isEmpty ? "" : " (the matcher was unsure of \(matched.unsettled.prefix(6).joined(separator: ", ")))"), .yellow))
+    }
     learnFromVote(image, voted)
     return voted
 }
@@ -1568,6 +1578,7 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
           let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else { return }
     _ = glyphTemplates()
     var fresh: [String] = []
+    var notedNow: [String] = []
     var seenHere: Set<GlyphShape> = []
     func learn(_ run: GlyphRun, _ truth: String, white: Bool) {
         // Glyphs that touch come out as one piece, and then there is no telling which is which.
@@ -1579,8 +1590,11 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
             if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
             guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
             // Several looks fall in one wave and show the same panel, so they are one sighting.
-            noted[white]![shape, default: [:]][character, default: []].insert(wave)
-            guard let votes = noted[white]![shape], votes.count == 1, votes[character]!.count >= 2 else { continue }
+            let firstThisWave = noted[white]![shape, default: [:]][character, default: []].insert(wave).inserted
+            guard let votes = noted[white]![shape], votes.count == 1, votes[character]!.count >= 2 else {
+                if firstThisWave { notedNow.append(character) }
+                continue
+            }
             noted[white]![shape] = nil
             let key = shape.width * 1000 + shape.rows
             if white {
@@ -1601,10 +1615,21 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
     if let skips = voted.attackSkips { learn(glyphs.footer[1], String(skips), white: false) }
     if let skips = voted.healthSkips { learn(glyphs.footer[2], String(skips), white: false) }
     learn(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
+    sayNoted(notedNow, wave: wave, what: "WAVE INFO")
     guard !fresh.isEmpty else { return }
     learnedCount += fresh.count
     saveLearned()
     print(paint("          + the matcher learned \(fresh.count) new drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
+}
+
+/// Drawings the vote has named once and that wait for a second wave to name them the same.
+var waitingDrawings: Int { noted[false]!.count + noted[true]!.count + notedStats.count }
+
+/// Says which unknown drawings a vote has just put a name to. One is learned only when a second
+/// wave gives it the same name, so this is the step between "read by vote" and "learned".
+func sayNoted(_ characters: [String], wave: Int, what: String) {
+    guard !characters.isEmpty else { return }
+    print(paint("          · W\(wave) \(what) noted for training: \(characters.joined(separator: " "))  (\(waitingDrawings) drawing\(waitingDrawings == 1 ? "" : "s") waiting for a second wave)", .dim))
 }
 
 /// How far off the best template may be, and how much better than the best template of any other
@@ -1902,6 +1927,8 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
 /// How many rows of the last STATS reading came from glyphs, of the rows it has.
 var statsRowsByGlyph = 0
+/// The rows of the last STATS reading that the glyph matcher could not read, so the vote did.
+var statsVoteRows: [String] = []
 
 /// The Total Enemies section in a screenshot of the STATS tab.
 ///
@@ -1940,6 +1967,7 @@ func readStats(_ image: CGImage) -> StatsReading {
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
         var byGlyph = 0
+        var glyphRows: Set<String> = []
         for name in statNames {
             // By glyph, when every glyph of the count is a known drawing.
             if let pixels = pixels, let run = cells[name] {
@@ -1947,6 +1975,7 @@ func readStats(_ image: CGImage) -> StatsReading {
                 if spelled.sure, panelAmount(spelled.text) != nil {
                     reading.texts[name] = spelled.text
                     byGlyph += 1
+                    glyphRows.insert(name)
                     continue
                 }
             }
@@ -1996,6 +2025,7 @@ func readStats(_ image: CGImage) -> StatsReading {
         let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
         if reading.complete, notFallen {
             statsRowsByGlyph = byGlyph
+            statsVoteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
             if let pixels = pixels { learnStats(pixels, cells, reading) }
             return reading
         }
@@ -2015,7 +2045,11 @@ func readStats(_ image: CGImage) -> StatsReading {
                 learnStats(pixels, cells, filled, only: unread[0])
             }
         }
-        if reading.texts.count > best.texts.count || best.wave == nil { best = reading; statsRowsByGlyph = byGlyph }
+        if reading.texts.count > best.texts.count || best.wave == nil {
+            best = reading
+            statsRowsByGlyph = byGlyph
+            statsVoteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
+        }
     }
     // Nothing passed every check. The best attempt goes back with its total taken out, so it
     // cannot be mistaken for a complete reading.
@@ -2030,6 +2064,7 @@ func readStats(_ image: CGImage) -> StatsReading {
 func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsReading, only: String? = nil) {
     guard learningEnabled, let wave = reading.wave else { return }
     var fresh: [String] = []
+    var notedNow: [String] = []
     var seenHere: Set<GlyphShape> = []
     for name in statNames where only == nil || name == only {
         guard let run = cells[name], let text = reading.texts[name], run.pieces.count == text.count else { continue }
@@ -2039,14 +2074,18 @@ func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsR
             let match = nearest(shape, in: statsIndex)
             if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
             guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
-            notedStats[shape, default: [:]][character, default: []].insert(wave)
-            guard let votes = notedStats[shape], votes.count == 1, votes[character]!.count >= 2 else { continue }
+            let firstThisWave = notedStats[shape, default: [:]][character, default: []].insert(wave).inserted
+            guard let votes = notedStats[shape], votes.count == 1, votes[character]!.count >= 2 else {
+                if firstThisWave { notedNow.append(character) }
+                continue
+            }
             notedStats[shape] = nil
             statsIndex[shape.width * 1000 + shape.rows, default: []].append(PackedGlyph(shape, character: character))
             learned.stats.append(GlyphTemplate(character: character, shape: shape, samples: 2))
             fresh.append(character)
         }
     }
+    sayNoted(notedNow, wave: wave, what: "STATS")
     guard !fresh.isEmpty else { return }
     learnedCount += fresh.count
     saveLearned()
@@ -2328,6 +2367,10 @@ if let folder = options.replay {
     MainActor.assumeIsolated {
         dashboardModel.folder = folder
         dashboardModel.replaying = true
+        // The run's own log, when it kept one, so its votes and training can be read back.
+        if let log = try? String(contentsOfFile: "\(folder)/capture.log", encoding: .utf8) {
+            for line in log.split(whereSeparator: \.isNewline) { dashboardModel.log(String(line)) }
+        }
         if let first = run.first { dashboardModel.startedAt = first.wave.at }
     }
     if let size = options.render {
@@ -2347,7 +2390,7 @@ if let folder = options.replay {
     if options.plain {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-        for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: formatter.string(from: step.wave.at), stale: nil, learned: 0) }
+        for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: formatter.string(from: step.wave.at), stale: nil, learned: 0, waiting: 0) }
         exit(0)
     }
     outputView = .dashboard
@@ -2503,7 +2546,7 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     }
     var stats: StatsRecord? = nil
     if let taken = statsToWrite, taken.wave == reading.panelWave, taken.tier == reading.tier { stats = statsRecord(taken, byGlyph: statsWasByGlyph) }
-    emit(wave: waveRecord(reading), stats: stats, capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedCount)
+    emit(wave: waveRecord(reading), stats: stats, capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedCount, waiting: waitingDrawings)
 }
 
 /// A reading as the dashboard and the log take it: the chances as numbers, and the few other
@@ -2876,6 +2919,9 @@ func takeStats() {
     if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
     append(statsCsvLine(stats, capturedAt: capturedAt, file: name), to: statsCsvPath)
     statsWasByGlyph = statsRowsByGlyph >= stats.texts.count && !stats.texts.isEmpty
+    if stats.complete, !statsVoteRows.isEmpty {
+        print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(statsVoteRows.joined(separator: ", "))  (\(statNames.count - statsVoteRows.count) of \(statNames.count) rows by glyph)", .yellow))
+    }
     if stats.complete {
         lastStats = stats
         statsToWrite = stats

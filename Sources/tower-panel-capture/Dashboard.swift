@@ -96,8 +96,16 @@ struct DashboardView: View {
     private var leftWidth: Int { wide ? min(60, width - 63) : width }
     private var rightWidth: Int { wide ? width - leftWidth - 1 : width }
     /// Rows for the events and the last waves, and for the graph, from what the terminal has.
-    private var bottomRows: Int { min(8, max(3, size.height - (wide ? 22 : 30))) }
-    private var graphRows: Int { min(14, max(7, size.height - (wide ? 12 : 20) - bottomRows)) }
+    ///
+    /// The header, the two top panels, the graph's tabs, the rule over the bottom panels and the
+    /// footer are fixed; everything under that is shared out, so a tall terminal is filled. The log
+    /// has about two fifths of it, the events and last waves a fifth, the graph the rest. A short
+    /// terminal gives the log a three-row strip, and a very short one none unless `l` asks for it.
+    private var logOn: Bool { !model.waves.isEmpty && model.logFilter != .off && (size.height >= 34 || model.logFilterChosen) }
+    private var spare: Int { max(10, size.height - (wide ? 12 : 20)) }
+    private var logRows: Int { !logOn ? 0 : size.height < 40 ? 3 : max(5, (spare - 1) * 2 / 5) }
+    private var bottomRows: Int { logOn ? max(4, min(12, (spare - 1) / 5)) : max(3, min(12, spare * 36 / 100)) }
+    private var graphRows: Int { max(7, spare - bottomRows - (logOn ? logRows + 1 : 0)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,6 +132,7 @@ struct DashboardView: View {
                 } else {
                     events
                 }
+                if logOn { logPanel }
             }
             footer
         }
@@ -154,6 +163,31 @@ struct DashboardView: View {
                 model.graph = number - 1
                 return .handled
             }
+            if character == "l" {
+                // Everything, then only the votes and the training, then off.
+                model.logFilter = model.logFilter == .all ? .readers : model.logFilter == .readers ? .off : .all
+                model.logFilterChosen = true
+                model.logScroll = 0
+                return .handled
+            }
+        case .arrowUp:
+            scrollLog(by: 1)
+            return .handled
+        case .arrowDown:
+            scrollLog(by: -1)
+            return .handled
+        case .pageUp:
+            scrollLog(by: max(1, logRows - 1))
+            return .handled
+        case .pageDown:
+            scrollLog(by: -max(1, logRows - 1))
+            return .handled
+        case .home:
+            scrollLog(by: model.shownLog.count)
+            return .handled
+        case .end:
+            model.logScroll = 0
+            return .handled
         case .arrowRight, .tab:
             model.graph = (model.graph + 1) % 6
             return .handled
@@ -164,6 +198,11 @@ struct DashboardView: View {
             break
         }
         return .ignored
+    }
+
+    /// Moves the log panel back (up) or forward through the lines it keeps.
+    private func scrollLog(by lines: Int) {
+        model.logScroll = min(max(0, model.shownLog.count - logRows), max(0, model.logScroll + lines))
     }
 
     /// The first press asks the capture loop to finish its look; the dashboard closes when the loop
@@ -210,11 +249,13 @@ struct DashboardView: View {
         parts.append("\(incomplete) incomplete")
         parts.append("wave info \(model.waveByGlyph) glyph \(model.waveByVote) vote")
         if model.statsByGlyph + model.statsByVote > 0 { parts.append("stats \(model.statsByGlyph) glyph \(model.statsByVote) vote") }
-        if model.learned > 0 { parts.append("learned \(model.learned)") }
+        if model.learned > 0 || model.waiting > 0 {
+            parts.append("learned \(model.learned)" + (model.waiting > 0 ? " · \(model.waiting) waiting for a second sighting" : ""))
+        }
         return HStack(spacing: 0) {
             Text(" " + parts.joined(separator: " · ")).foregroundStyle(incomplete > 0 ? Palette.warn : Palette.muted)
             Spacer(minLength: 1)
-            Text("1-6 graph · q stop ").foregroundStyle(Palette.muted)
+            Text("1-6 graph · l log · q stop ").foregroundStyle(Palette.muted)
         }
         .lineLimit(1)
         .frame(width: width)
@@ -293,7 +334,7 @@ struct DashboardView: View {
         let stats = model.latestStats
         let total = stats?.counts["Total Enemies"]
         let gain = model.lastGain
-        let sparkWidth = max(6, min(30, rightWidth - 38))
+        let sparkWidth = max(6, rightWidth - 38)
         func recent(_ name: String) -> [Double] {
             buckets(model.gains.suffix(sparkWidth * 4).map { ($0.wave, $0.parts[name] ?? 0) }, into: sparkWidth).map { $0.value }
         }
@@ -510,6 +551,60 @@ struct DashboardView: View {
         .frame(width: leftWidth, height: bottomRows + 1, alignment: .topLeading)
     }
 
+    // MARK: Log
+
+    /// The tail of the log: every line the tool says, as capture.log has it. `l` narrows it to the
+    /// lines about the readers (what a vote read, what was noted for training, what was learned).
+    private var logPanel: some View {
+        let all = model.shownLog
+        let scroll = min(model.logScroll, max(0, all.count - logRows))
+        let end = all.count - scroll
+        let lines = Array(all[max(0, end - logRows)..<end])
+        let title = model.logFilter == .readers ? "LOG · votes and training only" : "LOG · everything"
+        let place = all.isEmpty ? "no lines yet" : "lines \(max(1, end - logRows + 1))–\(end) of \(all.count)" + (scroll > 0 ? " (scrolled back)" : "")
+        let info = " \(place) · l filter · ↑↓ scroll · \(model.folder.split(separator: "/").suffix(1).joined())/capture.log "
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Text("─ ").foregroundStyle(Palette.rule)
+                Text(title).bold().foregroundStyle(Palette.accent)
+                Text(" " + String(repeating: "─", count: max(1, width - title.count - info.count - 4)) + " ").foregroundStyle(Palette.rule)
+                Text(info).foregroundStyle(scroll > 0 ? Palette.warn : Palette.muted)
+            }
+            .lineLimit(1)
+            .frame(width: width, alignment: .leading)
+            ForEach(lines) { line in
+                logLine(line)
+            }
+        }
+        .frame(width: width, height: logRows + 1, alignment: .topLeading)
+    }
+
+    @ViewBuilder private func logLine(_ line: LogLine) -> some View {
+        let text = line.text.hasPrefix("          ") ? String(line.text.dropFirst(8)) : line.text
+        switch line.kind {
+        case .wave:
+            // The readers are named last on a wave's line: light them when a vote was needed.
+            if let cut = text.range(of: " │ ", options: .backwards) {
+                let tail = String(text[cut.upperBound...])
+                HStack(spacing: 0) {
+                    Text(" " + String(text[..<cut.upperBound])).foregroundStyle(Palette.text)
+                    Text(tail).foregroundStyle(tail.contains("incomplete") ? Palette.bad : tail.contains("vote") || tail.contains("▲") ? Palette.warn : Palette.muted)
+                }
+                .lineLimit(1)
+                .frame(width: width, alignment: .leading)
+            } else {
+                Text(" " + text).lineLimit(1).frame(width: width, alignment: .leading)
+            }
+        default:
+            Text(" " + text)
+                .foregroundStyle(line.kind == .learned ? Palette.good : line.kind == .vote ? Palette.warn
+                    : line.kind == .warning ? Palette.warn : line.kind == .problem ? Palette.bad : Palette.muted)
+                .bold(line.kind == .learned)
+                .lineLimit(1)
+                .frame(width: width, alignment: .leading)
+        }
+    }
+
     private var lastWaves: some View {
         let rows = model.waves.suffix(bottomRows).reversed()
         let gainByWave = Dictionary(model.gains.suffix(bottomRows + 4).map { ($0.wave, $0.total) }, uniquingKeysWith: { $1 })
@@ -574,7 +669,10 @@ func runUnderDashboard(_ work: @escaping () -> Void) -> Never {
         }
         finishAfterDashboard()
     }
-    dispatchMain()
+    // The main thread stays and serves the main queue itself. (`dispatchMain()` would retire it and
+    // hand the queue to worker threads, whose stacks are a sixteenth the size: drawing a large
+    // terminal's view tree overran one.)
+    while true { CFRunLoopRun() }
 }
 
 /// The dashboard as text, drawn once at a given size with no terminal. For checking it offline.
