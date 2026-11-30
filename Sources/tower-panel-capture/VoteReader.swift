@@ -702,14 +702,28 @@ func votePanel(_ image: CGImage) -> Reading {
     func read(_ preparation: Preparation) {
         reads.append(parseOnce(recognise(shot, as: preparation), shot: shot, as: preparation))
     }
+    /// Several preparations at once, each on its own thread; their readings are kept in the
+    /// preparations' order, so the vote is the same as if they had been read one after another.
+    func readTogether(_ list: ArraySlice<Preparation>) {
+        var results = [(reading: Reading, bands: [String: CGRect])?](repeating: nil, count: list.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: list.count) { index in
+            let preparation = list[list.startIndex + index]
+            let result = parseOnce(recognise(shot, as: preparation), shot: shot, as: preparation)
+            lock.lock()
+            results[index] = result
+            lock.unlock()
+        }
+        reads += results.compactMap { $0 }
+    }
     read(preparations[0])
     // Nothing to vote on if the panel is not showing.
     guard reads[0].reading.panelOpen else { return reads[0].reading }
     let first = min(3, maxReads)
-    for preparation in preparations[1..<first] { read(preparation) }
+    readTogether(preparations[1..<first])
     var reading = voted(reads.map { $0.reading }, firstPass: true)
     if !reading.unsettled.isEmpty, maxReads > first {
-        for preparation in preparations[first..<min(maxReads, preparations.count)] { read(preparation) }
+        readTogether(preparations[first..<min(maxReads, preparations.count)])
         reading = voted(reads.map { $0.reading }, firstPass: false)
     }
     let bands = reads.first(where: { $0.bands.count == enemyNames.count })?.bands ?? reads[0].bands
