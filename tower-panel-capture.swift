@@ -17,7 +17,11 @@
 //   --out <dir>            Where to write (default ./out/<start time>).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
-//   --keep-all             Keep every screenshot.
+//   --keep-all             Keep the screenshot of every reading written, whole and as captured.
+//   --save-all             The same, with each screenshot cut down to the Wave Info panel so it
+//                          takes about half the space (roughly 0.7 MB a reading). With
+//                          --every-wave that is one screenshot for every wave, and --reread can
+//                          read any of them again later.
 //   --hours <n>            Stop after this many hours (default: run until Ctrl-C).
 //   --once                 One capture, then exit.
 //   --ocr-file <image>     Read one existing image, print what was parsed, and exit. No capture.
@@ -26,6 +30,9 @@
 //   --no-cross-checks      Do not require cells the panel repeats to agree with each other. Use on
 //                          a tier or account where an enemy-specific lab or battle condition makes
 //                          them differ, or every reading will be marked incomplete.
+//   --no-sequence-checks   Do not require the wave and the two skip counters to follow on from the
+//                          reading before. Use where a counter can fall (the Skip Decay battle
+//                          condition).
 //   --where                Print the mouse position as window fractions once a second, to find
 //                          the two points --reopen needs. No capture.
 //   --reopen cx,cy,ox,oy   Before each capture, click the panel's close button at (cx,cy) and
@@ -42,12 +49,25 @@
 
 import AppKit
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import Vision
 
 /// Whether a reading must also pass the cross-checks between cells. Off with --no-cross-checks.
 var crossChecksEnabled = true
+
+/// Whether the wave and the skip counters are held to the reading before. Off with
+/// --no-sequence-checks.
+var sequenceChecksEnabled = true
+
+/// Measurement switches, read from the environment, for scoring the recogniser against screenshots
+/// whose values are known. TOWER_OCR_RAW=1 stops after the vote: no second looks, no cross-check
+/// repairs, no sequence check. TOWER_OCR_READS=n lets at most n preparations vote (1, 3 or 5).
+/// TOWER_CROP_TO=<path>, with --ocr-file, also writes the screenshot as --save-all would keep it.
+let environment = ProcessInfo.processInfo.environment
+let repairsEnabled = environment["TOWER_OCR_RAW"] == nil
+let maxReads = max(1, Int(environment["TOWER_OCR_READS"] ?? "") ?? 5)
 
 // MARK: - Arguments
 
@@ -57,6 +77,7 @@ struct Options {
     var app = "The Tower"
     var keepEvery = 20
     var keepAll = false
+    var cropKept = false
     var hours: Double? = nil
     var once = false
     var ocrFile: String? = nil
@@ -119,8 +140,12 @@ func parseOptions() -> Options {
             guard let v = Int(value(flag)), v >= 0 else { fail("--keep-every needs a whole number") }
             options.keepEvery = v
         case "--keep-all": options.keepAll = true
+        case "--save-all":
+            options.keepAll = true
+            options.cropKept = true
         case "--every-wave": options.everyWave = true
         case "--no-cross-checks": crossChecksEnabled = false
+        case "--no-sequence-checks": sequenceChecksEnabled = false
         case "--hours":
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
             options.hours = v
@@ -201,7 +226,62 @@ func loadImage(_ path: String) -> CGImage? {
     return CGImageSourceCreateImageAtIndex(source, 0, nil)
 }
 
-func recognise(_ image: CGImage, region: CGRect? = nil, level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+/// One way of showing a screenshot to the recogniser.
+struct Preparation: Hashable {
+    let scale: CGFloat
+    let grey: Bool
+    let invert: Bool
+}
+
+/// The recogniser misreads the game's font now and then (a 6 as a 5, a lone 9 as "g"), and no
+/// way of preparing the screenshot stops it. But each preparation makes different mistakes: the
+/// plain screenshot gave fifteen 6-as-5 misreads in eighty screenshots, the inverted one none of
+/// those and five others. So every screenshot is read several ways and each cell is put to a vote
+/// (readPanel). The first three are read always, the last two only when those three disagree.
+let preparations = [
+    Preparation(scale: 1, grey: true, invert: true),
+    Preparation(scale: 2, grey: false, invert: true),
+    Preparation(scale: 1, grey: false, invert: false),
+    Preparation(scale: 1, grey: false, invert: true),
+    Preparation(scale: 2, grey: true, invert: true),
+]
+var activePreparation = preparations[0]
+
+let ciContext = CIContext()
+var preparedFor: CGImage? = nil
+var preparedImages: [Preparation: CGImage] = [:]
+
+/// The screenshot as `activePreparation` shows it. Kept until a different screenshot is asked for.
+func prepared(_ image: CGImage) -> CGImage {
+    let preparation = activePreparation
+    if preparation.scale == 1, !preparation.grey, !preparation.invert { return image }
+    if preparedFor !== image {
+        preparedFor = image
+        preparedImages = [:]
+    }
+    if let ready = preparedImages[preparation] { return ready }
+    var result = image
+    if preparation.grey || preparation.invert {
+        var filtered = CIImage(cgImage: image)
+        if preparation.grey { filtered = filtered.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]) }
+        if preparation.invert { filtered = filtered.applyingFilter("CIColorInvert") }
+        if let made = ciContext.createCGImage(filtered, from: filtered.extent) { result = made }
+    }
+    if preparation.scale != 1 {
+        let width = Int(CGFloat(result.width) * preparation.scale), height = Int(CGFloat(result.height) * preparation.scale)
+        if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            context.interpolationQuality = .high
+            context.draw(result, in: CGRect(x: 0, y: 0, width: width, height: height))
+            if let made = context.makeImage() { result = made }
+        }
+    }
+    preparedImages[preparation] = result
+    return result
+}
+
+func recognise(_ original: CGImage, region: CGRect? = nil, level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    let image = prepared(original)
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
     request.usesLanguageCorrection = false
@@ -305,11 +385,52 @@ func splitMergedCells(_ token: String) -> [String] {
 let enemyNames = ["Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampire", "Scatter", "Ray", "Saboteur", "Commander", "Overcharge"]
 let columnNames = ["chance", "health", "attack", "speed", "mass"]
 
-/// Basic health in the last complete reading, for settleSuffixCase.
+/// Digits the recogniser takes for one another in the game's font. Its 6 read as a 5 is by far
+/// the commonest ("2.61" as "2.51", wave "6672" as "6572"); the skip counters also show a 3 read
+/// as a 5 and a 7 read as a 1.
+let lookalikeDigits: [Character: [Character]] = ["5": ["6", "3"], "6": ["5"], "3": ["5"], "1": ["7"], "7": ["1"]]
+
+/// Every spelling of `text` with one or two of its digits exchanged for a lookalike.
+func lookalikeSpellings(_ text: String) -> [String] {
+    var found: Set<String> = []
+    func exchange(_ base: [Character], from start: Int, left: Int) {
+        guard left > 0, start < base.count else { return }
+        for index in start..<base.count {
+            for other in lookalikeDigits[base[index]] ?? [] {
+                var next = base
+                next[index] = other
+                found.insert(String(next))
+                exchange(next, from: index + 1, left: left - 1)
+            }
+        }
+    }
+    exchange(Array(text), from: 0, left: 2)
+    return Array(found)
+}
+
+/// Tank, Boss and Protector mass stand alone in their column, so a misread digit there ("14.46"
+/// read as "14.45") agrees with nothing. Each is a fixed fraction of Saboteur mass, which is large
+/// enough to pin them to the hundredth: 0.0051 and 0.013 on tiers 1, 7 and 20, and 0.0021 for the
+/// Protector on tiers 1 to 12.
+let massFractionsOfSaboteur: [(name: String, fraction: Double)] = [("Tank", 0.0051), ("Boss", 0.013), ("Protector", 0.0021)]
+/// Half a hundredth of display rounding, and a little for the arithmetic.
+let massFractionTolerance = 0.0056
+
+/// The last complete reading: Basic health for settleSuffixCase, and the wave and skip counters
+/// for settleBySequence.
 var lastBasicHealth: Double? = nil
-func rememberBasicHealth(_ reading: Reading) {
-    guard reading.complete, let text = reading.enemies["Basic"], text.count > 1, let value = panelAmount(text[1]) else { return }
-    lastBasicHealth = value
+var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? = nil
+/// Waves in a row whose counters would not follow on from `lastSeen`, and the last such wave.
+var sequenceMisses = 0
+var lastSequenceMissWave: Int? = nil
+
+func rememberReading(_ reading: Reading) {
+    guard reading.complete else { return }
+    if let text = reading.enemies["Basic"], text.count > 1, let value = panelAmount(text[1]) { lastBasicHealth = value }
+    if let tier = reading.tier, let wave = reading.panelWave, let attack = reading.attackSkips, let health = reading.healthSkips {
+        lastSeen = (tier, wave, attack, health)
+        sequenceMisses = 0
+    }
 }
 
 /// A panel number as a value: "28.39M" is 28,390,000.
@@ -335,6 +456,10 @@ struct Reading {
     var healthSkips: Int? = nil
     var rowsFoundByPosition: [String] = []
     var rowsReadAgain: [String] = []
+    /// Values the preparations could not agree on (see readPanel). Any leaves the reading incomplete.
+    var unsettled: [String] = []
+    /// The part of the screenshot the panel's text covers, in the recogniser's fractions.
+    var panelBox: CGRect? = nil
 
     var panelOpen: Bool { tier != nil && panelWave != nil }
     var stale: Bool {
@@ -414,10 +539,83 @@ struct Reading {
         }
     }
 
+    /// A 6 read as a 5 leaves a well-formed cell that a second look at the row often reads the
+    /// same way. Two things say what the cell really shows. Where three or more cells always
+    /// match and exactly one differs, the others outvote it. And Tank, Boss and Protector mass
+    /// are pinned by Saboteur mass. Either is used only when the cell as read is one or two
+    /// lookalike digits away from the value it should have; anything further off is left alone
+    /// and the reading stays incomplete.
+    mutating func settleRepeatedCells() {
+        // Chance 0, health 1, attack 2, speed 3, mass 4.
+        let groups: [(names: [String], column: Int)] = [
+            (["Vampire", "Scatter", "Ray"], 0),
+            (["Basic", "Fast", "Ranged", "Ray"], 1), (["Saboteur", "Commander", "Overcharge"], 1),
+            (["Basic", "Fast", "Tank", "Boss", "Protector", "Vampire", "Ray"], 2),
+            (["Protector", "Vampire", "Ray"], 3),
+            (["Basic", "Fast", "Ranged"], 4), (["Saboteur", "Commander", "Overcharge"], 4),
+        ]
+        for group in groups {
+            let cells = group.names.compactMap { name -> String? in
+                guard let values = enemies[name], values.count > group.column else { return nil }
+                return values[group.column]
+            }
+            guard cells.count == group.names.count,
+                  let majority = cells.first(where: { cell in cells.filter { $0 == cell }.count == cells.count - 1 }),
+                  let odd = cells.firstIndex(where: { $0 != majority }),
+                  lookalikeSpellings(cells[odd]).contains(majority) else { continue }
+            enemies[group.names[odd]]?[group.column] = majority
+        }
+        guard let saboteur = enemies["Saboteur"], saboteur.count > 4, let whole = panelAmount(saboteur[4]) else { return }
+        for (name, fraction) in massFractionsOfSaboteur {
+            guard let values = enemies[name], values.count > 4, let mass = panelAmount(values[4]) else { continue }
+            func fits(_ value: Double) -> Bool { abs(value - whole * fraction) < massFractionTolerance }
+            if fits(mass) { continue }
+            let candidates = lookalikeSpellings(values[4]).filter { panelAmount($0).map(fits) ?? false }
+            if candidates.count == 1 { enemies[name]?[4] = candidates[0] }
+        }
+    }
+
+    /// The wave and the two skip counters stand alone on the panel, so nothing in one reading
+    /// says a digit of theirs was misread. The reading before does: on one tier the wave only goes
+    /// up, and a counter never falls and gains at most one a wave. A value that breaks that is
+    /// replaced by the one lookalike spelling that keeps it, or dropped (which leaves the reading
+    /// incomplete and its screenshot kept). Three waves in a row that will not fit are taken as
+    /// read, since then it is the remembered reading that was wrong.
+    mutating func settleBySequence() {
+        guard sequenceChecksEnabled, let last = lastSeen, tier == last.tier, var wave = panelWave else { return }
+        if wave < last.wave || wave > last.wave + 20 {
+            let candidates = Set(lookalikeSpellings(String(wave)).compactMap { Int($0) }.filter { $0 >= last.wave && $0 <= last.wave + 3 })
+            if candidates.count == 1, let repaired = candidates.first {
+                wave = repaired
+                panelWave = repaired
+            }
+        }
+        // A wave below the last one is a new run: nothing carries over.
+        guard wave >= last.wave else { return }
+        // One a wave, and one more for a counter that moves before the wave number does.
+        let room = wave - last.wave + 1
+        func settled(_ value: Int?, after previous: Int) -> Int? {
+            guard let value = value else { return nil }
+            if value >= previous, value <= previous + room { return value }
+            let candidates = Set(lookalikeSpellings(String(value)).compactMap { Int($0) }.filter { $0 >= previous && $0 <= previous + room })
+            return candidates.count == 1 ? candidates.first : nil
+        }
+        let attack = settled(attackSkips, after: last.attackSkips), health = settled(healthSkips, after: last.healthSkips)
+        if (attackSkips != nil && attack == nil) || (healthSkips != nil && health == nil) {
+            if lastSequenceMissWave != wave {
+                sequenceMisses += 1
+                lastSequenceMissWave = wave
+            }
+            if sequenceMisses >= 3 { return }
+        }
+        attackSkips = attack
+        healthSkips = health
+    }
+
     var complete: Bool {
         // Every row has five cells and every cell reads as the panel writes it: a percentage for
         // the chance, and a number with an optional K M B T q suffix for the rest.
-        guard panelOpen, spawnRate != nil, attackSkips != nil, healthSkips != nil else { return false }
+        guard panelOpen, unsettled.isEmpty, spawnRate != nil, attackSkips != nil, healthSkips != nil else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
         return ordinaryChancesTotal == 100 && (!crossChecksEnabled || cellsAgree)
     }
@@ -456,21 +654,28 @@ struct Reading {
               enemyNames.allSatisfy({ name in Double((cell(name, 0) ?? "").dropLast()).map { $0 <= 100 } ?? false })
         else { return false }
         guard let basic = amount(cell("Basic", 1)), basic > 0 else { return false }
-        // Two decimals of display rounding on each side: 1% covers it with room to spare.
-        func multiple(_ name: String, _ expected: [Double]) -> Bool {
-            guard let health = amount(cell(name, 1)) else { return false }
-            return expected.contains { abs(health / basic / $0 - 1) < 0.01 }
+        // The panel cuts a health to two decimals, so a written "426.70B" stands for anything from
+        // there to just under "426.71B" (and half a step below, in case a value is rounded
+        // instead). An exact multiple has to fall inside the range the other cell stands for: a
+        // looser test lets a 3 read as a 5 through ("2.13T" as "2.15T" beside five times 426.70B).
+        // The two Boss forms that come from the -70.3% perk are measured, not exact, and keep 1%.
+        func range(_ name: String) -> (low: Double, high: Double)? {
+            guard let text = cell(name, 1), let m = firstMatch(#"^\d+\.\d{2}([KMBTqs]?)$"#, in: text),
+                  let value = panelAmount(text), let unit = panelAmount("1" + String(text.suffix(m[1].count))) else { return nil }
+            return (value - 0.005 * unit, value + 0.01 * unit)
         }
-        // Tank and Boss mass stand alone in their column, so a misread digit there ("16.73" read
-        // as "16.75") agrees with nothing. Both are fixed fractions of Saboteur mass, which is large
-        // enough to pin them to the hundredth: 0.0051 and 0.013 on tiers 1, 7 and 20.
+        func multiple(_ name: String, _ exact: [Double], roughly: [Double] = []) -> Bool {
+            guard let health = amount(cell(name, 1)), let own = range(name), let base = range("Basic") else { return false }
+            return exact.contains { $0 * base.low * (1 - 1e-6) < own.high && $0 * base.high * (1 + 1e-6) > own.low }
+                || roughly.contains { abs(health / basic / $0 - 1) < 0.01 }
+        }
         func massFraction(_ name: String, _ fraction: Double) -> Bool {
             guard let mass = amount(cell(name, 4)), let saboteur = amount(cell("Saboteur", 4)) else { return false }
-            return abs(mass - saboteur * fraction) < 0.011
+            return abs(mass - saboteur * fraction) < massFractionTolerance
         }
-        return multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 5.93, 160, 47.44])
+        return multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44])
             && multiple("Protector", [0.6]) && multiple("Vampire", [2])
-            && massFraction("Tank", 0.0051) && massFraction("Boss", 0.013)
+            && massFractionsOfSaboteur.allSatisfy { massFraction($0.name, $0.fraction) }
     }
 }
 
@@ -479,11 +684,15 @@ struct Reading {
 func numberBeside(_ label: Word, in words: [Word], image: CGImage) -> Int? {
     let height = lineHeight(of: words)
     let cell = valueCell(beside: label, lineHeight: height)
-    for word in words where cell.contains(CGPoint(x: word.box.midX, y: word.box.midY)) {
-        if let value = Int(repairNumber(word.text.trimmingCharacters(in: .whitespaces))) { return value }
+    // A counter is a whole number and nothing else, so a "g" or "q" in it is a 9: a lone "9" is
+    // dropped from the whole screenshot and comes back from its own cell as "g".
+    func counter(_ text: String) -> Int? {
+        Int(String(repairNumber(text.trimmingCharacters(in: .whitespaces)).map { $0 == "g" || $0 == "q" ? "9" : $0 }))
     }
-    guard let text = readCell(image, beside: label, lineHeight: height) else { return nil }
-    return Int(repairNumber(text.trimmingCharacters(in: .whitespaces)))
+    for word in words where cell.contains(CGPoint(x: word.box.midX, y: word.box.midY)) {
+        if let value = counter(word.text) { return value }
+    }
+    return readCell(image, beside: label, lineHeight: height).flatMap(counter)
 }
 
 func activeAndSpawnRate(in text: String) -> (active: Int, rate: Int)? {
@@ -493,12 +702,15 @@ func activeAndSpawnRate(in text: String) -> (active: Int, rate: Int)? {
     return (active, rate)
 }
 
-func parse(_ words: [Word], image: CGImage) -> Reading {
+/// One preparation's reading of the screenshot, and where each enemy row sits in it.
+func parseOnce(_ words: [Word], image: CGImage) -> (reading: Reading, bands: [String: CGRect]) {
     var reading = Reading()
+    var panelText: [CGRect] = [] // the title, the enemy rows and the footer labels, for --save-all
     for word in words {
         if reading.panelWave == nil, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: word.text) {
             reading.tier = Int(m[1])
             reading.panelWave = Int(m[2])
+            panelText.append(word.box)
         }
         // The battle header above the panel: "1602 / 1620".
         if reading.headerWave == nil, word.box.midY > 0.85, let m = firstMatch(#"^\s*(\d+)\s*/\s*(\d+)\s*$"#, in: word.text) {
@@ -515,9 +727,11 @@ func parse(_ words: [Word], image: CGImage) -> Reading {
         for word in words {
             if word.text.range(of: "Attack Level", options: .caseInsensitive) != nil, reading.attackSkips == nil {
                 reading.attackSkips = numberBeside(word, in: words, image: image)
+                panelText.append(word.box)
             }
             if word.text.range(of: "Health Level", options: .caseInsensitive) != nil, reading.healthSkips == nil {
                 reading.healthSkips = numberBeside(word, in: words, image: image)
+                panelText.append(word.box)
             }
             if word.text.range(of: "Active Enemies", options: .caseInsensitive) != nil, reading.spawnRate == nil,
                let text = readCell(image, beside: word, lineHeight: lineHeight(of: words)), let found = activeAndSpawnRate(in: text) {
@@ -543,9 +757,13 @@ func parse(_ words: [Word], image: CGImage) -> Reading {
         }
         guard let first = tokens.first else { continue }
         if let name = enemyNames.first(where: { $0.caseInsensitiveCompare(first) == .orderedSame }) {
-            if !table.contains(where: { $0.name == name }) { table.append((name, Array(tokens.dropFirst()), band)) }
+            if !table.contains(where: { $0.name == name }) {
+                table.append((name, Array(tokens.dropFirst()), band))
+                panelText += row.map { $0.box }
+            }
         } else if !table.isEmpty, table.count < enemyNames.count, tokens.count == 5, first.contains("%") {
             table.append((nil, tokens, band))
+            panelText += row.map { $0.box }
         }
     }
     let inPlace = table.count == enemyNames.count
@@ -562,9 +780,104 @@ func parse(_ words: [Word], image: CGImage) -> Reading {
         }
     }
 
-    // Second looks. Reading the whole screenshot at once sometimes garbles one cell (a lone "0"
-    // as a bullet, a 6 as a 5). Reading that row's strip alone usually gets it right, and the
-    // result is taken only if all five cells are well-formed.
+    reading.settleSuffixCase()
+    if reading.panelOpen, table.count == enemyNames.count, let first = panelText.first {
+        reading.panelBox = panelText.dropFirst().reduce(first) { $0.union($1) }
+    }
+    return (reading, bands)
+}
+
+/// What several readings of one screenshot agree on. A row votes only where it came out
+/// well-formed. On the first pass a value stands only if every reading gave it; after that, if at
+/// least three did. Anything else is listed in `unsettled`, with the commonest value kept.
+func voted(_ reads: [Reading], firstPass: Bool) -> Reading {
+    var result = Reading()
+    func pick<Value: Hashable>(_ name: String, _ votes: [Value?]) -> Value? {
+        let cast = votes.compactMap { $0 }
+        guard var top = cast.first else { return nil }
+        var counts: [Value: Int] = [:]
+        for vote in cast { counts[vote, default: 0] += 1 }
+        for vote in cast where counts[vote]! > counts[top]! { top = vote }
+        let settled = firstPass ? counts[top]! == reads.count : counts[top]! >= min(3, reads.count)
+        if !settled { result.unsettled.append(name) }
+        return top
+    }
+    if let title = pick("wave", reads.map { $0.panelOpen ? [$0.tier!, $0.panelWave!] : nil }) {
+        result.tier = title[0]
+        result.panelWave = title[1]
+    }
+    result.headerWave = reads.compactMap { $0.headerWave }.first
+    result.panelBox = reads.compactMap { $0.panelBox }.first
+    if let footer = pick("spawn rate", reads.map { r in r.spawnRate.map { [r.activeEnemies ?? -1, $0] } }) {
+        result.activeEnemies = footer[0] < 0 ? nil : footer[0]
+        result.spawnRate = footer[1]
+    }
+    result.attackSkips = pick("attack skips", reads.map { $0.attackSkips })
+    result.healthSkips = pick("health skips", reads.map { $0.healthSkips })
+    for name in enemyNames {
+        let rows = reads.map { r -> [String]? in
+            guard let values = r.enemies[name], rowIsWellFormed(values) else { return nil }
+            return values
+        }
+        if rows.allSatisfy({ $0 == nil }) {
+            // No preparation read the row whole: keep the first attempt for the second looks.
+            if let attempt = reads.compactMap({ $0.enemies[name] }).first { result.enemies[name] = attempt }
+            continue
+        }
+        result.enemies[name] = columnNames.indices.map { column in
+            pick("\(name) \(columnNames[column])", rows.map { $0?[column] }) ?? ""
+        }
+        if reads.contains(where: { $0.rowsFoundByPosition.contains(name) }) { result.rowsFoundByPosition.append(name) }
+    }
+    return result
+}
+
+/// The panel in a screenshot: read several ways, voted on, then checked.
+func readPanel(_ image: CGImage) -> Reading {
+    var reads: [(reading: Reading, bands: [String: CGRect])] = []
+    func read(_ preparation: Preparation) {
+        activePreparation = preparation
+        reads.append(parseOnce(recognise(image), image: image))
+    }
+    defer { activePreparation = preparations[0] }
+    read(preparations[0])
+    // Nothing to vote on if the panel is not showing.
+    guard reads[0].reading.panelOpen else { return reads[0].reading }
+    let first = min(3, maxReads)
+    for preparation in preparations[1..<first] { read(preparation) }
+    var reading = voted(reads.map { $0.reading }, firstPass: true)
+    if !reading.unsettled.isEmpty, maxReads > first {
+        for preparation in preparations[first..<min(maxReads, preparations.count)] { read(preparation) }
+        reading = voted(reads.map { $0.reading }, firstPass: false)
+    }
+    let bands = reads.first(where: { $0.bands.count == enemyNames.count })?.bands ?? reads[0].bands
+    // A row that came out whole in only one or two readings has too few votes to settle (small
+    // values such as "0.00" are the ones dropped). Its strip is read alone under each preparation
+    // for more votes, and the row stands once three agree on every cell.
+    for name in enemyNames where reading.unsettled.contains(where: { $0.hasPrefix(name + " ") }) {
+        guard let band = bands[name] else { continue }
+        var rows = reads.compactMap { $0.reading.enemies[name] }.filter(rowIsWellFormed)
+        for preparation in preparations.prefix(maxReads) {
+            activePreparation = preparation
+            if let values = rereadRow(image, band: band, name: name) { rows.append(values) }
+        }
+        var agreed: [String] = []
+        for column in columnNames.indices {
+            let cells = rows.map { $0[column] }
+            guard let top = cells.first(where: { cell in cells.filter { $0 == cell }.count >= 3 }) else { break }
+            agreed.append(top)
+        }
+        if agreed.count == columnNames.count {
+            reading.enemies[name] = agreed
+            reading.unsettled.removeAll { $0.hasPrefix(name + " ") }
+        }
+    }
+    activePreparation = preparations[0]
+    guard repairsEnabled else { return reading }
+
+    // Second looks, for what the vote left malformed or at odds with the rest of the panel. Reading
+    // one row's strip alone usually gets it right, and the result is taken only if all five cells
+    // are well-formed.
     func lookAgain(_ name: String) {
         guard let band = bands[name], let values = rereadRow(image, band: band, name: name) else { return }
         if values != reading.enemies[name] {
@@ -580,7 +893,9 @@ func parse(_ words: [Word], image: CGImage) -> Reading {
     if crossChecksEnabled, enemyNames.allSatisfy({ rowIsWellFormed(reading.enemies[$0] ?? []) }), !reading.cellsAgree {
         for name in enemyNames { lookAgain(name) }
         reading.settleSuffixCase()
+        reading.settleRepeatedCells()
     }
+    reading.settleBySequence()
     return reading
 }
 
@@ -611,6 +926,22 @@ func rereadRow(_ image: CGImage, band: CGRect, name: String) -> [String]? {
         if rowIsWellFormed(tokens) { return tokens }
     }
     return nil
+}
+
+/// Rewrites a kept screenshot as just the panel: the text's box and a margin for the row icons,
+/// the footer's second lines and the panel's border. Lossless, so it reads the same afterwards.
+/// A screenshot whose panel was not found is left whole.
+func cropToPanel(_ path: String, _ reading: Reading) {
+    guard let box = reading.panelBox, let image = loadImage(path) else { return }
+    let padded = CGRect(x: box.minX - 0.07, y: box.minY - 0.05, width: box.width + 0.10, height: box.height + 0.07)
+        .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    // The recogniser measures up from the bottom; pixels are counted down from the top.
+    let width = CGFloat(image.width), height = CGFloat(image.height)
+    let pixels = CGRect(x: padded.minX * width, y: (1 - padded.maxY) * height, width: padded.width * width, height: padded.height * height).integral
+    guard let cropped = image.cropping(to: pixels),
+          let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
+    CGImageDestinationAddImage(destination, cropped, nil)
+    CGImageDestinationFinalize(destination)
 }
 
 // MARK: - Output
@@ -646,7 +977,8 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
         enemies[name] = row
     }
     var object: [String: Any] = ["capturedAt": capturedAt, "file": file, "stale": reading.stale, "complete": reading.complete, "enemies": enemies,
-                                 "rowsFoundByPosition": reading.rowsFoundByPosition, "rowsReadAgain": reading.rowsReadAgain]
+                                 "rowsFoundByPosition": reading.rowsFoundByPosition, "rowsReadAgain": reading.rowsReadAgain,
+                                 "unsettled": reading.unsettled]
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
     object["headerWave"] = reading.headerWave
@@ -706,11 +1038,15 @@ let options = parseOptions()
 
 if let file = options.ocrFile {
     guard let image = loadImage(file) else { fail("could not read \(file)") }
-    let words = recognise(image)
-    let reading = parse(words, image: image)
-    rememberBasicHealth(reading)
-    if ProcessInfo.processInfo.environment["TOWER_PANEL_DUMP"] != nil {
-        for row in groupIntoRows(words) { print(row.map { $0.text }.joined(separator: " ¦ ")) }
+    let reading = readPanel(image)
+    rememberReading(reading)
+    if environment["TOWER_PANEL_DUMP"] != nil {
+        for row in groupIntoRows(recognise(image)) { print(row.map { $0.text }.joined(separator: " ¦ ")) }
+    }
+    if let copy = environment["TOWER_CROP_TO"] {
+        try? FileManager.default.removeItem(atPath: copy)
+        try? FileManager.default.copyItem(atPath: file, toPath: copy)
+        cropToPanel(copy, reading)
     }
     print(describe(reading))
     print(csvHeader)
@@ -729,9 +1065,8 @@ if let dir = options.reread {
     var incomplete = 0
     for file in files {
         guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); continue }
-        let words = recognise(image)
-        let reading = parse(words, image: image)
-        rememberBasicHealth(reading)
+        let reading = readPanel(image)
+        rememberReading(reading)
         let capturedAt = (file as NSString).deletingPathExtension
         append(csvLine(reading, capturedAt: capturedAt, file: file), to: csv)
         append(jsonLine(reading, capturedAt: capturedAt, file: file), to: json)
@@ -775,6 +1110,11 @@ print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
 print("  " + paint("mode", .dim) + "       " + (options.everyWave
     ? "one reading per wave, looking every \(options.interval)s"
     : "capturing every \(Int(options.interval))s"))
+if options.cropKept {
+    print("  " + paint("keeping", .dim) + "    every reading's screenshot, cut down to the panel (about 0.7 MB each)")
+} else if options.keepAll {
+    print("  " + paint("keeping", .dim) + "    every reading's screenshot, whole (about 1.3 MB each)")
+}
 if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
 print("  " + paint("Ctrl-C to stop", .dim))
 print("")
@@ -803,6 +1143,7 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     if changed, lastSignature != nil { previousUnkept = nil }
     if let stale = previousUnkept { try? FileManager.default.removeItem(atPath: stale) }
     previousUnkept = keep ? nil : path
+    if keep, options.cropKept { cropToPanel(path, reading) }
     // Name what changed, so a misread cell can be told from a real step.
     var differences = ""
     if changed, count > 1, reading.panelOpen {
@@ -871,8 +1212,8 @@ while deadline.map({ Date() < $0 }) ?? true {
         let capturedAt = stamp()
         let path = "\(outDir)/\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000)).png"
         if capture(window, to: path), let image = loadImage(path) {
-            let reading = parse(recognise(image), image: image)
-            rememberBasicHealth(reading)
+            let reading = readPanel(image)
+            rememberReading(reading)
             if options.everyWave {
                 recordOncePerWave(reading, capturedAt: capturedAt, path: path)
             } else {
