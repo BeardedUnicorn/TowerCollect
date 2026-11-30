@@ -238,29 +238,14 @@ func statsListLost(_ stats: StatsReading) -> Bool {
 /// screenshots and the stats.csv (or reread-stats.csv) that says what each one shows. The Wave
 /// Info sets in the file are left as they are.
 func buildStatsTemplates(from folder: String) {
-    let source = ["stats.csv", "reread-stats.csv"].map { "\(folder)/\($0)" }.first { FileManager.default.fileExists(atPath: $0) }
-    guard let path = source, let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail("no stats.csv or reread-stats.csv in \(folder)") }
     guard let data = FileManager.default.contents(atPath: templatesPath), var templates = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
         fail("\(templatesPath) is missing. Build it with --build-templates first.")
     }
-    let lines = text.split(whereSeparator: { $0.isNewline }).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
-    guard let header = lines.first, let fileColumn = header.firstIndex(of: "file"), let completeColumn = header.firstIndex(of: "complete") else { fail("\(path) has no header") }
     var seen: [GlyphShape: [String: Int]] = [:]
-    var used = 0, cellsUsed = 0, miscounted = 0
-    for line in lines.dropFirst() where line.count == header.count && line[completeColumn] == "yes" {
-        guard let image = loadImage("\(folder)/\(line[fileColumn])"), let pixels = Pixels(image) else { continue }
-        let cells = statsCells(pixels, words: recognise(image))
-        used += 1
-        for name in statNames {
-            guard let column = header.firstIndex(of: name.replacingOccurrences(of: " ", with: "")), let run = cells[name] else { continue }
-            let truth = line[column]
-            guard run.pieces.count == truth.count else { miscounted += 1; continue }
-            cellsUsed += 1
-            for (piece, letter) in zip(run.pieces, truth) {
-                seen[GlyphShape(pixels, piece, in: run, white: false), default: [:]][String(letter), default: 0] += 1
-            }
-        }
+    guard let count = collectStatsDrawings(from: folder, note: { _, character, shape, _ in seen[shape, default: [:]][character, default: 0] += 1 }) else {
+        fail("no stats.csv or reread-stats.csv with a header in \(folder)")
     }
+    let (used, cellsUsed, miscounted) = (count.used, count.cells - count.miscounted, count.miscounted)
     var made: [GlyphTemplate] = []
     var conflicts = 0
     for (shape, labels) in seen {
@@ -270,11 +255,7 @@ func buildStatsTemplates(from folder: String) {
         if labels.count > 1 { conflicts += 1 }
         made.append(GlyphTemplate(character: top.key, shape: shape, samples: total))
     }
-    templates.stats = made.sorted { a, b in
-        if a.character != b.character { return a.character < b.character }
-        if a.samples != b.samples { return a.samples > b.samples }
-        return a.shape.ink.lexicographicallyPrecedes(b.shape.ink)
-    }
+    templates.stats = made.sorted(by: templateOrder)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     guard let out = try? encoder.encode(templates), FileManager.default.createFile(atPath: templatesPath, contents: out) else { fail("could not write \(templatesPath)") }

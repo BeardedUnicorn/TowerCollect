@@ -390,3 +390,65 @@ private extension GlyphLearner {
         #expect(found.templates.values.isEmpty && found.templates.stats.isEmpty)
     }
 }
+
+@Suite struct GatherTests {
+    private func seen(_ names: [String: Int], place: GlyphPlace = .figure, runs: Set<String> = ["a"]) -> GatheredDrawing {
+        GatheredDrawing(names: names, place: place, runs: runs)
+    }
+    private let has = [GlyphTemplate(character: "0", shape: drawing(ring), samples: 2)]
+
+    @Test func aDrawingTheTemplatesReadIsNotAddedAgain() {
+        let result = gathered([drawing(ring): seen(["0": 5]), drawing(ring, top: 7): seen(["0": 3])], existing: has, minimum: 2)
+        #expect(result.added.isEmpty)
+        #expect(result.report.known == 2)
+    }
+
+    @Test func aValueSeenOnceIsLeftOutAndSeenTwiceIsAdded() {
+        let once = gathered([drawing(bar): seen(["1": 1])], existing: has, minimum: 2)
+        #expect(once.added.isEmpty)
+        #expect(once.report.tooFew == ["1": 1])
+        let twice = gathered([drawing(bar): seen(["1": 2], runs: ["a", "b"])], existing: has, minimum: 2)
+        #expect(twice.added.map { $0.character } == ["1"])
+        #expect(twice.added.first?.shape == drawing(bar))
+        #expect(twice.added.first?.samples == 2)
+    }
+
+    @Test func aTitleOrStatsDrawingSeenOnceIsAdded() {
+        let result = gathered([drawing(bar): seen(["1": 1], place: .title)], existing: [], minimum: gatherMinimum(.title))
+        #expect(result.report.added == ["1": 1])
+        #expect(gatherMinimum(.stats) == 1)
+        #expect(gatherMinimum(.values) == 2)
+    }
+
+    @Test func aDrawingGivenTwoCharactersIsNeverAdded() {
+        let result = gathered([drawing(bar): seen(["1": 30, "7": 1])], existing: has, minimum: 2)
+        #expect(result.added.isEmpty)
+        #expect(result.report.twoNames.count == 1)
+    }
+
+    @Test func aDrawingTheTemplatesReadAsAnotherCharacterIsNotAdded() {
+        let result = gathered([drawing(ring): seen(["8": 9])], existing: has, minimum: 2)
+        #expect(result.added.isEmpty)
+        #expect(result.report.disagreements.count == 1)
+    }
+
+    @Test func aDrawingAPixelFromOneJustAddedIsReadFromIt() {
+        // The same bar a row lower: the more seen of the two is added, and reads the other.
+        let result = gathered([drawing(bar): seen(["1": 4]), drawing(bar, top: 7): seen(["1": 2])], existing: [], minimum: 2)
+        #expect(result.added.count == 1)
+        #expect(result.added.first?.samples == 4)
+        #expect(result.report.known == 1)
+    }
+
+    @Test func aDrawingNearItsOwnCharacterAndAnotherIsAdded() {
+        // The worn ring is close to the ring ("0") and to the squared ring ("8"): read as neither
+        // surely, so the drawing itself is what the templates need.
+        let both = has + [GlyphTemplate(character: "8", shape: drawing(squared), samples: 2)]
+        let shape = drawing(worn)
+        let match = nearest(shape, in: indexed(both), at: .figure)
+        #expect(!match.sure)
+        let result = gathered([shape: seen([match.character: 4])], existing: both, minimum: 2)
+        #expect(result.added.count == 1)
+        #expect(result.report.disagreements.isEmpty)
+    }
+}

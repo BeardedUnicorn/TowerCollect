@@ -165,6 +165,21 @@ way or rebuild the templates from a folder of screenshots whose readings are kno
 ./capture --build-stats-templates out/<run>           # the STATS tab's typeface, from stats.csv
 ```
 
+Those two write a set afresh from one folder. To add what every finished run shows instead,
+without taking anything out:
+
+```bash
+./capture --gather-templates out
+```
+
+It cuts the glyphs out of every run folder's screenshots, names each from that folder's readings
+(only complete ones, whose screenshot is still there), and adds a drawing to `glyph-templates.json`
+when the runs gave it one character, it was seen in two values or more (once is enough for the
+title and for STATS), and the matcher cannot already read it. A drawing the runs gave two
+characters, or that the templates closely read as another character, is listed and left out. The
+learned file's drawings are written into `glyph-templates.json` as well; the learned file itself is
+not changed. Set `TOWER_TEMPLATES=<a copy>` to try it on a copy first.
+
 ## What `--stats` does to the game
 
 It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, screenshots

@@ -690,39 +690,11 @@ func matchPanel(_ image: CGImage) -> Reading {
 /// --build-templates: cuts every glyph out of a folder of screenshots whose values are known (its
 /// reread.jsonl or readings.jsonl) and averages them per character.
 func buildTemplates(from folder: String) {
-    let source = ["reread.jsonl", "readings.jsonl"].map { "\(folder)/\($0)" }.first { FileManager.default.fileExists(atPath: $0) }
-    guard let path = source, let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail("no reread.jsonl or readings.jsonl in \(folder)") }
     var seen: [Bool: [GlyphShape: [String: Int]]] = [false: [:], true: [:]]
-    func learn(_ character: String, _ shape: GlyphShape, white: Bool) {
-        seen[white]![shape, default: [:]][character, default: 0] += 1
+    guard let count = collectPanelDrawings(from: folder, note: { set, character, shape, _ in seen[set == .title]![shape, default: [:]][character, default: 0] += 1 }) else {
+        fail("no reread.jsonl or readings.jsonl in \(folder)")
     }
-    var used = 0, notFound = 0, miscounted = 0, cells = 0
-    for line in text.split(separator: "\n") {
-        guard let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], object["complete"] as? Bool == true,
-              let file = object["file"] as? String, let enemies = object["enemies"] as? [String: [String: String]],
-              let tier = object["tier"] as? Int, let wave = object["panelWave"] as? Int,
-              let image = loadImage("\(folder)/\((file as NSString).lastPathComponent)"), let pixels = Pixels(image) else { continue }
-        guard let glyphs = panelGlyphs(pixels) else { notFound += 1; continue }
-        used += 1
-        func learnRun(_ run: GlyphRun, _ truth: String, white: Bool) {
-            cells += 1
-            guard run.pieces.count == truth.count else {
-                miscounted += 1
-                if environment["TOWER_MATCH_DEBUG"] != nil { print("miscounted \(truth) pieces \(run.pieces.map { $0.width })") }
-                return
-            }
-            for (piece, character) in zip(run.pieces, truth) { learn(String(character), GlyphShape(pixels, piece, in: run, white: white), white: white) }
-        }
-        for (index, name) in enemyNames.enumerated() {
-            for (column, key) in columnNames.enumerated() {
-                if let truth = enemies[name]?[key] { learnRun(glyphs.table[index][column], truth, white: false) }
-            }
-        }
-        if let active = object["activeEnemies"] as? Int, let rate = object["spawnRate"] as? Int { learnRun(glyphs.footer[0], "\(active)(\(rate))", white: false) }
-        if let skips = object["attackSkips"] as? Int { learnRun(glyphs.footer[1], String(skips), white: false) }
-        if let skips = object["healthSkips"] as? Int { learnRun(glyphs.footer[2], String(skips), white: false) }
-        learnRun(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
-    }
+    let (used, notFound, miscounted, cells) = (count.used, count.notFound, count.miscounted, count.cells)
     // Each distinct drawing goes to the character it was labelled with most often. A value's
     // drawing seen only once could be a wrong label in the folder's readings, so those are left out.
     var conflicts = 0
@@ -735,11 +707,7 @@ func buildTemplates(from folder: String) {
             if labels.count > 1 { conflicts += 1 }
             templates.append(GlyphTemplate(character: top.key, shape: shape, samples: total))
         }
-        return templates.sorted { a, b in
-            if a.character != b.character { return a.character < b.character }
-            if a.samples != b.samples { return a.samples > b.samples }
-            return a.shape.ink.lexicographicallyPrecedes(b.shape.ink)
-        }
+        return templates.sorted(by: templateOrder)
     }
     // The STATS set is built apart (--build-stats-templates); what the file already has is kept.
     let kept = FileManager.default.contents(atPath: templatesPath).flatMap { try? JSONDecoder().decode(GlyphTemplates.self, from: $0) }?.stats ?? []

@@ -29,6 +29,7 @@ struct Options: Sendable {
     var cropKept = false
     var buildTemplates: String? = nil
     var buildStatsTemplates: String? = nil
+    var gatherTemplates: String? = nil
     var hours: Double? = nil
     var once = false
     var ocrFile: String? = nil
@@ -120,6 +121,7 @@ func parseOptions() -> Options {
             guard ["vote", "match", "auto"].contains(readerKind) else { fail("--reader is vote, match or auto") }
         case "--build-templates": options.buildTemplates = value(flag)
         case "--build-stats-templates": options.buildStatsTemplates = value(flag)
+        case "--gather-templates": options.gatherTemplates = value(flag)
         case "--no-learning": learningEnabled = false
         case "--hours":
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }

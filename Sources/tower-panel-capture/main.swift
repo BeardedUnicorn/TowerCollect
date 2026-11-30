@@ -52,6 +52,10 @@
 //   --build-stats-templates <dir>
 //                          Rebuild only the STATS set of glyph-templates.json, from a folder of
 //                          STATS screenshots and its stats.csv. The Wave Info sets are kept.
+//   --gather-templates <dir>
+//                          Add to glyph-templates.json every drawing the run folders under <dir>
+//                          show that it cannot already read, and the drawings of the learned
+//                          file. Nothing the file has is taken out.
 //   --no-cross-checks      Do not require cells the panel repeats to agree with each other. Use on
 //                          a tier or account where an enemy-specific lab or battle condition makes
 //                          them differ, or every reading will be marked incomplete.
