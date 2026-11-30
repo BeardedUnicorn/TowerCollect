@@ -1,12 +1,19 @@
 // The live dashboard: what is being read, drawn with SwiftTUI and SwiftTUICharts.
 //
+// Motion (SwiftTUIEffects, SwiftTUITransitions) is kept to saying that something happened: a
+// chance that changed, a new wave, a reading that failed, a panel arriving or leaving. Nothing
+// moves over a figure that is being read. --no-motion, NO_COLOR and a reduced-motion setting turn
+// all of it off (SWIFTTUI_REDUCE_MOTION).
+//
 // The library owns the main thread and the terminal while it runs. The capture loop runs on its
 // own thread and hands records to `dashboardModel` (see Output.swift); this file only draws.
 
 import Foundation
 import SwiftTUICLI
 import SwiftTUICharts
+import SwiftTUIEffects
 import SwiftTUIRuntime
+import SwiftTUITransitions
 import SwiftTUIViews
 
 @MainActor let dashboardModel = CaptureModel()
@@ -70,11 +77,14 @@ private func elapsed(_ seconds: TimeInterval) -> String {
 private struct Rule: View {
     var title: String
     var width: Int
+    /// Something the reader should not miss about the section, written after its title.
+    var note: String = ""
     var body: some View {
         HStack(spacing: 0) {
             Text("─ ").foregroundStyle(Palette.rule)
             Text(title).bold().foregroundStyle(Palette.accent)
-            Text(" " + String(repeating: "─", count: max(0, width - title.count - 3))).foregroundStyle(Palette.rule)
+            if !note.isEmpty { Text(" · " + note).bold().foregroundStyle(Palette.warn) }
+            Text(" " + String(repeating: "─", count: max(0, width - title.count - 3 - (note.isEmpty ? 0 : note.count + 3)))).foregroundStyle(Palette.rule)
         }
         .lineLimit(1)
         .frame(width: width, alignment: .leading)
@@ -105,7 +115,9 @@ struct DashboardView: View {
     private var spare: Int { max(10, size.height - (wide ? 12 : 20)) }
     private var logRows: Int { !logOn ? 0 : size.height < 40 ? 3 : max(5, (spare - 1) * 2 / 5) }
     private var bottomRows: Int { logOn ? max(4, min(12, (spare - 1) / 5)) : max(3, min(12, spare * 36 / 100)) }
-    private var graphRows: Int { max(7, spare - bottomRows - (logOn ? logRows + 1 : 0)) }
+    /// The narrow layout stacks LAST WAVES under EVENTS where there is the height for both.
+    private var stackedWaves: Bool { !wide && size.height >= 44 }
+    private var graphRows: Int { max(7, spare - bottomRows - (logOn ? logRows + 1 : 0) - (stackedWaves ? bottomRows + 1 : 0)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -117,13 +129,23 @@ struct DashboardView: View {
                     thisWave
                     totals
                 }
+                .transition(.unfold)
             } else {
-                thisWave
-                totals
+                thisWave.transition(.unfold)
+                totals.transition(.unfold)
             }
             if !model.waves.isEmpty {
                 graphTabs
-                graph.frame(width: width, height: graphRows, alignment: .topLeading)
+                Group {
+                    if model.showHelp {
+                        help.transition(.wipe(from: .top))
+                    } else if model.showDetail {
+                        detail.transition(.wipe(from: .top))
+                    } else {
+                        graph.id(model.graph).transition(.crossfade)
+                    }
+                }
+                .frame(width: width, height: graphRows, alignment: .topLeading)
                 if wide {
                     HStack(alignment: .top, spacing: 1) {
                         events
@@ -131,14 +153,23 @@ struct DashboardView: View {
                     }
                 } else {
                     events
+                    if stackedWaves { lastWaves }
                 }
-                if logOn { logPanel }
+                if logOn { logPanel.transition(.slideIn(from: .bottom)) }
+            } else if model.showHelp {
+                help
             }
             footer
         }
         .foregroundStyle(Palette.text)
         .tint(Palette.tank)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // What a key changes is animated briefly; the first wave arriving a little longer.
+        .animation(.easeInOut(duration: .milliseconds(180)), value: model.graph)
+        .animation(.easeInOut(duration: .milliseconds(180)), value: model.showHelp)
+        .animation(.easeInOut(duration: .milliseconds(180)), value: model.showDetail)
+        .animation(.easeInOut(duration: .milliseconds(220)), value: logOn)
+        .animation(.easeInOut(duration: .milliseconds(350)), value: model.waves.isEmpty)
         .focusable()
         .onKeyPress { press in keyPressed(press) }
         .onChange(of: model.finished, initial: true) { if model.finished { requestTermination() } }
@@ -152,24 +183,64 @@ struct DashboardView: View {
 
     // MARK: Keys
 
+    /// The six graphs and the by-hundred-waves table.
+    private let viewCount = 7
+
     private func keyPressed(_ press: KeyPress) -> KeyPressResult {
+        // Any key puts the help away; q still stops.
+        if model.showHelp {
+            model.showHelp = false
+            if case .character(let character) = press.key, character == "q" || (character == "c" && press.modifiers.contains(.ctrl)) { stop() }
+            return .handled
+        }
         switch press.key {
         case .character(let character):
             if character == "q" || (character == "c" && press.modifiers.contains(.ctrl)) {
                 stop()
                 return .handled
             }
-            if let number = character.wholeNumberValue, (1...6).contains(number) {
+            if let number = character.wholeNumberValue, (1...viewCount).contains(number) {
                 model.graph = number - 1
+                model.showDetail = false
                 return .handled
             }
-            if character == "l" {
+            switch character {
+            case "?":
+                model.showHelp = true
+                return .handled
+            case "l":
                 // Everything, then only the votes and the training, then off.
                 model.logFilter = model.logFilter == .all ? .readers : model.logFilter == .readers ? .off : .all
                 model.logFilterChosen = true
                 model.logScroll = 0
                 return .handled
+            case "d":
+                model.showDetail.toggle()
+                model.detailBack = 0
+                return .handled
+            case ",":
+                if model.showDetail { model.detailBack = min(model.waves.count - 1, model.detailBack + 1) }
+                return .handled
+            case ".":
+                if model.showDetail { model.detailBack = max(0, model.detailBack - 1) }
+                return .handled
+            case "p":
+                // Pausing is for a capture; a replay has the space bar.
+                guard !model.replaying, model.status == .capturing || model.status == .paused else { return .handled }
+                model.status = togglePause() ? .paused : .capturing
+                return .handled
+            case "e":
+                if model.replaying { replayToEnd.store(true, ordering: .relaxed) }
+                return .handled
+            default:
+                break
             }
+        case .space:
+            if model.replaying { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) }
+            return .handled
+        case .escape:
+            model.showDetail = false
+            return .handled
         case .arrowUp:
             scrollLog(by: 1)
             return .handled
@@ -189,10 +260,12 @@ struct DashboardView: View {
             model.logScroll = 0
             return .handled
         case .arrowRight, .tab:
-            model.graph = (model.graph + 1) % 6
+            model.graph = (model.graph + 1) % viewCount
+            model.showDetail = false
             return .handled
         case .arrowLeft:
-            model.graph = (model.graph + 5) % 6
+            model.graph = (model.graph + viewCount - 1) % viewCount
+            model.showDetail = false
             return .handled
         default:
             break
@@ -220,11 +293,19 @@ struct DashboardView: View {
 
     private var header: some View {
         let latest = model.latest
+        let quiet = model.quiet
         let (mark, word, colour): (String, String, Color) = {
             switch model.status {
             case .starting: return ("○", "getting ready", Palette.warn)
-            case .capturing: return ("●", model.replaying ? "replaying" : "capturing", Palette.good)
-            case .stopping: return ("◐", "stopping after this look…", Palette.warn)
+            case .capturing:
+                if model.replaying { return ("●", "replaying", Palette.good) }
+                // A capture that has stopped seeing new waves says so, where "capturing" would mislead.
+                if quiet.level == 2 { return ("●", "stalled: no new wave for " + elapsed(quiet.seconds), Palette.bad) }
+                if quiet.level == 1 { return ("●", "capturing · no new wave for " + elapsed(quiet.seconds), Palette.warn) }
+                return ("●", "capturing", Palette.good)
+            case .paused: return ("‖", "paused · p carries on", Palette.warn)
+            case .stopping:
+                return ("◐", model.readingBehind > 0 ? "stopping: reading the last \(model.readingBehind)…" : "stopping after this look…", Palette.warn)
             case .stopped: return ("■", "stopped", Palette.muted)
             }
         }()
@@ -232,9 +313,13 @@ struct DashboardView: View {
         if let speed = model.gameSpeed { facts.append("x\(speed)") }
         if let pace = model.recentPace { facts.append(String(format: "%.1f s/wave", pace)) }
         if !model.replaying { facts.append(elapsed(model.now.timeIntervalSince(model.startedAt))) }
+        // The readers work apart from the capture: say when they have fallen behind it.
+        if model.readingBehind > 1, model.status == .capturing { facts.append("reading \(model.readingBehind) behind") }
         return HStack(spacing: 0) {
             Text(latest.map { " Tier \($0.tier) · Wave \($0.wave) " } ?? " Tower panel capture ").bold().foregroundStyle(Palette.accent)
+                .feedbackEffect(.shine, trigger: latest?.wave)
             Text("  \(mark) \(word)").bold().foregroundStyle(colour)
+                .feedbackEffect(.shake, trigger: quiet.level)
             Text("   " + facts.joined(separator: "   ")).foregroundStyle(Palette.text)
             Spacer(minLength: 1)
             Text(model.folder.split(separator: "/").suffix(2).joined(separator: "/") + " ").foregroundStyle(Palette.muted)
@@ -244,21 +329,93 @@ struct DashboardView: View {
     }
 
     private var footer: some View {
-        var parts = ["\(model.waves.count) waves"]
         let incomplete = model.incompleteWaves + model.incompleteStats
-        parts.append("\(incomplete) incomplete")
-        parts.append("wave info \(model.waveByGlyph) glyph \(model.waveByVote) vote")
-        if model.statsByGlyph + model.statsByVote > 0 { parts.append("stats \(model.statsByGlyph) glyph \(model.statsByVote) vote") }
-        if model.learned > 0 || model.waiting > 0 {
-            parts.append("learned \(model.learned)" + (model.waiting > 0 ? " · \(model.waiting) waiting for a second sighting" : ""))
-        }
+        // Several incomplete readings in a row are a fault to look at; one now and then is not.
+        let streak = model.incompleteRun > 1
+        var readers = "wave info \(model.waveByGlyph) glyph \(model.waveByVote) vote"
+        if model.statsByGlyph + model.statsByVote > 0 { readers += " · stats \(model.statsByGlyph) glyph \(model.statsByVote) vote" }
+        // The keys are always shown; on a narrow terminal the counts give way to them.
+        let keys = "? keys · 1-7 view · l log · q stop "
+        let head = " \(model.waves.count) waves · "
+        let count = "\(incomplete) incomplete" + (streak ? " (the last \(model.incompleteRun) in a row)" : "")
+        var room = width - keys.count - head.count - count.count - 1
+        let readersShown = room >= readers.count + 3 ? " · " + readers : ""
+        room -= readersShown.count
+        let learnedText = "learned \(model.learned)"
+        let showLearned = (model.learned > 0 || model.waiting > 0) && room >= learnedText.count + 3
+        room -= showLearned ? learnedText.count + 3 : 0
+        let waitingText = " · \(model.waiting) waiting for a second sighting"
         return HStack(spacing: 0) {
-            Text(" " + parts.joined(separator: " · ")).foregroundStyle(incomplete > 0 ? Palette.warn : Palette.muted)
+            Text(head).foregroundStyle(Palette.muted)
+            Text(count)
+                .foregroundStyle(streak ? Palette.bad : incomplete > 0 ? Palette.warn : Palette.muted).bold(streak)
+                .feedbackEffect(.shake, trigger: incomplete)
+            Text(readersShown).foregroundStyle(Palette.muted)
+            if showLearned {
+                Text(" · ").foregroundStyle(Palette.muted)
+                Text(learnedText).foregroundStyle(model.learned > 0 ? Palette.good : Palette.muted)
+                    .feedbackEffect(.shine, trigger: model.learned)
+                if model.waiting > 0, room >= waitingText.count { Text(waitingText).foregroundStyle(Palette.muted) }
+            }
             Spacer(minLength: 1)
-            Text("1-6 graph · l log · q stop ").foregroundStyle(Palette.muted)
+            Text(keys).foregroundStyle(Palette.muted)
         }
         .lineLimit(1)
         .frame(width: width)
+    }
+
+    /// Every key, over the graph until any key is pressed.
+    private var help: some View {
+        let keys: [(String, String)] = [
+            ("1 to 7, ← →, Tab", "choose the view: six graphs and the run by the hundred waves"),
+            ("d", "every row of a wave's table;  ,  and  .  step to older and newer waves; Esc closes"),
+            ("l", "the log panel: everything, only votes and training, off"),
+            ("↑ ↓ PgUp PgDn Home End", "scroll the log panel"),
+            ("p", "pause the capture: no looking and no clicking, so the game can be used; p again carries on"),
+            ("space, e", "in a replay: pause, and jump to the end"),
+            ("q or Ctrl-C", "stop. What has been screenshotted is read and written first; again to leave at once"),
+            ("?", "these keys"),
+        ]
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, entry in
+                HStack(spacing: 0) {
+                    Text(" " + fit(entry.0, 24)).bold().foregroundStyle(Palette.accent)
+                    Text(entry.1)
+                }
+                .lineLimit(1)
+            }
+            Text(" Everything said is also in \(model.folder)/capture.log. Any key closes this.").foregroundStyle(Palette.muted).lineLimit(1)
+        }
+    }
+
+    /// Every row of the WAVE INFO table for one wave: the newest, or one stepped back to.
+    @ViewBuilder private var detail: some View {
+        if model.waves.isEmpty {
+            EmptyView()
+        } else {
+            let wave = model.waves[max(0, model.waves.count - 1 - model.detailBack)]
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    Text(" Tier \(wave.tier), wave \(wave.wave)").bold()
+                    Text("  read by \(wave.reader)").foregroundStyle(wave.reader == "vote" ? Palette.warn : Palette.muted)
+                    if !wave.complete { Text("  ✗ incomplete").bold().foregroundStyle(Palette.bad) }
+                    Text("   active \(wave.activeEnemies.map(String.init) ?? "?") · spawn rate \(wave.spawnRate.map(String.init) ?? "?")"
+                        + " · skips \(wave.attackSkips.map(String.init) ?? "?")/\(wave.healthSkips.map(String.init) ?? "?")").foregroundStyle(Palette.muted)
+                    Spacer(minLength: 1)
+                    Text(",  older · .  newer · d closes ").foregroundStyle(Palette.muted)
+                }
+                .lineLimit(1)
+                .frame(width: width)
+                Text(fit("", 13) + ["Chance", "Health", "Attack", "Speed", "Mass"].map { fit($0, 11, right: true) }.joined()).foregroundStyle(Palette.muted).lineLimit(1)
+                ForEach(enemyNames, id: \.self) { name in
+                    HStack(spacing: 0) {
+                        Text(" " + fit(name, 12)).foregroundStyle(Palette.type(name))
+                        Text((wave.table[name] ?? []).map { fit($0, 11, right: true) }.joined())
+                    }
+                    .lineLimit(1)
+                }
+            }
+        }
     }
 
     // MARK: Set-up
@@ -275,6 +432,7 @@ struct DashboardView: View {
                     .frame(width: width, alignment: .leading)
             }
             Text("  waiting for the first wave…").foregroundStyle(Palette.muted)
+                .ambientEffect(.radar, isActive: model.waves.isEmpty && !model.finished)
         }
     }
 
@@ -304,6 +462,7 @@ struct DashboardView: View {
                     Text(lit ? " ▲" : "  ").foregroundStyle(Palette.warn)
                 }
                 .lineLimit(1)
+                .feedbackEffect(.shine, trigger: chance)
             }
             HStack(spacing: 0) {
                 Text(" elites ").foregroundStyle(Palette.muted)
@@ -347,7 +506,7 @@ struct DashboardView: View {
         }
         if let summoned = stats?.texts["Summoned Enemies"] { others.append("summoned \(summoned)") }
         return VStack(alignment: .leading, spacing: 0) {
-            Rule(title: "TOTAL ENEMIES", width: rightWidth)
+            Rule(title: "TOTAL ENEMIES", width: rightWidth, note: model.totalsAsOf.map { "as of wave \($0)" } ?? "")
             if stats == nil {
                 Text(" no STATS reading yet (run with --stats to count enemies as they are added)").foregroundStyle(Palette.muted).lineLimit(1)
             } else {
@@ -378,15 +537,15 @@ struct DashboardView: View {
     // MARK: Graphs
 
     private var graphNames: [String] {
-        width >= 118 ? ["Enemies per wave", "Per spawn rate", "Mix: panel vs seen", "Chances", "Wave info", "By type"]
-            : width >= 100 ? ["Per wave", "Per rate", "Mix", "Chances", "Wave info", "By type"] : ["Wave", "Rate", "Mix", "Chance", "Info", "Type"]
+        width >= 132 ? ["Enemies per wave", "Per spawn rate", "Mix: panel vs seen", "Chances", "Wave info", "By type", "By the hundred"]
+            : width >= 110 ? ["Per wave", "Per rate", "Mix", "Chances", "Wave info", "By type", "By 100"] : ["Wave", "Rate", "Mix", "Chance", "Info", "Type", "100s"]
     }
 
     private var graphTabs: some View {
         HStack(spacing: 0) {
             Text("─ ").foregroundStyle(Palette.rule)
             Text("GRAPH").bold().foregroundStyle(Palette.accent)
-            ForEach(0..<6, id: \.self) { index in
+            ForEach(0..<viewCount, id: \.self) { index in
                 if index == model.graph {
                     Text("  ")
                     Text(" \(index + 1) \(graphNames[index]) ").bold().reverse().foregroundStyle(Palette.accent)
@@ -402,13 +561,13 @@ struct DashboardView: View {
     }
 
     @ViewBuilder private var graph: some View {
-        let waiting = Text(model.stats.isEmpty && (model.graph < 3 || model.graph == 5) ? "  this graph needs the enemy counts from the STATS tab: run with --stats"
+        let waiting = Text(model.stats.isEmpty && (model.graph < 3 || model.graph >= 5) ? "  this view needs the enemy counts from the STATS tab: run with --stats"
             : "  not enough readings yet").foregroundStyle(Palette.muted)
         switch model.graph {
         case 0:
             let series = buckets(model.gains.map { ($0.wave, $0.total) }, into: width - 10)
             if series.count < 2 { waiting } else {
-                lined(from: series.first!.wave, to: series.last!.wave) {
+                lined(from: series.first!.wave, to: model.gains.last!.wave) {
                   LineChart("Enemies added per wave (STATS: Total Enemies, one wave to the next)",
                             series: [LineChartSeries("enemies added", points: series.map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: .automatic)],
                             height: graphRows - 4, width: width - 4)
@@ -427,7 +586,7 @@ struct DashboardView: View {
                         return LineChartPoint(x: Double(point.wave), y: sum / Double(index + 1))
                     }
                 }()
-                lined(from: series.first!.wave, to: series.last!.wave) {
+                lined(from: series.first!.wave, to: model.ratios.last!.wave) {
                   LineChart("Enemies added per wave, per unit of the panel's spawn rate (the coin model's ratio)",
                           series: [LineChartSeries("each wave", points: series.map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: .info),
                                    LineChartSeries("run so far", points: running, tone: .warning)],
@@ -457,27 +616,83 @@ struct DashboardView: View {
                   LineChart("Spawn chance by wave, in percent (Basic is the rest)",
                           series: names.map { name in
                               let points = buckets(complete.map { ($0.wave, $0.chances[name] ?? 0) }, into: plotWidth)
-                              return LineChartSeries(name, points: points.map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: Palette.tone(name))
+                              // The legend carries each line's value now.
+                              let now = complete.last?.chances[name].map { " " + percent($0) + "%" } ?? ""
+                              return LineChartSeries(name + now, points: points.map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: Palette.tone(name))
                           },
                           height: graphRows - 4, width: width - 4)
                     .chartXAxis(.hidden)
+                    .chartYAxis(wholePercent)
+                    .chartBaseline(.zero)
                 }
             }
         case 4:
             waveInfoGraph
-        default:
-            // Each type's count on the STATS tab, one wave to the next. Basic is declared last: where
-            // two lines share a cell the later one shows.
+        case 5:
+            // Each type's share of what the STATS tab's counts gained, to set beside the panel's
+            // chances (view 4). Counts wave by wave put Basic far above the rest; shares do not.
+            // Basic is declared last: where two lines share a cell the later one shows.
             let names = ["Fast", "Tank", "Ranged", "Protector", "Basic"].filter { name in model.gains.contains { ($0.parts[name] ?? 0) > 0 } }
             if model.gains.count < 2 || names.isEmpty { waiting } else {
+                // A share is taken over each stretch of waves the chart has a column for: within
+                // one wave a rare type's handful is noise.
+                let all = buckets(model.gains.map { gain in (gain.wave, ordinaryTypes.reduce(0.0) { $0 + (gain.parts[$1] ?? 0) }) }, into: width - 10)
                 lined(from: model.gains.first!.wave, to: model.gains.last!.wave) {
-                  LineChart("Enemies of each type added per wave (STATS: each type's count, one wave to the next)",
+                  LineChart("Each type's share of the ordinary enemies added, by wave, in percent (STATS; the panel's chances are view 4)",
                             series: names.map { name in
-                                let points = buckets(model.gains.map { ($0.wave, $0.parts[name] ?? 0) }, into: width - 10)
-                                return LineChartSeries(name, points: points.map { LineChartPoint(x: Double($0.wave), y: $0.value) }, tone: Palette.tone(name))
+                                let added = buckets(model.gains.map { ($0.wave, $0.parts[name] ?? 0) }, into: width - 10)
+                                let points = zip(added, all).map { LineChartPoint(x: Double($0.wave), y: $1.value > 0 ? 100 * $0.value / $1.value : 0) }
+                                let now = points.last.map { String(format: " %.0f%%", $0.y) } ?? ""
+                                return LineChartSeries(name + now, points: points, tone: Palette.tone(name))
                             },
                             height: graphRows - 4, width: width - 4)
                     .chartXAxis(.hidden)
+                    .chartYAxis(wholePercent)
+                    .chartBaseline(.zero)
+                }
+            }
+        default:
+            hundredsTable
+        }
+    }
+
+    /// A percentage axis with whole-number ticks.
+    private var wholePercent: LineChartYAxis { .values(count: 5, format: .number.precision(.fractionLength(0))) }
+
+    /// The run by the hundred waves, in figures: how many enemies each hundred added, how many
+    /// that is per unit of the panel's spawn rate, and each type's share of them beside the chance
+    /// the panel gave it. The newest hundreds are shown, as many as there is room for.
+    @ViewBuilder private var hundredsTable: some View {
+        let rows = model.hundreds()
+        if rows.isEmpty {
+            Text("  this view needs the enemy counts from the STATS tab: run with --stats").foregroundStyle(Palette.muted)
+        } else {
+            let types = ordinaryTypes.filter { name in rows.contains { ($0.mix[name]?.seen ?? 0) > 0 || ($0.mix[name]?.panel ?? 0) > 0 } }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(" The run by the hundred waves: enemies added (STATS), per unit of the panel's spawn rate, and each type's share seen / the panel's chance")
+                    .foregroundStyle(Palette.muted).lineLimit(1)
+                HStack(spacing: 0) {
+                    Text(fit("  waves", 13) + fit("counted", 8, right: true) + fit("rate", 7, right: true) + fit("added", 9, right: true) + fit("per rate", 10, right: true))
+                        .foregroundStyle(Palette.muted)
+                    ForEach(types, id: \.self) { name in Text(fit(name, 14, right: true)).foregroundStyle(Palette.type(name)) }
+                }
+                .lineLimit(1)
+                ForEach(Array(rows.suffix(max(1, graphRows - 3))), id: \.from) { row in
+                    HStack(spacing: 0) {
+                        Text(fit("  \(row.from)–\(row.from + 99)", 13))
+                        // A hundred with waves missing is dimmed: its figures rest on fewer waves.
+                        Text(fit(String(row.waves), 8, right: true)).foregroundStyle(row.waves < 100 ? Palette.muted : Palette.text)
+                        Text(fit(String(format: "%.1f", row.rate), 7, right: true))
+                        Text(fit(grouped(row.added), 9, right: true)).foregroundStyle(Palette.good)
+                        Text(fit(row.ratio.map { String(format: "%.2f", $0) } ?? "", 10, right: true)).bold()
+                        ForEach(types, id: \.self) { name in
+                            Text(fit(row.mix[name].map { String(format: "%.1f / %.1f", $0.seen, $0.panel) } ?? "", 14, right: true))
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                if let run = model.overallRatio {
+                    Text(String(format: "  the run so far: %.2f per rate unit over %d waves", run, model.gains.count)).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
         }
@@ -511,9 +726,10 @@ struct DashboardView: View {
             Text("  not enough readings yet").foregroundStyle(Palette.muted)
         } else {
             lined(from: complete.first!.wave, to: complete.last!.wave) {
-                LineChart("WAVE INFO values for Basic by wave, each line over its own range (0 = its lowest reading, 100 = its highest)",
+                LineChart("WAVE INFO values for Basic by wave, each line drawn over its own range (the legend gives its first and last values)",
                           series: series, height: graphRows - 4, width: width - 4)
                     .chartXAxis(.hidden)
+                    .chartYAxis(.hidden)
             }
         }
     }
@@ -654,6 +870,8 @@ struct DashboardApp: App {
 /// Runs `work` on its own thread under the dashboard. Never returns: when the dashboard closes,
 /// the closing lines are printed as ordinary text and the program exits.
 func runUnderDashboard(_ work: @escaping () -> Void) -> Never {
+    // The library's own switch for reduced motion: effects and transitions show the plain view.
+    if options.noMotion || environment["NO_COLOR"] != nil { setenv("SWIFTTUI_REDUCE_MOTION", "1", 1) }
     let thread = Thread {
         work()
         endProgram(0)
@@ -699,7 +917,10 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
               let tier = object["tier"] as? Int, let waveNumber = object["panelWave"] as? Int else { continue }
         var wave = WaveRecord(tier: tier, wave: waveNumber)
         let enemies = object["enemies"] as? [String: [String: String]] ?? [:]
-        for (name, row) in enemies { if let value = chance(row["chance"]) { wave.chances[name] = value } }
+        for (name, row) in enemies {
+            if let value = chance(row["chance"]) { wave.chances[name] = value }
+            wave.table[name] = columnNames.map { row[$0] ?? "" }
+        }
         wave.speed = enemies["Basic"]?["speed"] ?? "?"
         wave.health = enemies["Basic"]?["health"]
         wave.attack = enemies["Basic"]?["attack"]

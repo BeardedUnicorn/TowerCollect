@@ -1,0 +1,212 @@
+// What the dashboard works out from the records it is given, and whether it fits its terminal.
+
+import Foundation
+import SwiftTUICLI
+import SwiftTUIRuntime
+import SwiftTUIViews
+import Testing
+@testable import tower_panel_capture
+
+/// A made-up battle: wave by wave, a STATS count and then the wave, as a capture hands them over.
+/// Each wave adds 40 enemies (28 Basic, 4 Fast, 5 Tank, 3 Ranged) at a spawn rate that steps up
+/// every fifty waves, eight seconds apart.
+@MainActor func play(_ model: CaptureModel, waves: ClosedRange<Int>, withStats: Bool = true, elites: Double = 0) {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    for wave in waves {
+        if withStats {
+            var stats = StatsRecord(wave: wave)
+            let before = Double(wave - 1)
+            stats.counts = ["Total Enemies": 40 * before, "Basic": 28 * before, "Fast": 4 * before, "Tank": 5 * before, "Ranged": 3 * before,
+                            "Boss": 0, "Protector": 0, "Vampires": 0, "Rays": 0, "Scatters": 0, "Saboteur": 0, "Commander": 0, "Overcharge": 0]
+            model.record(stats)
+        }
+        var record = WaveRecord(tier: 1, wave: wave)
+        record.chances = ["Basic": 70, "Fast": 10, "Tank": 12, "Ranged": 8, "Protector": 0, "Boss": 0,
+                          "Vampire": elites, "Scatter": elites, "Ray": elites, "Saboteur": 0, "Commander": 0, "Overcharge": 0]
+        record.spawnRate = 10 + (wave - 1) / 50
+        record.speed = "1.00"
+        record.health = "4.41"
+        record.attack = "1.63"
+        record.at = start.addingTimeInterval(Double(wave) * 8)
+        model.record(record)
+    }
+}
+
+@MainActor @Suite struct ModelTests {
+    @Test func aGainBelongsToTheWaveBeforeTheReading() {
+        let model = CaptureModel()
+        play(model, waves: 1...60)
+        #expect(model.gains.count == 59)
+        #expect(model.gains.first?.wave == 1)
+        #expect(model.gains.last?.wave == 59)
+        #expect(model.gains.allSatisfy { $0.total == 40 })
+        // Wave 50's enemies go with wave 50's spawn rate (10), not wave 51's (11).
+        #expect(model.gains.first { $0.wave == 50 }?.spawnRate == 10)
+        #expect(model.gains.first { $0.wave == 51 }?.spawnRate == 11)
+        #expect(model.gains.last?.parts["Basic"] == 28)
+    }
+
+    @Test func theRatioIsEnemiesOverSpawnRate() throws {
+        let model = CaptureModel()
+        play(model, waves: 1...51)
+        #expect(model.ratios.first?.value == 4)
+        // Fifty waves of 40 at rate 10.
+        #expect(try #require(model.overallRatio) == 4)
+    }
+
+    @Test func theMixSetsWhatWasSeenBesideThePanel() {
+        let model = CaptureModel()
+        play(model, waves: 1...60)
+        let mix = Dictionary(uniqueKeysWithValues: model.mix().map { ($0.name, $0) })
+        #expect(mix["Basic"]?.seen == 70)
+        #expect(mix["Basic"]?.panel == 70)
+        #expect(mix["Tank"]?.seen == 12.5)
+        #expect(mix["Tank"]?.panel == 12)
+        #expect(mix["Protector"] == nil)
+    }
+
+    @Test func theRunIsSummedByTheHundredWaves() {
+        let model = CaptureModel()
+        play(model, waves: 1...251)
+        let rows = model.hundreds()
+        #expect(rows.map { $0.from } == [1, 101, 201])
+        #expect(rows.map { $0.waves } == [100, 100, 50])
+        #expect(rows[0].added == 4000)
+        // Waves 1 to 50 at rate 10 and 51 to 100 at rate 11.
+        #expect(rows[0].rate == 10.5)
+        #expect(abs((rows[0].ratio ?? 0) - 4000.0 / 1050.0) < 1e-9)
+        #expect(rows[1].mix["Fast"]?.seen == 10)
+        #expect(rows[1].mix["Fast"]?.panel == 10)
+    }
+
+    @Test func aStepInTheElitesIsSaidOnce() {
+        let model = CaptureModel()
+        play(model, waves: 1...3, withStats: false)
+        play(model, waves: 4...4, withStats: false, elites: 0.3)
+        #expect(model.events.last?.text == "elites 0→0.3")
+        #expect(model.changedNow == ["Vampire", "Scatter", "Ray"])
+    }
+
+    @Test func theTotalsSayWhenTheyAreBehind() {
+        let model = CaptureModel()
+        play(model, waves: 1...10)
+        #expect(model.totalsAsOf == nil)
+        play(model, waves: 11...20, withStats: false)
+        #expect(model.totalsAsOf == 10)
+    }
+
+    @Test func incompleteReadingsInARowAreCounted() {
+        let model = CaptureModel()
+        play(model, waves: 1...2, withStats: false)
+        var poor = WaveRecord(tier: 1, wave: 3)
+        poor.complete = false
+        model.record(poor)
+        poor.wave = 4
+        model.record(poor)
+        #expect(model.incompleteRun == 2)
+        #expect(model.incompleteWaves == 2)
+        play(model, waves: 5...5, withStats: false)
+        #expect(model.incompleteRun == 0)
+        #expect(model.incompleteWaves == 2)
+    }
+
+    @Test func aSecondReadingOfAWaveReplacesTheFirst() {
+        let model = CaptureModel()
+        var poor = WaveRecord(tier: 1, wave: 1)
+        poor.complete = false
+        model.record(poor)
+        play(model, waves: 1...1, withStats: false)
+        #expect(model.waves.count == 1)
+        #expect(model.incompleteWaves == 0)
+        #expect(model.waveByGlyph == 1)
+    }
+
+    @Test func aLowerWaveIsANewBattle() {
+        let model = CaptureModel()
+        play(model, waves: 40...41, withStats: false)
+        play(model, waves: 1...1, withStats: false)
+        #expect(model.events.contains { $0.text == "a new battle: Tier 1, wave 1" })
+    }
+
+    @Test func aCaptureThatSeesNoNewWaveGoesQuietThenStalls() {
+        let model = CaptureModel()
+        play(model, waves: 1...20, withStats: false)
+        let last = model.lastWaveAt!
+        model.now = last.addingTimeInterval(10)
+        #expect(model.quiet.level == 0)
+        // Waves have been eight seconds apart.
+        model.now = last.addingTimeInterval(30)
+        #expect(model.quiet.level == 1)
+        model.now = last.addingTimeInterval(90)
+        #expect(model.quiet.level == 2)
+        model.replaying = true
+        #expect(model.quiet.level == 0)
+    }
+
+    @Test func theLogPanelStaysWhereItWasScrolledTo() {
+        let model = CaptureModel()
+        model.logFilter = .readers
+        model.log("          · W2 STATS read by vote: Basic")
+        model.log("          · W3 STATS read by vote: Fast")
+        model.logScroll = 1
+        model.log("Getting ready…")
+        #expect(model.logScroll == 1)
+        model.log("          + the matcher learned 1 new STATS drawing: 2")
+        #expect(model.logScroll == 2)
+        #expect(model.shownLog.count == 3)
+    }
+}
+
+@MainActor @Suite struct LayoutTests {
+    func draw(_ model: CaptureModel, _ width: Int, _ height: Int) -> [String] {
+        let text = RenderOnce.render(DashboardView(fixedSize: CellSize(width: width, height: height)).environment(model), width: width, isStdoutTTY: false)
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
+        return lines
+    }
+
+    /// Every view, at the sizes the layout is built for. (80 columns by 24 rows is known not to fit.)
+    @Test(arguments: [(120, 34), (150, 44), (190, 60), (80, 30), (80, 48)])
+    func everyViewFitsItsTerminal(width: Int, height: Int) {
+        let model = CaptureModel()
+        model.folder = "out/a-run"
+        play(model, waves: 1...320)
+        for line in ["04:19:28  T1 W    3 │ B 93 F  5", "          · W2 STATS read by vote: Basic, Fast"] { model.log(line) }
+        for view in 0..<7 {
+            model.graph = view
+            let lines = draw(model, width, height)
+            #expect(lines.count <= height, "view \(view + 1) at \(width)x\(height) takes \(lines.count) rows")
+            #expect(lines.allSatisfy { $0.count <= width }, "view \(view + 1) at \(width)x\(height) is wider than the terminal")
+            #expect(lines.contains { $0.contains("THIS WAVE") })
+            #expect(lines.contains { $0.contains("TOTAL ENEMIES") })
+            #expect(lines.last?.contains("q stop") == true, "view \(view + 1) at \(width)x\(height) has lost its footer")
+        }
+    }
+
+    @Test func theSetUpScreenShowsItsChecklist() {
+        let model = CaptureModel()
+        model.note("✓ glyph templates loaded (9602 drawings)")
+        model.note("! the game window is found, but the Wave Info panel is not showing.")
+        let lines = draw(model, 120, 34)
+        #expect(lines.contains { $0.contains("GETTING READY") })
+        #expect(lines.contains { $0.contains("glyph templates loaded") })
+        #expect(lines.contains { $0.contains("waiting for the first wave") })
+    }
+
+    @Test func theHelpAndTheWaveTableTakeTheGraphsPlace() {
+        let model = CaptureModel()
+        play(model, waves: 1...40)
+        model.showHelp = true
+        #expect(draw(model, 150, 44).contains { $0.contains("pause the capture") })
+        model.showHelp = false
+        model.showDetail = true
+        #expect(draw(model, 150, 44).contains { $0.contains("Tier 1, wave 40") })
+    }
+
+    @Test func staleTotalsAreMarked() {
+        let model = CaptureModel()
+        play(model, waves: 1...30)
+        play(model, waves: 31...40, withStats: false)
+        #expect(draw(model, 150, 44).contains { $0.contains("as of wave 30") })
+    }
+}

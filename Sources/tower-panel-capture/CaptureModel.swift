@@ -22,6 +22,8 @@ struct WaveRecord: Sendable {
     var attackSkips: Int? = nil
     var healthSkips: Int? = nil
     var activeEnemies: Int? = nil
+    /// The whole table as written: name to chance, health, attack, speed, mass.
+    var table: [String: [String]] = [:]
     var complete = true
     /// "glyph" or "vote".
     var reader = "glyph"
@@ -77,7 +79,22 @@ struct WaveGain: Sendable {
     var spawnRate: Int?
 }
 
-enum RunStatus: Sendable { case starting, capturing, stopping, stopped }
+enum RunStatus: Sendable { case starting, capturing, paused, stopping, stopped }
+
+/// One hundred waves of the run in figures, for the by-hundred-waves view.
+struct HundredRow: Sendable {
+    /// The first wave of the hundred (1, 101, …).
+    var from: Int
+    /// How many of its waves have an enemy count.
+    var waves: Int
+    /// The mean spawn rate over them.
+    var rate: Double
+    var added: Double
+    /// Enemies added per unit of spawn rate.
+    var ratio: Double?
+    /// By ordinary type: its share of what was added, and the mean chance the panel gave it.
+    var mix: [String: (seen: Double, panel: Double)]
+}
 
 @MainActor
 @Observable
@@ -92,6 +109,14 @@ final class CaptureModel {
     var now = Date()
     /// Set when the capture loop has ended; the dashboard closes when it sees this.
     var finished = false
+    /// When the newest wave was taken, and how many readings in a row have been incomplete.
+    var lastWaveAt: Date? = nil
+    var incompleteRun = 0
+    /// The keys' help, and one wave's whole table, shown over the graph when asked for.
+    var showHelp = false
+    var showDetail = false
+    /// How many waves back from the newest the table shown is.
+    var detailBack = 0
 
     // What has been read.
     var waves: [WaveRecord] = []
@@ -111,6 +136,8 @@ final class CaptureModel {
     var learned = 0
     /// Drawings a vote has named once, waiting for a second wave before they are learned.
     var waiting = 0
+    /// Screenshots taken and not yet read (the readers work apart from the capture).
+    var readingBehind = 0
 
     // The log, as written to capture.log.
     var logLines: [LogLine] = []
@@ -144,8 +171,9 @@ final class CaptureModel {
 
     var shownLog: [LogLine] { logFilter == .readers ? logLines.filter(shows) : logLines }
 
-    /// Which graph is showing, 0 to 5. Until one is chosen it is the first that has data: enemies
-    /// per wave when STATS is being read, the spawn chances when it is not.
+    /// Which view is showing: the six graphs (0 to 5) and the by-hundred-waves table (6). Until
+    /// one is chosen it is the first that has data: enemies per wave when STATS is being read, the
+    /// spawn chances when it is not.
     var chosenGraph: Int? = nil
     var graph: Int {
         get { chosenGraph ?? (stats.isEmpty && !waves.isEmpty ? 3 : 0) }
@@ -199,12 +227,29 @@ final class CaptureModel {
                 addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
             }
         }
+        if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
+        // A step back through the waves stays on the wave it was showing.
+        if showDetail, detailBack > 0 { detailBack += 1 }
         if let previous = waves.last, previous.tier == wave.tier, wave.complete, previous.complete {
             var changes: [String] = []
-            for name in ordinaryTypes + ["Vampire", "Scatter", "Ray", "Saboteur", "Commander", "Overcharge"] {
-                if let before = previous.chances[name], let after = wave.chances[name], before != after {
-                    changes.append("\(name) \(percent(before))→\(percent(after))")
+            func change(_ name: String) -> (before: Double, after: Double)? {
+                guard let before = previous.chances[name], let after = wave.chances[name], before != after else { return nil }
+                return (before, after)
+            }
+            for name in ordinaryTypes {
+                if let moved = change(name) {
+                    changes.append("\(name) \(percent(moved.before))→\(percent(moved.after))")
                     changedNow.insert(name)
+                }
+            }
+            // The three elites share one chance and the three fleets another: one step, said once.
+            for (label, names) in [("elites", ["Vampire", "Scatter", "Ray"]), ("fleets", ["Saboteur", "Commander", "Overcharge"])] {
+                let moved = names.compactMap { name in change(name).map { (name: name, step: $0) } }
+                for entry in moved { changedNow.insert(entry.name) }
+                if moved.count == names.count, Set(moved.map { "\($0.step.before) \($0.step.after)" }).count == 1 {
+                    changes.append("\(label) \(percent(moved[0].step.before))→\(percent(moved[0].step.after))")
+                } else {
+                    for entry in moved { changes.append("\(entry.name) \(percent(entry.step.before))→\(percent(entry.step.after))") }
                 }
             }
             if let before = previous.spawnRate, let after = wave.spawnRate, before != after {
@@ -216,7 +261,10 @@ final class CaptureModel {
         }
         if !wave.complete {
             incompleteWaves += 1
+            incompleteRun += 1
             addEvent("WAVE INFO incomplete read", wave: wave.wave, kind: .problem)
+        } else {
+            incompleteRun = 0
         }
         if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
         waves.append(wave)
@@ -226,6 +274,7 @@ final class CaptureModel {
         if reading.byGlyph { statsByGlyph += 1 } else { statsByVote += 1 }
         guard reading.complete, let total = reading.counts["Total Enemies"] else {
             incompleteStats += 1
+            incompleteRun += 1
             addEvent("STATS incomplete read", wave: reading.wave, kind: .problem)
             stats.append(reading)
             return
@@ -296,6 +345,51 @@ final class CaptureModel {
             guard after.wave > before.wave else { return nil }
             let seconds = after.at.timeIntervalSince(before.at) / Double(after.wave - before.wave)
             return seconds > 0 && seconds < 600 ? (after.wave, seconds) : nil
+        }
+    }
+
+    /// How long it is since a new wave was read, against how long waves have been taking:
+    /// level 1 past three wave-lengths, level 2 (stalled) past ten.
+    var quiet: (seconds: Double, level: Int) {
+        guard !replaying, status == .capturing, let last = lastWaveAt else { return (0, 0) }
+        let seconds = now.timeIntervalSince(last), pace = max(recentPace ?? 10, 3)
+        return (seconds, seconds > 10 * pace ? 2 : seconds > max(3 * pace, 15) ? 1 : 0)
+    }
+
+    /// The wave the enemy totals are as of, when that is behind the wave being shown.
+    var totalsAsOf: Int? {
+        guard let stats = latestStats, let wave = latest, wave.wave - stats.wave > 1 else { return nil }
+        return stats.wave
+    }
+
+    /// The run by the hundred waves: what was added, per unit of spawn rate, and the mix seen
+    /// against the panel's.
+    func hundreds() -> [HundredRow] {
+        func hundred(_ wave: Int) -> Int { (max(1, wave) - 1) / 100 }
+        var groups: [Int: [WaveGain]] = [:]
+        for gain in gains { groups[hundred(gain.wave), default: []].append(gain) }
+        var chances: [Int: [String: (sum: Double, count: Int)]] = [:]
+        for wave in waves where wave.complete {
+            for name in ordinaryTypes {
+                guard let chance = wave.chances[name] else { continue }
+                let so = chances[hundred(wave.wave), default: [:]][name] ?? (0, 0)
+                chances[hundred(wave.wave), default: [:]][name] = (so.sum + chance, so.count + 1)
+            }
+        }
+        return groups.keys.sorted().map { key in
+            let list = groups[key]!
+            let rated = list.filter { ($0.spawnRate ?? 0) > 0 }
+            let rate = rated.reduce(0.0) { $0 + Double($1.spawnRate!) }
+            var parts: [String: Double] = [:]
+            for gain in list { for name in ordinaryTypes { parts[name, default: 0] += gain.parts[name] ?? 0 } }
+            let all = parts.values.reduce(0, +)
+            var mix: [String: (seen: Double, panel: Double)] = [:]
+            for name in ordinaryTypes {
+                let panel = chances[key]?[name].map { $0.count > 0 ? $0.sum / Double($0.count) : 0 } ?? 0
+                mix[name] = (all > 0 ? 100 * (parts[name] ?? 0) / all : 0, panel)
+            }
+            return HundredRow(from: key * 100 + 1, waves: list.count, rate: rated.isEmpty ? 0 : rate / Double(rated.count),
+                              added: list.reduce(0.0) { $0 + $1.total }, ratio: rate > 0 ? rated.reduce(0.0) { $0 + $1.total } / rate : nil, mix: mix)
         }
     }
 
