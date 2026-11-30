@@ -8,6 +8,11 @@
 //
 //   caffeinate -dim swift -swift-version 5 tower-panel-capture.swift
 //
+// or, for the glyph matcher's speed (--reader match or auto), compile it once and run that:
+//
+//   swiftc -O -swift-version 5 tower-panel-capture.swift -o tower-panel-capture
+//   caffeinate -dim ./tower-panel-capture --every-wave --reader auto
+//
 // Options:
 //   --every-wave           Record one reading for every wave. Looks at the game every 2 seconds
 //                          (change with --interval) and writes a row the first time each wave
@@ -27,9 +32,13 @@
 //   --ocr-file <image>     Read one existing image, print what was parsed, and exit. No capture.
 //   --reread <dir>         Read every .png in a folder of earlier captures again and write
 //                          reread.csv and reread.jsonl beside them. No capture.
-//   --reader vote|match    How the panel is read. "vote" (the default) asks the system text
+//   --reader vote|match|auto
+//                          How the panel is read. "vote" (the default) asks the system text
 //                          recogniser several ways and votes. "match" compares each glyph with
-//                          stored pictures of the game's own characters (glyph-templates.json).
+//                          stored pictures of the game's own characters (glyph-templates.json);
+//                          it is much faster in a compiled build but only fits the window size
+//                          the pictures were cut at. "auto" matches first and falls back to the
+//                          vote for any screenshot the matcher cannot read completely.
 //   --build-templates <dir>  Build glyph-templates.json from a folder of screenshots and the
 //                          reread.jsonl (or readings.jsonl) that says what each one shows.
 //   --no-cross-checks      Do not require cells the panel repeats to agree with each other. Use on
@@ -66,7 +75,7 @@ var crossChecksEnabled = true
 /// --no-sequence-checks.
 var sequenceChecksEnabled = true
 
-/// Which reader reads the panel: "vote" or "match". Set with --reader.
+/// Which reader reads the panel: "vote", "match", or "auto" (match, then vote). Set with --reader.
 var readerKind = "vote"
 
 /// Measurement switches, read from the environment, for scoring the recogniser against screenshots
@@ -157,7 +166,7 @@ func parseOptions() -> Options {
         case "--no-sequence-checks": sequenceChecksEnabled = false
         case "--reader":
             readerKind = value(flag)
-            guard ["vote", "match"].contains(readerKind) else { fail("--reader is vote or match") }
+            guard ["vote", "match", "auto"].contains(readerKind) else { fail("--reader is vote, match or auto") }
         case "--build-templates": options.buildTemplates = value(flag)
         case "--hours":
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
@@ -384,6 +393,11 @@ func repairNumber(_ token: String) -> String {
     if let m = firstMatch(#"^(\d+\.\d{2})9$"#, in: result) {
         result = m[1] + "q"
     }
+    // And a third decimal that is a zero is the O suffix, which the game draws as a zero. (A q or
+    // Q is now and then read as a zero too; settleSuffixCase tells those apart by size.)
+    if let m = firstMatch(#"^(\d+\.\d{2})0$"#, in: result) {
+        result = m[1] + "O"
+    }
     return result
 }
 
@@ -391,7 +405,7 @@ func repairNumber(_ token: String) -> String {
 /// and the speed after it as "484.08M5.47". A suffix letter can only end a cell, so a number that
 /// carries on after one is two cells.
 func splitMergedCells(_ token: String) -> [String] {
-    guard let m = firstMatch(#"^(\d+\.\d{2}[KMBTqs])(\d+\.\d{2}[KMBTqs]?)$"#, in: token) else { return [token] }
+    guard let m = firstMatch(#"^(\d+\.\d{2}[KMBTqsOND])(\d+\.\d{2}[KMBTqsOND]?)$"#, in: token) else { return [token] }
     return [m[1], m[2]]
 }
 
@@ -448,13 +462,16 @@ func rememberReading(_ reading: Reading) {
 
 /// A panel number as a value: "28.39M" is 28,390,000.
 func panelAmount(_ text: String) -> Double? {
-    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqs]?)$"#, in: text), let number = Double(m[1]) else { return nil }
+    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqsOND]?)$"#, in: text), let number = Double(m[1]) else { return nil }
     // The suffix after q (1e15) is a capital Q (1e18): Saboteur health reads "1.06Q" by wave 4663
     // on tier 1. After Q come s (1e21) and S (1e24): Boss health reads "1.12s" at wave 6146. Each
     // pair differs only by case; settleSuffixCase and the health multiples deal with one read as
-    // the other. The suffixes after those (O, N, D) are not accepted yet: O and D are also what a
-    // misread 0 looks like.
-    let units: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24]
+    // the other. After S comes O (1e27): Boss health reads "1.10O" at wave 9598. The game's O is
+    // close to its zero and the recogniser returns one ("1.100"); repairNumber turns a third
+    // decimal that is a zero back into the suffix. N (1e30) and D (1e33) follow and have not been
+    // seen.
+    let units: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24,
+                                   "O": 1e27, "N": 1e30, "D": 1e33]
     return number * (units[m[2]] ?? 1)
 }
 
@@ -471,6 +488,8 @@ struct Reading {
     var rowsReadAgain: [String] = []
     /// Values the preparations could not agree on (see readPanel). Any leaves the reading incomplete.
     var unsettled: [String] = []
+    /// Which reader produced this: "vote" or "match".
+    var reader = "vote"
     /// The part of the screenshot the panel's text covers, in the recogniser's fractions.
     var panelBox: CGRect? = nil
 
@@ -525,12 +544,29 @@ struct Reading {
                 basic = alternative
             }
         }
+        // With no earlier reading to go by, the rows whose suffix has no other case decide: Boss
+        // health "1.10O" is twenty times "55.17S" and twenty thousand times "55.17s".
+        if lastBasicHealth == nil, let other = flipped(basicText), let alternative = panelAmount(other) {
+            func rowsThatFit(_ base: Double) -> Int {
+                enemyNames.filter { name in
+                    guard !shared.contains(name), let text = health(name), let own = panelAmount(text) else { return false }
+                    let either = [own] + (flipped(text).flatMap(panelAmount).map { [$0] } ?? [])
+                    return either.contains { $0 / base >= 0.5 && $0 / base < 500 }
+                }.count
+            }
+            if rowsThatFit(alternative) > rowsThatFit(basic) {
+                basicText = other
+                basic = alternative
+            }
+        }
         // A q or Q suffix is also sometimes read as a zero, leaving three decimals ("7.44q" as
-        // "7.440"). The panel writes exactly two, so the third is the suffix, and the same size rule
-        // says which one. The row still has to agree with the rows that repeat it.
+        // "7.440"), and the O suffix is drawn as a zero to begin with. The panel writes exactly two
+        // decimals, so the third is the suffix, and the same size rule says which one. The row still
+        // has to agree with the rows that repeat it.
         for name in enemyNames {
-            guard let text = health(name), let m = firstMatch(#"^(\d+\.\d{2})0$"#, in: text) else { continue }
-            for suffix in ["q", "Q"] {
+            guard let text = health(name), text.hasSuffix("O") || text.hasSuffix("0"),
+                  let m = firstMatch(#"^(\d+\.\d{2})[0O]$"#, in: text) else { continue }
+            for suffix in ["q", "Q", "O"] {
                 let candidate = m[1] + suffix
                 guard let amount = panelAmount(candidate) else { continue }
                 let fits = shared.contains(name) ? candidate == basicText : (amount / basic >= 0.5 && amount / basic < 500)
@@ -675,7 +711,7 @@ struct Reading {
         // looser test lets a 3 read as a 5 through ("2.13T" as "2.15T" beside five times 426.70B).
         // The two Boss forms that come from the -70.3% perk are measured, not exact, and keep 1%.
         func range(_ name: String) -> (low: Double, high: Double)? {
-            guard let text = cell(name, 1), let m = firstMatch(#"^\d+\.\d{2}([KMBTqs]?)$"#, in: text),
+            guard let text = cell(name, 1), let m = firstMatch(#"^\d+\.\d{2}([KMBTqsOND]?)$"#, in: text),
                   let value = panelAmount(text), let unit = panelAmount("1" + String(text.suffix(m[1].count))) else { return nil }
             return (value - 0.005 * unit, value + 0.01 * unit)
         }
@@ -850,6 +886,17 @@ func voted(_ reads: [Reading], firstPass: Bool) -> Reading {
 /// The panel in a screenshot: read several ways, voted on, then checked.
 func readPanel(_ image: CGImage) -> Reading {
     if readerKind == "match" { return matchPanel(image) }
+    if readerKind == "auto", matcherAvailable {
+        // The matcher is quick and, when it reads a panel completely, was never wrong on the
+        // screenshots it was tested on. Anything else goes to the vote: a glyph it is unsure of, a
+        // window size its templates do not fit, or no panel at all.
+        let matched = matchPanel(image)
+        if matched.complete {
+            readerCounts.match += 1
+            return matched
+        }
+        readerCounts.vote += 1
+    }
     var reads: [(reading: Reading, bands: [String: CGRect])] = []
     func read(_ preparation: Preparation) {
         activePreparation = preparation
@@ -921,7 +968,7 @@ func readPanel(_ image: CGImage) -> Reading {
 /// as a digit ("1.638") is not well-formed.
 func rowIsWellFormed(_ values: [String]) -> Bool {
     guard values.count == 5, firstMatch(#"^\d+(\.\d{2})?%$"#, in: values[0]) != nil else { return false }
-    return values.dropFirst().allSatisfy { firstMatch(#"^\d+\.\d{2}[KMBTqs]?$"#, in: $0) != nil }
+    return values.dropFirst().allSatisfy { firstMatch(#"^\d+\.\d{2}[KMBTqsOND]?$"#, in: $0) != nil }
 }
 
 /// One enemy row read from its own strip of the screenshot, or nil if that does not give five
@@ -1204,8 +1251,19 @@ struct GlyphTemplates: Codable {
     var title: [GlyphTemplate] = [] // the white of the title
 }
 
-/// glyph-templates.json sits beside this script; TOWER_TEMPLATES names another.
-let templatesPath = environment["TOWER_TEMPLATES"] ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("glyph-templates.json").path
+/// glyph-templates.json sits beside this script; TOWER_TEMPLATES names another. A compiled copy
+/// may be run from any folder, so the file is looked for beside the script as it was compiled,
+/// beside the program itself, and in the current folder, in that order. A new one is written
+/// beside the script if the script is there, else in the current folder.
+let templatesPath: String = {
+    if let named = environment["TOWER_TEMPLATES"] { return named }
+    let folders = [URL(fileURLWithPath: #filePath).deletingLastPathComponent(),
+                   Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent(),
+                   URL(fileURLWithPath: FileManager.default.currentDirectoryPath)].compactMap { $0 }
+    let exists = { (folder: URL, name: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
+    let home = folders.first { exists($0, "glyph-templates.json") } ?? folders.first { exists($0, "tower-panel-capture.swift") } ?? folders[folders.count - 1]
+    return home.appendingPathComponent("glyph-templates.json").path
+}()
 /// A glyph's pixels packed sixty-four to a word, so two can be compared a word at a time.
 struct PackedGlyph {
     let character: String
@@ -1247,8 +1305,11 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
 }
 
 /// How far off the best template may be, and how much better than the best template of any other
-/// character it must be, for a glyph to be taken as read.
-let glyphMaxDistance: Float = 0.10
+/// character it must be, for a glyph to be taken as read. Nearly every glyph matches a stored
+/// drawing pixel for pixel, and of those that do not almost all are within 0.04. The limit has to
+/// stay well under 0.10: that is how close a character the templates had never seen (the O
+/// suffix) came to one they had (Q).
+let glyphMaxDistance: Float = 0.06
 let glyphMinMargin: Float = 0.05
 
 /// The character a glyph is, how far it is from the nearest template, and how much further the
@@ -1324,9 +1385,20 @@ func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, whi
     return (text, sure)
 }
 
+/// How many readings each reader gave under --reader auto.
+var readerCounts = (match: 0, vote: 0)
+
+/// Whether --reader auto can use the matcher. Without the templates file it reads by vote alone.
+let matcherAvailable: Bool = {
+    if FileManager.default.fileExists(atPath: templatesPath) { return true }
+    print(warning("\(templatesPath) is missing, so --reader auto will read by vote only."))
+    return false
+}()
+
 /// The panel in a screenshot, read by matching glyphs.
 func matchPanel(_ image: CGImage) -> Reading {
     var reading = Reading()
+    reading.reader = "match"
     guard let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else {
         if environment["TOWER_MATCH_DEBUG"] != nil { FileHandle.standardError.write("no layout: \(matchFailure)\n".data(using: .utf8)!) }
         return reading
@@ -1468,7 +1540,7 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
     }
     var object: [String: Any] = ["capturedAt": capturedAt, "file": file, "stale": reading.stale, "complete": reading.complete, "enemies": enemies,
                                  "rowsFoundByPosition": reading.rowsFoundByPosition, "rowsReadAgain": reading.rowsReadAgain,
-                                 "unsettled": reading.unsettled]
+                                 "unsettled": reading.unsettled, "reader": reading.reader]
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
     object["headerWave"] = reading.headerWave
@@ -1569,6 +1641,7 @@ if let dir = options.reread {
         print(timePrefix(capturedAt) + describe(reading))
     }
     print(paint("Read \(files.count) screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
+    if readerKind == "auto", matcherAvailable { print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote).") }
     exit(0)
 }
 
@@ -1605,6 +1678,8 @@ print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
 print("  " + paint("mode", .dim) + "       " + (options.everyWave
     ? "one reading per wave, looking every \(options.interval)s"
     : "capturing every \(Int(options.interval))s"))
+print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
+                                                   "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!)
 if options.cropKept {
     print("  " + paint("keeping", .dim) + "    every reading's screenshot, cut down to the panel (about 0.7 MB each)")
 } else if options.keepAll {
