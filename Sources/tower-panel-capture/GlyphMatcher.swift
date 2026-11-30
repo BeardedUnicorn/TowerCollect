@@ -423,6 +423,13 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
     print(paint("          + the matcher learned \(fresh.count) new drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
 }
 
+/// Drawings learned in this run, as another thread may ask.
+var learnedSoFar: Int {
+    learningLock.lock()
+    defer { learningLock.unlock() }
+    return learnedCount
+}
+
 /// Drawings the vote has named once and that wait for a second wave to name them the same.
 var waitingDrawings: Int {
     learningLock.lock()

@@ -53,6 +53,7 @@ struct Options {
     var plain = false
     var replay: String? = nil
     var render: (width: Int, height: Int)? = nil
+    var noMotion = false
 }
 
 /// The options this run was started with. Set first thing, before anything reads them.
@@ -60,8 +61,16 @@ var options = Options()
 
 func fail(_ message: String) -> Never {
     reportFailure(message)
+    // What has been screenshotted is still read and written. (Not from a lane: it cannot wait for itself.)
+    if capturing, !(Thread.current.name ?? "").hasSuffix("reader"), Thread.current.name != "writer" {
+        capturing = false
+        pipeline.drain()
+    }
     endProgram(1)
 }
+
+/// Set once a capture has somewhere to write, so a failure knows there may be readings to save.
+var capturing = false
 
 // Colour for the terminal log. Only when the output is a terminal: piped or redirected output, a
 // terminal that says it is dumb, and a NO_COLOR environment all get plain text.
@@ -127,6 +136,7 @@ func parseOptions() -> Options {
             options.hours = v
         case "--once": options.once = true
         case "--plain": options.plain = true
+        case "--no-motion": options.noMotion = true
         case "--replay": options.replay = value(flag)
         case "--render":
             let parts = value(flag).lowercased().split(separator: "x").compactMap { Int($0) }

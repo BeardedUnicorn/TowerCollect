@@ -32,7 +32,7 @@ func csvLine(_ reading: Reading, capturedAt: String, file: String) -> String {
     return fields.map(csvField).joined(separator: ",")
 }
 
-func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
+func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: StatsReading? = nil) -> String {
     var enemies: [String: [String: String]] = [:]
     for (name, values) in reading.enemies {
         var row: [String: String] = [:]
@@ -42,9 +42,9 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
     var object: [String: Any] = ["capturedAt": capturedAt, "file": file, "stale": reading.stale, "complete": reading.complete, "enemies": enemies,
                                  "rowsFoundByPosition": reading.rowsFoundByPosition, "rowsReadAgain": reading.rowsReadAgain,
                                  "unsettled": reading.unsettled, "reader": reading.reader]
-    if let stats = statsToWrite, stats.wave == reading.panelWave, stats.tier == reading.tier {
+    if let stats = stats {
         object["stats"] = stats.texts
-        object["statsReader"] = statsWasByGlyph ? "glyph" : "vote"
+        object["statsReader"] = stats.byGlyph ? "glyph" : "vote"
     }
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
@@ -107,8 +107,9 @@ var count = 0
 var missing = 0
 
 
-/// Writes one reading to the CSV and JSONL and decides whether its screenshot is kept.
-func record(_ reading: Reading, capturedAt: String, path: String) {
+/// Writes one reading to the CSV and JSONL, with its wave's STATS reading if there is one, and
+/// decides whether its screenshot is kept.
+func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -123,14 +124,15 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
 
     let name = (path as NSString).lastPathComponent
     append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
-    append(jsonLine(reading, capturedAt: capturedAt, file: name), to: jsonPath)
+    append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
         return
     }
-    var stats: StatsRecord? = nil
-    if let taken = statsToWrite, taken.wave == reading.panelWave, taken.tier == reading.tier { stats = statsRecord(taken, byGlyph: statsWasByGlyph) }
-    emit(wave: waveRecord(reading), stats: stats, capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedCount, waiting: waitingDrawings)
+    // The dashboard times the waves by when each was screenshotted, not when it was read.
+    var wave = waveRecord(reading)
+    if let taken = stampDate(capturedAt) { wave.at = taken }
+    emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings)
 }
 
 /// A reading as the dashboard and the log take it: the chances as numbers, and the few other
@@ -147,36 +149,57 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
     record.attackSkips = reading.attackSkips
     record.healthSkips = reading.healthSkips
     record.activeEnemies = reading.activeEnemies
+    record.table = reading.enemies
     record.complete = reading.complete
     record.reader = reading.reader == "match" ? "glyph" : "vote"
     return record
 }
 
-/// Whether the last STATS reading was read wholly by glyph.
-var statsWasByGlyph = true
-
-func statsRecord(_ stats: StatsReading, byGlyph: Bool) -> StatsRecord {
-    var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: byGlyph)
+func statsRecord(_ stats: StatsReading) -> StatsRecord {
+    var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph)
     for (name, text) in stats.texts {
         if firstMatch(#"^\d+$"#, in: text) != nil, let value = Double(text) { record.counts[name] = value } else { record.texts[name] = text }
     }
     return record
 }
 
-// --every-wave state: the wave being watched, whether a complete reading of it is written, and
-// the best incomplete reading of it so far, held back in case a later look reads it completely.
+// One reading per wave, written in order.
+//
+// The state below belongs to whoever records: the capture thread when it reads its own
+// screenshots, the writer lane (Pipeline.swift) under --stats. Never both in one run.
+
+/// A reading on its way to the files. `trip` is the visit to STATS made for its wave: the row
+/// waits until that visit's reading has arrived, so the two are written together.
+struct Row {
+    var reading: Reading
+    var capturedAt: String
+    var path: String
+    var trip: Int?
+    var queuedAt = Date()
+}
+
+/// The wave being watched, whether a complete reading of it is written, and the best incomplete
+/// reading of it so far, held back in case a later look reads it completely.
 var watchedWave: (tier: Int, wave: Int)? = nil
 var watchedWaveWritten = false
-var heldIncomplete: (reading: Reading, capturedAt: String, path: String)? = nil
+var heldIncomplete: Row? = nil
+/// Rows whose reading is settled, oldest first, waiting for their STATS reading.
+var waitingRows: [Row] = []
+/// Visits to STATS that will send nothing more.
+var finishedTrips: Set<Int> = []
+/// The complete STATS readings not yet written with a row, by tier and wave.
+var statsByWave: [String: StatsReading] = [:]
+/// A row waits this long for its STATS reading, then is written without one.
+let longestWaitForStats = 90.0
 
 func flushHeld() {
-    if let held = heldIncomplete { record(held.reading, capturedAt: held.capturedAt, path: held.path) }
+    if let held = heldIncomplete { queue(held) }
     heldIncomplete = nil
 }
 
 /// One reading per wave: the first complete read of each wave is written, and every later look at
 /// the same wave is discarded. A wave that never reads completely is written as incomplete.
-func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String) {
+func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, trip: Int? = nil) {
     guard reading.panelOpen, let tier = reading.tier, let wave = reading.panelWave else {
         try? FileManager.default.removeItem(atPath: path)
         return
@@ -186,15 +209,54 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String) {
         watchedWave = (tier, wave)
         watchedWaveWritten = false
     }
+    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip)
     if watchedWaveWritten {
         try? FileManager.default.removeItem(atPath: path)
     } else if reading.complete {
         if let held = heldIncomplete { try? FileManager.default.removeItem(atPath: held.path) }
         heldIncomplete = nil
-        record(reading, capturedAt: capturedAt, path: path)
+        queue(row)
         watchedWaveWritten = true
     } else {
         if let held = heldIncomplete { try? FileManager.default.removeItem(atPath: held.path) }
-        heldIncomplete = (reading, capturedAt, path)
+        heldIncomplete = row
     }
+}
+
+/// A settled reading joins the rows waiting to be written.
+func queue(_ row: Row) {
+    waitingRows.append(row)
+    writeReadyRows()
+}
+
+/// Writes the rows at the front that have their STATS reading, or will never have one. Rows are
+/// only ever written from the front, so the files stay in wave order whatever order the readers
+/// finish in. `force` writes everything: the run is ending.
+func writeReadyRows(force: Bool = false) {
+    while let first = waitingRows.first {
+        let ready = force || first.trip == nil || finishedTrips.contains(first.trip!)
+            || Date().timeIntervalSince(first.queuedAt) > longestWaitForStats
+        guard ready else { return }
+        waitingRows.removeFirst()
+        var stats: StatsReading? = nil
+        if let tier = first.reading.tier, let wave = first.reading.panelWave {
+            stats = statsByWave.removeValue(forKey: "\(tier)|\(wave)")
+            // Readings for waves already written will never be asked for.
+            statsByWave = statsByWave.filter { $0.value.tier != tier || ($0.value.wave ?? 0) > wave }
+        }
+        record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats)
+    }
+}
+
+/// A STATS reading has been read. A complete one waits for its wave's row. `final` says the trip
+/// that took it will send nothing more.
+func statsArrived(_ stats: StatsReading, trip: Int, final: Bool) {
+    if stats.complete, let tier = stats.tier, let wave = stats.wave { statsByWave["\(tier)|\(wave)"] = stats }
+    if final { finishedTrips.insert(trip) }
+    writeReadyRows()
+}
+
+func tripFinished(_ trip: Int) {
+    finishedTrips.insert(trip)
+    writeReadyRows()
 }

@@ -57,10 +57,8 @@ var statsUntyped = 0.0
 var statsUntypedSeen: (gap: Double, look: Int)? = nil
 var statsLooks = 0
 
-/// The last complete STATS reading, which a new one may not fall below, and the one waiting to go
-/// into its wave's row of readings.jsonl.
+/// The last complete STATS reading, which a new one may not fall below.
 var lastStats: StatsReading? = nil
-var statsToWrite: StatsReading? = nil
 
 /// A count as the tab writes it, with the recogniser's lookalikes put right: in a whole number an
 /// O or D is a 0 and an l or I is a 1. An abbreviated count ("1.00K") is left as it is.

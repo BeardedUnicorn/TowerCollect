@@ -177,7 +177,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             // No speed control. If the modal is open it is only hidden, and the set-up will close
             // the modal and pause. Otherwise no battle is showing yet: wait for one, so the script
             // can be launched first and the battle paused the moment it starts.
-            if recognise(image).contains(where: { firstMatch(#"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
+            if recognise(image).contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
             waiting = true
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
             fflush(stdout)

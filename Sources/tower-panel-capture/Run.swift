@@ -16,6 +16,27 @@ private let stopFlag = Atomic<Bool>(false)
 var stopRequested: Bool { stopFlag.load(ordering: .relaxed) }
 func requestStop() { stopFlag.store(true, ordering: .relaxed) }
 
+private let pauseFlag = Atomic<Bool>(false)
+/// Whether the capture is paused: no looking, no clicking, until it is asked again.
+var pauseRequested: Bool { pauseFlag.load(ordering: .relaxed) }
+@discardableResult func togglePause() -> Bool { pauseFlag.logicalXor(true, ordering: .relaxed).newValue }
+
+/// Waits while the capture is paused, so the player can use the game. The game is left as it
+/// is: on resuming, the loop finds the modal again as it would after anything else.
+func waitWhilePaused() {
+    guard pauseRequested, !stopRequested else { return }
+    print(timePrefix(stamp()) + warning("paused: the script is not looking or clicking. Press p to carry on."))
+    while pauseRequested, !stopRequested {
+        pollStop()
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    if !stopRequested { print(timePrefix(stamp()) + "carrying on") }
+}
+
+/// A replay's controls: paused, and asked to jump to its end.
+let replayPaused = Atomic<Bool>(false)
+let replayToEnd = Atomic<Bool>(false)
+
 func watchForInterrupt() {
     // The flag is made before the handler can run: a handler must not be the one to create it.
     _ = stopRequested
@@ -30,6 +51,7 @@ private let stampFormatter: DateFormatter = {
     return formatter
 }()
 func stamp(_ date: Date = Date()) -> String { stampFormatter.string(from: date) }
+func stampDate(_ capturedAt: String) -> Date? { stampFormatter.date(from: String(capturedAt.prefix(19))) }
 
 /// The time for a reading and the name its screenshot is kept under, from one reading of the
 /// clock. The name carries milliseconds: two captures can fall in one second.
@@ -146,32 +168,62 @@ func runStats() -> Never {
     }
     print("")
     if !options.noSetup { setUpForStats() }
-    var statsWave: Int? = nil
+    // From here this thread only drives: it screenshots, watches the title for a new wave, and
+    // makes the visit to STATS. Reading is the lanes' work (Pipeline.swift).
     var lost = 0
+    var extraFrames = 0
+    var revisited = false
+    var ended = false
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
+        waitWhilePaused()
         let started = Date()
         if let window = findWindow(owner: options.app) {
             let (capturedAt, shot) = captureStamp()
             let path = "\(outDir)/\(shot).png"
             if capture(window, to: path), let image = loadImage(path) {
                 standingProblem = nil
-                let reading = readPanel(image)
-                if reading.panelOpen {
+                clickWindow = window
+                let key = panelKey(image)
+                var used = false
+                if let key = key {
                     lost = 0
-                    rememberReading(reading)
-                    if let wave = reading.panelWave, wave != statsWave {
-                        statsWave = wave
-                        takeStats(expecting: reading.tier.map { (tier: $0, wave: wave) })
+                    nothingKnownSince = nil
+                    if key != lastPanelKey {
+                        // A new wave: its screenshot goes to be read, and STATS is visited at once.
+                        lastPanelKey = key
+                        currentTrip += 1
+                        extraFrames = 0
+                        revisited = false
+                        used = true
+                        pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: currentTrip))
+                        statsVisit(trip: currentTrip, last: false)
+                    } else if extraFrames < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+                        // The reader could not read this wave's first screenshot completely.
+                        extraFrames += 1
+                        used = true
+                        pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: currentTrip))
                     }
-                    recordOncePerWave(reading, capturedAt: capturedAt, path: path)
-                } else {
-                    // The modal was closed, or was left on STATS. Put it back.
-                    try? FileManager.default.removeItem(atPath: path)
+                }
+                if !used { try? FileManager.default.removeItem(atPath: path) }
+                // The STATS reader could not read either screenshot of a visit: go once more if
+                // the game is still on that wave, and otherwise let the wave's row go without.
+                if let wanted = pipeline.takeRevisitRequest() {
+                    if wanted == currentTrip, key != nil, !used, !revisited {
+                        revisited = true
+                        statsVisit(trip: currentTrip, last: true)
+                    } else {
+                        pipeline.finishTrip(wanted)
+                    }
+                }
+                if key == nil {
+                    // The modal was closed, was left on STATS, or something is in front of it.
                     lost += 1
-                    if lost == 5 { print(timePrefix(capturedAt) + warning("the Wave Info table is not showing; trying to bring it back.")) }
-                    if let seen = look() {
-                        if !seen.modalOpen { _ = openModal() }
-                        showWaveInfo()
+                    if lost == 5 {
+                        sayStanding(warning("the Wave Info table is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
+                    }
+                    if findTheWayBack() {
+                        print(timePrefix(stamp()) + paint("The battle seems to have ended: no modal, tile or speed control for a minute. Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+                        ended = true
                     }
                 }
             } else {
@@ -180,6 +232,7 @@ func runStats() -> Never {
         } else {
             sayStanding(noWindowText())
         }
+        if ended { break }
         while !stopRequested, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
     }
     stopNow()
@@ -187,6 +240,7 @@ func runStats() -> Never {
 
 func runLoop() {
   while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
+    waitWhilePaused()
     let started = Date()
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
@@ -221,6 +275,7 @@ func runLoop() {
   beginClosing()
   if stopRequested { print("") }
   flushHeld()
+  writeReadyRows(force: true)
   sayClosingSummary()
 }
 
@@ -282,7 +337,7 @@ func runMain() -> Never {
     }
 
     if let dir = options.reread {
-        let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png" }.sorted()
+        let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png" && $0 != "battle-ended.png" }.sorted()
         let files = pictures.filter { !$0.hasSuffix("-stats.png") }
         let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
         guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
@@ -360,7 +415,7 @@ func runMain() -> Never {
                     if let stats = step.stats { dashboardModel.record(stats) }
                     dashboardModel.record(step.wave)
                 }
-                for graph in 0..<6 {
+                for graph in 0..<7 {
                     dashboardModel.graph = graph
                     Swift.print(renderDashboard(width: size.width, height: size.height))
                     Swift.print("")
@@ -379,13 +434,18 @@ func runMain() -> Never {
             print("Replaying \(folder)")
             print(paint("✓", .green) + " \(run.count) waves loaded")
             Thread.sleep(forTimeInterval: 0.8)
-            // Five hundred steps of a fiftieth of a second, so a run of any length plays through in
-            // about ten seconds. It stops the way a capture does: the flag is seen, the closing line
-            // is said, and the screen is left.
+            // A hundred and fifty steps, fifteen a second, so a run of any length plays through in
+            // about ten seconds. (A large dashboard takes a few hundredths of a second to draw:
+            // more steps than that and the drawing falls behind.) It stops the way a capture does:
+            // the flag is seen, the closing line is said, and the screen is left.
             var shown = 0
-            let stride = max(1, run.count / 500)
+            let stride = max(1, run.count / 150)
             while shown < run.count, !stopRequested {
-                let batch = Array(run[shown..<min(run.count, shown + stride)])
+                if replayPaused.load(ordering: .relaxed), !replayToEnd.load(ordering: .relaxed) {
+                    Thread.sleep(forTimeInterval: 0.05)
+                    continue
+                }
+                let batch = Array(run[shown..<min(run.count, shown + (replayToEnd.load(ordering: .relaxed) ? run.count : stride))])
                 onMain {
                     for step in batch {
                         if let stats = step.stats { dashboardModel.record(stats) }
@@ -393,7 +453,7 @@ func runMain() -> Never {
                     }
                 }
                 shown += batch.count
-                Thread.sleep(forTimeInterval: 0.02)
+                Thread.sleep(forTimeInterval: 0.066)
             }
             while !stopRequested { Thread.sleep(forTimeInterval: 0.1) }
             beginClosing()
@@ -406,6 +466,7 @@ func runMain() -> Never {
     // Beside the package, where .gitignore keeps a player's screenshots out of the repository.
     outDir = options.outDir ?? "\(packageFolder?.path ?? ".")/out/\(stamp())"
     learningPersists = true
+    capturing = true
     do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
     if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
     deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }

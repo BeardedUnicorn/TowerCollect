@@ -29,7 +29,7 @@ struct Look {
         words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
     }
     /// The modal's title, "Tier 1 - Wave 50". It is there on both tabs and nowhere else.
-    var title: Word? { word(#"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#) }
+    var title: Word? { word(titlePattern) }
     var modalOpen: Bool { title != nil }
     /// Where to click for a tab. The tab's own word is used when it was read; the recogniser
     /// sometimes misses the lit tab's, and then the tab is placed from the title, which it sits
@@ -150,7 +150,8 @@ func drag(from start: CGPoint, to end: CGPoint) {
 func stopNow() -> Never {
     beginClosing()
     print("")
-    flushHeld()
+    // Everything screenshotted is read and written before the totals are said.
+    pipeline.drain()
     try? FileManager.default.removeItem(atPath: lookPath)
     sayClosingSummary()
     endProgram(0)
@@ -162,7 +163,18 @@ func say(_ text: String) {
 }
 
 /// Looks, and while the screen is not yet as it should be, acts and looks again.
-func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look {
+///
+/// During the set-up a step that cannot be done ends the run: nothing has been recorded yet and
+/// the message says what to check. Once the capture is running it does not: the step gives nil,
+/// and the loop waits for the game to come back (see `findTheWayBack`).
+var settingUp = false
+func giveUp(_ message: String) -> Look? {
+    if settingUp { fail(message) }
+    return nil
+}
+
+@discardableResult
+func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look? {
     for _ in 0..<tries {
         pollStop()
         guard !stopRequested else { stopNow() }
@@ -170,7 +182,7 @@ func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (
         if done(seen) { return seen }
         if !act(seen) { Thread.sleep(forTimeInterval: 0.5) }
     }
-    fail("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
+    return giveUp("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
 }
 
 /// Clicks the minus or plus button until the speed reads `target`. The modal must be closed: it
@@ -205,7 +217,8 @@ func setSpeed(_ target: Double) {
     fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
 
-func openModal() -> Look {
+@discardableResult
+func openModal() -> Look? {
     bring("open the Wave Info modal by clicking the Tier / Wave tile", until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
         tap(seen.point(tile))
@@ -214,7 +227,7 @@ func openModal() -> Look {
 }
 
 func closeModal() {
-    _ = bring("close the modal", until: { !$0.modalOpen }) { seen in
+    bring("close the modal", until: { !$0.modalOpen }) { seen in
         guard let title = seen.title else { return false }
         // The X is a third of the window to the right of the title's middle and sits a little
         // higher than the title's own middle line.
@@ -224,7 +237,7 @@ func closeModal() {
 }
 
 func showWaveInfo() {
-    _ = bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
+    bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
         guard let tab = seen.tab(stats: false) else { return false }
         tap(tab)
         return true
@@ -237,14 +250,14 @@ func statsInView(_ seen: Look) -> Bool {
 }
 
 /// Switches to STATS and scrolls its list until the whole Total Enemies section shows.
-func showStats() -> Look {
+func showStats() -> Look? {
     var same = 0, before = ""
     for _ in 0..<45 {
         pollStop()
         guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
         if !seen.modalOpen {
-            _ = openModal()
+            guard openModal() != nil else { return nil }
             continue
         }
         if seen.onWaveInfo {
@@ -270,61 +283,89 @@ func showStats() -> Look {
         before = now
         if same >= 3 { break }
     }
-    fail("--stats could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
+    return giveUp("--stats could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
 }
 
 var statsCsvPath: String { "\(outDir)/stats.csv" }
 
-/// Cuts a kept STATS screenshot down to the modal, as --save-all does for WAVE INFO.
-func cropToModal(_ path: String, _ seen: Look) {
-    guard let title = seen.title, let last = seen.statRow("Summoned Enemies") ?? seen.words.min(by: { $0.box.minY < $1.box.minY }) else { return }
-    let width = CGFloat(seen.image.width), height = CGFloat(seen.image.height)
-    let box = CGRect(x: 0.17, y: last.box.minY - 0.04, width: 0.70, height: title.box.maxY - last.box.minY + 0.07)
+/// The modal's part of a STATS screenshot, in the recogniser's fractions, as --save-all keeps it.
+func modalBox(_ seen: Look) -> CGRect? {
+    guard let title = seen.title, let last = seen.statRow("Summoned Enemies") ?? seen.words.min(by: { $0.box.minY < $1.box.minY }) else { return nil }
+    return CGRect(x: 0.17, y: last.box.minY - 0.04, width: 0.70, height: title.box.maxY - last.box.minY + 0.07)
         .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+}
+
+/// Rewrites a kept screenshot as one part of itself. Lossless, so it reads the same afterwards.
+func cropFile(_ path: String, to box: CGRect) {
+    guard let image = loadImage(path) else { return }
+    // The recogniser measures up from the bottom; pixels are counted down from the top.
+    let width = CGFloat(image.width), height = CGFloat(image.height)
     let pixels = CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height).integral
-    guard let cropped = seen.image.cropping(to: pixels),
+    guard let cropped = image.cropping(to: pixels),
           let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
     CGImageDestinationAddImage(destination, cropped, nil)
     CGImageDestinationFinalize(destination)
 }
 
-/// Switches to STATS, reads Total Enemies, and switches back.
-func takeStats(expecting expected: (tier: Int, wave: Int)? = nil) {
-    var stats = StatsReading()
-    var seen = showStats()
-    for attempt in 0..<3 {
-        stats = readStats(seen.image, expecting: expected)
-        if stats.complete { break }
-        Thread.sleep(forTimeInterval: 0.3)
-        if attempt < 2 { seen = showStats() }
+/// The visit to STATS the driver is on, counted from the set-up's (0), and what the WAVE INFO
+/// title showed when it was made.
+var currentTrip = 0
+var lastPanelKey: String? = nil
+
+/// What the WAVE INFO tab's title shows, without reading the panel; nil when the table is not
+/// showing. The driver compares it from one look to the next to see a new wave begin.
+///
+/// The panel is found by its pixels and the title spelled from the stored drawings, which takes a
+/// few hundredths of a second. A title with a drawing not yet known is told apart by its shapes.
+/// Where the layout cannot be found by pixels at all (a window size the cut does not fit), the
+/// recogniser is asked.
+func panelKey(_ image: CGImage) -> String? {
+    if let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) {
+        if matcherAvailable {
+            // The Wave Info lane adds to the templates as it learns.
+            learningLock.lock()
+            defer { learningLock.unlock() }
+            let title = spell(pixels, glyphs.title, with: glyphTemplates().title, white: true)
+            if title.sure { return title.text }
+        }
+        var hasher = Hasher()
+        for piece in glyphs.title.pieces { hasher.combine(GlyphShape(pixels, piece, in: glyphs.title, white: true)) }
+        return "#\(hasher.finalize())"
+    }
+    let words = recognise(image)
+    guard words.contains(where: { firstMatch(#"^Chance\b"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }),
+          let title = words.first(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) else { return nil }
+    return title.text.filter { !$0.isWhitespace }
+}
+
+/// The modal's title, "Tier 1 - Wave 50", as the recogniser returns it.
+let titlePattern = #"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#
+
+/// Goes to STATS, takes two screenshots of Total Enemies for the STATS lane, and comes straight
+/// back. Nothing is read here: a reading that will not come out costs the game no time.
+func statsVisit(trip: Int, last: Bool) {
+    guard let seen = showStats() else {
+        pipeline.finishTrip(trip)
+        return
     }
     let (capturedAt, shot) = captureStamp()
-    let name = "\(shot)-stats.png"
-    if options.keepAll || !stats.complete {
-        try? FileManager.default.copyItem(atPath: lookPath, toPath: "\(outDir)/\(name)")
-        if options.cropKept { cropToModal("\(outDir)/\(name)", seen) }
-    }
-    if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
-    append(statsCsvLine(stats, capturedAt: capturedAt, file: name), to: statsCsvPath)
-    statsWasByGlyph = stats.byGlyph
-    if stats.complete, !stats.voteRows.isEmpty {
-        print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
-    }
-    if stats.complete {
-        lastStats = stats
-        statsToWrite = stats
-    } else {
-        // A complete reading goes out with its wave; an incomplete one is reported here.
-        var record = statsRecord(stats, byGlyph: statsWasByGlyph)
-        record.complete = false
-        emitIncomplete(stats: record, detail: stripColor(describe(stats)).trimmingCharacters(in: .whitespaces))
-    }
+    let first = "\(outDir)/\(shot)-stats.png"
+    try? FileManager.default.copyItem(atPath: lookPath, toPath: first)
+    var paths = [first]
+    // A second one a moment later: the counts have moved on, so a digit that would not read in
+    // the first is likely a different digit, or sits differently, in the second.
+    pause(0.15)
+    let second = "\(outDir)/\(shot)-stats-b.png"
+    if !stopRequested, capture(seen.window, to: second) { paths.append(second) }
+    pipeline.read(StatsJob(paths: paths, capturedAt: capturedAt, name: "\(shot)-stats.png", trip: trip, crop: modalBox(seen), last: last))
     showWaveInfo()
 }
 
 /// The user's set-up: pause, open the modal, find Total Enemies on STATS, close, set the speed,
 /// open again on WAVE INFO.
 func setUpForStats() {
+    settingUp = true
+    defer { settingUp = false }
     print(paint("Setting the game up…", .dim))
     fflush(stdout)
     if pausedAfter != nil { say(paint("✓", .green) + " pause sent as soon as the battle was seen") }
@@ -333,18 +374,64 @@ func setUpForStats() {
     let opened = openModal()
     say(paint("✓", .green) + " modal open")
     // Say which wave the game was caught at, so a late start shows here and not later in the data.
-    if let title = opened.title, let m = firstMatch(#"Wave\s*(\d+)"#, in: title.text), let wave = Int(m[1]) {
+    if let title = opened?.title, let m = firstMatch(#"Wave\s*(\d+)"#, in: title.text), let wave = Int(m[1]) {
         say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
             : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
     }
-    _ = showStats()
-    say(paint("✓", .green) + " STATS scrolled to Total Enemies")
+    // While the game is still paused, both tabs are screenshotted for the wave it is paused at.
+    // Once it runs again that wave is nearly over before the first look, and its count would be
+    // the next wave's.
+    statsVisit(trip: 0, last: true)
+    say(paint("✓", .green) + " STATS scrolled to Total Enemies, and read for this wave")
+    if let window = findWindow(owner: options.app) {
+        let (capturedAt, shot) = captureStamp()
+        let path = "\(outDir)/\(shot).png"
+        if capture(window, to: path), let image = loadImage(path), let key = panelKey(image) {
+            lastPanelKey = key
+            pipeline.read(WaveJob(path: path, capturedAt: capturedAt, trip: 0))
+        } else {
+            try? FileManager.default.removeItem(atPath: path)
+            pipeline.finishTrip(0)
+        }
+    }
     closeModal()
     setSpeed(options.gameSpeed)
-    _ = openModal()
+    openModal()
     showWaveInfo()
     say(paint("✓", .green) + " modal open on WAVE INFO")
     print("")
+}
+
+/// When the game last showed something the driver knows: the modal, the tile that opens it, or
+/// the speed control. Nil while it does.
+var nothingKnownSince: Date? = nil
+
+/// The WAVE INFO table is not showing. Looks once and takes one step back towards it, clicking
+/// only at something just found: the WAVE INFO tab if the modal is open, the Tier / Wave tile if
+/// it is closed. If neither is there (a pop-up, a covered window) it clicks nothing and waits.
+///
+/// Returns true when the battle has ended: for a full minute the screen has shown no modal, no
+/// tile and no speed control. That screenshot is kept as battle-ended.png.
+func findTheWayBack() -> Bool {
+    guard let seen = look() else { return false }
+    if seen.modalOpen {
+        nothingKnownSince = nil
+        if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
+    } else if let tile = seen.tile {
+        nothingKnownSince = nil
+        tap(seen.point(tile))
+    } else if seen.speed != nil {
+        nothingKnownSince = nil
+    } else {
+        let since = nothingKnownSince ?? Date()
+        nothingKnownSince = since
+        if Date().timeIntervalSince(since) >= 60 {
+            try? FileManager.default.removeItem(atPath: "\(outDir)/battle-ended.png")
+            try? FileManager.default.copyItem(atPath: lookPath, toPath: "\(outDir)/battle-ended.png")
+            return true
+        }
+    }
+    return false
 }
 
 /// --stats-probe: says what it can find on the screen as it is, and clicks nothing.
