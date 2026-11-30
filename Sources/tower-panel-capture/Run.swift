@@ -5,16 +5,22 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import ImageIO
+import Synchronization
 import Vision
 
 // Ctrl-C asks the loop to finish its current look and stop, so the last held reading is written
 // and the closing totals are printed. A second Ctrl-C quits at once. (Under the dashboard the
 // terminal hands Ctrl-C over as a key, and the dashboard sets the same flag.)
-var stopRequested: sig_atomic_t = 0
+private let stopFlag = Atomic<Bool>(false)
+/// Whether a stop has been asked for. Read on every thread.
+var stopRequested: Bool { stopFlag.load(ordering: .relaxed) }
+func requestStop() { stopFlag.store(true, ordering: .relaxed) }
+
 func watchForInterrupt() {
+    // The flag is made before the handler can run: a handler must not be the one to create it.
+    _ = stopRequested
     signal(SIGINT) { _ in
-        if stopRequested != 0 { _exit(130) }
-        stopRequested = 1
+        if stopFlag.exchange(true, ordering: .relaxed) { _exit(130) }
     }
 }
 
@@ -142,7 +148,7 @@ func runStats() -> Never {
     if !options.noSetup { setUpForStats() }
     var statsWave: Int? = nil
     var lost = 0
-    while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
+    while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         let started = Date()
         if let window = findWindow(owner: options.app) {
             let (capturedAt, shot) = captureStamp()
@@ -174,13 +180,13 @@ func runStats() -> Never {
         } else {
             sayStanding(noWindowText())
         }
-        while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
+        while !stopRequested, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
     }
     stopNow()
 }
 
 func runLoop() {
-  while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
+  while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
     let started = Date()
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
@@ -210,10 +216,10 @@ func runLoop() {
     }
     if options.once { break }
     // Wait out the interval in short steps, so Ctrl-C is answered straight away.
-    while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { Thread.sleep(forTimeInterval: 0.1) }
+    while !stopRequested, Date().timeIntervalSince(started) < options.interval { Thread.sleep(forTimeInterval: 0.1) }
 }
   beginClosing()
-  if stopRequested != 0 { print("") }
+  if stopRequested { print("") }
   flushHeld()
   sayClosingSummary()
 }
@@ -233,7 +239,7 @@ func runAll() {
     if options.stats, !options.noSetup {
         pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
         // Asked to stop while it was still waiting for a battle.
-        if stopRequested != 0 { stopNow() }
+        if stopRequested { stopNow() }
     }
     announce()
     getReady()
@@ -378,7 +384,7 @@ func runMain() -> Never {
             // is said, and the screen is left.
             var shown = 0
             let stride = max(1, run.count / 500)
-            while shown < run.count, stopRequested == 0 {
+            while shown < run.count, !stopRequested {
                 let batch = Array(run[shown..<min(run.count, shown + stride)])
                 onMain {
                     for step in batch {
@@ -389,7 +395,7 @@ func runMain() -> Never {
                 shown += batch.count
                 Thread.sleep(forTimeInterval: 0.02)
             }
-            while stopRequested == 0 { Thread.sleep(forTimeInterval: 0.1) }
+            while !stopRequested { Thread.sleep(forTimeInterval: 0.1) }
             beginClosing()
             print(paint("Stopped.", .bold, .green) + " Replayed \(shown) of \(run.count) waves from \(folder).")
         }

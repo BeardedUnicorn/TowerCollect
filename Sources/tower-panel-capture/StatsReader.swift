@@ -22,6 +22,10 @@ struct StatsReading {
     var tier: Int? = nil
     var wave: Int? = nil
     var texts: [String: String] = [:]
+    /// The rows the glyph matcher could not read, so the recogniser did.
+    var voteRows: [String] = []
+    /// Whether every row it has was read by glyph.
+    var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
     func value(_ name: String) -> Double? { texts[name].flatMap(panelAmount) }
     /// Total Enemies less the type rows, when every one of them read as a whole number.
@@ -96,10 +100,6 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 
 /// Drawings from the STATS tab waiting to be learned: the character each was given, and at which waves.
 var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
-/// How many rows of the last STATS reading came from glyphs, of the rows it has.
-var statsRowsByGlyph = 0
-/// The rows of the last STATS reading that the glyph matcher could not read, so the vote did.
-var statsVoteRows: [String] = []
 
 /// The Total Enemies section in a screenshot of the STATS tab.
 ///
@@ -122,11 +122,10 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     let look = statsLooks
     let pixels = Pixels(image)
     if matcherAvailable { _ = glyphTemplates() }
-    defer { activePreparation = preparations[0] }
+    let shot = Shot(image)
     for preparation in preparations {
-        activePreparation = preparation
         var reading = StatsReading()
-        let words = recognise(image)
+        let words = recognise(shot, as: preparation)
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
         for row in groupIntoRows(words) {
@@ -148,7 +147,6 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             if panelAmount(count) != nil { read[name] = count }
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
-        var byGlyph = 0
         var glyphRows: Set<String> = []
         for name in statNames {
             // By glyph, when every glyph of the count is a known drawing.
@@ -156,7 +154,6 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 let spelled = spell(pixels, run, with: statsIndex, white: false)
                 if spelled.sure, panelAmount(spelled.text) != nil {
                     reading.texts[name] = spelled.text
-                    byGlyph += 1
                     glyphRows.insert(name)
                     continue
                 }
@@ -181,7 +178,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             let tall = word.box.height
             let cell = CGRect(x: 0.55, y: word.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
-                guard let text = recognise(image, region: cell, level: level).first?.text else { continue }
+                guard let text = recognise(shot, as: preparation, region: cell, level: level).first?.text else { continue }
                 let count = repairCount(text)
                 if panelAmount(count) != nil { reading.texts[name] = count; break }
             }
@@ -206,8 +203,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         }
         let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
         if reading.complete, notFallen {
-            statsRowsByGlyph = byGlyph
-            statsVoteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
+            reading.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
             if let pixels = pixels { learnStats(pixels, cells, reading) }
             return reading
         }
@@ -229,13 +225,15 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         }
         if reading.texts.count > best.texts.count || best.wave == nil {
             best = reading
-            statsRowsByGlyph = byGlyph
-            statsVoteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
+            best.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
         }
     }
     // Nothing passed every check. The best attempt goes back with its total taken out, so it
     // cannot be mistaken for a complete reading.
-    if best.complete { best.texts["Total Enemies"] = nil }
+    if best.complete {
+        best.texts["Total Enemies"] = nil
+        best.voteRows.removeAll { $0 == "Total Enemies" }
+    }
     return best
 }
 
@@ -245,6 +243,8 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
 /// its glyphs is only kept once two different waves have given it the same character.
 func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsReading, only: String? = nil) {
     guard learningEnabled, let wave = reading.wave else { return }
+    learningLock.lock()
+    defer { learningLock.unlock() }
     var fresh: [String] = []
     var notedNow: [String] = []
     var seenHere: Set<GlyphShape> = []
@@ -341,7 +341,7 @@ func describe(_ stats: StatsReading) -> String {
     }
     line += paint("  summoned ", .dim) + count("Summoned Enemies")
     // How the counts were read: all by glyph, or some by the recogniser.
-    line += paint(" │ ", .dim) + (statsRowsByGlyph >= stats.texts.count && !stats.texts.isEmpty ? paint("glyph", .dim) : paint("vote \(statsRowsByGlyph)/\(statNames.count) by glyph", .dim))
+    line += paint(" │ ", .dim) + (stats.byGlyph ? paint("glyph", .dim) : paint("vote \(stats.texts.count - stats.voteRows.count)/\(statNames.count) by glyph", .dim))
     if !stats.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     return line
 }

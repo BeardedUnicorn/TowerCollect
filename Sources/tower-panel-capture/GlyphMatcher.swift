@@ -325,6 +325,8 @@ func indexed(_ templates: [GlyphTemplate]) -> TemplateIndex {
 
 var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? = nil
 func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
+    learningLock.lock()
+    defer { learningLock.unlock() }
     if let ready = loadedTemplates { return ready }
     guard let data = FileManager.default.contents(atPath: templatesPath), let decoded = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
         fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>.")
@@ -361,6 +363,9 @@ var learningEnabled = true
 /// Whether what is learned is also written to `learnedPath`. On while capturing; off when old
 /// screenshots are read again, so a re-read never changes what a later capture knows.
 var learningPersists = false
+/// Guards what learning changes: the template indexes, the drawings learned and waiting, and
+/// the learned file. The Wave Info reader and the STATS reader both learn, on their own threads.
+let learningLock = NSRecursiveLock()
 let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.json"
 var learned = GlyphTemplates()
 /// Drawings waiting to be learned: the character the vote gave each, and the waves it gave it at.
@@ -371,6 +376,8 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
     guard learningEnabled, voted.complete, let tier = voted.tier, let wave = voted.panelWave,
           let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else { return }
     _ = glyphTemplates()
+    learningLock.lock()
+    defer { learningLock.unlock() }
     var fresh: [String] = []
     var notedNow: [String] = []
     var seenHere: Set<GlyphShape> = []
@@ -417,7 +424,11 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
 }
 
 /// Drawings the vote has named once and that wait for a second wave to name them the same.
-var waitingDrawings: Int { noted[false]!.count + noted[true]!.count + notedStats.count }
+var waitingDrawings: Int {
+    learningLock.lock()
+    defer { learningLock.unlock() }
+    return noted[false]!.count + noted[true]!.count + notedStats.count
+}
 
 /// Says which unknown drawings a vote has just put a name to. One is learned only when a second
 /// wave gives it the same name, so this is the step between "read by vote" and "learned".

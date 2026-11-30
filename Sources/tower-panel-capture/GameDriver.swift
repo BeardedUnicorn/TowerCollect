@@ -75,16 +75,16 @@ var escapeHeldSince: Date? = nil
 func pollStop() {
     if CGEventSource.keyState(.combinedSessionState, key: 53) {
         if escapeHeldSince == nil { escapeHeldSince = Date() }
-        if Date().timeIntervalSince(escapeHeldSince!) >= 1, stopRequested == 0 {
+        if Date().timeIntervalSince(escapeHeldSince!) >= 1, !stopRequested {
             print(warning("Escape held: stopping."))
-            stopRequested = 1
+            requestStop()
         }
     } else {
         escapeHeldSince = nil
     }
-    if clickMode == .screen, stopRequested == 0, let pointer = CGEvent(source: nil)?.location, pointer.x < 3, pointer.y < 3 {
+    if clickMode == .screen, !stopRequested, let pointer = CGEvent(source: nil)?.location, pointer.x < 3, pointer.y < 3 {
         print(warning("pointer in the top-left corner: stopping."))
-        stopRequested = 1
+        requestStop()
     }
 }
 
@@ -94,7 +94,7 @@ func pause(_ seconds: Double) {
     repeat {
         pollStop()
         Thread.sleep(forTimeInterval: 0.05)
-    } while Date() < end && stopRequested == 0
+    } while Date() < end && !stopRequested
 }
 
 /// Where the script last left the real pointer, when it is the one moving it.
@@ -106,7 +106,7 @@ func yieldToUser() {
     guard clickMode == .screen, let left = pointerLeftAt, var now = CGEvent(source: nil)?.location, hypot(now.x - left.x, now.y - left.y) > 4 else { return }
     say(warning("the mouse was moved: holding off clicking until it has been still for three seconds."))
     var stillSince = Date()
-    while stopRequested == 0, Date().timeIntervalSince(stillSince) < 3 {
+    while !stopRequested, Date().timeIntervalSince(stillSince) < 3 {
         pause(0.1)
         guard let pointer = CGEvent(source: nil)?.location else { break }
         if hypot(pointer.x - now.x, pointer.y - now.y) > 2 { now = pointer; stillSince = Date() }
@@ -115,7 +115,7 @@ func yieldToUser() {
 
 func tap(_ point: CGPoint, wait: Double = 0.4) {
     yieldToUser()
-    guard stopRequested == 0 else { return }
+    guard !stopRequested else { return }
     click(at: point)
     if clickMode == .screen { pointerLeftAt = point }
     pause(wait)
@@ -124,7 +124,7 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
 func drag(from start: CGPoint, to end: CGPoint) {
     yieldToUser()
-    guard stopRequested == 0 else { return }
+    guard !stopRequested else { return }
     defer { if clickMode == .screen { pointerLeftAt = end } }
     let window = clickMode == .background ? clickWindow : nil
     func post(_ type: CGEventType, _ point: CGPoint) {
@@ -165,7 +165,7 @@ func say(_ text: String) {
 func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look {
     for _ in 0..<tries {
         pollStop()
-        guard stopRequested == 0 else { stopNow() }
+        guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
         if done(seen) { return seen }
         if !act(seen) { Thread.sleep(forTimeInterval: 0.5) }
@@ -182,7 +182,7 @@ func setSpeed(_ target: Double) {
     var stuck = 0, last: Double? = nil
     for _ in 0..<40 {
         pollStop()
-        guard stopRequested == 0 else { stopNow() }
+        guard !stopRequested else { stopNow() }
         guard let seen = look(), let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
         if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
         if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
@@ -241,7 +241,7 @@ func showStats() -> Look {
     var same = 0, before = ""
     for _ in 0..<45 {
         pollStop()
-        guard stopRequested == 0 else { stopNow() }
+        guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
         if !seen.modalOpen {
             _ = openModal()
@@ -306,9 +306,9 @@ func takeStats(expecting expected: (tier: Int, wave: Int)? = nil) {
     }
     if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
     append(statsCsvLine(stats, capturedAt: capturedAt, file: name), to: statsCsvPath)
-    statsWasByGlyph = statsRowsByGlyph >= stats.texts.count && !stats.texts.isEmpty
-    if stats.complete, !statsVoteRows.isEmpty {
-        print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(statsVoteRows.joined(separator: ", "))  (\(statNames.count - statsVoteRows.count) of \(statNames.count) rows by glyph)", .yellow))
+    statsWasByGlyph = stats.byGlyph
+    if stats.complete, !stats.voteRows.isEmpty {
+        print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
     }
     if stats.complete {
         lastStats = stats

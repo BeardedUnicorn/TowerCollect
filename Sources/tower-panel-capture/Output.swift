@@ -130,7 +130,7 @@ func finishAfterDashboard() -> Never {
     outputLock.unlock()
     if !ended {
         // The dashboard closed first (quit twice, or the terminal went away). Ask the loop to stop.
-        stopRequested = 1
+        requestStop()
         Swift.print("Finishing the look in hand (20 seconds at most)…")
         if workEnded.wait(timeout: .now() + 20) == .timedOut {
             Swift.print("The capture was still busy and was left as it stood: a reading it was holding may not be written.")

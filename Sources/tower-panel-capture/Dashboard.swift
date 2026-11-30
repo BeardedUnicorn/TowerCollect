@@ -211,7 +211,7 @@ struct DashboardView: View {
         if model.status == .stopping || model.status == .stopped {
             requestTermination()
         } else {
-            stopRequested = 1
+            requestStop()
             model.status = .stopping
         }
     }

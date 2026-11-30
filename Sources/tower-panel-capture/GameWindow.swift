@@ -158,7 +158,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     defer { try? FileManager.default.removeItem(atPath: path) }
     var waiting = false
     let giveUp = Date().addingTimeInterval(600)
-    while Date() < giveUp, stopRequested == 0 {
+    while Date() < giveUp, !stopRequested {
         guard let window = findWindow(owner: app), capture(window, to: path), let image = loadImage(path) else {
             Thread.sleep(forTimeInterval: 0.5)
             continue

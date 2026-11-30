@@ -39,43 +39,51 @@ let preparations = [
     Preparation(scale: 1, grey: false, invert: true),
     Preparation(scale: 2, grey: true, invert: true),
 ]
-var activePreparation = preparations[0]
-
 let ciContext = CIContext()
-var preparedFor: CGImage? = nil
-var preparedImages: [Preparation: CGImage] = [:]
 
-/// The screenshot as `activePreparation` shows it. Kept until a different screenshot is asked for.
-func prepared(_ image: CGImage) -> CGImage {
-    let preparation = activePreparation
-    if preparation.scale == 1, !preparation.grey, !preparation.invert { return image }
-    if preparedFor !== image {
-        preparedFor = image
-        preparedImages = [:]
-    }
-    if let ready = preparedImages[preparation] { return ready }
-    var result = image
-    if preparation.grey || preparation.invert {
-        var filtered = CIImage(cgImage: image)
-        if preparation.grey { filtered = filtered.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]) }
-        if preparation.invert { filtered = filtered.applyingFilter("CIColorInvert") }
-        if let made = ciContext.createCGImage(filtered, from: filtered.extent) { result = made }
-    }
-    if preparation.scale != 1 {
-        let width = Int(CGFloat(result.width) * preparation.scale), height = Int(CGFloat(result.height) * preparation.scale)
-        if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            context.interpolationQuality = .high
-            context.draw(result, in: CGRect(x: 0, y: 0, width: width, height: height))
-            if let made = context.makeImage() { result = made }
+/// A screenshot, with the prepared copies of it made so far. One is made for each read and
+/// handed down through it, so reads on different threads share nothing.
+final class Shot: @unchecked Sendable {
+    let image: CGImage
+    private let lock = NSLock()
+    private var made: [Preparation: CGImage] = [:]
+
+    init(_ image: CGImage) { self.image = image }
+
+    /// The screenshot as a preparation shows it.
+    func prepared(_ preparation: Preparation) -> CGImage {
+        if preparation.scale == 1, !preparation.grey, !preparation.invert { return image }
+        lock.lock()
+        let ready = made[preparation]
+        lock.unlock()
+        if let ready = ready { return ready }
+        var result = image
+        if preparation.grey || preparation.invert {
+            var filtered = CIImage(cgImage: image)
+            if preparation.grey { filtered = filtered.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]) }
+            if preparation.invert { filtered = filtered.applyingFilter("CIColorInvert") }
+            if let made = ciContext.createCGImage(filtered, from: filtered.extent) { result = made }
         }
+        if preparation.scale != 1 {
+            let width = Int(CGFloat(result.width) * preparation.scale), height = Int(CGFloat(result.height) * preparation.scale)
+            if let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                context.interpolationQuality = .high
+                context.draw(result, in: CGRect(x: 0, y: 0, width: width, height: height))
+                if let made = context.makeImage() { result = made }
+            }
+        }
+        lock.lock()
+        made[preparation] = result
+        lock.unlock()
+        return result
     }
-    preparedImages[preparation] = result
-    return result
 }
 
-func recognise(_ original: CGImage, region: CGRect? = nil, level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
-    let image = prepared(original)
+/// The words in a screenshot (or in one region of it), as one preparation shows it.
+func recognise(_ shot: Shot, as preparation: Preparation = preparations[0], region: CGRect? = nil,
+               level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    let image = shot.prepared(preparation)
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
     request.usesLanguageCorrection = false
@@ -86,6 +94,11 @@ func recognise(_ original: CGImage, region: CGRect? = nil, level: VNRequestTextR
         guard let candidate = observation.topCandidates(1).first else { return nil }
         return Word(text: candidate.string, box: observation.boundingBox)
     }
+}
+
+/// The same for an image read once, in the first preparation.
+func recognise(_ image: CGImage, region: CGRect? = nil, level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    recognise(Shot(image), region: region, level: level)
 }
 
 /// The height of one line of panel text. The median over every word read, because the box around
@@ -105,11 +118,11 @@ func valueCell(beside label: Word, lineHeight height: CGFloat) -> CGRect {
 
 /// A counter that the whole-image pass missed. A lone "0" is dropped when the recogniser reads
 /// the full screenshot and comes back (as "o") only when it is shown that one cell.
-func readCell(_ image: CGImage, beside label: Word, lineHeight: CGFloat) -> String? {
+func readCell(_ shot: Shot, as preparation: Preparation, beside label: Word, lineHeight: CGFloat) -> String? {
     let cell = valueCell(beside: label, lineHeight: lineHeight)
     guard cell.width > 0, cell.height > 0 else { return nil }
     for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
-        if let text = recognise(image, region: cell, level: level).first?.text { return text }
+        if let text = recognise(shot, as: preparation, region: cell, level: level).first?.text { return text }
     }
     return nil
 }
@@ -504,7 +517,7 @@ struct Reading {
 
 /// The whole number in the cell beside `label`: from the words already read, else from a second
 /// look at just that cell. Never a number from a neighbouring row.
-func numberBeside(_ label: Word, in words: [Word], image: CGImage) -> Int? {
+func numberBeside(_ label: Word, in words: [Word], shot: Shot, as preparation: Preparation) -> Int? {
     let height = lineHeight(of: words)
     let cell = valueCell(beside: label, lineHeight: height)
     // A counter is a whole number and nothing else, so a "g" or "q" in it is a 9: a lone "9" is
@@ -515,7 +528,7 @@ func numberBeside(_ label: Word, in words: [Word], image: CGImage) -> Int? {
     for word in words where cell.contains(CGPoint(x: word.box.midX, y: word.box.midY)) {
         if let value = counter(word.text) { return value }
     }
-    return readCell(image, beside: label, lineHeight: height).flatMap(counter)
+    return readCell(shot, as: preparation, beside: label, lineHeight: height).flatMap(counter)
 }
 
 func activeAndSpawnRate(in text: String) -> (active: Int, rate: Int)? {
@@ -526,7 +539,7 @@ func activeAndSpawnRate(in text: String) -> (active: Int, rate: Int)? {
 }
 
 /// One preparation's reading of the screenshot, and where each enemy row sits in it.
-func parseOnce(_ words: [Word], image: CGImage) -> (reading: Reading, bands: [String: CGRect]) {
+func parseOnce(_ words: [Word], shot: Shot, as preparation: Preparation) -> (reading: Reading, bands: [String: CGRect]) {
     var reading = Reading()
     var panelText: [CGRect] = [] // the title, the enemy rows and the footer labels, for --save-all
     for word in words {
@@ -549,15 +562,15 @@ func parseOnce(_ words: [Word], image: CGImage) -> (reading: Reading, bands: [St
     if reading.panelOpen {
         for word in words {
             if word.text.range(of: "Attack Level", options: .caseInsensitive) != nil, reading.attackSkips == nil {
-                reading.attackSkips = numberBeside(word, in: words, image: image)
+                reading.attackSkips = numberBeside(word, in: words, shot: shot, as: preparation)
                 panelText.append(word.box)
             }
             if word.text.range(of: "Health Level", options: .caseInsensitive) != nil, reading.healthSkips == nil {
-                reading.healthSkips = numberBeside(word, in: words, image: image)
+                reading.healthSkips = numberBeside(word, in: words, shot: shot, as: preparation)
                 panelText.append(word.box)
             }
             if word.text.range(of: "Active Enemies", options: .caseInsensitive) != nil, reading.spawnRate == nil,
-               let text = readCell(image, beside: word, lineHeight: lineHeight(of: words)), let found = activeAndSpawnRate(in: text) {
+               let text = readCell(shot, as: preparation, beside: word, lineHeight: lineHeight(of: words)), let found = activeAndSpawnRate(in: text) {
                 reading.activeEnemies = found.active
                 reading.spawnRate = found.rate
             }
@@ -684,12 +697,11 @@ func readPanel(_ image: CGImage) -> Reading {
 
 /// The panel in a screenshot by the text recogniser: read several ways, voted on, then checked.
 func votePanel(_ image: CGImage) -> Reading {
+    let shot = Shot(image)
     var reads: [(reading: Reading, bands: [String: CGRect])] = []
     func read(_ preparation: Preparation) {
-        activePreparation = preparation
-        reads.append(parseOnce(recognise(image), image: image))
+        reads.append(parseOnce(recognise(shot, as: preparation), shot: shot, as: preparation))
     }
-    defer { activePreparation = preparations[0] }
     read(preparations[0])
     // Nothing to vote on if the panel is not showing.
     guard reads[0].reading.panelOpen else { return reads[0].reading }
@@ -708,8 +720,7 @@ func votePanel(_ image: CGImage) -> Reading {
         guard let band = bands[name] else { continue }
         var rows = reads.compactMap { $0.reading.enemies[name] }.filter(rowIsWellFormed)
         for preparation in preparations.prefix(maxReads) {
-            activePreparation = preparation
-            if let values = rereadRow(image, band: band, name: name) { rows.append(values) }
+            if let values = rereadRow(shot, as: preparation, band: band, name: name) { rows.append(values) }
         }
         var agreed: [String] = []
         for column in columnNames.indices {
@@ -722,14 +733,13 @@ func votePanel(_ image: CGImage) -> Reading {
             reading.unsettled.removeAll { $0.hasPrefix(name + " ") }
         }
     }
-    activePreparation = preparations[0]
     guard repairsEnabled else { return reading }
 
     // Second looks, for what the vote left malformed or at odds with the rest of the panel. Reading
     // one row's strip alone usually gets it right, and the result is taken only if all five cells
     // are well-formed.
     func lookAgain(_ name: String) {
-        guard let band = bands[name], let values = rereadRow(image, band: band, name: name) else { return }
+        guard let band = bands[name], let values = rereadRow(shot, as: preparations[0], band: band, name: name) else { return }
         if values != reading.enemies[name] {
             reading.enemies[name] = values
             if !reading.rowsReadAgain.contains(name) { reading.rowsReadAgain.append(name) }
@@ -760,13 +770,13 @@ func rowIsWellFormed(_ values: [String]) -> Bool {
 
 /// One enemy row read from its own strip of the screenshot, or nil if that does not give five
 /// well-formed cells either.
-func rereadRow(_ image: CGImage, band: CGRect, name: String) -> [String]? {
+func rereadRow(_ shot: Shot, as preparation: Preparation, band: CGRect, name: String) -> [String]? {
     guard band.width > 0, band.height > 0 else { return nil }
     // The same strip can garble the same cell again, so a taller and a shorter strip are tried too.
     let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
     let strips = [1.0, 1.35, 0.8].map { band.insetBy(dx: 0, dy: band.height * (1 - $0) / 2).intersection(whole) }
     for (strip, level) in strips.flatMap({ strip in [VNRequestTextRecognitionLevel.accurate, .fast].map { (strip, $0) } }) {
-        let words = recognise(image, region: strip, level: level).sorted { $0.box.minX < $1.box.minX }
+        let words = recognise(shot, as: preparation, region: strip, level: level).sorted { $0.box.minX < $1.box.minX }
         var tokens = words.flatMap { $0.text.split(separator: " ").flatMap { splitMergedCells(repairNumber(String($0))) } }
         if let label = tokens.firstIndex(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
             tokens = Array(tokens[(label + 1)...])
