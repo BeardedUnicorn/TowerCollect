@@ -119,27 +119,30 @@ final class CaptureModel {
     var logFilterChosen = false
     /// How far back from the newest line the panel is scrolled.
     var logScroll = 0
-    /// Set when the log came from a finished run's capture.log, so a replay does not add its own.
-    var logFromFile = false
+    /// How many lines are kept. A capture keeps the last thousand; a replay keeps the run's whole log.
+    var logLimit = 1000
     private var nextLogLine = 0
 
     func log(_ line: String) {
         guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        logLines.append(LogLine(id: nextLogLine, text: line, kind: LogLine.kind(of: line)))
+        let entry = LogLine(id: nextLogLine, text: line, kind: LogLine.kind(of: line))
+        logLines.append(entry)
         nextLogLine += 1
-        if logLines.count > 1000 { logLines.removeFirst(logLines.count - 1000) }
+        if logLines.count > logLimit { logLines.removeFirst(logLines.count - logLimit) }
         // A panel that is scrolled back stays on the lines it was showing.
-        if logScroll > 0 { logScroll += 1 }
+        if logScroll > 0, shows(entry) { logScroll += 1 }
     }
 
-    /// The lines the panel shows under its filter. A wave line counts as a reader line when a
-    /// vote read any of it.
-    var shownLog: [LogLine] {
+    /// Whether the panel's filter shows a line. A wave line counts as a reader line when a vote
+    /// read any of it.
+    func shows(_ line: LogLine) -> Bool {
         switch logFilter {
-        case .all, .off: return logLines
-        case .readers: return logLines.filter { $0.kind == .vote || $0.kind == .learned || ($0.kind == .wave && $0.text.contains("vote")) }
+        case .all, .off: return true
+        case .readers: return line.kind == .vote || line.kind == .learned || (line.kind == .wave && line.text.contains("vote"))
         }
     }
+
+    var shownLog: [LogLine] { logFilter == .readers ? logLines.filter(shows) : logLines }
 
     /// Which graph is showing, 0 to 5. Until one is chosen it is the first that has data: enemies
     /// per wave when STATS is being read, the spawn chances when it is not.

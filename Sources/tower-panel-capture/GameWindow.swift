@@ -158,7 +158,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     defer { try? FileManager.default.removeItem(atPath: path) }
     var waiting = false
     let giveUp = Date().addingTimeInterval(600)
-    while Date() < giveUp {
+    while Date() < giveUp, stopRequested == 0 {
         guard let window = findWindow(owner: app), capture(window, to: path), let image = loadImage(path) else {
             Thread.sleep(forTimeInterval: 0.5)
             continue
@@ -179,7 +179,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             // can be launched first and the battle paused the moment it starts.
             if recognise(image).contains(where: { firstMatch(#"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
             waiting = true
-            print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (Ctrl-C to give up.)", .bold, .yellow))
+            print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
             fflush(stdout)
         }
         Thread.sleep(forTimeInterval: 0.2)

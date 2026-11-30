@@ -31,10 +31,10 @@ func stripColor(_ text: String) -> String {
 /// Starts capture.log in a run's folder.
 func openLog(in folder: String) {
     let path = "\(folder)/capture.log"
-    if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+    // Append mode: stderr is sent to the same file below, and each write must land at the end.
+    let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
     outputLock.lock()
-    logHandle = FileHandle(forWritingAtPath: path)
-    logHandle?.seekToEndOfFile()
+    logHandle = descriptor >= 0 ? FileHandle(fileDescriptor: descriptor, closeOnDealloc: true) : nil
     outputLock.unlock()
     if outputView == .dashboard {
         // A stray system message on stderr would draw over the dashboard. Send it to the log.
@@ -131,7 +131,10 @@ func finishAfterDashboard() -> Never {
     if !ended {
         // The dashboard closed first (quit twice, or the terminal went away). Ask the loop to stop.
         stopRequested = 1
-        _ = workEnded.wait(timeout: .now() + 20)
+        Swift.print("Finishing the look in hand (20 seconds at most)…")
+        if workEnded.wait(timeout: .now() + 20) == .timedOut {
+            Swift.print("The capture was still busy and was left as it stood: a reading it was holding may not be written.")
+        }
     }
     outputView = .plain
     for line in takeClosingLines() { Swift.print(line) }
@@ -220,11 +223,15 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     line += bar + paint("speed ", .dim) + padLeft(wave.speed, 5) + " " + (rateChanged ? paint(rate, .bold, .yellow) : rate)
     var readers = wave.reader
     if let stats = stats, stats.complete, let total = stats.counts["Total Enemies"] {
-        var gain = paint("    ", .dim)
+        // The count is read as a wave starts, so what it has gained since the last reading was
+        // added during the wave before: the gain is written with that wave's number.
+        var gain = String(repeating: " ", count: 14)
         if let last = plainLastTotal, stats.wave > last.wave, total >= last.total {
-            gain = paint(padLeft("+" + grouped(total - last.total), 4), .bold, .green)
+            let amount = "+" + grouped(total - last.total)
+            let during = (stats.wave - last.wave == 1 ? " in W" : " since W") + String(last.wave)
+            gain = paint(amount, .bold, .green) + paint(during, .dim) + String(repeating: " ", count: max(0, 14 - amount.count - during.count))
         }
-        line += bar + gain + paint(" → ", .dim) + padLeft(grouped(total), 7)
+        line += bar + padLeft(grouped(total), 7) + "  " + gain
         plainLastTotal = (stats.wave, total)
         readers += "/" + (stats.byGlyph ? "glyph" : "vote")
     }

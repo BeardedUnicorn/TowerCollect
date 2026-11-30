@@ -18,10 +18,19 @@ func watchForInterrupt() {
     }
 }
 
-func stamp() -> String {
+private let stampFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-    return formatter.string(from: Date())
+    return formatter
+}()
+func stamp(_ date: Date = Date()) -> String { stampFormatter.string(from: date) }
+
+/// The time for a reading and the name its screenshot is kept under, from one reading of the
+/// clock. The name carries milliseconds: two captures can fall in one second.
+func captureStamp() -> (capturedAt: String, name: String) {
+    let now = Date()
+    let capturedAt = stamp(now)
+    return (capturedAt, "\(capturedAt)-\(String(format: "%03d", Int(now.timeIntervalSince1970 * 1000) % 1000))")
 }
 
 /// Where this run writes. Set once, when a capture starts.
@@ -85,7 +94,8 @@ func getReady() {
             if reading.panelOpen {
                 state = "the Wave Info panel is showing: " + paint("Tier \(reading.tier!), wave \(reading.panelWave!)", .bold)
             } else {
-                state = warning("the game window is found, but the Wave Info panel is not showing. Open it in the game.")
+                state = options.stats ? "the game window is found; the set-up will open the Wave Info panel"
+                    : warning("the game window is found, but the Wave Info panel is not showing. Open it in the game.")
             }
         } else if options.reopen != nil {
             state = "the game window is found"
@@ -100,6 +110,17 @@ func getReady() {
     print("")
     fflush(stdout)
 }
+
+/// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
+/// minute, not on every look.
+var standingProblem: (text: String, saidAt: Date)? = nil
+func sayStanding(_ text: String) {
+    if let standing = standingProblem, standing.text == text, Date().timeIntervalSince(standing.saidAt) < 60 { return }
+    standingProblem = (text, Date())
+    print(timePrefix(stamp()) + text)
+}
+let noWindowText = { warning("no window owned by \"\(options.app)\" is on screen") }
+let captureFailedText = paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red)
 
 func runStats() -> Never {
     guard AXIsProcessTrusted() else {
@@ -124,16 +145,17 @@ func runStats() -> Never {
     while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
         let started = Date()
         if let window = findWindow(owner: options.app) {
-            let capturedAt = stamp()
-            let path = "\(outDir)/\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000)).png"
+            let (capturedAt, shot) = captureStamp()
+            let path = "\(outDir)/\(shot).png"
             if capture(window, to: path), let image = loadImage(path) {
+                standingProblem = nil
                 let reading = readPanel(image)
                 if reading.panelOpen {
                     lost = 0
                     rememberReading(reading)
                     if let wave = reading.panelWave, wave != statsWave {
                         statsWave = wave
-                        takeStats()
+                        takeStats(expecting: reading.tier.map { (tier: $0, wave: wave) })
                     }
                     recordOncePerWave(reading, capturedAt: capturedAt, path: path)
                 } else {
@@ -146,9 +168,11 @@ func runStats() -> Never {
                         showWaveInfo()
                     }
                 }
+            } else {
+                sayStanding(captureFailedText)
             }
         } else {
-            print(timePrefix(stamp()) + warning("no window owned by \"\(options.app)\" is on screen"))
+            sayStanding(noWindowText())
         }
         while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
     }
@@ -165,10 +189,10 @@ func runLoop() {
             click(at: pointIn(window, fx: r[2], fy: r[3]))
             Thread.sleep(forTimeInterval: 0.8)
         }
-        // Milliseconds in the name: in --every-wave mode two captures can fall in one second.
-        let capturedAt = stamp()
-        let path = "\(outDir)/\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000)).png"
+        let (capturedAt, shot) = captureStamp()
+        let path = "\(outDir)/\(shot).png"
         if capture(window, to: path), let image = loadImage(path) {
+            standingProblem = nil
             let reading = readPanel(image)
             rememberReading(reading)
             if options.everyWave {
@@ -179,10 +203,10 @@ func runLoop() {
             missing = reading.panelOpen ? 0 : missing + 1
             if missing == (options.everyWave ? 10 : 3) { print(timePrefix(capturedAt) + warning("The Wave Info panel is not showing. Open it in the game.")) }
         } else {
-            print(timePrefix(capturedAt) + paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red))
+            sayStanding(captureFailedText)
         }
     } else {
-        print(timePrefix(stamp()) + warning("no window owned by \"\(options.app)\" is on screen"))
+        sayStanding(noWindowText())
     }
     if options.once { break }
     // Wait out the interval in short steps, so Ctrl-C is answered straight away.
@@ -191,17 +215,26 @@ func runLoop() {
   beginClosing()
   if stopRequested != 0 { print("") }
   flushHeld()
-  print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
-  if readerKind == "auto", matcherAvailable {
-      print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
-          + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
-  }
+  sayClosingSummary()
+}
+
+/// Where the readings went and how they were read: the last thing a capture says.
+func sayClosingSummary() {
+    print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
+    if readerKind == "auto", matcherAvailable {
+        print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
+            + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+    }
 }
 
 /// The whole run, start to finish. Under the dashboard this is what the capture thread does.
 func runAll() {
     // First, before anything slow: a --stats run pauses the game the moment it can.
-    if options.stats, !options.noSetup { pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks) }
+    if options.stats, !options.noSetup {
+        pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
+        // Asked to stop while it was still waiting for a battle.
+        if stopRequested != 0 { stopNow() }
+    }
     announce()
     getReady()
     if options.stats { runStats() }
@@ -308,6 +341,7 @@ func runMain() -> Never {
         MainActor.assumeIsolated {
             dashboardModel.folder = folder
             dashboardModel.replaying = true
+            dashboardModel.logLimit = 100_000
             // The run's own log, when it kept one, so its votes and training can be read back.
             if let log = try? String(contentsOfFile: "\(folder)/capture.log", encoding: .utf8) {
                 for line in log.split(whereSeparator: \.isNewline) { dashboardModel.log(String(line)) }
@@ -339,17 +373,21 @@ func runMain() -> Never {
             print("Replaying \(folder)")
             print(paint("✓", .green) + " \(run.count) waves loaded")
             Thread.sleep(forTimeInterval: 0.8)
-            // About a hundred waves a second, so a long run plays through in seconds. It stops the
-            // way a capture does: the flag is seen, the closing line is said, and the screen is left.
+            // Five hundred steps of a fiftieth of a second, so a run of any length plays through in
+            // about ten seconds. It stops the way a capture does: the flag is seen, the closing line
+            // is said, and the screen is left.
             var shown = 0
-            for step in run {
-                if stopRequested != 0 { break }
+            let stride = max(1, run.count / 500)
+            while shown < run.count, stopRequested == 0 {
+                let batch = Array(run[shown..<min(run.count, shown + stride)])
                 onMain {
-                    if let stats = step.stats { dashboardModel.record(stats) }
-                    dashboardModel.record(step.wave)
+                    for step in batch {
+                        if let stats = step.stats { dashboardModel.record(stats) }
+                        dashboardModel.record(step.wave)
+                    }
                 }
-                shown += 1
-                Thread.sleep(forTimeInterval: 0.01)
+                shown += batch.count
+                Thread.sleep(forTimeInterval: 0.02)
             }
             while stopRequested == 0 { Thread.sleep(forTimeInterval: 0.1) }
             beginClosing()
@@ -359,7 +397,8 @@ func runMain() -> Never {
 
     watchForInterrupt()
 
-    outDir = options.outDir ?? "out/\(stamp())"
+    // Beside the package, where .gitignore keeps a player's screenshots out of the repository.
+    outDir = options.outDir ?? "\(packageFolder?.path ?? ".")/out/\(stamp())"
     learningPersists = true
     do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
     if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }

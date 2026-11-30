@@ -152,11 +152,7 @@ func stopNow() -> Never {
     print("")
     flushHeld()
     try? FileManager.default.removeItem(atPath: lookPath)
-    print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
-    if readerKind == "auto", matcherAvailable {
-        print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
-            + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
-    }
+    sayClosingSummary()
     endProgram(0)
 }
 
@@ -293,17 +289,17 @@ func cropToModal(_ path: String, _ seen: Look) {
 }
 
 /// Switches to STATS, reads Total Enemies, and switches back.
-func takeStats() {
+func takeStats(expecting expected: (tier: Int, wave: Int)? = nil) {
     var stats = StatsReading()
     var seen = showStats()
     for attempt in 0..<3 {
-        stats = readStats(seen.image)
+        stats = readStats(seen.image, expecting: expected)
         if stats.complete { break }
         Thread.sleep(forTimeInterval: 0.3)
         if attempt < 2 { seen = showStats() }
     }
-    let capturedAt = stamp()
-    let name = "\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000))-stats.png"
+    let (capturedAt, shot) = captureStamp()
+    let name = "\(shot)-stats.png"
     if options.keepAll || !stats.complete {
         try? FileManager.default.copyItem(atPath: lookPath, toPath: "\(outDir)/\(name)")
         if options.cropKept { cropToModal("\(outDir)/\(name)", seen) }

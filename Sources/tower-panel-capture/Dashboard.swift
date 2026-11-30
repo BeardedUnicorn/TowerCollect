@@ -353,7 +353,7 @@ struct DashboardView: View {
             } else {
                 HStack(spacing: 0) {
                     Text(" " + fit(total.map(grouped) ?? "?", 10)).bold()
-                    Text(fit(gain.map { "+" + grouped($0.total) + " this wave" } ?? "", 18)).foregroundStyle(Palette.good).bold()
+                    Text(fit(gain.map { "+" + grouped($0.total) + " in wave \($0.wave)" } ?? "", 22)).foregroundStyle(Palette.good).bold()
                     Text(ratio).foregroundStyle(Palette.muted)
                 }
                 .lineLimit(1)
@@ -608,7 +608,9 @@ struct DashboardView: View {
     private var lastWaves: some View {
         let rows = model.waves.suffix(bottomRows).reversed()
         let gainByWave = Dictionary(model.gains.suffix(bottomRows + 4).map { ($0.wave, $0.total) }, uniquingKeysWith: { $1 })
-        let statsWaves = Set(model.stats.suffix(bottomRows + 4).filter { !$0.byGlyph || !$0.complete }.map { $0.wave })
+        // How each wave's STATS reading was read: nothing for a wave that has none.
+        let statsReader = Dictionary(model.stats.suffix(bottomRows + 4).map { ($0.wave, !$0.complete ? "✗" : $0.byGlyph ? "glyph" : "vote") },
+                                     uniquingKeysWith: { $1 })
         return VStack(alignment: .leading, spacing: 0) {
             Rule(title: "LAST WAVES", width: rightWidth)
             Text("  wave  Basic Fast Tank Rngd  rate  speed  added  read by").foregroundStyle(Palette.muted).lineLimit(1)
@@ -623,8 +625,8 @@ struct DashboardView: View {
                     Text(fit(wave.speed, 7, right: true)).foregroundStyle(Palette.muted)
                     Text(fit(gainByWave[wave.wave].map { "+" + grouped($0) } ?? "", 7, right: true)).foregroundStyle(Palette.good)
                     Text("  ")
-                    Text(wave.reader + (model.stats.isEmpty ? "" : statsWaves.contains(wave.wave) ? "/vote" : "/glyph"))
-                        .foregroundStyle(wave.reader == "vote" || statsWaves.contains(wave.wave) ? Palette.warn : Palette.muted)
+                    Text(wave.reader + (model.stats.isEmpty ? "" : "/" + (statsReader[wave.wave] ?? "—")))
+                        .foregroundStyle(wave.reader == "vote" || !["glyph", nil].contains(statsReader[wave.wave]) ? Palette.warn : Palette.muted)
                     if !wave.complete { Text("  ✗ incomplete").bold().foregroundStyle(Palette.bad) }
                 }
                 .lineLimit(1)
@@ -710,7 +712,8 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         if let at = (object["capturedAt"] as? String).flatMap({ formatter.date(from: $0) }) { wave.at = at }
         var stats: StatsRecord? = nil
         if let texts = object["stats"] as? [String: String] {
-            var record = StatsRecord(wave: waveNumber)
+            // Runs written before the row named its STATS reader count as read by glyph.
+            var record = StatsRecord(wave: waveNumber, byGlyph: (object["statsReader"] as? String) != "vote")
             for (name, value) in texts {
                 if let number = Double(value) { record.counts[name] = number } else { record.texts[name] = value }
             }

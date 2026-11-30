@@ -112,7 +112,11 @@ var statsVoteRows: [String] = []
 /// A reading stands only if every row is a number, the type rows add up to the total, and no
 /// count is lower than the last time. Readings that pass teach the matcher the drawings it did not
 /// know (see the learning notes above learnFromVote: the same two-wave rule applies).
-func readStats(_ image: CGImage) -> StatsReading {
+///
+/// `expecting` is the tier and wave the Wave Info tab had just shown. The title here is read once,
+/// with no vote, so a title that is not that wave or one of the two after it is taken as misread
+/// and the reading is left without a wave (which leaves it incomplete).
+func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil) -> StatsReading {
     var best = StatsReading()
     statsLooks += 1
     let look = statsLooks
@@ -124,11 +128,18 @@ func readStats(_ image: CGImage) -> StatsReading {
         var reading = StatsReading()
         let words = recognise(image)
         var read: [String: String] = [:] // what the recogniser gave for each row
+        var titleMisread = false
         for row in groupIntoRows(words) {
             let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            if reading.wave == nil, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
+            if reading.wave == nil, !titleMisread, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
                 reading.tier = Int(m[1])
                 reading.wave = Int(m[2])
+                if let expected = expected, let tier = reading.tier, let wave = reading.wave,
+                   tier != expected.tier || wave < expected.wave || wave > expected.wave + 2 {
+                    reading.tier = nil
+                    reading.wave = nil
+                    titleMisread = true
+                }
             }
             guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTq]?)$"#, in: text) else { continue }
             let label = m[1].trimmingCharacters(in: .whitespaces)

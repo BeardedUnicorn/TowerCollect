@@ -44,6 +44,7 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
                                  "unsettled": reading.unsettled, "reader": reading.reader]
     if let stats = statsToWrite, stats.wave == reading.panelWave, stats.tier == reading.tier {
         object["stats"] = stats.texts
+        object["statsReader"] = statsWasByGlyph ? "glyph" : "vote"
     }
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
@@ -105,18 +106,12 @@ var previousUnkept: String? = nil // the last screenshot, if nothing has made it
 var count = 0
 var missing = 0
 
-/// What a reading is compared on, by name: every chance but the Boss's, and the spawn rate.
-func watchedValues(_ reading: Reading) -> [(name: String, value: String)] {
-    enemyNames.filter { $0 != "Boss" }.map { (name: $0, value: reading.enemies[$0]?.first ?? "?") }
-        + [(name: "tier", value: reading.tier.map(String.init) ?? "?"), (name: "spawn rate", value: reading.spawnRate.map(String.init) ?? "?")]
-}
-var lastWatched: [(name: String, value: String)] = []
 
 /// Writes one reading to the CSV and JSONL and decides whether its screenshot is kept.
 func record(_ reading: Reading, capturedAt: String, path: String) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
-    let sample = options.keepEvery > 0 && count % options.keepEvery == 1
+    let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
     // Keep a changed reading and the one before it, so each step has a before and an after.
     // An incomplete read is kept too: the screenshot is then the only record.
     let keep = options.keepAll || changed || sample || (reading.panelOpen && !reading.complete)
@@ -124,22 +119,11 @@ func record(_ reading: Reading, capturedAt: String, path: String) {
     if let stale = previousUnkept { try? FileManager.default.removeItem(atPath: stale) }
     previousUnkept = keep ? nil : path
     if keep, options.cropKept { cropToPanel(path, reading) }
-    // Name what changed, so a misread cell can be told from a real step.
-    var differences = ""
-    if changed, count > 1, reading.panelOpen {
-        let now = watchedValues(reading)
-        differences = zip(lastWatched, now).filter { $0.value != $1.value }
-            .map { "\($1.name) " + paint($0.value, .dim) + " → " + paint($1.value, .bold) }.joined(separator: ", ")
-    }
-    if reading.panelOpen {
-        lastSignature = reading.signature
-        lastWatched = watchedValues(reading)
-    }
+    if reading.panelOpen { lastSignature = reading.signature }
 
     let name = (path as NSString).lastPathComponent
     append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
     append(jsonLine(reading, capturedAt: capturedAt, file: name), to: jsonPath)
-    _ = differences
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
         return

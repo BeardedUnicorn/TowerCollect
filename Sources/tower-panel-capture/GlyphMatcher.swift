@@ -271,13 +271,28 @@ struct GlyphTemplates: Codable {
 /// beside the script if the script is there, else in the current folder.
 let templatesPath: String = {
     if let named = environment["TOWER_TEMPLATES"] { return named }
-    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    let folders = [source.deletingLastPathComponent().deletingLastPathComponent(), source,
-                   Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent(),
-                   URL(fileURLWithPath: FileManager.default.currentDirectoryPath)].compactMap { $0 }
-    let exists = { (folder: URL, name: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
-    let home = folders.first { exists($0, "glyph-templates.json") } ?? folders.first { exists($0, "Package.swift") } ?? folders[folders.count - 1]
+    let home = packageFolder ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     return home.appendingPathComponent("glyph-templates.json").path
+}()
+
+/// The package's folder (the one with Package.swift and glyph-templates.json), or nil if the
+/// program has been copied away from it.
+///
+/// It is looked for upwards from the program itself first, so a build made in one checkout uses
+/// that checkout's templates and learned drawings wherever it is run from; then upwards from this
+/// source file as it was compiled, which is what a test run has.
+let packageFolder: URL? = {
+    let exists = { (folder: URL, name: String) in FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
+    let starts = [Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent(),
+                  URL(fileURLWithPath: #filePath).deletingLastPathComponent()].compactMap { $0 }
+    for start in starts {
+        var folder = start
+        for _ in 0..<6 {
+            if exists(folder, "Package.swift"), exists(folder, "glyph-templates.json") { return folder }
+            folder = folder.deletingLastPathComponent()
+        }
+    }
+    return nil
 }()
 /// A glyph's pixels packed sixty-four to a word, so two can be compared a word at a time.
 struct PackedGlyph {
