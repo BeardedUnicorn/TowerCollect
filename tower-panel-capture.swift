@@ -50,6 +50,26 @@
 //   --no-sequence-checks   Do not require the wave and the two skip counters to follow on from the
 //                          reading before. Use where a counter can fall (the Skip Decay battle
 //                          condition).
+//   --stats                Also record the STATS tab's Total Enemies each wave (a running count of
+//                          every enemy type). The script works the game itself: it pauses it,
+//                          opens the modal, scrolls STATS to Total Enemies, sets the game speed,
+//                          then switches between the two tabs every wave. Implies --every-wave.
+//                          Its clicks go to the game in the background: the mouse is left alone
+//                          and the game window can sit behind other windows (not minimised).
+//                          Counts go to stats.csv and into each wave's row of readings.jsonl.
+//                          Stop it with Ctrl-C, or by holding Escape for a second in any app.
+//   --foreground-clicks    With --stats: click with the real mouse instead, for a system where
+//                          background clicks do not work. The game window must then be in front
+//                          and uncovered. Stop by holding Escape for a second or by pushing the
+//                          pointer into the top-left corner of the screen; moving the mouse makes
+//                          the script hold off until it has been still for three seconds.
+//   --click-probe          Check that background clicks work here: opens the modal, changes tab,
+//                          drags the STATS list and closes the modal, and reports each.
+//   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if
+//                          a wave ends before both tabs have been read.
+//   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
+//                          modal must be open and STATS already scrolled to Total Enemies.
+//   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
 //   --where                Print the mouse position as window fractions once a second, to find
 //                          the two points --reopen needs. No capture.
 //   --reopen cx,cy,ox,oy   Before each capture, click the panel's close button at (cx,cy) and
@@ -62,7 +82,7 @@
 //
 // Permissions (System Settings > Privacy & Security), for the app you run this from:
 //   Screen & System Audio Recording — always.
-//   Accessibility — only for --reopen.
+//   Accessibility — only for --reopen and --stats.
 
 import AppKit
 import CoreGraphics
@@ -107,6 +127,12 @@ struct Options {
     var reread: String? = nil
     var everyWave = false
     var intervalGiven = false
+    var stats = false
+    var statsProbe = false
+    var clickProbe = false
+    var foregroundClicks = false
+    var noSetup = false
+    var gameSpeed = 5.0
 }
 
 func fail(_ message: String) -> Never {
@@ -179,6 +205,16 @@ func parseOptions() -> Options {
         case "--ocr-file": options.ocrFile = value(flag)
         case "--where": options.whereMode = true
         case "--reread": options.reread = value(flag)
+        case "--stats":
+            options.stats = true
+            options.everyWave = true
+        case "--stats-probe": options.statsProbe = true
+        case "--click-probe": options.clickProbe = true
+        case "--foreground-clicks": options.foregroundClicks = true
+        case "--no-setup": options.noSetup = true
+        case "--speed":
+            guard let v = Double(value(flag)), v > 0 else { fail("--speed needs a game speed above 0, such as 5.0") }
+            options.gameSpeed = v
         case "--reopen":
             let parts = value(flag).split(separator: ",").compactMap { Double($0) }
             guard parts.count == 4, parts.allSatisfy({ $0 >= 0 && $0 <= 1 }) else {
@@ -198,6 +234,7 @@ func parseOptions() -> Options {
 struct GameWindow {
     let id: CGWindowID
     let bounds: CGRect
+    let pid: pid_t
 }
 
 func findWindow(owner: String) -> GameWindow? {
@@ -208,10 +245,11 @@ func findWindow(owner: String) -> GameWindow? {
         guard (entry[kCGWindowOwnerName as String] as? String) == owner,
               (entry[kCGWindowLayer as String] as? Int) == 0,
               let number = entry[kCGWindowNumber as String] as? Int,
+              let pid = entry[kCGWindowOwnerPID as String] as? Int,
               let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
               let bounds = CGRect(dictionaryRepresentation: boundsDict) else { continue }
         if best == nil || bounds.width * bounds.height > best!.bounds.width * best!.bounds.height {
-            best = GameWindow(id: CGWindowID(number), bounds: bounds)
+            best = GameWindow(id: CGWindowID(number), bounds: bounds, pid: pid_t(pid))
         }
     }
     return best
@@ -227,11 +265,81 @@ func capture(_ window: GameWindow, to path: String) -> Bool {
     return process.terminationStatus == 0 && FileManager.default.fileExists(atPath: path)
 }
 
+/// How a click reaches the game.
+///
+/// - background: the events are handed to the game's own process. The cursor does not move, the
+///   front app does not change, and the game window can sit behind other windows.
+/// - screen: a real click at a point on the screen. The cursor goes there and the game window has
+///   to be in front and uncovered.
+enum ClickMode: String {
+    case background, screen
+}
+var clickMode = ClickMode.screen
+/// The game window the last look was at: where a background click is meant for.
+var clickWindow: GameWindow? = nil
+
+/// Sets where in its window an event happened. An event handed straight to a process skips the
+/// step where the system works that out, and the game goes by it. The function is part of
+/// CoreGraphics but not of its public headers, so it is looked up by name; without it background
+/// clicks cannot work and the script says so.
+let setWindowLocation: (@convention(c) (CGEvent, CGPoint) -> Void)? = {
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return nil }
+    return unsafeBitCast(symbol, to: (@convention(c) (CGEvent, CGPoint) -> Void).self)
+}()
+
+// Background mouse events. An iOS app on the Mac ignores the mouse while it believes it is
+// inactive, and goes by where in its window an event happened, not where on the screen. So a click
+// or drag goes out as this sequence, which is what the game was seen to act on (found by listening
+// to the events its process receives from a tool that could already do this):
+//
+//   1. the notice an app gets when it becomes active;
+//   2. a Command-click at the window's corner, as when a person Command-clicks a window that is
+//      not in front;
+//   3. the real events, each built as a window event (so it carries the window's number), marked
+//      as a touch and as meant for this window, with its position inside the window measured from
+//      the window's top left;
+//   4. the notice an app gets when it stops being active.
+var backgroundEventNumber = 0
+func backgroundNotice(active: Bool, _ window: GameWindow) {
+    NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                       windowNumber: Int(window.id), context: nil, subtype: active ? 1 : 2, data1: 0, data2: 0)?.cgEvent?.postToPid(window.pid)
+}
+func backgroundMouse(_ type: NSEvent.EventType, at point: CGPoint, command: Bool = false, _ window: GameWindow) {
+    if type == .leftMouseDown { backgroundEventNumber += 1 }
+    let made = NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                  windowNumber: Int(window.id), context: nil, eventNumber: backgroundEventNumber, clickCount: 1,
+                                  pressure: type == .leftMouseUp ? 0 : 1)
+    guard let event = made?.cgEvent else { return }
+    if !command {
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.id))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.id))
+        event.setIntegerValueField(.mouseEventSubtype, value: 3)
+        setWindowLocation?(event, CGPoint(x: point.x - window.bounds.minX, y: point.y - window.bounds.minY))
+    }
+    event.postToPid(window.pid)
+}
+func backgroundBegin(_ window: GameWindow, at point: CGPoint) {
+    backgroundNotice(active: true, window)
+    backgroundMouse(.leftMouseDown, at: .zero, command: true, window)
+    backgroundMouse(.leftMouseUp, at: .zero, command: true, window)
+    backgroundMouse(.mouseMoved, at: point, window)
+}
+
+func screenMouse(_ type: CGEventType, at point: CGPoint) {
+    CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+}
+
 func click(at point: CGPoint) {
-    let source = CGEventSource(stateID: .hidSystemState)
+    if clickMode == .background, let window = clickWindow {
+        backgroundBegin(window, at: point)
+        backgroundMouse(.leftMouseDown, at: point, window)
+        Thread.sleep(forTimeInterval: 0.08)
+        backgroundMouse(.leftMouseUp, at: point, window)
+        backgroundNotice(active: false, window)
+        return
+    }
     for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
-        let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
-        event?.post(tap: .cghidEventTap)
+        screenMouse(type, at: point)
         Thread.sleep(forTimeInterval: 0.08)
     }
 }
@@ -1587,6 +1695,136 @@ func buildTemplates(from folder: String) {
     print("Wrote \(templatesPath).")
 }
 
+// MARK: - Reading the STATS tab
+//
+// The modal's second tab, STATS, has a "Total Enemies" section: a running count of every enemy
+// type. Reading it each wave gives what the battle record only gives once, when the run ends.
+
+let statNames = ["Total Enemies", "Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampires", "Rays", "Scatters",
+                 "Saboteur", "Commander", "Overcharge", "Summoned Enemies"]
+/// The rows that add up to Total Enemies. Summoned Enemies are counted apart.
+let statParts = Array(statNames[1...12])
+
+/// What the Total Enemies section showed, each row as it was written: "4329", "0", "1.00K".
+struct StatsReading {
+    var tier: Int? = nil
+    var wave: Int? = nil
+    var texts: [String: String] = [:]
+
+    func value(_ name: String) -> Double? { texts[name].flatMap(panelAmount) }
+    /// Every row read as a number, and the type rows add up to Total Enemies. Whole numbers must
+    /// add up exactly; a row the game abbreviates ("1.31M") can only be held to its last digit.
+    var complete: Bool {
+        guard wave != nil, statNames.allSatisfy({ value($0) != nil }), let total = value("Total Enemies") else { return false }
+        let sum = statParts.reduce(0.0) { $0 + value($1)! }
+        let whole = (["Total Enemies"] + statParts).allSatisfy { firstMatch(#"^\d+$"#, in: texts[$0]!) != nil }
+        return whole ? sum == total : abs(sum - total) <= max(1, total * 0.01)
+    }
+}
+
+/// The last complete STATS reading, which a new one may not fall below, and the one waiting to go
+/// into its wave's row of readings.jsonl.
+var lastStats: StatsReading? = nil
+var statsToWrite: StatsReading? = nil
+
+/// A count as the tab writes it, with the recogniser's lookalikes put right: in a whole number an
+/// O or D is a 0 and an l or I is a 1. An abbreviated count ("1.00K") is left as it is.
+func repairCount(_ text: String) -> String {
+    let bare = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+    guard firstMatch(#"^[0-9OoDlI]+$"#, in: bare) != nil else { return bare }
+    return String(bare.map { c -> Character in "OoD".contains(c) ? "0" : ("lI".contains(c) ? "1" : c) })
+}
+
+/// The Total Enemies section in a screenshot of the STATS tab. The list is in a lighter typeface
+/// than the Wave Info table, so the glyph templates do not fit it; it is read by the recogniser,
+/// each way of preparing the screenshot in turn, until a reading passes: every row a number, the
+/// type rows adding up to the total, and no count lower than the last time.
+func readStats(_ image: CGImage) -> StatsReading {
+    var best = StatsReading()
+    let pixels = Pixels(image)
+    defer { activePreparation = preparations[0] }
+    for preparation in preparations {
+        activePreparation = preparation
+        var reading = StatsReading()
+        let words = recognise(image)
+        for row in groupIntoRows(words) {
+            let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            if reading.wave == nil, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
+                reading.tier = Int(m[1])
+                reading.wave = Int(m[2])
+            }
+            guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTq]?)$"#, in: text) else { continue }
+            let label = m[1].trimmingCharacters(in: .whitespaces)
+            guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), reading.texts[name] == nil else { continue }
+            let count = repairCount(m[2])
+            if panelAmount(count) != nil { reading.texts[name] = count }
+        }
+        func label(_ name: String) -> Word? {
+            words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }.min { $0.box.minX < $1.box.minX }
+        }
+        // The recogniser cannot be made to see a lone zero reliably, so a zero is recognised by its
+        // shape instead: the row's count is a single glyph, and that glyph is a ring, with ink at
+        // the middle of each side and none at its centre. No other digit is.
+        for name in statNames where reading.texts[name] == nil {
+            guard let word = label(name), let pixels = pixels else { continue }
+            let height = CGFloat(pixels.height), width = CGFloat(pixels.width)
+            // The band of pixel rows the count sits in: level with the label, and as tall as the
+            // shortest label read plus a little, since a label with a tail ("Rays") has a taller box
+            // and rows are only about twice a label's height apart.
+            let reach = (statNames.compactMap { label($0)?.box.height }.min() ?? word.box.height) * 0.8
+            let band = max(0, Int((1 - word.box.midY - reach) * height))..<min(pixels.height, Int((1 - word.box.midY + reach) * height))
+            let pieces = glyphPieces(pixels, white: false, x: Int(0.55 * width)..<Int(0.97 * width), line: band)
+            guard pieces.count == 1, let piece = pieces.first, piece.width >= 6, piece.height >= 8 else { continue }
+            // Ink somewhere in a part of the glyph's box, given as fractions of it.
+            func ink(x: ClosedRange<Double>, y: ClosedRange<Double>) -> Bool {
+                let columns = (piece.x0 + Int(Double(piece.width - 1) * x.lowerBound))...(piece.x0 + Int(Double(piece.width - 1) * x.upperBound))
+                let rows = (piece.y0 + Int(Double(piece.height - 1) * y.lowerBound))...(piece.y0 + Int(Double(piece.height - 1) * y.upperBound))
+                return rows.contains { row in columns.contains { pixels.isInk($0, row, white: false) } }
+            }
+            let ring = ink(x: 0.4...0.6, y: 0...0.2) && ink(x: 0.4...0.6, y: 0.8...1) && ink(x: 0...0.25, y: 0.4...0.6) && ink(x: 0.75...1, y: 0.4...0.6)
+                && !ink(x: 0.35...0.65, y: 0.25...0.75)
+            if ring { reading.texts[name] = "0" }
+        }
+        // Any other count the first pass missed is read again from its own cell.
+        for name in statNames where reading.texts[name] == nil {
+            guard let word = label(name) else { continue }
+            let tall = word.box.height
+            let cell = CGRect(x: 0.55, y: word.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
+                guard let text = recognise(image, region: cell, level: level).first?.text else { continue }
+                let count = repairCount(text)
+                if panelAmount(count) != nil { reading.texts[name] = count; break }
+            }
+        }
+        let notFallen = lastStats.map { last in statNames.allSatisfy { (reading.value($0) ?? -1) >= (last.value($0) ?? 0) * 0.999 } } ?? true
+        if reading.complete, notFallen { return reading }
+        if reading.texts.count > best.texts.count || best.wave == nil { best = reading }
+    }
+    // Nothing passed every check. The best attempt goes back with its total taken out, so it
+    // cannot be mistaken for a complete reading.
+    if best.complete { best.texts["Total Enemies"] = nil }
+    return best
+}
+
+let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") }).joined(separator: ",")
+func statsCsvLine(_ stats: StatsReading, capturedAt: String, file: String) -> String {
+    ([capturedAt, file, stats.tier.map(String.init) ?? "", stats.wave.map(String.init) ?? "", stats.complete ? "yes" : "no"]
+        + statNames.map { stats.texts[$0] ?? "" }).joined(separator: ",")
+}
+
+func describe(_ stats: StatsReading) -> String {
+    func count(_ name: String) -> String { stats.texts[name] ?? "?" }
+    var line = "          " + paint("enemies", .dim) + " " + paint(count("Total Enemies"), .bold)
+    line += paint("  Basic ", .dim) + count("Basic") + paint("  Fast ", .dim) + count("Fast") + paint("  Tank ", .dim) + count("Tank")
+        + paint("  Ranged ", .dim) + count("Ranged") + paint("  Boss ", .dim) + count("Boss")
+    for name in ["Protector", "Vampires", "Rays", "Scatters", "Saboteur", "Commander", "Overcharge"] where (stats.value(name) ?? 1) > 0 {
+        line += paint("  \(name) ", .dim) + count(name)
+    }
+    line += paint("  summoned ", .dim) + count("Summoned Enemies")
+    if !stats.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
+    return line
+}
+
 // MARK: - Output
 
 func csvField(_ value: String) -> String {
@@ -1622,6 +1860,9 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String) -> String {
     var object: [String: Any] = ["capturedAt": capturedAt, "file": file, "stale": reading.stale, "complete": reading.complete, "enemies": enemies,
                                  "rowsFoundByPosition": reading.rowsFoundByPosition, "rowsReadAgain": reading.rowsReadAgain,
                                  "unsettled": reading.unsettled, "reader": reading.reader]
+    if let stats = statsToWrite, stats.wave == reading.panelWave, stats.tier == reading.tier {
+        object["stats"] = stats.texts
+    }
     object["tier"] = reading.tier
     object["panelWave"] = reading.panelWave
     object["headerWave"] = reading.headerWave
@@ -1706,8 +1947,26 @@ if let file = options.ocrFile {
 }
 
 if let dir = options.reread {
-    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") }.sorted()
-    guard !files.isEmpty else { fail("no .png files in \(dir)") }
+    let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png" }.sorted()
+    let files = pictures.filter { !$0.hasSuffix("-stats.png") }
+    let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
+    guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
+    if !statsFiles.isEmpty {
+        // Screenshots of the STATS tab, kept by --stats.
+        let csv = "\(dir)/reread-stats.csv"
+        try? FileManager.default.removeItem(atPath: csv)
+        append(statsCsvHeader, to: csv)
+        var incomplete = 0
+        for file in statsFiles {
+            guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); continue }
+            let stats = readStats(image)
+            if stats.complete { lastStats = stats } else { incomplete += 1 }
+            append(statsCsvLine(stats, capturedAt: (file as NSString).deletingPathExtension, file: file), to: csv)
+            print(paint("W" + padLeft(stats.wave.map(String.init) ?? "?", 5), .bold) + describe(stats).dropFirst(9))
+        }
+        print(paint("Read \(statsFiles.count) STATS screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
+        if files.isEmpty { exit(0) }
+    }
     let csv = "\(dir)/reread.csv", json = "\(dir)/reread.jsonl"
     try? FileManager.default.removeItem(atPath: csv)
     try? FileManager.default.removeItem(atPath: json)
@@ -1905,6 +2164,458 @@ var stopRequested: sig_atomic_t = 0
 signal(SIGINT) { _ in
     if stopRequested != 0 { _exit(130) }
     stopRequested = 1
+}
+
+// MARK: - Driving the game for --stats
+//
+// The modal's second tab, STATS, has a "Total Enemies" section: a running count of every enemy
+// type. Reading it each wave gives what the battle record only gives once, when the run ends. To
+// do that the script has to work the game itself: open the modal, change tabs, scroll, set the
+// game's speed. Every click is aimed at something just found on a fresh screenshot, and what the
+// screen shows afterwards is checked before going on.
+
+/// One look at the game: the window, a screenshot of it, and the words on it.
+struct Look {
+    let window: GameWindow
+    let image: CGImage
+    let words: [Word]
+
+    /// The point on screen at the middle of a word, moved right by a fraction of the window's width.
+    func point(_ word: Word, right: CGFloat = 0, up: CGFloat = 0) -> CGPoint {
+        pointIn(window, fx: Double(word.box.midX + right), fy: Double(1 - word.box.midY - up))
+    }
+    func word(_ pattern: String, where test: (Word) -> Bool = { _ in true }) -> Word? {
+        words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
+    }
+    /// The modal's title, "Tier 1 - Wave 50". It is there on both tabs and nowhere else.
+    var title: Word? { word(#"^Tier\s*\d+\s*[-–—]\s*Wave\s*\d+$"#) }
+    var modalOpen: Bool { title != nil }
+    /// Where to click for a tab. The tab's own word is used when it was read; the recogniser
+    /// sometimes misses the lit tab's, and then the tab is placed from the title, which it sits
+    /// under: a little less than a fifth of the window to either side, a twentieth below.
+    func tab(stats: Bool) -> CGPoint? {
+        if let word = word(stats ? #"^[S5]TAT[S5]$"# : #"^WAVE\s*INFO$"#) { return point(word) }
+        guard let title = title else { return nil }
+        return point(title, right: stats ? 0.1825 : -0.1825, up: -0.05)
+    }
+    /// WAVE INFO shows the enemy table under its column headings; STATS does not.
+    var onWaveInfo: Bool { modalOpen && word(#"^Chance\b"#) != nil }
+    /// The tile on the battle screen that opens the modal: "Wave 64" under "Tier 1".
+    var tile: Word? { modalOpen ? nil : word(#"^Wave\s*\d+$"#) }
+    /// The game's speed, written "x5.0" between its minus and plus buttons.
+    var speed: (value: Double, word: Word)? {
+        for candidate in words {
+            let text = candidate.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
+            if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]),
+               candidate.box.midY > 0.3, candidate.box.midY < 0.75 { return (value, candidate) }
+        }
+        return nil
+    }
+    /// A row of the Total Enemies section, by its label.
+    func statRow(_ name: String) -> Word? {
+        // The section's heading says "Total Enemies" too; the row is the one further left.
+        words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }.min { $0.box.minX < $1.box.minX }
+    }
+}
+
+let lookPath = "\(outDir)/look.png"
+func look() -> Look? {
+    guard let window = findWindow(owner: options.app), capture(window, to: lookPath), let image = loadImage(lookPath) else { return nil }
+    clickWindow = window
+    return Look(window: window, image: image, words: recognise(image))
+}
+
+// Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
+// script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
+
+var escapeHeldSince: Date? = nil
+/// Looks for a request to stop: Escape held for a second, whichever app is in front; or, when the
+/// script is using the real mouse, the pointer pushed into the top-left corner of the screen.
+func pollStop() {
+    if CGEventSource.keyState(.combinedSessionState, key: 53) {
+        if escapeHeldSince == nil { escapeHeldSince = Date() }
+        if Date().timeIntervalSince(escapeHeldSince!) >= 1, stopRequested == 0 {
+            print(warning("Escape held: stopping."))
+            stopRequested = 1
+        }
+    } else {
+        escapeHeldSince = nil
+    }
+    if clickMode == .screen, stopRequested == 0, let pointer = CGEvent(source: nil)?.location, pointer.x < 3, pointer.y < 3 {
+        print(warning("pointer in the top-left corner: stopping."))
+        stopRequested = 1
+    }
+}
+
+/// Waits, watching for a request to stop.
+func pause(_ seconds: Double) {
+    let end = Date().addingTimeInterval(seconds)
+    repeat {
+        pollStop()
+        Thread.sleep(forTimeInterval: 0.05)
+    } while Date() < end && stopRequested == 0
+}
+
+/// Where the script last left the real pointer, when it is the one moving it.
+var pointerLeftAt: CGPoint? = nil
+/// With the real mouse: if the user has moved the pointer since the script's last click, they want
+/// the machine. Clicking is held off until the pointer has been still for three seconds, which is
+/// time enough to reach the terminal or to push the pointer into the corner.
+func yieldToUser() {
+    guard clickMode == .screen, let left = pointerLeftAt, var now = CGEvent(source: nil)?.location, hypot(now.x - left.x, now.y - left.y) > 4 else { return }
+    say(warning("the mouse was moved: holding off clicking until it has been still for three seconds."))
+    var stillSince = Date()
+    while stopRequested == 0, Date().timeIntervalSince(stillSince) < 3 {
+        pause(0.1)
+        guard let pointer = CGEvent(source: nil)?.location else { break }
+        if hypot(pointer.x - now.x, pointer.y - now.y) > 2 { now = pointer; stillSince = Date() }
+    }
+}
+
+func tap(_ point: CGPoint, wait: Double = 0.4) {
+    yieldToUser()
+    guard stopRequested == 0 else { return }
+    click(at: point)
+    if clickMode == .screen { pointerLeftAt = point }
+    pause(wait)
+}
+
+/// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
+func drag(from start: CGPoint, to end: CGPoint) {
+    yieldToUser()
+    guard stopRequested == 0 else { return }
+    defer { if clickMode == .screen { pointerLeftAt = end } }
+    let window = clickMode == .background ? clickWindow : nil
+    func post(_ type: CGEventType, _ point: CGPoint) {
+        guard let window = window else { screenMouse(type, at: point); return }
+        backgroundMouse(type == .leftMouseDown ? .leftMouseDown : (type == .leftMouseUp ? .leftMouseUp : .leftMouseDragged), at: point, window)
+    }
+    if let window = window { backgroundBegin(window, at: start) }
+    post(.leftMouseDown, start)
+    Thread.sleep(forTimeInterval: 0.08)
+    let steps = 14
+    for step in 1...steps {
+        let t = CGFloat(step) / CGFloat(steps)
+        post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+        Thread.sleep(forTimeInterval: 0.03)
+    }
+    Thread.sleep(forTimeInterval: 0.25)
+    post(.leftMouseUp, end)
+    if let window = window { backgroundNotice(active: false, window) }
+    Thread.sleep(forTimeInterval: 0.5)
+}
+
+/// Stops from inside a step: writes what is held, prints the totals, and leaves.
+func stopNow() -> Never {
+    print("")
+    flushHeld()
+    try? FileManager.default.removeItem(atPath: lookPath)
+    print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
+    if readerKind == "auto", matcherAvailable {
+        print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
+            + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+    }
+    exit(0)
+}
+
+func say(_ text: String) {
+    print("  " + text)
+    fflush(stdout)
+}
+
+/// Looks, and while the screen is not yet as it should be, acts and looks again.
+func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look {
+    for _ in 0..<tries {
+        pollStop()
+        guard stopRequested == 0 else { stopNow() }
+        guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
+        if done(seen) { return seen }
+        if !act(seen) { Thread.sleep(forTimeInterval: 0.5) }
+    }
+    fail("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
+}
+
+/// Clicks the minus or plus button until the speed reads `target`. The modal must be closed: it
+/// covers the speed control.
+func setSpeed(_ target: Double) {
+    var stuck = 0, last: Double? = nil
+    for _ in 0..<60 {
+        pollStop()
+        guard stopRequested == 0 else { stopNow() }
+        guard let seen = look(), let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
+        if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
+        stuck = speed.value == last ? stuck + 1 : 0
+        if stuck > 3 {
+            say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
+            return
+        }
+        last = speed.value
+        // The buttons sit either side of the number, a little under a tenth of the window away.
+        tap(seen.point(speed.word, right: speed.value > target ? -0.075 : 0.075), wait: 0.3)
+    }
+    fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
+}
+
+func openModal() -> Look {
+    bring("open the Wave Info modal by clicking the Tier / Wave tile", until: { $0.modalOpen }) { seen in
+        guard let tile = seen.tile else { return false }
+        tap(seen.point(tile))
+        return true
+    }
+}
+
+func closeModal() {
+    _ = bring("close the modal", until: { !$0.modalOpen }) { seen in
+        guard let title = seen.title else { return false }
+        // The X is a third of the window to the right of the title's middle and sits a little
+        // higher than the title's own middle line.
+        tap(seen.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012))
+        return true
+    }
+}
+
+func showWaveInfo() {
+    _ = bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
+        guard let tab = seen.tab(stats: false) else { return false }
+        tap(tab)
+        return true
+    }
+}
+
+/// Whether the whole Total Enemies section is on screen.
+func statsInView(_ seen: Look) -> Bool {
+    seen.modalOpen && !seen.onWaveInfo && seen.statRow("Total Enemies") != nil && seen.statRow("Summoned Enemies") != nil
+}
+
+/// Switches to STATS and scrolls its list until the whole Total Enemies section shows.
+func showStats() -> Look {
+    var same = 0, before = ""
+    for _ in 0..<45 {
+        pollStop()
+        guard stopRequested == 0 else { stopNow() }
+        guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
+        if !seen.modalOpen {
+            _ = openModal()
+            continue
+        }
+        if seen.onWaveInfo {
+            if let tab = seen.tab(stats: true) { tap(tab) }
+            continue
+        }
+        if statsInView(seen) { return seen }
+        guard let title = seen.title else { continue }
+        // Drag inside the list, well below the tabs. Up moves on through the list; if the section's
+        // end is showing but not its start, the list has gone too far and is dragged back a little.
+        let x = seen.window.bounds.midX
+        let top = seen.window.bounds.minY + seen.window.bounds.height * (1 - title.box.midY + 0.16)
+        let bottom = seen.window.bounds.minY + seen.window.bounds.height * 0.86
+        let tooFar = seen.statRow("Summoned Enemies") != nil && seen.statRow("Total Enemies") == nil
+        if tooFar { drag(from: CGPoint(x: x, y: top), to: CGPoint(x: x, y: top + (bottom - top) * 0.4)) }
+        else if let heading = seen.statRow("Total Enemies") {
+            // The section starts here: bring its first row up to the top of the list.
+            let row = seen.window.bounds.minY + seen.window.bounds.height * (1 - heading.box.midY)
+            drag(from: CGPoint(x: x, y: row), to: CGPoint(x: x, y: max(top, row - (row - top) * 0.9)))
+        } else { drag(from: CGPoint(x: x, y: bottom), to: CGPoint(x: x, y: top)) }
+        let now = seen.words.map { $0.text }.joined(separator: "|")
+        same = now == before ? same + 1 : 0
+        before = now
+        if same >= 3 { break }
+    }
+    fail("--stats could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
+}
+
+let statsCsvPath = "\(outDir)/stats.csv"
+
+/// Cuts a kept STATS screenshot down to the modal, as --save-all does for WAVE INFO.
+func cropToModal(_ path: String, _ seen: Look) {
+    guard let title = seen.title, let last = seen.statRow("Summoned Enemies") ?? seen.words.min(by: { $0.box.minY < $1.box.minY }) else { return }
+    let width = CGFloat(seen.image.width), height = CGFloat(seen.image.height)
+    let box = CGRect(x: 0.17, y: last.box.minY - 0.04, width: 0.70, height: title.box.maxY - last.box.minY + 0.07)
+        .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    let pixels = CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height).integral
+    guard let cropped = seen.image.cropping(to: pixels),
+          let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
+    CGImageDestinationAddImage(destination, cropped, nil)
+    CGImageDestinationFinalize(destination)
+}
+
+/// Switches to STATS, reads Total Enemies, and switches back.
+func takeStats() {
+    var stats = StatsReading()
+    var seen = showStats()
+    for attempt in 0..<3 {
+        stats = readStats(seen.image)
+        if stats.complete { break }
+        Thread.sleep(forTimeInterval: 0.3)
+        if attempt < 2 { seen = showStats() }
+    }
+    let capturedAt = stamp()
+    let name = "\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000))-stats.png"
+    if options.keepAll || !stats.complete {
+        try? FileManager.default.copyItem(atPath: lookPath, toPath: "\(outDir)/\(name)")
+        if options.cropKept { cropToModal("\(outDir)/\(name)", seen) }
+    }
+    if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
+    append(statsCsvLine(stats, capturedAt: capturedAt, file: name), to: statsCsvPath)
+    if stats.complete {
+        lastStats = stats
+        statsToWrite = stats
+    }
+    print(describe(stats))
+    showWaveInfo()
+}
+
+/// The user's set-up: pause, open the modal, find Total Enemies on STATS, close, set the speed,
+/// open again on WAVE INFO.
+func setUpForStats() {
+    print(paint("Setting the game up…", .dim))
+    fflush(stdout)
+    if let seen = look(), seen.modalOpen { closeModal() }
+    setSpeed(0)
+    _ = openModal()
+    say(paint("✓", .green) + " modal open")
+    _ = showStats()
+    say(paint("✓", .green) + " STATS scrolled to Total Enemies")
+    closeModal()
+    setSpeed(options.gameSpeed)
+    _ = openModal()
+    showWaveInfo()
+    say(paint("✓", .green) + " modal open on WAVE INFO")
+    print("")
+}
+
+/// --stats-probe: says what it can find on the screen as it is, and clicks nothing.
+func probeForStats() {
+    guard let seen = look() else { fail("could not capture the game window") }
+    func place(_ word: Word?) -> String {
+        guard let word = word else { return paint("not found", .yellow) }
+        return String(format: "\"%@\" at %.3f, %.3f of the window", word.text, word.box.midX, 1 - word.box.midY)
+    }
+    print("modal open:      \(seen.modalOpen)" + (seen.modalOpen ? "  (on \(seen.onWaveInfo ? "WAVE INFO" : "STATS"))" : ""))
+    print("title:           " + place(seen.title))
+    print("WAVE INFO tab:   " + place(seen.word(#"^WAVE\s*INFO$"#)))
+    print("STATS tab:       " + place(seen.word(#"^[S5]TAT[S5]$"#)))
+    print("Tier/Wave tile:  " + place(seen.tile))
+    print("game speed:      " + (seen.speed.map { "x\($0.value)  " + place($0.word) } ?? paint("not found", .yellow)))
+    print("Total Enemies section in view: \(statsInView(seen))")
+    if seen.modalOpen, !seen.onWaveInfo { print(describe(readStats(seen.image))) }
+    print("accessibility permission (needed to click): \(AXIsProcessTrusted())")
+    try? FileManager.default.removeItem(atPath: lookPath)
+}
+
+/// --click-probe: checks that background clicks work here. With the game not in front it opens
+/// the modal, changes tab, drags the STATS list and closes the modal, and says which of those the
+/// game acted on, and whether the cursor or the front app moved. It never sends a real click to
+/// the screen, which with the game behind other windows would land on whatever is in front.
+func probeClicks() {
+    guard AXIsProcessTrusted() else { fail("--click-probe needs Accessibility permission for the app this runs from.") }
+    func front() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
+    func cursor() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+    guard let first = look() else { fail("could not capture the game window") }
+    if NSWorkspace.shared.frontmostApplication?.processIdentifier == first.window.pid {
+        NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate()
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+    print("front app: \(front()); window-position function available: \(setWindowLocation != nil)")
+    func yes(_ ok: Bool?) -> String { ok == nil ? "not tried" : (ok! ? "works" : "no") }
+    clickMode = .background
+    let before = cursor(), frontBefore = front()
+    var opened: Bool? = nil, tabs: Bool? = nil, dragged: Bool? = nil, closed: Bool? = nil
+    if let seen = look(), !seen.modalOpen, let tile = seen.tile {
+        tap(seen.point(tile), wait: 0.7)
+        opened = look()?.modalOpen ?? false
+    }
+    if var seen = look(), seen.modalOpen {
+        let wasOnWaveInfo = seen.onWaveInfo
+        if let tab = seen.tab(stats: wasOnWaveInfo) { tap(tab, wait: 0.7) }
+        tabs = look().map { $0.modalOpen && $0.onWaveInfo != wasOnWaveInfo } ?? false
+        if let now = look(), now.onWaveInfo, let tab = now.tab(stats: true) { tap(tab, wait: 0.7) }
+        // Drag the STATS list and see whether its labels moved. (Its counts change by themselves.)
+        func rowPlaces(_ seen: Look) -> String {
+            seen.words.filter { firstMatch(#"^[A-Za-z][A-Za-z /]+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && $0.box.midY < 0.72 }
+                .map { "\($0.text)@\(Int($0.box.midY * 100))" }.joined(separator: "|")
+        }
+        if let now = look(), now.modalOpen, !now.onWaveInfo {
+            seen = now
+            let was = rowPlaces(now), x = now.window.bounds.midX
+            let low = now.window.bounds.minY + now.window.bounds.height * 0.70, high = now.window.bounds.minY + now.window.bounds.height * 0.55
+            drag(from: CGPoint(x: x, y: low), to: CGPoint(x: x, y: high))
+            dragged = look().map { rowPlaces($0) != was } ?? false
+            if dragged == true { drag(from: CGPoint(x: x, y: high), to: CGPoint(x: x, y: low)) }
+        }
+        if let now = look(), let title = now.title {
+            tap(now.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012), wait: 0.7)
+            closed = !(look()?.modalOpen ?? true)
+        }
+    }
+    let moved = hypot(cursor().x - before.x, cursor().y - before.y) > 2
+    print("open the modal: \(yes(opened))   change tab: \(yes(tabs))   drag the list: \(yes(dragged))   close the modal: \(yes(closed))")
+    print("cursor moved meanwhile: \(moved)   front app: \(frontBefore) → \(front())")
+    try? FileManager.default.removeItem(atPath: lookPath)
+}
+
+if options.statsProbe {
+    probeForStats()
+    exit(0)
+}
+
+if options.clickProbe {
+    probeClicks()
+    exit(0)
+}
+
+if options.stats {
+    guard AXIsProcessTrusted() else {
+        fail("--stats clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility).")
+    }
+    clickMode = options.foregroundClicks ? .screen : .background
+    if clickMode == .background, setWindowLocation == nil {
+        fail("--stats cannot click in the background on this system (a function it relies on is missing). Run it with --foreground-clicks instead.")
+    }
+    if clickMode == .background {
+        print("  " + paint("clicks", .dim) + "     in the background: the mouse is left alone and the game can sit behind other windows (not minimised)")
+        print("  " + paint("to stop", .dim) + "    Ctrl-C here, or hold Escape for a second in any app")
+    } else {
+        print("  " + paint("clicks", .dim) + "     with the real mouse: keep the game window in front and uncovered")
+        print("  " + paint("to stop", .dim) + "    hold Escape for a second, or push the pointer into the top-left corner of the screen.")
+        print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
+    }
+    print("")
+    if !options.noSetup { setUpForStats() }
+    var statsWave: Int? = nil
+    var lost = 0
+    while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
+        let started = Date()
+        if let window = findWindow(owner: options.app) {
+            let capturedAt = stamp()
+            let path = "\(outDir)/\(capturedAt)-\(String(format: "%03d", Int(Date().timeIntervalSince1970 * 1000) % 1000)).png"
+            if capture(window, to: path), let image = loadImage(path) {
+                let reading = readPanel(image)
+                if reading.panelOpen {
+                    lost = 0
+                    rememberReading(reading)
+                    if let wave = reading.panelWave, wave != statsWave {
+                        statsWave = wave
+                        takeStats()
+                    }
+                    recordOncePerWave(reading, capturedAt: capturedAt, path: path)
+                } else {
+                    // The modal was closed, or was left on STATS. Put it back.
+                    try? FileManager.default.removeItem(atPath: path)
+                    lost += 1
+                    if lost == 5 { print(timePrefix(capturedAt) + warning("the Wave Info table is not showing; trying to bring it back.")) }
+                    if let seen = look() {
+                        if !seen.modalOpen { _ = openModal() }
+                        showWaveInfo()
+                    }
+                }
+            }
+        } else {
+            print(timePrefix(stamp()) + warning("no window owned by \"\(options.app)\" is on screen"))
+        }
+        while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
+    }
+    stopNow()
 }
 
 while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
