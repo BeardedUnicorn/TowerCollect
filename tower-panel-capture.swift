@@ -44,6 +44,9 @@
 //                          it to glyph-templates.learned.json for later runs. This turns that off.
 //   --build-templates <dir>  Build glyph-templates.json from a folder of screenshots and the
 //                          reread.jsonl (or readings.jsonl) that says what each one shows.
+//   --build-stats-templates <dir>
+//                          Rebuild only the STATS set of glyph-templates.json, from a folder of
+//                          STATS screenshots and its stats.csv. The Wave Info sets are kept.
 //   --no-cross-checks      Do not require cells the panel repeats to agree with each other. Use on
 //                          a tier or account where an enemy-specific lab or battle condition makes
 //                          them differ, or every reading will be marked incomplete.
@@ -122,6 +125,7 @@ struct Options {
     var keepAll = false
     var cropKept = false
     var buildTemplates: String? = nil
+    var buildStatsTemplates: String? = nil
     var hours: Double? = nil
     var once = false
     var ocrFile: String? = nil
@@ -200,6 +204,7 @@ func parseOptions() -> Options {
             readerKind = value(flag)
             guard ["vote", "match", "auto"].contains(readerKind) else { fail("--reader is vote, match or auto") }
         case "--build-templates": options.buildTemplates = value(flag)
+        case "--build-stats-templates": options.buildStatsTemplates = value(flag)
         case "--no-learning": learningEnabled = false
         case "--hours":
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
@@ -1435,6 +1440,20 @@ struct GlyphTemplate: Codable {
 struct GlyphTemplates: Codable {
     var values: [GlyphTemplate] = [] // the cyan of the table and the footer
     var title: [GlyphTemplate] = [] // the white of the title
+    var stats: [GlyphTemplate] = [] // the cyan counts of the STATS tab, a lighter typeface
+
+    init(values: [GlyphTemplate] = [], title: [GlyphTemplate] = [], stats: [GlyphTemplate] = []) {
+        self.values = values
+        self.title = title
+        self.stats = stats
+    }
+    // A templates file written before the STATS set existed has no "stats" and still loads.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        values = try container.decodeIfPresent([GlyphTemplate].self, forKey: .values) ?? []
+        title = try container.decodeIfPresent([GlyphTemplate].self, forKey: .title) ?? []
+        stats = try container.decodeIfPresent([GlyphTemplate].self, forKey: .stats) ?? []
+    }
 }
 
 /// glyph-templates.json sits beside this script; TOWER_TEMPLATES names another. A compiled copy
@@ -1488,8 +1507,19 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     // Drawings learned from the vote in earlier runs sit in their own file beside the templates.
     if let more = FileManager.default.contents(atPath: learnedPath), let extra = try? JSONDecoder().decode(GlyphTemplates.self, from: more) { learned = extra }
     let ready = (indexed(decoded.values + learned.values), indexed(decoded.title + learned.title))
+    statsIndex = indexed(decoded.stats + learned.stats)
     loadedTemplates = ready
     return ready
+}
+/// The STATS tab's drawings, loaded with the others.
+var statsIndex: TemplateIndex = [:]
+
+/// Writes the drawings learned so far beside the templates, while capturing.
+func saveLearned() {
+    guard learningPersists else { return }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    if let data = try? encoder.encode(learned) { FileManager.default.createFile(atPath: learnedPath, contents: data) }
 }
 
 // Learning from the vote. A character's drawing depends on where it lands on the pixel grid, which
@@ -1552,11 +1582,7 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
     learn(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
     guard !fresh.isEmpty else { return }
     learnedCount += fresh.count
-    if learningPersists {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(learned) { FileManager.default.createFile(atPath: learnedPath, contents: data) }
-    }
+    saveLearned()
     print(paint("          + the matcher learned \(fresh.count) new drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
 }
 
@@ -1747,7 +1773,9 @@ func buildTemplates(from folder: String) {
             return a.shape.ink.lexicographicallyPrecedes(b.shape.ink)
         }
     }
-    let templates = GlyphTemplates(values: collected(false), title: collected(true))
+    // The STATS set is built apart (--build-stats-templates); what the file already has is kept.
+    let kept = FileManager.default.contents(atPath: templatesPath).flatMap { try? JSONDecoder().decode(GlyphTemplates.self, from: $0) }?.stats ?? []
+    let templates = GlyphTemplates(values: collected(false), title: collected(true), stats: kept)
     func summary(_ list: [GlyphTemplate]) -> String {
         Dictionary(grouping: list, by: { $0.character }).sorted { $0.key < $1.key }.map { "\($0.key)×\($0.value.count)" }.joined(separator: " ")
     }
@@ -1802,18 +1830,60 @@ func repairCount(_ text: String) -> String {
     return String(bare.map { c -> Character in "OoD".contains(c) ? "0" : ("lI".contains(c) ? "1" : c) })
 }
 
-/// The Total Enemies section in a screenshot of the STATS tab. The list is in a lighter typeface
-/// than the Wave Info table, so the glyph templates do not fit it; it is read by the recogniser,
-/// each way of preparing the screenshot in turn, until a reading passes: every row a number, the
-/// type rows adding up to the total, and no count lower than the last time.
+/// Where each row's count is, cut into glyphs: the row is found by its label (which the recogniser
+/// reads reliably) and the glyphs by their ink, in a band of pixel rows level with the label.
+func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
+    func label(_ name: String) -> Word? {
+        // The section's heading says "Total Enemies" too; the row is the one further left.
+        words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }.min { $0.box.minX < $1.box.minX }
+    }
+    let labels = statNames.compactMap { name in label(name).map { (name, $0) } }
+    // The band is as tall as the shortest label read plus a little: a label with a tail ("Rays")
+    // has a taller box, and rows are only about twice a label's height apart.
+    guard let shortest = labels.map({ $0.1.box.height }).min() else { return [:] }
+    let height = CGFloat(pixels.height), width = CGFloat(pixels.width), reach = shortest * 0.8
+    var found: [(String, [Piece])] = []
+    for (name, word) in labels {
+        let band = max(0, Int((1 - word.box.midY - reach) * height))..<min(pixels.height, Int((1 - word.box.midY + reach) * height))
+        let pieces = glyphPieces(pixels, white: false, x: Int(0.55 * width)..<Int(0.97 * width), line: band)
+        if !pieces.isEmpty { found.append((name, pieces)) }
+    }
+    // A digit's height, the same in every row: the commonest height of all the glyphs.
+    guard let unit = median(found.flatMap { $0.1 }.map { $0.height }) else { return [:] }
+    var cells: [String: GlyphRun] = [:]
+    for (name, pieces) in found {
+        let top = pieces.filter { $0.height * 10 >= unit * 8 }.map { $0.y0 }.min() ?? pieces.map { $0.y0 }.min() ?? 0
+        cells[name] = GlyphRun(pieces: pieces, top: top, unit: unit)
+    }
+    return cells
+}
+
+/// Drawings from the STATS tab waiting to be learned: the character each was given, and at which waves.
+var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
+/// How many rows of the last STATS reading came from glyphs, of the rows it has.
+var statsRowsByGlyph = 0
+
+/// The Total Enemies section in a screenshot of the STATS tab.
+///
+/// The labels and the title are read by the recogniser, which it does reliably. The counts are
+/// matched glyph by glyph against stored drawings, as the Wave Info table is: the recogniser drops
+/// a lone digit now and then (a "3" as surely as a "0"), and a count is right-aligned, so a lone
+/// digit is drawn exactly like the last digit of a longer number and is covered by drawings learned
+/// from those. A count whose glyphs are not all known falls back to what the recogniser read.
+///
+/// A reading stands only if every row is a number, the type rows add up to the total, and no
+/// count is lower than the last time. Readings that pass teach the matcher the drawings it did not
+/// know (see the learning notes above learnFromVote: the same two-wave rule applies).
 func readStats(_ image: CGImage) -> StatsReading {
     var best = StatsReading()
     let pixels = Pixels(image)
+    if matcherAvailable { _ = glyphTemplates() }
     defer { activePreparation = preparations[0] }
     for preparation in preparations {
         activePreparation = preparation
         var reading = StatsReading()
         let words = recognise(image)
+        var read: [String: String] = [:] // what the recogniser gave for each row
         for row in groupIntoRows(words) {
             let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             if reading.wave == nil, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
@@ -1822,39 +1892,39 @@ func readStats(_ image: CGImage) -> StatsReading {
             }
             guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTq]?)$"#, in: text) else { continue }
             let label = m[1].trimmingCharacters(in: .whitespaces)
-            guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), reading.texts[name] == nil else { continue }
+            guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), read[name] == nil else { continue }
             let count = repairCount(m[2])
-            if panelAmount(count) != nil { reading.texts[name] = count }
+            if panelAmount(count) != nil { read[name] = count }
         }
-        func label(_ name: String) -> Word? {
-            words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }.min { $0.box.minX < $1.box.minX }
-        }
-        // The recogniser cannot be made to see a lone zero reliably, so a zero is recognised by its
-        // shape instead: the row's count is a single glyph, and that glyph is a ring, with ink at
-        // the middle of each side and none at its centre. No other digit is.
-        for name in statNames where reading.texts[name] == nil {
-            guard let word = label(name), let pixels = pixels else { continue }
-            let height = CGFloat(pixels.height), width = CGFloat(pixels.width)
-            // The band of pixel rows the count sits in: level with the label, and as tall as the
-            // shortest label read plus a little, since a label with a tail ("Rays") has a taller box
-            // and rows are only about twice a label's height apart.
-            let reach = (statNames.compactMap { label($0)?.box.height }.min() ?? word.box.height) * 0.8
-            let band = max(0, Int((1 - word.box.midY - reach) * height))..<min(pixels.height, Int((1 - word.box.midY + reach) * height))
-            let pieces = glyphPieces(pixels, white: false, x: Int(0.55 * width)..<Int(0.97 * width), line: band)
-            guard pieces.count == 1, let piece = pieces.first, piece.width >= 6, piece.height >= 8 else { continue }
-            // Ink somewhere in a part of the glyph's box, given as fractions of it.
-            func ink(x: ClosedRange<Double>, y: ClosedRange<Double>) -> Bool {
-                let columns = (piece.x0 + Int(Double(piece.width - 1) * x.lowerBound))...(piece.x0 + Int(Double(piece.width - 1) * x.upperBound))
-                let rows = (piece.y0 + Int(Double(piece.height - 1) * y.lowerBound))...(piece.y0 + Int(Double(piece.height - 1) * y.upperBound))
-                return rows.contains { row in columns.contains { pixels.isInk($0, row, white: false) } }
+        let cells = pixels.map { statsCells($0, words: words) } ?? [:]
+        var byGlyph = 0
+        for name in statNames {
+            // By glyph, when every glyph of the count is a known drawing.
+            if let pixels = pixels, let run = cells[name] {
+                let spelled = spell(pixels, run, with: statsIndex, white: false)
+                if spelled.sure, panelAmount(spelled.text) != nil {
+                    reading.texts[name] = spelled.text
+                    byGlyph += 1
+                    continue
+                }
             }
-            let ring = ink(x: 0.4...0.6, y: 0...0.2) && ink(x: 0.4...0.6, y: 0.8...1) && ink(x: 0...0.25, y: 0.4...0.6) && ink(x: 0.75...1, y: 0.4...0.6)
-                && !ink(x: 0.35...0.65, y: 0.25...0.75)
-            if ring { reading.texts[name] = "0" }
-        }
-        // Any other count the first pass missed is read again from its own cell.
-        for name in statNames where reading.texts[name] == nil {
-            guard let word = label(name) else { continue }
+            if let text = read[name] { reading.texts[name] = text; continue }
+            // A lone zero the recogniser dropped: a single glyph that is a ring, with ink at the
+            // middle of each side and none at its centre. No other digit is.
+            if let pixels = pixels, let run = cells[name], run.pieces.count == 1, let piece = run.pieces.first, piece.width >= 6, piece.height >= 8 {
+                func ink(x: ClosedRange<Double>, y: ClosedRange<Double>) -> Bool {
+                    let columns = (piece.x0 + Int(Double(piece.width - 1) * x.lowerBound))...(piece.x0 + Int(Double(piece.width - 1) * x.upperBound))
+                    let rows = (piece.y0 + Int(Double(piece.height - 1) * y.lowerBound))...(piece.y0 + Int(Double(piece.height - 1) * y.upperBound))
+                    return rows.contains { row in columns.contains { pixels.isInk($0, row, white: false) } }
+                }
+                if ink(x: 0.4...0.6, y: 0...0.2) && ink(x: 0.4...0.6, y: 0.8...1) && ink(x: 0...0.25, y: 0.4...0.6) && ink(x: 0.75...1, y: 0.4...0.6)
+                    && !ink(x: 0.35...0.65, y: 0.25...0.75) {
+                    reading.texts[name] = "0"
+                    continue
+                }
+            }
+            // Last, the recogniser shown just this row's cell.
+            guard let word = words.filter({ $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }).min(by: { $0.box.minX < $1.box.minX }) else { continue }
             let tall = word.box.height
             let cell = CGRect(x: 0.55, y: word.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
@@ -1863,14 +1933,116 @@ func readStats(_ image: CGImage) -> StatsReading {
                 if panelAmount(count) != nil { reading.texts[name] = count; break }
             }
         }
-        let notFallen = lastStats.map { last in statNames.allSatisfy { (reading.value($0) ?? -1) >= (last.value($0) ?? 0) * 0.999 } } ?? true
-        if reading.complete, notFallen { return reading }
-        if reading.texts.count > best.texts.count || best.wave == nil { best = reading }
+        // Counts only ever rise within a battle. A wave lower than the last one read is a new
+        // battle, and there the counts start again.
+        let sameBattle = lastStats.map { $0.tier == reading.tier && ($0.wave ?? 0) <= (reading.wave ?? 0) } ?? false
+        let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
+        if reading.complete, notFallen {
+            statsRowsByGlyph = byGlyph
+            if let pixels = pixels { learnStats(pixels, cells, reading) }
+            return reading
+        }
+        // One type row unread and everything else in place: the row can only be the total less
+        // the others. That figure is not written into the reading (it would make the sum check
+        // prove nothing), but it does say what the unread glyphs are, so they can be learned and
+        // the row read by glyph from then on.
+        let unread = statParts.filter { reading.texts[$0] == nil }
+        if unread.count == 1, notFallen, let pixels = pixels, let total = reading.value("Total Enemies"), reading.wave != nil,
+           firstMatch(#"^\d+$"#, in: reading.texts["Total Enemies"] ?? "") != nil {
+            let others = statParts.filter { $0 != unread[0] }.compactMap { reading.value($0) }.reduce(0, +)
+            if total >= others {
+                var filled = reading
+                filled.texts[unread[0]] = String(Int(total - others))
+                learnStats(pixels, cells, filled, only: unread[0])
+            }
+        }
+        if reading.texts.count > best.texts.count || best.wave == nil { best = reading; statsRowsByGlyph = byGlyph }
     }
     // Nothing passed every check. The best attempt goes back with its total taken out, so it
     // cannot be mistaken for a complete reading.
     if best.complete { best.texts["Total Enemies"] = nil }
     return best
+}
+
+/// Teaches the matcher the STATS drawings it did not know, from a reading that passed every check.
+/// The total and the twelve types are covered by the sum check. Summoned Enemies is not, but it is
+/// the only row with a point and a suffix ("2.08K"), so it teaches too; like every drawing, one of
+/// its glyphs is only kept once two different waves have given it the same character.
+func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsReading, only: String? = nil) {
+    guard learningEnabled, let wave = reading.wave else { return }
+    var fresh: [String] = []
+    var seenHere: Set<GlyphShape> = []
+    for name in statNames where only == nil || name == only {
+        guard let run = cells[name], let text = reading.texts[name], run.pieces.count == text.count else { continue }
+        for (piece, letter) in zip(run.pieces, text) {
+            let character = String(letter)
+            let shape = GlyphShape(pixels, piece, in: run, white: false)
+            let match = nearest(shape, in: statsIndex)
+            if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
+            guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
+            notedStats[shape, default: [:]][character, default: []].insert(wave)
+            guard let votes = notedStats[shape], votes.count == 1, votes[character]!.count >= 2 else { continue }
+            notedStats[shape] = nil
+            statsIndex[shape.width * 1000 + shape.rows, default: []].append(PackedGlyph(shape, character: character))
+            learned.stats.append(GlyphTemplate(character: character, shape: shape, samples: 2))
+            fresh.append(character)
+        }
+    }
+    guard !fresh.isEmpty else { return }
+    learnedCount += fresh.count
+    saveLearned()
+    print(paint("          + the matcher learned \(fresh.count) new STATS drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
+}
+
+/// --build-stats-templates: rebuilds the STATS set of the templates file from a folder's STATS
+/// screenshots and the stats.csv (or reread-stats.csv) that says what each one shows. The Wave
+/// Info sets in the file are left as they are.
+func buildStatsTemplates(from folder: String) {
+    let source = ["stats.csv", "reread-stats.csv"].map { "\(folder)/\($0)" }.first { FileManager.default.fileExists(atPath: $0) }
+    guard let path = source, let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail("no stats.csv or reread-stats.csv in \(folder)") }
+    guard let data = FileManager.default.contents(atPath: templatesPath), var templates = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
+        fail("\(templatesPath) is missing. Build it with --build-templates first.")
+    }
+    let lines = text.split(whereSeparator: { $0.isNewline }).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+    guard let header = lines.first, let fileColumn = header.firstIndex(of: "file"), let completeColumn = header.firstIndex(of: "complete") else { fail("\(path) has no header") }
+    var seen: [GlyphShape: [String: Int]] = [:]
+    var used = 0, cellsUsed = 0, miscounted = 0
+    for line in lines.dropFirst() where line.count == header.count && line[completeColumn] == "yes" {
+        guard let image = loadImage("\(folder)/\(line[fileColumn])"), let pixels = Pixels(image) else { continue }
+        let cells = statsCells(pixels, words: recognise(image))
+        used += 1
+        for name in statNames {
+            guard let column = header.firstIndex(of: name.replacingOccurrences(of: " ", with: "")), let run = cells[name] else { continue }
+            let truth = line[column]
+            guard run.pieces.count == truth.count else { miscounted += 1; continue }
+            cellsUsed += 1
+            for (piece, letter) in zip(run.pieces, truth) {
+                seen[GlyphShape(pixels, piece, in: run, white: false), default: [:]][String(letter), default: 0] += 1
+            }
+        }
+    }
+    var made: [GlyphTemplate] = []
+    var conflicts = 0
+    for (shape, labels) in seen {
+        let total = labels.values.reduce(0, +)
+        // Every label here comes from a reading whose rows added up, so a drawing seen once is kept.
+        guard let top = labels.max(by: { $0.value < $1.value }), total >= 1 else { continue }
+        if labels.count > 1 { conflicts += 1 }
+        made.append(GlyphTemplate(character: top.key, shape: shape, samples: total))
+    }
+    templates.stats = made.sorted { a, b in
+        if a.character != b.character { return a.character < b.character }
+        if a.samples != b.samples { return a.samples > b.samples }
+        return a.shape.ink.lexicographicallyPrecedes(b.shape.ink)
+    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    guard let out = try? encoder.encode(templates), FileManager.default.createFile(atPath: templatesPath, contents: out) else { fail("could not write \(templatesPath)") }
+    let summary = Dictionary(grouping: templates.stats, by: { $0.character }).sorted { $0.key < $1.key }.map { "\($0.key)×\($0.value.count)" }.joined(separator: " ")
+    print("Read \(used) STATS screenshots; \(cellsUsed) counts, \(miscounted) skipped because the glyph count did not match.")
+    print("STATS drawings kept per character: \(summary)")
+    print("\(conflicts) drawings were labelled as more than one character. Wave Info sets unchanged: \(templates.values.count) and \(templates.title.count) drawings.")
+    print("Wrote \(templatesPath).")
 }
 
 let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") }).joined(separator: ",")
@@ -1888,6 +2060,8 @@ func describe(_ stats: StatsReading) -> String {
         line += paint("  \(name) ", .dim) + count(name)
     }
     line += paint("  summoned ", .dim) + count("Summoned Enemies")
+    // How the counts were read: all by glyph, or some by the recogniser.
+    line += paint(" │ ", .dim) + (statsRowsByGlyph >= stats.texts.count && !stats.texts.isEmpty ? paint("glyph", .dim) : paint("vote \(statsRowsByGlyph)/\(statNames.count) by glyph", .dim))
     if !stats.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     return line
 }
@@ -1991,6 +2165,11 @@ let options = parseOptions()
 
 if let folder = options.buildTemplates {
     buildTemplates(from: folder)
+    exit(0)
+}
+
+if let folder = options.buildStatsTemplates {
+    buildStatsTemplates(from: folder)
     exit(0)
 }
 
