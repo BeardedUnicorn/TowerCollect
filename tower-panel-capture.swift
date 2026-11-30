@@ -39,6 +39,9 @@
 //                          it is much faster in a compiled build but only fits the window size
 //                          the pictures were cut at. "auto" matches first and falls back to the
 //                          vote for any screenshot the matcher cannot read completely.
+//   --no-learning          Under --reader auto the matcher keeps any drawing it was unsure of once the
+//                          vote has given it the same character in two screenshots, and writes
+//                          it to glyph-templates.learned.json for later runs. This turns that off.
 //   --build-templates <dir>  Build glyph-templates.json from a folder of screenshots and the
 //                          reread.jsonl (or readings.jsonl) that says what each one shows.
 //   --no-cross-checks      Do not require cells the panel repeats to agree with each other. Use on
@@ -168,6 +171,7 @@ func parseOptions() -> Options {
             readerKind = value(flag)
             guard ["vote", "match", "auto"].contains(readerKind) else { fail("--reader is vote, match or auto") }
         case "--build-templates": options.buildTemplates = value(flag)
+        case "--no-learning": learningEnabled = false
         case "--hours":
             guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
             options.hours = v
@@ -883,20 +887,27 @@ func voted(_ reads: [Reading], firstPass: Bool) -> Reading {
     return result
 }
 
-/// The panel in a screenshot: read several ways, voted on, then checked.
+/// The panel in a screenshot, by whichever reader --reader names.
 func readPanel(_ image: CGImage) -> Reading {
     if readerKind == "match" { return matchPanel(image) }
-    if readerKind == "auto", matcherAvailable {
-        // The matcher is quick and, when it reads a panel completely, was never wrong on the
-        // screenshots it was tested on. Anything else goes to the vote: a glyph it is unsure of, a
-        // window size its templates do not fit, or no panel at all.
-        let matched = matchPanel(image)
-        if matched.complete {
-            readerCounts.match += 1
-            return matched
-        }
-        readerCounts.vote += 1
+    guard readerKind == "auto", matcherAvailable else { return votePanel(image) }
+    // The matcher is quick and, when it reads a panel completely, was never wrong on the
+    // screenshots it was tested on. Anything else goes to the vote: a glyph it is unsure of, a
+    // window size its templates do not fit, or no panel at all. What the vote then reads teaches
+    // the matcher the drawings it was unsure of.
+    let matched = matchPanel(image)
+    if matched.complete {
+        readerCounts.match += 1
+        return matched
     }
+    readerCounts.vote += 1
+    let voted = votePanel(image)
+    learnFromVote(image, voted)
+    return voted
+}
+
+/// The panel in a screenshot by the text recogniser: read several ways, voted on, then checked.
+func votePanel(_ image: CGImage) -> Reading {
     var reads: [(reading: Reading, bands: [String: CGRect])] = []
     func read(_ preparation: Preparation) {
         activePreparation = preparation
@@ -1299,9 +1310,77 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     guard let data = FileManager.default.contents(atPath: templatesPath), let decoded = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
         fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>.")
     }
-    let ready = (indexed(decoded.values), indexed(decoded.title))
+    // Drawings learned from the vote in earlier runs sit in their own file beside the templates.
+    if let more = FileManager.default.contents(atPath: learnedPath), let extra = try? JSONDecoder().decode(GlyphTemplates.self, from: more) { learned = extra }
+    let ready = (indexed(decoded.values + learned.values), indexed(decoded.title + learned.title))
     loadedTemplates = ready
     return ready
+}
+
+// Learning from the vote. A character's drawing depends on where it lands on the pixel grid, which
+// depends on the characters before it, so new drawings keep turning up (the O suffix after its
+// number changed width; a 6 in a mass that had never started with one). Under --reader auto each
+// one costs a slow vote for as long as it stays on the panel. So when the vote has read a
+// screenshot completely, any drawing the matcher was unsure of is noted with the character the
+// vote gave it, and once the same drawing has been given the same character in two screenshots it
+// becomes a template. A drawing the matcher already took for some other character, closely, is
+// never learned: that is a disagreement, not a new drawing.
+
+/// Whether the matcher learns from the vote. Off with --no-learning.
+var learningEnabled = true
+/// Whether what is learned is also written to `learnedPath`. On while capturing; off when old
+/// screenshots are read again, so a re-read never changes what a later capture knows.
+var learningPersists = false
+let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.json"
+var learned = GlyphTemplates()
+var noted: [Bool: [GlyphShape: [String: Int]]] = [false: [:], true: [:]]
+var learnedCount = 0
+
+func learnFromVote(_ image: CGImage, _ voted: Reading) {
+    guard learningEnabled, voted.complete, let tier = voted.tier, let wave = voted.panelWave,
+          let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else { return }
+    _ = glyphTemplates()
+    var fresh: [String] = []
+    var seenHere: Set<GlyphShape> = []
+    func learn(_ run: GlyphRun, _ truth: String, white: Bool) {
+        // Glyphs that touch come out as one piece, and then there is no telling which is which.
+        guard run.pieces.count == truth.count else { return }
+        for (piece, letter) in zip(run.pieces, truth) {
+            let character = String(letter)
+            let shape = GlyphShape(pixels, piece, in: run, white: white)
+            let match = nearest(shape, in: white ? loadedTemplates!.title : loadedTemplates!.values)
+            if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
+            guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
+            noted[white]![shape, default: [:]][character, default: 0] += 1
+            guard let votes = noted[white]![shape], votes.count == 1, votes[character]! >= 2 else { continue }
+            noted[white]![shape] = nil
+            let key = shape.width * 1000 + shape.rows
+            if white {
+                loadedTemplates!.title[key, default: []].append(PackedGlyph(shape, character: character))
+                learned.title.append(GlyphTemplate(character: character, shape: shape, samples: 2))
+            } else {
+                loadedTemplates!.values[key, default: []].append(PackedGlyph(shape, character: character))
+                learned.values.append(GlyphTemplate(character: character, shape: shape, samples: 2))
+            }
+            fresh.append(character)
+        }
+    }
+    for (index, name) in enemyNames.enumerated() {
+        guard let values = voted.enemies[name], values.count == columnNames.count else { continue }
+        for column in columnNames.indices { learn(glyphs.table[index][column], values[column], white: false) }
+    }
+    if let active = voted.activeEnemies, let rate = voted.spawnRate { learn(glyphs.footer[0], "\(active)(\(rate))", white: false) }
+    if let skips = voted.attackSkips { learn(glyphs.footer[1], String(skips), white: false) }
+    if let skips = voted.healthSkips { learn(glyphs.footer[2], String(skips), white: false) }
+    learn(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
+    guard !fresh.isEmpty else { return }
+    learnedCount += fresh.count
+    if learningPersists {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        if let data = try? encoder.encode(learned) { FileManager.default.createFile(atPath: learnedPath, contents: data) }
+    }
+    print(paint("          + the matcher learned \(fresh.count) new drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
 }
 
 /// How far off the best template may be, and how much better than the best template of any other
@@ -1643,7 +1722,9 @@ if let dir = options.reread {
         print(timePrefix(capturedAt) + describe(reading))
     }
     print(paint("Read \(files.count) screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
-    if readerKind == "auto", matcherAvailable { print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote).") }
+    if readerKind == "auto", matcherAvailable {
+        print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote). New drawings learned: \(learnedCount) (not saved: this was a re-read).")
+    }
     exit(0)
 }
 
@@ -1670,6 +1751,7 @@ let stamp: () -> String = {
 }
 
 let outDir = options.outDir ?? "out/\(stamp())"
+learningPersists = true
 do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
 let csvPath = "\(outDir)/readings.csv"
 let jsonPath = "\(outDir)/readings.jsonl"
@@ -1681,7 +1763,8 @@ print("  " + paint("mode", .dim) + "       " + (options.everyWave
     ? "one reading per wave, looking every \(options.interval)s"
     : "capturing every \(Int(options.interval))s"))
 print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
-                                                   "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!)
+                                                   "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
+    + (readerKind == "auto" && learningEnabled ? paint(" (and it learns from the vote)", .dim) : ""))
 if options.cropKept {
     print("  " + paint("keeping", .dim) + "    every reading's screenshot, cut down to the panel (about 0.7 MB each)")
 } else if options.keepAll {
@@ -1848,3 +1931,7 @@ while deadline.map({ Date() < $0 }) ?? true {
 }
 flushHeld()
 print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
+if readerKind == "auto", matcherAvailable {
+    print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
+        + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+}
