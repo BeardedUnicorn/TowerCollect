@@ -40,7 +40,7 @@
 //                          the pictures were cut at. "auto" matches first and falls back to the
 //                          vote for any screenshot the matcher cannot read completely.
 //   --no-learning          Under --reader auto the matcher keeps any drawing it was unsure of once the
-//                          vote has given it the same character in two screenshots, and writes
+//                          vote has given it the same character at two different waves, and writes
 //                          it to glyph-templates.learned.json for later runs. This turns that off.
 //   --build-templates <dir>  Build glyph-templates.json from a folder of screenshots and the
 //                          reread.jsonl (or readings.jsonl) that says what each one shows.
@@ -1322,8 +1322,8 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
 // number changed width; a 6 in a mass that had never started with one). Under --reader auto each
 // one costs a slow vote for as long as it stays on the panel. So when the vote has read a
 // screenshot completely, any drawing the matcher was unsure of is noted with the character the
-// vote gave it, and once the same drawing has been given the same character in two screenshots it
-// becomes a template. A drawing the matcher already took for some other character, closely, is
+// vote gave it, and once the same drawing has been given the same character at two different waves
+// it becomes a template. A drawing the matcher already took for some other character, closely, is
 // never learned: that is a disagreement, not a new drawing.
 
 /// Whether the matcher learns from the vote. Off with --no-learning.
@@ -1333,7 +1333,8 @@ var learningEnabled = true
 var learningPersists = false
 let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.json"
 var learned = GlyphTemplates()
-var noted: [Bool: [GlyphShape: [String: Int]]] = [false: [:], true: [:]]
+/// Drawings waiting to be learned: the character the vote gave each, and the waves it gave it at.
+var noted: [Bool: [GlyphShape: [String: Set<Int>]]] = [false: [:], true: [:]]
 var learnedCount = 0
 
 func learnFromVote(_ image: CGImage, _ voted: Reading) {
@@ -1351,8 +1352,9 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
             let match = nearest(shape, in: white ? loadedTemplates!.title : loadedTemplates!.values)
             if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
             guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
-            noted[white]![shape, default: [:]][character, default: 0] += 1
-            guard let votes = noted[white]![shape], votes.count == 1, votes[character]! >= 2 else { continue }
+            // Several looks fall in one wave and show the same panel, so they are one sighting.
+            noted[white]![shape, default: [:]][character, default: []].insert(wave)
+            guard let votes = noted[white]![shape], votes.count == 1, votes[character]!.count >= 2 else { continue }
             noted[white]![shape] = nil
             let key = shape.width * 1000 + shape.rows
             if white {
@@ -1897,7 +1899,15 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String) {
     }
 }
 
-while deadline.map({ Date() < $0 }) ?? true {
+// Ctrl-C asks the loop to finish its current look and stop, so the last held reading is written
+// and the closing totals are printed. A second Ctrl-C quits at once.
+var stopRequested: sig_atomic_t = 0
+signal(SIGINT) { _ in
+    if stopRequested != 0 { _exit(130) }
+    stopRequested = 1
+}
+
+while stopRequested == 0, deadline.map({ Date() < $0 }) ?? true {
     let started = Date()
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
@@ -1926,9 +1936,10 @@ while deadline.map({ Date() < $0 }) ?? true {
         print(timePrefix(stamp()) + warning("no window owned by \"\(options.app)\" is on screen"))
     }
     if options.once { break }
-    let remaining = options.interval - Date().timeIntervalSince(started)
-    if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+    // Wait out the interval in short steps, so Ctrl-C is answered straight away.
+    while stopRequested == 0, Date().timeIntervalSince(started) < options.interval { Thread.sleep(forTimeInterval: 0.1) }
 }
+if stopRequested != 0 { print("") }
 flushHeld()
 print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath).")
 if readerKind == "auto", matcherAvailable {
