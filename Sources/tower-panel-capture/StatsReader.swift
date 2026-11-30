@@ -94,7 +94,7 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 ///
 /// A reading stands only if every row is a number, the type rows add up to the total, and no
 /// count is lower than the last time. Readings that pass teach the matcher the drawings it did not
-/// know (see the learning notes above learnFromVote: the same two-wave rule applies).
+/// know (see the notes at the head of GlyphLearner.swift: the same two-wave rule applies).
 ///
 /// `expecting` is the tier and wave the Wave Info tab had just shown. The title here is read once,
 /// with no vote, so a title that is not that wave or one of the two after it is taken as misread
@@ -218,43 +218,6 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         best.voteRows.removeAll { $0 == "Total Enemies" }
     }
     return best
-}
-
-/// Teaches the matcher the STATS drawings it did not know, from a reading that passed every check.
-/// The total and the twelve types are covered by the sum check. Summoned Enemies is not, but it is
-/// the only row with a point and a suffix ("2.08K"), so it teaches too; like every drawing, one of
-/// its glyphs is only kept once two different waves have given it the same character.
-func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsReading, only: String? = nil) {
-    guard learningEnabled, let wave = reading.wave else { return }
-    learningLock.lock()
-    defer { learningLock.unlock() }
-    var fresh: [String] = []
-    var notedNow: [String] = []
-    var seenHere: Set<GlyphShape> = []
-    for name in statNames where only == nil || name == only {
-        guard let run = cells[name], let text = reading.texts[name], run.pieces.count == text.count else { continue }
-        for (piece, letter) in zip(run.pieces, text) {
-            let character = String(letter)
-            let shape = GlyphShape(pixels, piece, in: run, white: false)
-            let match = nearest(shape, in: statsIndex)
-            if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
-            guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
-            let firstThisWave = notedStats[shape, default: [:]][character, default: []].insert(wave).inserted
-            guard let votes = notedStats[shape], votes.count == 1, votes[character]!.count >= 2 else {
-                if firstThisWave { notedNow.append(character) }
-                continue
-            }
-            notedStats[shape] = nil
-            statsIndex[shape.width * 1000 + shape.rows, default: []].append(PackedGlyph(shape, character: character))
-            learned.stats.append(GlyphTemplate(character: character, shape: shape, samples: 2))
-            fresh.append(character)
-        }
-    }
-    sayNoted(notedNow, wave: wave, what: "STATS")
-    guard !fresh.isEmpty else { return }
-    learnedCount += fresh.count
-    saveLearned()
-    print(paint("          + the matcher learned \(fresh.count) new STATS drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
 }
 
 /// --build-stats-templates: rebuilds the STATS set of the templates file from a folder's STATS

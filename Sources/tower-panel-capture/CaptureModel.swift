@@ -148,6 +148,8 @@ final class CaptureModel {
     var learned = 0
     /// Drawings a vote has named once, waiting for a second wave before they are learned.
     var waiting = 0
+    /// Times a complete vote read a drawing as one character where the matcher, closely, reads another.
+    var disputed = 0
     /// Screenshots taken and not yet read (the readers work apart from the capture).
     var readingBehind = 0
 

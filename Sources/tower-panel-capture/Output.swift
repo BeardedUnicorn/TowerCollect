@@ -162,7 +162,7 @@ func ink(_ text: String, _ code: String) -> String {
 
 
 /// A recorded wave, with the STATS reading taken for it if there was one.
-func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int, waiting: Int) {
+func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?, learned: Int, waiting: Int, disputed: Int = 0) {
     switch outputView {
     case .dashboard:
         let line = stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
@@ -171,6 +171,7 @@ func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?
             dashboardModel.record(wave, stats: stats)
             dashboardModel.learned = learned
             dashboardModel.waiting = waiting
+            dashboardModel.disputed = disputed
             dashboardModel.log(line)
         }
     case .plain:

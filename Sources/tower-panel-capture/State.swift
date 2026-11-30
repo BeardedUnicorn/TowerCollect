@@ -84,11 +84,15 @@ final class Learning: @unchecked Sendable {
     /// The STATS tab's drawings, loaded with the others.
     var statsIndex: TemplateIndex = [:]
     var learned: GlyphTemplates = GlyphTemplates()
-    /// Drawings waiting to be learned: the character the vote gave each, and the waves it gave it at.
-    var noted: [Bool: [GlyphShape: [String: Set<Int>]]] = [false: [:], true: [:]]
-    /// Drawings from the STATS tab waiting to be learned: the character each was given, and at which waves.
-    var notedStats: [GlyphShape: [String: Set<Int>]] = [:]
+    /// What each set is waiting to learn and has been contradicted on.
+    var learners: [GlyphSet: GlyphLearner] = [.values: GlyphLearner(), .title: GlyphLearner(), .stats: GlyphLearner()]
     var learnedCount: Int = 0
+    /// Times a complete vote read a drawing as one character where the matcher, closely, reads another.
+    var disputedCount: Int = 0
+    /// Why the learned file as it was found must be kept before anything is saved over it, if it must.
+    var learnedFileSuspect: String? = nil
+    /// Whether a failure to save the learned drawings has been said.
+    var saveFailureSaid: Bool = false
 }
 let learning = Learning()
 
@@ -202,8 +206,6 @@ var lastStats: StatsReading? { get { statsMemory.lastStats } set { statsMemory.l
 var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? { get { learning.loadedTemplates } set { learning.loadedTemplates = newValue } }
 var statsIndex: TemplateIndex { get { learning.statsIndex } set { learning.statsIndex = newValue } }
 var learned: GlyphTemplates { get { learning.learned } set { learning.learned = newValue } }
-var noted: [Bool: [GlyphShape: [String: Set<Int>]]] { get { learning.noted } set { learning.noted = newValue } }
-var notedStats: [GlyphShape: [String: Set<Int>]] { get { learning.notedStats } set { learning.notedStats = newValue } }
 var learnedCount: Int { get { learning.learnedCount } set { learning.learnedCount = newValue } }
 var lastSignature: String? { get { recording.lastSignature } set { recording.lastSignature = newValue } }
 var previousUnkept: (path: String, image: CGImage?)? { get { recording.previousUnkept } set { recording.previousUnkept = newValue } }

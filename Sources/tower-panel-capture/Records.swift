@@ -153,7 +153,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     wave.readSeconds = delay
     wave.visitSeconds = visit
     wave.learned = learnedSoFar
-    emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings)
+    emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings, disputed: disputedSoFar)
 }
 
 /// A reading as the dashboard and the log take it: the chances as numbers, and the few other

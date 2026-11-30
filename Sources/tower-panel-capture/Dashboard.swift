@@ -359,8 +359,12 @@ struct DashboardView: View {
         let readersShown = room >= readers.count + 3 ? " · " + readers : ""
         room -= readersShown.count
         let learnedText = "learned \(model.learned)"
-        let showLearned = (model.learned > 0 || model.waiting > 0) && room >= learnedText.count + 3
+        let showLearned = (model.learned > 0 || model.waiting > 0 || model.disputed > 0) && room >= learnedText.count + 3
         room -= showLearned ? learnedText.count + 3 : 0
+        // A vote that contradicts a drawing the matcher has is worth more room than one that waits.
+        let disputedText = " · \(model.disputed) disputed by a vote"
+        let showDisputed = showLearned && model.disputed > 0 && room >= disputedText.count
+        room -= showDisputed ? disputedText.count : 0
         let waitingText = " · \(model.waiting) waiting for a second sighting"
         return HStack(spacing: 0) {
             Text(head).foregroundStyle(Palette.muted)
@@ -372,6 +376,7 @@ struct DashboardView: View {
                 Text(" · ").foregroundStyle(Palette.muted)
                 Text(learnedText).foregroundStyle(model.learned > 0 ? Palette.good : Palette.muted)
                     .feedbackEffect(.shine, trigger: model.learned)
+                if showDisputed { Text(disputedText).foregroundStyle(Palette.warn) }
                 if model.waiting > 0, room >= waitingText.count { Text(waitingText).foregroundStyle(Palette.muted) }
             }
             Spacer(minLength: 1)

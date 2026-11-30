@@ -209,20 +209,34 @@ struct GlyphShape: Codable, Hashable, Sendable {
         }
     }
 
-    // Stored as hexadecimal, four pixels a digit, so the templates file stays small.
+    init(width: Int, rows: Int, ink: [UInt8]) {
+        self.width = width
+        self.rows = rows
+        self.ink = ink
+    }
+
+    // Stored as hexadecimal, four pixels a digit, so the templates file stays small. A mask that
+    // is not hexadecimal, or not the length its size needs, is not a drawing and is refused:
+    // filling it out with blanks would make a template of something the game never drew.
     enum CodingKeys: String, CodingKey { case width, rows, ink }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         width = try values.decode(Int.self, forKey: .width)
         rows = try values.decode(Int.self, forKey: .rows)
         let packed = try values.decode(String.self, forKey: .ink)
+        guard width > 0, rows > 0, packed.count == (width * rows + 3) / 4 else {
+            throw DecodingError.dataCorruptedError(forKey: .ink, in: values, debugDescription: "a \(width) by \(rows) glyph needs \((max(0, width * rows) + 3) / 4) digits of ink, not \(packed.count)")
+        }
         var bits: [UInt8] = []
         bits.reserveCapacity(packed.count * 4)
         for digit in packed {
-            let nibble = UInt8(digit.hexDigitValue ?? 0)
+            guard let value = digit.hexDigitValue else {
+                throw DecodingError.dataCorruptedError(forKey: .ink, in: values, debugDescription: "\"\(digit)\" is not a hexadecimal digit")
+            }
+            let nibble = UInt8(value)
             bits += [(nibble >> 3) & 1, (nibble >> 2) & 1, (nibble >> 1) & 1, nibble & 1]
         }
-        ink = Array(bits.prefix(width * rows)) + [UInt8](repeating: 0, count: max(0, width * rows - bits.count))
+        ink = Array(bits.prefix(width * rows))
     }
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
@@ -244,24 +258,75 @@ struct GlyphTemplate: Codable, Sendable {
     var character: String
     var shape: GlyphShape
     var samples: Int
+    // Where a learned drawing came from: when it was learned, and the tier and waves whose votes
+    // named it. A drawing from the shipped templates file has none of these.
+    var learnedAt: String? = nil
+    var tier: Int? = nil
+    var waves: [Int]? = nil
+}
+
+/// A learned drawing taken out of use because complete votes read it as another character.
+struct RetiredGlyph: Codable, Sendable {
+    var set: GlyphSet
+    var template: GlyphTemplate
+    var retiredAt: String
+    /// What the vote that retired it read the drawing as, and at which wave.
+    var votedAs: String
+    var wave: Int
 }
 
 struct GlyphTemplates: Codable, Sendable {
     var values: [GlyphTemplate] = [] // the cyan of the table and the footer
     var title: [GlyphTemplate] = [] // the white of the title
     var stats: [GlyphTemplate] = [] // the cyan counts of the STATS tab, a lighter typeface
+    /// Learned drawings taken out of use. Only the learned file has any.
+    var retired: [RetiredGlyph]? = nil
+    /// Entries of the file that were not drawings (see GlyphShape) and were left out. Not written.
+    var rejected = 0
+
+    enum CodingKeys: String, CodingKey { case values, title, stats, retired }
 
     init(values: [GlyphTemplate] = [], title: [GlyphTemplate] = [], stats: [GlyphTemplate] = []) {
         self.values = values
         self.title = title
         self.stats = stats
     }
-    // A templates file written before the STATS set existed has no "stats" and still loads.
+    // A templates file written before the STATS set existed has no "stats" and still loads. An
+    // entry that is not a drawing is left out and counted, so one bad entry does not cost the rest.
     init(from decoder: Decoder) throws {
+        struct Entry: Decodable {
+            let template: GlyphTemplate?
+            init(from decoder: Decoder) throws { template = try? GlyphTemplate(from: decoder) }
+        }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        values = try container.decodeIfPresent([GlyphTemplate].self, forKey: .values) ?? []
-        title = try container.decodeIfPresent([GlyphTemplate].self, forKey: .title) ?? []
-        stats = try container.decodeIfPresent([GlyphTemplate].self, forKey: .stats) ?? []
+        var left = 0
+        func list(_ key: CodingKeys) throws -> [GlyphTemplate] {
+            let entries = try container.decodeIfPresent([Entry].self, forKey: key) ?? []
+            left += entries.count - entries.compactMap { $0.template }.count
+            return entries.compactMap { $0.template }
+        }
+        values = try list(.values)
+        title = try list(.title)
+        stats = try list(.stats)
+        retired = try? container.decodeIfPresent([RetiredGlyph].self, forKey: .retired)
+        rejected = left
+    }
+
+    subscript(set: GlyphSet) -> [GlyphTemplate] {
+        get {
+            switch set {
+            case .values: return values
+            case .title: return title
+            case .stats: return stats
+            }
+        }
+        set {
+            switch set {
+            case .values: values = newValue
+            case .title: title = newValue
+            case .stats: stats = newValue
+            }
+        }
     }
 }
 
@@ -300,10 +365,19 @@ struct PackedGlyph: Sendable {
     let shape: GlyphShape
     let words: [UInt64]
     let inked: Int
+    /// The same glyph cut down to the rows it inks, a word a row, with a spare column each side
+    /// to slide into; and how many rows below the window's top the first of them is. This is how
+    /// two drawings are compared wherever each sits in its window (see `nearest`). Empty for a
+    /// piece too wide for a word, which is no single glyph.
+    let lines: [UInt64]
+    let offset: Int
+    /// Whether the character is a digit, a point, a bracket or a percent sign (see `GlyphPlace`).
+    let isFigure: Bool
 
     init(_ shape: GlyphShape, character: String = "") {
         self.character = character
         self.shape = shape
+        isFigure = figureCharacters.contains(character)
         var packed = [UInt64](repeating: 0, count: (shape.ink.count + 63) / 64)
         var count = 0
         for (index, bit) in shape.ink.enumerated() where bit != 0 {
@@ -312,6 +386,17 @@ struct PackedGlyph: Sendable {
         }
         words = packed
         inked = count
+        var rows: [UInt64] = []
+        var first = 0
+        if shape.width <= 62, count > 0 {
+            var all = [UInt64](repeating: 0, count: shape.rows)
+            for (index, bit) in shape.ink.enumerated() where bit != 0 { all[index / shape.width] |= 1 << UInt64(index % shape.width + 1) }
+            first = all.firstIndex { $0 != 0 } ?? 0
+            let last = all.lastIndex { $0 != 0 } ?? 0
+            rows = Array(all[first...last])
+        }
+        lines = rows
+        offset = first
     }
 }
 
@@ -330,174 +415,164 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     guard let data = FileManager.default.contents(atPath: templatesPath), let decoded = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
         fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>.")
     }
+    if decoded.rejected > 0 { print(warning("\(decoded.rejected) entries of \(templatesPath) are not drawings and were left out.")) }
     // Drawings learned from the vote in earlier runs sit in their own file beside the templates.
-    if let more = FileManager.default.contents(atPath: learnedPath), let extra = try? JSONDecoder().decode(GlyphTemplates.self, from: more) { learned = extra }
+    let earlier = readLearned(from: learnedPath)
+    learned = earlier.templates
+    learning.learnedFileSuspect = earlier.suspect
+    if let suspect = earlier.suspect {
+        print(warning("\(learnedPath): \(suspect). It will be kept under another name before anything new is saved."))
+    }
     let ready = (indexed(decoded.values + learned.values), indexed(decoded.title + learned.title))
     statsIndex = indexed(decoded.stats + learned.stats)
     loadedTemplates = ready
     return ready
 }
 
-/// Writes the drawings learned so far beside the templates, while capturing.
-func saveLearned() {
-    guard learningPersists else { return }
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
-    if let data = try? encoder.encode(learned) { FileManager.default.createFile(atPath: learnedPath, contents: data) }
-}
-
-// Learning from the vote. A character's drawing depends on where it lands on the pixel grid, which
-// depends on the characters before it, so new drawings keep turning up (the O suffix after its
-// number changed width; a 6 in a mass that had never started with one). Under --reader auto each
-// one costs a slow vote for as long as it stays on the panel. So when the vote has read a
-// screenshot completely, any drawing the matcher was unsure of is noted with the character the
-// vote gave it, and once the same drawing has been given the same character at two different waves
-// it becomes a template. A drawing the matcher already took for some other character, closely, is
-// never learned: that is a disagreement, not a new drawing.
-
-/// Guards what learning changes: the template indexes, the drawings learned and waiting, and
-/// the learned file. The Wave Info reader and the STATS reader both learn, on their own threads.
-let learningLock = NSRecursiveLock()
 let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.json"
 
-func learnFromVote(_ image: CGImage, _ voted: Reading) {
-    guard learningEnabled, voted.complete, let tier = voted.tier, let wave = voted.panelWave,
-          let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else { return }
-    _ = glyphTemplates()
-    learningLock.lock()
-    defer { learningLock.unlock() }
-    var fresh: [String] = []
-    var notedNow: [String] = []
-    var seenHere: Set<GlyphShape> = []
-    func learn(_ run: GlyphRun, _ truth: String, white: Bool) {
-        // Glyphs that touch come out as one piece, and then there is no telling which is which.
-        guard run.pieces.count == truth.count else { return }
-        for (piece, letter) in zip(run.pieces, truth) {
-            let character = String(letter)
-            let shape = GlyphShape(pixels, piece, in: run, white: white)
-            let match = nearest(shape, in: white ? loadedTemplates!.title : loadedTemplates!.values)
-            if match.character == character, match.distance <= glyphMaxDistance, match.margin >= glyphMinMargin { continue }
-            guard match.character == character || match.distance > glyphMaxDistance, seenHere.insert(shape).inserted else { continue }
-            // Several looks fall in one wave and show the same panel, so they are one sighting.
-            let firstThisWave = noted[white]![shape, default: [:]][character, default: []].insert(wave).inserted
-            guard let votes = noted[white]![shape], votes.count == 1, votes[character]!.count >= 2 else {
-                if firstThisWave { notedNow.append(character) }
-                continue
-            }
-            noted[white]![shape] = nil
-            let key = shape.width * 1000 + shape.rows
-            if white {
-                loadedTemplates!.title[key, default: []].append(PackedGlyph(shape, character: character))
-                learned.title.append(GlyphTemplate(character: character, shape: shape, samples: 2))
-            } else {
-                loadedTemplates!.values[key, default: []].append(PackedGlyph(shape, character: character))
-                learned.values.append(GlyphTemplate(character: character, shape: shape, samples: 2))
-            }
-            fresh.append(character)
-        }
-    }
-    for (index, name) in enemyNames.enumerated() {
-        guard let values = voted.enemies[name], values.count == columnNames.count else { continue }
-        for column in columnNames.indices { learn(glyphs.table[index][column], values[column], white: false) }
-    }
-    if let active = voted.activeEnemies, let rate = voted.spawnRate { learn(glyphs.footer[0], "\(active)(\(rate))", white: false) }
-    if let skips = voted.attackSkips { learn(glyphs.footer[1], String(skips), white: false) }
-    if let skips = voted.healthSkips { learn(glyphs.footer[2], String(skips), white: false) }
-    learn(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
-    sayNoted(notedNow, wave: wave, what: "WAVE INFO")
-    guard !fresh.isEmpty else { return }
-    learnedCount += fresh.count
-    saveLearned()
-    print(paint("          + the matcher learned \(fresh.count) new drawing\(fresh.count == 1 ? "" : "s"): \(fresh.joined(separator: " "))", .dim))
-}
-
-/// Drawings learned in this run, as another thread may ask.
-var learnedSoFar: Int {
-    learningLock.lock()
-    defer { learningLock.unlock() }
-    return learnedCount
-}
-
-/// Drawings the vote has named once and that wait for a second wave to name them the same.
-var waitingDrawings: Int {
-    learningLock.lock()
-    defer { learningLock.unlock() }
-    return noted[false]!.count + noted[true]!.count + notedStats.count
-}
-
-/// Says which unknown drawings a vote has just put a name to. One is learned only when a second
-/// wave gives it the same name, so this is the step between "read by vote" and "learned".
-func sayNoted(_ characters: [String], wave: Int, what: String) {
-    guard !characters.isEmpty else { return }
-    print(paint("          · W\(wave) \(what) noted for training: \(characters.joined(separator: " "))  (\(waitingDrawings) drawing\(waitingDrawings == 1 ? "" : "s") waiting for a second wave)", .dim))
-}
-
 /// How far off the best template may be, and how much better than the best template of any other
-/// character it must be, for a glyph to be taken as read. Nearly every glyph matches a stored
-/// drawing pixel for pixel, and of those that do not almost all are within 0.04. The limit has to
-/// stay well under 0.10: that is how close a character the templates had never seen (the O
-/// suffix) came to one they had (Q).
+/// character it must be, for a glyph to be taken as read.
+///
+/// `glyphMaxDistance` is the limit for a letter. The values' suffixes are an open set (the game
+/// shows a new one as the numbers grow), and a suffix the templates had never seen (O) came
+/// within 0.10 of one they had (Q), so for letters the limit has to stay well under that.
+///
+/// `glyphLooseDistance` is the limit for a digit, a point, a bracket or a percent sign, and for
+/// the title. Those are closed sets: every character the game can draw there has templates. Read
+/// from drawings of the same character at other places on the screen only, 99.8% of the Wave Info
+/// drawings and 97.4% of the STATS drawings came within this limit with the margin to spare, and
+/// none was taken for another character.
 let glyphMaxDistance: Float = 0.06
+let glyphLooseDistance: Float = 0.12
 let glyphMinMargin: Float = 0.05
 
-/// The character a glyph is, how far it is from the nearest template, and how much further the
-/// nearest template of a different character is.
-func nearest(_ shape: GlyphShape, in templates: TemplateIndex, exactSizeOnly: Bool = false) -> (character: String, distance: Float, margin: Float) {
-    var best: (character: String, distance: Float) = ("?", .infinity)
+/// A digit, a point, a bracket or a percent sign: what a value is made of, bar its suffix.
+let figureCharacters: Set<String> = Set("0123456789.%()".map { String($0) })
+
+/// What a place in a value can hold. A suffix only ever ends a value, after its two decimals
+/// ("28.39M"); a percent sign can stand there too ("1.33%"). Everywhere else is a figure. Going by
+/// the place keeps a digit from being weighed against a letter that looks like it (8 and B, 0 and
+/// O, 5 and S), which no comparison of pixels does well. The title is its own set of drawings.
+enum GlyphPlace: Sendable {
+    case figure, ending, title
+
+    func holds(_ glyph: PackedGlyph) -> Bool {
+        switch self {
+        case .title: return true
+        case .figure: return glyph.isFigure
+        case .ending: return !glyph.isFigure || glyph.character == "%"
+        }
+    }
+}
+
+/// The place of the glyph that follows `text` in a value, and is or is not its last.
+func glyphPlace(after text: String, last: Bool) -> GlyphPlace {
+    guard last else { return .figure }
+    // Digits, a point, two digits: only then can a suffix follow.
+    let characters = Array(text.utf8)
+    guard characters.count >= 4, characters[characters.count - 3] == UInt8(ascii: ".") else { return .figure }
+    let isDigit = { (byte: UInt8) in byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9") }
+    for (index, byte) in characters.enumerated() where index != characters.count - 3 && !isDigit(byte) { return .figure }
+    return .ending
+}
+
+/// What a glyph was matched to.
+struct GlyphMatch: Sendable {
+    /// The character, how far the glyph is from its nearest template, and how much further the
+    /// nearest template of any other character is.
+    var character: String
+    var distance: Float
+    var margin: Float
+    /// The template it was nearest to.
+    var template: GlyphShape? = nil
+    /// How far off this character may be and still be taken as read.
+    var limit: Float = glyphMaxDistance
+    var sure: Bool { distance <= limit && margin >= glyphMinMargin }
+}
+
+/// How far apart two drawings are once each is cut to its own ink and the one is slid a pixel
+/// any way over the other: the pixels that differ at the best fit, as a share of the ink.
+///
+/// The game sets text at fractions of a pixel, so the same character lands a pixel higher in one
+/// row than in the next and its edge pixels come out differently. Compared window to window, a
+/// drawing learned in one row is then a stranger in every other row. Compared this way it is not.
+func slidDistance(_ glyph: PackedGlyph, _ template: PackedGlyph) -> Float {
+    var least = Int.max
+    for down in -1...1 {
+        for across in -1...1 {
+            var differ = 0
+            for row in min(0, down)..<max(glyph.lines.count, template.lines.count + down) {
+                let own = row >= 0 && row < glyph.lines.count ? glyph.lines[row] : 0
+                let theirs = row - down >= 0 && row - down < template.lines.count ? template.lines[row - down] : 0
+                differ += (own ^ (across > 0 ? theirs << 1 : across < 0 ? theirs >> 1 : theirs)).nonzeroBitCount
+                if differ >= least { break }
+            }
+            least = min(least, differ)
+        }
+    }
+    return Float(least) / Float(max(1, max(glyph.inked, template.inked)))
+}
+
+/// The character a glyph is. Only templates of characters its `place` can hold are weighed, for
+/// the match and for the margin; with no place given, all are.
+///
+/// Nearly every glyph matches a stored drawing pixel for pixel in its window, and those are
+/// compared first. When none of them is close, the glyph is compared to every template of nearly
+/// its size wherever each sits in its window (`slidDistance`), which is what lets a drawing seen
+/// in one row be read in all of them. Where a glyph's ink sits in its window still counts: a
+/// template whose ink starts more than two rows higher or lower is another character (a point,
+/// a lower-case suffix).
+func nearest(_ shape: GlyphShape, in templates: TemplateIndex, at place: GlyphPlace? = nil, exactSizeOnly: Bool = false) -> GlyphMatch {
+    var best = GlyphMatch(character: "?", distance: .infinity, margin: 0)
     var byCharacter: [String: Float] = [:]
-    func consider(_ character: String, _ distance: Float) {
-        if distance < byCharacter[character] ?? .infinity { byCharacter[character] = distance }
-        if distance < best.distance { best = (character, distance) }
+    func consider(_ template: PackedGlyph, _ distance: Float) {
+        if distance < byCharacter[template.character] ?? .infinity { byCharacter[template.character] = distance }
+        if distance < best.distance {
+            best.character = template.character
+            best.distance = distance
+            best.template = template.shape
+        }
     }
     let glyph = PackedGlyph(shape)
-    for template in templates[shape.width * 1000 + shape.rows] ?? [] {
+    for template in templates[shape.width * 1000 + shape.rows] ?? [] where place?.holds(template) ?? true {
         var differ = 0
         for index in glyph.words.indices { differ += (glyph.words[index] ^ template.words[index]).nonzeroBitCount }
-        consider(template.character, Float(differ) / Float(max(1, max(glyph.inked, template.inked))))
+        consider(template, Float(differ) / Float(max(1, max(glyph.inked, template.inked))))
     }
-    if best.distance > glyphMaxDistance, !exactSizeOnly {
-        // Nothing of exactly this size is close. The same glyph can come out a pixel wider or
-        // narrower, or in a window a few rows taller, so templates of nearly this size are tried
-        // too, slid a pixel either way.
+    if best.distance > glyphMaxDistance, !exactSizeOnly, !glyph.lines.isEmpty {
         for (key, group) in templates {
             let width = key / 1000, rows = key % 1000
-            guard abs(width - shape.width) <= 1, abs(rows - shape.rows) <= 4, key != shape.width * 1000 + shape.rows else { continue }
-            for template in group {
-                for shift in -1...1 {
-                    var differ = 0
-                    for row in 0..<max(rows, shape.rows) {
-                        for x in -1..<(max(width, shape.width) + 1) {
-                            let own = row < shape.rows && x >= 0 && x < shape.width ? shape.ink[row * shape.width + x] : 0
-                            let tx = x - shift
-                            let other = row < rows && tx >= 0 && tx < width ? template.shape.ink[row * width + tx] : 0
-                            if own != other { differ += 1 }
-                        }
-                    }
-                    consider(template.character, Float(differ) / Float(max(1, max(glyph.inked, template.inked))))
-                }
+            guard abs(width - shape.width) <= 1, abs(rows - shape.rows) <= 4 else { continue }
+            for template in group where !template.lines.isEmpty && abs(template.lines.count - glyph.lines.count) <= 2
+                && abs(template.offset - glyph.offset) <= 2 && (place?.holds(template) ?? true) {
+                consider(template, slidDistance(glyph, template))
             }
         }
     }
-    let other = byCharacter.filter { $0.key != best.character }.values.min() ?? .infinity
-    return (best.character, best.distance, other - best.distance)
+    best.margin = (byCharacter.filter { $0.key != best.character }.values.min() ?? .infinity) - best.distance
+    // The two halves of a piece cut in two are held to the strict limit: the cut is a guess.
+    best.limit = !exactSizeOnly && (place == .title || figureCharacters.contains(best.character)) ? glyphLooseDistance : glyphMaxDistance
+    return best
 }
 
 /// The characters a run of glyphs spells, and whether every one was matched with confidence.
 func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, white: Bool) -> (text: String, sure: Bool) {
     var text = "", sure = true
-    func take(_ piece: Piece, exactSizeOnly: Bool = false) -> (character: String, distance: Float, margin: Float) {
-        nearest(GlyphShape(pixels, piece, in: run, white: white), in: templates, exactSizeOnly: exactSizeOnly)
+    func take(_ piece: Piece, after before: String, last: Bool, exactSizeOnly: Bool = false) -> GlyphMatch {
+        nearest(GlyphShape(pixels, piece, in: run, white: white), in: templates, at: white ? .title : glyphPlace(after: before, last: last), exactSizeOnly: exactSizeOnly)
     }
-    for piece in run.pieces {
-        var found = [take(piece)]
-        if found[0].distance > glyphMaxDistance, piece.width > 6 {
+    for (index, piece) in run.pieces.enumerated() {
+        let last = index == run.pieces.count - 1
+        var found = [take(piece, after: text, last: last)]
+        if found[0].distance > found[0].limit, piece.width > 6 {
             // Two glyphs set so close that no empty column parts them come out as one piece. Cut it
             // where both halves match best.
             var best: Float = .infinity
             for cut in (piece.x0 + 3)..<(piece.x1 - 3) {
-                let left = take(Piece(x0: piece.x0, x1: cut, y0: piece.y0, y1: piece.y1), exactSizeOnly: true)
+                let left = take(Piece(x0: piece.x0, x1: cut, y0: piece.y0, y1: piece.y1), after: text, last: false, exactSizeOnly: true)
                 guard left.distance <= glyphMaxDistance else { continue }
-                let right = take(Piece(x0: cut, x1: piece.x1, y0: piece.y0, y1: piece.y1), exactSizeOnly: true)
+                let right = take(Piece(x0: cut, x1: piece.x1, y0: piece.y0, y1: piece.y1), after: text + left.character, last: last, exactSizeOnly: true)
                 if max(left.distance, right.distance) < best {
                     best = max(left.distance, right.distance)
                     found = [left, right]
@@ -507,7 +582,7 @@ func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, whi
         for glyph in found {
             if environment["TOWER_MATCH_GLYPHS"] != nil { print("glyph \(glyph.character) \(glyph.distance) \(glyph.margin) w\(piece.width)") }
             text += glyph.character
-            if glyph.distance > glyphMaxDistance || glyph.margin < glyphMinMargin { sure = false }
+            if !glyph.sure { sure = false }
         }
     }
     return (text, sure)

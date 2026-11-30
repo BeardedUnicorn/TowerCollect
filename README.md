@@ -116,9 +116,26 @@ shakes its count; panels wipe and fade as they come and go. `--no-motion` (or `N
 - `vote` asks the system text recogniser up to five ways and votes. About a second and a half.
 - `auto` matches first and falls back to the vote. Use this.
 
+Each tab has its own set of drawings: the Wave Info values, the title, and the STATS counts.
+Within a set every row reads from the same drawings. The game sets text at fractions of a pixel,
+so a character lands a pixel higher or lower from one row to the next; the matcher compares
+drawings lined up on their own ink and slid a pixel either way, so what is known from one row is
+read in all of them. It also goes by a glyph's place: a suffix letter can only end a value, after
+its two decimals, so a digit is never weighed against a letter that looks like it (8 and B).
+
 Under `auto` the matcher learns: a drawing it was unsure of becomes a template once the vote has
 given it the same character at two different waves. Learned drawings go to
-`glyph-templates.learned.json` beside the templates (not in git). `--no-learning` turns this off.
+`glyph-templates.learned.json` beside the templates (not in git), each with the tier and waves it
+was learned at. `--no-learning` turns this off.
+
+When a complete vote reads a drawing as one character and the matcher, closely, reads another,
+nothing is learned from it: the log says so and the dashboard counts it ("disputed by a vote").
+If the drawing the matcher went by was a learned one and votes contradict it at two different
+waves, it is retired: taken out of use and moved to the learned file's `retired` list. A drawing
+from `glyph-templates.json` is only reported.
+
+A learned file that cannot be read, or has entries that are not drawings, is never written over:
+it is kept beside the new one as `glyph-templates.learned.json.kept-<time>`.
 
 If you resize the game window, or the matcher reads nothing, rebuild the templates from a folder of
 screenshots whose readings are known:
@@ -203,7 +220,8 @@ says how each tab switch went and how long it took.
 | `State.swift` | The program's state, in six groups, each with its owner written on it. |
 | `GameWindow.swift` | Finding the window, screenshotting it, clicks. |
 | `VoteReader.swift` | The text recogniser, the vote, and the checks and repairs on a reading. |
-| `GlyphMatcher.swift` | The glyph matcher, its templates, learning. |
+| `GlyphMatcher.swift` | The glyph matcher and its templates. |
+| `GlyphLearner.swift` | What the matcher learns from the vote, and the learned file. |
 | `StatsReader.swift` | The STATS tab. |
 | `GameDriver.swift` | Working the game for `--stats`. |
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |
