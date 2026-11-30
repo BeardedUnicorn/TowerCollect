@@ -1828,15 +1828,34 @@ struct StatsReading {
     var texts: [String: String] = [:]
 
     func value(_ name: String) -> Double? { texts[name].flatMap(panelAmount) }
-    /// Every row read as a number, and the type rows add up to Total Enemies. Whole numbers must
-    /// add up exactly; a row the game abbreviates ("1.31M") can only be held to its last digit.
+    /// Total Enemies less the type rows, when every one of them read as a whole number.
+    var untyped: Double? {
+        guard let total = value("Total Enemies"), statParts.allSatisfy({ value($0) != nil }),
+              (["Total Enemies"] + statParts).allSatisfy({ firstMatch(#"^\d+$"#, in: texts[$0]!) != nil }) else { return nil }
+        return total - statParts.reduce(0.0) { $0 + value($1)! }
+    }
+    /// Every row read as a number, and the type rows, with the battle's untyped enemies, add up
+    /// to Total Enemies. Whole numbers must add up exactly; a row the game abbreviates ("1.31M")
+    /// can only be held to its last digit.
     var complete: Bool {
         guard wave != nil, statNames.allSatisfy({ value($0) != nil }), let total = value("Total Enemies") else { return false }
-        let sum = statParts.reduce(0.0) { $0 + value($1)! }
-        let whole = (["Total Enemies"] + statParts).allSatisfy { firstMatch(#"^\d+$"#, in: texts[$0]!) != nil }
-        return whole ? sum == total : abs(sum - total) <= max(1, total * 0.01)
+        if let untyped = untyped { return untyped == statsUntyped }
+        let sum = statParts.reduce(0.0) { $0 + value($1)! } + statsUntyped
+        return abs(sum - total) <= max(1, total * 0.01)
     }
 }
+
+/// Enemies in this battle's Total Enemies that are in none of its type rows.
+///
+/// The type rows add up to the total until a Scatter is destroyed. On the Tier 1 run read to wave
+/// 1003 the first Scatter left the total 28 above the rows for the rest of the run, and the battle
+/// record showed the same 28. So the sum check allows for this many. It only ever moves when the
+/// Scatters row has risen, and then only once two separate looks agree on the new figure: the
+/// counts move between looks, a misread digit does not keep the same gap.
+var statsUntyped = 0.0
+/// A gap seen once and not yet confirmed, with the look it was seen on.
+var statsUntypedSeen: (gap: Double, look: Int)? = nil
+var statsLooks = 0
 
 /// The last complete STATS reading, which a new one may not fall below, and the one waiting to go
 /// into its wave's row of readings.jsonl.
@@ -1897,6 +1916,8 @@ var statsRowsByGlyph = 0
 /// know (see the learning notes above learnFromVote: the same two-wave rule applies).
 func readStats(_ image: CGImage) -> StatsReading {
     var best = StatsReading()
+    statsLooks += 1
+    let look = statsLooks
     let pixels = Pixels(image)
     if matcherAvailable { _ = glyphTemplates() }
     defer { activePreparation = preparations[0] }
@@ -1957,6 +1978,21 @@ func readStats(_ image: CGImage) -> StatsReading {
         // Counts only ever rise within a battle. A wave lower than the last one read is a new
         // battle, and there the counts start again.
         let sameBattle = lastStats.map { $0.tier == reading.tier && ($0.wave ?? 0) <= (reading.wave ?? 0) } ?? false
+        if !sameBattle, lastStats != nil, reading.wave != nil, statsUntyped != 0 {
+            statsUntyped = 0
+            statsUntypedSeen = nil
+        }
+        // A Scatter has been destroyed since the last accepted reading and the total now stands
+        // further above the type rows: take the new gap once a second look shows the same one.
+        if let gap = reading.untyped, gap > statsUntyped, reading.wave != nil,
+           let scatters = reading.value("Scatters"), scatters > (sameBattle ? lastStats!.value("Scatters") ?? 0 : 0) {
+            if let seen = statsUntypedSeen, seen.gap == gap, seen.look != look {
+                statsUntyped = gap
+                statsUntypedSeen = nil
+            } else if statsUntypedSeen?.gap != gap {
+                statsUntypedSeen = (gap, look)
+            }
+        }
         let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
         if reading.complete, notFallen {
             statsRowsByGlyph = byGlyph
@@ -1970,8 +2006,10 @@ func readStats(_ image: CGImage) -> StatsReading {
         let unread = statParts.filter { reading.texts[$0] == nil }
         if unread.count == 1, notFallen, let pixels = pixels, let total = reading.value("Total Enemies"), reading.wave != nil,
            firstMatch(#"^\d+$"#, in: reading.texts["Total Enemies"] ?? "") != nil {
-            let others = statParts.filter { $0 != unread[0] }.compactMap { reading.value($0) }.reduce(0, +)
-            if total >= others {
+            // (Not when the Scatters count has just moved: the untyped enemies may have moved with it.)
+            let others = statParts.filter { $0 != unread[0] }.compactMap { reading.value($0) }.reduce(0, +) + statsUntyped
+            let scattersSteady = unread[0] != "Scatters" && reading.value("Scatters") == (sameBattle ? lastStats!.value("Scatters") : 0)
+            if total >= others, scattersSteady {
                 var filled = reading
                 filled.texts[unread[0]] = String(Int(total - others))
                 learnStats(pixels, cells, filled, only: unread[0])
