@@ -116,13 +116,27 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
 
     @Test func aLetterIsHeldToTheStrictLimitAndAFigureIsNot() {
         // The same worn drawing, a tenth off its template: read as a digit, not as a suffix.
-        let asDigit = nearest(drawing(worn), in: templates([("0", drawing(ring)), ("1", drawing(bar))]), at: .figure)
+        let digits = templates([("0", drawing(ring))] + (1...9).map { (String($0), drawing(bar)) })
+        let asDigit = nearest(drawing(worn), in: digits, at: .figure)
         #expect(asDigit.character == "0")
         #expect(asDigit.distance > glyphMaxDistance && asDigit.distance <= glyphLooseDistance)
         #expect(asDigit.sure)
         let asSuffix = nearest(drawing(worn), in: templates([("Q", drawing(ring)), ("K", drawing(bar))]), at: .ending)
         #expect(asSuffix.character == "Q")
         #expect(!asSuffix.sure)
+    }
+
+    @Test func theLooseLimitWaitsUntilEveryDigitHasADrawing() {
+        // A matcher that has only met a 0 and a 1 would take a worn 6 for whichever is nearer.
+        let few = templates([("0", drawing(ring)), ("1", drawing(bar))])
+        let match = nearest(drawing(worn), in: few, at: .figure)
+        #expect(match.character == "0")
+        #expect(!match.sure)
+        #expect(!hasEveryDigit(few, rows: 24))
+        let all = templates([("0", drawing(ring))] + (1...9).map { (String($0), drawing(bar)) })
+        #expect(hasEveryDigit(all, rows: 24))
+        // Drawings cut at another window size do not count for this one.
+        #expect(!hasEveryDigit(all, rows: 40))
     }
 
     @Test func aPieceCutInTwoIsHeldToTheStrictLimit() {
@@ -144,6 +158,17 @@ private func templates(_ list: [(String, GlyphShape)]) -> TemplateIndex {
         #expect(learner.waiting == 1)
         #expect(learner.lesson(shape, named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5]))
         #expect(learner.waiting == 0)
+    }
+
+    @Test func theSameDrawingARowLowerAtAnotherWaveIsTheSecondSighting() {
+        var learner = GlyphLearner()
+        #expect(learner.lesson(drawing(ring), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
+        // In the same wave it is the same sighting, wherever it sits.
+        #expect(learner.lesson(drawing(ring, top: 7), named: "0", wave: 4, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: false))
+        #expect(learner.waiting == 1)
+        #expect(learner.lesson(drawing(ring, top: 5, left: 2), named: "0", wave: 5, match: unknown, templateIsLearned: false) == .promoted(waves: [4, 5]))
+        // A different drawing is not.
+        #expect(learner.lesson(drawing(bar), named: "0", wave: 6, match: unknown, templateIsLearned: false) == .waiting(firstThisWave: true))
     }
 
     @Test func aDrawingGivenTwoNamesIsNeverLearnedAndDoesNotWait() {

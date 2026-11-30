@@ -466,6 +466,17 @@ struct Reading: Sendable {
         return ordinaryChancesTotal == 100 && (!crossChecksEnabled || cellsAgree)
     }
 
+    /// Whether the title and the table passed their checks, whatever became of the footer. The
+    /// footer's counters are the hardest thing on the panel for the recogniser (a lone small
+    /// digit), and a reading that is incomplete only for them still says what every glyph of the
+    /// table is. The matcher learns from that (see `learnFromVote`).
+    var tableStands: Bool {
+        let footer: Set<String> = ["spawn rate", "attack skips", "health skips"]
+        guard panelOpen, unsettled.allSatisfy({ footer.contains($0) }) else { return false }
+        for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
+        return ordinaryChancesTotal == 100 && (!crossChecksEnabled || cellsAgree)
+    }
+
     /// The panel repeats itself: several rows always show the same health, attack, speed or mass,
     /// and Tank, Boss, Protector and Vampire health are fixed multiples of Basic. A misread digit
     /// in one cell ("13.00" read as "15.00") is well-formed, so only its disagreement with the

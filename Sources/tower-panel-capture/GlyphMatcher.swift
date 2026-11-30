@@ -398,6 +398,13 @@ struct PackedGlyph: Sendable {
         lines = rows
         offset = first
     }
+
+    /// Whether the two could be drawings of one character: nearly the same size, with their ink
+    /// at nearly the same height in the window.
+    func isComparable(to other: PackedGlyph) -> Bool {
+        !lines.isEmpty && !other.lines.isEmpty && abs(shape.width - other.shape.width) <= 1 && abs(shape.rows - other.shape.rows) <= 4
+            && abs(lines.count - other.lines.count) <= 2 && abs(offset - other.offset) <= 2
+    }
 }
 
 /// The templates of one colour, by glyph width and height of window: only those can match.
@@ -412,8 +419,15 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     learningLock.lock()
     defer { learningLock.unlock() }
     if let ready = loadedTemplates { return ready }
-    guard let data = FileManager.default.contents(atPath: templatesPath), let decoded = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
-        fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>.")
+    // With no templates file the matcher starts with no drawings and learns them all from the
+    // vote (under --reader auto; --reader match has nothing to learn from). A file that is there
+    // and cannot be read is another matter: that is said, not passed over.
+    var decoded = GlyphTemplates()
+    if let data = FileManager.default.contents(atPath: templatesPath) {
+        guard let found = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else { fail("\(templatesPath) could not be read. Build it again with --build-templates <folder of read screenshots>, or remove it to learn every drawing afresh.") }
+        decoded = found
+    } else if readerKind == "match" {
+        fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>, or use --reader auto, which learns the drawings from the vote.")
     }
     if decoded.rejected > 0 { print(warning("\(decoded.rejected) entries of \(templatesPath) are not drawings and were left out.")) }
     // Drawings learned from the vote in earlier runs sit in their own file beside the templates.
@@ -544,16 +558,36 @@ func nearest(_ shape: GlyphShape, in templates: TemplateIndex, at place: GlyphPl
         for (key, group) in templates {
             let width = key / 1000, rows = key % 1000
             guard abs(width - shape.width) <= 1, abs(rows - shape.rows) <= 4 else { continue }
-            for template in group where !template.lines.isEmpty && abs(template.lines.count - glyph.lines.count) <= 2
-                && abs(template.offset - glyph.offset) <= 2 && (place?.holds(template) ?? true) {
+            for template in group where glyph.isComparable(to: template) && (place?.holds(template) ?? true) {
                 consider(template, slidDistance(glyph, template))
             }
         }
     }
     best.margin = (byCharacter.filter { $0.key != best.character }.values.min() ?? .infinity) - best.distance
-    // The two halves of a piece cut in two are held to the strict limit: the cut is a guess.
-    best.limit = !exactSizeOnly && (place == .title || figureCharacters.contains(best.character)) ? glyphLooseDistance : glyphMaxDistance
+    // The two halves of a piece cut in two are held to the strict limit: the cut is a guess. So
+    // is any glyph while the templates do not yet have every digit at this size: the loose limit
+    // rests on every character that could stand here having drawings to be weighed against, and
+    // a matcher still learning its digits would take one it has not met for one it has.
+    best.limit = glyphMaxDistance
+    if !exactSizeOnly, place == .title || figureCharacters.contains(best.character), best.distance > glyphMaxDistance, best.distance <= glyphLooseDistance,
+       hasEveryDigit(templates, rows: shape.rows) {
+        best.limit = glyphLooseDistance
+    }
     return best
+}
+
+/// Whether the templates have a drawing of each of the ten digits in a window of about `rows` rows.
+func hasEveryDigit(_ templates: TemplateIndex, rows: Int) -> Bool {
+    var missing: Set<String> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    for (key, group) in templates where abs(key % 1000 - rows) <= 4 {
+        var last = ""
+        for template in group where template.character != last {
+            last = template.character
+            missing.remove(last)
+        }
+        if missing.isEmpty { return true }
+    }
+    return false
 }
 
 /// The characters a run of glyphs spells, and whether every one was matched with confidence.
@@ -589,11 +623,17 @@ func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, whi
 }
 
 
-/// Whether --reader auto can use the matcher. Without the templates file it reads by vote alone.
+/// Whether --reader auto can use the matcher. Without the templates file it still can, as long
+/// as it may learn: it starts with what earlier runs learned (or nothing) and takes every other
+/// drawing from the vote. With learning off and no file there is nothing to match against.
 let matcherAvailable: Bool = {
     if FileManager.default.fileExists(atPath: templatesPath) { return true }
-    print(warning("\(templatesPath) is missing, so --reader auto will read by vote only."))
-    return false
+    guard learningEnabled else {
+        print(warning("\(templatesPath) is missing and learning is off, so --reader auto will read by vote only."))
+        return false
+    }
+    print(warning("\(templatesPath) is missing: the matcher starts from the drawings learned so far and learns the rest from the vote."))
+    return true
 }()
 
 /// The panel in a screenshot, read by matching glyphs.

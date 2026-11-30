@@ -44,6 +44,8 @@ enum Lesson: Equatable, Sendable {
 struct GlyphLearner: Sendable {
     /// Drawings not yet learned: the characters votes have given each, and at which waves.
     private(set) var noted: [GlyphShape: [String: Set<Int>]] = [:]
+    /// The same drawings, packed for comparing.
+    private var packed: [GlyphShape: PackedGlyph] = [:]
     /// Drawings the matcher read as something other than the vote did, and at which waves.
     private(set) var disputed: [GlyphShape: Set<Int>] = [:]
     /// Learned templates a vote has contradicted, and at which waves.
@@ -71,10 +73,22 @@ struct GlyphLearner: Sendable {
             }
             return .disagreement(read: match.character, firstThisWave: first, retire: retire)
         }
+        // The same character a pixel higher, lower or across is the same drawing seen again, not
+        // another to wait for: one noted in one row is confirmed by any other row, at another wave.
+        var key = shape
+        if noted[shape] == nil {
+            let glyph = PackedGlyph(shape)
+            if let near = noted.first(where: { $0.value[character] != nil && glyph.isComparable(to: packed[$0.key]!) && slidDistance(glyph, packed[$0.key]!) <= glyphMaxDistance })?.key {
+                key = near
+            } else {
+                packed[shape] = glyph
+            }
+        }
         // Several looks fall in one wave and show the same panel, so they are one sighting.
-        let first = noted[shape, default: [:]][character, default: []].insert(wave).inserted
-        guard let votes = noted[shape], votes.count == 1, let waves = votes[character], waves.count >= 2 else { return .waiting(firstThisWave: first) }
-        noted[shape] = nil
+        let first = noted[key, default: [:]][character, default: []].insert(wave).inserted
+        guard let votes = noted[key], votes.count == 1, let waves = votes[character], waves.count >= 2 else { return .waiting(firstThisWave: first) }
+        noted[key] = nil
+        packed[key] = nil
         return .promoted(waves: waves.sorted())
     }
 }
@@ -180,9 +194,13 @@ struct Lessons {
 
 private func isoStamp() -> String { ISO8601DateFormatter().string(from: Date()) }
 
-/// Teaches the matcher the Wave Info drawings it did not know, from a vote that passed every check.
+/// Teaches the matcher the Wave Info drawings it did not know, from a vote whose title and table
+/// passed every check. The footer teaches only what the vote settled there: the two skip counters
+/// only when the whole reading is complete, which is when they have been held to the reading
+/// before. A footer the vote could not read costs nothing: its digits are the table's digits,
+/// in the same set, and are read from the drawings the table taught.
 func learnFromVote(_ image: CGImage, _ voted: Reading) {
-    guard learningEnabled, voted.complete, let tier = voted.tier, let wave = voted.panelWave,
+    guard learningEnabled, voted.tableStands, let tier = voted.tier, let wave = voted.panelWave,
           let pixels = Pixels(image), let glyphs = panelGlyphs(pixels) else { return }
     _ = glyphTemplates()
     learningLock.lock()
@@ -192,9 +210,11 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
         guard let values = voted.enemies[name], values.count == columnNames.count else { continue }
         for column in columnNames.indices { lessons.teach(.values, pixels, glyphs.table[index][column], values[column]) }
     }
-    if let active = voted.activeEnemies, let rate = voted.spawnRate { lessons.teach(.values, pixels, glyphs.footer[0], "\(active)(\(rate))") }
-    if let skips = voted.attackSkips { lessons.teach(.values, pixels, glyphs.footer[1], String(skips)) }
-    if let skips = voted.healthSkips { lessons.teach(.values, pixels, glyphs.footer[2], String(skips)) }
+    if let active = voted.activeEnemies, let rate = voted.spawnRate, !voted.unsettled.contains("spawn rate") { lessons.teach(.values, pixels, glyphs.footer[0], "\(active)(\(rate))") }
+    if voted.complete {
+        if let skips = voted.attackSkips { lessons.teach(.values, pixels, glyphs.footer[1], String(skips)) }
+        if let skips = voted.healthSkips { lessons.teach(.values, pixels, glyphs.footer[2], String(skips)) }
+    }
     lessons.teach(.title, pixels, glyphs.title, "Tier\(tier)-Wave\(wave)")
     lessons.report(what: "WAVE INFO")
 }

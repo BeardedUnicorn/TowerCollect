@@ -137,8 +137,14 @@ from `glyph-templates.json` is only reported.
 A learned file that cannot be read, or has entries that are not drawings, is never written over:
 it is kept beside the new one as `glyph-templates.learned.json.kept-<time>`.
 
-If you resize the game window, or the matcher reads nothing, rebuild the templates from a folder of
-screenshots whose readings are known:
+`glyph-templates.json` need not be there. Without it, `auto` starts from whatever has been learned
+(nothing, the first time), reads by vote, and learns every drawing as it goes: delete the file and
+`glyph-templates.learned.json` to start afresh. Until a set has a drawing of each of the ten digits
+the matcher holds every glyph to the strict limit, so it does not take a digit it has not met for
+one it has.
+
+If you resize the game window, or the matcher reads nothing, either let it learn the new size that
+way or rebuild the templates from a folder of screenshots whose readings are known:
 
 ```bash
 ./capture --reader vote --reread out/<run>            # writes reread.jsonl beside the screenshots
