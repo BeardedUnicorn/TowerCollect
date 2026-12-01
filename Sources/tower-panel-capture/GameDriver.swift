@@ -615,6 +615,7 @@ func visitWaveInfo() {
             driver.startNextTrip(key)
         }
         pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
+        driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
     }
@@ -646,6 +647,7 @@ func setUpForStats() {
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         lastPanelKey = key
         pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: 0, image: shot.image))
+        driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else {
         pipeline.noWaveInfo(for: 0)

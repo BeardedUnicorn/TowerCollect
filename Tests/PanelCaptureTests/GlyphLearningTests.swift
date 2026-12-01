@@ -249,6 +249,35 @@ private extension GlyphLearner {
     }
 }
 
+@Suite struct RetiringTests {
+    /// A drawing learned and since shipped is in the templates twice. Retiring the learned one
+    /// once took the shipped one out of use too, until the program was next started.
+    @Test func retiringALearnedDrawingLeavesAShippedCopyInUse() {
+        let shape = drawing(squared)
+        var index = templates([("8", shape), ("8", shape), ("0", drawing(ring))])
+        takeOutOfUse(shape, read: "8", copies: 1, from: &index)
+        #expect(index.values.flatMap { $0 }.filter { $0.shape == shape && $0.character == "8" }.count == 1)
+        #expect(index.values.flatMap { $0 }.contains { $0.character == "0" })
+        // No more copies are taken than were learned, and none of another character.
+        takeOutOfUse(shape, read: "8", copies: 3, from: &index)
+        #expect(!index.values.flatMap { $0 }.contains { $0.character == "8" })
+        #expect(index.values.flatMap { $0 }.contains { $0.character == "0" })
+    }
+
+    /// A drawing given two characters can never be learned, so its sightings are not said as
+    /// "noted for training".
+    @Test func aDrawingWithTwoNamesCannotBeLearned() {
+        var learner = GlyphLearner()
+        let unknown = GlyphMatch(character: "?", distance: .infinity, margin: 0)
+        _ = learner.lesson(drawing(ring), named: "0", wave: 4, match: unknown, templateIsLearned: false)
+        #expect(learner.canBeLearned(drawing(ring)))
+        _ = learner.lesson(drawing(ring), named: "8", wave: 5, match: unknown, templateIsLearned: false)
+        #expect(!learner.canBeLearned(drawing(ring)))
+        // One never seen is not waiting at all.
+        #expect(!learner.canBeLearned(drawing(bar)))
+    }
+}
+
 @Suite struct SightingTests {
     private let unknown = GlyphMatch(character: "?", distance: .infinity, margin: 0)
     private func at(_ wave: Int, _ cell: String, run: String = "a") -> Sighting { Sighting(run: run, wave: wave, cell: cell) }

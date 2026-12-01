@@ -50,8 +50,20 @@ struct StatsReading: Sendable {
         guard wave != nil, statNames.allSatisfy({ value($0) != nil }), let total = value("Total Enemies") else { return false }
         if let untyped = untyped { return untyped == untypedAllowed }
         let sum = statParts.reduce(0.0) { $0 + value($1)! } + untypedAllowed
-        return abs(sum - total) <= max(1, total * 0.01)
+        // Each abbreviated row may be out by one of its last digit, and no row by more. (This
+        // was once a hundredth of the total, however the rows were written: a hundred times
+        // looser for a total with two decimals.)
+        let slack = (["Total Enemies"] + statParts).reduce(0.0) { $0 + lastDigit(of: texts[$1]!) }
+        return abs(sum - total) <= slack
     }
+}
+
+/// What one of the last digit of a count is worth, as the tab wrote it: nothing for a whole
+/// number, which is exact, and 10,000 for "1.31M".
+func lastDigit(of text: String) -> Double {
+    guard let m = firstMatch(#"^\d+(?:\.(\d+))?([KMBTqQsSOND]?)$"#, in: text, caseSensitive: true), !m[1].isEmpty || !m[2].isEmpty,
+          let unit = panelAmount("1" + m[2]) else { return 0 }
+    return unit / pow(10, Double(m[1].count))
 }
 
 

@@ -24,7 +24,7 @@ import Testing
 
     @Test func aSizeOrAListIsTakenWhole() throws {
         #expect(try parseOptions(["--reopen", "0.9,0.1,0.5,0.6"]).reopen == [0.9, 0.1, 0.5, 0.6])
-        let render = try #require(try parseOptions(["--render", "120x34"]).render)
+        let render = try #require(try parseOptions(["--replay", "runs/one", "--render", "120x34"]).render)
         #expect(render.0 == 120 && render.1 == 34)
     }
 
@@ -35,8 +35,8 @@ import Testing
         #expect(refused("--reopen", "0.9,0.1,0.5") != nil)
         #expect(refused("--reopen", "0.9,0.1,,0.5,0.6") != nil)
         #expect(refused("--reopen", "0.9,0.1,0.5,1.6") != nil)
-        #expect(refused("--render", "120xabcx34") != nil)
-        #expect(refused("--render", "120x") != nil)
+        #expect(refused("--replay", "runs/one", "--render", "120xabcx34") == "--render needs a size such as 120x34 (60x20 or more)")
+        #expect(refused("--replay", "runs/one", "--render", "120x") != nil)
     }
 
     /// "inf" is a number to Double. As a speed it crashed the driver; as a time it never ended.
@@ -54,5 +54,18 @@ import Testing
         // The next option is not its value.
         #expect(refused("--out", "--stats") == "--out needs a value")
         #expect(refused("--no-such-option") == "unknown option: --no-such-option")
+    }
+
+    /// These were once taken and did nothing: --once under --stats ran until it was stopped.
+    @Test func anOptionThatWouldDoNothingIsRefused() throws {
+        #expect(refused("--stats", "--once") != nil)
+        #expect(refused("--speed", "5.0") == "--speed goes with --stats")
+        #expect(refused("--no-setup") == "--no-setup goes with --stats")
+        #expect(refused("--foreground-clicks") == "--foreground-clicks goes with --stats")
+        #expect(refused("--render", "120x34") == "--render goes with --replay")
+        // Each is taken where it does something.
+        #expect(try parseOptions(["--once"]).once)
+        let options = try parseOptions(["--stats", "--no-setup", "--foreground-clicks", "--speed", "1.5"])
+        #expect(options.noSetup && options.foregroundClicks && options.gameSpeed == 1.5)
     }
 }

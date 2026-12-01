@@ -51,8 +51,6 @@ final class ReaderMemory: @unchecked Sendable {
     var lastVoteSaidWave: Int = -1
     /// Finds the panel and cuts its text into glyphs. Nil when the panel is not showing, or is not
     /// laid out as expected (twelve rows of five cells, three footer counters, a title).
-    /// Why the last screenshot could not be cut into glyphs, for TOWER_MATCH_DEBUG.
-    var matchFailure: String = ""
     /// How many readings each reader gave under --reader auto.
     var readerCounts: (match: Int, vote: Int) = (0, 0)
 }
@@ -185,7 +183,14 @@ final class Driver: @unchecked Sendable {
         currentTrip += 1
         lastPanelKey = key
         extraLooks = 0
+        tableTaken = false
     }
+    /// Whether a WAVE INFO screenshot has been sent to be read for the wave the driver is on.
+    var tableTaken: Bool = false
+    /// Whether a WAVE INFO screenshot showing `key` is one to read: the wave the driver is on has
+    /// none yet. (Its visit failed, and the tab came up afterwards. The screenshot was once
+    /// thrown away because the title had not changed, and the wave was written with no table.)
+    func wantsTable(showing key: String) -> Bool { key == lastPanelKey && !tableTaken }
     /// The modal's part of a STATS screenshot, for --save-all. Found when STATS is scrolled into place.
     var statsCropBox: CGRect? = nil
     var titlePlace: TitlePlace? = nil
@@ -230,14 +235,25 @@ var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? { get 
 var sequenceMisses: Int { get { readerMemory.sequenceMisses } set { readerMemory.sequenceMisses = newValue } }
 var lastSequenceMissWave: Int? { get { readerMemory.lastSequenceMissWave } set { readerMemory.lastSequenceMissWave = newValue } }
 var lastVoteSaidWave: Int { get { readerMemory.lastVoteSaidWave } set { readerMemory.lastVoteSaidWave = newValue } }
-var matchFailure: String { get { readerMemory.matchFailure } set { readerMemory.matchFailure = newValue } }
+/// Why the last screenshot could not be cut into glyphs, for TOWER_MATCH_DEBUG. Each thread has
+/// its own: the driver cuts screenshots as well as the Wave Info lane, and the one's reason is
+/// not the other's.
+var matchFailure: String {
+    get { Thread.current.threadDictionary["matchFailure"] as? String ?? "" }
+    set { Thread.current.threadDictionary["matchFailure"] = newValue }
+}
 var readerCounts: (match: Int, vote: Int) { get { readerMemory.readerCounts } set { readerMemory.readerCounts = newValue } }
 var statsUntyped: Double { get { statsMemory.statsUntyped } set { statsMemory.statsUntyped = newValue } }
 var statsUntypedSeen: (gap: Double, look: Int)? { get { statsMemory.statsUntypedSeen } set { statsMemory.statsUntypedSeen = newValue } }
 var statsLooks: Int { get { statsMemory.statsLooks } set { statsMemory.statsLooks = newValue } }
 var lastStats: StatsReading? { get { statsMemory.lastStats } set { statsMemory.lastStats = newValue } }
 var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? { get { learning.loadedTemplates } set { learning.loadedTemplates = newValue } }
-var statsIndex: TemplateIndex { get { learning.statsIndex } set { learning.statsIndex = newValue } }
+/// (Read and set with the lock held, like the rest of what is learned: the driver loads the
+/// templates on its own thread while the STATS lane reads with them.)
+var statsIndex: TemplateIndex {
+    get { learningLock.lock(); defer { learningLock.unlock() }; return learning.statsIndex }
+    set { learningLock.lock(); defer { learningLock.unlock() }; learning.statsIndex = newValue }
+}
 var learned: GlyphTemplates { get { learning.learned } set { learning.learned = newValue } }
 var learnedCount: Int { get { learning.learnedCount } set { learning.learnedCount = newValue } }
 var lastSignature: String? { get { recording.lastSignature } set { recording.lastSignature = newValue } }

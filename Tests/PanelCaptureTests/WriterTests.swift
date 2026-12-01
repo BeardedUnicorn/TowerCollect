@@ -5,7 +5,8 @@ import Foundation
 import Testing
 @testable import tower_panel_capture
 
-@Suite(.serialized) struct WriterTests {
+extension SharedStateTests {
+@Suite struct WriterTests {
     /// A fresh folder to write to, and the recording state as a run starts with it.
     init() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("panel-capture-tests-\(UUID().uuidString)").path
@@ -210,4 +211,5 @@ import Testing
         append("one", to: "\(outDir)/no-such-folder/lines.txt")
         #expect(!FileManager.default.fileExists(atPath: "\(outDir)/no-such-folder/lines.txt"))
     }
+}
 }

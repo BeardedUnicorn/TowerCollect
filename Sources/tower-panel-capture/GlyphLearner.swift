@@ -111,6 +111,11 @@ struct GlyphLearner: Sendable {
     }
 
     /// The waiting drawings, as the learned file keeps them.
+    /// Whether a waiting drawing can still be learned: votes have given it one character only.
+    func canBeLearned(_ shape: GlyphShape) -> Bool {
+        home[shape].flatMap { noted[$0]?.names.count } == 1
+    }
+
     func pending(_ set: GlyphSet) -> [PendingGlyph] {
         noted.values.filter { $0.names.count == 1 }.map { entry in
             let (character, sightings) = entry.names.first!
@@ -211,6 +216,16 @@ struct GlyphLearner: Sendable {
 /// the learned file. The Wave Info reader and the STATS reader both learn, on their own threads.
 let learningLock = NSRecursiveLock()
 
+/// Takes a retired drawing out of the templates in use: as many copies as were learned, and no
+/// more. (Every copy once went, a shipped one among them, until the program was next started.)
+func takeOutOfUse(_ shape: GlyphShape, read character: String, copies: Int, from index: inout TemplateIndex) {
+    let key = shape.width * 1000 + shape.rows
+    for _ in 0..<copies {
+        guard let at = index[key]?.firstIndex(where: { $0.shape == shape && $0.character == character }) else { return }
+        index[key]!.remove(at: at)
+    }
+}
+
 /// One set's templates as they stand. The learning lock must be held.
 func templateIndex(_ set: GlyphSet) -> TemplateIndex {
     switch set {
@@ -280,7 +295,9 @@ struct Lessons {
             case .known, .alreadyTemplate:
                 continue
             case .waiting(let newSighting):
-                if newSighting { notedNow.append(character) }
+                // (Not a drawing given two characters: it is never learned, and to say it was
+                // "noted for training" again at every wave says it is on its way.)
+                if newSighting, learning.learners[set]!.canBeLearned(shape) { notedNow.append(character) }
             case .promoted(let waves, let sightings, let others):
                 // The drawing itself, and of those that waited with it any the matcher still
                 // cannot read from it.
@@ -298,12 +315,11 @@ struct Lessons {
             case .disagreement(let read, let firstThisWave, let retire):
                 if firstThisWave { disputedNow.append("\(character) where the matcher reads \(read)") }
                 guard retire, let used = match.template else { continue }
-                changeIndex(set) { index in
-                    let key = used.width * 1000 + used.rows
-                    index[key]?.removeAll { $0.shape == used && $0.character == read }
-                }
                 let gone = learned[set].filter { $0.shape == used && $0.character == read }
                 learned[set].removeAll { $0.shape == used && $0.character == read }
+                // Only what was learned goes. A shipped template of the same drawing and
+                // character stays in use: it comes back with the next run in any case.
+                changeIndex(set) { takeOutOfUse(used, read: read, copies: gone.count, from: &$0) }
                 for template in gone {
                     learned.retired = (learned.retired ?? []) + [RetiredGlyph(set: set, template: template, retiredAt: isoStamp(), votedAs: character, wave: wave)]
                 }

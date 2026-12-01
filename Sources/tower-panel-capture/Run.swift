@@ -218,9 +218,10 @@ func runStats() -> Never {
                 // take what it shows if it is new, and go to STATS.
                 lost = 0
                 nothingKnownSince = nil
-                if key != lastPanelKey {
-                    newWave(key)
+                if key != lastPanelKey { newWave(key) }
+                if driver.wantsTable(showing: key) {
                     pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
+                    driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
             case .neither:
@@ -311,6 +312,11 @@ func runAll() {
     announce()
     getReady()
     if options.stats { runStats() }
+    // --reopen clicks with the real mouse, and without the permission the clicks go nowhere
+    // and nothing says so.
+    if options.reopen != nil, !AXIsProcessTrusted() {
+        fail("--reopen clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility).")
+    }
     runLoop()
 }
 

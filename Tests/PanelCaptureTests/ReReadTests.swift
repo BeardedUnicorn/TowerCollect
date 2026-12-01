@@ -13,7 +13,8 @@ import Testing
 
 private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
 
-@Suite(.serialized) struct ReReadTests {
+extension SharedStateTests {
+@Suite struct ReReadTests {
     /// Whatever the matcher reads completely must be what the run recorded for that screenshot.
     @Test(.enabled(if: fixtures != nil, "set TOWER_FIXTURES to a run's folder"))
     func theMatcherAgreesWithTheRecordedReadings() throws {
@@ -43,4 +44,5 @@ private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
         // The templates were cut from this window size: nearly everything should match.
         #expect(complete * 10 >= read * 9, "the matcher read only \(complete) of \(read) completely")
     }
+}
 }

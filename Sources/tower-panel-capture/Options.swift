@@ -121,8 +121,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         let fields = text.split(separator: separator, omittingEmptySubsequences: false).map(read)
         return fields.contains { $0 == nil } ? nil : fields.compactMap { $0 }
     }
+    var given: Set<String> = []
     while !args.isEmpty {
         let flag = args.removeFirst()
+        given.insert(flag)
         switch flag {
         case "--interval":
             guard let v = Double(try value(flag)), v.isFinite, v >= 0.5 else { throw OptionError("--interval needs a number of seconds, 0.5 or more") }
@@ -183,6 +185,14 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
     // look is a screenshot of STATS, and the sooner a new wave is seen the sooner its WAVE INFO
     // is screenshotted, so it looks every second.
+    // An option that would do nothing as the command line stands is refused, not passed over.
+    if options.stats, options.once {
+        throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
+    }
+    for flag in ["--no-setup", "--foreground-clicks", "--speed"] where given.contains(flag) && !options.stats {
+        throw OptionError("\(flag) goes with --stats")
+    }
+    if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
     if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 1 : 2 }
     return options
 }

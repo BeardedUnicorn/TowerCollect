@@ -82,7 +82,8 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     /// A stream that is being started and is not yet `stream`. Its first frame is the window as
     /// it is and may be the only one for a while, so its frames are taken from the outset.
     private var starting: SCStream? = nil
-    private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat)? = nil
+    /// (`display` is the pixel scale of the display the window was on when the stream started.)
+    private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat, display: CGFloat?)? = nil
     private var newest: CVPixelBuffer? = nil
     private var newestAt = Date.distantPast
     /// When the game was last clicked. A picture must be newer than this: after a background
@@ -144,8 +145,12 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         lock.unlock()
         // A stream for another window, for this one at another size, or one that has gone quiet
         // (the system says so at least once a second while it is alive) is started again.
+        // So is one for a window since moved to a display of another pixel scale: its size in
+        // points is the same, and its pictures would go on at the old display's scale.
+        let display = displayScale(of: window.bounds)
         if let now = current, now.id != window.id || now.width != Int((window.bounds.width * now.scale).rounded())
-            || now.height != Int((window.bounds.height * now.scale).rounded()) || silentFor > 5 {
+            || now.height != Int((window.bounds.height * now.scale).rounded()) || silentFor > 5
+            || scaleChanged(from: now.display, to: display) {
             why = "restarted: window \(now.id)→\(window.id), \(now.width)x\(now.height) against \(Int((window.bounds.width * now.scale).rounded()))x\(Int((window.bounds.height * now.scale).rounded())), silent \(String(format: "%.1f", silentFor))s"
             if environment["TOWER_DRIVE_DEBUG"] != nil { FileHandle.standardError.write("  camera: \(why)\n".data(using: .utf8)!) }
             stop()
@@ -266,7 +271,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         lock.lock()
         stream = made.stream
         starting = nil
-        streaming = (id, made.width, made.height, made.scale)
+        streaming = (id, made.width, made.height, made.scale, displayScale(of: bounds))
         heardAt = Date()
         lock.unlock()
         return true
@@ -526,4 +531,31 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
 
 func pointIn(_ window: GameWindow, fx: Double, fy: Double) -> CGPoint {
     CGPoint(x: window.bounds.minX + window.bounds.width * fx, y: window.bounds.minY + window.bounds.height * fy)
+}
+
+/// The display that holds the most of a rectangle, among displays given with their frames.
+func holdingMost<ID>(of rect: CGRect, among frames: [(id: ID, frame: CGRect)]) -> ID? {
+    func area(_ frame: CGRect) -> CGFloat {
+        let shared = frame.intersection(rect)
+        return shared.isNull ? 0 : shared.width * shared.height
+    }
+    guard let most = frames.max(by: { area($0.frame) < area($1.frame) }), area(most.frame) > 0 else { return nil }
+    return most.id
+}
+
+/// The pixel scale (2 on a Retina display) of the display that holds most of a window.
+func displayScale(of bounds: CGRect) -> CGFloat? {
+    var count: UInt32 = 0
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+    guard CGGetDisplaysWithRect(bounds, 16, &ids, &count) == .success, count > 0 else { return nil }
+    let frames = ids.prefix(Int(count)).map { (id: $0, frame: CGDisplayBounds($0)) }
+    guard let id = holdingMost(of: bounds, among: frames), let mode = CGDisplayCopyDisplayMode(id), mode.width > 0 else { return nil }
+    return CGFloat(mode.pixelWidth) / CGFloat(mode.width)
+}
+
+/// Whether a window is on a display of another pixel scale than the one its stream started on.
+/// Only when both are known: a scale that cannot be found is no reason to start again.
+func scaleChanged(from before: CGFloat?, to now: CGFloat?) -> Bool {
+    guard let before = before, let now = now else { return false }
+    return abs(before - now) > 0.01
 }

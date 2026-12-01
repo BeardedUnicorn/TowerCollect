@@ -33,7 +33,7 @@
 //                          --every-wave that is one screenshot for every wave, and --reread can
 //                          read any of them again later.
 //   --hours <n>            Stop after this many hours (default: run until Ctrl-C).
-//   --once                 One capture, then exit.
+//   --once                 One capture, then exit. Not with --stats, which runs until stopped.
 //   --ocr-file <image>     Read one existing image, print what was parsed, and exit. No capture.
 //   --reread <dir>         Read every .png in a folder of earlier captures again and write
 //                          reread.csv and reread.jsonl beside them. No capture.

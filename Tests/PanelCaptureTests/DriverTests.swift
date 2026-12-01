@@ -195,4 +195,42 @@ private final class WeakBox: @unchecked Sendable {
         #expect(driver.currentTrip == 1)
         #expect(driver.lastPanelKey == "T1 W8")
     }
+
+    /// A wave whose visit to WAVE INFO failed has no table. When the tab comes up afterwards its
+    /// screenshot was once thrown away, the title being the same.
+    @Test func aWaveWithNoTableYetTakesTheOneThatShows() {
+        let driver = Driver()
+        driver.startNextTrip("Tier1-Wave8")
+        #expect(driver.wantsTable(showing: "Tier1-Wave8"))
+        driver.tableTaken = true
+        #expect(!driver.wantsTable(showing: "Tier1-Wave8"))
+        // Another wave's table is not this wave's: that is a new trip's to take.
+        #expect(!driver.wantsTable(showing: "Tier1-Wave9"))
+        driver.startNextTrip("Tier1-Wave9")
+        #expect(driver.wantsTable(showing: "Tier1-Wave9"))
+    }
+}
+
+@Suite struct DisplayScaleTests {
+    private let main = (id: 1, frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
+    private let left = (id: 2, frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080))
+
+    @Test func aWindowIsOnTheDisplayThatHoldsMostOfIt() {
+        #expect(holdingMost(of: CGRect(x: 100, y: 50, width: 600, height: 900), among: [main, left]) == 1)
+        #expect(holdingMost(of: CGRect(x: -1500, y: 50, width: 600, height: 900), among: [main, left]) == 2)
+        // Across the two: the one with the larger share.
+        #expect(holdingMost(of: CGRect(x: -400, y: 50, width: 600, height: 900), among: [main, left]) == 2)
+        #expect(holdingMost(of: CGRect(x: -100, y: 50, width: 600, height: 900), among: [main, left]) == 1)
+        #expect(holdingMost(of: CGRect(x: 5000, y: 5000, width: 600, height: 900), among: [main, left]) == nil)
+    }
+
+    /// A window moved to a display of another scale keeps its size in points, so nothing else
+    /// said its stream had to start again.
+    @Test func aMoveToADisplayOfAnotherScaleIsAChange() {
+        #expect(scaleChanged(from: 2, to: 1))
+        #expect(!scaleChanged(from: 2, to: 2))
+        // A scale that could not be found is no reason to start the stream again.
+        #expect(!scaleChanged(from: nil, to: 1))
+        #expect(!scaleChanged(from: 2, to: nil))
+    }
 }

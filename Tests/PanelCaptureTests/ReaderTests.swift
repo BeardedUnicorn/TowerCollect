@@ -240,6 +240,22 @@ func waveThree() -> Reading {
         #expect(reading.untyped == nil)
     }
 
+    /// Rows the game abbreviates are held to their last digit, not to a hundredth of the total.
+    @Test func abbreviatedRowsAreHeldToTheirLastDigit() {
+        #expect(lastDigit(of: "4329") == 0)
+        #expect(lastDigit(of: "1.31M") == 10_000)
+        #expect(lastDigit(of: "1.5K") == 100)
+        #expect(lastDigit(of: "12K") == 1000)
+        #expect(stats(total: "1.31M", basic: "1.31M").complete)
+        #expect(stats(total: "1.31M", basic: "1.30M").complete)
+        // Out by a hundredth of the total, which is a hundred of its last digit.
+        #expect(!stats(total: "131.00M", basic: "130.00M").complete)
+        #expect(!stats(total: "1.31M", basic: "1.28M").complete)
+        // One abbreviated row among whole numbers: its last digit is all the slack there is.
+        #expect(stats(total: "1.31M", basic: "1305000").complete)
+        #expect(!stats(total: "1.31M", basic: "1290000").complete)
+    }
+
     @Test func aMissingRowIsIncomplete() {
         var reading = stats(total: "33", basic: "33")
         reading.texts["Rays"] = nil
@@ -249,17 +265,16 @@ func waveThree() -> Reading {
     /// The untyped enemies move during a battle, and a reading is asked whether it is complete
     /// after they have: the answer is the one it had when it was read.
     @Test func aReadingStaysCompleteWhenTheUntypedEnemiesMoveAfterwards() {
-        let before = statsUntyped
-        defer { statsUntyped = before }
+        // The reading carries the figure it was judged against, and answers from that alone.
         let plain = stats(total: "33", basic: "33")
         var gapped = stats(total: "61", basic: "32", scatters: "1")
+        #expect(plain.complete)
+        #expect(!gapped.complete)
         gapped.untypedAllowed = 28
-        for later in [0.0, 28.0] {
-            statsUntyped = later
-            #expect(plain.complete)
-            #expect(gapped.complete)
-        }
-        #expect(!stats(total: "61", basic: "32", scatters: "1").complete)
+        #expect(gapped.complete)
+        var moved = plain
+        moved.untypedAllowed = 28
+        #expect(!moved.complete)
     }
 
     @Test func ofTwoFailedAttemptsTheOneWithATitleOrMoreRowsGoesBack() {
@@ -314,7 +329,8 @@ func waveThree() -> Reading {
 
 /// What the run of 2026-11-30T09-32-00 met: the recogniser failing for every request from wave
 /// 147 on, which the tool took for the STATS list having been scrolled away.
-@Suite(.serialized) struct RecogniserFailureTests {
+extension SharedStateTests {
+@Suite struct RecogniserFailureTests {
     struct Down: Error {}
     static let blank: CGImage = {
         let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -361,6 +377,7 @@ func waveThree() -> Reading {
         for name in statNames.prefix(7) { half.texts[name] = "0" }
         #expect(!statsListLost(half))
     }
+}
 }
 
 @Suite struct GlyphShapeTests {
