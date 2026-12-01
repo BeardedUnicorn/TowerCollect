@@ -30,6 +30,7 @@ func waitWhilePaused() {
         pollStop()
         Thread.sleep(forTimeInterval: 0.1)
     }
+    driver.pauseEnded()
     if !stopRequested { print(timePrefix(stamp()) + "carrying on") }
 }
 
@@ -159,7 +160,7 @@ func runStats() -> Never {
         print("  " + paint("to stop", .dim) + "    Ctrl-C here, or hold Escape for a second in any app")
     } else {
         print("  " + paint("clicks", .dim) + "     with the real mouse: keep the game window in front and uncovered")
-        print("  " + paint("to stop", .dim) + "    hold Escape for a second, or push the pointer into the top-left corner of the screen.")
+        print("  " + paint("to stop", .dim) + "    hold Escape for a second in any app")
         print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
     }
     print("")
@@ -168,13 +169,11 @@ func runStats() -> Never {
     // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
     // Reading is the lanes' work (Pipeline.swift).
     var lost = 0
-    var extraFrames = 0
     var ended = false
+    driver.extraLooks = 0
     func newWave(_ key: String) {
         pipeline.finishTrip(currentTrip)
-        currentTrip += 1
-        lastPanelKey = key
-        extraFrames = 0
+        driver.startNextTrip(key)
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
@@ -208,9 +207,9 @@ func runStats() -> Never {
                                 statsSearchFailedAt = Date()
                             }
                         }
-                    } else if extraFrames < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+                    } else if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
                         // The reader could not read this wave's WAVE INFO screenshot completely.
-                        extraFrames += 1
+                        driver.extraLooks += 1
                         visitWaveInfo()
                     }
                 }

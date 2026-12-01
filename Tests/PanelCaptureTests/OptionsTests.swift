@@ -1,0 +1,58 @@
+// The command line: what is taken, and what is refused with a message instead of being passed
+// as something else.
+
+import Foundation
+import Testing
+@testable import tower_panel_capture
+
+@Suite struct OptionsTests {
+    private func refused(_ arguments: String...) -> String? {
+        do { _ = try parseOptions(arguments); return nil } catch { return (error as? OptionError)?.message }
+    }
+
+    @Test func anOrdinaryCommandLineIsTaken() throws {
+        let options = try parseOptions(["--stats", "--out", "runs/one", "--hours", "1.5", "--speed", "5.0", "--keep-every", "10"])
+        #expect(options.stats && options.everyWave)
+        #expect(options.outDir == "runs/one")
+        #expect(options.hours == 1.5)
+        #expect(options.gameSpeed == 5)
+        #expect(options.keepEvery == 10)
+        // Under --stats a look is every second unless another interval is given.
+        #expect(options.interval == 1)
+        #expect(try parseOptions(["--stats", "--interval", "3"]).interval == 3)
+    }
+
+    @Test func aSizeOrAListIsTakenWhole() throws {
+        #expect(try parseOptions(["--reopen", "0.9,0.1,0.5,0.6"]).reopen == [0.9, 0.1, 0.5, 0.6])
+        let render = try #require(try parseOptions(["--render", "120x34"]).render)
+        #expect(render.0 == 120 && render.1 == 34)
+    }
+
+    /// A field that is not a number was once dropped, and the rest passed as the list: real
+    /// clicks then went somewhere else.
+    @Test func aListWithAFieldThatIsNotANumberIsRefused() {
+        #expect(refused("--reopen", "0.9,0.1,O.5,0.6,0.8") != nil)
+        #expect(refused("--reopen", "0.9,0.1,0.5") != nil)
+        #expect(refused("--reopen", "0.9,0.1,,0.5,0.6") != nil)
+        #expect(refused("--reopen", "0.9,0.1,0.5,1.6") != nil)
+        #expect(refused("--render", "120xabcx34") != nil)
+        #expect(refused("--render", "120x") != nil)
+    }
+
+    /// "inf" is a number to Double. As a speed it crashed the driver; as a time it never ended.
+    @Test func aNumberWithoutEndIsRefused() {
+        #expect(refused("--speed", "inf") != nil)
+        #expect(refused("--speed", "1e20") != nil)
+        #expect(refused("--speed", "nan") != nil)
+        #expect(refused("--interval", "inf") != nil)
+        #expect(refused("--hours", "inf") != nil)
+        #expect(refused("--speed", "0") != nil)
+    }
+
+    @Test func anOptionWithNoValueSaysSo() {
+        #expect(refused("--out") == "--out needs a value")
+        // The next option is not its value.
+        #expect(refused("--out", "--stats") == "--out needs a value")
+        #expect(refused("--no-such-option") == "unknown option: --no-such-option")
+    }
+}

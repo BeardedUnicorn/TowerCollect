@@ -90,8 +90,33 @@ func look() -> Look? {
 // Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
 // script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
 
-/// Looks for a request to stop: Escape held for a second, whichever app is in front; or, when the
-/// script is using the real mouse, the pointer pushed into the top-left corner of the screen.
+/// How many clicks take the speed from `speed` to `target`, `step` at a time: forty at most.
+/// (The limit is put on before the figure is made a whole number, which a huge one cannot be.)
+func speedClicks(from speed: Double, to target: Double, step: Double) -> Int {
+    let clicks = (abs(target - speed) / step).rounded()
+    return clicks.isFinite ? Int(min(40, max(0, clicks))) : 40
+}
+
+/// What `setSpeed` has seen go wrong, kept apart: looks that showed no speed (a pop-up in the
+/// way, a look that failed), and clicks that left the speed where it was. Counted together, a
+/// few looks that showed nothing and one click that missed were taken for a speed the game does
+/// not offer, and set-up went on with the game not paused.
+struct SpeedWatch {
+    private(set) var unread = 0, unchanged = 0
+    /// A look showed no speed. True when that has gone on too long to carry on.
+    mutating func sawNothing() -> Bool {
+        unread += 1
+        return unread > 6
+    }
+    /// A look showed the speed. True when it has stayed the same through too many clicks.
+    mutating func saw(_ speed: Double, last: Double?) -> Bool {
+        unread = 0
+        unchanged = speed == last ? unchanged + 1 : 0
+        return unchanged > 3
+    }
+}
+
+/// Looks for a request to stop: Escape held for a second, whichever app is in front.
 func pollStop() {
     if CGEventSource.keyState(.combinedSessionState, key: 53) {
         if escapeHeldSince == nil { escapeHeldSince = Date() }
@@ -101,10 +126,6 @@ func pollStop() {
         }
     } else {
         escapeHeldSince = nil
-    }
-    if clickMode == .screen, !stopRequested, let pointer = CGEvent(source: nil)?.location, pointer.x < 3, pointer.y < 3 {
-        print(warning("pointer in the top-left corner: stopping."))
-        requestStop()
     }
 }
 
@@ -119,7 +140,7 @@ func pause(_ seconds: Double) {
 
 /// With the real mouse: if the user has moved the pointer since the script's last click, they want
 /// the machine. Clicking is held off until the pointer has been still for three seconds, which is
-/// time enough to reach the terminal or to push the pointer into the corner.
+/// time enough to reach the terminal.
 func yieldToUser() {
     guard clickMode == .screen, let left = pointerLeftAt, var now = CGEvent(source: nil)?.location, hypot(now.x - left.x, now.y - left.y) > 4 else { return }
     say(warning("the mouse was moved: holding off clicking until it has been still for three seconds."))
@@ -248,14 +269,14 @@ func closePopUp(_ seen: Look) -> Bool {
 
 
 func setSpeed(_ target: Double) {
-    var stuck = 0, last: Double? = nil
+    var watch = SpeedWatch(), last: Double? = nil
     for _ in 0..<40 {
         pollStop()
         guard !stopRequested else { stopNow() }
-        guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
+        guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue }
         // The pop-up covers the speed control, and its rows of multipliers are not the speed.
-        if closePopUp(seen) { stuck += 1; if stuck > 6 { break }; continue }
-        guard let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
+        if closePopUp(seen) { if watch.sawNothing() { break }; continue }
+        guard let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue }
         if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
         if let before = last, (before - target) * (speed.value - target) < 0 {
             // A click took the speed from one side of the target to the other: the game has no
@@ -264,8 +285,7 @@ func setSpeed(_ target: Double) {
             return
         }
         if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
-        stuck = speed.value == last ? stuck + 1 : 0
-        if stuck > 3 {
+        if watch.saw(speed.value, last: last) {
             say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
             return
         }
@@ -274,7 +294,7 @@ func setSpeed(_ target: Double) {
         let button = seen.point(speed.word, right: speed.value > target ? -0.075 : 0.075)
         if let step = speedStep, step > 0 {
             // The size of a step is known: send the rest of the clicks together, then look once.
-            burst(button, count: min(40, Int((abs(target - speed.value) / step).rounded())))
+            burst(button, count: speedClicks(from: speed.value, to: target, step: step))
             pause(0.25)
         } else {
             tap(button, wait: 0.3)
@@ -592,8 +612,7 @@ func visitWaveInfo() {
             // meant has gone unread.
             pipeline.noWaveInfo(for: currentTrip)
             pipeline.finishTrip(currentTrip)
-            currentTrip += 1
-            lastPanelKey = key
+            driver.startNextTrip(key)
         }
         pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
     } else {
@@ -661,9 +680,7 @@ func findTheWayBack() -> Bool {
     } else if seen.speed != nil {
         nothingKnownSince = nil
     } else {
-        let since = nothingKnownSince ?? Date()
-        nothingKnownSince = since
-        if Date().timeIntervalSince(since) >= 60 {
+        if driver.nothingKnown(at: Date()) {
             writePNG(seen.image, to: "\(outDir)/battle-ended.png")
             return true
         }

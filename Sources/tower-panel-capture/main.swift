@@ -79,9 +79,8 @@
 //                          a battle, it pauses that battle within about two seconds.
 //   --foreground-clicks    With --stats: click with the real mouse instead, for a system where
 //                          background clicks do not work. The game window must then be in front
-//                          and uncovered. Stop by holding Escape for a second or by pushing the
-//                          pointer into the top-left corner of the screen; moving the mouse makes
-//                          the script hold off until it has been still for three seconds.
+//                          and uncovered. Stop by holding Escape for a second; moving the mouse
+//                          makes the script hold off until it has been still for three seconds.
 //   --click-probe          Check that background clicks work here: opens the modal, changes tab,
 //                          drags the STATS list and closes the modal, and reports each.
 //   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if

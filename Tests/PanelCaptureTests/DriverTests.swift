@@ -123,3 +123,76 @@ private final class Counter: @unchecked Sendable {
 private final class WeakBox: @unchecked Sendable {
     weak var object: NSObject?
 }
+
+@Suite struct StoppingTests {
+    @Test func aMinuteOfNothingKnownIsTheBattlesEnd() {
+        let driver = Driver(), start = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(!driver.nothingKnown(at: start))
+        #expect(!driver.nothingKnown(at: start.addingTimeInterval(59)))
+        #expect(driver.nothingKnown(at: start.addingTimeInterval(60)))
+    }
+
+    /// The minute once ran on through a pause, and carrying on ended the run at the first look.
+    @Test func theMinuteStartsAgainAfterAPause() {
+        let driver = Driver(), start = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(!driver.nothingKnown(at: start))
+        driver.pauseEnded()
+        #expect(!driver.nothingKnown(at: start.addingTimeInterval(300)))
+        #expect(!driver.nothingKnown(at: start.addingTimeInterval(359)))
+        #expect(driver.nothingKnown(at: start.addingTimeInterval(360)))
+    }
+}
+
+@Suite struct SpeedSettingTests {
+    @Test func theClicksToSendAreFortyAtMost() {
+        #expect(speedClicks(from: 1, to: 5, step: 0.5) == 8)
+        #expect(speedClicks(from: 5, to: 1, step: 0.5) == 8)
+        #expect(speedClicks(from: 0, to: 100, step: 0.5) == 40)
+        // Figures no whole number can hold.
+        #expect(speedClicks(from: 0, to: .infinity, step: 0.5) == 40)
+        #expect(speedClicks(from: 0, to: 1e20, step: 1e-9) == 40)
+        #expect(speedClicks(from: 0, to: 5, step: 0) == 40)
+    }
+
+    /// What the watch says to each thing seen in turn: a speed, or nil for a look that showed none.
+    private func said(_ seen: [Double?]) -> [Bool] {
+        var watch = SpeedWatch(), last: Double? = nil
+        return seen.map { speed in
+            guard let speed = speed else { return watch.sawNothing() }
+            defer { last = speed }
+            return watch.saw(speed, last: last)
+        }
+    }
+
+    /// Looks that show no speed are not clicks that left it where it was.
+    @Test func looksThatShowNothingDoNotCountAsASpeedThatStays() {
+        // A speed, three looks that showed none, then the same speed after a click that missed:
+        // it has stayed once, not four times.
+        #expect(said([1, nil, nil, nil, 1]) == [false, false, false, false, false])
+        #expect(said([1, nil, nil, nil, 1, 1, 1, 1]).last == true)
+    }
+
+    @Test func aSpeedThatMovesStartsTheCountAgain() {
+        #expect(said([1, 1, 1, 1, 1]) == [false, false, false, false, true])
+        #expect(said([1, 1, 1, 1, 1.5, 1.5, 1.5, 1.5]).allSatisfy { !$0 })
+    }
+
+    @Test func nothingSeenSevenTimesRunningIsGivenUpOn() {
+        #expect(said([nil, nil, nil, nil, nil, nil, nil]) == [false, false, false, false, false, false, true])
+        // A speed seen in between starts that count again.
+        #expect(said([nil, nil, nil, nil, nil, nil, 1, nil]).allSatisfy { !$0 })
+    }
+}
+
+@Suite struct TripTests {
+    /// A wave that began during a visit to WAVE INFO once kept the last wave's count of extra
+    /// looks, and had fewer of its own.
+    @Test func aNewWaveHasItsOwnExtraLooks() {
+        let driver = Driver()
+        driver.extraLooks = 2
+        driver.startNextTrip("T1 W8")
+        #expect(driver.extraLooks == 0)
+        #expect(driver.currentTrip == 1)
+        #expect(driver.lastPanelKey == "T1 W8")
+    }
+}

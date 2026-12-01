@@ -175,12 +175,34 @@ final class Driver: @unchecked Sendable {
     /// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
     var currentTrip: Int = 0
     var lastPanelKey: String? = nil
+    /// How many more times the wave's WAVE INFO has been looked at, after a first reading that
+    /// was not complete. Two at most.
+    var extraLooks: Int = 0
+    /// The title shows a new wave: the next trip begins, with its own extra looks to use. (Every
+    /// place a wave begins comes here. One of them once left the last wave's count standing, and
+    /// the new wave had fewer second looks, or none.)
+    func startNextTrip(_ key: String) {
+        currentTrip += 1
+        lastPanelKey = key
+        extraLooks = 0
+    }
     /// The modal's part of a STATS screenshot, for --save-all. Found when STATS is scrolled into place.
     var statsCropBox: CGRect? = nil
     var titlePlace: TitlePlace? = nil
     /// When the game last showed something the driver knows: the modal, the tile that opens it, or
     /// the speed control. Nil while it does.
     var nothingKnownSince: Date? = nil
+    /// A look showed nothing the driver knows. True once that has lasted a minute: the battle
+    /// has ended.
+    func nothingKnown(at now: Date) -> Bool {
+        let since = nothingKnownSince ?? now
+        nothingKnownSince = since
+        return now.timeIntervalSince(since) >= 60
+    }
+    /// The capture is carrying on after a pause. The player was using the game, so what it
+    /// showed before says nothing now, and the minute starts again. (It once ran on through the
+    /// pause: carrying on after more than a minute could end the run at the first look.)
+    func pauseEnded() { nothingKnownSince = nil }
     /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
     /// minute, not on every look.
     var standingProblem: (text: String, saidAt: Date)? = nil

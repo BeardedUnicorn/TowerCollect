@@ -90,24 +90,48 @@ func clock(_ capturedAt: String) -> String {
 func timePrefix(_ capturedAt: String) -> String { paint(clock(capturedAt), .dim) + "  " }
 func warning(_ text: String) -> String { paint("! " + text, .yellow) }
 
+/// What is wrong with the command line, as it is said to the user.
+struct OptionError: Error, Equatable {
+    var message: String
+    init(_ message: String) { self.message = message }
+}
+
+/// The program's own command line. A mistake in it is said, and the program ends.
 func parseOptions() -> Options {
+    do {
+        return try parseOptions(Array(CommandLine.arguments.dropFirst()))
+    } catch {
+        fail((error as? OptionError)?.message ?? "\(error)")
+    }
+}
+
+/// A command line as options. (The switches that are settings of the readers, such as --reader,
+/// are set as they are met.)
+func parseOptions(_ arguments: [String]) throws -> Options {
     var options = Options()
-    var args = Array(CommandLine.arguments.dropFirst())
-    func value(_ flag: String) -> String {
-        guard !args.isEmpty else { fail("\(flag) needs a value") }
+    var args = arguments
+    func value(_ flag: String) throws -> String {
+        // Another option is not a value: "--out --stats" is an --out with none.
+        guard let next = args.first, !next.hasPrefix("--") else { throw OptionError("\(flag) needs a value") }
         return args.removeFirst()
+    }
+    /// Every field of a list as a number, or nil if any one is not: a field that is dropped
+    /// would let the rest pass as another list ("0.9,0.1,O.5,0.6,0.8" as four fractions).
+    func numbers<Number>(_ text: String, by separator: Character, _ read: (Substring) -> Number?) -> [Number]? {
+        let fields = text.split(separator: separator, omittingEmptySubsequences: false).map(read)
+        return fields.contains { $0 == nil } ? nil : fields.compactMap { $0 }
     }
     while !args.isEmpty {
         let flag = args.removeFirst()
         switch flag {
         case "--interval":
-            guard let v = Double(value(flag)), v >= 0.5 else { fail("--interval needs a number of seconds, 0.5 or more") }
+            guard let v = Double(try value(flag)), v.isFinite, v >= 0.5 else { throw OptionError("--interval needs a number of seconds, 0.5 or more") }
             options.interval = v
             options.intervalGiven = true
-        case "--out": options.outDir = value(flag)
-        case "--app": options.app = value(flag)
+        case "--out": options.outDir = try value(flag)
+        case "--app": options.app = try value(flag)
         case "--keep-every":
-            guard let v = Int(value(flag)), v >= 0 else { fail("--keep-every needs a whole number") }
+            guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--keep-every needs a whole number") }
             options.keepEvery = v
         case "--keep-all": options.keepAll = true
         case "--save-all":
@@ -117,27 +141,26 @@ func parseOptions() -> Options {
         case "--no-cross-checks": crossChecksEnabled = false
         case "--no-sequence-checks": sequenceChecksEnabled = false
         case "--reader":
-            readerKind = value(flag)
-            guard ["vote", "match", "auto"].contains(readerKind) else { fail("--reader is vote, match or auto") }
-        case "--build-templates": options.buildTemplates = value(flag)
-        case "--build-stats-templates": options.buildStatsTemplates = value(flag)
-        case "--gather-templates": options.gatherTemplates = value(flag)
+            readerKind = try value(flag)
+            guard ["vote", "match", "auto"].contains(readerKind) else { throw OptionError("--reader is vote, match or auto") }
+        case "--build-templates": options.buildTemplates = try value(flag)
+        case "--build-stats-templates": options.buildStatsTemplates = try value(flag)
+        case "--gather-templates": options.gatherTemplates = try value(flag)
         case "--no-learning": learningEnabled = false
         case "--hours":
-            guard let v = Double(value(flag)), v > 0 else { fail("--hours needs a positive number") }
+            guard let v = Double(try value(flag)), v.isFinite, v > 0 else { throw OptionError("--hours needs a positive number") }
             options.hours = v
         case "--once": options.once = true
         case "--plain": options.plain = true
         case "--no-motion": options.noMotion = true
         case "--capture-check": options.captureCheck = true
-        case "--replay": options.replay = value(flag)
+        case "--replay": options.replay = try value(flag)
         case "--render":
-            let parts = value(flag).lowercased().split(separator: "x").compactMap { Int($0) }
-            guard parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { fail("--render needs a size such as 120x34 (60x20 or more)") }
+            guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
             options.render = (parts[0], parts[1])
-        case "--ocr-file": options.ocrFile = value(flag)
+        case "--ocr-file": options.ocrFile = try value(flag)
         case "--where": options.whereMode = true
-        case "--reread": options.reread = value(flag)
+        case "--reread": options.reread = try value(flag)
         case "--stats":
             options.stats = true
             options.everyWave = true
@@ -146,15 +169,15 @@ func parseOptions() -> Options {
         case "--foreground-clicks": options.foregroundClicks = true
         case "--no-setup": options.noSetup = true
         case "--speed":
-            guard let v = Double(value(flag)), v > 0 else { fail("--speed needs a game speed above 0, such as 5.0") }
+            // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
+            guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
             options.gameSpeed = v
         case "--reopen":
-            let parts = value(flag).split(separator: ",").compactMap { Double($0) }
-            guard parts.count == 4, parts.allSatisfy({ $0 >= 0 && $0 <= 1 }) else {
-                fail("--reopen needs four fractions between 0 and 1: closeX,closeY,openX,openY")
+            guard let parts = numbers(try value(flag), by: ",", { Double($0) }), parts.count == 4, parts.allSatisfy({ $0 >= 0 && $0 <= 1 }) else {
+                throw OptionError("--reopen needs four fractions between 0 and 1: closeX,closeY,openX,openY")
             }
             options.reopen = parts
-        default: fail("unknown option: \(flag)")
+        default: throw OptionError("unknown option: \(flag)")
         }
     }
     // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
