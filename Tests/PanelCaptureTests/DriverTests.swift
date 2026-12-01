@@ -1,0 +1,125 @@
+// The parts of driving the game that need no game: telling the game's speed from the other
+// figures written like it, waiting on work that finishes late, and what a lane's thread lets go.
+
+import CoreGraphics
+import Foundation
+import Testing
+@testable import tower_panel_capture
+
+/// A look at a screen showing `words`, each given by its text and where its middle is (across,
+/// and down from the top, as fractions of the window).
+private func look(_ words: [(String, Double, Double)]) -> Look {
+    let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    return Look(window: GameWindow(id: 1, bounds: CGRect(x: 100, y: 50, width: 600, height: 900), pid: 1), image: context.makeImage()!,
+                words: words.map { Word(text: $0.0, box: CGRect(x: $0.1 - 0.03, y: 1 - $0.2 - 0.01, width: 0.06, height: 0.02)) })
+}
+
+// The battle screen as the recogniser gave it on the run that failed: the coins multiplier
+// stands on nearly the speed's line, a little to the left, written the same way.
+private let coinsMultiplier = ("x190.91", 0.45, 0.548)
+private let paused = ("×0.0", 0.698, 0.507)
+private let tile = ("Wave 5", 0.582, 0.568)
+
+@Suite struct SpeedReadingTests {
+    @Test func theCoinsMultiplierIsNotTheSpeedWhicheverIsListedFirst() {
+        for words in [[coinsMultiplier, paused, tile], [paused, coinsMultiplier, tile]] {
+            let seen = look(words)
+            #expect(seen.speed?.value == 0)
+            #expect(seen.speed?.word.text == "×0.0")
+        }
+    }
+
+    @Test func withNoSpeedControlShowingTheMultiplierIsStillNotTheSpeed() {
+        #expect(look([coinsMultiplier, tile]).speed == nil)
+    }
+
+    @Test func theSpeedIsReadAtAnyValue() {
+        #expect(look([coinsMultiplier, ("x5.0", 0.70, 0.505)]).speed?.value == 5)
+        #expect(look([("x1.5O", 0.70, 0.505)]).speed?.value == 1.5)
+    }
+
+    // The All Coins Bonuses pop-up, as the recogniser gave it: rows of multipliers, the first of
+    // them where the speed control would be.
+    private let popUp = [("All Coins Bonuses", 0.5, 0.34), ("Disable ads", 0.36, 0.405), ("x1.50", 0.685, 0.405),
+                         ("Starter pack", 0.365, 0.443), ("x2.00", 0.682, 0.443), ("Total bonus", 0.36, 0.782), ("x190.91", 0.67, 0.782)]
+
+    @Test func thePopUpsRowsAreNotTheSpeedAndItHidesTheTile() {
+        let seen = look(popUp + [tile])
+        #expect(seen.speed == nil)
+        #expect(seen.tile == nil)
+        #expect(seen.coinBonuses != nil)
+    }
+
+    @Test func thePopUpsCloseIsUpAndRightOfItsTitle() throws {
+        // On the screenshot it was measured from, the X is at 0.779 across and 0.239 down.
+        let close = try #require(look(popUp).coinBonusesClose)
+        #expect(abs(close.x - (100 + 600 * 0.779)) < 1)
+        #expect(abs(close.y - (50 + 900 * 0.239)) < 1)
+    }
+
+    @Test func thereIsNoPopUpOnTheBattleScreen() {
+        let seen = look([coinsMultiplier, paused, tile])
+        #expect(seen.coinBonuses == nil)
+        #expect(seen.coinBonusesClose == nil)
+        #expect(seen.tile?.text == "Wave 5")
+    }
+}
+
+@Suite struct WaitingTests {
+    @Test func workDoneInTimeIsHandedBack() {
+        let late = Counter()
+        #expect(waitFor(2, { 7 }, late: { _ in late.add() }) == 7)
+        #expect(late.count == 0)
+    }
+
+    @Test func workThatFinishesLateIsHandedToLate() {
+        let late = Counter(), finished = DispatchSemaphore(value: 0)
+        let value: Int? = waitFor(0.05, {
+            try? await Task.sleep(for: .milliseconds(300))
+            return 7
+        }, late: { value in
+            late.add(value)
+            finished.signal()
+        })
+        #expect(value == nil)
+        #expect(finished.wait(timeout: .now() + 5) == .success)
+        #expect(late.count == 7)
+    }
+
+    @Test func lateWorkThatMadeNothingIsNotHandedOn() {
+        let late = Counter()
+        let value: Int? = waitFor(0.05, {
+            try? await Task.sleep(for: .milliseconds(200))
+            return nil
+        }, late: { _ in late.add() })
+        #expect(value == nil)
+        Thread.sleep(forTimeInterval: 0.5)
+        #expect(late.count == 0)
+    }
+}
+
+@Suite struct LaneTests {
+    @Test func whatAJobAutoreleasesIsLetGoWhenTheJobIsDone() {
+        let lane = Lane("test lane"), held = WeakBox()
+        lane.async {
+            let object = NSObject()
+            held.object = object
+            // Handed to the thread's pool, as the system's own calls hand theirs.
+            _ = Unmanaged.passRetained(object).autorelease()
+        }
+        lane.drain()
+        #expect(held.object == nil)
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var total = 0
+    var count: Int { lock.withLock { total } }
+    func add(_ amount: Int = 1) { lock.withLock { total += amount } }
+}
+
+private final class WeakBox: @unchecked Sendable {
+    weak var object: NSObject?
+}

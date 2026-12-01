@@ -187,6 +187,21 @@ private extension GlyphLearner {
         #expect(learner.waiting == 0)
     }
 
+    @Test func aDrawingGivenTwoNamesKeepsOnlyTheWaveItIsOn() {
+        var learner = GlyphLearner()
+        let shape = drawing(ring)
+        _ = learner.lesson(shape, named: "0", wave: 4, match: unknown, templateIsLearned: false)
+        _ = learner.lesson(shape, named: "8", wave: 5, match: unknown, templateIsLearned: false)
+        // A run of any length: each wave is a new sighting, a second look at it is not, and what
+        // is kept does not grow with the waves.
+        for wave in 6..<400 {
+            #expect(learner.lesson(shape, named: "0", wave: wave, match: unknown, templateIsLearned: false) == .waiting(newSighting: true))
+            #expect(learner.lesson(shape, named: "0", wave: wave, match: unknown, templateIsLearned: false) == .waiting(newSighting: false))
+        }
+        #expect(learner.noted[shape]?.names["0"]?.count == 1)
+        #expect(learner.waiting == 0)
+    }
+
     @Test func whatTheMatcherReadsSurelyIsNotLearned() {
         var learner = GlyphLearner()
         let sure = GlyphMatch(character: "0", distance: 0.02, margin: 0.4)

@@ -193,6 +193,12 @@ struct GlyphLearner: Sendable {
         }
         // Several looks at one cell in one wave show the same glyph, so they are one sighting.
         let new = noted[key]!.names[character, default: []].insert(sighting).inserted
+        // A drawing votes have given two characters can never be learned, so its sightings are
+        // only there to tell a new one from a second look at the same wave. Those of earlier
+        // waves are let go: a long run would otherwise keep one for every wave.
+        if noted[key]!.names.count > 1 {
+            noted[key]!.names[character] = noted[key]!.names[character]!.filter { $0.run == sighting.run && $0.wave == sighting.wave }
+        }
         if new { noted[key]!.seenAt = seenAt }
         let entry = noted[key]!
         guard entry.names.count == 1, let sightings = entry.names[character], sightings.count >= 2 else { return .waiting(newSighting: new) }

@@ -179,6 +179,9 @@ func runStats() -> Never {
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
         let started = Date()
+        // One look, and whatever it leads to. This thread runs for the whole capture, so what
+        // the system autoreleases along the way is let go at the end of each look.
+        autoreleasepool {
         if findWindow(owner: options.app) == nil {
             sayStanding(noWindowText())
         } else if let shot = takeShot() {
@@ -235,6 +238,7 @@ func runStats() -> Never {
         } else {
             sayStanding(captureFailedText)
         }
+        }
         if ended { break }
         while !stopRequested, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
     }
@@ -245,6 +249,8 @@ func runLoop() {
   while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
     waitWhilePaused()
     let started = Date()
+    // As in the --stats loop: what one look autoreleases is let go when the look is over.
+    autoreleasepool {
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
             click(at: pointIn(window, fx: r[0], fy: r[1]))
@@ -270,6 +276,7 @@ func runLoop() {
         }
     } else {
         sayStanding(noWindowText())
+    }
     }
     if options.once { break }
     // Wait out the interval in short steps, so Ctrl-C is answered straight away.
@@ -426,13 +433,14 @@ func runMain() -> Never {
             try? FileManager.default.removeItem(atPath: csv)
             append(statsCsvHeader, to: csv)
             var incomplete = 0
-            for file in statsFiles {
-                guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); continue }
+            // Each screenshot is let go before the next is loaded: a run keeps thousands.
+            for file in statsFiles { autoreleasepool {
+                guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); return }
                 let stats = readStats(image)
                 if stats.complete { lastStats = stats } else { incomplete += 1 }
                 append(statsCsvLine(stats, capturedAt: (file as NSString).deletingPathExtension, file: file), to: csv)
                 print(paint("W" + padLeft(stats.wave.map(String.init) ?? "?", 5), .bold) + describe(stats).dropFirst(9))
-            }
+            } }
             print(paint("Read \(statsFiles.count) STATS screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
             if files.isEmpty { exit(0) }
         }
@@ -441,8 +449,8 @@ func runMain() -> Never {
         try? FileManager.default.removeItem(atPath: json)
         append(csvHeader, to: csv)
         var incomplete = 0
-        for file in files {
-            guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); continue }
+        for file in files { autoreleasepool {
+            guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); return }
             let reading = readPanel(image)
             rememberReading(reading)
             let capturedAt = (file as NSString).deletingPathExtension
@@ -450,7 +458,7 @@ func runMain() -> Never {
             append(jsonLine(reading, capturedAt: capturedAt, file: file), to: json)
             if reading.panelOpen, !reading.complete { incomplete += 1 }
             print(timePrefix(capturedAt) + describe(reading))
-        }
+        } }
         print(paint("Read \(files.count) screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
         if readerKind == "auto", matcherAvailable {
             print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote). New drawings learned: \(learnedCount) (not saved: this was a re-read).")

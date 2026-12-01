@@ -170,6 +170,11 @@ let recogniser = Recogniser()
 
 /// One request to the system recogniser.
 func visionWords(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel, onCPU: Bool) throws -> [Word] {
+    // What a request autoreleases is let go here: the threads that read never end.
+    try autoreleasepool { try visionWordsUnpooled(image, region: region, level: level, onCPU: onCPU) }
+}
+
+private func visionWordsUnpooled(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel, onCPU: Bool) throws -> [Word] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
     request.usesLanguageCorrection = false

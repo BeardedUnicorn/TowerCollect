@@ -79,6 +79,9 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     // Guards the frame and the stream's state: frames arrive on their own queue.
     private let lock = NSLock()
     private var stream: SCStream? = nil
+    /// A stream that is being started and is not yet `stream`. Its first frame is the window as
+    /// it is and may be the only one for a while, so its frames are taken from the outset.
+    private var starting: SCStream? = nil
     private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat)? = nil
     private var newest: CVPixelBuffer? = nil
     private var newestAt = Date.distantPast
@@ -106,6 +109,11 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     private var coloursKnown = false
 
     func picture(of window: GameWindow) -> CGImage? {
+        // The capture thread never ends: what a picture autoreleases is let go here.
+        autoreleasepool { pictureUnpooled(of: window) }
+    }
+
+    private func pictureUnpooled(of window: GameWindow) -> CGImage? {
         if failures < 3 {
             if let image = fromStream(window) {
                 failures = 0
@@ -237,13 +245,27 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
             configuration.queueDepth = 5
             let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
-            guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)) != nil,
-                  (try? await stream.startCapture()) != nil else { return nil }
+            guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)) != nil else { return nil }
+            lock.withLock { starting = stream }
+            guard (try? await stream.startCapture()) != nil else {
+                lock.withLock { if starting === stream { starting = nil } }
+                try? stream.removeStreamOutput(self, type: .screen)
+                return nil
+            }
             return (stream, configuration.width, configuration.height, scale)
+        } late: { [self] made in
+            // The start took longer than the wait and the caller has gone on without it. Left
+            // alone, this stream would run for the rest of the capture, thirty frames a second,
+            // with nothing holding it that could stop it.
+            lock.withLock { if starting === made.stream { starting = nil } }
+            try? made.stream.removeStreamOutput(self, type: .screen)
+            let orphan = Unchecked(made.stream)
+            Task.detached { try? await orphan.value.stopCapture() }
         }
         guard let made = made else { return false }
         lock.lock()
         stream = made.stream
+        starting = nil
         streaming = (id, made.width, made.height, made.scale)
         heardAt = Date()
         lock.unlock()
@@ -254,12 +276,15 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         lock.lock()
         let old = stream
         stream = nil
+        starting = nil
         streaming = nil
         newest = nil
         newestAt = .distantPast
         // A new stream's first frame is the window as it is: nothing older is left to mistake.
         clickedAt = .distantPast
         lock.unlock()
+        // No more frames from it, whether or not it stops in time.
+        if let old = old { try? old.removeStreamOutput(self, type: .screen) }
         if let old = old.map(Unchecked.init) { _ = waitFor(2) { () -> Bool? in try? await old.value.stopCapture(); return true } }
     }
 
@@ -268,24 +293,39 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
         let status = (attachments?.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
         lock.lock()
+        defer { lock.unlock() }
+        // A stream that was stopped or given up on may still have frames on their way.
+        guard stream === self.stream || stream === starting else { return }
         heardAt = Date()
         // Only a complete frame carries a picture; the rest say the window has not changed.
         if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) {
             newest = pixels
             newestAt = Date()
         }
-        lock.unlock()
     }
 }
 
 /// Runs a piece of asynchronous work and waits for it, for a caller that is an ordinary thread.
-func waitFor<Value>(_ seconds: Double, _ work: @escaping @Sendable () async -> Value?) -> Value? {
+///
+/// The work is not stopped when the wait runs out: it goes on, and what it makes then has no one
+/// waiting for it. `late` is given that, to undo it (stop a stream that started too late).
+func waitFor<Value>(_ seconds: Double, _ work: @escaping @Sendable () async -> Value?, late: (@Sendable (Value) -> Void)? = nil) -> Value? {
     let box = WaitBox<Value>(), done = DispatchSemaphore(value: 0)
     Task.detached {
-        box.value = await work()
+        let value = await work()
+        let abandoned = box.lock.withLock { () -> Bool in
+            if !box.abandoned { box.value = value }
+            return box.abandoned
+        }
+        if abandoned, let value = value { late?(value) }
         done.signal()
     }
-    return done.wait(timeout: .now() + seconds) == .success ? box.value : nil
+    if done.wait(timeout: .now() + seconds) == .success { return box.value }
+    // The work may have finished in the moment since: then its value is taken after all.
+    return box.lock.withLock {
+        if box.value == nil { box.abandoned = true }
+        return box.value
+    }
 }
 
 /// A value handed to another thread on the caller's word that it is safe to: used once, by one
@@ -295,8 +335,13 @@ struct Unchecked<Value>: @unchecked Sendable {
     init(_ value: Value) { self.value = value }
 }
 
-/// What `waitFor` hands back across threads: written once, before the semaphore is signalled.
-final class WaitBox<Value>: @unchecked Sendable { var value: Value? = nil }
+/// What `waitFor` hands back across threads: written once, under its lock. `abandoned` is set
+/// when the wait ran out first.
+final class WaitBox<Value>: @unchecked Sendable {
+    let lock = NSLock()
+    var value: Value? = nil
+    var abandoned = false
+}
 
 let camera = WindowCamera()
 /// The game window's picture, in memory.
@@ -397,6 +442,11 @@ func screenMouse(_ type: CGEventType, at point: CGPoint) {
 }
 
 func click(at point: CGPoint, press: Double = 0.08) {
+    // Each click makes several events, and the capture thread never ends to let them go.
+    autoreleasepool { clickUnpooled(at: point, press: press) }
+}
+
+private func clickUnpooled(at point: CGPoint, press: Double) {
     defer { camera.clicked() }
     if clickMode == .background, let window = clickWindow {
         watchWindowOrder(after: "waiting")
@@ -419,10 +469,14 @@ func burst(_ point: CGPoint, count: Int) {
     }
 }
 
+/// The part of the window the speed control sits in, in the recogniser's fractions. It leaves
+/// out the coins multiplier, which is written the same way a little to the left.
+let speedStrip = CGRect(x: 0.5, y: 0.40, width: 0.46, height: 0.22)
+
 /// The game's speed and where its text is, from the strip of the window the speed control sits
 /// in. Reading just that strip is several times quicker than reading the whole window.
 func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? {
-    let strip = CGRect(x: 0.5, y: 0.40, width: 0.46, height: 0.22)
+    let strip = speedStrip
     for word in recognise(image, region: strip) {
         let text = word.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
         guard let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) else { continue }

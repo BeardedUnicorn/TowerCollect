@@ -202,6 +202,9 @@ shows the time away against the wave's length.
   and says whether any part of a click moves the game's window among the others;
   `--foreground-clicks` uses the real mouse where it does not. If the window does come forward
   during a run, the log says so and names what the script had just done.
+- The speed is read only where its control is. The coins multiplier beside the Tier / Wave tile is
+  written the same way ("x190.91"), and a click beside it opens the game's All Coins Bonuses
+  pop-up. If that pop-up is open, however it came to be, the tool closes it by its X and goes on.
 - The game's window is streamed into memory (ScreenCaptureKit), and a look is the stream's newest
   frame, which costs nothing measurable. The screenshot command it replaced took about a second a
   picture. A PNG is written only for a screenshot that is kept.

@@ -66,7 +66,9 @@ final class Lane: @unchecked Sendable {
             let job = jobs.removeFirst()
             busy = true
             condition.unlock()
-            job()
+            // This thread never ends, so nothing the system autoreleased for a job (the
+            // recogniser's objects, a picture being written) would ever be let go without this.
+            autoreleasepool { job() }
             condition.lock()
             busy = false
             condition.broadcast()
@@ -136,7 +138,8 @@ final class ReadPipeline: @unchecked Sendable {
 
     /// Screenshots wait in memory. When the readers are this far behind, a new one is written to
     /// its file and waits there, so a long backlog costs disk and not memory.
-    private var crowded: Bool { behind > 12 }
+    /// The writer's jobs hold their screenshots too, so they are counted.
+    private var crowded: Bool { behind + writer.waiting > 12 }
 
     /// Whether the Wave Info lane has asked for another screenshot of this trip's wave (its
     /// reading of the last one was incomplete). Asking clears the request.

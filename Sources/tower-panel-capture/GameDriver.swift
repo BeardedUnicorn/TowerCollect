@@ -43,16 +43,28 @@ struct Look: Sendable {
     /// WAVE INFO shows the enemy table under its column headings; STATS does not.
     var onWaveInfo: Bool { modalOpen && word(#"^Chance\b"#) != nil }
     /// The tile on the battle screen that opens the modal: "Wave 64" under "Tier 1".
-    var tile: Word? { modalOpen ? nil : word(#"^Wave\s*\d+$"#) }
+    var tile: Word? { modalOpen || coinBonuses != nil ? nil : word(#"^Wave\s*\d+$"#) }
     /// The game's speed, written "x5.0" between its minus and plus buttons.
+    ///
+    /// It is not the only figure written that way. The panel to the left of the Tier / Wave tile
+    /// gives the coins multiplier ("x190.91") on nearly the same line, and clicking beside that
+    /// one, as if it were the speed with its minus button, opens the game's All Coins Bonuses
+    /// pop-up over the tile: set-up then failed, on the runs where the recogniser happened to
+    /// list the multiplier first. So the speed is only looked for where the control is (the
+    /// strip `speedInStrip` reads), and not at all while that pop-up, whose rows are multipliers
+    /// too, is showing.
     var speed: (value: Double, word: Word)? {
-        for candidate in words {
+        guard coinBonuses == nil else { return nil }
+        for candidate in words where speedStrip.contains(CGPoint(x: candidate.box.midX, y: candidate.box.midY)) {
             let text = candidate.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
-            if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]),
-               candidate.box.midY > 0.3, candidate.box.midY < 0.75 { return (value, candidate) }
+            if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) { return (value, candidate) }
         }
         return nil
     }
+    /// The title of the game's All Coins Bonuses pop-up, when it is open.
+    var coinBonuses: Word? { word(#"^All\s*Coins\s*Bonuses$"#) }
+    /// Where that pop-up's X is: to the right of its title and above it.
+    var coinBonusesClose: CGPoint? { coinBonuses.map { point($0, right: 0.279 + (0.5 - $0.box.midX), up: 0.101) } }
     /// A row of the Total Enemies section, by its label.
     func statRow(_ name: String) -> Word? {
         // The section's heading says "Total Enemies" too; the row is the one further left.
@@ -203,17 +215,35 @@ func giveUp(_ message: String) -> Look? {
     return nil
 }
 
+/// Looks, and while the screen is not yet as it should be, acts and looks again. `act` says
+/// whether it clicked. `missing` is what to say when it never did: the thing to click was not
+/// on the screen, which is another matter than a click that did nothing.
 @discardableResult
-func bring(_ what: String, tries: Int = 8, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look? {
+func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (Look) -> Bool, by act: (Look) -> Bool) -> Look? {
+    var clicked = false
     for _ in 0..<tries {
         pollStop()
         guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
         if let unread = unreadable(seen) { return giveUp(unread) }
         if done(seen) { return seen }
-        if !act(seen) { Thread.sleep(forTimeInterval: 0.5) }
+        // A pop-up of the game's over the screen hides what is to be clicked: close it first.
+        if closePopUp(seen) { continue }
+        if act(seen) { clicked = true } else { Thread.sleep(forTimeInterval: 0.5) }
     }
+    if !clicked, let missing = missing { return giveUp(missing) }
     return giveUp("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
+}
+
+/// Closes the game's All Coins Bonuses pop-up when a look shows it, by its X. It covers the tile
+/// and the speed control, and the script is not the only thing that can open it: a click on the
+/// coins figure beside the tile does.
+@discardableResult
+func closePopUp(_ seen: Look) -> Bool {
+    guard let close = seen.coinBonusesClose else { return false }
+    say(warning("the game's All Coins Bonuses pop-up is open: closing it."))
+    tap(close, wait: 0.5)
+    return true
 }
 
 
@@ -222,8 +252,17 @@ func setSpeed(_ target: Double) {
     for _ in 0..<40 {
         pollStop()
         guard !stopRequested else { stopNow() }
-        guard let seen = look(), let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
+        guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
+        // The pop-up covers the speed control, and its rows of multipliers are not the speed.
+        if closePopUp(seen) { stuck += 1; if stuck > 6 { break }; continue }
+        guard let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); stuck += 1; if stuck > 6 { break }; continue }
         if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
+        if let before = last, (before - target) * (speed.value - target) < 0 {
+            // A click took the speed from one side of the target to the other: the game has no
+            // such speed (it goes x0.0, x1.0, x1.5, …), and more clicks would only go back and forth.
+            say(warning("x\(target) is not a speed the game offers: it goes from x\(min(before, speed.value)) to x\(max(before, speed.value)). Carrying on at x\(speed.value)."))
+            return
+        }
         if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
         stuck = speed.value == last ? stuck + 1 : 0
         if stuck > 3 {
@@ -246,7 +285,9 @@ func setSpeed(_ target: Double) {
 
 @discardableResult
 func openModal() -> Look? {
-    bring("open the Wave Info modal by clicking the Tier / Wave tile", until: { $0.modalOpen }) { seen in
+    bring("open the Wave Info modal by clicking the Tier / Wave tile",
+          missing: "--stats could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
+          until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
         tap(seen.point(tile))
         return true
@@ -607,7 +648,9 @@ func setUpForStats() {
 /// tile and no speed control. That screenshot is kept as battle-ended.png.
 func findTheWayBack() -> Bool {
     guard let seen = look() else { return false }
-    if seen.modalOpen {
+    if closePopUp(seen) {
+        nothingKnownSince = nil
+    } else if seen.modalOpen {
         // The loop could not tell the tab by its pixels, so no WAVE INFO screenshot has been cut
         // since the screen last changed: bring WAVE INFO up, and the loop takes it from there.
         nothingKnownSince = nil

@@ -1039,11 +1039,11 @@ struct DashboardApp: App {
 
 /// Runs `work` on its own thread under the dashboard. Never returns: when the dashboard closes,
 /// the closing lines are printed as ordinary text and the program exits.
-func runUnderDashboard(_ work: @escaping () -> Void) -> Never {
+func runUnderDashboard(_ work: @escaping @Sendable () -> Void) -> Never {
     // The library's own switch for reduced motion: effects and transitions show the plain view.
     if options.noMotion || environment["NO_COLOR"] != nil { setenv("SWIFTTUI_REDUCE_MOTION", "1", 1) }
     let thread = Thread {
-        work()
+        autoreleasepool { work() }
         endProgram(0)
     }
     // The capture code ran on the main thread before, with its 8 MB stack.

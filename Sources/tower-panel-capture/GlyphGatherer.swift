@@ -21,12 +21,14 @@ func collectPanelDrawings(from folder: String, note: (GlyphSet, String, GlyphSha
     let source = ["reread.jsonl", "readings.jsonl"].map { "\(folder)/\($0)" }.first { FileManager.default.fileExists(atPath: $0) }
     guard let path = source, let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
     var count = FolderCount()
-    for line in text.split(separator: "\n") {
+    // One screenshot at a time, each let go before the next: a folder holds thousands, and every
+    // run's folder is gone through.
+    for line in text.split(separator: "\n") { autoreleasepool {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], object["complete"] as? Bool == true,
               let file = object["file"] as? String, let enemies = object["enemies"] as? [String: [String: String]],
               let tier = object["tier"] as? Int, let wave = object["panelWave"] as? Int,
-              let image = loadImage("\(folder)/\((file as NSString).lastPathComponent)"), let pixels = Pixels(image) else { continue }
-        guard let glyphs = panelGlyphs(pixels) else { count.notFound += 1; continue }
+              let image = loadImage("\(folder)/\((file as NSString).lastPathComponent)"), let pixels = Pixels(image) else { return }
+        guard let glyphs = panelGlyphs(pixels) else { count.notFound += 1; return }
         count.used += 1
         func learnRun(_ run: GlyphRun, _ truth: String, white: Bool) {
             count.cells += 1
@@ -50,7 +52,7 @@ func collectPanelDrawings(from folder: String, note: (GlyphSet, String, GlyphSha
         if let skips = object["attackSkips"] as? Int { learnRun(glyphs.footer[1], String(skips), white: false) }
         if let skips = object["healthSkips"] as? Int { learnRun(glyphs.footer[2], String(skips), white: false) }
         learnRun(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
-    }
+    } }
     return count
 }
 
@@ -63,8 +65,8 @@ func collectStatsDrawings(from folder: String, note: (GlyphSet, String, GlyphSha
     let lines = text.split(whereSeparator: { $0.isNewline }).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
     guard let header = lines.first, let fileColumn = header.firstIndex(of: "file"), let completeColumn = header.firstIndex(of: "complete") else { return nil }
     var count = FolderCount()
-    for line in lines.dropFirst() where line.count == header.count && line[completeColumn] == "yes" {
-        guard let image = loadImage("\(folder)/\(line[fileColumn])"), let pixels = Pixels(image) else { continue }
+    for line in lines.dropFirst() where line.count == header.count && line[completeColumn] == "yes" { autoreleasepool {
+        guard let image = loadImage("\(folder)/\(line[fileColumn])"), let pixels = Pixels(image) else { return }
         let cells = statsCells(pixels, words: recognise(image))
         count.used += 1
         for name in statNames {
@@ -76,7 +78,7 @@ func collectStatsDrawings(from folder: String, note: (GlyphSet, String, GlyphSha
                 note(.stats, letters[index], GlyphShape(pixels, piece, in: run, white: false), glyphPlace(after: letters[..<index].joined(), last: index == letters.count - 1))
             }
         }
-    }
+    } }
     return count
 }
 
