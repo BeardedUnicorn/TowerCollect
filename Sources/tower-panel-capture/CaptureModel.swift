@@ -49,6 +49,14 @@ struct StatsRecord: Sendable {
     /// Whether the count was read as the wave ended (the tool dwelling on STATS), and so includes
     /// that wave's enemies; false for one read as the wave began.
     var atEnd = false
+
+    /// Takes one row as the tab wrote it. A whole number is a count; so is one the game
+    /// abbreviates ("1.31M"), which is also kept as written for the panels that show it so. (An
+    /// abbreviated total was once not a count at all, and its complete reading an incomplete one.)
+    mutating func take(_ name: String, _ text: String) {
+        if let value = panelAmount(text) { counts[name] = value }
+        if firstMatch(#"^\d+$"#, in: text) == nil { texts[name] = text }
+    }
 }
 
 /// A line of the log, as the dashboard keeps it.
@@ -241,7 +249,7 @@ final class CaptureModel {
         if status == .starting { status = .capturing }
         // A wave that is already there, a little way back, is being given again with its count:
         // it takes its place, and is not a new wave.
-        if let index = waves.indices.suffix(4).last(where: { waves[$0].tier == wave.tier && waves[$0].wave == wave.wave }) {
+        if let index = shownAlready(wave) {
             let old = waves[index]
             if !old.complete { incompleteWaves -= 1 }
             if !wave.complete { incompleteWaves += 1 }
@@ -296,6 +304,21 @@ final class CaptureModel {
         }
         if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
         waves.append(wave)
+    }
+
+    /// Where a wave is, when it has been shown before in the battle in hand. The search goes back
+    /// from the newest wave while the waves are that battle's and no lower than the one sought.
+    /// (However far back that is: a wave's row can wait a minute and a half for its count, and a
+    /// search of only the last few waves took one written late for a new wave and a new battle.)
+    func shownAlready(_ wave: WaveRecord) -> Int? {
+        var later = Int.max
+        for index in waves.indices.reversed() {
+            let shown = waves[index]
+            guard shown.tier == wave.tier, shown.wave <= later, shown.wave >= wave.wave else { return nil }
+            if shown.wave == wave.wave { return index }
+            later = shown.wave
+        }
+        return nil
     }
 
     func record(_ reading: StatsRecord) {
@@ -471,17 +494,25 @@ func buckets(_ series: [(wave: Int, value: Double)], into count: Int) -> [(wave:
     }
 }
 
-/// A chance without its sign: 12 → "12", 0.5 → "0.5".
+/// A chance without its sign: 12 → "12", 0.5 → "0.5", 1.33 → "1.33". The panel writes two
+/// decimals, so both are kept: with one, a step from 1.33 to 1.34 read "1.3→1.3".
 func percent(_ value: Double) -> String {
-    value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    guard value.isFinite, abs(value) < 1e15 else { return "?" }
+    if value == value.rounded() { return String(Int(value)) }
+    var text = String(format: "%.2f", value)
+    while text.hasSuffix("0") { text.removeLast() }
+    return text
 }
 
-/// 22479 → "22,479".
+/// 22479 → "22,479", and -1234 → "-1,234". A figure that is no number, or too large to be a
+/// count, is "?".
 func grouped(_ value: Double) -> String {
-    let digits = String(Int(value.rounded()))
-    var out = ""
+    guard value.isFinite, abs(value) < 1e18 else { return "?" }
+    let whole = Int(value.rounded())
+    let digits = String(whole.magnitude)
+    var out = whole < 0 ? "-" : ""
     for (index, digit) in digits.enumerated() {
-        if index > 0, (digits.count - index) % 3 == 0, digit != "-" { out.append(",") }
+        if index > 0, (digits.count - index) % 3 == 0 { out.append(",") }
         out.append(digit)
     }
     return out

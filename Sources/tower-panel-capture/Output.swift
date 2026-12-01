@@ -50,7 +50,8 @@ func openLog(in folder: String) {
 
 private func log(_ text: String) {
     outputLock.lock()
-    kept.logHandle?.write((stripColor(text) + "\n").data(using: .utf8)!)
+    // (The log is not worth ending the run for: a write that fails, on a full disk, is let go.)
+    try? kept.logHandle?.write(contentsOf: Data((stripColor(text) + "\n").utf8))
     outputLock.unlock()
 }
 

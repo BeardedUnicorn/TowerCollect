@@ -381,6 +381,24 @@ func waveThree() -> Reading {
         #expect(grouped(1_000_000) == "1,000,000")
     }
 
+    @Test func aChanceKeepsBothItsDecimals() {
+        // The panel writes "1.33%": a step to 1.34 must not read "1.3→1.3".
+        #expect(percent(1.33) == "1.33")
+        #expect(percent(1.34) == "1.34")
+        #expect(percent(1.5) == "1.5")
+        #expect(percent(100) == "100")
+        #expect(percent(.infinity) == "?")
+    }
+
+    @Test func aFigureBelowNoughtIsGroupedAfterItsSign() {
+        #expect(grouped(-123) == "-123")
+        #expect(grouped(-1234) == "-1,234")
+        #expect(grouped(-123456) == "-123,456")
+        #expect(grouped(0) == "0")
+        #expect(grouped(.nan) == "?")
+        #expect(grouped(1e30) == "?")
+    }
+
     @Test func logLinesAreToldApart() {
         #expect(LogLine.kind(of: "04:19:28  T1 W    3 │ B 93 F  5") == .wave)
         #expect(LogLine.kind(of: "          · W2 STATS read by vote: Basic, Fast") == .vote)

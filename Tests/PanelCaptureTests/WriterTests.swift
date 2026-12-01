@@ -187,4 +187,27 @@ import Testing
         writeReadyRows(force: true)
         #expect(written() == ["W3", "W4 incomplete total 71"])
     }
+
+    @Test func aLineIsAddedAfterWhatTheFileHas() throws {
+        let path = "\(outDir)/lines.txt"
+        append("one", to: path)
+        append("two", to: path)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "one\ntwo\n")
+    }
+
+    /// A file that cannot be opened was once taken for one that is not there, and made anew with
+    /// the one line: everything it held was gone.
+    @Test func aFileThatCannotBeOpenedIsNotWrittenOver() throws {
+        let path = "\(outDir)/kept.txt"
+        try "one\ntwo\n".write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+        append("three", to: path)
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "one\ntwo\n")
+    }
+
+    @Test func aLineForAFolderThatIsNotThereIsNotACrash() {
+        append("one", to: "\(outDir)/no-such-folder/lines.txt")
+        #expect(!FileManager.default.fileExists(atPath: "\(outDir)/no-such-folder/lines.txt"))
+    }
 }

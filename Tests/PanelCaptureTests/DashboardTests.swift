@@ -82,6 +82,68 @@ import Testing
         #expect(model.latest?.wave == 2)
     }
 
+    @Test func aWaveGivenAgainLongAfterItWasShownIsStillNotANewWave() {
+        // The writer has fallen behind: ten waves have been shown before the first is written.
+        let model = CaptureModel()
+        for number in 1...10 {
+            var wave = WaveRecord(tier: 1, wave: number)
+            wave.spawnRate = 10
+            model.record(wave)
+        }
+        for number in 1...3 {
+            var wave = WaveRecord(tier: 1, wave: number)
+            wave.spawnRate = 10
+            var stats = StatsRecord(wave: number, atEnd: true)
+            stats.counts = ["Total Enemies": 40 * Double(number)]
+            model.record(wave, stats: stats)
+        }
+        #expect(model.waves.map { $0.wave } == Array(1...10))
+        #expect(model.waveByGlyph == 10)
+        #expect(!model.events.contains { $0.text.hasPrefix("a new battle") })
+        #expect(model.gains.map { $0.wave } == [1, 2, 3])
+        #expect(model.latest?.wave == 10)
+    }
+
+    @Test func aNewBattleAtAWaveTheLastOneHadIsANewWave() {
+        let model = CaptureModel()
+        for number in [3, 4, 5, 1, 2, 3] { model.record(WaveRecord(tier: 1, wave: number)) }
+        #expect(model.waves.map { $0.wave } == [3, 4, 5, 1, 2, 3])
+        // A different tier at the same wave is another battle too.
+        model.record(WaveRecord(tier: 2, wave: 3))
+        #expect(model.waves.count == 7)
+    }
+
+    @Test func aCountTheGameAbbreviatesIsStillACount() {
+        // "1.31M" passes the reader's check, so it must not be an incomplete read here.
+        func reading(_ wave: Int, total: String, basic: String) -> StatsReading {
+            var stats = StatsReading()
+            stats.tier = 1
+            stats.wave = wave
+            for name in statNames { stats.texts[name] = "0" }
+            stats.texts["Total Enemies"] = total
+            stats.texts["Basic"] = basic
+            stats.texts["Summoned Enemies"] = "1.12K"
+            return stats
+        }
+        let first = reading(900, total: "1.31M", basic: "1.31M"), second = reading(901, total: "1.32M", basic: "1.32M")
+        #expect(first.complete)
+        let record = statsRecord(first)
+        #expect(record.counts["Total Enemies"] == 1_310_000)
+        #expect(record.counts["Basic"] == 1_310_000)
+        #expect(record.counts["Boss"] == 0)
+        // What the game abbreviated is still there as it was written, for the panels that show it.
+        #expect(record.texts["Summoned Enemies"] == "1.12K")
+        let model = CaptureModel()
+        model.record(WaveRecord(tier: 1, wave: 900))
+        model.record(record)
+        model.record(WaveRecord(tier: 1, wave: 901))
+        model.record(statsRecord(second))
+        #expect(model.incompleteStats == 0)
+        #expect(!model.events.contains { $0.text.contains("STATS incomplete") })
+        #expect(model.gains.map { $0.wave } == [901])
+        #expect(model.gains.first.map { abs($0.total - 10_000) < 1 } == true)
+    }
+
     @Test func theRatioIsEnemiesOverSpawnRate() throws {
         let model = CaptureModel()
         play(model, waves: 1...51)

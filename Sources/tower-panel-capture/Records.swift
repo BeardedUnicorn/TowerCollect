@@ -5,6 +5,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import ImageIO
+import Synchronization
 import Vision
 
 // MARK: - Output
@@ -62,16 +63,31 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
     return text
 }
 
+/// Adds a line to the end of a file, making the file if it is not there.
+///
+/// A file that is there and cannot be opened is left alone: it was once made anew with the one
+/// line, and everything it held was gone. A write that fails (a full disk) is said once for the
+/// file and the run carries on: the calls used before raised an exception Swift cannot catch,
+/// which ended the program with its waiting rows unwritten.
 func append(_ line: String, to path: String) {
-    let data = (line + "\n").data(using: .utf8)!
-    if let handle = FileHandle(forWritingAtPath: path) {
-        handle.seekToEndOfFile()
-        handle.write(data)
-        handle.closeFile()
-    } else {
-        FileManager.default.createFile(atPath: path, contents: data)
+    let data = Data((line + "\n").utf8)
+    do {
+        guard FileManager.default.fileExists(atPath: path) else {
+            guard FileManager.default.createFile(atPath: path, contents: data) else { throw CocoaError(.fileWriteUnknown) }
+            return
+        }
+        guard let handle = FileHandle(forWritingAtPath: path) else { throw CocoaError(.fileWriteNoPermission) }
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    } catch {
+        let first = failedWrites.withLock { $0.insert(path).inserted }
+        if first { print(warning("could not write to \(path): \(error.localizedDescription). What was to be written there is lost.")) }
     }
 }
+
+/// The files a write has failed for, so each is said once.
+private let failedWrites = Mutex<Set<String>>([])
 
 func describe(_ reading: Reading) -> String {
     guard reading.panelOpen else { return warning("Wave Info panel not found in the capture") }
@@ -178,9 +194,7 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
 
 func statsRecord(_ stats: StatsReading) -> StatsRecord {
     var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph, atEnd: true)
-    for (name, text) in stats.texts {
-        if firstMatch(#"^\d+$"#, in: text) != nil, let value = Double(text) { record.counts[name] = value } else { record.texts[name] = text }
-    }
+    for (name, text) in stats.texts { record.take(name, text) }
     return record
 }
 

@@ -1108,9 +1108,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         if let texts = object["stats"] as? [String: String] {
             // Runs written before the row named its STATS reader count as read by glyph.
             var record = StatsRecord(wave: waveNumber, byGlyph: (object["statsReader"] as? String) != "vote", atEnd: (object["statsAt"] as? String) == "end")
-            for (name, value) in texts {
-                if let number = Double(value) { record.counts[name] = number } else { record.texts[name] = value }
-            }
+            for (name, value) in texts { record.take(name, value) }
             stats = record
         }
         out.append((wave, stats))
