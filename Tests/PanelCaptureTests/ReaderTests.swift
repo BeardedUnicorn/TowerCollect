@@ -285,6 +285,26 @@ func waveThree() -> Reading {
         #expect(settledLabel([:], least: 1) == nil)
     }
 
+    /// The recogniser reads the STATS title once and took a 3 for a 5: wave 183's count went to
+    /// wave 185, inside the two waves allowed, and wave 183 had none.
+    @Test func theTitleSpelledFromItsDrawingsIsTakenOverTheRecognisers() {
+        let title = statsTitle(byGlyph: (1, 183), read: (1, 185), expecting: (1, 183))
+        #expect(title?.tier == 1 && title?.wave == 183)
+        // With no drawing-by-drawing title, the recogniser's stands as before.
+        #expect(statsTitle(byGlyph: nil, read: (1, 184), expecting: (1, 183))?.wave == 184)
+        #expect(statsTitle(byGlyph: nil, read: (1, 184), expecting: nil)?.wave == 184)
+        #expect(statsTitle(byGlyph: nil, read: nil, expecting: (1, 183)) == nil)
+    }
+
+    @Test func aTitleThatIsNotTheWaveExpectedOrTheTwoAfterIsMisread() {
+        #expect(statsTitle(byGlyph: nil, read: (1, 186), expecting: (1, 183)) == nil)
+        #expect(statsTitle(byGlyph: nil, read: (1, 182), expecting: (1, 183)) == nil)
+        #expect(statsTitle(byGlyph: nil, read: (2, 183), expecting: (1, 183)) == nil)
+        // The spelled title is held to the same waves, and the recogniser's is not put in its place.
+        #expect(statsTitle(byGlyph: (1, 188), read: (1, 183), expecting: (1, 183)) == nil)
+        #expect(statsTitle(byGlyph: (1, 185), read: (1, 183), expecting: (1, 183))?.wave == 185)
+    }
+
     @Test func countsAreRepaired() {
         #expect(repairCount("1,O24") == "1024")
         #expect(repairCount("l7") == "17")

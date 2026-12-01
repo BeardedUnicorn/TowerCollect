@@ -64,6 +64,38 @@ func repairCount(_ text: String) -> String {
     return String(bare.map { c -> Character in "OoD".contains(c) ? "0" : ("lI".contains(c) ? "1" : c) })
 }
 
+/// The STATS tab's title, spelled from the title's stored drawings: the recogniser says where
+/// the title is (`row`, its words) and the glyphs are found there by their ink. Nil when any
+/// glyph is not known for sure, or what is spelled is not a title.
+func statsTitleByGlyph(_ pixels: Pixels, row: [Word]) -> (tier: Int, wave: Int)? {
+    guard matcherAvailable, let first = row.first else { return nil }
+    let box = row.dropFirst().reduce(first.box) { $0.union($1.box) }
+    let width = CGFloat(pixels.width), height = CGFloat(pixels.height), pad = box.height * 0.5
+    let span = max(0, Int((box.minX - pad) * width))..<min(pixels.width, Int((box.maxX + pad) * width))
+    let band = max(0, Int((1 - box.maxY - pad) * height))..<min(pixels.height, Int((1 - box.minY + pad) * height))
+    guard span.lowerBound < span.upperBound, band.lowerBound < band.upperBound,
+          let line = inkLines(pixels, white: true, x: span, y: band).max(by: { $0.count < $1.count }) else { return nil }
+    let pieces = glyphPieces(pixels, white: true, x: span, line: line)
+    guard pieces.count >= 10, let unit = median(pieces.map { $0.height }) else { return nil }
+    // The Wave Info lane adds to the templates as it learns.
+    learningLock.lock()
+    let title = spell(pixels, GlyphRun(pieces: pieces, top: median(pieces.map { $0.y0 }) ?? line.lowerBound, unit: unit), with: glyphTemplates().title, white: true)
+    learningLock.unlock()
+    guard title.sure, let m = firstMatch(#"^Tier(\d+)-Wave(\d+)$"#, in: title.text), let tier = Int(m[1]), let wave = Int(m[2]) else { return nil }
+    return (tier, wave)
+}
+
+/// The tier and wave a STATS reading is for. The title spelled from its drawings is taken over
+/// what the recogniser read: the recogniser reads the title once, with no vote, and takes one
+/// digit for another now and then (a 3 for a 5), which put a wave's count under the wave two on
+/// and left its own wave with none. Either way a title that is not the wave expected, or one of
+/// the two after it, is taken as misread: nil.
+func statsTitle(byGlyph spelled: (tier: Int, wave: Int)?, read: (tier: Int, wave: Int)?, expecting expected: (tier: Int, wave: Int)?) -> (tier: Int, wave: Int)? {
+    guard let title = spelled ?? read else { return nil }
+    if let expected = expected, title.tier != expected.tier || title.wave < expected.wave || title.wave > expected.wave + 2 { return nil }
+    return title
+}
+
 /// Where each row's count is, cut into glyphs: the row is found by its label (which the recogniser
 /// reads reliably) and the glyphs by their ink, in a band of pixel rows level with the label.
 func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
@@ -125,14 +157,11 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         for row in groupIntoRows(words) {
             let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             if reading.wave == nil, !titleMisread, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
-                reading.tier = Int(m[1])
-                reading.wave = Int(m[2])
-                if let expected = expected, let tier = reading.tier, let wave = reading.wave,
-                   tier != expected.tier || wave < expected.wave || wave > expected.wave + 2 {
-                    reading.tier = nil
-                    reading.wave = nil
-                    titleMisread = true
-                }
+                let read = Int(m[1]).flatMap { tier in Int(m[2]).map { (tier: tier, wave: $0) } }
+                let title = statsTitle(byGlyph: pixels.flatMap { statsTitleByGlyph($0, row: row) }, read: read, expecting: expected)
+                reading.tier = title?.tier
+                reading.wave = title?.wave
+                titleMisread = title == nil
             }
             guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTq]?)$"#, in: text) else { continue }
             let label = m[1].trimmingCharacters(in: .whitespaces)
