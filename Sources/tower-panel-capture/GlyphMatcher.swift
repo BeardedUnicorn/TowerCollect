@@ -219,13 +219,19 @@ struct GlyphShape: Codable, Hashable, Sendable {
     // is not hexadecimal, or not the length its size needs, is not a drawing and is refused:
     // filling it out with blanks would make a template of something the game never drew.
     enum CodingKeys: String, CodingKey { case width, rows, ink }
+    /// No glyph is anywhere near this many pixels wide or tall.
+    static let largestSide = 4096
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         width = try values.decode(Int.self, forKey: .width)
         rows = try values.decode(Int.self, forKey: .rows)
         let packed = try values.decode(String.self, forKey: .ink)
-        guard width > 0, rows > 0, packed.count == (width * rows + 3) / 4 else {
-            throw DecodingError.dataCorruptedError(forKey: .ink, in: values, debugDescription: "a \(width) by \(rows) glyph needs \((max(0, width * rows) + 3) / 4) digits of ink, not \(packed.count)")
+        // (A size no glyph has is refused before it is multiplied: a huge one would overflow.)
+        guard width > 0, rows > 0, width <= GlyphShape.largestSide, rows <= GlyphShape.largestSide else {
+            throw DecodingError.dataCorruptedError(forKey: .width, in: values, debugDescription: "\(width) by \(rows) is not the size of a glyph")
+        }
+        guard packed.count == (width * rows + 3) / 4 else {
+            throw DecodingError.dataCorruptedError(forKey: .ink, in: values, debugDescription: "a \(width) by \(rows) glyph needs \((width * rows + 3) / 4) digits of ink, not \(packed.count)")
         }
         var bits: [UInt8] = []
         bits.reserveCapacity(packed.count * 4)
@@ -295,23 +301,30 @@ struct GlyphTemplates: Codable, Sendable {
     }
     // A templates file written before the STATS set existed has no "stats" and still loads. An
     // entry that is not a drawing is left out and counted, so one bad entry does not cost the rest.
+    // That goes for the retired and the waiting too: were one bad entry to empty either list
+    // uncounted, the next save would write the file over without them.
     init(from decoder: Decoder) throws {
-        struct Entry: Decodable {
-            let template: GlyphTemplate?
-            init(from decoder: Decoder) throws { template = try? GlyphTemplate(from: decoder) }
+        struct Entry<Item: Decodable>: Decodable {
+            let item: Item?
+            init(from decoder: Decoder) throws { item = try? Item(from: decoder) }
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         var left = 0
-        func list(_ key: CodingKeys) throws -> [GlyphTemplate] {
-            let entries = try container.decodeIfPresent([Entry].self, forKey: key) ?? []
-            left += entries.count - entries.compactMap { $0.template }.count
-            return entries.compactMap { $0.template }
+        func list<Item: Decodable>(_ key: CodingKeys) throws -> [Item]? {
+            guard let entries = try container.decodeIfPresent([Entry<Item>].self, forKey: key) else { return nil }
+            let good = entries.compactMap { $0.item }
+            left += entries.count - good.count
+            return good
         }
-        values = try list(.values)
-        title = try list(.title)
-        stats = try list(.stats)
-        retired = try? container.decodeIfPresent([RetiredGlyph].self, forKey: .retired)
-        pending = try? container.decodeIfPresent([PendingGlyph].self, forKey: .pending)
+        values = try list(.values) ?? []
+        title = try list(.title) ?? []
+        stats = try list(.stats) ?? []
+        // A list that is not a list at all is counted as one entry left out.
+        func kept<Item: Decodable>(_ key: CodingKeys) -> [Item]? {
+            do { return try list(key) } catch { left += 1; return nil }
+        }
+        retired = kept(.retired)
+        pending = kept(.pending)
         rejected = left
     }
 
@@ -331,6 +344,16 @@ struct GlyphTemplates: Codable, Sendable {
             }
         }
     }
+}
+
+/// The character a drawing is kept under when templates are built from labelled screenshots:
+/// the one most of its labels give, if it was labelled `least` times or more. A drawing whose
+/// labels are tied has no such character and is left out: it was once kept under whichever of
+/// them came first, which changed from one run to the next.
+func settledLabel(_ labels: [String: Int], least: Int) -> String? {
+    guard labels.values.reduce(0, +) >= least, let top = labels.max(by: { $0.value < $1.value }),
+          labels.filter({ $0.value == top.value }).count == 1 else { return nil }
+    return top.key
 }
 
 /// glyph-templates.json sits beside this script; TOWER_TEMPLATES names another. A compiled copy
@@ -702,15 +725,23 @@ func buildTemplates(from folder: String) {
         var templates: [GlyphTemplate] = []
         for (shape, labels) in seen[white]! {
             let total = labels.values.reduce(0, +)
-            // The title is seen once a screenshot, so its drawings are too few to drop any.
-            guard let top = labels.max(by: { $0.value < $1.value }), total >= (white ? 1 : 2) else { continue }
             if labels.count > 1 { conflicts += 1 }
-            templates.append(GlyphTemplate(character: top.key, shape: shape, samples: total))
+            // The title is seen once a screenshot, so its drawings are too few to drop any.
+            guard let character = settledLabel(labels, least: white ? 1 : 2) else { continue }
+            templates.append(GlyphTemplate(character: character, shape: shape, samples: total))
         }
         return templates.sorted(by: templateOrder)
     }
     // The STATS set is built apart (--build-stats-templates); what the file already has is kept.
-    let kept = FileManager.default.contents(atPath: templatesPath).flatMap { try? JSONDecoder().decode(GlyphTemplates.self, from: $0) }?.stats ?? []
+    // (A file that is there and cannot be read is not taken for one with no STATS set: writing
+    // over it would lose the set.)
+    var kept: [GlyphTemplate] = []
+    if let data = FileManager.default.contents(atPath: templatesPath) {
+        guard let old = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else {
+            fail("\(templatesPath) could not be read, so its STATS set cannot be kept. Move it aside to build a new file.")
+        }
+        kept = old.stats
+    }
     let templates = GlyphTemplates(values: collected(false), title: collected(true), stats: kept)
     func summary(_ list: [GlyphTemplate]) -> String {
         Dictionary(grouping: list, by: { $0.character }).sorted { $0.key < $1.key }.map { "\($0.key)×\($0.value.count)" }.joined(separator: " ")

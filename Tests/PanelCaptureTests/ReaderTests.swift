@@ -72,6 +72,17 @@ func waveThree() -> Reading {
         #expect(panelAmount("Boss") == nil)
     }
 
+    /// The suffixes are told apart by case (q and Q, s and S), so a letter in the wrong case is
+    /// not a suffix: it was once passed, and the amount left unscaled.
+    @Test func aSuffixInTheWrongCaseIsNotAnAmount() {
+        #expect(panelAmount("6.04K") == 6040)
+        #expect(panelAmount("6.04k") == nil)
+        #expect(panelAmount("28.39m") == nil)
+        #expect(panelAmount("1.06q") != panelAmount("1.06Q"))
+        #expect(!rowIsWellFormed(["8%", "6.04k", "1.00", "0.00", "1000.00"]))
+        #expect(rowIsWellFormed(["8%", "6.04K", "1.00q", "0.00s", "1000.00"]))
+    }
+
     @Test func aRowIsFiveCellsAsThePanelWritesThem() {
         #expect(rowIsWellFormed(["8%", "28.39M", "1.00", "0.00", "1000.00"]))
         #expect(rowIsWellFormed(["1.33%", "4.41", "1.63", "1.00", "1.05"]))
@@ -98,6 +109,17 @@ func waveThree() -> Reading {
         #expect(reading.ordinaryChancesTotal == 100)
         #expect(reading.cellsAgree)
         #expect(reading.complete)
+    }
+
+    /// Chances with two decimals that total 100 do not always do so as doubles.
+    @Test func chancesWithDecimalsThatTotalAHundredAreSeenTo() {
+        var reading = waveThree()
+        for (name, chance) in [("Basic", "51.46%"), ("Fast", "10.34%"), ("Tank", "11.68%"), ("Ranged", "19.78%"), ("Protector", "6.74%")] {
+            reading.enemies[name]![0] = chance
+        }
+        #expect(reading.ordinaryChancesTotal == 100)
+        reading.enemies["Basic"]![0] = "51.47%"
+        #expect(reading.ordinaryChancesTotal != 100)
     }
 
     @Test func chancesThatDoNotTotalAHundredAreIncomplete() {
@@ -175,6 +197,15 @@ func waveThree() -> Reading {
         #expect(result.enemies["Tank"]![1] == "22.09")
     }
 
+    @Test func moreVotesSettleACellOnWhatMostOfThemSay() {
+        // The first reading has three votes, and is not what most say.
+        #expect(agreedCell(["22.69", "22.69", "22.69", "22.09", "22.09", "22.09", "22.09", "22.09"]) == "22.09")
+        #expect(agreedCell(["22.09", "22.09", "22.09", "22.69"]) == "22.09")
+        #expect(agreedCell(["22.09", "22.69", "22.09", "22.69", "22.09", "22.69"]) == nil)
+        #expect(agreedCell(["22.09", "22.09", "22.69"]) == nil)
+        #expect(agreedCell([]) == nil)
+    }
+
     @Test func aRowNoReadingGotWholeKeepsTheFirstAttempt() {
         var broken = waveThree()
         broken.enemies["Ray"] = ["0%", "441", "1.63", "0.40", "500.00"]
@@ -213,6 +244,45 @@ func waveThree() -> Reading {
         var reading = stats(total: "33", basic: "33")
         reading.texts["Rays"] = nil
         #expect(!reading.complete)
+    }
+
+    /// The untyped enemies move during a battle, and a reading is asked whether it is complete
+    /// after they have: the answer is the one it had when it was read.
+    @Test func aReadingStaysCompleteWhenTheUntypedEnemiesMoveAfterwards() {
+        let before = statsUntyped
+        defer { statsUntyped = before }
+        let plain = stats(total: "33", basic: "33")
+        var gapped = stats(total: "61", basic: "32", scatters: "1")
+        gapped.untypedAllowed = 28
+        for later in [0.0, 28.0] {
+            statsUntyped = later
+            #expect(plain.complete)
+            #expect(gapped.complete)
+        }
+        #expect(!stats(total: "61", basic: "32", scatters: "1").complete)
+    }
+
+    @Test func ofTwoFailedAttemptsTheOneWithATitleOrMoreRowsGoesBack() {
+        func attempt(rows: Int, wave: Int? = nil) -> StatsReading {
+            var reading = StatsReading()
+            reading.wave = wave
+            for name in statNames.prefix(rows) { reading.texts[name] = "0" }
+            return reading
+        }
+        // No title read by either: more rows wins, whichever came first.
+        #expect(betterAttempt(attempt(rows: 9), than: attempt(rows: 3)))
+        #expect(!betterAttempt(attempt(rows: 3), than: attempt(rows: 9)))
+        #expect(!betterAttempt(attempt(rows: 3), than: attempt(rows: 3)))
+        #expect(betterAttempt(attempt(rows: 3, wave: 10), than: attempt(rows: 9)))
+        #expect(!betterAttempt(attempt(rows: 9), than: attempt(rows: 3, wave: 10)))
+    }
+
+    @Test func aDrawingWithTiedLabelsIsNotKept() {
+        #expect(settledLabel(["8": 1, "B": 1], least: 1) == nil)
+        #expect(settledLabel(["8": 3, "B": 1], least: 2) == "8")
+        #expect(settledLabel(["8": 1], least: 2) == nil)
+        #expect(settledLabel(["8": 1], least: 1) == "8")
+        #expect(settledLabel([:], least: 1) == nil)
     }
 
     @Test func countsAreRepaired() {

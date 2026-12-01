@@ -28,6 +28,11 @@ struct StatsReading: Sendable {
     /// only sends screenshots whose pixels show the STATS tab, so this is the recogniser failing
     /// and says nothing about what the tab showed.
     var unread: Bool = false
+    /// The battle's untyped enemies as they stood when this was read: what Total Enemies may
+    /// exceed the type rows by. It is kept with the reading because that figure moves (a Scatter
+    /// is destroyed, a new battle begins) and the reading is asked whether it is complete long
+    /// afterwards, on another thread: the answer must not change with it.
+    var untypedAllowed: Double = 0
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
@@ -43,8 +48,8 @@ struct StatsReading: Sendable {
     /// can only be held to its last digit.
     var complete: Bool {
         guard wave != nil, statNames.allSatisfy({ value($0) != nil }), let total = value("Total Enemies") else { return false }
-        if let untyped = untyped { return untyped == statsUntyped }
-        let sum = statParts.reduce(0.0) { $0 + value($1)! } + statsUntyped
+        if let untyped = untyped { return untyped == untypedAllowed }
+        let sum = statParts.reduce(0.0) { $0 + value($1)! } + untypedAllowed
         return abs(sum - total) <= max(1, total * 0.01)
     }
 }
@@ -190,6 +195,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 statsUntypedSeen = (gap, look)
             }
         }
+        reading.untypedAllowed = statsUntyped
         let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
         if reading.complete, notFallen {
             reading.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
@@ -212,7 +218,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 learnStats(pixels, cells, filled, only: unread[0])
             }
         }
-        if reading.texts.count > best.texts.count || best.wave == nil {
+        if betterAttempt(reading, than: best) {
             best = reading
             best.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
         }
@@ -225,6 +231,14 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     }
     best.unread = !anyWords
     return best
+}
+
+/// Which of two attempts that failed the checks goes back: one whose title was read, over one
+/// whose was not; otherwise the one with more rows. (With no title read by any, the last attempt
+/// once went back whatever it had, and one with few rows sends the driver looking for the list.)
+func betterAttempt(_ new: StatsReading, than best: StatsReading) -> Bool {
+    if (new.wave != nil) != (best.wave != nil) { return new.wave != nil }
+    return new.texts.count > best.texts.count
 }
 
 /// Whether a reading shows the list scrolled away from Total Enemies: words were read, and
@@ -250,10 +264,10 @@ func buildStatsTemplates(from folder: String) {
     var conflicts = 0
     for (shape, labels) in seen {
         let total = labels.values.reduce(0, +)
-        // Every label here comes from a reading whose rows added up, so a drawing seen once is kept.
-        guard let top = labels.max(by: { $0.value < $1.value }), total >= 1 else { continue }
         if labels.count > 1 { conflicts += 1 }
-        made.append(GlyphTemplate(character: top.key, shape: shape, samples: total))
+        // Every label here comes from a reading whose rows added up, so a drawing seen once is kept.
+        guard let character = settledLabel(labels, least: 1) else { continue }
+        made.append(GlyphTemplate(character: character, shape: shape, samples: total))
     }
     templates.stats = made.sorted(by: templateOrder)
     let encoder = JSONEncoder()

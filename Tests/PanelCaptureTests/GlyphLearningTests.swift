@@ -399,6 +399,48 @@ private extension GlyphLearner {
         #expect(readLearned(from: path).suspect != nil)
     }
 
+    /// The file with one of its entries under `key` spoiled: `field` given a value it cannot have.
+    private func spoiled(_ learned: GlyphTemplates, _ key: String, _ field: String) throws -> Data {
+        var object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(learned)) as? [String: Any])
+        var list = try #require(object[key] as? [[String: Any]])
+        list[0][field] = "nowhere"
+        object[key] = list
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    @Test func oneWaitingEntryThatCannotBeReadDoesNotCostTheRest() throws {
+        var learned = GlyphTemplates()
+        func waiting(_ character: String) -> PendingGlyph {
+            PendingGlyph(set: .values, character: character, shapes: [drawing(ring)], place: .figure,
+                         sightings: [Sighting(run: "2026-11-30T08:00:00Z", wave: 40, cell: "Basic/health")], tier: 1, seenAt: "2026-11-30T08:00:05Z")
+        }
+        learned.pending = [waiting("0"), waiting("8")]
+        let found = try JSONDecoder().decode(GlyphTemplates.self, from: try spoiled(learned, "pending", "place"))
+        #expect(found.pending?.map { $0.character } == ["8"])
+        #expect(found.rejected == 1)
+    }
+
+    @Test func oneRetiredEntryThatCannotBeReadDoesNotCostTheRest() throws {
+        var learned = GlyphTemplates()
+        func retired(_ character: String) -> RetiredGlyph {
+            RetiredGlyph(set: .values, template: GlyphTemplate(character: character, shape: drawing(squared), samples: 2), retiredAt: "2026-11-30T09:00:00Z", votedAs: "6", wave: 77)
+        }
+        learned.retired = [retired("8"), retired("B")]
+        let path = try scratch()
+        try spoiled(learned, "retired", "set").write(to: URL(fileURLWithPath: path))
+        let found = readLearned(from: path)
+        #expect(found.templates.retired?.map { $0.template.character } == ["B"])
+        // Entries were left out, so the file is not one to write over.
+        #expect(found.suspect != nil)
+    }
+
+    @Test func aDrawingOfAnImpossibleSizeIsLeftOutNotACrash() throws {
+        let json = #"{"values":[{"character":"1","samples":2,"shape":{"ink":"f00f","rows":4,"width":4}},{"character":"2","samples":2,"shape":{"ink":"","rows":4,"width":4611686018427387904}}]}"#
+        let found = try JSONDecoder().decode(GlyphTemplates.self, from: Data(json.utf8))
+        #expect(found.values.map { $0.character } == ["1"])
+        #expect(found.rejected == 1)
+    }
+
     @Test func noLearnedFileIsNothingLearned() throws {
         let found = readLearned(from: try scratch())
         #expect(found.suspect == nil)

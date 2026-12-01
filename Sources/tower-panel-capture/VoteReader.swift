@@ -244,8 +244,10 @@ func groupIntoRows(_ words: [Word]) -> [[Word]] {
     return rows.map { $0.sorted(by: { $0.box.minX < $1.box.minX }) }
 }
 
-func firstMatch(_ pattern: String, in text: String) -> [String]? {
-    guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+/// The groups of the first match. Case is ignored unless `caseSensitive` says otherwise: labels
+/// come back in any case, but the suffixes of an amount are told apart by theirs.
+func firstMatch(_ pattern: String, in text: String, caseSensitive: Bool = false) -> [String]? {
+    guard let regex = try? NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive]) else { return nil }
     let range = NSRange(text.startIndex..., in: text)
     guard let match = regex.firstMatch(in: text, options: [], range: range) else { return nil }
     return (0..<match.numberOfRanges).map { index in
@@ -344,7 +346,7 @@ func rememberReading(_ reading: Reading) {
 
 /// A panel number as a value: "28.39M" is 28,390,000.
 func panelAmount(_ text: String) -> Double? {
-    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqsOND]?)$"#, in: text), let number = Double(m[1]) else { return nil }
+    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQsSOND]?)$"#, in: text, caseSensitive: true), let number = Double(m[1]) else { return nil }
     // The suffix after q (1e15) is a capital Q (1e18): Saboteur health reads "1.06Q" by wave 4663
     // on tier 1. After Q come s (1e21) and S (1e24): Boss health reads "1.12s" at wave 6146. Each
     // pair differs only by case; settleSuffixCase and the health multiples deal with one read as
@@ -354,7 +356,8 @@ func panelAmount(_ text: String) -> Double? {
     // seen.
     let units: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24,
                                    "O": 1e27, "N": 1e30, "D": 1e33]
-    return number * (units[m[2]] ?? 1)
+    // A letter in the wrong case ("6.04k") is no suffix, and is not passed as the bare number.
+    return units[m[2]].map { number * $0 }
 }
 
 struct Reading: Sendable {
@@ -388,13 +391,15 @@ struct Reading: Sendable {
     }
     /// Basic, Fast, Tank, Ranged and Protector share one draw, so their chances total 100. A total
     /// that is off by one is a misread digit: the game's 6 has been read as a 5.
+    /// (Added up in hundredths, the panel's finest step: as doubles, chances with decimals that
+    /// total 100 can come to a hair under or over it.)
     var ordinaryChancesTotal: Double? {
-        var total = 0.0
+        var hundredths = 0.0
         for name in ["Basic", "Fast", "Tank", "Ranged", "Protector"] {
             guard let text = enemies[name]?.first, text.hasSuffix("%"), let value = Double(text.dropLast()) else { return nil }
-            total += value
+            hundredths += (value * 100).rounded()
         }
-        return total
+        return hundredths / 100
     }
     /// q and Q are different suffixes, as are s and S, and the recogniser sometimes returns the
     /// wrong case ("4.14S" where the rows beside it read "4.14s"). The wrong case is a thousand
@@ -840,7 +845,7 @@ func votePanel(_ image: CGImage) -> Reading {
         var agreed: [String] = []
         for column in columnNames.indices {
             let cells = rows.map { $0[column] }
-            guard let top = cells.first(where: { cell in cells.filter { $0 == cell }.count >= 3 }) else { break }
+            guard let top = agreedCell(cells) else { break }
             agreed.append(top)
         }
         if agreed.count == columnNames.count {
@@ -874,13 +879,24 @@ func votePanel(_ image: CGImage) -> Reading {
     return reading
 }
 
+/// What a cell is taken to say after more votes: the reading most of them gave, when three or
+/// more gave it and no other reading was given as often. (The first reading to have three votes
+/// once stood, though a later one might have five.)
+func agreedCell(_ cells: [String]) -> String? {
+    var votes: [String: Int] = [:]
+    for cell in cells { votes[cell, default: 0] += 1 }
+    guard let top = votes.max(by: { $0.value < $1.value }), top.value >= 3,
+          votes.filter({ $0.value == top.value }).count == 1 else { return nil }
+    return top.key
+}
+
 /// Five cells, each as the panel writes it. The chance is a whole percentage or one with two
 /// decimals ("8%", "1.33%"). The other four always carry exactly two decimals and an optional
 /// K M B T q suffix ("28.39M", "0.00", "1000.00"), so a dropped point ("2839M") or a suffix read
 /// as a digit ("1.638") is not well-formed.
 func rowIsWellFormed(_ values: [String]) -> Bool {
     guard values.count == 5, firstMatch(#"^\d+(\.\d{2})?%$"#, in: values[0]) != nil else { return false }
-    return values.dropFirst().allSatisfy { firstMatch(#"^\d+\.\d{2}[KMBTqsOND]?$"#, in: $0) != nil }
+    return values.dropFirst().allSatisfy { firstMatch(#"^\d+\.\d{2}[KMBTqQsSOND]?$"#, in: $0, caseSensitive: true) != nil }
 }
 
 /// One enemy row read from its own strip of the screenshot, or nil if that does not give five
