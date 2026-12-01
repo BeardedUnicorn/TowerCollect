@@ -286,3 +286,17 @@ the reading lanes to what the run recorded. They need a run's folder and an opti
 ```bash
 TOWER_FIXTURES=$PWD/out/<a --stats --save-all run> swift test --no-parallel -c release -Xswiftc -enable-testing
 ```
+
+A third measures the stored drawings against every screenshot of every run: how many glyphs the
+matcher reads as recorded, how many it is unsure of, and how many it takes for another character,
+with the templates as they are and with each drawing's own template held out. It writes nothing
+to the runs:
+
+```bash
+TOWER_FIXTURES_ROOT=$PWD/out TOWER_ACCURACY_OUT=/tmp/glyph-accuracy swift test -c release -Xswiftc -enable-testing --filter GlyphAccuracyTests
+```
+
+On the 57 runs kept by 2026-12-01 (2.5 million Wave Info glyphs, 150 thousand STATS glyphs) no
+glyph was taken for another character. Where the matcher and a run's record differed (78 values
+in 2,128 panels recorded by the vote, none in 5,752 recorded by the matcher), the screenshot
+showed what the matcher read each time.

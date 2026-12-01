@@ -486,9 +486,9 @@ let learnedPath = (templatesPath as NSString).deletingPathExtension + ".learned.
 ///
 /// `glyphLooseDistance` is the limit for a digit, a point, a bracket or a percent sign, and for
 /// the title. Those are closed sets: every character the game can draw there has templates. Read
-/// from drawings of the same character at other places on the screen only, 99.8% of the Wave Info
-/// drawings and 97.4% of the STATS drawings came within this limit with the margin to spare, and
-/// none was taken for another character.
+/// with its own template taken away, 99.63% of the glyphs in the Wave Info table, 99.998% of the
+/// title's and 98.83% of the STATS counts' came within these limits with the margin to spare, and
+/// none was taken for another character (GlyphAccuracyTests, over the 57 runs of 2026-12-01).
 let glyphMaxDistance: Float = 0.06
 let glyphLooseDistance: Float = 0.12
 let glyphMinMargin: Float = 0.05
