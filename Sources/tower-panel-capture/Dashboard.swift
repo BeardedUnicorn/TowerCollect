@@ -96,7 +96,6 @@ private struct Rule: View {
 struct DashboardView: View {
     @Environment(CaptureModel.self) private var model
     @Environment(\.terminalSize) private var terminalSize
-    @Environment(\.requestTermination) private var requestTermination
     /// A size to draw at when there is no terminal (the offline render).
     var fixedSize: CellSize? = nil
 
@@ -172,7 +171,8 @@ struct DashboardView: View {
         .animation(.easeInOut(duration: .milliseconds(350)), value: model.waves.isEmpty)
         .focusable()
         .onKeyPress { press in keyPressed(press) }
-        .onChange(of: model.finished, initial: true) { if model.finished { requestTermination() } }
+        // The work has ended: the screen is left once this update has been drawn.
+        .onChange(of: model.finished, initial: true) { if model.finished { onMain { finishAfterDashboard(screenRestored: false) } } }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -299,7 +299,7 @@ struct DashboardView: View {
     /// says it has. A second press closes it at once.
     private func stop() {
         if model.status == .stopping || model.status == .stopped {
-            requestTermination()
+            onMain { finishAfterDashboard(screenRestored: false) }
         } else {
             requestStop()
             model.status = .stopping
@@ -1037,9 +1037,17 @@ struct DashboardApp: App {
     }
 }
 
-/// Runs `work` on its own thread under the dashboard. Never returns: when the dashboard closes,
-/// the closing lines are printed as ordinary text and the program exits.
+/// Runs `work` on its own thread under the dashboard. Never returns: when the work ends, the
+/// program exits, the terminal is given back, and the closing lines are printed as ordinary text.
+///
+/// The library is never asked to close. Closing it frees what its run loop held, and after a run
+/// of an hour or two that overran the main thread's stack: a segmentation fault in its
+/// `FrameScheduler.setWakeHandler`, before the screen was restored or the closing totals printed.
+/// The program exits with the dashboard still standing instead. The library restores the terminal
+/// from a handler it registers with `atexit` when it takes the screen; the handler registered
+/// here is older, so it runs after that one and prints onto the restored screen.
 func runUnderDashboard(_ work: @escaping @Sendable () -> Void) -> Never {
+    atexit { printClosingLines() }
     // The library's own switch for reduced motion: effects and transitions show the plain view.
     if options.noMotion || environment["NO_COLOR"] != nil { setenv("SWIFTTUI_REDUCE_MOTION", "1", 1) }
     let thread = Thread {
@@ -1057,7 +1065,8 @@ func runUnderDashboard(_ work: @escaping @Sendable () -> Void) -> Never {
         } catch {
             reportFailure("the dashboard could not start: \(error). Run again with --plain.")
         }
-        finishAfterDashboard()
+        // The library closed by itself (the terminal went away, or it could not start).
+        finishAfterDashboard(screenRestored: true)
     }
     // The main thread stays and serves the main queue itself. (`dispatchMain()` would retire it and
     // hand the queue to worker threads, whose stacks are a sixteenth the size: drawing a large

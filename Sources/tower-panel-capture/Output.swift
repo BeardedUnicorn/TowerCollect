@@ -110,8 +110,9 @@ func reportFailure(_ message: String) {
 private let workEnded = DispatchSemaphore(value: 0)
 
 /// Ends the program. From the capture thread under the dashboard it cannot simply exit, because
-/// the terminal is in the dashboard's hands: it asks the dashboard to close and waits there; the
-/// main thread restores the screen, prints what was kept, and exits.
+/// the terminal is in the dashboard's hands: it tells the dashboard the work has ended and waits
+/// there; the main thread exits (`finishAfterDashboard`), which restores the screen and prints
+/// what was kept.
 func endProgram(_ code: Int32) -> Never {
     if outputView == .dashboard, !Thread.isMainThread {
         beginClosing()
@@ -126,26 +127,34 @@ func endProgram(_ code: Int32) -> Never {
     exit(code)
 }
 
-/// On the main thread, after the dashboard has closed: waits for the capture thread to finish
-/// what it was doing, then prints the closing lines as ordinary text and exits.
-func finishAfterDashboard() -> Never {
+/// On the main thread, to end a dashboard run: waits for the capture thread to finish what it was
+/// doing, then exits. The closing lines are printed on the way out (`printClosingLines`), once
+/// the terminal is back. `screenRestored` says whether the dashboard has already left the screen.
+func finishAfterDashboard(screenRestored: Bool) -> Never {
     outputLock.lock()
     let ended = kept.workHasEnded
     outputLock.unlock()
     if !ended {
-        // The dashboard closed first (quit twice, or the terminal went away). Ask the loop to stop.
+        // The dashboard is closing first (quit twice, or the terminal went away). Ask the loop to stop.
         requestStop()
-        Swift.print("Finishing the look in hand (20 seconds at most)…")
+        // With the dashboard still up, its header already says the run is stopping.
+        if screenRestored { Swift.print("Finishing the look in hand (20 seconds at most)…") }
         if workEnded.wait(timeout: .now() + 20) == .timedOut {
-            Swift.print("The capture was still busy and was left as it stood: a reading it was holding may not be written.")
+            reportFailure("The capture was still busy and was left as it stood: a reading it was holding may not be written.")
         }
     }
-    outputView = .plain
-    for line in takeClosingLines() { Swift.print(line) }
     outputLock.lock()
     let code = kept.endCode
     outputLock.unlock()
     exit(code)
+}
+
+/// Prints the lines kept for after the dashboard, as ordinary text. Runs as the program exits,
+/// after the dashboard's library has given the terminal back.
+func printClosingLines() {
+    outputView = .plain
+    for line in takeClosingLines() { Swift.print(line) }
+    fflush(stdout)
 }
 
 // MARK: - Colour for the plain log
