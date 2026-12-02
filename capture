@@ -11,7 +11,7 @@
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
-tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/tower-panel-capture}"
+tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
 # The in-run upgrade table (--upgrades) comes from the SDK: in-run-upgrades.ts writes it when it is
 # missing or older than the script or the SDK's workshop table. It needs node and the repository's

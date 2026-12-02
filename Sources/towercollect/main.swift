@@ -1,4 +1,4 @@
-// tower-panel-capture
+// towercollect
 //
 // Screenshots the game's window, reads the Wave Info panel out of each screenshot (and, with
 // --stats, the STATS tab's Total Enemies), and writes what it read to a CSV and a JSONL file.

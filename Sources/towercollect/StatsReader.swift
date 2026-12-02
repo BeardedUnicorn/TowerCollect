@@ -68,7 +68,7 @@ struct StatsReading: Sendable {
 /// the tab completely: boxes only, never what the counts said.
 ///
 /// The recogniser can stop answering in the middle of a run, and does not come back for as long
-/// as the process lives. (On 2026-12-01 and 2026-12-02 a Debug build of `tower-panel-capture`,
+/// as the process lives. (On 2026-12-01 and 2026-12-02 a Debug build of `towercollect`,
 /// started beside a run, rebuilt the model cache the two shared, and the run's recogniser failed
 /// when it was done: see `Recogniser`.) The counts were read by glyph all along: only where the
 /// rows are came from the recogniser. The driver keeps the list scrolled to Total Enemies, so

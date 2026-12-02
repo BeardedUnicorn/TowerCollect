@@ -5,7 +5,7 @@ import SwiftTUICLI
 import SwiftTUIRuntime
 import SwiftTUIViews
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 /// A made-up battle: wave by wave, a STATS count and then the wave, as a capture hands them over.
 /// Each wave adds 40 enemies (28 Basic, 4 Fast, 5 Tank, 3 Ranged) at a spawn rate that steps up
@@ -502,7 +502,7 @@ import Testing
     }
 
     @Test func aRunReadBackHasItsSweepsAndEventsInTheirPlaces() throws {
-        let folder = NSTemporaryDirectory() + "panel-capture-replay-\(UUID().uuidString)"
+        let folder = NSTemporaryDirectory() + "towercollect-replay-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: folder) }
         func row(_ wave: Int, second: Int) -> String {

@@ -3,13 +3,13 @@
 
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 extension SharedStateTests {
 @Suite struct WriterTests {
     /// A fresh folder to write to, and the recording state as a run starts with it.
     init() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("panel-capture-tests-\(UUID().uuidString)").path
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         options = Options()
         options.keepAll = true

@@ -4,7 +4,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 /// A look at a screen showing `words`, each given by its text and where its middle is (across,
 /// and down from the top, as fractions of the window).

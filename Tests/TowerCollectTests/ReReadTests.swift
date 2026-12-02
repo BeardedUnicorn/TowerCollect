@@ -9,7 +9,7 @@
 
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
 

@@ -1,13 +1,13 @@
 // swift-tools-version: 6.4
 import PackageDescription
 
-// The Wave Info panel capture tool, with its live dashboard.
+// TowerCollect: reads The Tower's Wave Info and STATS panels, with its live dashboard.
 //
 // Build and run with `./capture …` (or `swift build -c release`, then
-// `.build/release/tower-panel-capture …`). The first build fetches SwiftTUI and its chart,
+// `.build/release/towercollect …`). The first build fetches SwiftTUI and its chart,
 // transition and effect libraries.
 let package = Package(
-  name: "tower-panel-capture",
+  name: "towercollect",
   platforms: [.macOS(.v15)],
   dependencies: [
     .package(url: "https://github.com/SwiftTUI/swift-tui.git", .upToNextMajor(from: "0.26.0")),
@@ -18,7 +18,7 @@ let package = Package(
   ],
   targets: [
     .executableTarget(
-      name: "tower-panel-capture",
+      name: "towercollect",
       dependencies: [
         // The runtime and the terminal runner, without the umbrella product's own command line.
         .product(name: "SwiftTUIViews", package: "swift-tui"),
@@ -32,9 +32,9 @@ let package = Package(
     ),
     // `swift test`. The re-read test needs a folder of saved screenshots: see ReReadTests.swift.
     .testTarget(
-      name: "PanelCaptureTests",
+      name: "TowerCollectTests",
       dependencies: [
-        "tower-panel-capture",
+        "towercollect",
         // For drawing the dashboard once, to check its layout.
         .product(name: "SwiftTUIViews", package: "swift-tui"),
         .product(name: "SwiftTUIRuntime", package: "swift-tui"),

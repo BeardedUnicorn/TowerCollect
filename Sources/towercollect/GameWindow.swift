@@ -127,7 +127,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             }
             stop()
         }
-        let path = NSTemporaryDirectory() + "tower-panel-capture-\(getpid()).png"
+        let path = NSTemporaryDirectory() + "towercollect-\(getpid()).png"
         defer { try? FileManager.default.removeItem(atPath: path) }
         guard capture(window, to: path), let image = loadImage(path) else { return nil }
         // The file is about to go: have the pixels in memory first.
@@ -226,7 +226,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         // nearly every pixel is a little off. So one picture is taken the slow way first, to
         // learn the colour space the stream must use (Display P3 on the screen this was built on).
         if !coloursKnown {
-            let path = NSTemporaryDirectory() + "tower-panel-capture-colours-\(getpid()).png"
+            let path = NSTemporaryDirectory() + "towercollect-colours-\(getpid()).png"
             if capture(window, to: path), let image = loadImage(path) { colours = image.colorSpace?.name as String? }
             try? FileManager.default.removeItem(atPath: path)
             coloursKnown = true

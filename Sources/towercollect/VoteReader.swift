@@ -103,7 +103,7 @@ final class Shot: @unchecked Sendable {
 /// A request can fail outright, and once one has, every request after it throws for as long as
 /// the process lives (`CRImageReaderError error 1`; in the system log, E5RT cannot make an
 /// operation from its precompiled model, code 13). Seen on 2026-11-30, 2026-12-01 and
-/// 2026-12-02. On the last two, a Debug build of `tower-panel-capture` had been started beside
+/// 2026-12-02. On the last two, a Debug build of `towercollect` had been started beside
 /// the run: the model the recogniser runs is compiled into a cache named after the process, a
 /// different binary of that name compiles it again, and a recogniser already running from the
 /// old one fails when it is done (reproduced on 2026-12-02: a release --reread failed 77 seconds
@@ -226,7 +226,7 @@ enum RecogniserOutage {
 /// the program's name and cannot reach it. Checked on 2026-12-02: the cache moves with the name,
 /// and a live capture read on while a Debug --ocr-file rebuilt the other one. Its first start
 /// compiles its own cache (about a minute); later ones take seconds.
-let liveProcessName = "tower-panel-capture-live"
+let liveProcessName = "towercollect-live"
 
 /// Takes `liveProcessName`, before the recogniser is first asked anything.
 func takeLiveProcessName() {

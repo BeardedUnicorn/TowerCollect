@@ -4,7 +4,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 /// Tier 1, wave 3, as the panel showed it (a reading the tool recorded as complete).
 func waveThree() -> Reading {

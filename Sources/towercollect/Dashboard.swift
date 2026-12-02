@@ -381,7 +381,7 @@ struct DashboardView: View {
         // The readers work apart from the capture: say when they have fallen behind it.
         if model.readingBehind > 1, model.status == .capturing { facts.append("reading \(model.readingBehind) behind") }
         return HStack(spacing: 0) {
-            Text(latest.map { " Tier \($0.tier) · Wave \($0.wave) " } ?? " Tower panel capture ").bold().foregroundStyle(Palette.accent)
+            Text(latest.map { " Tier \($0.tier) · Wave \($0.wave) " } ?? " TowerCollect ").bold().foregroundStyle(Palette.accent)
                 .feedbackEffect(.shine, trigger: latest?.wave)
             Text("  \(mark) \(word)").bold().foregroundStyle(colour)
                 .feedbackEffect(.shake, trigger: quiet.level)

@@ -78,7 +78,7 @@ var modeNote: String {
 
 /// Says what this run is.
 func announce() {
-    print(paint("Tower panel capture", .bold, .cyan))
+    print(paint("TowerCollect", .bold, .cyan))
     print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
     print("  " + paint("mode", .dim) + "       " + (options.everyWave
         ? "one reading per wave, looking every \(options.interval)s"

@@ -5,7 +5,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 /// The SDK's workshop table, as in-run-upgrades.ts reads it, for the stats these tests use.
 private let sdkTable: UpgradeTable = {

@@ -12,7 +12,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
 
@@ -20,7 +20,7 @@ extension SharedStateTests {
 @Suite struct PipelineTests {
     /// A fresh folder to write to, and the state a --stats run starts with.
     private func freshRun() throws -> String {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("panel-capture-lanes-\(UUID().uuidString)").path
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-lanes-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         options = Options()
         options.stats = true

@@ -3,7 +3,7 @@
 
 import Foundation
 import Testing
-@testable import tower_panel_capture
+@testable import towercollect
 
 /// A glyph in a window twelve pixels wide and twenty-four rows tall: `art` (# for ink) set down
 /// with its first row `top` rows below the window's top and its first column `left` pixels in.
