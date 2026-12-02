@@ -169,6 +169,7 @@ func runStats() -> Never {
         print(timePrefix(stamp()) + warning("the tool crashed and was started again (\(again) so far). It carries on from the screen the game is on."))
         recordEvent("relaunched", ["count": again])
     }
+    if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     if !options.noSetup { setUpForStats() }
     // From here this thread only drives. It stays on STATS and screenshots it on every look;
     // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
@@ -180,12 +181,16 @@ func runStats() -> Never {
     driver.waveSeenAt = Date()
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
+    if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String) {
         pipeline.finishTrip(currentTrip)
         let before = driver.wave
         driver.startNextTrip(key)
         // A lower wave than the last is a new battle.
-        if let before = before, let wave = driver.wave, wave < before { driver.gems.newBattle() }
+        if let before = before, let wave = driver.wave, wave < before {
+            driver.gems.newBattle()
+            driver.upgrades?.newBattle()
+        }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
@@ -230,6 +235,9 @@ func runStats() -> Never {
                     } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
                         // The wave's table and a count are in hand: the modal can be left for a moment.
                         peekForGems()
+                    } else if let state = driver.upgrades, upgradesDue(state) {
+                        // The export has just been written with this battle's levels, and its cash buys something.
+                        buyDuringRun(state, why: "export")
                     } else if let minutes = options.statsSweep, Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= minutes * 60 {
                         sweepDuringRun()
                     }
@@ -450,6 +458,16 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.upgradesRead {
+        readUpgradePicture(path)
+        exit(0)
+    }
+
+    if let asked = options.upgradesPlan {
+        showUpgradePlan(asked)
+        exit(0)
+    }
+
     if let file = options.ocrFile {
         guard let image = loadImage(file) else { fail("could not read \(file)") }
         let reading = readPanel(image)
@@ -630,6 +648,11 @@ func runMain() -> Never {
 
     if options.clickProbe {
         probeClicks()
+        exit(0)
+    }
+
+    if options.upgradesProbe {
+        probeUpgrades()
         exit(0)
     }
 

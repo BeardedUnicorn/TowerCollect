@@ -60,6 +60,15 @@ struct Options: Sendable {
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
+    /// --upgrades: the preset to buy in-run upgrades by, or "auto" for the card preset's.
+    var upgrades: String? = nil
+    /// Another presets file than upgrade-presets.json.
+    var upgradePresets: String? = nil
+    /// Taps a visit to the upgrade panel may make, so the game is not held paused for long.
+    var upgradeTaps = 300
+    var upgradesProbe = false
+    var upgradesPlan: String? = nil
+    var upgradesRead: String? = nil
 }
 
 
@@ -187,6 +196,16 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--tier":
             guard let v = Int(try value(flag)), v >= 1, v <= 99 else { throw OptionError("--tier needs a tier number, 1 or more") }
             options.tier = v
+        case "--upgrades": options.upgrades = try value(flag)
+        case "--upgrade-presets": options.upgradePresets = try value(flag)
+        case "--upgrade-taps":
+            guard let v = Int(try value(flag)), v >= 1 else { throw OptionError("--upgrade-taps needs a whole number of taps, 1 or more") }
+            options.upgradeTaps = v
+        case "--upgrades-probe": options.upgradesProbe = true
+        case "--upgrades-plan":
+            // The preset is optional: "auto" (the card preset's) when none is named.
+            if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
+        case "--upgrades-read": options.upgradesRead = try value(flag)
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)
@@ -213,14 +232,18 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart", "--upgrades"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
     for flag in ["--auto-start", "--auto-restart"] where given.contains(flag) && options.noSetup {
         throw OptionError("\(flag) does not go with --no-setup: a battle the script starts has to be set up")
     }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey { throw OptionError("--foreground-clicks goes with --stats") }
+    for flag in ["--upgrade-presets"] where given.contains(flag) && options.upgrades == nil && options.upgradesPlan == nil {
+        throw OptionError("\(flag) goes with --upgrades or --upgrades-plan")
+    }
+    if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe { throw OptionError("--foreground-clicks goes with --stats") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }

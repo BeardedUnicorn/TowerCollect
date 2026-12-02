@@ -224,6 +224,8 @@ final class Driver: @unchecked Sendable {
     var wave: Int? { lastPanelKey.flatMap { firstMatch(#"Wave(\d+)$"#, in: $0) }.flatMap { Int($0[1]) } }
     /// The gems taken, and when to look for the next (--gems).
     var gems = GemWatch()
+    /// The in-run upgrades: levels, the preset, what has been bought (--upgrades).
+    var upgrades: UpgradeState? = nil
     /// When the whole STATS list was last swept (--stats-sweep), or the run began.
     var lastSweepAt: Date? = nil
     /// When the search for the Total Enemies section last failed during the run.

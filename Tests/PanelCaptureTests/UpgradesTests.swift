@@ -1,0 +1,374 @@
+// The in-run upgrades without the game: prices against the SDK's own table and the figures the
+// game's buttons showed, the export, the levels across exports, presets, the plan, and the panel
+// as the recogniser read it off a kept picture.
+
+import CoreGraphics
+import Foundation
+import Testing
+@testable import tower_panel_capture
+
+/// The SDK's workshop table, as in-run-upgrades.ts reads it, for the stats these tests use.
+private let sdkTable: UpgradeTable = {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../src/data/workshop/table.json")
+    let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: [String: [String: Any]]] ?? [:]
+    func info(_ tab: UpgradeTab, _ index: Int, _ name: String, _ stat: String, _ maxLevel: Int) -> UpgradeInfo {
+        let rows = root[stat] ?? [:]
+        let prices = (0..<maxLevel).compactMap { (rows[String($0)]?["cash"] as? NSNumber)?.doubleValue }
+        return UpgradeInfo(key: UpgradeKey(tab: tab, index: index), name: name, stat: stat, maxLevel: maxLevel, prices: prices)
+    }
+    return UpgradeTable(upgrades: [
+        info(.attack, 0, "Damage", "Damage", 6000),
+        info(.attack, 1, "Attack Speed", "Attack Speed", 99),
+        info(.attack, 3, "Critical Factor", "Critical Factor", 150),
+        info(.attack, 4, "Attack Range", "Range", 79),
+        info(.attack, 5, "Damage / Meter", "Damage / Meter", 200),
+        info(.defense, 0, "Health", "Health", 6000),
+        info(.defense, 9, "Orbs", "Orbs", 4),
+        info(.utility, 0, "Cash Bonus", "Cash Bonus", 149),
+    ])
+}()
+private func key(_ name: String) -> UpgradeKey { sdkTable.named(name)!.key }
+
+@Suite struct UpgradePriceTests {
+    @Test func theGameWritesCashCutToTwoDecimals() {
+        #expect(shownCash(375) == 375)
+        #expect(shownCash(129_706_688) == 129.70e6)
+        #expect(shownCash(1_999) == 1990)
+        #expect(cashShown("$ 129.90M") == 129.90e6)
+        #expect(cashShown("$375") == 375)
+        #expect(cashShown("$ 1.05B") == 1.05e9)
+        #expect(cashShown("Max") == nil)
+    }
+
+    @Test func pricesGoByTheLevelsGainedInTheRun() throws {
+        // Wave 1 of the 2026-12-02 run, on the Max multiplier: Damage at Workshop 805 bought x12 for
+        // $375, Critical Factor x11 for $355, Damage / Meter x8 for $335. All from row 0.
+        #expect(sdkTable.named("Damage")!.cost(gained: 0, levels: 12) == 375)
+        #expect(sdkTable.named("Critical Factor")!.cost(gained: 0, levels: 11) == 355)
+        #expect(sdkTable.named("Damage / Meter")!.cost(gained: 0, levels: 8) == 335)
+        // Wave 691, nothing bought: x743 for $129.70M is rows 109 to 851, 109 levels gained free.
+        let damage = try #require(sdkTable.named("Damage"))
+        #expect(shownCash(try #require(damage.cost(gained: 109, levels: 743))) == 129.70e6)
+        #expect(damage.cost(gained: 5999, levels: 2) == nil)
+    }
+
+    @Test func whatCashAffords() {
+        let damage = sdkTable.named("Damage")!
+        #expect(damage.affordable(gained: 0, cash: 450, limit: 100) == 12)
+        #expect(damage.affordable(gained: 0, cash: 375, limit: 100) == 12)
+        #expect(damage.affordable(gained: 0, cash: 374, limit: 100) == 11)
+        #expect(damage.affordable(gained: 0, cash: 1e30, limit: 5) == 5)
+        #expect(damage.affordable(gained: 0, cash: 9, limit: 5) == 0)
+    }
+
+    @Test func aPriceOnTheCardSaysTheLevelsGained() {
+        let damage = sdkTable.named("Damage")!
+        #expect(gainedShowing(shownCash(damage.prices[120]), damage, from: 109) == 120)
+        #expect(gainedShowing(shownCash(damage.prices[109]), damage, from: 109) == 109)
+        // Levels only rise: a price below the count's is not looked for.
+        #expect(gainedShowing(shownCash(damage.prices[100]), damage, from: 109) == nil)
+    }
+
+    @Test func namesAreFoundTheWaysTheyAreWritten() {
+        #expect(sdkTable.named("Damage / Meter")?.key == UpgradeKey(tab: .attack, index: 5))
+        #expect(sdkTable.named("damage/meter")?.key == UpgradeKey(tab: .attack, index: 5))
+        #expect(sdkTable.named("Range")?.name == "Attack Range")
+        #expect(sdkTable.named("Attack Range")?.stat == "Range")
+        #expect(sdkTable.named("Nothing") == nil)
+    }
+}
+
+/// An export as the game writes it in a battle: Damage 805 → 847, Health 1500 → 1563.
+private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_000_000), round: Bool = true, tier: Int = 7) -> GameExport {
+    parseGameExport([
+        "CurrentWave": wave, "CurrentTier": tier, "RoundActiveBool": round, "Cash": 29_190_000.5,
+        "UpgradeLevel": [847, 99, 79, 133, 79, 120], "UpgradeWorkshopLevel": [805, 99, 79, 130, 79, 118],
+        "UpgradeDefenseLevel": [1563, 6], "UpgradeWorkshopDefenseLevel": [1500, 0],
+        "UpgradeUtilityLevel": [149], "UpgradeWorkshopUtilityLevel": [149],
+        "FreeAttackUpgradesThisRound": 49, "UpgradesLockedFreeUpgrades": [false, true],
+        "PresetName": ["Push", "Farm", "Tournament"], "CurrentPreset": 1,
+    ], path: "tool_export.json", writtenAt: at)
+}
+
+@Suite struct GameExportTests {
+    @Test func theExportIsReadAsTheGameWritesIt() {
+        let read = export()
+        #expect(read.wave == 334)
+        #expect(read.tier == 7)
+        #expect(read.roundActive == true)
+        #expect(read.cash == 29_190_000.5)
+        #expect(read.cardPreset == "Farm")
+        #expect(read.freeThisRound[.attack] == 49)
+        #expect(read.lockedFromFree[.attack] == [false, true])
+        #expect(read.runLevel(key("Damage")) == 847)
+        #expect(read.workshopLevel(key("Health")) == 1500)
+        // A stat past the end of the arrays is at 0.
+        #expect(read.workshopLevel(UpgradeKey(tab: .defense, index: 9)) == 0)
+    }
+
+    @Test func theSDKsSpellingIsReadToo() {
+        let read = parseGameExport(["currentWave": 12, "upgradeLevel": [3]], path: "", writtenAt: Date())
+        #expect(read.wave == 12)
+        #expect(read.levels[.attack] == [3])
+    }
+
+    @Test func onlyAnExportOfTheBattleUnderWayIsTaken() {
+        let at = Date(timeIntervalSince1970: 1_000_000)
+        let written = export(wave: 334, at: at)
+        #expect(exportBelongs(written, battleBegan: nil, tier: 7, wave: 334))
+        #expect(exportBelongs(written, battleBegan: at.addingTimeInterval(-60), tier: 7, wave: 340))
+        // Not in a round, written before this battle began, another tier, a wave not yet reached.
+        #expect(!exportBelongs(export(round: false), battleBegan: nil, tier: 7, wave: 334))
+        #expect(!exportBelongs(written, battleBegan: at.addingTimeInterval(60), tier: 7, wave: 334))
+        #expect(!exportBelongs(written, battleBegan: nil, tier: 8, wave: 334))
+        #expect(!exportBelongs(written, battleBegan: nil, tier: 7, wave: 12))
+    }
+}
+
+@Suite struct RunLevelsTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func aBattleStartsFromTheWorkshop() {
+        let levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        #expect(levels.level(key("Damage")) == 805)
+        #expect(levels.gained(key("Damage")) == 0)
+        #expect(levels.freeRate(key("Damage")) == nil)
+    }
+
+    @Test func anExportGivesTheLevelsAndWhatTheToolBoughtIsAddedAfter() {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at.addingTimeInterval(-3000))
+        levels.bought(key("Damage"), levels: 10, at: at.addingTimeInterval(-100))
+        levels.adopt(export(at: at), table: sdkTable)
+        // The export already has the ten bought before it was written.
+        #expect(levels.level(key("Damage")) == 847)
+        #expect(levels.freeSoFar(key("Damage")) == 32)
+        #expect(levels.freeRate(key("Damage")) == 32.0 / 334)
+        levels.bought(key("Damage"), levels: 5, at: at.addingTimeInterval(30))
+        #expect(levels.level(key("Damage")) == 852)
+        #expect(levels.gained(key("Damage")) == 47)
+        // A card showing three more gained than counted: free levels since the export.
+        levels.saw(key("Damage"), gained: 50)
+        #expect(levels.level(key("Damage")) == 855)
+        // The next export has them all.
+        levels.adopt(export(at: at.addingTimeInterval(300)), table: sdkTable)
+        #expect(levels.level(key("Damage")) == 847)
+    }
+
+    @Test func fewWavesGiveNoRate() {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        levels.adopt(export(wave: 9, at: at), table: sdkTable)
+        #expect(levels.freeRate(key("Damage")) == nil)
+    }
+}
+
+@Suite struct PresetTests {
+    private func parse(_ json: String) throws -> [String: UpgradePreset] {
+        try parsePresets(Data(json.utf8), table: sdkTable)
+    }
+
+    @Test func aPresetIsRead() throws {
+        let presets = try parse(#"""
+        { "_about": "ignored",
+          "Farm": { "notes": "x", "freeHorizonWaves": 200, "keepCash": "1.00M",
+                    "buy": [ { "stat": "Health", "to": 2000, "why": "y" }, { "stat": "Range", "to": "max", "fromWave": 50 } ] } }
+        """#)
+        let farm = try #require(presets["Farm"])
+        #expect(presets.count == 1)
+        #expect(farm.freeHorizonWaves == 200)
+        #expect(farm.keepCash == 1e6)
+        #expect(farm.buy == [PresetEntry(key: key("Health"), name: "Health", to: 2000, fromWave: nil),
+                             PresetEntry(key: key("Attack Range"), name: "Attack Range", to: nil, fromWave: 50)])
+    }
+
+    @Test func aMistakeIsSaidAtTheStart() {
+        #expect(throws: UpgradeError("preset Farm, buy entry 1: no upgrade is called \"Healht\"")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Healht", "to": 5 } ] } }"#)
+        }
+        #expect(throws: UpgradeError("preset Farm, buy entry 1: Orbs goes no higher than 4")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Orbs", "to": 5 } ] } }"#)
+        }
+        #expect(throws: UpgradeError("preset Farm, buy entry 1 has no \"to\" (a level, or \"max\")")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Orbs" } ] } }"#)
+        }
+        #expect(throws: UpgradeError("preset Farm has no \"buy\" list")) { try parse(#"{ "Farm": {} }"#) }
+    }
+
+    @Test func autoTakesTheCardPresetsName() {
+        let presets = ["Farm": UpgradePreset(name: "Farm"), "Push": UpgradePreset(name: "Push")]
+        #expect(choosePreset("auto", from: presets, cardPreset: "farm").preset?.name == "Farm")
+        #expect(choosePreset("Push", from: presets, cardPreset: "Farm").preset?.name == "Push")
+        #expect(choosePreset("auto", from: presets, cardPreset: "DATA").preset == nil)
+        #expect(choosePreset("auto", from: presets, cardPreset: nil).preset == nil)
+    }
+}
+
+@Suite struct PlanTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+    private var levels: RunLevels {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        levels.adopt(export(at: at), table: sdkTable)
+        return levels
+    }
+    private func entry(_ name: String, _ to: Int?, from wave: Int? = nil) -> PresetEntry {
+        PresetEntry(key: key(name), name: name, to: to, fromWave: wave)
+    }
+
+    @Test func entriesAreBoughtInOrderAndTheFirstCashDoesNotCoverStopsThePlan() {
+        let preset = UpgradePreset(name: "Farm", buy: [entry("Health", 1570), entry("Damage", 850), entry("Critical Factor", nil)])
+        let health = sdkTable.named("Health")!, damage = sdkTable.named("Damage")!
+        let both = health.cost(gained: 63, levels: 7)! + damage.cost(gained: 42, levels: 3)!
+        let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: both + 1)
+        #expect(plan.buys.map(\.levels) == [7, 3, 0].filter { $0 > 0 })
+        #expect(plan.buys.first?.fromLevel == 1563)
+        #expect(plan.waitingFor?.name == "Critical Factor")
+        // Short of the second: as much of it as the cash covers, then the plan waits there.
+        let short = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: health.cost(gained: 63, levels: 7)! + 1)
+        #expect(short.buys.map(\.name) == ["Health"])
+        #expect(short.waitingFor?.name == "Damage")
+    }
+
+    @Test func freeUpgradesExpectedWithinTheHorizonAreNotBought() {
+        // Damage has had 42 free levels in 334 waves: 0.126 a wave, 25 in 200 waves.
+        let preset = UpgradePreset(name: "Farm", freeHorizonWaves: 200, buy: [entry("Damage", 860)])
+        let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1e12)
+        #expect(plan.buys.isEmpty)
+        #expect(plan.notes.first?.contains("left to free upgrades") == true)
+        let further = planPurchases(UpgradePreset(name: "Farm", freeHorizonWaves: 200, buy: [entry("Damage", 900)]), table: sdkTable, levels: levels, wave: 334, cash: 1e12)
+        #expect(further.buys.first?.levels == 900 - 847 - 25)
+    }
+
+    @Test func keptCashAWaveToWaitForAndAStatAlreadyThere() {
+        let damage = sdkTable.named("Damage")!
+        let preset = UpgradePreset(name: "Push", keepCash: 1000, buy: [entry("Cash Bonus", nil), entry("Health", 1564, from: 500), entry("Damage", 848)])
+        let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1000 + damage.prices[42])
+        #expect(plan.buys.map(\.name) == ["Damage"])
+        #expect(plan.notes == ["Health: from wave 500"])
+        #expect(planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1000).buys.isEmpty)
+    }
+
+    @Test func aStatNamedTwiceIsCountedOnceBought() {
+        let preset = UpgradePreset(name: "Farm", buy: [entry("Damage", 850), entry("Damage", 852)])
+        let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1e12)
+        #expect(plan.buys.map(\.levels) == [3, 2])
+        #expect(plan.buys.last?.fromGained == 45)
+    }
+}
+
+/// Words as the recogniser gave them for a kept picture: text, the middle across and down, width, height.
+private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word] {
+    list.map { Word(text: $0.0, box: CGRect(x: $0.1 - $0.3 / 2, y: 1 - $0.2 - $0.4 / 2, width: $0.3, height: $0.4)) }
+}
+
+@Suite struct UpgradePanelTests {
+    // peek-2026-12-02T11-19-20-716.png: wave 1, the Max multiplier, $450. The multiplier's label and
+    // two Max buttons came back with Cyrillic letters.
+    private let waveOne = words([
+        ("$ 450", 0.073, 0.068, 0.103, 0.026), ("11.00B", 0.121, 0.107, 0.121, 0.025),
+        ("ATTACK UPGRADES", 0.298, 0.639, 0.368, 0.022), ("Maх", 0.826, 0.639, 0.058, 0.016),
+        ("Damage", 0.195, 0.719, 0.115, 0.017), ("x12", 0.458, 0.690, 0.034, 0.013), ("759.65K", 0.397, 0.704, 0.114, 0.020), ("$ 375", 0.397, 0.740, 0.067, 0.018),
+        ("Attack", 0.569, 0.706, 0.093, 0.019), ("Speed", 0.560, 0.730, 0.089, 0.020), ("27.87", 0.781, 0.704, 0.078, 0.019), ("Маx", 0.781, 0.741, 0.056, 0.015),
+        ("Critical", 0.188, 0.811, 0.101, 0.018), ("Chance", 0.187, 0.836, 0.100, 0.016), ("91.00%", 0.397, 0.810, 0.105, 0.020), ("Mах", 0.396, 0.847, 0.056, 0.013),
+        ("Critical", 0.567, 0.812, 0.110, 0.016), ("Factor", 0.562, 0.835, 0.102, 0.018), ("×11", 0.843, 0.797, 0.034, 0.015), ("x32.96", 0.781, 0.809, 0.099, 0.019), ("$ 355", 0.780, 0.845, 0.067, 0.019),
+        ("Range", 0.182, 0.930, 0.090, 0.019), ("69.50m", 0.397, 0.916, 0.105, 0.021), ("ME", 0.386, 0.948, 0.032, 0.009),
+        ("Damage /", 0.590, 0.918, 0.137, 0.024), ("Meter", 0.559, 0.940, 0.096, 0.016), ("×8", 0.845, 0.900, 0.026, 0.013), ("x1.0877 / m", 0.780, 0.915, 0.161, 0.019),
+    ])
+
+    @Test func theCardsOfAKeptPictureAreRead() {
+        let panel = readUpgradePanel(waveOne)
+        #expect(panel.tab == .attack)
+        #expect(panel.multiplier == "Max")
+        #expect(panel.cash == 450)
+        #expect(panel.cards.map(\.name) == ["Damage", "Attack Speed", "Critical Chance", "Critical Factor"])
+        let damage = panel.cards[0]
+        #expect(damage.column == 0 && damage.value == "759.65K" && damage.price == 375 && damage.count == 12 && !damage.maxed)
+        // A tap buys at the price's middle.
+        #expect(abs(damage.across - 0.397) < 1e-6 && abs(damage.down - 0.740) < 1e-6)
+        #expect(panel.cards[1].maxed && panel.cards[1].price == nil && panel.cards[1].value == "27.87")
+        #expect(panel.cards[3].price == 355 && panel.cards[3].count == 11 && panel.cards[3].value == "x32.96")
+        // The third row's buttons are under the tab bar: not cards to tap.
+        #expect(!panel.cards.contains { $0.name == "Range" || $0.name.hasPrefix("Damage /") })
+    }
+
+    @Test func eachCardIsItsUpgrade() {
+        let panel = readUpgradePanel(waveOne)
+        #expect(panel.cards.compactMap { cardUpgrade($0, tab: .attack, table: sdkTable)?.key.index } == [0, 1, 3])
+        #expect(cardUpgrade(panel.cards[0], tab: .defense, table: sdkTable) == nil)
+    }
+
+    @Test func aNameReadALetterWrongIsStillItsUpgrade() {
+        func card(_ name: String) -> UpgradeCard { UpgradeCard(name: name, column: 0, across: 0, down: 0, price: nil, count: nil, maxed: true) }
+        #expect(cardUpgrade(card("Kange"), tab: .attack, table: sdkTable)?.name == "Attack Range")
+        #expect(cardUpgrade(card("Damage / Meler"), tab: .attack, table: sdkTable)?.name == "Damage / Meter")
+        // Not on another tab, not a cut name, not one two upgrades are as near.
+        #expect(cardUpgrade(card("Kange"), tab: .defense, table: sdkTable) == nil)
+        #expect(cardUpgrade(card("Meter"), tab: .attack, table: sdkTable) == nil)
+        #expect(editDistance("range", "kange") == 1 && editDistance("", "abc") == 3 && editDistance("abc", "abc") == 0)
+    }
+
+    @Test func noHeadingNoPanel() {
+        let panel = readUpgradePanel(words([("$ 450", 0.073, 0.068, 0.103, 0.026), ("Tier 7 - Wave 12", 0.5, 0.2, 0.3, 0.02)]))
+        #expect(panel.tab == nil && panel.cards.isEmpty && panel.cash == 450)
+    }
+
+    @Test func theMultiplierChoicesOpenOverTheHeading() {
+        // The game at 14:20:57 on 2026-12-02, after a tap on the multiplier: its choices hide the
+        // heading. "x5" was not read; the one in use stands at the right.
+        let panel = readUpgradePanel(words([
+            ("$ 42.21M", 0.102, 0.068, 0.15, 0.026),
+            ("Max", 0.302, 0.638, 0.06, 0.016), ("x100", 0.404, 0.638, 0.06, 0.016), ("×10", 0.506, 0.638, 0.05, 0.016), ("x1", 0.718, 0.638, 0.04, 0.016), ("Max", 0.825, 0.638, 0.06, 0.016),
+            ("Damage", 0.192, 0.720, 0.11, 0.017), ("×543", 0.452, 0.689, 0.04, 0.013), ("860.67K", 0.397, 0.705, 0.1, 0.02), ("$ 42.17M", 0.396, 0.742, 0.12, 0.018),
+        ]))
+        #expect(panel.tab == nil)
+        #expect(panel.choices?.keys.sorted() == ["Max", "x1", "x10", "x100"])
+        #expect(abs((panel.choices?["x1"] ?? 0) - 0.718) < 1e-6)
+        #expect(panel.multiplier == "Max")
+        #expect(panel.cash == 42.21e6)
+        #expect(panel.cards.map(\.name) == ["Damage"])
+        #expect(panel.cards.first?.price == 42.17e6 && panel.cards.first?.count == 543)
+    }
+
+    @Test func aCardHalfUnderTheHeadingIsNotTaken() {
+        // The utility tab at 14:24 on 2026-12-02, its list scrolled: the top row's names are cut by
+        // the heading's bar ("kecovery"), and a name of three lines below.
+        let panel = readUpgradePanel(words([
+            ("UTILITY UPGRADES", 0.301, 0.639, 0.374, 0.022), ("Max", 0.826, 0.639, 0.057, 0.015),
+            ("95.040", 0.396, 0.670, 0.108, 0.015), ("kecovery", 0.201, 0.673, 0.127, 0.016), ("Amount", 0.192, 0.693, 0.110, 0.016), ("$ 39.76M", 0.396, 0.704, 0.112, 0.019),
+            ("Маx", 0.547, 0.670, 0.071, 0.015), ("Recovery", 0.585, 0.694, 0.126, 0.017), ("Х6.48", 0.780, 0.669, 0.084, 0.017), ("$ 49.42M", 0.780, 0.705, 0.114, 0.018),
+            ("Package", 0.195, 0.777, 0.115, 0.017), ("Chance", 0.187, 0.799, 0.100, 0.016), ("60.00%", 0.397, 0.773, 0.110, 0.020), ("Mаx", 0.396, 0.810, 0.056, 0.013),
+            ("Enemy", 0.568, 0.765, 0.092, 0.018), ("Attack Level", 0.606, 0.787, 0.168, 0.016), ("Skip", 0.553, 0.810, 0.060, 0.022),
+            ("x33", 0.841, 0.758, 0.034, 0.013), ("4.50%", 0.782, 0.773, 0.093, 0.020), ("$ 48.83M", 0.781, 0.809, 0.116, 0.020),
+            ("Enemy", 0.184, 0.871, 0.095, 0.019), ("Health Level", 0.222, 0.892, 0.168, 0.016), ("Skip", 0.168, 0.916, 0.060, 0.020),
+            ("x35", 0.458, 0.863, 0.034, 0.013), ("4.35%", 0.397, 0.879, 0.092, 0.019), ("$ 48.22M", 0.395, 0.915, 0.114, 0.019),
+        ]))
+        #expect(panel.tab == .utility)
+        #expect(panel.cards.map(\.name) == ["Package Chance", "Enemy Attack Level Skip", "Enemy Health Level Skip"])
+        #expect(panel.cards[1].price == 48.83e6 && panel.cards[1].count == 33)
+    }
+
+    @Test func aPriceNearTheTabBarIsNotTaken() {
+        let panel = readUpgradePanel(words([
+            ("ATTACK UPGRADES", 0.298, 0.639, 0.368, 0.022), ("x1", 0.824, 0.639, 0.030, 0.013),
+            ("Damage /", 0.589, 0.918, 0.138, 0.022), ("Meter", 0.559, 0.940, 0.096, 0.016), ("x1.1116 / m", 0.780, 0.915, 0.153, 0.022), ("$ 2.41K", 0.780, 0.948, 0.09, 0.012),
+        ]))
+        #expect(panel.multiplier == "x1")
+        #expect(panel.cards.isEmpty)
+    }
+
+    @Test func theMultipliersLabel() {
+        let panel = readUpgradePanel(words([("UTILITY UPGRADES", 0.3, 0.639, 0.37, 0.022), ("x 1", 0.826, 0.639, 0.04, 0.016)]))
+        #expect(panel.tab == .utility)
+        #expect(panel.multiplier == "x1")
+    }
+}
+
+@Suite struct UpgradeOptionsTests {
+    @Test func theUpgradeOptions() throws {
+        let run = try parseOptions(["--stats", "--upgrades", "auto", "--upgrade-taps", "50"])
+        #expect(run.upgrades == "auto" && run.upgradeTaps == 50)
+        #expect(try parseOptions(["--upgrades-plan"]).upgradesPlan == "auto")
+        #expect(try parseOptions(["--upgrades-plan", "Farm", "--upgrade-presets", "p.json"]).upgradesPlan == "Farm")
+        #expect(throws: OptionError("--upgrades goes with --stats")) { try parseOptions(["--upgrades", "auto"]) }
+        #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--stats", "--upgrade-taps", "5"]) }
+        #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--upgrade-presets", "p.json"]) }
+    }
+}

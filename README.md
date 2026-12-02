@@ -3,7 +3,8 @@
 A macOS tool that watches a battle in The Tower and writes down, wave by wave, what the game's own
 Wave Info modal shows: every enemy's spawn chance, health, attack, speed and mass, the spawn rate
 and the skip counters, and (with `--stats`) the running count of every enemy type from the STATS
-tab. It reads screenshots of the game's window; it does not touch the game's memory or files.
+tab. It reads screenshots of the game's window; it does not touch the game's memory, and of its
+files it only reads the export the game writes itself (for `--upgrades`).
 
 It is separate from the SDK's TypeScript code and is not part of `pnpm verify`.
 
@@ -58,7 +59,7 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`). |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
@@ -326,6 +327,53 @@ folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jso
 The run then only ends when it is stopped, or after `--hours`. If a new battle's set-up cannot
 be done (the speed control cannot be found, say) the run ends with a message, as at the start.
 
+## Buying upgrades
+
+`--upgrades auto` (with `--stats`) spends the battle's cash on in-run upgrades, by a preset in
+`upgrade-presets.json` beside this file: a player's own, kept out of git.
+`upgrade-presets.example.json` shows the form. There is one preset per card preset, by its name,
+and `auto` takes the one named like the card preset in use (`--upgrades Farm` names one). A card
+preset with no upgrade preset (DATA, say) buys nothing.
+
+A preset is a list in priority order: an upgrade (as the Workshop names it) and the in-run level
+to take it to, or `max`, and if wanted the wave it waits for. On each visit the entries are bought
+in order, each as far as it wants. The first that the cash does not cover is bought as far as the
+cash goes, and the list stops there: what comes after waits until it is met. `keepCash` is never
+spent (Project Funding goes by the cash held).
+
+**Levels.** The panel shows no levels, so they come from the game's own export, `tool_export.json`
+in its container under `~/Library/Containers` (or where `TOWER_TOOL_EXPORT` says). The game
+rewrites it every five minutes, in a battle too, with every stat's in-run level, the workshop
+levels, the cash and the card preset in use. The tool only reads it. To those levels it adds what
+it has bought since, and on the panel it checks each card's price against them (below).
+
+**Free upgrades.** They land every wave on any upgrade not yet at its highest. The export says how
+many each stat has had this battle, so the tool knows each stat's rate: levels it is expected to
+get free within the preset's `freeHorizonWaves` are not bought.
+
+**Prices.** At the x1 multiplier a card's price is one level's. It goes by the levels the stat has
+gained in this battle, free or bought, not by its level: Damage at Workshop 805 costs $10 for its
+first in-run level, the workshop table's first row. So a card's price says how many levels the
+stat has gained, which is how a free level since the last export is seen. The prices come from
+the SDK: `./capture` writes `in-run-upgrades.json` from it with `in-run-upgrades.ts`, which needs
+node and the repository's packages (`pnpm install`).
+
+**A visit.** When the export is rewritten with this battle's levels and its cash buys something of
+the preset, the modal is closed, the game paused (as for a sweep of STATS, so no wave goes by
+unread), the multiplier set to x1, and each upgrade's card found on its tab (the list is dragged
+in the margin left of the cards). Taps come in bursts, and after each the card is read again: the
+levels bought are how far its price has moved on. At most `--upgrade-taps` (300) taps a visit, so
+the game is not held paused for long; what is left waits for the next. Then the game's speed is
+set again and the modal opened on STATS. A battle caught at its start, or begun by RETRY, also
+buys once at the set-up with its starting cash. `events.jsonl` has an `upgradeVisit` line for each
+visit and an `upgradeBought` line for each upgrade, with the cash before and after.
+
+```bash
+./capture --upgrades-plan                 # the levels the export gives, and what would be bought now
+./capture --upgrades-probe                # the panel as the tool reads it, tab by tab; buys nothing
+./capture --upgrades-read out/<run>/peek-<time>.png
+```
+
 ## A battle lost behind the modal
 
 When the tower dies with the modal open, the GAME STATS box comes up *under* the modal: the
@@ -396,6 +444,8 @@ try what a run does when the recogniser stops.
 | `GlyphLearner.swift` | What the matcher learns from the vote, and the learned file. |
 | `StatsReader.swift` | The STATS tab. |
 | `GameDriver.swift` | Working the game for `--stats`. |
+| `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
+| `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
 | `Run.swift` | The modes and the capture loops. |

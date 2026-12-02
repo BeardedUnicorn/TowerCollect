@@ -100,6 +100,21 @@
 //                          and go back to STATS. Each look is written to events.jsonl and its
 //                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
+//   --upgrades <preset|auto>
+//                          With --stats: buy in-run upgrades by a preset of upgrade-presets.json
+//                          ("auto": the one named like the card preset in use). Each stat's level
+//                          comes from the export the game rewrites every five minutes; when it is
+//                          rewritten and its cash buys something of the preset, the modal is
+//                          closed, the game paused, and the levels bought at the x1 multiplier.
+//                          Once at the set-up too, with the starting cash.
+//   --upgrade-presets <path>  Another presets file than upgrade-presets.json.
+//   --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300).
+//   --upgrades-plan [preset]  Print the levels the game's export gives and what the preset
+//                          ("auto" when none is named) would buy now. Clicks nothing.
+//   --upgrades-probe       Close the modal, set the upgrade panel's multiplier to x1, and print the
+//                          cards of each tab, scrolling each list down and back. Taps the tabs, the
+//                          multiplier and the lists, never a price. Keeps a picture of each tab.
+//   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
 //   --stats-sweep <min>    With --stats: every <min> minutes, scroll through the whole STATS list
 //                          and write every section's rows to stats-sections.jsonl.
 //   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and

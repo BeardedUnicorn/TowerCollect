@@ -690,6 +690,7 @@ func setUpForStats(again: Bool = false) {
         pipeline.noWaveInfo(for: currentTrip)
     }
     closeModal()
+    if let state = driver.upgrades { buyAtSetUp(state, again: again) }
     setSpeed(options.gameSpeed)
     openModal()
     _ = showStats()

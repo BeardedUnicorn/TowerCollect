@@ -169,6 +169,10 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         return GameEvent(text: "STATS swept" + (rows.map { ": \($0) rows" } ?? "") + (seconds.map { String(format: " in %.0f s", $0) } ?? ""), wave: wave)
     case "stallCheck":
         return GameEvent(text: "no new wave for a while: checked the screen" + ((fields["screen"] as? String).map { " (\($0))" } ?? ""), wave: wave, kind: .warning)
+    case "upgradeVisit":
+        guard let levels = fields["levels"] as? Int, levels > 0 else { return nil }
+        let cost = fields["cost"] as? Double ?? 0
+        return GameEvent(text: "▲ \(levels) upgrade level\(levels == 1 ? "" : "s") bought" + (cost > 0 ? " for $\(abbreviated(cost))" : ""), wave: wave)
     case "relaunched":
         return GameEvent(text: "the tool crashed and was started again" + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
     default:
