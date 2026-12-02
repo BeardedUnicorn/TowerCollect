@@ -1,0 +1,530 @@
+// The rest of the STATS tab: every section's rows, read by where they sit.
+
+import AppKit
+import Vision
+import CoreGraphics
+import Foundation
+
+// MARK: - The STATS tab's other sections
+//
+// STATS is one long list of sections, each a centred heading over rows of a label at the left
+// and a figure at the right: "Killed With Effect Active" stands just above "Total Enemies", and
+// there are more above and below. No row's name is known in advance, so a section the game adds
+// is picked up without a change here.
+//
+// Only Total Enemies has a rule its rows can be held to (they add up). The others are read the
+// same way all the same, glyph by glyph against stored drawings, and what the drawings do not
+// cover falls to the recogniser. Their drawings are learned too, but with no rule to prove a
+// reading right the proof is agreement: see `StatsSweep.lessons`.
+
+struct StatsRow: Equatable, Sendable {
+    /// The heading the row stands under, when it is on the same screenshot.
+    var section: String?
+    var label: String
+    /// The figure as written ("1 [4.2%]", "30.30M"). Nil when the recogniser gave none: it
+    /// drops a lone digit now and then.
+    var value: String?
+    var key: String { "\(section ?? "?")/\(label)" }
+}
+
+/// The rows of the STATS list in a look's words, top to bottom. A line with one centred word is
+/// a heading; a line with a word in the left half and another starting in the right half is a
+/// row. The modal's title and its two tabs are neither.
+func statsRows(_ words: [Word]) -> [StatsRow] { statsRowsPlaced(words).map { $0.row } }
+
+/// A figure with the recogniser's lookalikes put right, when that makes it a number: a lone "O"
+/// is the game's zero, and a Cyrillic "З" its three. Anything else is left as it was read.
+func cleanFigure(_ text: String) -> String {
+    let latin = String(text.map { c -> Character in ["З": "3", "О": "0", "о": "0", "Б": "6"][c] ?? c })
+    // With no digit in it, only a run of the zero's lookalikes is a number ("O"): "OI" is not "01".
+    if latin.rangeOfCharacter(from: .decimalDigits) == nil {
+        let bare = latin.trimmingCharacters(in: .whitespaces)
+        return !bare.isEmpty && bare.allSatisfy({ "OoD".contains($0) }) ? String(repeating: "0", count: bare.count) : text
+    }
+    let repaired = repairCount(latin)
+    return firstMatch(#"^\$?\d[\d.]*[A-Za-z]?$"#, in: repaired) != nil ? repaired : text
+}
+
+/// The same, each row with the word that is its label: where its figure is to be looked for.
+func statsRowsPlaced(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
+    var rows: [(row: StatsRow, label: Word)] = []
+    var section: String? = nil
+    // The list begins under the tabs. What is above them is not the list (the window's own
+    // title, the modal's title and its X), and a line just under them is cut off by the list's
+    // edge: on the survey of 2026-12-01 those came back as rows named "Ine Tower" and
+    // "Lalaest wave onip". (A word's box measures up from the bottom.)
+    let tabs = words.first { firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+    let listTop = tabs.map { $0.box.midY - 0.035 }
+        ?? words.first { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }.map { $0.box.midY - 0.085 }
+    for line in groupIntoRows(words) {
+        if let top = listTop, let first = line.first, first.box.midY > top { continue }
+        let text = line.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if firstMatch(titlePattern, in: text) != nil || firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])(\s+(WAVE\s*INFO|[S5]TAT[S5]))?$"#, in: text) != nil { continue }
+        guard let first = line.first, firstMatch(#"[A-Za-z]{2}"#, in: first.text) != nil else { continue }
+        let values = line.dropFirst().filter { $0.box.minX > 0.5 }
+        if line.count == 1, abs(first.box.midX - 0.5) < 0.12, first.box.minX > 0.2 {
+            section = text
+        } else if first.box.minX < 0.4 {
+            let label = line.filter { $0.box.minX <= 0.5 }.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            let value = values.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            rows.append((StatsRow(section: section, label: label, value: value.isEmpty ? nil : cleanFigure(value)), first))
+        }
+    }
+    return rows
+}
+
+/// The ways the STATS list writes a figure. A text that is none of these is not taken from the
+/// matcher and is not taught to it: the forms are what stand in for a rule the figures obey.
+enum FigureFormat: CaseIterable, Sendable {
+    /// "98"
+    case count
+    /// "0.00"
+    case decimal
+    /// "1.12K": two decimals and a suffix
+    case short
+    /// "$28.40K", "$0"
+    case cash
+    /// "7s", "20m 43s"
+    case time
+    /// "10 [11.8%]": a count and its share
+    case share
+
+    private static let amount = #"(?:\d+|\d+\.\d{1,2}|\d+\.\d{2}[KMBTqQsSOND])"#
+    private var pattern: String {
+        switch self {
+        case .count: return #"^\d+$"#
+        case .decimal: return #"^\d+\.\d{1,2}$"#
+        case .short: return #"^\d+\.\d{2}[KMBTqQsSOND]$"#
+        case .cash: return #"^\$"# + Self.amount + "$"
+        case .time: return #"^(?:\d+[dhms])+$"#
+        case .share: return "^" + Self.amount + #"\[\d+(?:\.\d+)?%\]$"#
+        }
+    }
+
+    /// A figure with its spaces taken out: how its glyphs stand, one character each.
+    static func compact(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+
+    /// Which form a figure (given without spaces) is written in, if any.
+    static func of(_ compact: String) -> FigureFormat? {
+        allCases.first { firstMatch($0.pattern, in: compact, caseSensitive: true) != nil }
+    }
+
+    /// The figure as the tab writes it: a time's parts and a share's bracket stand apart.
+    static func spaced(_ compact: String) -> String {
+        switch of(compact) {
+        case .time: return compact.replacingOccurrences(of: #"([dhms])(?=\d)"#, with: "$1 ", options: .regularExpression)
+        case .share: return compact.replacingOccurrences(of: "[", with: " [")
+        default: return compact
+        }
+    }
+
+    /// The place a character stands in, for weighing a glyph only against what could be there.
+    static func place(of character: String) -> GlyphPlace { figureCharacters.contains(character) ? .figure : .ending }
+}
+
+/// What the matcher is sure a glyph could be: as a figure (a digit, a point, a percent sign)
+/// and as anything else (a letter, "$", a bracket). Each kind is weighed only against its own,
+/// which is what keeps an 8 from a B and a 0 from an O; which kind stands where is settled by
+/// the forms a figure can take.
+func sureCharacters(_ shape: GlyphShape, in drawings: TemplateIndex) -> [String] {
+    var found: [String] = []
+    for place in [GlyphPlace.figure, .ending] {
+        let match = nearest(shape, in: drawings, at: place)
+        if match.sure, !found.contains(match.character) { found.append(match.character) }
+    }
+    return found
+}
+
+/// A figure spelled from its glyphs: every glyph is a drawing the matcher is sure of, and of the
+/// ways they can be read exactly one is a form the list writes. Nil otherwise.
+func spellFigure(_ shapes: [GlyphShape], in drawings: TemplateIndex) -> String? {
+    guard !shapes.isEmpty else { return nil }
+    var readings = [""]
+    for shape in shapes {
+        let characters = sureCharacters(shape, in: drawings)
+        guard !characters.isEmpty else { return nil }
+        readings = readings.flatMap { before in characters.map { before + $0 } }
+        guard readings.count <= 64 else { return nil }
+    }
+    let formed = Set(readings.filter { FigureFormat.of($0) != nil })
+    return formed.count == 1 ? FigureFormat.spaced(formed.first!) : nil
+}
+
+/// Whether a figure's text is contradicted by its glyphs: some glyph the matcher is sure of,
+/// and sure it is another character. The text is then the weaker witness and is not taught.
+func contradicted(_ shapes: [GlyphShape], by letters: [String], in drawings: TemplateIndex) -> Bool {
+    for (shape, letter) in zip(shapes, letters) {
+        let characters = sureCharacters(shape, in: drawings)
+        if !characters.isEmpty, !characters.contains(letter) { return true }
+    }
+    return false
+}
+
+/// How a row's figure was read.
+enum FigureReader: String, Sendable {
+    /// Spelled from stored drawings.
+    case glyph
+    /// The recogniser's reading of the whole screenshot.
+    case vote
+    /// A lone ring, taken as "0".
+    case zero
+    /// The recogniser shown just the row's cell.
+    case cell
+}
+
+/// A row as it was read on one screenshot, with what is needed to learn from it afterwards.
+struct ReadRow: Sendable {
+    var row: StatsRow
+    var by: FigureReader? = nil
+    /// What the recogniser made of the figure on this screenshot, each way it was asked.
+    var saw: [String] = []
+    /// The figure's glyphs, as cut from this screenshot.
+    var shapes: [GlyphShape] = []
+}
+
+/// Whether a glyph is a lone zero: a ring, with ink at the middle of each side and none at its
+/// centre. No other digit is. (The recogniser drops a lone "0" more often than it reads it.)
+func isLoneZero(_ pixels: Pixels, _ piece: Piece) -> Bool {
+    guard piece.width >= 6, piece.height >= 8 else { return false }
+    func ink(x: ClosedRange<Double>, y: ClosedRange<Double>) -> Bool {
+        let columns = (piece.x0 + Int(Double(piece.width - 1) * x.lowerBound))...(piece.x0 + Int(Double(piece.width - 1) * x.upperBound))
+        let rows = (piece.y0 + Int(Double(piece.height - 1) * y.lowerBound))...(piece.y0 + Int(Double(piece.height - 1) * y.upperBound))
+        return rows.contains { row in columns.contains { pixels.isInk($0, row, white: false) } }
+    }
+    return ink(x: 0.4...0.6, y: 0...0.2) && ink(x: 0.4...0.6, y: 0.8...1) && ink(x: 0...0.25, y: 0.4...0.6) && ink(x: 0.75...1, y: 0.4...0.6)
+        && !ink(x: 0.35...0.65, y: 0.25...0.75)
+}
+
+/// Reads each row's figure, level with its label, as Total Enemies' counts are read: spelled
+/// from stored drawings when every glyph is known and the result is a form the list writes;
+/// failing that what the recogniser read on the whole screenshot (it drops most short figures:
+/// on the screenshot of 2026-12-01, every count but one); a lone ring taken as "0"; and last the
+/// recogniser shown just that cell. `witness` asks the recogniser about the cell as well whenever
+/// the glyphs did not settle it, so that there are two readings to hold against each other.
+///
+/// `cells: false` leaves that last step out. The STATS lane reads a screenshot every second,
+/// and a cell is a request to the recogniser of its own: eight rows of them a second is a load
+/// the recogniser was not under before, and it stopped answering fifteen minutes into the run
+/// of 2026-12-02. A sweep, which is one pass with the game paused, asks.
+func readRows(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels?, witness: Bool = false, cells: Bool = true) -> [ReadRow] {
+    if matcherAvailable { _ = glyphTemplates() }
+    let drawings = statsIndex
+    var cut: [Int: [Piece]] = [:]
+    if let pixels = pixels, let shortest = rows.map({ $0.label.box.height }).min() {
+        let height = CGFloat(pixels.height), width = CGFloat(pixels.width), reach = shortest * 0.8
+        for (index, placed) in rows.enumerated() {
+            let band = max(0, Int((1 - placed.label.box.midY - reach) * height))..<min(pixels.height, Int((1 - placed.label.box.midY + reach) * height))
+            guard band.lowerBound < band.upperBound else { continue }
+            let pieces = glyphPieces(pixels, white: false, x: Int(0.55 * width)..<Int(0.97 * width), line: band)
+            if !pieces.isEmpty { cut[index] = pieces }
+        }
+    }
+    // A digit's height: the commonest height of all the glyphs.
+    let unit = median(cut.values.flatMap { $0 }.map { $0.height })
+    return rows.enumerated().map { index, placed in
+        var read = ReadRow(row: placed.row)
+        if let seen = placed.row.value { read.saw.append(seen) }
+        func askCell() -> String? {
+            let tall = placed.label.box.height
+            let cell = CGRect(x: 0.55, y: placed.label.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
+                let text = recognise(shot, region: cell, level: level).map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                if !text.isEmpty { return cleanFigure(text) }
+            }
+            return nil
+        }
+        if let pixels = pixels, let pieces = cut[index], let unit = unit {
+            let top = pieces.filter { $0.height * 10 >= unit * 8 }.map { $0.y0 }.min() ?? pieces.map { $0.y0 }.min() ?? 0
+            let run = GlyphRun(pieces: pieces, top: top, unit: unit)
+            read.shapes = pieces.map { GlyphShape(pixels, $0, in: run, white: false) }
+            if let spelled = spellFigure(read.shapes, in: drawings) {
+                read.row.value = spelled
+                read.by = .glyph
+                return read
+            }
+        }
+        var asked = false
+        if placed.row.value != nil {
+            read.by = .vote
+        } else if let pixels = pixels, let pieces = cut[index], pieces.count == 1, isLoneZero(pixels, pieces[0]) {
+            read.row.value = "0"
+            read.by = .zero
+        } else if !cells {
+            asked = true
+        } else if let text = askCell() {
+            asked = true
+            read.row.value = text
+            read.by = .cell
+            read.saw.append(text)
+        } else {
+            asked = true
+        }
+        if witness, cells, !asked, let text = askCell() { read.saw.append(text) }
+        return read
+    }
+}
+
+/// The same, as rows alone.
+func readFigures(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels?, cells: Bool = true) -> [StatsRow] {
+    readRows(rows, shot: shot, pixels: pixels, cells: cells).map { $0.row }
+}
+
+/// The rows outside Total Enemies, as a reading keeps them: by "Section/Label".
+func otherStats(_ rows: [StatsRow]) -> [String: String] {
+    var found: [String: String] = [:]
+    for row in rows {
+        // Total Enemies' own rows are read by glyph and checked, elsewhere. (With its heading off
+        // the top of the screenshot such a row has no section.)
+        let counted = (row.section == nil || row.section == "Total Enemies") && statNames.contains { $0.caseInsensitiveCompare(row.label) == .orderedSame }
+        guard let value = row.value, !counted else { continue }
+        found[row.key] = value
+    }
+    return found
+}
+
+/// One pass through the whole STATS list.
+struct StatsSweep: Sendable {
+    /// Sections in the order met, each with its rows in order.
+    var sections: [(name: String, rows: [(label: String, value: String?)])] = []
+    var pages = 0
+    /// The tier and wave the list's title showed.
+    var tier: Int? = nil
+    var wave: Int? = nil
+    /// How many screenshots each row was on.
+    private var sightings: [String: Int] = [:]
+    /// Each row as each screenshot showed it, and how its figure was last read.
+    private var seen: [String: [ReadRow]] = [:]
+    private(set) var readers: [String: FigureReader] = [:]
+
+    /// How many figures were read each way.
+    var readBy: [String: Int] {
+        var counts: [String: Int] = [:]
+        for section in sections { for row in section.rows { if let by = readers["\(section.name)/\(row.label)"] { counts[by.rawValue, default: 0] += 1 } } }
+        return counts
+    }
+
+    /// A figure to teach the matcher: a row's glyphs from one screenshot, and what they spell.
+    struct Lesson: Sendable {
+        var cell: String
+        var truth: String
+        var shapes: [GlyphShape]
+    }
+
+    /// What this pass can teach. No rule says a figure here is right, so a figure is only taught
+    /// when all of this holds:
+    /// - the recogniser was asked about it at least twice (on two screenshots, which overlap, or
+    ///   on one as the whole screenshot and again as the cell alone) and gave the same text
+    ///   every time. The game is paused for a pass, so the figure itself does not move;
+    /// - that text is a form the list writes (`FigureFormat`);
+    /// - the glyphs cut from the screenshot are as many as the text's characters;
+    /// - no glyph the matcher is already sure of says otherwise (`contradicted`).
+    /// A figure the matcher spelled by itself has nothing to teach. And a drawing taught is not
+    /// yet used: it has to be named the same at a second sighting (see GlyphLearner.swift).
+    func lessons(contradicted: ([GlyphShape], [String]) -> Bool) -> [Lesson] {
+        var found: [Lesson] = []
+        for (cell, pages) in seen.sorted(by: { $0.key < $1.key }) {
+            let witnesses = pages.flatMap { $0.saw }.map(FigureFormat.compact)
+            guard witnesses.count >= 2, Set(witnesses).count == 1, let truth = witnesses.first, FigureFormat.of(truth) != nil else { continue }
+            let letters = truth.map(String.init)
+            for page in pages where page.by != .glyph && !page.saw.isEmpty && page.shapes.count == letters.count && !contradicted(page.shapes, letters) {
+                found.append(Lesson(cell: cell, truth: truth, shapes: page.shapes))
+            }
+        }
+        return found
+    }
+    /// Rows seen on one screenshot only and never with a figure are dropped: a line cut by the
+    /// list's lower edge reads as a label of its own, with nothing beside it.
+    mutating func settle() {
+        for at in sections.indices {
+            let name = sections[at].name
+            sections[at].rows.removeAll { $0.value == nil && sightings["\(name)/\($0.label)", default: 0] < 2 }
+        }
+        sections.removeAll { $0.rows.isEmpty }
+    }
+
+    /// Adds a screenshot's rows. Screenshots overlap, so a row already held only has its figure
+    /// filled in; a row with no heading above it on this screenshot goes under the heading the
+    /// same label had on the one before, or else the last section met.
+    mutating func add(_ rows: [StatsRow]) { add(rows.map { ReadRow(row: $0) }) }
+
+    mutating func add(_ rows: [ReadRow]) {
+        pages += 1
+        for read in rows {
+            let row = read.row
+            let name = row.section ?? sections.last(where: { section in section.rows.contains { $0.label == row.label } })?.name ?? sections.last?.name ?? "?"
+            let at = sections.firstIndex { $0.name == name } ?? { sections.append((name, [])); return sections.count - 1 }()
+            sightings["\(name)/\(row.label)", default: 0] += 1
+            seen["\(name)/\(row.label)", default: []].append(read)
+            if let by = read.by, row.value != nil { readers["\(name)/\(row.label)"] = by }
+            if let held = sections[at].rows.firstIndex(where: { $0.label == row.label }) {
+                if let value = row.value { sections[at].rows[held].value = value }
+            } else {
+                sections[at].rows.append((row.label, row.value))
+            }
+        }
+    }
+    var rowCount: Int { sections.reduce(0) { $0 + $1.rows.count } }
+    var object: [String: Any] {
+        Dictionary(uniqueKeysWithValues: sections.map { section in
+            (section.name, Dictionary(section.rows.map { ($0.label, $0.value ?? "") }, uniquingKeysWith: { first, _ in first }) as Any)
+        })
+    }
+}
+
+/// Scrolls the STATS list from its top to its end, reading every screenshot's rows. The modal
+/// is opened and put on STATS if it is not. `keep` is given each screenshot, for --stats-survey.
+/// The list is left at its end: the caller scrolls back to Total Enemies (`showStats`).
+func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
+    func statsLook() -> Look? {
+        for _ in 0..<6 {
+            guard !stopRequested, let seen = look() else { Thread.sleep(forTimeInterval: 0.3); continue }
+            if unreadable(seen) != nil { return nil }
+            if !seen.modalOpen { guard openModal() != nil else { return nil }; continue }
+            if seen.onWaveInfo { if let tab = seen.tab(stats: true) { tap(tab) }; continue }
+            return seen
+        }
+        return nil
+    }
+    /// The list's labels, which stay put while its figures move.
+    func labels(_ seen: Look) -> String { statsRows(seen.words).map { $0.key }.joined(separator: "|") }
+    func ends(_ seen: Look) -> (x: CGFloat, top: CGFloat, bottom: CGFloat)? {
+        guard let title = seen.title else { return nil }
+        let bounds = seen.window.bounds
+        return (bounds.midX, bounds.minY + bounds.height * (1 - title.box.midY + 0.16), bounds.minY + bounds.height * 0.86)
+    }
+    // To the top: drag down until the list no longer moves.
+    var before = ""
+    for _ in 0..<30 {
+        guard let seen = statsLook(), let list = ends(seen) else { return nil }
+        let now = labels(seen)
+        if now == before { break }
+        before = now
+        drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: 0.3)
+    }
+    // And down through it, a little over half a screen at a time, so every row is seen twice.
+    var sweep = StatsSweep()
+    before = ""
+    for _ in 0..<60 {
+        guard let seen = statsLook(), let list = ends(seen) else { return sweep.pages > 0 ? sweep : nil }
+        let now = labels(seen)
+        if now == before { break }
+        before = now
+        if let m = seen.title.flatMap({ firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: $0.text) }) { (sweep.tier, sweep.wave) = (Int(m[1]), Int(m[2])) }
+        sweep.add(readRows(statsRowsPlaced(seen.words), shot: Shot(seen.image), pixels: Pixels(seen.image), witness: learningEnabled))
+        keep?(seen, sweep.pages)
+        drag(from: CGPoint(x: list.x, y: list.bottom), to: CGPoint(x: list.x, y: list.bottom - (list.bottom - list.top) * 0.6), settle: 0.3)
+    }
+    sweep.settle()
+    return sweep
+}
+
+var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
+
+/// --stats-sweep, during a run: one pass through the list, written as a line of
+/// stats-sections.jsonl, and back to Total Enemies.
+///
+/// A pass takes about a minute and a half of dragging (104 s on 2026-12-01), so the game is
+/// paused for it: no wave goes by unread, and the figures are all of one moment. The speed
+/// control is under the modal, so pausing is close, pause, open; and the same to carry on.
+func sweepDuringRun() {
+    let began = Date()
+    driver.lastSweepAt = began
+    closeModal()
+    let paused = !stopRequested && setSpeed(0, must: false)
+    let sweep = stopRequested ? nil : sweepStats()
+    // The list is at its end now: Total Enemies is back towards the top.
+    var found = !stopRequested && showStats(back: true) != nil
+    if paused, !stopRequested {
+        closeModal()
+        if !setSpeed(options.gameSpeed, must: false) {
+            print(timePrefix(stamp()) + warning("the game was paused for a sweep of STATS and its speed could not be set again. Set it by hand."))
+        }
+        found = showStats() != nil
+    }
+    if found {
+        statsLost.store(false, ordering: .relaxed)
+        statsSearchFailedAt = nil
+    }
+    nothingKnownSince = nil
+    driver.lastSweepAt = Date()
+    // The game stood still for the sweep: the wave has not been standing all that time.
+    driver.waveSeenAt = Date()
+    guard let sweep = sweep, sweep.rowCount > 0 else {
+        print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
+        return
+    }
+    let seconds = Date().timeIntervalSince(began)
+    // Only a pass made with the game paused teaches: otherwise the figures move between screenshots.
+    let taught = paused ? learnMore(sweep) : (taught: 0, learned: 0)
+    let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
+    append(eventLine("statsSweep", ["sections": sweep.object, "seconds": (seconds * 100).rounded() / 100, "paused": paused].merging(how) { first, _ in first },
+                     at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
+    recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
+                               "backOnTotalEnemies": found].merging(how) { first, _ in first })
+    print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"
+        + (paused ? " with the game paused." : ". The game could not be paused for it."), .dim))
+}
+
+/// --stats-survey: one pass through the list, each screenshot kept, and the list of sections
+/// and rows printed and written to stats-survey.json. It scrolls the list and changes nothing else.
+func surveyStats() {
+    guard AXIsProcessTrusted() else { fail("--stats-survey scrolls the STATS list, which needs Accessibility permission for the app this runs from.") }
+    clickMode = options.foregroundClicks ? .screen : .background
+    if clickMode == .background, setWindowLocation == nil { fail("--stats-survey cannot click in the background on this system. Run it with --foreground-clicks instead.") }
+    print("Surveying the STATS tab: the list is scrolled from its top to its end. Start a battle first.")
+    guard let sweep = sweepStats(keep: { seen, page in writePNG(seen.image, to: "\(outDir)/survey-\(String(format: "%02d", page)).png") }), sweep.rowCount > 0 else {
+        fail("could not read the STATS list. Is a battle showing, with nothing over the game's window?")
+    }
+    for section in sweep.sections {
+        print(paint(section.name, .bold))
+        for row in section.rows { print(surveyLine(row.label, row.value, sweep.readers["\(section.name)/\(row.label)"])) }
+    }
+    let object: [String: Any] = ["sections": sweep.sections.map { ["name": $0.name, "rows": $0.rows.map { ["label": $0.label, "value": $0.value ?? ""] }] as [String: Any] }]
+    if let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) {
+        FileManager.default.createFile(atPath: "\(outDir)/stats-survey.json", contents: data)
+    }
+    print("\(sweep.rowCount) rows in \(sweep.sections.count) sections, from \(sweep.pages) screenshots. Written to \(outDir)/stats-survey.json.")
+    print(readBySummary(sweep))
+    _ = showStats(back: true)
+}
+
+private func surveyLine(_ label: String, _ value: String?, _ by: FigureReader?) -> String {
+    "  " + label.padding(toLength: 34, withPad: " ", startingAt: 0) + (value ?? paint("(no figure read)", .yellow)).padding(toLength: 16, withPad: " ", startingAt: 0)
+        + paint(by.map { $0 == .glyph ? "glyph" : $0 == .zero ? "ring" : $0 == .cell ? "recogniser (cell)" : "recogniser" } ?? "", .dim)
+}
+
+private func readBySummary(_ sweep: StatsSweep) -> String {
+    let by = sweep.readBy
+    return "Read by glyph: \(by["glyph"] ?? 0). By the recogniser: \((by["vote"] ?? 0) + (by["cell"] ?? 0)). Lone rings taken as 0: \(by["zero"] ?? 0)."
+}
+
+/// --learn-survey: reads the screenshots a --stats-survey kept (they are one pass through the
+/// list) and learns from them as a pass during a run does. Nothing is clicked and no game is
+/// needed. Reading the same folder again teaches nothing new (it is the same sighting), but
+/// shows what the matcher now reads by itself.
+func learnSurvey(_ folder: String) {
+    let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasPrefix("survey-") && $0.hasSuffix(".png") }.sorted()
+    guard !files.isEmpty else { fail("no survey-NN.png screenshots in \(folder). They are kept by --stats-survey.") }
+    learningPersists = true
+    var sweep = StatsSweep()
+    for file in files {
+        autoreleasepool {
+            guard let image = loadImage("\(folder)/\(file)") else { print(warning("\(file)  could not be read")); return }
+            let words = recognise(image)
+            if let m = words.lazy.compactMap({ firstMatch(#"^Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }).first {
+                (sweep.tier, sweep.wave) = (Int(m[1]), Int(m[2]))
+            }
+            sweep.add(readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: true))
+        }
+    }
+    sweep.settle()
+    for section in sweep.sections {
+        print(paint(section.name, .bold))
+        for row in section.rows { print(surveyLine(row.label, row.value, sweep.readers["\(section.name)/\(row.label)"])) }
+    }
+    let taught = learnMore(sweep, run: "survey:" + (folder as NSString).lastPathComponent)
+    print("\(sweep.rowCount) rows in \(sweep.sections.count) sections, from \(files.count) screenshots.")
+    print(readBySummary(sweep))
+    print("Figures two readings agreed on and the matcher could not yet spell: \(taught.taught). Drawings learned from them: \(taught.learned)."
+        + (waitingSummary.map { " Waiting for a second sighting: \($0)." } ?? ""))
+}

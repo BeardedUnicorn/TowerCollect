@@ -49,6 +49,8 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
         // The count is the last one read before the wave ended. (Runs made while the tool dwelt
         // on WAVE INFO have no such mark: their count was read as the wave began.)
         object["statsAt"] = "end"
+        // The other sections on the same screenshot, as text and unchecked.
+        if !stats.more.isEmpty { object["statsMore"] = stats.more }
     }
     for (name, value) in more { object[name] = value }
     object["tier"] = reading.tier

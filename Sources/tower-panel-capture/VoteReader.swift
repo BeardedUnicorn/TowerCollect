@@ -112,7 +112,7 @@ final class Recogniser: @unchecked Sendable {
     private var failed: String? = nil
     private var asked = 0
     /// TOWER_RECOGNISER_CPU=1 runs every request on the CPU.
-    private let onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
+    private var onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
     /// TOWER_RECOGNISER_FAILS_AFTER=N makes every request after the Nth fail, to try what a run
     /// does when the recogniser stops.
     private let failsAfter = environment["TOWER_RECOGNISER_FAILS_AFTER"].flatMap { Int($0) }
@@ -130,7 +130,7 @@ final class Recogniser: @unchecked Sendable {
     func words(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel) -> [Word]? {
         lock.lock()
         asked += 1
-        let (request, number) = (self.request, asked)
+        let (request, number, onCPU) = (self.request, asked, self.onCPU)
         lock.unlock()
         /// Keeps how this request went, and gives how the one before it went.
         func settle(_ failure: String?) -> String? {
@@ -147,6 +147,18 @@ final class Recogniser: @unchecked Sendable {
             return words
         } catch {
             let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
+            // The failure seen is the system's own (the Neural Engine losing its compiled
+            // model), and once it starts it lasts for the life of the process. The same request
+            // on the CPU does not go that way: it is tried, and if it answers the CPU is used
+            // from then on. Slower, and the run keeps its readings.
+            if !(error is RecogniserStopped), !onCPU, let words = try? request(image, region, level, true) {
+                lock.lock()
+                self.onCPU = true
+                lock.unlock()
+                _ = settle(nil)
+                say(warning("text recognition failed (\(why)) and answers on the CPU: it is run there from now on, which is slower."))
+                return words
+            }
             if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
             return nil
         }

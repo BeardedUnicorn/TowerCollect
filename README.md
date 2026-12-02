@@ -50,6 +50,8 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`). |
+| `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
 
@@ -218,6 +220,100 @@ shows the time away against the wave's length.
   have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
 - Lower `--speed` if waves go missing from `readings.jsonl`: they are ending before their WAVE INFO
   can be screenshotted.
+
+## More of STATS
+
+The STATS tab is one long list of sections. Total Enemies is the one the tool stays on, reads by
+glyph and checks (its rows add up). Whatever other section shares the screenshot (the end of
+"Killed With Effect Active", as the list is left by the set-up) is read as well and written with
+the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the tab wrote
+(`"1 [4.2%]"`). These rows have no rule to be held to: they are what was read, unchecked.
+
+Every row of the list is read as Total Enemies is: glyph by glyph against the STATS drawings,
+when every glyph is known and the result is a form the list writes (a count, `1.12K`, `0.00`,
+`$28.40K`, `20m 43s`, `10 [11.8%]`). What the drawings do not cover falls to the text
+recogniser, which drops lone digits and reads a zero as "O".
+
+The matcher learns the list's drawings by itself. With no rule to prove a figure right, the
+proof is agreement: a figure is taught only when the recogniser was asked about it twice (on two
+screenshots of a sweep, which overlap, or as the whole screenshot and the cell alone) and gave
+the same text both times, that text is one of the forms above, the glyphs cut are as many as
+its characters, and no glyph the matcher already knows says otherwise. A drawing taught is used
+once it has been named the same at a second sighting, as everywhere else. Only a sweep made
+with the game paused teaches. The drawings join the one STATS set; Total Enemies is still held
+to its total, and a learned drawing that complete readings contradict twice is retired.
+
+`--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
+section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. No section
+or row name is built in, so one the game adds is picked up. A sweep is about a minute and a half of
+scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
+same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`.
+
+`./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
+`survey-NN.png`, and prints the sections and rows it found, with how each figure was read.
+`./capture --learn-survey out/<run>` reads those kept screenshots again and learns from them,
+without the game.
+
+## Gems
+
+`--gems` (with `--stats`) claims the ad gem. The modal covers the button, so the tool has to leave
+STATS to see it. It does so only when one is due by the game's own rule (a new one roughly every
+ten minutes of play, sixty a day): at the first chance after starting, then ten minutes after each
+claim. A look that finds no button is made again after one minute, then two, four, eight and ten.
+
+A look closes the modal, clicks `CLAIM` at the window's left edge if it is there (again while it
+stays, for gems stacked by the Vault's upgrade), and opens STATS again. The gem counter is read
+before and after: a claim it bears out is `"confirmed": true` in `events.jsonl`. Every look's
+screenshot is kept as `peek-<time>.png`. The button is only clicked during a battle: the same tile
+on the main menu is left alone. It assumes the No Ads purchase: a click claims at once. Without it a click starts an
+advert, which the tool does not know how to sit through.
+
+The floating gem (the block that circles the tower) is taken on the same look. It is found by
+its pixels: a square frame with a purple glow and a white gem inside, on the circle it travels
+round the tower. It moves, so it is found twice a moment apart and tapped where it will be when
+the tap lands, up to three times; the gem counter rising by two is the check (`floatingGem` in
+`events.jsonl`). It is looked for from wave 10: at the first chance, since one may be waiting,
+and after a tap by the game's rule (thirty minutes and four hundred waves; eleven minutes for a
+new battle's first). A look that finds none is made again as the ad gem's is.
+
+`./capture --find-gem <picture or folder>` says where the detector finds the gem in kept
+pictures, and `./capture --battle-watch` takes a picture of the game every two seconds without
+clicking. The detector's sizes are fractions of the window, measured at one window size
+(1284 pixels wide); it has not been tried at another.
+
+## Starting battles
+
+`--auto-start` (with `--stats`): if the game is at its main menu when the tool starts, it clicks
+the BATTLE button, and the battle is paused and set up as one started by hand is. The battle is
+the one the menu has selected, unless `--tier 11` names another: the tool then clicks the
+Difficulty panel's arrows until the menu shows that tier, and only then BATTLE. If the tier will
+not come up (it is not unlocked) the run ends with no battle started. With a battle already
+running `--tier` does nothing, and says so. RETRY repeats the tier of the battle that ended.
+
+`--auto-restart`: when a battle ends on its GAME STATS box, the tool keeps that screen
+(`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
+folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
+`battleEnded` line (wave, tier, what killed the tower) and a `battleStarted` line between them.
+The run then only ends when it is stopped, or after `--hours`. If a new battle's set-up cannot
+be done (the speed control cannot be found, say) the run ends with a message, as at the start.
+
+## A battle lost behind the modal
+
+When the tower dies with the modal open, the GAME STATS box comes up *under* the modal: the
+background goes a little darker and the modal goes on showing the last wave. So when the title
+has shown one wave for three waves' worth of time (21 seconds at x5; never less than 20), the
+tool closes the modal and looks. If the battle has ended it stops, or restarts with
+`--auto-restart`, and keeps the screenshot that showed the modal as
+`ended-under-modal-<time>.png`. If the battle is still on (the game is paused, or running slower
+than `--speed`) it opens the modal again and waits twice as long before the next such look, up
+to five minutes.
+
+## Screens
+
+Each look that is not one of the modal's two tabs is given a name: the battle screen, a known
+pop-up over it, the main menu, or unknown. The main menu on two looks running ends the run at
+once; a screen with no name is kept as `unknown-<time>.png` (once for each) and nothing is clicked
+on it. A minute of nothing known still ends the run, as before.
 
 ## Without the game
 

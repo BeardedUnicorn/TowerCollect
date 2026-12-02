@@ -33,6 +33,9 @@ struct StatsReading: Sendable {
     /// is destroyed, a new battle begins) and the reading is asked whether it is complete long
     /// afterwards, on another thread: the answer must not change with it.
     var untypedAllowed: Double = 0
+    /// The rows of the other sections on the same screenshot, by "Section/Label", as the
+    /// recogniser wrote them ("Killed With Effect Active/Spotlight": "1 [4.2%]"). Not checked.
+    var more: [String: String] = [:]
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
@@ -230,6 +233,7 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil) -> StatsReading {
     var best = StatsReading()
     var anyWords = false
+    var more: [String: String] = [:]
     statsLooks += 1
     let look = statsLooks
     let pixels = Pixels(image)
@@ -239,6 +243,14 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         var reading = StatsReading()
         let words = recognise(shot, as: preparation)
         if !words.isEmpty { anyWords = true }
+        // The other sections' rows on the screenshot, once: from the first preparation that
+        // gave any words, with the figures it dropped looked for cell by cell.
+        if more.isEmpty, !words.isEmpty {
+            let others = statsRowsPlaced(words).filter { placed in
+                !((placed.row.section == nil || placed.row.section == "Total Enemies") && statNames.contains { $0.caseInsensitiveCompare(placed.row.label) == .orderedSame })
+            }
+            more = otherStats(readFigures(others, shot: shot, pixels: pixels, cells: false))
+        }
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
         for row in groupIntoRows(words) {
@@ -250,7 +262,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 reading.wave = title?.wave
                 titleMisread = title == nil
             }
-            guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTq]?)$"#, in: text) else { continue }
+            guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTqQsSOND]?)$"#, in: text) else { continue }
             let label = m[1].trimmingCharacters(in: .whitespaces)
             guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), read[name] == nil else { continue }
             let count = repairCount(m[2])
@@ -269,19 +281,10 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 }
             }
             if let text = read[name] { reading.texts[name] = text; continue }
-            // A lone zero the recogniser dropped: a single glyph that is a ring, with ink at the
-            // middle of each side and none at its centre. No other digit is.
-            if let pixels = pixels, let run = cells[name], run.pieces.count == 1, let piece = run.pieces.first, piece.width >= 6, piece.height >= 8 {
-                func ink(x: ClosedRange<Double>, y: ClosedRange<Double>) -> Bool {
-                    let columns = (piece.x0 + Int(Double(piece.width - 1) * x.lowerBound))...(piece.x0 + Int(Double(piece.width - 1) * x.upperBound))
-                    let rows = (piece.y0 + Int(Double(piece.height - 1) * y.lowerBound))...(piece.y0 + Int(Double(piece.height - 1) * y.upperBound))
-                    return rows.contains { row in columns.contains { pixels.isInk($0, row, white: false) } }
-                }
-                if ink(x: 0.4...0.6, y: 0...0.2) && ink(x: 0.4...0.6, y: 0.8...1) && ink(x: 0...0.25, y: 0.4...0.6) && ink(x: 0.75...1, y: 0.4...0.6)
-                    && !ink(x: 0.35...0.65, y: 0.25...0.75) {
-                    reading.texts[name] = "0"
-                    continue
-                }
+            // A lone zero the recogniser dropped: a single glyph that is a ring.
+            if let pixels = pixels, let run = cells[name], run.pieces.count == 1, isLoneZero(pixels, run.pieces[0]) {
+                reading.texts[name] = "0"
+                continue
             }
             // Last, the recogniser shown just this row's cell.
             guard let word = words.filter({ $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }).min(by: { $0.box.minX < $1.box.minX }) else { continue }
@@ -302,6 +305,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             reading.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
             statsGap.accepted(reading, after: lastStats)
             if let pixels = pixels { learnStats(pixels, cells, reading) }
+            reading.more = more
             return reading
         }
         // One type row unread and everything else in place: the row can only be the total less
@@ -333,6 +337,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         best.voteRows.removeAll { $0 == "Total Enemies" }
     }
     best.unread = !anyWords
+    best.more = more
     return best
 }
 
@@ -386,7 +391,7 @@ func buildStatsTemplates(from folder: String) {
 let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") }).joined(separator: ",")
 func statsCsvLine(_ stats: StatsReading, capturedAt: String, file: String) -> String {
     ([capturedAt, file, stats.tier.map(String.init) ?? "", stats.wave.map(String.init) ?? "", stats.complete ? "yes" : "no"]
-        + statNames.map { stats.texts[$0] ?? "" }).joined(separator: ",")
+        + statNames.map { stats.texts[$0] ?? "" }).map(csvField).joined(separator: ",")
 }
 
 func describe(_ stats: StatsReading) -> String {

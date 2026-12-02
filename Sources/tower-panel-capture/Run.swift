@@ -171,9 +171,16 @@ func runStats() -> Never {
     var lost = 0
     var ended = false
     driver.extraLooks = 0
+    driver.lastSweepAt = Date()
+    driver.waveSeenAt = Date()
+    if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
+    if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     func newWave(_ key: String) {
         pipeline.finishTrip(currentTrip)
+        let before = driver.wave
         driver.startNextTrip(key)
+        // A lower wave than the last is a new battle.
+        if let before = before, let wave = driver.wave, wave < before { driver.gems.newBattle() }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
@@ -189,6 +196,7 @@ func runStats() -> Never {
             case .stats(let key):
                 lost = 0
                 nothingKnownSince = nil
+                sawScreen(.battle(modal: .stats, popUp: nil))
                 if key != lastPanelKey {
                     // A new wave. This screenshot is its first count; its table is on WAVE INFO.
                     newWave(key)
@@ -211,6 +219,14 @@ func runStats() -> Never {
                         // The reader could not read this wave's WAVE INFO screenshot completely.
                         driver.extraLooks += 1
                         visitWaveInfo()
+                    } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
+                        // One wave for too long: the battle may be over behind the modal.
+                        lookBehindModal(under: shot.image)
+                    } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
+                        // The wave's table and a count are in hand: the modal can be left for a moment.
+                        peekForGems()
+                    } else if let minutes = options.statsSweep, Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= minutes * 60 {
+                        sweepDuringRun()
                     }
                 }
             case .waveInfo(let key):
@@ -218,6 +234,7 @@ func runStats() -> Never {
                 // take what it shows if it is new, and go to STATS.
                 lost = 0
                 nothingKnownSince = nil
+                sawScreen(.battle(modal: .waveInfo, popUp: nil))
                 if key != lastPanelKey { newWave(key) }
                 if driver.wantsTable(showing: key) {
                     pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
@@ -230,9 +247,19 @@ func runStats() -> Never {
                 if lost == 5 {
                     sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
                 }
-                if findTheWayBack() {
-                    print(timePrefix(stamp()) + paint("The battle seems to have ended: no modal, tile or speed control for a minute. Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
-                    ended = true
+                if let why = findTheWayBack() {
+                    if options.autoRestart, driver.screenSeen == .battleEnded {
+                        print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
+                        if restartBattle() {
+                            lost = 0
+                        } else {
+                            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when RETRY was clicked. Stopping.", .bold, .yellow))
+                            ended = true
+                        }
+                    } else {
+                        print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+                        ended = true
+                    }
                 }
             }
         } else {
@@ -403,6 +430,16 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let folder = options.learnSurvey {
+        learnSurvey(folder)
+        exit(0)
+    }
+
+    if let path = options.findGem {
+        findGemIn(path)
+        exit(0)
+    }
+
     if let folder = options.gatherTemplates {
         gatherTemplates(from: folder)
         exit(0)
@@ -428,7 +465,8 @@ func runMain() -> Never {
     }
 
     if let dir = options.reread {
-        let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png" && $0 != "battle-ended.png" }.sorted()
+        let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png"
+            && !["peek-", "unknown-", "survey-", "debug-", "battle-ended"].contains(where: $0.hasPrefix) }.sorted()
         let files = pictures.filter { !$0.hasSuffix("-stats.png") }
         let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
         guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
@@ -572,6 +610,16 @@ func runMain() -> Never {
 
     if options.statsProbe {
         probeForStats()
+        exit(0)
+    }
+
+    if options.battleWatch {
+        watchBattle()
+        exit(0)
+    }
+
+    if options.statsSurvey {
+        surveyStats()
         exit(0)
     }
 

@@ -43,7 +43,8 @@ struct Look: Sendable {
     /// WAVE INFO shows the enemy table under its column headings; STATS does not.
     var onWaveInfo: Bool { modalOpen && word(#"^Chance\b"#) != nil }
     /// The tile on the battle screen that opens the modal: "Wave 64" under "Tier 1".
-    var tile: Word? { modalOpen || coinBonuses != nil ? nil : word(#"^Wave\s*\d+$"#) }
+    /// (Not the "Wave 80" of the GAME STATS box a battle ends on.)
+    var tile: Word? { modalOpen || popUp != nil || isGameStats(words) ? nil : word(#"^Wave\s*\d+$"#) }
     /// The game's speed, written "x5.0" between its minus and plus buttons.
     ///
     /// It is not the only figure written that way. The panel to the left of the Tier / Wave tile
@@ -54,17 +55,13 @@ struct Look: Sendable {
     /// strip `speedInStrip` reads), and not at all while that pop-up, whose rows are multipliers
     /// too, is showing.
     var speed: (value: Double, word: Word)? {
-        guard coinBonuses == nil else { return nil }
-        for candidate in words where speedStrip.contains(CGPoint(x: candidate.box.midX, y: candidate.box.midY)) {
-            let text = candidate.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
-            if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) { return (value, candidate) }
-        }
-        return nil
+        guard popUp == nil else { return nil }
+        return speedWord(in: words)
     }
     /// The title of the game's All Coins Bonuses pop-up, when it is open.
     var coinBonuses: Word? { word(#"^All\s*Coins\s*Bonuses$"#) }
     /// Where that pop-up's X is: to the right of its title and above it.
-    var coinBonusesClose: CGPoint? { coinBonuses.map { point($0, right: 0.279 + (0.5 - $0.box.midX), up: 0.101) } }
+    var coinBonusesClose: CGPoint? { coinBonuses == nil ? nil : popUpClose }
     /// A row of the Total Enemies section, by its label.
     func statRow(_ name: String) -> Word? {
         // The section's heading says "Total Enemies" too; the row is the one further left.
@@ -182,7 +179,7 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 }
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
-func drag(from start: CGPoint, to end: CGPoint) {
+func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
     yieldToUser()
     guard !stopRequested else { return }
     defer { if clickMode == .screen { pointerLeftAt = end } }
@@ -205,7 +202,7 @@ func drag(from start: CGPoint, to end: CGPoint) {
     post(.leftMouseUp, end)
     if let window = window { backgroundEnd(window) }
     lastClickAt = Date()
-    Thread.sleep(forTimeInterval: 0.5)
+    Thread.sleep(forTimeInterval: settle)
     watchWindowOrder(after: "a drag")
 }
 
@@ -256,19 +253,22 @@ func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (
     return giveUp("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
 }
 
-/// Closes the game's All Coins Bonuses pop-up when a look shows it, by its X. It covers the tile
-/// and the speed control, and the script is not the only thing that can open it: a click on the
-/// coins figure beside the tile does.
+/// Closes a pop-up of the game's that the script knows (`knownPopUps`) when a look shows it, by
+/// its X. All Coins Bonuses covers the tile and the speed control, and the script is not the
+/// only thing that can open it: a click on the coins figure beside the tile does.
 @discardableResult
 func closePopUp(_ seen: Look) -> Bool {
-    guard let close = seen.coinBonusesClose else { return false }
-    say(warning("the game's All Coins Bonuses pop-up is open: closing it."))
+    guard let open = seen.popUp, let close = seen.popUpClose else { return false }
+    say(warning("the game's \(open.popUp.name) pop-up is open: closing it."))
     tap(close, wait: 0.5)
     return true
 }
 
 
-func setSpeed(_ target: Double) {
+/// `must` is for the set-up, where a speed that cannot be read ends the run. During the run
+/// (a sweep of STATS pauses the game) it gives false and the run carries on.
+@discardableResult
+func setSpeed(_ target: Double, must: Bool = true) -> Bool {
     var watch = SpeedWatch(), last: Double? = nil
     for _ in 0..<40 {
         pollStop()
@@ -277,17 +277,17 @@ func setSpeed(_ target: Double) {
         // The pop-up covers the speed control, and its rows of multipliers are not the speed.
         if closePopUp(seen) { if watch.sawNothing() { break }; continue }
         guard let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue }
-        if abs(speed.value - target) < 0.001 { say(paint("✓", .green) + " game speed x\(speed.value)"); return }
+        if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return true }
         if let before = last, (before - target) * (speed.value - target) < 0 {
             // A click took the speed from one side of the target to the other: the game has no
             // such speed (it goes x0.0, x1.0, x1.5, …), and more clicks would only go back and forth.
             say(warning("x\(target) is not a speed the game offers: it goes from x\(min(before, speed.value)) to x\(max(before, speed.value)). Carrying on at x\(speed.value)."))
-            return
+            return true
         }
         if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
         if watch.saw(speed.value, last: last) {
             say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
-            return
+            return true
         }
         last = speed.value
         // The buttons sit either side of the number, a little under a tenth of the window away.
@@ -300,6 +300,7 @@ func setSpeed(_ target: Double) {
             tap(button, wait: 0.3)
         }
     }
+    guard must else { return false }
     fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
 
@@ -338,10 +339,21 @@ func statsInView(_ seen: Look) -> Bool {
     seen.modalOpen && !seen.onWaveInfo && seen.statRow("Total Enemies") != nil && seen.statRow("Summoned Enemies") != nil
 }
 
+/// The labels a look shows at the left of the list: they stay put while the figures move.
+func listLabels(_ seen: Look) -> String {
+    seen.words.filter { $0.box.minX < 0.5 && firstMatch(#"[A-Za-z]{2}"#, in: $0.text) != nil }.map { $0.text }.joined(separator: "|")
+}
+
 /// Switches to STATS and scrolls its list until the whole Total Enemies section shows.
-func showStats() -> Look? {
-    var same = 0, before = ""
-    for _ in 0..<45 {
+///
+/// The list is searched one way until it stops moving (its end), and then the other. It once
+/// only went on through the list: left at its end by a sweep, or scrolled past the section by
+/// hand, it was dragged against the end until the search gave up, and no count was read for the
+/// rest of the run (2026-12-01, 129 waves). `back` starts the search towards the top, for a
+/// caller that knows the list is past the section.
+func showStats(back startBack: Bool = false) -> Look? {
+    var same = 0, before = "", back = startBack, turned = false
+    for _ in 0..<90 {
         pollStop()
         guard !stopRequested else { stopNow() }
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); continue }
@@ -359,8 +371,8 @@ func showStats() -> Look? {
             return seen
         }
         guard let title = seen.title else { continue }
-        // Drag inside the list, well below the tabs. Up moves on through the list; if the section's
-        // end is showing but not its start, the list has gone too far and is dragged back a little.
+        // Drag inside the list, well below the tabs. If the section's end is showing but not its
+        // start, the list has gone too far and is dragged back a little.
         let x = seen.window.bounds.midX
         let top = seen.window.bounds.minY + seen.window.bounds.height * (1 - title.box.midY + 0.16)
         let bottom = seen.window.bounds.minY + seen.window.bounds.height * 0.86
@@ -370,11 +382,18 @@ func showStats() -> Look? {
             // The section starts here: bring its first row up to the top of the list.
             let row = seen.window.bounds.minY + seen.window.bounds.height * (1 - heading.box.midY)
             drag(from: CGPoint(x: x, y: row), to: CGPoint(x: x, y: max(top, row - (row - top) * 0.9)))
-        } else { drag(from: CGPoint(x: x, y: bottom), to: CGPoint(x: x, y: top)) }
-        let now = seen.words.map { $0.text }.joined(separator: "|")
+        } else if back { drag(from: CGPoint(x: x, y: top), to: CGPoint(x: x, y: bottom)) }
+        else { drag(from: CGPoint(x: x, y: bottom), to: CGPoint(x: x, y: top)) }
+        let now = listLabels(seen)
         same = now == before ? same + 1 : 0
         before = now
-        if same >= 3 { break }
+        if same >= 2 {
+            // The list has stopped moving: this is one of its ends. Turn round, once.
+            guard !turned else { break }
+            turned = true
+            back.toggle()
+            same = 0
+        }
     }
     return giveUp("--stats could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
 }
@@ -624,12 +643,20 @@ func visitWaveInfo() {
 
 /// The user's set-up: pause, open the modal, find Total Enemies on STATS, screenshot WAVE INFO
 /// for the wave it is paused at, set the speed, and open again on STATS.
-func setUpForStats() {
+///
+/// `again` is for a battle the script started itself after another ended (--auto-restart): the
+/// wave it is paused at begins a new trip, where the first battle's is the run's first.
+func setUpForStats(again: Bool = false) {
     settingUp = true
     defer { settingUp = false }
     print(paint("Setting the game up…", .dim))
     fflush(stdout)
-    if pausedAfter != nil { say(paint("✓", .green) + " pause sent as soon as the battle was seen") }
+    if let pause = driver.pauseReport {
+        say(pause.confirmed
+            ? paint("✓", .green) + String(format: " paused %.1fs after the battle was seen", pause.seconds) + (pause.bursts > 1 ? " (it took \(pause.bursts) bursts of clicks)" : "")
+            : warning("a pause was sent as soon as the battle was seen, but the speed did not read x0.0 afterwards: pausing now, step by step."))
+        driver.pauseReport = nil
+    }
     if let seen = look(), seen.modalOpen { closeModal() }
     setSpeed(0)
     let opened = openModal()
@@ -639,18 +666,27 @@ func setUpForStats() {
         say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
             : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
     }
+    // --tier is only acted on at the main menu. A battle that was already running is recorded as it is.
+    if let wanted = options.tier, let m = opened?.title.flatMap({ firstMatch(#"Tier\s*(\d+)"#, in: $0.text) }), let tier = Int(m[1]), tier != wanted {
+        say(warning("--tier \(wanted) was not applied: a battle was already running, on Tier \(tier)."))
+    }
     _ = showStats()
     say(paint("✓", .green) + " STATS scrolled to Total Enemies")
     // While the game is still paused, WAVE INFO is screenshotted for the wave it is paused at:
     // once it runs again that wave may be over before the first look.
     showWaveInfo()
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
-        lastPanelKey = key
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: 0, image: shot.image))
+        if again {
+            pipeline.finishTrip(currentTrip)
+            driver.startNextTrip(key)
+        } else {
+            lastPanelKey = key
+        }
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
-    } else {
-        pipeline.noWaveInfo(for: 0)
+    } else if !again {
+        pipeline.noWaveInfo(for: currentTrip)
     }
     closeModal()
     setSpeed(options.gameSpeed)
@@ -661,33 +697,128 @@ func setUpForStats() {
 }
 
 
-/// The WAVE INFO table is not showing. Looks once and takes one step back towards it, clicking
-/// only at something just found: the WAVE INFO tab if the modal is open, the Tier / Wave tile if
-/// it is closed. If neither is there (a pop-up, a covered window) it clicks nothing and waits.
+/// When the title has shown one wave for too long.
 ///
-/// Returns true when the battle has ended: for a full minute the screen has shown no modal, no
-/// tile and no speed control. That screenshot is kept as battle-ended.png.
-func findTheWayBack() -> Bool {
-    guard let seen = look() else { return false }
-    if closePopUp(seen) {
+/// A battle that is lost while the modal is open stays behind it: the GAME STATS box comes up
+/// under the modal, the background only goes a little darker, and the modal goes on showing the
+/// last wave. The driver, which goes by the modal, then waited on that wave for good (on
+/// 2026-12-02, two and a half minutes, until a look for a gem happened to close the modal).
+///
+/// A wave is 26 seconds and its cooldown 9 at the game's own pace (the wiki's "Gameplay" page),
+/// so at speed x5 a new one comes every seven. When the title has not changed for three waves'
+/// worth, and twenty seconds at the least, the modal is closed for a look. If the battle is
+/// still on (the game is paused, or slower than asked) the modal is opened again and the next
+/// look waits twice as long, up to five minutes.
+enum StallWatch {
+    static let waveSeconds = 35.0
+    static func limit(speed: Double, checks: Int) -> Double {
+        let first = max(20, 3 * waveSeconds / max(speed, 0.25))
+        return min(300, first * pow(2, Double(checks)))
+    }
+    static func due(since waveSeenAt: Date, now: Date, speed: Double, checks: Int) -> Bool {
+        now.timeIntervalSince(waveSeenAt) >= limit(speed: speed, checks: checks)
+    }
+}
+
+/// The title has stood still too long: closes the modal and looks. When the battle has ended
+/// the modal is left closed, and the loop's next look ends the run or starts the next battle.
+/// `under` is the screenshot that showed the modal, kept when the battle had ended behind it:
+/// it is the picture the darker background can be learned from.
+func lookBehindModal(under image: CGImage) {
+    closeModal()
+    guard !stopRequested, let seen = look() else { return }
+    let screen = seen.screen
+    sawScreen(screen, image: seen.image)
+    if screen == .battleEnded || screen == .mainMenu {
+        let file = "ended-under-modal-\(captureStamp().name).png"
+        writePNG(image, to: "\(outDir)/\(file)")
+        recordEvent("endedUnderModal", ["file": file, "afterSeconds": (Date().timeIntervalSince(driver.waveSeenAt) * 10).rounded() / 10])
+        print(timePrefix(stamp()) + paint("The wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s: the battle had ended behind the modal.", .yellow))
+        return
+    }
+    // Still a battle: back to STATS, and the next such look waits longer.
+    driver.stallChecks += 1
+    driver.waveSeenAt = Date()
+    recordEvent("stallCheck", ["screen": screen.name, "checks": driver.stallChecks])
+    _ = showStats()
+    nothingKnownSince = nil
+}
+
+/// The name the screen a battle ended on is kept under. With --auto-restart a run has several.
+func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp().name).png" : "battle-ended.png" }
+
+/// --auto-restart: the battle has ended on its GAME STATS box. Clicks RETRY, waits for the new
+/// battle, and sets it up as the first was. False when the box would not go (the run then ends).
+func restartBattle() -> Bool {
+    var left = false
+    for _ in 0..<6 where !stopRequested {
+        guard let seen = look() else { pause(0.5); continue }
+        guard let retry = retryButton(in: seen.words) else { left = seen.screen != .battleEnded; if left { break }; pause(0.5); continue }
+        tap(seen.point(retry), wait: 1.2)
+    }
+    guard left, !stopRequested else { return false }
+    driver.battles += 1
+    print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
+    recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
+    pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
+    if stopRequested { stopNow() }
+    setUpForStats(again: true)
+    // The new battle's counts start again, and so do the things counted by the battle.
+    driver.gems.newBattle()
+    driver.waveSeenAt = Date()
+    driver.stallChecks = 0
+    statsLost.store(false, ordering: .relaxed)
+    statsSearchFailedAt = nil
+    nothingKnownSince = nil
+    driver.lastSweepAt = Date()
+    return true
+}
+
+/// The WAVE INFO table is not showing. Looks once, says what the screen is, and takes one step
+/// back towards the table, clicking only at something just found: a known pop-up's X, the WAVE
+/// INFO tab if the modal is open, the Tier / Wave tile if it is closed. On a screen it does not
+/// know it clicks nothing and waits.
+///
+/// Returns why the battle has ended, when it has: the main menu has shown on two looks running,
+/// or for a full minute the screen has shown nothing the driver knows. That screenshot is kept
+/// as battle-ended.png.
+func findTheWayBack() -> String? {
+    guard let seen = look() else { return nil }
+    let screen = seen.screen
+    sawScreen(screen, image: seen.image)
+    switch screen {
+    case .battle(_, popUp: .some):
         nothingKnownSince = nil
-    } else if seen.modalOpen {
+        closePopUp(seen)
+    case .battle(modal: .none, _):
+        // The tile, or only the speed control (the tile is covered): the battle is still on.
+        nothingKnownSince = nil
+        if let tile = seen.tile { tap(seen.point(tile)) }
+    case .battle:
         // The loop could not tell the tab by its pixels, so no WAVE INFO screenshot has been cut
         // since the screen last changed: bring WAVE INFO up, and the loop takes it from there.
         nothingKnownSince = nil
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
-    } else if let tile = seen.tile {
-        nothingKnownSince = nil
-        tap(seen.point(tile))
-    } else if seen.speed != nil {
-        nothingKnownSince = nil
-    } else {
+    case .battleEnded:
+        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+        let said = gameStats(seen.words)
+        recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
+        return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
+    case .mainMenu:
+        // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
+        driver.menuLooks += 1
+        guard driver.menuLooks >= 2 else { return nil }
+        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+        recordEvent("battleEnded", ["by": "main menu"])
+        return "the game is back at its main menu"
+    case .unknown, .unreadable:
         if driver.nothingKnown(at: Date()) {
-            writePNG(seen.image, to: "\(outDir)/battle-ended.png")
-            return true
+            writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+            recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])
+            return "no modal, tile or speed control for a minute"
         }
     }
-    return false
+    return nil
 }
 
 /// --stats-probe: says what it can find on the screen as it is, and clicks nothing.
@@ -697,6 +828,9 @@ func probeForStats() {
         guard let word = word else { return paint("not found", .yellow) }
         return String(format: "\"%@\" at %.3f, %.3f of the window", word.text, word.box.midX, 1 - word.box.midY)
     }
+    print("screen:          \(seen.screen.name)")
+    print("ad gem button:   " + (seen.claim.map { place($0.word) + ($0.gems.map { "  (\($0) gems)" } ?? "") } ?? paint("not found", .yellow)))
+    print("gem counter:     " + (seen.gemsShown.map(String.init) ?? paint("not read", .yellow)))
     print("modal open:      \(seen.modalOpen)" + (seen.modalOpen ? "  (on \(seen.onWaveInfo ? "WAVE INFO" : "STATS"))" : ""))
     print("title:           " + place(seen.title))
     print("WAVE INFO tab:   " + place(seen.word(#"^WAVE\s*INFO$"#)))
@@ -704,7 +838,11 @@ func probeForStats() {
     print("Tier/Wave tile:  " + place(seen.tile))
     print("game speed:      " + (seen.speed.map { "x\($0.value)  " + place($0.word) } ?? paint("not found", .yellow)))
     print("Total Enemies section in view: \(statsInView(seen))")
-    if seen.modalOpen, !seen.onWaveInfo { print(describe(readStats(seen.image))) }
+    if seen.modalOpen, !seen.onWaveInfo {
+        let stats = readStats(seen.image)
+        print(describe(stats))
+        for (key, value) in stats.more.sorted(by: { $0.key < $1.key }) { print("  " + key.padding(toLength: 44, withPad: " ", startingAt: 0) + value) }
+    }
     print("accessibility permission (needed to click): \(AXIsProcessTrusted())")
 }
 

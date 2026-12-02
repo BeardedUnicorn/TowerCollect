@@ -492,6 +492,50 @@ func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? 
 }
 
 
+/// What to do about the pause after each reading of the speed: click "−" enough times to reach
+/// zero from the speed shown, read again, and click again if it is not there. Five bursts at
+/// most; after that the pause is left to the set-up, which steps the speed down click by click.
+struct PauseCheck {
+    enum Step: Equatable { case paused, burst(Int), look, unconfirmed }
+    private(set) var bursts = 0
+    /// `speed` is what the speed control reads now, nil when it could not be read.
+    mutating func after(_ speed: Double?) -> Step {
+        guard let speed = speed else { return .look }
+        if speed <= 0 { return .paused }
+        guard bursts < 5 else { return .unconfirmed }
+        bursts += 1
+        // A step is half a unit or less; clicks past zero do nothing.
+        return .burst(Int((speed / 0.25).rounded(.up)) + 2)
+    }
+}
+
+/// --tier: on the main menu, clicks the Difficulty panel's arrows until it shows the tier
+/// asked for. Each click is aimed from the tier's word on a fresh look. A tier that will not
+/// come up (it is not unlocked, or the menu is not as expected) ends the run before any battle
+/// is started: starting the wrong tier is worse than starting none.
+func pickTier(_ wanted: Int) {
+    var last: Int? = nil, stuck = 0
+    for _ in 0..<60 where !stopRequested {
+        guard let seen = look() else { pause(0.5); continue }
+        guard seen.screen == .mainMenu, let shown = menuTier(in: seen.words) else {
+            stuck += 1
+            if stuck > 6 { fail("--tier could not read the tier on the main menu. No battle was started.") }
+            pause(0.5)
+            continue
+        }
+        guard let step = tierStep(from: shown.tier, to: wanted) else {
+            print("  " + paint("✓", .green) + " the main menu is on Tier \(wanted)")
+            recordEvent("tierPicked", ["tier": wanted])
+            return
+        }
+        stuck = shown.tier == last ? stuck + 1 : 0
+        if stuck > 3 { fail("--tier \(wanted): the main menu stays on Tier \(shown.tier). Is Tier \(wanted) unlocked? No battle was started.") }
+        last = shown.tier
+        tap(seen.point(shown.word, right: step), wait: 0.5)
+    }
+    if !stopRequested { fail("--tier \(wanted) could not be picked on the main menu. No battle was started.") }
+}
+
 /// Pauses the game as the very first thing --stats does. Everything after it is slow (loading the
 /// readers, then the set-up), and until the game is paused waves go by unrecorded: early waves at
 /// x5.0 last only a few seconds. One screenshot, one read of the speed strip, then enough quick
@@ -500,6 +544,7 @@ func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? 
 func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
     var waiting = false
+    var nextStart = Date()
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
         guard let window = findWindow(owner: app), let image = picture(of: window) else {
@@ -509,12 +554,59 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if let speed = speedInStrip(image) {
             clickMode = foreground ? .screen : .background
             clickWindow = window
-            if speed.value > 0 {
-                // The buttons sit either side of the number. A step is half a unit or less.
-                burst(pointIn(window, fx: Double(speed.x - 0.075), fy: Double(1 - speed.y)), count: Int((speed.value / 0.25).rounded(.up)) + 2)
+            // The clicks are sent, and then the speed is read again: a battle the script has
+            // just started may not be taking clicks yet, and the burst is lost. (It once was
+            // sent and never checked: the set-up said "pause sent" over a game still running.)
+            let sawAt = Date()
+            var check = PauseCheck(), reading: Double? = speed.value, place = speed, confirmed = false
+            let limit = Date().addingTimeInterval(6)
+            checking: while Date() < limit, !stopRequested {
+                switch check.after(reading) {
+                case .paused:
+                    confirmed = true
+                    break checking
+                case .burst(let clicks):
+                    // The buttons sit either side of the number.
+                    burst(pointIn(window, fx: Double(place.x - 0.075), fy: Double(1 - place.y)), count: clicks)
+                    Thread.sleep(forTimeInterval: 0.25)
+                case .look:
+                    Thread.sleep(forTimeInterval: 0.1)
+                case .unconfirmed:
+                    break checking
+                }
+                if let again = picture(of: window), let now = speedInStrip(again) { reading = now.value; place = now } else { reading = nil }
             }
             pausedAfter = Date().timeIntervalSince(launched)
+            driver.pauseReport = (Date().timeIntervalSince(sawAt), check.bursts, confirmed)
+            recordEvent("paused", ["seconds": (Date().timeIntervalSince(sawAt) * 100).rounded() / 100, "bursts": check.bursts, "confirmed": confirmed, "speedSeen": speed.value])
             return
+        }
+        // No battle showing. Asked to, the script starts one: the main menu's BATTLE button
+        // (--auto-start), or the RETRY of the box a battle ended on (--auto-restart). The click
+        // is made again every two seconds while the screen stays.
+        if options.autoStart || options.autoRestart, Date() >= nextStart {
+            let seen = Look(window: window, image: image, words: recognise(image))
+            let button: (word: Word, name: String)? = options.autoStart && seen.screen == .mainMenu ? battleButton(in: seen.words).map { ($0, "BATTLE") }
+                : options.autoRestart ? retryButton(in: seen.words).map { ($0, "RETRY") } : nil
+            if let button = button {
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                if button.name == "BATTLE", let tier = options.tier {
+                    // The arrows first; then a fresh look, so BATTLE is clicked where it now is.
+                    pickTier(tier)
+                    options.tier = nil
+                    continue
+                }
+                print(paint("Starting a battle: clicking \(button.name).", .bold, .cyan))
+                recordEvent("battleStarted", ["by": button.name])
+                // No wait here: the speed control is looked for at once, and the pause goes the
+                // moment it shows. (The loop's own looks are a fifth of a second apart.)
+                tap(seen.point(button.word), wait: 0.2)
+                nextStart = Date().addingTimeInterval(2)
+                waiting = true
+                continue
+            }
+            nextStart = Date().addingTimeInterval(1)
         }
         if !waiting {
             // No speed control. If the modal is open it is only hidden, and the set-up will close

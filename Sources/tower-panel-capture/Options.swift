@@ -49,6 +49,17 @@ struct Options: Sendable {
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
+    var gems = false
+    var battleWatch = false
+    var statsSurvey = false
+    /// Minutes between passes through the whole STATS list.
+    var statsSweep: Double? = nil
+    var findGem: String? = nil
+    var learnSurvey: String? = nil
+    var autoStart = false
+    var autoRestart = false
+    /// The tier --auto-start picks on the main menu before it clicks BATTLE.
+    var tier: Int? = nil
 }
 
 
@@ -170,6 +181,19 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--click-probe": options.clickProbe = true
         case "--foreground-clicks": options.foregroundClicks = true
         case "--no-setup": options.noSetup = true
+        case "--gems": options.gems = true
+        case "--auto-start": options.autoStart = true
+        case "--auto-restart": options.autoRestart = true
+        case "--tier":
+            guard let v = Int(try value(flag)), v >= 1, v <= 99 else { throw OptionError("--tier needs a tier number, 1 or more") }
+            options.tier = v
+        case "--battle-watch": options.battleWatch = true
+        case "--find-gem": options.findGem = try value(flag)
+        case "--learn-survey": options.learnSurvey = try value(flag)
+        case "--stats-survey": options.statsSurvey = true
+        case "--stats-sweep":
+            guard let v = Double(try value(flag)), v.isFinite, v >= 1 else { throw OptionError("--stats-sweep needs a number of minutes, 1 or more") }
+            options.statsSweep = v
         case "--speed":
             // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
             guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
@@ -189,9 +213,16 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--foreground-clicks", "--speed"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
+    // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
+    for flag in ["--auto-start", "--auto-restart"] where given.contains(flag) && options.noSetup {
+        throw OptionError("\(flag) does not go with --no-setup: a battle the script starts has to be set up")
+    }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey { throw OptionError("--foreground-clicks goes with --stats") }
+    // The tier is picked on the main menu, which only --auto-start works.
+    if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
     if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 1 : 2 }
     return options

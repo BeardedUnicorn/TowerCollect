@@ -23,7 +23,10 @@ import Foundation
 enum GlyphSet: String, Codable, Sendable, CaseIterable {
     case values // the cyan of the Wave Info table and footer
     case title // the white of the title
-    case stats // the cyan counts of the STATS tab, a lighter typeface
+    /// The cyan figures of the STATS tab, a lighter typeface: Total Enemies' counts, and the
+    /// rest of the list with what it is written in besides digits ("$", "[", "]", "%", a time's
+    /// "m" and "s", suffixes). One set for the whole tab: it is one list in one typeface.
+    case stats
 }
 
 /// Where and when a vote named a drawing: a cell of the panel, at a wave, in a run.
@@ -270,9 +273,22 @@ struct Lessons {
     private var disputedNow: [String] = []
     private var retiredNow: [String] = []
 
+    /// The run a sighting is put down to. A folder of kept pictures read again is one run
+    /// however often it is read: reading it twice is not seeing a drawing twice.
+    var run: String = learning.runID
+
     init(tier: Int?, wave: Int) {
         self.tier = tier
         self.wave = wave
+    }
+
+    /// The same for glyphs already cut, with the place each stands in given: the rest of the
+    /// STATS list is not laid out as a count is, and its glyphs are kept from the page they
+    /// were on, which is gone by the time they are taught.
+    mutating func teach(_ set: GlyphSet, shapes: [GlyphShape], _ truth: String, places: [GlyphPlace], cell: String) {
+        let letters = truth.map(String.init)
+        guard shapes.count == letters.count, places.count == letters.count else { return }
+        for index in letters.indices { teach(set, shapes[index], letters[index], place: places[index], cell: cell) }
     }
 
     /// Teaches a set the glyphs of one value, which the reading says spell `truth`. `cell` names
@@ -282,18 +298,23 @@ struct Lessons {
         let letters = truth.map(String.init)
         guard run.pieces.count == letters.count else { return }
         for (index, piece) in run.pieces.enumerated() {
-            let character = letters[index]
-            let shape = GlyphShape(pixels, piece, in: run, white: set == .title)
-            guard seen.insert(Seen(shape: shape, cell: cell)).inserted else { continue }
             let place: GlyphPlace = set == .title ? .title : glyphPlace(after: letters[..<index].joined(), last: index == letters.count - 1)
+            teach(set, GlyphShape(pixels, piece, in: run, white: set == .title), letters[index], place: place, cell: cell)
+        }
+    }
+
+    /// One glyph, which the reading says is `character`.
+    private mutating func teach(_ set: GlyphSet, _ shape: GlyphShape, _ character: String, place: GlyphPlace, cell: String) {
+        do {
+            guard seen.insert(Seen(shape: shape, cell: cell)).inserted else { return }
             let asked = Asked(shape: shape, place: place)
             let match = matches[set]?[asked] ?? nearest(shape, in: templateIndex(set), at: place)
             matches[set, default: [:]][asked] = match
             let templateIsLearned = match.template.map { used in learned[set].contains { $0.shape == used && $0.character == match.character } } ?? false
-            let sighting = Sighting(run: learning.runID, wave: wave, cell: cell)
+            let sighting = Sighting(run: run, wave: wave, cell: cell)
             switch learning.learners[set]!.lesson(shape, named: character, at: sighting, place: place, tier: tier, seenAt: isoStamp(), match: match, templateIsLearned: templateIsLearned) {
             case .known, .alreadyTemplate:
-                continue
+                return
             case .waiting(let newSighting):
                 // (Not a drawing given two characters: it is never learned, and to say it was
                 // "noted for training" again at every wave says it is on its way.)
@@ -314,7 +335,7 @@ struct Lessons {
                 grown.insert(set)
             case .disagreement(let read, let firstThisWave, let retire):
                 if firstThisWave { disputedNow.append("\(character) where the matcher reads \(read)") }
-                guard retire, let used = match.template else { continue }
+                guard retire, let used = match.template else { return }
                 let gone = learned[set].filter { $0.shape == used && $0.character == read }
                 learned[set].removeAll { $0.shape == used && $0.character == read }
                 // Only what was learned goes. A shipped template of the same drawing and
@@ -399,6 +420,29 @@ func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsR
         lessons.teach(.stats, pixels, run, text, cell: name)
     }
     lessons.report(what: "STATS")
+}
+
+/// Teaches the matcher what a pass through the STATS list can vouch for (`StatsSweep.lessons`).
+/// The drawings join the STATS set, which Total Enemies is read with too: that reader still
+/// holds its counts to their total, and a learned drawing that complete readings contradict
+/// twice is retired. Gives how many figures were taught from, and how many drawings became
+/// templates.
+@discardableResult
+func learnMore(_ sweep: StatsSweep, run: String? = nil) -> (taught: Int, learned: Int) {
+    guard learningEnabled else { return (0, 0) }
+    if matcherAvailable { _ = glyphTemplates() }
+    learningLock.lock()
+    defer { learningLock.unlock() }
+    let drawings = statsIndex
+    let found = sweep.lessons { shapes, letters in contradicted(shapes, by: letters, in: drawings) }
+    var lessons = Lessons(tier: sweep.tier, wave: sweep.wave ?? 0)
+    if let run = run { lessons.run = run }
+    let before = learnedCount
+    for lesson in found {
+        lessons.teach(.stats, shapes: lesson.shapes, lesson.truth, places: lesson.truth.map { FigureFormat.place(of: String($0)) }, cell: lesson.cell)
+    }
+    lessons.report(what: "STATS list")
+    return (found.count, learnedCount - before)
 }
 
 /// Drawings learned in this run, as another thread may ask.

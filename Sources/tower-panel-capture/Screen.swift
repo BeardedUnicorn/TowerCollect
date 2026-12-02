@@ -1,0 +1,218 @@
+// What the game is showing, as one answer, and the record of when that changed.
+
+import CoreGraphics
+import Foundation
+
+// MARK: - Screens
+//
+// The driver once knew three things: the modal on WAVE INFO, the modal on STATS, and "neither".
+// Everything else (the main menu, a pop-up, a screen never seen before) was "neither", and a
+// battle's end was only inferred from a minute of it. Here a look is given one name. A screen
+// with no name is kept as a picture, once, so it can be given one.
+
+/// A pop-up of the game's that covers the battle screen and is closed by its X. The X is placed
+/// from the pop-up's title: `closeAcross` of the window's width from the window's left edge, and
+/// `closeUp` of its height above the title's middle. A new pop-up is a new row here.
+struct PopUp: Sendable, Equatable {
+    var name: String
+    var title: String
+    var closeAcross: CGFloat
+    var closeUp: CGFloat
+}
+
+let knownPopUps = [
+    // Opened by a click on the coins figure beside the Tier / Wave tile.
+    PopUp(name: "All Coins Bonuses", title: #"^All\s*Coins\s*Bonuses$"#, closeAcross: 0.779, closeUp: 0.101),
+]
+
+enum Modal: String, Sendable { case none, waveInfo, stats }
+
+enum Screen: Equatable, Sendable {
+    /// A battle: its screen, with the Tier / Wave modal open or not, and a known pop-up over it or not.
+    case battle(modal: Modal, popUp: String?)
+    /// The battle is over: the GAME STATS box, with RETRY and HOME.
+    case battleEnded
+    /// The game's first screen, with the BATTLE button. A battle that was running has ended.
+    case mainMenu
+    /// Words were read and none of them is known. The text is the screen's signature: its longest
+    /// words, so the same screen gives the same one.
+    case unknown(String)
+    /// The recogniser failed, so nothing can be said.
+    case unreadable
+
+    var name: String {
+        switch self {
+        case .battle(let modal, let popUp):
+            return popUp.map { "battle, \($0) pop-up" } ?? ["none": "battle", "waveInfo": "battle, WAVE INFO", "stats": "battle, STATS"][modal.rawValue]!
+        case .battleEnded: return "battle ended (GAME STATS)"
+        case .mainMenu: return "main menu"
+        case .unknown(let signature): return "unknown (\(signature))"
+        case .unreadable: return "unreadable"
+        }
+    }
+}
+
+private func found(_ pattern: String, in words: [Word]) -> Word? {
+    words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+}
+
+/// The game's speed among a look's words: "x5.0", inside the strip the speed control sits in.
+func speedWord(in words: [Word]) -> (value: Double, word: Word)? {
+    for candidate in words where speedStrip.contains(CGPoint(x: candidate.box.midX, y: candidate.box.midY)) {
+        let text = candidate.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
+        if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) { return (value, candidate) }
+    }
+    return nil
+}
+
+/// Whether the words are of the box a battle ends on.
+func isGameStats(_ words: [Word]) -> Bool {
+    found(#"^GAME\s*STATS$"#, in: words) != nil && (found(#"^RETRY$"#, in: words) != nil || found(#"^HOME$"#, in: words) != nil)
+}
+
+/// The main menu's BATTLE button. The menu's heading says "BATTLE" too, at the top left: the
+/// button is the one in the lower half (0.5 across and 0.815 down, screenshot of 2026-11-28).
+func battleButton(in words: [Word]) -> Word? {
+    words.filter { $0.box.midY < 0.5 && firstMatch(#"^BATTLE$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }.min { $0.box.midY < $1.box.midY }
+}
+
+/// The tier the main menu has picked: "Tier 11", in the middle of its Difficulty panel, between
+/// the two arrows that change it. The arrows are not read as words: they stand `tierArrow` of
+/// the window's width to either side of the word (0.39 and 0.613 across, screenshot of 2026-11-28).
+func menuTier(in words: [Word]) -> (tier: Int, word: Word)? {
+    for word in words where (0.4...0.6).contains(word.box.midX) {
+        if let m = firstMatch(#"^Tier\s*(\d+)$"#, in: word.text.trimmingCharacters(in: .whitespaces)), let tier = Int(m[1]) { return (tier, word) }
+    }
+    return nil
+}
+let tierArrow: CGFloat = 0.112
+
+/// Which arrow takes the menu from one tier towards another: right is up.
+func tierStep(from tier: Int, to wanted: Int) -> CGFloat? {
+    tier == wanted ? nil : (tier < wanted ? tierArrow : -tierArrow)
+}
+
+/// The GAME STATS box's RETRY button, which starts the same battle again.
+func retryButton(in words: [Word]) -> Word? {
+    isGameStats(words) ? found(#"^RETRY$"#, in: words) : nil
+}
+
+/// What the GAME STATS box says of the battle: its wave, its tier, and what ended it.
+func gameStats(_ words: [Word]) -> [String: Any] {
+    var said: [String: Any] = [:]
+    if let m = found(#"^Wave\s*\d+$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let wave = Int(m[1]) { said["wave"] = wave }
+    if let m = found(#"^Tier\s*\d+$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let tier = Int(m[1]) { said["tier"] = tier }
+    if let killed = found(#"^Killed\s*By\b"#, in: words) { said["killedBy"] = killed.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^Killed\s*By\s*"#, with: "", options: [.regularExpression, .caseInsensitive]) }
+    return said
+}
+
+/// What a screen's words say it is. `recogniserFailed` is for a look with no words at all.
+func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
+    if words.isEmpty, recogniserFailed { return .unreadable }
+    let title = found(titlePattern, in: words)
+    let modal: Modal = title == nil ? .none : (found(#"^Chance\b"#, in: words) != nil ? .waveInfo : .stats)
+    if let popUp = knownPopUps.first(where: { found($0.title, in: words) != nil }) { return .battle(modal: modal, popUp: popUp.name) }
+    if title != nil { return .battle(modal: modal, popUp: nil) }
+    // The box a battle ends on, as it was screenshotted on 2026-12-01: "GAME STATS" over
+    // "Wave 80", "Tier 13", "Killed By Boss", and the RETRY and HOME buttons. It has to be told
+    // before the battle screen is: its "Wave 80" is written just as the tile's is, and it was
+    // taken for the tile, clicked, and the run never ended.
+    if isGameStats(words) { return .battleEnded }
+    // The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the
+    // button), with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
+    if found(#"^BATTLE$"#, in: words) != nil, found(#"^Highest\s*Wave\b"#, in: words) != nil || found(#"^Total\s*Coin\s*Bonus$"#, in: words) != nil {
+        return .mainMenu
+    }
+    if found(#"^Wave\s*\d+$"#, in: words) != nil || speedWord(in: words) != nil { return .battle(modal: .none, popUp: nil) }
+    let long = Set(words.map { $0.text.trimmingCharacters(in: .whitespaces).uppercased() }.filter { firstMatch(#"^[A-Z][A-Z ]{3,}$"#, in: $0) != nil })
+    return .unknown(long.sorted { ($0.count, $1) > ($1.count, $0) }.prefix(6).joined(separator: "|"))
+}
+
+extension Look {
+    var screen: Screen { classify(words, recogniserFailed: recogniser.failure != nil) }
+    /// A known pop-up that is open, with its title.
+    var popUp: (popUp: PopUp, title: Word)? {
+        for popUp in knownPopUps { if let title = word(popUp.title) { return (popUp, title) } }
+        return nil
+    }
+    /// Where the open pop-up's X is.
+    var popUpClose: CGPoint? {
+        popUp.map { point($0.title, right: $0.popUp.closeAcross - $0.title.box.midX, up: $0.popUp.closeUp) }
+    }
+
+    /// The ad-gem button: "CLAIM" under a gem and a count, at the window's left edge. On the main
+    /// menu it is the tile at the top left (0.086 across, 0.187 down, screenshot of 2026-11-28);
+    /// in a battle it is on the same side. Other "CLAIM"s (missions, a reward box) are elsewhere.
+    var claim: (word: Word, gems: Int?)? {
+        guard let word = words.first(where: {
+            $0.box.midX < 0.3 && firstMatch(#"^(?:\D{0,2}\s*\d+\s+)?CLAIM$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil
+        }) else { return nil }
+        if let m = firstMatch(#"(\d+)\s+CLAIM$"#, in: word.text) { return (word, Int(m[1])) }
+        // The count is on the line above the word.
+        let above = words.first {
+            $0.box.midY > word.box.midY && $0.box.midY - word.box.midY < 0.06 && abs($0.box.midX - word.box.midX) < 0.08
+                && firstMatch(#"^\D{0,2}\s*\d+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil
+        }
+        return (word, above.flatMap { firstMatch(#"(\d+)$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }.flatMap { Int($0[1]) })
+    }
+
+    /// The gems the player has, as the screen's counter shows them, when it can be told. In a
+    /// battle the top left lists cash, coins and gems: gems is the first figure there with no "$"
+    /// and no suffix. On the main menu it is the whole number in the bar along the top. It is
+    /// only used to check a claim, and a claim it cannot check is recorded as unconfirmed.
+    var gemsShown: Int? {
+        func whole(_ word: Word) -> Int? {
+            firstMatch(#"^[^\d$]?\s*(\d{1,9})$"#, in: word.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")).flatMap { Int($0[1]) }
+        }
+        // (A word's box measures up from the bottom: the top of the window is at 1.)
+        switch screen {
+        case .mainMenu:
+            return words.filter { $0.box.midY > 0.9 && (0.3...0.6).contains($0.box.midX) }.compactMap(whole).first
+        case .battle(modal: .none, popUp: nil):
+            return words.filter { $0.box.midY > 0.8 && $0.box.midX < 0.3 }.sorted { $0.box.midY > $1.box.midY }.compactMap(whole).first
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - Events
+//
+// What happened in a run that is not a wave's reading: the screen changed, a gem was claimed, a
+// sweep of STATS was made. One JSON object a line, in events.jsonl beside the readings.
+
+var eventsPath: String { "\(outDir)/events.jsonl" }
+
+/// An event as its line. `at` is when, `kind` what; `title` is the wave the driver was on.
+func eventLine(_ kind: String, _ fields: [String: Any], at: String, title: String?) -> String {
+    var object = fields
+    object["at"] = at
+    object["kind"] = kind
+    if let title = title { object["title"] = title }
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) else { return "{}" }
+    return text
+}
+
+/// Writes an event. Only the thread that works the game calls this.
+func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
+    guard !outDir.isEmpty else { return }
+    append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
+}
+
+/// A look showed `screen`. When that is not what the last one showed, the change is recorded; a
+/// screen with no name is also kept as a picture, once for each signature and twenty a run at most.
+func sawScreen(_ screen: Screen, image: CGImage? = nil) {
+    guard screen != driver.screenSeen else { return }
+    let before = driver.screenSeen
+    driver.screenSeen = screen
+    if screen != .mainMenu { driver.menuLooks = 0 }
+    var fields: [String: Any] = ["to": screen.name]
+    if let before = before { fields["from"] = before.name }
+    if case .unknown(let signature) = screen, let image = image, !driver.unknownSaved.contains(signature), driver.unknownSaved.count < 20 {
+        driver.unknownSaved.insert(signature)
+        let file = "unknown-\(captureStamp().name).png"
+        if writePNG(image, to: "\(outDir)/\(file)") { fields["file"] = file }
+        print(timePrefix(stamp()) + warning("a screen the script does not know is showing. It clicks nothing there and waits. (Kept as \(file).)"))
+    }
+    recordEvent("screen", fields)
+}

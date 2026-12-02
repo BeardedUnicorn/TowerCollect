@@ -148,6 +148,9 @@ final class Driver: @unchecked Sendable {
     var gameWasFrontApp = false
     var lastClickAt: Date? = nil
     var pausedAfter: Double? = nil
+    /// How the pause at a battle's start went: seconds from the speed control's first showing to
+    /// a speed of zero read back, how many bursts of clicks it took, and whether zero was read.
+    var pauseReport: (seconds: Double, bursts: Int, confirmed: Bool)? = nil
     /// Where the WAVE INFO and STATS tabs were last found, as fractions of the window.
     var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? = nil
     var escapeHeldSince: Date? = nil
@@ -173,6 +176,8 @@ final class Driver: @unchecked Sendable {
     /// place a wave begins comes here. One of them once left the last wave's count standing, and
     /// the new wave had fewer second looks, or none.)
     func startNextTrip(_ key: String) {
+        waveSeenAt = Date()
+        stallChecks = 0
         currentTrip += 1
         lastPanelKey = key
         extraLooks = 0
@@ -200,10 +205,27 @@ final class Driver: @unchecked Sendable {
     /// The capture is carrying on after a pause. The player was using the game, so what it
     /// showed before says nothing now, and the minute starts again. (It once ran on through the
     /// pause: carrying on after more than a minute could end the run at the first look.)
-    func pauseEnded() { nothingKnownSince = nil }
+    func pauseEnded() { nothingKnownSince = nil; waveSeenAt = Date() }
     /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
     /// minute, not on every look.
     var standingProblem: (text: String, saidAt: Date)? = nil
+    /// What the last look showed, and the unknown screens already kept as pictures.
+    var screenSeen: Screen? = nil
+    var unknownSaved: Set<String> = []
+    /// When the title last showed a new wave, and how many times since the driver has closed
+    /// the modal to see whether the battle is over behind it (see `StallWatch`).
+    var waveSeenAt: Date = Date()
+    var stallChecks: Int = 0
+    /// Which battle of the run this is: more than one with --auto-restart.
+    var battles: Int = 1
+    /// Looks in a row that showed the main menu.
+    var menuLooks: Int = 0
+    /// The wave the title last showed.
+    var wave: Int? { lastPanelKey.flatMap { firstMatch(#"Wave(\d+)$"#, in: $0) }.flatMap { Int($0[1]) } }
+    /// The gems taken, and when to look for the next (--gems).
+    var gems = GemWatch()
+    /// When the whole STATS list was last swept (--stats-sweep), or the run began.
+    var lastSweepAt: Date? = nil
     /// When the search for the Total Enemies section last failed during the run.
     var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.

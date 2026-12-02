@@ -88,6 +88,27 @@
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
 //                          modal must be open and STATS already scrolled to Total Enemies.
 //   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
+//   --auto-start           With --stats: if the game is at its main menu, click BATTLE to start one.
+//   --tier <n>             With --auto-start: on the main menu, pick Tier <n> with the Difficulty
+//                          panel's arrows before clicking BATTLE. A tier that will not come up
+//                          ends the run with no battle started.
+//   --auto-restart         With --stats: when a battle ends, click RETRY on its GAME STATS box,
+//                          set the new battle up, and carry on recording in the same folder. The
+//                          run goes on until it is stopped, or for --hours.
+//   --gems                 With --stats: when an ad gem is due (ten minutes after the last claim),
+//                          close the modal for a moment, click the CLAIM button if it is there,
+//                          and go back to STATS. Each look is written to events.jsonl and its
+//                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
+//   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
+//   --stats-sweep <min>    With --stats: every <min> minutes, scroll through the whole STATS list
+//                          and write every section's rows to stats-sections.jsonl.
+//   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and
+//                          print every section and row. Scrolls the list and changes nothing else.
+//   --learn-survey <dir>   Read the screenshots a --stats-survey kept and learn the list's drawings
+//                          from them. No game needed; nothing is clicked.
+//   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
+//                          words read from each. Clicks nothing. For reference pictures of the
+//                          battle screen: close the modal in the game first.
 //   --capture-check        Take the window's picture both ways (in memory, and by the screenshot
 //                          command) and say whether they match, how long each takes and what
 //                          each reads as. Clicks nothing.

@@ -21,6 +21,49 @@ private let coinsMultiplier = ("x190.91", 0.45, 0.548)
 private let paused = ("×0.0", 0.698, 0.507)
 private let tile = ("Wave 5", 0.582, 0.568)
 
+@Suite struct StallWatchTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func aWaveThatStandsForThreeWavesWorthIsLookedBehind() {
+        // At x5 a wave is seven seconds: three of them are twenty-one.
+        #expect(StallWatch.limit(speed: 5, checks: 0) == 21)
+        #expect(!StallWatch.due(since: start, now: start.addingTimeInterval(20.9), speed: 5, checks: 0))
+        #expect(StallWatch.due(since: start, now: start.addingTimeInterval(21), speed: 5, checks: 0))
+        // Never sooner than twenty seconds, however fast; and at the game's own pace, 105.
+        #expect(StallWatch.limit(speed: 50, checks: 0) == 20)
+        #expect(StallWatch.limit(speed: 1, checks: 0) == 105)
+    }
+
+    @Test func aLookThatFoundTheBattleStillOnIsMadeAgainTwiceAsLateUpToFiveMinutes() {
+        #expect(StallWatch.limit(speed: 5, checks: 1) == 42)
+        #expect(StallWatch.limit(speed: 5, checks: 2) == 84)
+        #expect(StallWatch.limit(speed: 5, checks: 6) == 300)
+    }
+}
+
+@Suite struct PauseCheckTests {
+    @Test func thePauseIsClickedAgainUntilZeroIsReadBack() {
+        var check = PauseCheck()
+        // x5.0: twenty steps of a quarter, and two to spare.
+        #expect(check.after(5.0) == .burst(22))
+        // The clicks were not taken: the same again. Then some were.
+        #expect(check.after(5.0) == .burst(22))
+        #expect(check.after(3.5) == .burst(16))
+        #expect(check.after(0.0) == .paused)
+        #expect(check.bursts == 3)
+    }
+
+    @Test func aSpeedThatCannotBeReadIsLookedAtAgainAndFiveBurstsAreTheMost() {
+        var check = PauseCheck()
+        #expect(check.after(nil) == .look)
+        for _ in 0..<5 { #expect(check.after(5.0) == .burst(22)) }
+        #expect(check.after(5.0) == .unconfirmed)
+        // Already paused when first seen: nothing is clicked.
+        var still = PauseCheck()
+        #expect(still.after(0) == .paused && still.bursts == 0)
+    }
+}
+
 @Suite struct SpeedReadingTests {
     @Test func theCoinsMultiplierIsNotTheSpeedWhicheverIsListedFirst() {
         for words in [[coinsMultiplier, paused, tile], [paused, coinsMultiplier, tile]] {
