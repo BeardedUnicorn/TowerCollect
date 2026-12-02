@@ -164,6 +164,11 @@ func runStats() -> Never {
         print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
     }
     print("")
+    // `./capture` started the tool again after it crashed: the run's history says so.
+    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
+        print(timePrefix(stamp()) + warning("the tool crashed and was started again (\(again) so far). It carries on from the screen the game is on."))
+        recordEvent("relaunched", ["count": again])
+    }
     if !options.noSetup { setUpForStats() }
     // From here this thread only drives. It stays on STATS and screenshots it on every look;
     // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.

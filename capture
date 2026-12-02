@@ -2,7 +2,57 @@
 # Builds the capture tool if its sources have changed, then runs it with the Mac kept awake.
 #   ./capture --stats --reader auto --save-all
 # Run it from any folder; readings go to out/<start time> beside this script (or to --out).
+#
+# If the tool crashes it is started again with the same options, and carries on from the screen
+# the game is on; each start writes its own out/<start time>. Three crashes inside ten minutes
+# and it gives up. Stopping it (q, Ctrl-C, Escape) or an error it reports itself ends the run.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
-exec caffeinate -dim "$here/.build/release/tower-panel-capture" "$@"
+tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/tower-panel-capture}"
+
+# The largest main-thread stack the system allows (64 MB in place of 8). SwiftTUI 0.26.0 wraps
+# its wake handler two calls deeper each time the dashboard is redrawn, and after some hours
+# calling it overran the stack (see runUnderDashboard in Dashboard.swift). This puts that off;
+# the loop below is for when it happens all the same.
+ulimit -s "$(ulimit -H -s)" 2>/dev/null || true
+
+# Awake for as long as this script lives. The tool is not run under caffeinate, so that the
+# status seen below is the tool's own.
+caffeinate -dim -w $$ &
+
+# Ctrl-C and a hang-up reach the tool too; it ends the run itself, and this script waits for it.
+# (A handler, not '': an ignored signal would be ignored by the tool as well.)
+trap : INT HUP
+
+crashes=0   # in all
+recent=0    # inside the ten minutes that began at $since
+since=0
+while :; do
+    set +e
+    TOWER_CAPTURE_RELAUNCH=$crashes "$tool" "$@"
+    status=$?
+    set -e
+    # Above 128 the tool was ended by a signal. Interrupt, kill and terminate are someone
+    # stopping it (2, 9, 15); anything else is a crash.
+    case $status in
+        130 | 137 | 143) exit $status ;;
+    esac
+    [ "$status" -gt 128 ] || exit $status
+
+    # The dashboard had the terminal: give it back before saying anything.
+    if [ -t 1 ]; then
+        stty sane 2>/dev/null || true
+        printf '\033[?1049l\033[?25h\033[0m\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l'
+    fi
+    now=$(date +%s)
+    if [ $((now - since)) -gt 600 ]; then since=$now; recent=0; fi
+    recent=$((recent + 1))
+    crashes=$((crashes + 1))
+    if [ "$recent" -ge 3 ]; then
+        echo "capture: the tool crashed three times in ten minutes (signal $((status - 128))). Giving up." >&2
+        exit $status
+    fi
+    echo "capture: the tool crashed (signal $((status - 128))). Starting it again." >&2
+    sleep 2
+done

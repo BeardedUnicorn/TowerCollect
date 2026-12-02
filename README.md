@@ -25,6 +25,14 @@ Both are under System Settings > Privacy & Security.
 `./capture` builds the tool when its sources have changed, then runs it with the Mac kept awake.
 The first build fetches and compiles the dashboard's libraries and takes about five minutes.
 
+If the tool crashes, `./capture` starts it again with the same options. It carries on from the
+screen the game is on (a battle in progress is set up and recorded as it is; GAME STATS gets
+RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `relaunched` event
+there. Three crashes inside ten minutes and it gives up. The dashboard library is the known
+cause: after some hours it overruns the main thread's stack, so `./capture` also runs the tool
+with the largest stack the system allows. Running `.build/release/tower-panel-capture` by hand
+gets neither.
+
 Start it before a battle, or during one:
 
 - Before: it waits for the battle, pauses it the moment it appears, sets itself up, then sets the

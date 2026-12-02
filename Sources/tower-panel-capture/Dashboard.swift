@@ -1040,10 +1040,19 @@ struct DashboardApp: App {
 /// Runs `work` on its own thread under the dashboard. Never returns: when the work ends, the
 /// program exits, the terminal is given back, and the closing lines are printed as ordinary text.
 ///
-/// The library is never asked to close. Closing it frees what its run loop held, and after a run
-/// of an hour or two that overran the main thread's stack: a segmentation fault in its
+/// The library (SwiftTUI 0.26.0) keeps its wake handler in a lock and reads it with
+/// `withLockUnchecked { $0 }`, which writes the closure back wrapped in two more thunks on every
+/// read. The handler so gets two calls deeper each time the dashboard is redrawn, and both
+/// calling it and freeing it recurse that deep.
+///
+/// So the library is never asked to close. Closing it frees the handler, and after a run of an
+/// hour or two that overran the main thread's stack: a segmentation fault in its
 /// `FrameScheduler.setWakeHandler`, before the screen was restored or the closing totals printed.
-/// The program exits with the dashboard still standing instead. The library restores the terminal
+/// The program exits with the dashboard still standing instead.
+///
+/// Calling the handler overruns the stack too, in the middle of a run, after some hours more.
+/// `./capture` runs the tool with a 64 MB main-thread stack to put that off, and starts the tool
+/// again when it happens. The library restores the terminal
 /// from a handler it registers with `atexit` when it takes the screen; the handler registered
 /// here is older, so it runs after that one and prints onto the restored screen.
 func runUnderDashboard(_ work: @escaping @Sendable () -> Void) -> Never {
