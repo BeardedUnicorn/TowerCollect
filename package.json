@@ -1,0 +1,20 @@
+{
+  "name": "towercollect",
+  "private": true,
+  "description": "Writes TowerCollect's in-run upgrade table from TheTowerSDK, so the Swift tool can buy upgrades by it.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "upgrades": "tsx in-run-upgrades.ts"
+  },
+  "dependencies": {
+    "@beardedunicorn/thetowersdk": "^3.8.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

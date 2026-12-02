@@ -7,9 +7,10 @@ import Foundation
 import Testing
 @testable import towercollect
 
-/// The SDK's workshop table, as in-run-upgrades.ts reads it, for the stats these tests use.
+/// TheTowerSDK's workshop table, as in-run-upgrades.ts reads it, for the stats these tests use.
+/// It comes with the SDK's package: `pnpm install` before `swift test`.
 private let sdkTable: UpgradeTable = {
-    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../src/data/workshop/table.json")
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../node_modules/@beardedunicorn/thetowersdk/dist/data/workshop/table.json")
     let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: [String: [String: Any]]] ?? [:]
     func info(_ tab: UpgradeTab, _ index: Int, _ name: String, _ stat: String, _ maxLevel: Int) -> UpgradeInfo {
         let rows = root[stat] ?? [:]

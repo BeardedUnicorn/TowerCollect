@@ -132,7 +132,7 @@ func parseUpgradeTable(_ data: Data) throws -> UpgradeTable {
 
 func loadUpgradeTable(_ path: String = upgradeTablePath) throws -> UpgradeTable {
     guard let data = FileManager.default.contents(atPath: path) else {
-        throw UpgradeError("\(path) is missing. ./capture writes it from the SDK (it needs node and the repository's packages: pnpm install).")
+        throw UpgradeError("\(path) is missing. ./capture writes it from TheTowerSDK (it needs node and this folder's packages: pnpm install).")
     }
     return try parseUpgradeTable(data)
 }

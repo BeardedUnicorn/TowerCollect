@@ -13,13 +13,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
-# The in-run upgrade table (--upgrades) comes from the SDK: in-run-upgrades.ts writes it when it is
-# missing or older than the script or the SDK's workshop table. It needs node and the repository's
-# packages (pnpm install); without them, --upgrades says so and the rest works as before.
-repo="$(cd "$here/../.." && pwd)"
+# The in-run upgrade table (--upgrades) comes from TheTowerSDK: in-run-upgrades.ts writes it when it
+# is missing, or older than the script or the last `pnpm install` here. It needs node and this
+# folder's packages (pnpm install); without them, --upgrades says so and the rest works as before.
 table="$here/in-run-upgrades.json"
-if [ ! -f "$table" ] || [ "$here/in-run-upgrades.ts" -nt "$table" ] || [ "$repo/src/data/workshop/table.json" -nt "$table" ]; then
-    node "$repo/node_modules/tsx/dist/cli.mjs" "$here/in-run-upgrades.ts" "$table" >&2 \
+if [ ! -f "$table" ] || [ "$here/in-run-upgrades.ts" -nt "$table" ] || [ "$here/node_modules/.modules.yaml" -nt "$table" ]; then
+    node "$here/node_modules/tsx/dist/cli.mjs" "$here/in-run-upgrades.ts" "$table" >&2 \
         || echo "capture: the in-run upgrade table could not be written (node and pnpm install are needed); --upgrades will not work." >&2
 fi
 
