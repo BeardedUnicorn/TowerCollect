@@ -1,21 +1,39 @@
-# Tower panel capture
+# TowerCollect
 
-A macOS tool that watches a battle in The Tower and writes down, wave by wave, what the game's own
-Wave Info modal shows: every enemy's spawn chance, health, attack, speed and mass, the spawn rate
-and the skip counters, and (with `--stats`) the running count of every enemy type from the STATS
-tab. It reads screenshots of the game's window; it does not touch the game's memory, and of its
-files it only reads the export the game writes itself (for `--upgrades`).
+Records what The Tower shows during a battle, wave by wave, from screenshots of the game on a Mac.
 
-It is separate from the SDK's TypeScript code and is not part of `pnpm verify`.
+TowerCollect watches a battle in The Tower – Idle Tower Defense and writes down, wave by wave, what
+the game's own Wave Info modal shows: every enemy's spawn chance, health, attack, speed and mass,
+the spawn rate and the skip counters. With `--stats` it also keeps the running count of every enemy
+type from the STATS tab, and it can work the game while it records:
+
+- read the whole STATS list every few minutes (`--stats-sweep`);
+- claim the ad gem and the floating gem (`--gems`);
+- start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
+- buy in-run upgrades by a preset of your own (`--upgrades`).
+
+A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
+
+It reads screenshots of the game's window and clicks in it. It does not touch the game's memory,
+and of the game's files it only reads the export the game writes itself (for `--upgrades`).
 
 ## What it needs
 
-- macOS 15 or later, and the Swift toolchain (Xcode or the command line tools).
-- The game running in a window on this Mac (the iOS app).
+- macOS 15 or later, and a Swift 6.4 toolchain (Xcode or the command line tools).
+- The game running in a window on this Mac (the iOS app, on Apple silicon).
 - **Screen & System Audio Recording** permission for the terminal you run it from, always.
 - **Accessibility** permission as well for `--stats` and `--reopen`, which click in the game.
+- For `--upgrades` and for `swift test`: Node.js 22 or later, and pnpm.
 
-Both are under System Settings > Privacy & Security.
+Both permissions are under System Settings > Privacy & Security.
+
+## Install
+
+```bash
+git clone https://github.com/BeardedUnicorn/TowerCollect.git
+cd TowerCollect
+pnpm install    # only for --upgrades and the tests
+```
 
 ## Start
 
@@ -31,7 +49,7 @@ screen the game is on (a battle in progress is set up and recorded as it is; GAM
 RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `relaunched` event
 there. Three crashes inside ten minutes and it gives up. The dashboard library is the known
 cause: after some hours it overruns the main thread's stack, so `./capture` also runs the tool
-with the largest stack the system allows. Running `.build/release/tower-panel-capture` by hand
+with the largest stack the system allows. Running `.build/release/towercollect` by hand
 gets neither.
 
 It does the same when the tool's text recognition has stopped working for a minute (see "When
@@ -360,8 +378,9 @@ get free within the preset's `freeHorizonWaves` are not bought.
 gained in this battle, free or bought, not by its level: Damage at Workshop 805 costs $10 for its
 first in-run level, the workshop table's first row. So a card's price says how many levels the
 stat has gained, which is how a free level since the last export is seen. The prices come from
-the SDK: `./capture` writes `in-run-upgrades.json` from it with `in-run-upgrades.ts`, which needs
-node and the repository's packages (`pnpm install`).
+TheTowerSDK's npm package: `./capture` writes `in-run-upgrades.json` from it with
+`in-run-upgrades.ts` (`pnpm upgrades` does the same by hand), which needs node and this folder's
+packages (`pnpm install`). The table is written again after each `pnpm install`.
 
 **A visit.** When the export is rewritten with this battle's levels and its cash buys something of
 the preset, the modal is closed, the game paused (as for a sweep of STATS, so no wave goes by
@@ -410,7 +429,7 @@ on it. A minute of nothing known still ends the run, as before.
 `--stats-probe` prints what `--stats` can find on the screen as it is, and clicks nothing. `--capture-check`
 takes the window's picture both ways (from the stream, and by the screenshot command) and says
 whether they match and how long each takes; it clicks nothing either. Every
-option is listed in the header of `Sources/tower-panel-capture/main.swift`.
+option is listed in the header of `Sources/towercollect/main.swift`.
 
 Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
 looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
@@ -431,13 +450,13 @@ try what a run does when the recogniser stops.
   rows did not add up to the total.
 - **`✗ text recognition is failing`:** the system's text recogniser stopped answering, and it does
   not come back for as long as the process lives. Seen on 2026-11-30, 2026-12-01 and 2026-12-02.
-  On the last two, a Debug build of `tower-panel-capture` (a `--ocr-file` or a probe, run from
-  another checkout) had been started beside the run. The recogniser's model is compiled into a
+  On the last two, a Debug build of the tool (a `--ocr-file` or a probe, run from another
+  checkout) had been started beside the run. The recogniser's model is compiled into a
   cache named after the process (`~/Library/Caches/<name>/com.apple.e5rt.e5bundlecache`), and a
   different binary of the same name compiles it again (a minute or two, measured). When it is
   done, a recogniser already running from the old one fails for good. This was reproduced:
   a release `--reread` failed 77 seconds after a Debug `--ocr-file` started; two copies of one
-  build do not do it. So a capture now goes by the name `tower-panel-capture-live`, with a cache
+  build do not do it. So a capture now goes by the name `towercollect-live`, with a cache
   of its own: the one-off modes keep the program's name and cannot reach it (also reproduced: the
   live capture read on through the same rebuild). Its first start compiles that cache, about a
   minute of "Getting ready", and later starts take seconds. If the recogniser fails all the same:
@@ -452,6 +471,8 @@ try what a run does when the recogniser stops.
   The kept `-stats.png` of any wave that went unread can be read again with `--reread`.
 
 ## Code and tests
+
+The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollectTests`.
 
 | File | What is in it |
 |---|---|
@@ -470,8 +491,11 @@ try what a run does when the recogniser stops.
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
 | `Run.swift` | The modes and the capture loops. |
 | `Output.swift`, `CaptureModel.swift`, `Dashboard.swift` | The log, and the dashboard. |
+| `capture` (beside `Package.swift`) | Builds the tool, writes the upgrade table, keeps the Mac awake, and starts the tool again after a crash. |
+| `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 
 ```bash
+pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
 swift test
 ```
 
@@ -495,3 +519,23 @@ On the 57 runs kept by 2026-12-01 (2.5 million Wave Info glyphs, 150 thousand ST
 glyph was taken for another character. Where the matcher and a run's record differed (78 values
 in 2,128 panels recorded by the vote, none in 5,752 recorded by the matcher), the screenshot
 showed what the matcher read each time.
+
+## TowerCollect and TheTowerSDK
+
+TowerCollect is a companion to [TheTowerSDK](https://github.com/BeardedUnicorn/TheTowerSDK), a
+TypeScript SDK of The Tower's game data and save files. It uses the SDK in one place: the in-run
+upgrade table (each upgrade's name, tab, highest level and cash prices) comes from the published
+[`@beardedunicorn/thetowersdk`](https://www.npmjs.com/package/@beardedunicorn/thetowersdk) package,
+so a price corrected in the SDK reaches the tool with the next `pnpm install`. In the other
+direction, the SDK's Wave Info test fixtures (tiers 1 to 12) were read with TowerCollect.
+
+## Privacy
+
+Everything the tool writes stays on your Mac, in `out/` beside this file: screenshots and readings
+of your own game. `.gitignore` keeps them out of git, with the drawings learned from your runs, your
+upgrade presets and the generated upgrade table. The tool makes no network requests (the first
+`swift build` and `pnpm install` fetch their packages).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
