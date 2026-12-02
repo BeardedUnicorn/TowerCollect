@@ -353,7 +353,7 @@ struct DashboardView: View {
         if model.statsByGlyph + model.statsByVote > 0 { readers += " · stats \(model.statsByGlyph) glyph \(model.statsByVote) vote" }
         // The keys are always shown; on a narrow terminal the counts give way to them.
         let keys = "? keys · 1-8 view · l log · q stop "
-        let head = " \(model.waves.count) waves · "
+        let head = model.battle > 1 ? " battle \(model.battle) · \(model.waves.count) waves (\(model.wavesBefore + model.waves.count) in the run) · " : " \(model.waves.count) waves · "
         let count = "\(incomplete) incomplete" + (streak ? " (the last \(model.incompleteRun) in a row)" : "")
         var room = width - keys.count - head.count - count.count - 1
         let readersShown = room >= readers.count + 3 ? " · " + readers : ""

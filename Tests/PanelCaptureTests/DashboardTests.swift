@@ -107,10 +107,12 @@ import Testing
     @Test func aNewBattleAtAWaveTheLastOneHadIsANewWave() {
         let model = CaptureModel()
         for number in [3, 4, 5, 1, 2, 3] { model.record(WaveRecord(tier: 1, wave: number)) }
-        #expect(model.waves.map { $0.wave } == [3, 4, 5, 1, 2, 3])
+        // The battle in hand is the one that is drawn: the new one's three waves.
+        #expect(model.waves.map { $0.wave } == [1, 2, 3])
+        #expect(model.battle == 2 && model.wavesBefore == 3)
         // A different tier at the same wave is another battle too.
         model.record(WaveRecord(tier: 2, wave: 3))
-        #expect(model.waves.count == 7)
+        #expect(model.waves.count == 1 && model.battle == 3 && model.wavesBefore == 6)
     }
 
     @Test func aCountTheGameAbbreviatesIsStillACount() {
@@ -224,6 +226,40 @@ import Testing
         play(model, waves: 40...41, withStats: false)
         play(model, waves: 1...1, withStats: false)
         #expect(model.events.contains { $0.text == "a new battle: Tier 1, wave 1" })
+    }
+
+    @Test func aNewBattlesGraphsStartAfreshAndTheRunsCountsCarryOn() {
+        let model = CaptureModel()
+        /// A battle as a --stats capture hands it over: each wave, then the count read as it ended.
+        func battle(_ waves: ClosedRange<Int>) {
+            for number in waves {
+                var stats = StatsRecord(wave: number, atEnd: true)
+                stats.counts = ["Total Enemies": 40 * Double(number)]
+                model.record(WaveRecord(tier: 13, wave: number), stats: stats)
+            }
+        }
+        battle(1...30)
+        #expect(model.waves.count == 30 && model.gains.count == 30 && model.battle == 1)
+        // The battle is lost and the capture starts the next, at wave 1 again: only its own
+        // waves are drawn. (Without being told, wave 1 is the last battle's wave 1 given again.)
+        model.battleBegins()
+        battle(1...5)
+        #expect(model.battle == 2)
+        #expect(model.waves.map { $0.wave } == [1, 2, 3, 4, 5])
+        #expect(model.stats.map { $0.wave } == [1, 2, 3, 4, 5])
+        #expect(model.gains.map { $0.wave } == [1, 2, 3, 4, 5])
+        // The run's own counts are of both battles.
+        #expect(model.wavesBefore == 30)
+        #expect(model.waveByGlyph + model.waveByVote == 35)
+    }
+
+    @Test func aRunReadBackTakesALowerWaveForANewBattleWithoutBeingTold() {
+        let model = CaptureModel()
+        model.replaying = true
+        for number in Array(1...8) + Array(1...3) { model.record(WaveRecord(tier: 13, wave: number)) }
+        #expect(model.battle == 2)
+        #expect(model.waves.map { $0.wave } == [1, 2, 3])
+        #expect(model.wavesBefore == 8)
     }
 
     @Test func aCaptureThatSeesNoNewWaveGoesQuietThenStalls() {

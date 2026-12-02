@@ -142,6 +142,13 @@ final class CaptureModel {
     var waves: [WaveRecord] = []
     var stats: [StatsRecord] = []
     var gains: [WaveGain] = []
+    /// Which battle of the run the series above are of, and how many waves the battles before
+    /// it had: a run that restarts battles has several.
+    var battle = 1
+    var wavesBefore = 0
+    /// Set by a capture that has started a new battle: the next wave given is its first.
+    var newBattleNext = false
+    func battleBegins() { newBattleNext = true }
     var events: [EventRecord] = []
     /// Set-up lines, shown until the first wave arrives.
     var notes: [String] = []
@@ -249,7 +256,14 @@ final class CaptureModel {
         if status == .starting { status = .capturing }
         // A wave that is already there, a little way back, is being given again with its count:
         // it takes its place, and is not a new wave.
-        if let index = shownAlready(wave) {
+        // Unless a new battle is known to have begun. Its waves start at 1 again, and after a
+        // battle that began at 1 too they were once taken for that battle's waves given again:
+        // each took the old wave's place, and the graphs were of two battles in one. A capture
+        // says so when it starts a battle (`battleBegins`); a run read back from its file has
+        // every wave once, so there a lower wave can only be a new battle.
+        let fresh = newBattleNext || (replaying && (waves.last.map { wave.wave < $0.wave || wave.tier != $0.tier } ?? false))
+        newBattleNext = false
+        if !fresh, let index = shownAlready(wave) {
             let old = waves[index]
             if !old.complete { incompleteWaves -= 1 }
             if !wave.complete { incompleteWaves += 1 }
@@ -260,7 +274,18 @@ final class CaptureModel {
             return
         }
         changedNow = []
-        if let previous = waves.last, wave.wave < previous.wave || wave.tier != previous.tier {
+        if let previous = waves.last, fresh || wave.wave < previous.wave || wave.tier != previous.tier {
+            // The graphs are of one battle, wave by wave: the next battle's waves begin at 1
+            // again, and drawn on with the last one's they lay over them, two lines on one axis
+            // (seen on the first run that restarted a battle, 2026-12-02). So the battle's own
+            // series start afresh. What is counted for the whole run (the waves read, how each
+            // was read, the events, the log) carries on.
+            battle += 1
+            wavesBefore += waves.count
+            waves.removeAll()
+            stats.removeAll()
+            gains.removeAll()
+            detailBack = 0
             addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }

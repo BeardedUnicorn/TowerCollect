@@ -678,6 +678,7 @@ func setUpForStats(again: Bool = false) {
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         if again {
             pipeline.finishTrip(currentTrip)
+            pipeline.battleBegins()
             driver.startNextTrip(key)
         } else {
             lastPanelKey = key

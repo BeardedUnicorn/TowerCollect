@@ -157,6 +157,13 @@ final class ReadPipeline: @unchecked Sendable {
         statsLane.async { self.writer.async { tripFinished(trip) } }
     }
 
+    /// The driver has started a new battle. The dashboard is told by the same way the last
+    /// battle's waves went (the STATS lane, then the writer), so it hears after them.
+    func battleBegins() {
+        guard outputView == .dashboard else { return }
+        statsLane.async { self.writer.async { onMain { dashboardModel.battleBegins() } } }
+    }
+
     /// No WAVE INFO screenshot could be taken for a wave: the STATS lane need not wait for its reading.
     func noWaveInfo(for trip: Int) {
         settle(trip, nil)
