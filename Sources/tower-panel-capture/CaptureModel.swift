@@ -7,6 +7,14 @@ import Observation
 
 /// The enemy types that share the ordinary spawn draw, in the panel's order.
 let ordinaryTypes = ["Basic", "Fast", "Tank", "Ranged", "Protector"]
+/// The four of them every battle has from its first wave: the ones with a row and a column of their own.
+let mainTypes = ["Basic", "Fast", "Tank", "Ranged"]
+/// The elites share one chance and the fleets another, as WAVE INFO names them.
+let eliteTypes = ["Vampire", "Scatter", "Ray"]
+let fleetTypes = ["Saboteur", "Commander", "Overcharge"]
+let chanceGroups: [(label: String, names: [String])] = [("elites", eliteTypes), ("fleets", fleetTypes)]
+/// The STATS tab's rows under the four main types, as it names them (its elites are plural).
+let rarerStatRows = ["Boss", "Protector", "Vampires", "Rays", "Scatters", "Saboteur", "Commander", "Overcharge"]
 
 /// One wave of the Wave Info panel, as far as the dashboard needs it.
 struct WaveRecord: Sendable {
@@ -35,6 +43,8 @@ struct WaveRecord: Sendable {
     var readSeconds: Double? = nil
     /// Drawings the matcher had learned in the run by the time this wave was written.
     var learned: Int? = nil
+    /// The wave the game's header showed, when the panel was a wave behind it (a stale panel).
+    var stale: Int? = nil
 }
 
 /// One reading of the STATS tab's Total Enemies section.
@@ -49,6 +59,13 @@ struct StatsRecord: Sendable {
     /// Whether the count was read as the wave ended (the tool dwelling on STATS), and so includes
     /// that wave's enemies; false for one read as the wave began.
     var atEnd = false
+    /// The other sections' rows on the same screenshot, by "Section/Label", as written
+    /// ("Coins/Coins Earned": "691.84M"). Not checked against anything.
+    var more: [String: String] = [:]
+
+    /// A row for showing: as the tab wrote it when it abbreviated ("1.31M", which has no more
+    /// digits to give), and with its thousands marked when it is a whole number.
+    func shown(_ name: String) -> String? { texts[name] ?? counts[name].map(grouped) }
 
     /// Takes one row as the tab wrote it. A whole number is a count; so is one the game
     /// abbreviates ("1.31M"), which is also kept as written for the panels that show it so. (An
@@ -82,11 +99,91 @@ struct LogLine: Sendable, Identifiable {
 enum LogFilter: Sendable { case all, readers, off }
 
 struct EventRecord: Sendable, Identifiable {
-    enum Kind: Sendable { case change, warning, problem, note }
+    /// `game` is something that happened in the game or to the run (a gem claimed, a battle
+    /// ended, a sweep of STATS), as events.jsonl has it.
+    enum Kind: Sendable { case change, warning, problem, note, game }
     var id: Int
     var wave: Int?
     var text: String
     var kind: Kind
+}
+
+/// One pass through the whole STATS list: every section's rows as written.
+struct SweepRecord: Sendable {
+    var wave: Int?
+    var sections: [(name: String, rows: [(label: String, value: String)])]
+
+    /// From a line of stats-sections.jsonl, or the same object as a capture has it. Battle
+    /// Report leads; the file keeps no order, so the rest are by name.
+    init(wave: Int?, sections: [String: [String: String]]) {
+        self.wave = wave
+        self.sections = sections.keys.sorted { ($0 == "Battle Report" ? "" : $0) < ($1 == "Battle Report" ? "" : $1) }
+            .map { name in (name, sections[name]!.sorted { $0.key.lowercased() < $1.key.lowercased() }.map { ($0.key, $0.value) }) }
+    }
+
+    func value(_ section: String, _ label: String) -> String? {
+        sections.first { $0.name == section }?.rows.first { $0.label == label }?.value
+    }
+}
+
+/// A line of events.jsonl, as far as the dashboard shows it.
+struct GameEvent: Sendable {
+    var text: String
+    var wave: Int?
+    var kind: EventRecord.Kind = .game
+    /// Gems the event added, and the count it left.
+    var gems = 0
+    var gemsNow: Int? = nil
+}
+
+/// The wave in a title as the driver keeps it ("Tier7-Wave743").
+func titleWave(_ title: String?) -> Int? {
+    title.flatMap { firstMatch(#"Wave\s*(\d+)"#, in: $0) }.flatMap { Int($0[1]) }
+}
+
+/// What the dashboard says of an event, or nil for one it leaves to the files: the screen
+/// changing and a look for gems that found none are most of the lines and none of the news.
+func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
+    let wave = fields["wave"] as? Int ?? titleWave(fields["title"] as? String)
+    func gems() -> (gained: Int, now: Int?) {
+        guard let before = fields["gemsBefore"] as? Int, let after = fields["gemsAfter"] as? Int else { return (0, fields["gemsAfter"] as? Int) }
+        return (max(0, after - before), after)
+    }
+    switch kind {
+    case "battleEnded":
+        var text = "the battle ended" + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
+        if let killer = fields["killedBy"] as? String, !killer.isEmpty { text += ", killed by \(killer)" }
+        else if let by = fields["by"] as? String, by != "GAME STATS" { text += " (\(by))" }
+        return GameEvent(text: text, wave: wave)
+    case "adGems":
+        let (gained, now) = gems()
+        let claimed = fields["claimed"] as? Int ?? 0
+        return GameEvent(text: "◆ " + (gained > 0 ? "+\(gained) gems" : "\(claimed) claimed") + " from the ad gems" + (now.map { " (\($0) now)" } ?? ""),
+                         wave: wave, gems: gained, gemsNow: now)
+    case "floatingGem":
+        guard fields["found"] as? Bool ?? true else { return nil }
+        let (gained, now) = gems()
+        return GameEvent(text: "◆ a floating gem" + (gained > 0 ? ": +\(gained) gems" : "") + (now.map { " (\($0) now)" } ?? ""), wave: wave, gems: gained, gemsNow: now)
+    case "statsSweep":
+        let rows = fields["rows"] as? Int, seconds = fields["seconds"] as? Double
+        return GameEvent(text: "STATS swept" + (rows.map { ": \($0) rows" } ?? "") + (seconds.map { String(format: " in %.0f s", $0) } ?? ""), wave: wave)
+    case "stallCheck":
+        return GameEvent(text: "no new wave for a while: checked the screen" + ((fields["screen"] as? String).map { " (\($0))" } ?? ""), wave: wave, kind: .warning)
+    case "relaunched":
+        return GameEvent(text: "the tool crashed and was started again" + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
+    default:
+        return nil
+    }
+}
+
+/// A figure of the STATS list as a value, where it is one: "691.84M", "$28.40K", and the count
+/// of "9442 [12.3%]". A time or anything else is nil.
+func figureAmount(_ text: String) -> Double? {
+    var figure = text
+    if let bracket = figure.firstIndex(of: "[") { figure = String(figure[..<bracket]) }
+    figure = figure.trimmingCharacters(in: .whitespaces)
+    if figure.hasPrefix("$") { figure.removeFirst() }
+    return panelAmount(figure)
 }
 
 /// How many enemies one wave added, from two STATS readings.
@@ -142,6 +239,13 @@ final class CaptureModel {
     var waves: [WaveRecord] = []
     var stats: [StatsRecord] = []
     var gains: [WaveGain] = []
+    /// The passes through the whole STATS list made in this battle, oldest first, and which
+    /// page of the newest the Battle stats view is on.
+    var sweeps: [SweepRecord] = []
+    var sweepPage = 0
+    /// Gems the run has gained (ad gems and floating gems), and the count last seen.
+    var gemsGained = 0
+    var gemsNow: Int? = nil
     /// Which battle of the run the series above are of, and how many waves the battles before
     /// it had: a run that restarts battles has several.
     var battle = 1
@@ -200,12 +304,12 @@ final class CaptureModel {
 
     var shownLog: [LogLine] { logFilter == .readers ? logLines.filter(shows) : logLines }
 
-    /// Which view is showing: the six graphs (0 to 5) and the by-hundred-waves table (6). Until
+    /// Which view is showing, as a `DashView`'s number. Until
     /// one is chosen it is the first that has data: enemies per wave when STATS is being read, the
     /// spawn chances when it is not.
     var chosenGraph: Int? = nil
     var graph: Int {
-        get { chosenGraph ?? (stats.isEmpty && !waves.isEmpty ? 3 : 0) }
+        get { chosenGraph ?? (stats.isEmpty && !waves.isEmpty ? DashView.chances.rawValue : 0) }
         set { chosenGraph = newValue }
     }
 
@@ -285,6 +389,8 @@ final class CaptureModel {
             waves.removeAll()
             stats.removeAll()
             gains.removeAll()
+            sweeps.removeAll()
+            sweepPage = 0
             detailBack = 0
             addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
@@ -304,7 +410,7 @@ final class CaptureModel {
                 }
             }
             // The three elites share one chance and the three fleets another: one step, said once.
-            for (label, names) in [("elites", ["Vampire", "Scatter", "Ray"]), ("fleets", ["Saboteur", "Commander", "Overcharge"])] {
+            for (label, names) in chanceGroups {
                 let moved = names.compactMap { name in change(name).map { (name: name, step: $0) } }
                 for entry in moved { changedNow.insert(entry.name) }
                 if moved.count == names.count, Set(moved.map { "\($0.step.before) \($0.step.after)" }).count == 1 {
@@ -355,8 +461,9 @@ final class CaptureModel {
             stats.append(reading)
             return
         }
-        // The count is read as a wave starts, so the difference between two readings is what the
-        // waves between them added. A count that is lower than the last is a new battle.
+        // The difference between two readings is what the waves between them added (which waves
+        // depends on when the count was read: see below). A count that is lower than the last
+        // is a new battle.
         if let previous = latestStats, let before = previous.counts["Total Enemies"], reading.wave > previous.wave, total >= before {
             let span = Double(reading.wave - previous.wave)
             var parts: [String: Double] = [:]
@@ -378,7 +485,73 @@ final class CaptureModel {
         stats.append(reading)
     }
 
+    /// A pass through the whole STATS list.
+    func record(_ sweep: SweepRecord) {
+        sweeps.append(sweep)
+        sweepPage = 0
+    }
+
+    /// Something that happened in the game, for the events panel and the gem count.
+    func record(_ event: GameEvent) {
+        gemsGained += event.gems
+        if let now = event.gemsNow { gemsNow = now }
+        addEvent(event.text, wave: event.wave ?? latest?.wave, kind: event.kind)
+    }
+
     // MARK: Figures for the panels and graphs
+
+    /// The rows of the other STATS sections that are read with each count, in the order of
+    /// their names. No list of them is kept here: a row the game adds shows by itself. A name
+    /// in fewer than a fifth of the readings is a misreading of another ("Total Enemies/Kanged",
+    /// or a heading read as "total tnemie!" for a few waves) and is left out.
+    var moreKeys: [String] {
+        var seen: [String: Int] = [:]
+        for reading in stats { for key in reading.more.keys { seen[key, default: 0] += 1 } }
+        let readings = stats.filter { !$0.more.isEmpty }.count
+        let enough = max(min(3, readings), readings / 5)
+        return seen.filter { $0.value >= enough }.keys.sorted()
+    }
+
+    /// One of those rows wave by wave, where it read as a figure.
+    func moreSeries(_ key: String) -> [(wave: Int, value: Double)] {
+        stats.compactMap { reading in reading.more[key].flatMap(figureAmount).map { (reading.wave, $0) } }
+    }
+
+    /// What a row gained in each wave: the difference from one reading to the next, over the
+    /// waves between them. A figure the game abbreviates moves in steps of its last digit, so
+    /// a wave's gain is no finer than that. A reading lower than the one before is passed over.
+    func moreGains(_ key: String) -> [(wave: Int, value: Double)] {
+        let series = moreSeries(key)
+        return zip(series, series.dropFirst()).compactMap { before, after -> (wave: Int, value: Double)? in
+            guard after.wave > before.wave, after.value >= before.value else { return nil }
+            return (after.wave, (after.value - before.value) / Double(after.wave - before.wave))
+        }
+    }
+
+    /// A row as last written, and what it has gained over the last `span` readings.
+    func moreNow(_ key: String, last span: Int = 50) -> (text: String, gained: Double?, over: Int)? {
+        guard let text = stats.last(where: { $0.more[key] != nil })?.more[key] else { return nil }
+        let series = moreSeries(key).suffix(span + 1)
+        guard let first = series.first, let last = series.last, last.wave > first.wave, last.value >= first.value else { return (text, nil, 0) }
+        return (text, last.value - first.value, last.wave - first.wave)
+    }
+
+    /// The newest sweep with the names the recogniser gave now and then taken out ("Cash
+    /// Farned"): a row is kept when most of the battle's sweeps have it. (With one sweep there
+    /// is nothing to check against.)
+    var latestSweep: SweepRecord? {
+        guard var sweep = sweeps.last else { return nil }
+        guard sweeps.count > 1 else { return sweep }
+        var seen: [String: Int] = [:]
+        for each in sweeps { for section in each.sections { for row in section.rows { seen["\(section.name)/\(row.label)", default: 0] += 1 } } }
+        var kept: [(name: String, rows: [(label: String, value: String)])] = []
+        for section in sweep.sections {
+            let rows = section.rows.filter { (seen["\(section.name)/\($0.label)"] ?? 0) * 2 > sweeps.count }
+            if !rows.isEmpty { kept.append((section.name, rows)) }
+        }
+        sweep.sections = kept
+        return sweep
+    }
 
     var lastGain: WaveGain? { gains.last }
 
@@ -443,10 +616,8 @@ final class CaptureModel {
     /// 2 incomplete, 3 no reading at all. A cell that covers several waves takes the worst of them.
     /// The counts are by wave, in the same order.
     func health(cells: Int) -> (waveInfo: [Int], stats: [Int], from: Int, to: Int, per: Int, waveInfoCounts: [Int], statsCounts: [Int]) {
-        // The battle in hand: from the last time the wave number fell.
-        var start = 0
-        for index in waves.indices.dropFirst() where waves[index].wave < waves[index - 1].wave || waves[index].tier != waves[index - 1].tier { start = index }
-        let battle = waves[start...]
+        // (The series are of the battle in hand only: a new battle starts them afresh.)
+        let battle = waves
         guard let first = battle.first?.wave, let last = battle.last?.wave, last >= first, cells > 0 else { return ([], [], 0, 0, 1, [], []) }
         let span = last - first + 1
         var info = [Int](repeating: 3, count: span), counted = [Int](repeating: 3, count: span)
@@ -527,6 +698,15 @@ func percent(_ value: Double) -> String {
     var text = String(format: "%.2f", value)
     while text.hasSuffix("0") { text.removeLast() }
     return text
+}
+
+/// A large figure the way the game writes one: 1,310,000 → "1.31M". Under a hundred thousand
+/// it is written out ("22,479").
+func abbreviated(_ value: Double) -> String {
+    guard value.isFinite, abs(value) >= 100_000 else { return grouped(value) }
+    let suffixes = ["K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D"]
+    let step = min(suffixes.count, Int(log10(abs(value)) / 3))
+    return String(format: "%.2f", value / pow(1000, Double(step))) + suffixes[step - 1]
 }
 
 /// 22479 → "22,479", and -1234 → "-1,234". A figure that is no number, or too large to be a

@@ -162,7 +162,9 @@ func printClosingLines() {
 /// The colour each enemy type has everywhere: the log, the panels and the single-series graphs.
 /// The values are the 256-colour codes nearest the dashboard's.
 let typeInk: [String: String] = ["Basic": "38;5;203", "Fast": "38;5;221", "Tank": "38;5;208", "Ranged": "38;5;80",
-                                 "Boss": "38;5;176", "Protector": "38;5;114"]
+                                 "Boss": "38;5;176", "Protector": "38;5;114",
+                                 "Vampire": "38;5;141", "Scatter": "38;5;141", "Ray": "38;5;141", "Vampires": "38;5;141", "Scatters": "38;5;141", "Rays": "38;5;141",
+                                 "Saboteur": "38;5;180", "Commander": "38;5;180", "Overcharge": "38;5;180"]
 
 func ink(_ text: String, _ code: String) -> String {
     useColor ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
@@ -226,7 +228,7 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     var line = timePrefix(capturedAt) + paint("T\(wave.tier)", .bold, .cyan) + " " + paint("W" + padLeft(String(wave.wave), 5), .bold)
     line += bar + [chance("B", "Basic"), chance("F", "Fast"), chance("T", "Tank"), chance("R", "Ranged")].joined(separator: " ")
     if (wave.chances["Protector"] ?? 0) > 0 { line += " " + chance("P", "Protector") }
-    line += bar + group("elites", ["Vampire", "Scatter", "Ray"]) + " " + group("fleets", ["Saboteur", "Commander", "Overcharge"])
+    line += bar + chanceGroups.map { group($0.label, $0.names) }.joined(separator: " ")
     let rateChanged = previous?.spawnRate != nil && previous?.spawnRate != wave.spawnRate
     let rate = "rate " + padLeft(wave.spawnRate.map(String.init) ?? "?", 2)
     line += bar + paint("speed ", .dim) + padLeft(wave.speed, 5) + " " + (rateChanged ? paint(rate, .bold, .yellow) : rate)
@@ -250,7 +252,7 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     // The tail is for what happened.
     var tail: [String] = []
     if let previous = previous, wave.complete, previous.complete {
-        for name in ordinaryTypes + ["Vampire", "Scatter", "Ray", "Saboteur", "Commander", "Overcharge"] where changed(name) {
+        for name in ordinaryTypes + eliteTypes + fleetTypes where changed(name) {
             tail.append(ink("\(name) \(percent(previous.chances[name]!))→\(percent(wave.chances[name]!))", "1;" + (typeInk[name] ?? "35")))
         }
         if rateChanged { tail.append(paint("rate \(previous.spawnRate!)→\(wave.spawnRate.map(String.init) ?? "?")", .bold, .yellow)) }
@@ -266,11 +268,11 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
 private func plainTotals(_ stats: StatsRecord) -> String {
     guard let total = stats.counts["Total Enemies"], total > 0 else { return "" }
     var line = "          " + paint("totals", .dim) + " " + paint(grouped(total), .bold)
-    for name in ["Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampires", "Rays", "Scatters", "Saboteur", "Commander", "Overcharge"] {
+    for name in mainTypes + rarerStatRows {
         guard let count = stats.counts[name], count > 0 else { continue }
         let share = String(format: " %.1f%%", 100 * count / total)
         line += "  " + ink(name + " " + grouped(count), typeInk[name] ?? "0") + paint(share, .dim)
     }
-    if let summoned = stats.texts["Summoned Enemies"] { line += paint("  summoned ", .dim) + summoned }
+    if let summoned = stats.shown("Summoned Enemies") { line += paint("  summoned ", .dim) + summoned }
     return line
 }

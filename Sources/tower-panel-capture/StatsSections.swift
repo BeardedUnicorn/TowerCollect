@@ -459,6 +459,10 @@ func sweepDuringRun() {
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
     append(eventLine("statsSweep", ["sections": sweep.object, "seconds": (seconds * 100).rounded() / 100, "paused": paused].merging(how) { first, _ in first },
                      at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
+    if outputView == .dashboard, let sections = sweep.object as? [String: [String: String]] {
+        let record = SweepRecord(wave: titleWave(lastPanelKey), sections: sections)
+        onMain { dashboardModel.record(record) }
+    }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
                                "backOnTotalEnemies": found].merging(how) { first, _ in first })
     print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"

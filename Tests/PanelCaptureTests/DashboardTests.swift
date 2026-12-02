@@ -306,8 +306,16 @@ import Testing
         model.folder = "out/a-run"
         play(model, waves: 1...320)
         for line in ["04:19:28  T1 W    3 │ B 93 F  5", "          · W2 STATS read by vote: Basic, Fast"] { model.log(line) }
-        // The seven views, then the Capture view's five graphs.
-        for (view, inner) in (0..<7).map({ ($0, 0) }) + (0..<5).map({ (7, $0) }) {
+        // The rows read beside the counts, a pass through the whole list, and an event, so the
+        // Coins and Battle stats views have something to draw.
+        for index in model.stats.indices { model.stats[index].more = ["Coins/Coins Earned": String(format: "%.2fM", Double(index) / 4), "?/Orbs": "\(index) [12.3%]"] }
+        let sections = Dictionary(uniqueKeysWithValues: (1...16).map { section in
+            ("Section \(section)", Dictionary(uniqueKeysWithValues: (1...9).map { ("A row with a long name \($0)", "\($0).00M") }))
+        })
+        model.record(SweepRecord(wave: 300, sections: sections))
+        model.record(GameEvent(text: "◆ +6 gems from the ad gems (703 now)", wave: 300, gems: 6, gemsNow: 703))
+        // Every view, and each of the graphs a view has of its own.
+        for (view, inner) in DashView.allCases.flatMap({ view in (0..<view.inner).map { (view.rawValue, $0) } }) {
             model.graph = view
             model.captureView = inner
             let lines = draw(model, width, height)
@@ -338,7 +346,7 @@ import Testing
         #expect(health.to == 10)
         // Squeezed to five cells, each takes the worst of its two waves.
         #expect(model.health(cells: 5).waveInfo == [0, 0, 2, 3, 0])
-        model.graph = 7
+        model.graph = DashView.capture.rawValue
         model.captureView = 0
         #expect(draw(model, 120, 34).contains { $0.contains("1 incomplete") && $0.contains("1 no reading") })
     }
@@ -346,7 +354,7 @@ import Testing
     @Test func theCapturesTimingsAreDrawnWhenARunHasThem() {
         let model = CaptureModel()
         play(model, waves: 1...40)
-        model.graph = 7
+        model.graph = DashView.capture.rawValue
         model.captureView = 2
         #expect(draw(model, 150, 44).contains { $0.contains("no times for its visits to WAVE INFO") })
         for index in model.waves.indices {
@@ -387,5 +395,139 @@ import Testing
         play(model, waves: 1...30)
         play(model, waves: 31...40, withStats: false)
         #expect(draw(model, 150, 44).contains { $0.contains("as of wave 30") })
+    }
+
+    @Test func aWholeNumberOfSummonedEnemiesIsShown() {
+        // Only an abbreviated count ("1.12K") was shown once: a whole one was left out.
+        let model = CaptureModel()
+        play(model, waves: 1...10)
+        var stats = StatsRecord(wave: 10)
+        stats.take("Total Enemies", "400")
+        stats.take("Summoned Enemies", "4329")
+        model.record(stats)
+        #expect(draw(model, 150, 44).contains { $0.contains("summoned 4,329") })
+    }
+
+    @Test func anAbbreviatedCountIsShownAsWritten() {
+        let model = CaptureModel()
+        play(model, waves: 1...10)
+        var stats = StatsRecord(wave: 10)
+        stats.take("Total Enemies", "1.31M")
+        stats.take("Basic", "1.02M")
+        model.record(stats)
+        let lines = draw(model, 150, 44)
+        #expect(lines.contains { $0.contains("1.31M") })
+        #expect(!lines.contains { $0.contains("1,310,000") })
+    }
+
+    @Test func theCoinsViewShowsTheRowsReadBesideTheCounts() {
+        let model = CaptureModel()
+        play(model, waves: 1...60)
+        for index in model.stats.indices {
+            model.stats[index].more = ["Coins/Coins Earned": String(format: "%.2fM", Double(index + 1)), "?/Orbs": "\(index * 3) [12.3%]"]
+        }
+        // A heading misread for one wave makes a row of its own, which is not shown.
+        model.stats[20].more["Total Enemies/Kanged"] = "17"
+        #expect(model.moreKeys == ["?/Orbs", "Coins/Coins Earned"])
+        #expect(model.moreGains("Coins/Coins Earned").allSatisfy { abs($0.value - 1_000_000) < 1 })
+        #expect(model.moreNow("?/Orbs")?.gained == 150)
+        model.graph = DashView.coins.rawValue
+        let lines = draw(model, 150, 44)
+        #expect(lines.contains { $0.contains("Coins/Coins Earned") && $0.contains("60.00M") && $0.contains("+50.00M") })
+        #expect(lines.contains { $0.contains("Orbs") && $0.contains("177 [12.3%]") })
+        #expect(lines.contains { $0.contains("Coins earned per wave, in M") })
+        #expect(!lines.contains { $0.contains("Kanged") })
+    }
+
+    @Test func theBattleStatsViewShowsTheLastSweepWithoutItsOneOffNames() {
+        let model = CaptureModel()
+        play(model, waves: 1...40)
+        model.graph = DashView.battleStats.rawValue
+        #expect(draw(model, 150, 44).contains { $0.contains("no pass through the whole STATS list") })
+        let report = ["Coins Earned": "544.82M", "Coins Per Hour": "446.51M", "Cells Earned": "240", "Cells Per Hour": "197", "Game Time": "4h 55m 33s"]
+        for wave in [100, 200, 300] {
+            model.record(SweepRecord(wave: wave, sections: ["Battle Report": report, "Cash": ["Cash Earned": "$129.82M"]]))
+        }
+        model.record(SweepRecord(wave: 400, sections: ["Battle Report": report, "Cash": ["Cash Earned": "$129.82M", "Cash Farned": "$129 82M"]]))
+        let lines = draw(model, 150, 44)
+        #expect(lines.contains { $0.contains("at wave 400") && $0.contains("pass 4") })
+        #expect(lines.contains { $0.contains("Cash Earned") && $0.contains("$129.82M") })
+        #expect(!lines.contains { $0.contains("Cash Farned") })
+        // The battle so far is also said beside the enemy totals.
+        #expect(lines.contains { $0.contains("coins 544.82M (446.51M/h)") && $0.contains("cells 240 (197/h)") })
+        // A new battle has made no pass yet.
+        model.battleBegins()
+        model.record(WaveRecord(tier: 1, wave: 1))
+        #expect(model.sweeps.isEmpty)
+    }
+
+    @Test func aStalePanelIsMarked() {
+        let model = CaptureModel()
+        play(model, waves: 1...10, withStats: false)
+        var wave = WaveRecord(tier: 1, wave: 11)
+        wave.stale = 12
+        model.record(wave)
+        #expect(draw(model, 150, 44).contains { $0.contains("   11 ") && $0.contains("stale") })
+    }
+}
+
+@MainActor @Suite struct EventTests {
+    @Test func theEventsThatAreNewsAreSaid() {
+        #expect(gameEvent("battleEnded", ["wave": 4321, "killedBy": "Boss", "by": "GAME STATS"])?.text == "the battle ended at wave 4321, killed by Boss")
+        #expect(gameEvent("battleEnded", ["by": "main menu"])?.text == "the battle ended (main menu)")
+        let gems = gameEvent("adGems", ["claimed": 1, "gemsBefore": 697, "gemsAfter": 703, "title": "Tier7-Wave691"])
+        #expect(gems?.text == "◆ +6 gems from the ad gems (703 now)")
+        #expect(gems?.wave == 691)
+        #expect(gems?.gems == 6)
+        #expect(gameEvent("statsSweep", ["rows": 148, "seconds": 56.4])?.text == "STATS swept: 148 rows in 56 s")
+        // The screen changing and a look that found no gem are most of the file and none of the news.
+        #expect(gameEvent("screen", ["to": "battle, STATS"]) == nil)
+        #expect(gameEvent("gemLook", ["claimed": 0]) == nil)
+        #expect(gameEvent("floatingGem", ["found": false]) == nil)
+    }
+
+    @Test func gemsAreCountedForTheRun() {
+        let model = CaptureModel()
+        play(model, waves: 1...5, withStats: false)
+        model.record(gameEvent("adGems", ["claimed": 1, "gemsBefore": 697, "gemsAfter": 703])!)
+        model.record(gameEvent("floatingGem", ["found": true, "gemsBefore": 703, "gemsAfter": 705])!)
+        #expect(model.gemsGained == 8)
+        #expect(model.gemsNow == 705)
+        #expect(model.events.last?.kind == .game)
+        // The count is the run's: a new battle keeps it.
+        model.battleBegins()
+        model.record(WaveRecord(tier: 1, wave: 1))
+        #expect(model.battle == 2)
+        #expect(model.gemsGained == 8)
+    }
+
+    @Test func aRunReadBackHasItsSweepsAndEventsInTheirPlaces() throws {
+        let folder = NSTemporaryDirectory() + "panel-capture-replay-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        func row(_ wave: Int, second: Int) -> String {
+            #"{"capturedAt":"2026-12-02T12-00-\#(String(format: "%02d", second))","tier":7,"panelWave":\#(wave),"complete":true,"reader":"match","enemies":{"Basic":{"chance":"70%"}},"#
+                + #""stats":{"Total Enemies":"\#(wave * 40)","Summoned Enemies":"12"},"statsAt":"end","statsMore":{"Coins/Coins Earned":"\#(wave).00M"},"stale":\#(wave == 2),"headerWave":3}"#
+        }
+        try [row(1, second: 10), row(2, second: 20), row(3, second: 30)].joined(separator: "\n").write(toFile: folder + "/readings.jsonl", atomically: true, encoding: .utf8)
+        try [#"{"at":"2026-12-02T12-00-15-500","kind":"adGems","claimed":1,"gemsBefore":10,"gemsAfter":16,"title":"Tier7-Wave1"}"#,
+             #"{"at":"2026-12-02T12-00-16-000","kind":"screen","to":"battle"}"#,
+             #"{"at":"2026-12-02T12-00-40-000","kind":"battleEnded","wave":3,"killedBy":"Ranged","by":"GAME STATS"}"#]
+            .joined(separator: "\n").write(toFile: folder + "/events.jsonl", atomically: true, encoding: .utf8)
+        try #"{"at":"2026-12-02T12-00-25-000","kind":"statsSweep","title":"Tier7-Wave2","sections":{"Battle Report":{"Coins Earned":"2.00M"}}}"#
+            .write(toFile: folder + "/stats-sections.jsonl", atomically: true, encoding: .utf8)
+        let steps = replaySteps(folder)
+        #expect(steps.map { $0.before.count } == [0, 1, 1])
+        #expect(steps.last?.after.count == 1)
+        #expect(steps[0].stats?.more == ["Coins/Coins Earned": "1.00M"])
+        #expect(steps[1].wave.stale == 3)
+        let model = CaptureModel()
+        model.replaying = true
+        steps.forEach(model.replay)
+        #expect(model.gemsGained == 6)
+        #expect(model.sweeps.first?.wave == 2)
+        #expect(model.sweeps.first?.value("Battle Report", "Coins Earned") == "2.00M")
+        #expect(model.events.last?.text == "the battle ended at wave 3, killed by Ranged")
+        #expect(model.moreKeys == ["Coins/Coins Earned"])
     }
 }

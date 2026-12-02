@@ -112,8 +112,7 @@ func describe(_ reading: Reading) -> String {
     let speed = reading.enemies["Basic"].flatMap { $0.count > 3 ? $0[3] : nil } ?? "?"
     var line = paint("T\(reading.tier!)", .bold, .cyan) + " " + paint("W" + padLeft(String(reading.panelWave!), 5), .bold)
     line += separator + ordinary
-    line += separator + group("elites", ["Vampire", "Scatter", "Ray"])
-    line += separator + group("fleets", ["Saboteur", "Commander", "Overcharge"])
+    for entry in chanceGroups { line += separator + group(entry.label, entry.names) }
     line += separator + paint("speed", .dim) + " " + padLeft(speed, 5)
     line += separator + paint("rate", .dim) + " " + padLeft(reading.spawnRate.map(String.init) ?? "?", 2)
     // Which reader gave this reading. Under --reader auto, "vote" marks one the matcher passed on.
@@ -191,12 +190,14 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
     record.table = reading.enemies
     record.complete = reading.complete
     record.reader = reading.reader == "match" ? "glyph" : "vote"
+    if reading.stale { record.stale = reading.headerWave ?? reading.panelWave }
     return record
 }
 
 func statsRecord(_ stats: StatsReading) -> StatsRecord {
     var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph, atEnd: true)
     for (name, text) in stats.texts { record.take(name, text) }
+    record.more = stats.more
     return record
 }
 

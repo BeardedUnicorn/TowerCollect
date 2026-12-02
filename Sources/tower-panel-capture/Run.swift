@@ -533,7 +533,7 @@ func runMain() -> Never {
     // --replay: a finished run's readings, shown in the dashboard (or, with --render, drawn once as
     // text). Nothing is captured and nothing is written.
     if let folder = options.replay {
-        let run = loadRun(folder)
+        let run = replaySteps(folder)
         MainActor.assumeIsolated {
             dashboardModel.folder = folder
             dashboardModel.replaying = true
@@ -547,12 +547,12 @@ func runMain() -> Never {
         if let size = options.render {
             MainActor.assumeIsolated {
                 for step in run {
-                    dashboardModel.record(step.wave, stats: step.stats)
+                    dashboardModel.replay(step)
                 }
-                // Every view, and each of the Capture view's five graphs.
-                for graph in 0..<8 {
-                    dashboardModel.graph = graph
-                    for inner in 0..<(graph == 7 ? 5 : 1) {
+                // Every view, and each of the Capture view's own graphs.
+                for view in DashView.allCases {
+                    dashboardModel.graph = view.rawValue
+                    for inner in 0..<view.inner {
                         dashboardModel.captureView = inner
                         Swift.print(renderDashboard(width: size.width, height: size.height))
                         Swift.print("")
@@ -586,7 +586,7 @@ func runMain() -> Never {
                 let batch = Array(run[shown..<min(run.count, shown + (replayToEnd.load(ordering: .relaxed) ? run.count : stride))])
                 onMain {
                     for step in batch {
-                        dashboardModel.record(step.wave, stats: step.stats)
+                        dashboardModel.replay(step)
                     }
                 }
                 shown += batch.count

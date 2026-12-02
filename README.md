@@ -86,24 +86,45 @@ what you get when the output is not a terminal.
 - **Header:** tier and wave, state, game speed, seconds per wave, time running. It turns yellow,
   then red ("stalled"), when no new wave has been read for several wave-lengths, and says how far
   the readers are behind the capture when they are.
-- **THIS WAVE:** the ordinary chances as bars, elites, fleets, speed, spawn rate, skips. A value
-  that changed this wave is lit.
-- **TOTAL ENEMIES:** the counts by type, each type's share, what the last wave added. It says
-  "as of wave N" when the counts are behind the wave shown.
+- **THIS WAVE:** the ordinary chances as bars, elites, fleets, speed, spawn rate, and the attack
+  and health skips. A value that changed this wave is lit.
+- **TOTAL ENEMIES:** the counts by type, each type's share, what the last wave added. A count the
+  game abbreviates ("1.31M") is shown as written. It says "as of wave N" when the counts are
+  behind the wave shown. On a wide terminal a last line gives the battle so far (coins and cells,
+  each per hour, and the game time) from the last pass through the whole STATS list.
 - **Views** (keys 1 to 7): enemies per wave; per unit of spawn rate; the mix seen against the
   panel's chances; the chances by wave; Basic's health, attack, speed and the spawn rate by wave;
   each type's share by wave; and the run by the hundred waves, in figures.
-- **Capture** (key 8, then `←` `→` through its five graphs): how the reading itself went. A strip
+- **Coins** (key 8): the rows of STATS that are read with every count (the coin sources, and
+  the orbs' kills), each as written and with what it gained over the last fifty readings, beside
+  the coins earned per wave. The rows are whatever the run kept (`statsMore`): none is named in
+  the code. A figure the game abbreviates moves in steps of its last digit, so a wave's gain is
+  no finer than that.
+- **Battle stats** (key 9): every section of the STATS list as the last pass through it read
+  them (`stats-sections.jsonl`), in columns; `,` and `.` turn the pages. A row's name that most
+  of the battle's passes do not have is a misreading and is left out, and a figure in none of
+  the forms the list writes is lit.
+- **Capture** (key 0, then `←` `→` through its five graphs): how the reading itself went. A strip
   with a cell for each wave showing how it was read (by glyph, by vote, incomplete, not at all),
   for both tabs; the seconds each wave took; the seconds the driver was away from STATS at
   WAVE INFO, against the wave's length; the seconds from a screenshot to its written row; and the share of readings
   that needed the vote beside the drawings learned.
 - **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
+  EVENTS also has what `events.jsonl` records that is news: gems claimed, a pass through STATS,
+  a battle's end and what ended it. LAST WAVES marks a stale panel. The footer counts the gems
+  the run has gained.
+
+A replay (`--replay`) shows all of this from the run's files, the events and passes in their
+places among the waves.
+
+The views are one list (`DashView` in Dashboard.swift): a view added there has its tab, its key,
+its place in `--render` and in the layout test.
 
 | Key | What it does |
 |---|---|
-| `1` to `8`, `←` `→`, Tab | Choose the view. |
+| `1` to `9`, `0`, `←` `→`, Tab | Choose the view. |
 | `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
+| `,` `.` | In the Battle stats view: the page before and the page after. |
 | `l` | Log panel: everything, only votes and training, off. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
 | `p` | Pause the capture: no looking, no clicking, so you can use the game. `p` again carries on. |

@@ -197,6 +197,12 @@ func eventLine(_ kind: String, _ fields: [String: Any], at: String, title: Strin
 func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
     guard !outDir.isEmpty else { return }
     append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
+    // The dashboard shows the ones that are news. (A start after a crash is printed as a
+    // warning, which is an event there already.)
+    guard outputView == .dashboard, kind != "relaunched" else { return }
+    var all = fields
+    if let title = lastPanelKey { all["title"] = title }
+    if let shown = gameEvent(kind, all) { onMain { dashboardModel.record(shown) } }
 }
 
 /// A look showed `screen`. When that is not what the last one showed, the change is recorded; a
