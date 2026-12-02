@@ -277,6 +277,161 @@ func waveThree() -> Reading {
         #expect(!moved.complete)
     }
 
+    /// The STATS lane as far as the untyped enemies go: each look is judged against the gap
+    /// allowed, and one that adds up becomes the last accepted reading.
+    final class Lane {
+        var gap = UntypedGap()
+        var last: StatsReading? = nil
+        var looks = 0
+
+        /// A look at `wave`: the type rows add up to `rows`, of which `scatters` are Scatters, and
+        /// the total stands `untyped` above them. Whether the reading was complete.
+        func look(wave: Int, rows: Int, scatters: Int, untyped: Int, tier: Int = 1) -> Bool {
+            var reading = StatsReading()
+            reading.tier = tier
+            reading.wave = wave
+            for name in statNames { reading.texts[name] = "0" }
+            reading.texts["Basic"] = String(rows - scatters)
+            reading.texts["Scatters"] = String(scatters)
+            reading.texts["Total Enemies"] = String(rows + untyped)
+            looks += 1
+            reading.untypedAllowed = gap.allowance(for: reading, after: last, look: looks)
+            guard reading.complete else { return false }
+            gap.accepted(reading, after: last)
+            last = reading
+            return true
+        }
+    }
+
+    /// A lane some way into a battle: two Scatters destroyed, 56 untyped enemies.
+    func laneWithTwoScatters() -> Lane {
+        let lane = Lane()
+        #expect(lane.look(wave: 800, rows: 1000, scatters: 0, untyped: 0))
+        #expect(!lane.look(wave: 824, rows: 1100, scatters: 1, untyped: 26))
+        #expect(lane.look(wave: 824, rows: 1101, scatters: 1, untyped: 26))
+        #expect(!lane.look(wave: 862, rows: 1200, scatters: 2, untyped: 56))
+        #expect(lane.look(wave: 862, rows: 1201, scatters: 2, untyped: 56))
+        #expect(lane.gap.allowed == 56)
+        return lane
+    }
+
+    /// The gap rises in the reading where the Scatters row rose, once a second look agrees.
+    @Test func theUntypedEnemiesRiseWithTheScattersRow() {
+        let lane = Lane()
+        #expect(lane.look(wave: 10, rows: 100, scatters: 0, untyped: 0))
+        // One look is not enough, and the same screenshot looked at twice is one look.
+        #expect(!lane.look(wave: 11, rows: 140, scatters: 1, untyped: 28))
+        #expect(lane.gap.allowed == 0)
+        #expect(lane.look(wave: 11, rows: 143, scatters: 1, untyped: 28))
+        #expect(lane.gap.allowed == 28)
+        #expect(lane.look(wave: 12, rows: 180, scatters: 1, untyped: 28))
+    }
+
+    /// A Scatter does not always add 28: 26 and 30 have been measured.
+    @Test(arguments: [26, 28, 30])
+    func aScatterAddsAboutThirtyUntypedEnemies(_ added: Int) {
+        let lane = laneWithTwoScatters()
+        #expect(!lane.look(wave: 900, rows: 1300, scatters: 3, untyped: 56 + added))
+        #expect(lane.look(wave: 900, rows: 1302, scatters: 3, untyped: 56 + added))
+        #expect(lane.gap.allowed == Double(56 + added))
+    }
+
+    /// The run of 2026-12-01: the Scatters row went 2 to 3 at wave 1003 with the gap still 56,
+    /// and the gap went to 86 at wave 1004.
+    @Test func theUntypedEnemiesRiseAWaveAfterTheScattersRow() {
+        let lane = laneWithTwoScatters()
+        #expect(lane.look(wave: 1002, rows: 126_356, scatters: 2, untyped: 56))
+        #expect(lane.look(wave: 1003, rows: 126_441, scatters: 3, untyped: 56))
+        #expect(!lane.look(wave: 1004, rows: 126_656, scatters: 3, untyped: 86))
+        #expect(lane.look(wave: 1004, rows: 126_660, scatters: 3, untyped: 86))
+        #expect(lane.gap.allowed == 86)
+        for wave in 1005...1022 { #expect(lane.look(wave: wave, rows: 126_660 + (wave - 1004) * 150, scatters: 3, untyped: 86)) }
+    }
+
+    /// A late rise that takes many looks to confirm is still taken, and so is one that comes
+    /// many waves after its Scatter: a split may be destroyed long after the Scatter was.
+    @Test func aLateRiseIsTakenHoweverLongItTakes() {
+        let lane = laneWithTwoScatters()
+        #expect(lane.look(wave: 1003, rows: 126_441, scatters: 3, untyped: 56))
+        // A wave's only look each time, and every other one misread: no two in a row agree.
+        for wave in 1004...1012 { #expect(!lane.look(wave: wave, rows: 126_656 + wave, scatters: 3, untyped: wave % 2 == 0 ? 80 : 88)) }
+        #expect(lane.look(wave: 1013, rows: 128_000, scatters: 3, untyped: 80))
+        #expect(lane.look(wave: 1014, rows: 128_150, scatters: 3, untyped: 80))
+        for wave in 1015...1040 { #expect(lane.look(wave: wave, rows: 128_150 + wave, scatters: 3, untyped: 80)) }
+        // The splits still about are destroyed in steps, long afterwards.
+        #expect(!lane.look(wave: 1041, rows: 140_000, scatters: 3, untyped: 84))
+        #expect(lane.look(wave: 1041, rows: 140_004, scatters: 3, untyped: 84))
+        #expect(!lane.look(wave: 1042, rows: 140_100, scatters: 3, untyped: 86))
+        #expect(lane.look(wave: 1043, rows: 140_200, scatters: 3, untyped: 86))
+        #expect(lane.gap.allowed == 86)
+    }
+
+    /// A gap above what the Scatters row allows is a misread digit, however many looks show it;
+    /// and the readings after it are judged as before.
+    @Test func aGapThatMovesWithNoScatterToAccountForItIsRefused() {
+        // No Scatter at all: no gap.
+        let fresh = Lane()
+        #expect(fresh.look(wave: 10, rows: 100, scatters: 0, untyped: 0))
+        for wave in 11...15 { #expect(!fresh.look(wave: wave, rows: 100 + wave, scatters: 0, untyped: 28)) }
+        #expect(fresh.gap.allowed == 0)
+        #expect(fresh.look(wave: 16, rows: 200, scatters: 0, untyped: 0))
+        // Two Scatters leave sixty splits at most: 86 needs a third.
+        let lane = laneWithTwoScatters()
+        for wave in 863...870 { #expect(lane.look(wave: wave, rows: 1201 + wave, scatters: 2, untyped: 56)) }
+        for wave in 871...875 { #expect(!lane.look(wave: wave, rows: 3000 + wave, scatters: 2, untyped: 86)) }
+        #expect(lane.gap.allowed == 56)
+        #expect(lane.look(wave: 876, rows: 4000, scatters: 2, untyped: 56))
+    }
+
+    /// A Scatter splits four times, into two each time.
+    @Test func aScatterLeavesThirtySplits() {
+        #expect(UntypedGap.splitsPerScatter == 30)
+        let lane = Lane()
+        #expect(lane.look(wave: 10, rows: 100, scatters: 0, untyped: 0))
+        #expect(!lane.look(wave: 11, rows: 140, scatters: 1, untyped: 31))
+        #expect(!lane.look(wave: 11, rows: 141, scatters: 1, untyped: 31))
+        #expect(lane.gap.allowed == 0)
+    }
+
+    /// The gap never falls within a battle, and does not rise by more than Scatters could add.
+    @Test func theGapNeitherFallsNorJumps() {
+        let lane = laneWithTwoScatters()
+        #expect(!lane.look(wave: 900, rows: 1300, scatters: 3, untyped: 26))
+        #expect(!lane.look(wave: 900, rows: 1301, scatters: 3, untyped: 26))
+        #expect(lane.gap.allowed == 56)
+        // A hundred more for one Scatter is a misread hundreds digit.
+        #expect(!lane.look(wave: 901, rows: 1400, scatters: 3, untyped: 156))
+        #expect(!lane.look(wave: 901, rows: 1402, scatters: 3, untyped: 156))
+        #expect(lane.gap.allowed == 56)
+        // Two Scatters between looks add twice as much.
+        #expect(!lane.look(wave: 902, rows: 1500, scatters: 4, untyped: 114))
+        #expect(lane.look(wave: 902, rows: 1503, scatters: 4, untyped: 114))
+    }
+
+    /// What is learned from a reading with one row missing waits until a Scatter's splits are gone.
+    @Test func aScatterDestroyedLatelyIsRemembered() {
+        let lane = laneWithTwoScatters()
+        func next(_ wave: Int, scatters: String = "2") -> StatsReading {
+            var reading = StatsReading()
+            reading.tier = 1
+            reading.wave = wave
+            reading.texts["Scatters"] = scatters
+            return reading
+        }
+        #expect(lane.gap.scatterLately(in: next(863), after: lane.last))
+        for wave in 863...866 { #expect(lane.look(wave: wave, rows: 1201 + wave, scatters: 2, untyped: 56)) }
+        #expect(!lane.gap.scatterLately(in: next(867), after: lane.last))
+        #expect(lane.gap.scatterLately(in: next(867, scatters: "3"), after: lane.last))
+    }
+
+    /// A new battle starts the untyped enemies again.
+    @Test func aNewBattleStartsTheUntypedEnemiesAgain() {
+        let lane = laneWithTwoScatters()
+        #expect(lane.look(wave: 1, rows: 12, scatters: 0, untyped: 0))
+        #expect(lane.gap.allowed == 0)
+        #expect(!lane.look(wave: 2, rows: 30, scatters: 0, untyped: 56))
+    }
+
     @Test func ofTwoFailedAttemptsTheOneWithATitleOrMoreRowsGoesBack() {
         func attempt(rows: Int, wave: Int? = nil) -> StatsReading {
             var reading = StatsReading()

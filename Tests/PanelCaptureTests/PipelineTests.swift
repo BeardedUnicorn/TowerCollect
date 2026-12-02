@@ -39,6 +39,7 @@ extension SharedStateTests {
         previousUnkept = nil
         count = 0
         lastStats = nil
+        statsGap = UntypedGap()
         return folder
     }
 

@@ -59,16 +59,9 @@ let readerMemory = ReaderMemory()
 /// What the STATS reader remembers from one reading to the next. It belongs to the thread that
 /// reads STATS screenshots: the STATS lane.
 final class StatsMemory: @unchecked Sendable {
-    /// Enemies in this battle's Total Enemies that are in none of its type rows.
-    ///
-    /// The type rows add up to the total until a Scatter is destroyed. On the Tier 1 run read to wave
-    /// 1003 the first Scatter left the total 28 above the rows for the rest of the run, and the battle
-    /// record showed the same 28. So the sum check allows for this many. It only ever moves when the
-    /// Scatters row has risen, and then only once two separate looks agree on the new figure: the
-    /// counts move between looks, a misread digit does not keep the same gap.
-    var statsUntyped: Double = 0.0
-    /// A gap seen once and not yet confirmed, with the look it was seen on.
-    var statsUntypedSeen: (gap: Double, look: Int)? = nil
+    /// Enemies in this battle's Total Enemies that are in none of its type rows, and when that
+    /// figure may move.
+    var statsGap = UntypedGap()
     var statsLooks: Int = 0
     /// The last complete STATS reading, which a new one may not fall below.
     var lastStats: StatsReading? = nil
@@ -243,8 +236,7 @@ var matchFailure: String {
     set { Thread.current.threadDictionary["matchFailure"] = newValue }
 }
 var readerCounts: (match: Int, vote: Int) { get { readerMemory.readerCounts } set { readerMemory.readerCounts = newValue } }
-var statsUntyped: Double { get { statsMemory.statsUntyped } set { statsMemory.statsUntyped = newValue } }
-var statsUntypedSeen: (gap: Double, look: Int)? { get { statsMemory.statsUntypedSeen } set { statsMemory.statsUntypedSeen = newValue } }
+var statsGap: UntypedGap { get { statsMemory.statsGap } set { statsMemory.statsGap = newValue } }
 var statsLooks: Int { get { statsMemory.statsLooks } set { statsMemory.statsLooks = newValue } }
 var lastStats: StatsReading? { get { statsMemory.lastStats } set { statsMemory.lastStats = newValue } }
 var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? { get { learning.loadedTemplates } set { learning.loadedTemplates = newValue } }

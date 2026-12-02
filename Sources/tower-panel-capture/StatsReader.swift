@@ -58,6 +58,81 @@ struct StatsReading: Sendable {
     }
 }
 
+/// The enemies in a battle's Total Enemies that are in none of its type rows, and the rule for
+/// when that figure may move.
+///
+/// They are the splits of Scatters. A Scatter splits four times, into two each time (the wiki's
+/// "Enemies" page, and the SDK's ENEMY_TYPE_SUMMARIES: splitCount 4), so one Scatter leaves
+/// 2 + 4 + 8 + 16 = 30 splits. The Scatters row counts the Scatter itself; each split destroyed
+/// adds one to Total Enemies and to no row. So:
+/// - the gap is never more than 30 for each Scatter the row shows. Measured over four runs a
+///   Scatter added 28, 28, 28, 26, 30 and 30: not every split ends up counted;
+/// - the splits are destroyed after the Scatter, so the gap rises after the Scatters row does,
+///   and not always in the same reading. On the Tier 1 run of 2026-12-01 the row went 2 to 3 at
+///   wave 1003 with the gap still 56, and the gap went to 86 at wave 1004. Where splits live
+///   longer it may rise in several steps.
+/// (The rule was once that the gap moved only in the reading where the Scatters row rose. That
+/// run's gap was then refused at every wave from 1004 on, and no STATS reading was complete again.)
+///
+/// The gap may therefore rise in any reading, to no more than `splitsPerScatter` for each Scatter
+/// its row shows, once two separate looks agree on the new figure: the counts move between
+/// looks, and a misread digit does not keep the same gap. It never falls within a battle. A gap
+/// above what the Scatters row allows (any gap at all, with no Scatter) is a misread.
+struct UntypedGap: Sendable {
+    /// The splits one Scatter leaves: it splits four times, into two each time.
+    static let splitsPerScatter = Double((1...4).reduce(0) { $0 + (1 << $1) })
+    /// How many waves after the Scatters row rose its splits are taken to be still about. (Only
+    /// for what is learned from a reading with a row missing; the gap itself may rise later.)
+    static let waves = 3
+
+    /// What Total Enemies may stand above the type rows by.
+    private(set) var allowed: Double = 0
+    /// A gap seen once and not yet confirmed, with the look it was seen on.
+    private(set) var seen: (gap: Double, look: Int)? = nil
+    /// The wave of the accepted reading in which the Scatters row last rose.
+    private(set) var scatterWave: Int? = nil
+
+    /// Whether `reading` is of the battle the last accepted reading was of. Counts only ever
+    /// rise within a battle; a wave lower than the last one read is a new battle.
+    static func sameBattle(_ reading: StatsReading, as last: StatsReading?) -> Bool {
+        last.map { $0.tier == reading.tier && ($0.wave ?? 0) <= (reading.wave ?? 0) } ?? false
+    }
+
+    /// Whether a Scatter was destroyed in `reading` or shortly before the accepted reading
+    /// `last`, so that its splits are likely being destroyed now and the gap is on the move.
+    func scatterLately(in reading: StatsReading, after last: StatsReading?) -> Bool {
+        guard let scatters = reading.value("Scatters") else { return true }
+        guard Self.sameBattle(reading, as: last), let last = last else { return scatters > 0 }
+        if scatters > last.value("Scatters") ?? 0 { return true }
+        guard let rose = scatterWave, let wave = last.wave else { return false }
+        return wave >= rose && wave - rose <= Self.waves
+    }
+
+    /// What `reading` may stand above its type rows by. `look` numbers the screenshot it was read
+    /// from; `last` is the last accepted reading. A new battle starts the figure again, and a
+    /// higher gap that the Scatters row allows is taken once a second look shows the same one.
+    mutating func allowance(for reading: StatsReading, after last: StatsReading?, look: Int) -> Double {
+        if !Self.sameBattle(reading, as: last), last != nil, reading.wave != nil { self = UntypedGap() }
+        if let gap = reading.untyped, gap > allowed, reading.wave != nil,
+           let scatters = reading.value("Scatters"), gap <= Self.splitsPerScatter * scatters {
+            if let seen = seen, seen.gap == gap, seen.look != look {
+                allowed = gap
+                self.seen = nil
+            } else if seen?.gap != gap {
+                seen = (gap, look)
+            }
+        }
+        return allowed
+    }
+
+    /// `reading` passed every check and is the new last accepted reading, after `last`.
+    mutating func accepted(_ reading: StatsReading, after last: StatsReading?) {
+        let before = Self.sameBattle(reading, as: last) ? last?.value("Scatters") ?? 0 : 0
+        if let scatters = reading.value("Scatters"), scatters > before { scatterWave = reading.wave }
+        seen = nil
+    }
+}
+
 /// What one of the last digit of a count is worth, as the tab wrote it: nothing for a whole
 /// number, which is exact, and 10,000 for "1.31M".
 func lastDigit(of text: String) -> Double {
@@ -219,27 +294,13 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             }
         }
         // Counts only ever rise within a battle. A wave lower than the last one read is a new
-        // battle, and there the counts start again.
-        let sameBattle = lastStats.map { $0.tier == reading.tier && ($0.wave ?? 0) <= (reading.wave ?? 0) } ?? false
-        if !sameBattle, lastStats != nil, reading.wave != nil, statsUntyped != 0 {
-            statsUntyped = 0
-            statsUntypedSeen = nil
-        }
-        // A Scatter has been destroyed since the last accepted reading and the total now stands
-        // further above the type rows: take the new gap once a second look shows the same one.
-        if let gap = reading.untyped, gap > statsUntyped, reading.wave != nil,
-           let scatters = reading.value("Scatters"), scatters > (sameBattle ? lastStats!.value("Scatters") ?? 0 : 0) {
-            if let seen = statsUntypedSeen, seen.gap == gap, seen.look != look {
-                statsUntyped = gap
-                statsUntypedSeen = nil
-            } else if statsUntypedSeen?.gap != gap {
-                statsUntypedSeen = (gap, look)
-            }
-        }
-        reading.untypedAllowed = statsUntyped
+        // battle, and there the counts start again: the untyped enemies with them.
+        let sameBattle = UntypedGap.sameBattle(reading, as: lastStats)
+        reading.untypedAllowed = statsGap.allowance(for: reading, after: lastStats, look: look)
         let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
         if reading.complete, notFallen {
             reading.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
+            statsGap.accepted(reading, after: lastStats)
             if let pixels = pixels { learnStats(pixels, cells, reading) }
             return reading
         }
@@ -250,9 +311,10 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         let unread = statParts.filter { reading.texts[$0] == nil }
         if unread.count == 1, notFallen, let pixels = pixels, let total = reading.value("Total Enemies"), reading.wave != nil,
            firstMatch(#"^\d+$"#, in: reading.texts["Total Enemies"] ?? "") != nil {
-            // (Not when the Scatters count has just moved: the untyped enemies may have moved with it.)
-            let others = statParts.filter { $0 != unread[0] }.compactMap { reading.value($0) }.reduce(0, +) + statsUntyped
-            let scattersSteady = unread[0] != "Scatters" && reading.value("Scatters") == (sameBattle ? lastStats!.value("Scatters") : 0)
+            // (Not when a Scatter has been destroyed now or lately: its splits are being destroyed,
+            // and the untyped enemies are moving with them.)
+            let others = statParts.filter { $0 != unread[0] }.compactMap { reading.value($0) }.reduce(0, +) + statsGap.allowed
+            let scattersSteady = unread[0] != "Scatters" && !statsGap.scatterLately(in: reading, after: lastStats)
             if total >= others, scattersSteady {
                 var filled = reading
                 filled.texts[unread[0]] = String(Int(total - others))
