@@ -164,10 +164,13 @@ func runStats() -> Never {
         print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
     }
     print("")
-    // `./capture` started the tool again after it crashed: the run's history says so.
+    // `./capture` started the tool again, after it crashed or its text recognition stopped
+    // working (`RecogniserOutage`): the run's history says so.
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
-        print(timePrefix(stamp()) + warning("the tool crashed and was started again (\(again) so far). It carries on from the screen the game is on."))
-        recordEvent("relaunched", ["count": again])
+        let reason = environment["TOWER_CAPTURE_RELAUNCH_REASON"] ?? "crash"
+        let what = reason == "recognition" ? "its text recognition stopped working and it was started again" : "the tool crashed and was started again"
+        print(timePrefix(stamp()) + warning("\(what) (\(again) so far). It carries on from the screen the game is on."))
+        recordEvent("relaunched", ["count": again, "reason": reason])
     }
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     if !options.noSetup { setUpForStats() }
@@ -179,6 +182,7 @@ func runStats() -> Never {
     driver.extraLooks = 0
     driver.lastSweepAt = Date()
     driver.waveSeenAt = Date()
+    var outageSaid = false
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
@@ -195,6 +199,14 @@ func runStats() -> Never {
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
         let started = Date()
+        let failingSince = recogniser.failingSince
+        if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
+            restartForRecognition()
+        } else if let since = failingSince, started.timeIntervalSince(since) >= RecogniserOutage.patience, !outageSaid {
+            outageSaid = true
+            print(timePrefix(stamp()) + warning("text recognition has failed for a minute and does not come back in the same process. "
+                + "STATS is read by glyph meanwhile; gems, upgrades, sweeps and the end of a battle wait for it. Stop and start the run again (./capture does that by itself)."))
+        }
         // One look, and whatever it leads to. This thread runs for the whole capture, so what
         // the system autoreleases along the way is let go at the end of each look.
         autoreleasepool {
@@ -232,6 +244,8 @@ func runStats() -> Never {
                     } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
                         // One wave for too long: the battle may be over behind the modal.
                         lookBehindModal(under: shot.image)
+                    } else if failingSince != nil {
+                        // Gems, upgrades and sweeps are found and read by the recogniser: they wait for it.
                     } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
                         // The wave's table and a count are in hand: the modal can be left for a moment.
                         peekForGems()
@@ -655,6 +669,10 @@ func runMain() -> Never {
         probeUpgrades()
         exit(0)
     }
+
+    // From here this process watches the game, maybe for hours: its recogniser's model is kept
+    // apart from any other process's (see `liveProcessName`).
+    takeLiveProcessName()
 
     // The dashboard is the view in a terminal; --plain, a pipe or a dumb terminal get the log.
     let useDashboard = !options.plain && !options.once && isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0

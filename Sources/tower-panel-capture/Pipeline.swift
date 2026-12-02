@@ -227,8 +227,9 @@ final class ReadPipeline: @unchecked Sendable {
 
     /// The last "read by vote" line said. Only the STATS lane touches it.
     private var lastVoteSaid = ""
-    /// Whether the last STATS screenshot went unread by the recogniser. Only the STATS lane touches it.
-    private var statsUnread = false
+    /// How the last STATS screenshot was read: "read" as usual, "layout" by glyph with the
+    /// recogniser failing, "unread" not at all. Only the STATS lane touches it.
+    private var statsWay = "read"
 
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
@@ -251,12 +252,16 @@ final class ReadPipeline: @unchecked Sendable {
             // Hardly any of the section's rows: the list is no longer scrolled to Total Enemies.
             statsLost.store(true, ordering: .relaxed)
         }
-        if stats.unread != statsUnread {
-            // Said when it starts and when it ends. The screenshots are still taken and kept, so
-            // the waves in between can be read again afterwards (--reread).
-            statsUnread = stats.unread
+        // Said when it starts and when it ends. The screenshots are still taken and kept, so
+        // the waves in between can be read again afterwards (--reread). A reading by layout that
+        // falls short is still the layout's: the way only changes with the recogniser.
+        let way = stats.fromLayout ? "layout" : stats.unread ? "unread" : "read"
+        if way != statsWay {
+            statsWay = way
             let why = recogniser.failure ?? "it gave no words for a screen showing the STATS tab"
-            print(timePrefix(job.capturedAt) + (stats.unread
+            print(timePrefix(job.capturedAt) + (way == "layout"
+                ? warning("text recognition is failing (\(why)): STATS is read by glyph from where its rows last were.")
+                : way == "unread"
                 ? paint("✗ STATS is not being read: text recognition is failing (\(why)). Its screenshots are still kept.", .bold, .red)
                 : paint("✓ STATS is being read again", .green)))
         }

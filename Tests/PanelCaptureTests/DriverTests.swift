@@ -41,6 +41,21 @@ private let tile = ("Wave 5", 0.582, 0.568)
     }
 }
 
+@Suite struct RecogniserOutageTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func aRunThatTheScriptStartedEndsAfterAMinuteOfFailure() {
+        #expect(!RecogniserOutage.restartDue(failingSince: start, now: start.addingTimeInterval(59.9), underScript: true))
+        #expect(RecogniserOutage.restartDue(failingSince: start, now: start.addingTimeInterval(60), underScript: true))
+        #expect(RecogniserOutage.exitCode == 75)
+    }
+
+    @Test func aRunStartedByHandOrARecogniserThatAnswersCarriesOn() {
+        #expect(!RecogniserOutage.restartDue(failingSince: start, now: start.addingTimeInterval(3600), underScript: false))
+        #expect(!RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(3600), underScript: true))
+    }
+}
+
 @Suite struct PauseCheckTests {
     @Test func thePauseIsClickedAgainUntilZeroIsReadBack() {
         var check = PauseCheck()

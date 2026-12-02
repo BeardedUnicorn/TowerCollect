@@ -65,6 +65,9 @@ final class StatsMemory: @unchecked Sendable {
     var statsLooks: Int = 0
     /// The last complete STATS reading, which a new one may not fall below.
     var lastStats: StatsReading? = nil
+    /// Where the last complete reading found the title and the rows, for reading them while the
+    /// recogniser is failing.
+    var statsLayout: StatsLayout? = nil
 }
 let statsMemory = StatsMemory()
 
@@ -263,6 +266,7 @@ var readerCounts: (match: Int, vote: Int) { get { readerMemory.readerCounts } se
 var statsGap: UntypedGap { get { statsMemory.statsGap } set { statsMemory.statsGap = newValue } }
 var statsLooks: Int { get { statsMemory.statsLooks } set { statsMemory.statsLooks = newValue } }
 var lastStats: StatsReading? { get { statsMemory.lastStats } set { statsMemory.lastStats = newValue } }
+var statsLayout: StatsLayout? { get { statsMemory.statsLayout } set { statsMemory.statsLayout = newValue } }
 var loadedTemplates: (values: TemplateIndex, title: TemplateIndex)? { get { learning.loadedTemplates } set { learning.loadedTemplates = newValue } }
 /// (Read and set with the lock held, like the rest of what is learned: the driver loads the
 /// templates on its own thread while the STATS lane reads with them.)

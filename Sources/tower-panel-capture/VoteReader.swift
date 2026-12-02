@@ -100,16 +100,27 @@ final class Shot: @unchecked Sendable {
 
 /// The system recogniser, and whether it is working.
 ///
-/// A request can fail outright: on 2026-11-30 the Neural Engine lost its compiled model in the
-/// middle of a run (the disk was nearly full) and every request after that threw, for as long as
-/// the process lived. A failure is not "no text on the screen", so it is kept here for the
-/// readers and the driver to ask about. (Making the failed request again on the CPU was tried and
-/// failed the same way.) Guarded by its lock: any thread may ask.
+/// A request can fail outright, and once one has, every request after it throws for as long as
+/// the process lives (`CRImageReaderError error 1`; in the system log, E5RT cannot make an
+/// operation from its precompiled model, code 13). Seen on 2026-11-30, 2026-12-01 and
+/// 2026-12-02. On the last two, a Debug build of `tower-panel-capture` had been started beside
+/// the run: the model the recogniser runs is compiled into a cache named after the process, a
+/// different binary of that name compiles it again, and a recogniser already running from the
+/// old one fails when it is done (reproduced on 2026-12-02: a release --reread failed 77 seconds
+/// after a Debug --ocr-file started). A live capture now goes by its own name
+/// (`liveProcessName`), so a one-off process cannot do that to it; a failure that comes all the
+/// same ends the run so that `./capture` can start a fresh process (`RecogniserOutage`).
+///
+/// A failure is not "no text on the screen", so it is kept here for the readers and the driver
+/// to ask about. (Making the failed request again on the CPU was tried: it answered once at
+/// most.) Guarded by its lock: any thread may ask.
 final class Recogniser: @unchecked Sendable {
     typealias Request = @Sendable (_ image: CGImage, _ region: CGRect?, _ level: VNRequestTextRecognitionLevel, _ onCPU: Bool) throws -> [Word]
     private let lock = NSLock()
     private var request: Request
     private var failed: String? = nil
+    /// When the failing began: the first failed request since the last one that answered.
+    private var failedAt: Date? = nil
     private var asked = 0
     /// TOWER_RECOGNISER_CPU=1 runs every request on the CPU.
     private var onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
@@ -126,6 +137,13 @@ final class Recogniser: @unchecked Sendable {
         return failed
     }
 
+    /// Since when every request has failed, or nil when the last one answered.
+    var failingSince: Date? {
+        lock.lock()
+        defer { lock.unlock() }
+        return failed == nil ? nil : failedAt
+    }
+
     /// The words, or nil when the request failed.
     func words(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel) -> [Word]? {
         lock.lock()
@@ -138,6 +156,7 @@ final class Recogniser: @unchecked Sendable {
             defer { lock.unlock() }
             let before = failed
             failed = failure
+            if failure == nil { failedAt = nil } else if before == nil { failedAt = Date() }
             return before
         }
         do {
@@ -169,6 +188,7 @@ final class Recogniser: @unchecked Sendable {
         lock.lock()
         self.request = request
         failed = nil
+        failedAt = nil
         lock.unlock()
     }
 
@@ -179,6 +199,41 @@ final class Recogniser: @unchecked Sendable {
 }
 struct RecogniserStopped: Error {}
 let recogniser = Recogniser()
+
+/// When a capture gives up on a failing recogniser. The failure lasts for the life of the
+/// process and a new process has a recogniser that works, so a run that `./capture` started
+/// (and will start again) ends after a minute of it, with `exitCode`. Until then STATS is read by
+/// glyph (`StatsLayout`), and the looks that need the recogniser (gems, sweeps) wait. A run
+/// started by hand carries on like that, and says once that starting it again would help.
+enum RecogniserOutage {
+    static let patience: TimeInterval = 60
+    /// The status that asks `./capture` to start the tool again (EX_TEMPFAIL).
+    static let exitCode: Int32 = 75
+    /// Whether `./capture` started this process: it says how many times it has started it again.
+    static var underScript: Bool { environment["TOWER_CAPTURE_RELAUNCH"] != nil }
+
+    static func restartDue(failingSince: Date?, now: Date, underScript: Bool) -> Bool {
+        guard underScript, let since = failingSince else { return false }
+        return now.timeIntervalSince(since) >= patience
+    }
+}
+
+/// The name a live capture goes by. The recogniser's model is compiled into a cache named after
+/// the process (~/Library/Caches/<name>/com.apple.e5rt.e5bundlecache), and another binary of the
+/// same name (a Debug build, another checkout's) compiles it again beneath a running process,
+/// whose recogniser then fails for good. A capture is the one process that runs for hours, so it
+/// has a name, and a cache, of its own: the one-off modes (--ocr-file, --reread, the probes) keep
+/// the program's name and cannot reach it. Checked on 2026-12-02: the cache moves with the name,
+/// and a live capture read on while a Debug --ocr-file rebuilt the other one. Its first start
+/// compiles its own cache (about a minute); later ones take seconds.
+let liveProcessName = "tower-panel-capture-live"
+
+/// Takes `liveProcessName`, before the recogniser is first asked anything.
+func takeLiveProcessName() {
+    ProcessInfo.processInfo.processName = liveProcessName
+    // setprogname keeps the pointer it is given: the copy is never freed.
+    setprogname(strdup(liveProcessName))
+}
 
 /// One request to the system recogniser.
 func visionWords(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel, onCPU: Bool) throws -> [Word] {

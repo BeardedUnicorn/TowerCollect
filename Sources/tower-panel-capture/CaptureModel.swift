@@ -174,7 +174,10 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         let cost = fields["cost"] as? Double ?? 0
         return GameEvent(text: "▲ \(levels) upgrade level\(levels == 1 ? "" : "s") bought" + (cost > 0 ? " for $\(abbreviated(cost))" : ""), wave: wave)
     case "relaunched":
-        return GameEvent(text: "the tool crashed and was started again" + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
+        let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
+        return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
+    case "recogniserRestart":
+        return GameEvent(text: "text recognition failed for a minute: ending the run for ./capture to start it again", wave: wave, kind: .warning)
     default:
         return nil
     }

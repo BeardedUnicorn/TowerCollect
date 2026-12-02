@@ -34,6 +34,11 @@ cause: after some hours it overruns the main thread's stack, so `./capture` also
 with the largest stack the system allows. Running `.build/release/tower-panel-capture` by hand
 gets neither.
 
+It does the same when the tool's text recognition has stopped working for a minute (see "When
+readings are incomplete"): the tool writes what it has and ends itself with status 75, and
+`./capture` starts it again, with `"reason": "recognition"` on the `relaunched` event. These
+starts count towards the same three in ten minutes.
+
 Start it before a battle, or during one:
 
 - Before: it waits for the battle, pauses it the moment it appears, sets itself up, then sets the
@@ -424,12 +429,27 @@ try what a run does when the recogniser stops.
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
-- **`✗ text recognition is failing` / `✗ STATS is not being read`:** the system's text recogniser
-  stopped answering (seen once when the disk was nearly full and the Neural Engine lost its
-  compiled model; it stayed down for as long as the process lived). Wave Info is still read (the
-  matcher needs no recogniser) and the driver still returns to STATS and keeps each wave's
-  `-stats.png`, but no count is read until the recogniser answers again: free some disk space and
-  start the run again.
+- **`✗ text recognition is failing`:** the system's text recogniser stopped answering, and it does
+  not come back for as long as the process lives. Seen on 2026-11-30, 2026-12-01 and 2026-12-02.
+  On the last two, a Debug build of `tower-panel-capture` (a `--ocr-file` or a probe, run from
+  another checkout) had been started beside the run. The recogniser's model is compiled into a
+  cache named after the process (`~/Library/Caches/<name>/com.apple.e5rt.e5bundlecache`), and a
+  different binary of the same name compiles it again (a minute or two, measured). When it is
+  done, a recogniser already running from the old one fails for good. This was reproduced:
+  a release `--reread` failed 77 seconds after a Debug `--ocr-file` started; two copies of one
+  build do not do it. So a capture now goes by the name `tower-panel-capture-live`, with a cache
+  of its own: the one-off modes keep the program's name and cannot reach it (also reproduced: the
+  live capture read on through the same rebuild). Its first start compiles that cache, about a
+  minute of "Getting ready", and later starts take seconds. If the recogniser fails all the same:
+  - Wave Info is still read (the matcher needs no recogniser).
+  - STATS is read by glyph from where its rows were the last time the recogniser read them
+    (the driver keeps the list where it was). The log says "STATS is read by glyph from where its
+    rows last were", and `readings.jsonl` has `"statsReader": "layout"`. The other sections on
+    the screenshot (`statsMore`) are not read.
+  - Gem looks, upgrade visits and sweeps wait: they need the recogniser to find what they look for.
+  - After a minute, a run that `./capture` started ends itself and is started again (see "Start").
+    A run started by hand says so once and carries on as above.
+  The kept `-stats.png` of any wave that went unread can be read again with `--reread`.
 
 ## Code and tests
 

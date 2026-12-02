@@ -45,7 +45,8 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
                                  "unsettled": reading.unsettled, "reader": reading.reader]
     if let stats = stats {
         object["stats"] = stats.texts
-        object["statsReader"] = stats.byGlyph ? "glyph" : "vote"
+        // "layout": by glyph, with the recogniser failing (see StatsLayout).
+        object["statsReader"] = stats.fromLayout ? "layout" : stats.byGlyph ? "glyph" : "vote"
         // The count is the last one read before the wave ended. (Runs made while the tool dwelt
         // on WAVE INFO have no such mark: their count was read as the wave began.)
         object["statsAt"] = "end"

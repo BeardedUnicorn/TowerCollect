@@ -514,11 +514,59 @@ extension SharedStateTests {
 
     @Test func aScreenshotTheRecogniserCouldNotReadDoesNotSayTheListIsLost() {
         recogniser.replace { _, _, _, _ in throw Down() }
+        statsLayout = nil
         defer { recogniser.replace() }
         let reading = readStats(Self.blank)
         #expect(reading.unread)
+        #expect(!reading.fromLayout)
         #expect(reading.texts.isEmpty)
         #expect(!statsListLost(reading))
+    }
+
+    @Test func anOutageIsTimedFromItsFirstFailure() {
+        let one = Recogniser { _, _, _, _ in throw Down() }
+        #expect(one.failingSince == nil)
+        _ = one.words(Self.blank, region: nil, level: .accurate)
+        let since = one.failingSince
+        #expect(since != nil)
+        _ = one.words(Self.blank, region: nil, level: .accurate)
+        #expect(one.failingSince == since)
+        one.replace { _, _, _, _ in [Self.word] }
+        _ = one.words(Self.blank, region: nil, level: .accurate)
+        #expect(one.failingSince == nil)
+    }
+
+    /// Words for the Total Enemies section: the title, and each row's label down the left.
+    static func sectionWords(title: [String] = ["Tier", "7", "-", "Wave", "312"]) -> [Word] {
+        let titleWords = title.enumerated().map { Word(text: $0.element, box: CGRect(x: 0.35 + Double($0.offset) * 0.06, y: 0.83, width: 0.05, height: 0.025)) }
+        let labels = statNames.enumerated().map { Word(text: $0.element, box: CGRect(x: 0.18, y: 0.66 - Double($0.offset) * 0.028, width: 0.15, height: 0.017)) }
+        // The section's heading, centred above the rows: the row is the "Total Enemies" further left.
+        return titleWords + labels + [Word(text: "Total Enemies", box: CGRect(x: 0.4, y: 0.7, width: 0.2, height: 0.02))]
+    }
+
+    @Test func aLayoutIsTheTitleAndEveryRowsLabelAndNoText() throws {
+        let words = Self.sectionWords()
+        let layout = try #require(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words))
+        #expect(layout.labels.map { $0.text } == statNames)
+        #expect(layout.labels.first?.box.minX == 0.18)
+        // Without a title, or with a row's label missing, there is nothing to read the rows by.
+        #expect(StatsLayout(width: 64, height: 64, title: [], words: words) == nil)
+        #expect(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words.filter { $0.text != "Saboteur" }) == nil)
+    }
+
+    @Test func aFailingRecogniserLeavesTheReadingToTheLayout() throws {
+        let words = Self.sectionWords()
+        statsLayout = try #require(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words))
+        recogniser.replace { _, _, _, _ in throw Down() }
+        defer { recogniser.replace(); statsLayout = nil }
+        let reading = readStats(Self.blank)
+        #expect(reading.fromLayout)
+        // A blank picture has no counts: unread, which does not say the list is lost.
+        #expect(reading.unread && !reading.complete)
+        #expect(!statsListLost(reading))
+        // A layout from a screenshot of another size is not used.
+        statsLayout = StatsLayout(width: 1284, height: 1902, title: Array(words.prefix(5)), words: words)
+        #expect(!readStats(Self.blank).fromLayout)
     }
 
     @Test func wordsWithHardlyAnyRowsAmongThemSayTheListIsLost() {
@@ -603,4 +651,106 @@ extension SharedStateTests {
     @Test func colourIsStripped() {
         #expect(stripColor("\u{1B}[1;36mT1\u{1B}[0m W3") == "T1 W3")
     }
+}
+
+/// The STATS reader with the recogniser failing, against kept screenshots: when
+/// TOWER_FIXTURES_ROOT names the folder of runs (they are a player's own game and are not in the
+/// repository). Read in a compiled build, as GlyphAccuracyTests are:
+///
+///   TOWER_FIXTURES_ROOT=$PWD/out swift test -c release -Xswiftc -enable-testing --filter SavedStatsLayoutTests
+extension SharedStateTests {
+@Suite struct SavedStatsLayoutTests {
+    struct Down: Error {}
+    static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
+
+    /// A run's kept STATS screenshots in the order they were taken, each with its stats.csv row.
+    static func kept(_ run: String) -> [(path: String, row: [String: String])] {
+        guard let root = root, let csv = try? String(contentsOfFile: "\(root)/\(run)/stats.csv", encoding: .utf8) else { return [] }
+        let lines = csv.split(whereSeparator: \.isNewline).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+        guard let header = lines.first else { return [] }
+        return lines.dropFirst().compactMap { cells in
+            let row = Dictionary(zip(header, cells), uniquingKeysWith: { first, _ in first })
+            guard let file = row["file"], FileManager.default.fileExists(atPath: "\(root)/\(run)/\(file)") else { return nil }
+            return ("\(root)/\(run)/\(file)", row)
+        }
+    }
+
+    /// The reader as a run starts it: nothing remembered, the recogniser working.
+    static func fresh() {
+        lastStats = nil
+        statsGap = UntypedGap()
+        statsLayout = nil
+        recogniser.replace()
+    }
+
+    /// Reads `path` as the STATS lane does, keeping a complete reading as the last one. A run
+    /// looks about eight times a wave, and takes a new figure for the battle's untyped enemies (a
+    /// Scatter's splits) once two looks agree on it: a reading that falls short is looked at again.
+    static func read(_ path: String) -> StatsReading? {
+        guard let image = loadImage(path) else { return nil }
+        var reading = readStats(image)
+        if !reading.complete { reading = readStats(image) }
+        if reading.complete { lastStats = reading }
+        return reading
+    }
+
+    @Test(.enabled(if: root != nil)) func countsReadByLayoutAreTheCountsTheRecogniserRead() throws {
+        // Tier 1 to wave 1004: the title gains a digit at 1000 and is still found where it was.
+        let shots = Self.kept("2026-12-01T12-22-53").filter { $0.row["complete"] == "yes" }
+        guard shots.count > 30 else { return }
+        Self.fresh()
+        defer { Self.fresh() }
+        let start = shots.count - 26
+        let first = try #require(Self.read(shots[start].path))
+        #expect(first.complete && !first.fromLayout && statsLayout != nil)
+        recogniser.replace { _, _, _, _ in throw Down() }
+        var crossed = false
+        for shot in shots[(start + 1)...] {
+            let reading = try #require(Self.read(shot.path))
+            #expect(reading.fromLayout && reading.complete, "\(shot.path)")
+            #expect(reading.wave == shot.row["wave"].flatMap { Int($0) }, "\(shot.path)")
+            for name in statNames {
+                #expect(reading.texts[name] == shot.row[name.replacingOccurrences(of: " ", with: "")], "\(name) in \(shot.path)")
+            }
+            if (first.wave ?? 0) < 1000, (reading.wave ?? 0) >= 1000 { crossed = true }
+        }
+        #expect(crossed)
+    }
+
+    /// The runs whose recogniser stopped: the STATS screenshots it could not read are kept, with
+    /// no wave in stats.csv. Read by layout, from the last screenshot the recogniser did read (or,
+    /// when the run kept none, from the first of them read with the recogniser working now), every
+    /// one is complete, and the counts and waves rise.
+    @Test(.enabled(if: root != nil), arguments: ["2026-11-30T16-38-40", "2026-12-01T17-31-07", "2026-12-02T13-34-27"])
+    func theWavesAnOutageLostAreReadByLayout(run: String) throws {
+        let shots = Self.kept(run)
+        let good = shots.lastIndex { $0.row["complete"] == "yes" }
+        let lost = shots[((good ?? -1) + 1)...].filter { ($0.row["wave"] ?? "").isEmpty }
+        guard lost.count > 5 else { return }
+        Self.fresh()
+        defer { Self.fresh() }
+        let base = good.map { shots[$0].path } ?? lost.first!.path
+        #expect(try #require(Self.read(base)).complete)
+        recogniser.replace { _, _, _, _ in throw Down() }
+        var byLayout: [(path: String, reading: StatsReading)] = []
+        for shot in (good == nil ? lost.dropFirst() : lost[...]) {
+            let before = lastStats
+            let reading = try #require(Self.read(shot.path))
+            #expect(reading.fromLayout && reading.complete, "\(shot.path)")
+            if let before = before, reading.complete {
+                #expect((reading.wave ?? 0) >= (before.wave ?? 0), "\(shot.path)")
+                #expect((reading.value("Total Enemies") ?? 0) >= (before.value("Total Enemies") ?? 0), "\(shot.path)")
+            }
+            byLayout.append((shot.path, reading))
+        }
+        // And what the layout read is what the recogniser, working, finds (every fourth one).
+        Self.fresh()
+        for (index, item) in byLayout.enumerated() where index % 4 == 0 {
+            guard let again = Self.read(item.path) else { continue }
+            if again.complete {
+                #expect(again.texts == item.reading.texts && again.wave == item.reading.wave, "\(item.path)")
+            }
+        }
+    }
+}
 }

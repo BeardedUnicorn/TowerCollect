@@ -207,13 +207,24 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
 }
 
 /// Stops from inside a step: writes what is held, prints the totals, and leaves.
-func stopNow() -> Never {
+func stopNow(code: Int32 = 0) -> Never {
     beginClosing()
     print("")
     // Everything screenshotted is read and written before the totals are said.
     pipeline.drain()
     sayClosingSummary()
-    endProgram(0)
+    endProgram(code)
+}
+
+/// Ends a run that `./capture` started, its recogniser having failed for a minute
+/// (`RecogniserOutage`), for the script to start the tool again. Everything screenshotted is read
+/// and written first, as at any stop; the game is left as it is, and the new process sets it up
+/// from there.
+func restartForRecognition() -> Never {
+    let why = recogniser.failure ?? "no answer"
+    print(timePrefix(stamp()) + paint("✗ text recognition has failed for a minute (\(why)). Ending this run for ./capture to start the tool again: a new process can read text.", .bold, .red))
+    recordEvent("recogniserRestart", ["failure": why])
+    stopNow(code: RecogniserOutage.exitCode)
 }
 
 func say(_ text: String) {

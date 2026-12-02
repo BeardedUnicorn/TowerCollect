@@ -36,6 +36,9 @@ struct StatsReading: Sendable {
     /// The rows of the other sections on the same screenshot, by "Section/Label", as the
     /// recogniser wrote them ("Killed With Effect Active/Spotlight": "1 [4.2%]"). Not checked.
     var more: [String: String] = [:]
+    /// Read with the recogniser failing: by glyph alone, from where the rows last were
+    /// (`StatsLayout`). Such a reading has no `more`.
+    var fromLayout: Bool = false
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
@@ -59,6 +62,35 @@ struct StatsReading: Sendable {
         let slack = (["Total Enemies"] + statParts).reduce(0.0) { $0 + lastDigit(of: texts[$1]!) }
         return abs(sum - total) <= slack
     }
+}
+
+/// Where the Total Enemies section's title and row labels were the last time the recogniser read
+/// the tab completely: boxes only, never what the counts said.
+///
+/// The recogniser can stop answering in the middle of a run, and does not come back for as long
+/// as the process lives. (On 2026-12-01 and 2026-12-02 a Debug build of `tower-panel-capture`,
+/// started beside a run, rebuilt the model cache the two shared, and the run's recogniser failed
+/// when it was done: see `Recogniser`.) The counts were read by glyph all along: only where the
+/// rows are came from the recogniser. The driver keeps the list scrolled to Total Enemies, so
+/// they stand where they were, and the counts go on being read from there (`readStatsByLayout`).
+struct StatsLayout: Sendable {
+    /// The screenshot's size in pixels: the boxes are fractions of it.
+    let width: Int
+    let height: Int
+    /// The title's words ("Tier 7 - Wave 311"), for where the title is.
+    let title: [Word]
+    /// Each row's label, with the row's name as its text.
+    let labels: [Word]
+
+    /// Where `words` put the title row and the labels, when they have the title and every label.
+    init?(width: Int, height: Int, title: [Word], words: [Word]) {
+        let labels = statsLabels(words)
+        guard !title.isEmpty, labels.count == statNames.count else { return nil }
+        (self.width, self.height, self.title) = (width, height, title)
+        self.labels = labels.map { Word(text: $0.name, box: $0.word.box) }
+    }
+
+    func fits(_ pixels: Pixels) -> Bool { pixels.width == width && pixels.height == height }
 }
 
 /// The enemies in a battle's Total Enemies that are in none of its type rows, and the rule for
@@ -157,11 +189,16 @@ func repairCount(_ text: String) -> String {
 /// The STATS tab's title, spelled from the title's stored drawings: the recogniser says where
 /// the title is (`row`, its words) and the glyphs are found there by their ink. Nil when any
 /// glyph is not known for sure, or what is spelled is not a title.
-func statsTitleByGlyph(_ pixels: Pixels, row: [Word]) -> (tier: Int, wave: Int)? {
+///
+/// `widen` looks that many of the title's heights further to each side: for a title found where
+/// it was some waves ago, which may have gained a digit since. (The title is centred, and the
+/// modal's X is about six heights to the right of its end.)
+func statsTitleByGlyph(_ pixels: Pixels, row: [Word], widen: CGFloat = 0) -> (tier: Int, wave: Int)? {
     guard matcherAvailable, let first = row.first else { return nil }
     let box = row.dropFirst().reduce(first.box) { $0.union($1.box) }
     let width = CGFloat(pixels.width), height = CGFloat(pixels.height), pad = box.height * 0.5
-    let span = max(0, Int((box.minX - pad) * width))..<min(pixels.width, Int((box.maxX + pad) * width))
+    let across = pad + box.height * widen
+    let span = max(0, Int((box.minX - across) * width))..<min(pixels.width, Int((box.maxX + across) * width))
     let band = max(0, Int((1 - box.maxY - pad) * height))..<min(pixels.height, Int((1 - box.minY + pad) * height))
     guard span.lowerBound < span.upperBound, band.lowerBound < band.upperBound,
           let line = inkLines(pixels, white: true, x: span, y: band).max(by: { $0.count < $1.count }) else { return nil }
@@ -186,14 +223,19 @@ func statsTitle(byGlyph spelled: (tier: Int, wave: Int)?, read: (tier: Int, wave
     return title
 }
 
+/// Each row's label among the words, by the row's name. The section's heading says
+/// "Total Enemies" too; the row is the one further left.
+func statsLabels(_ words: [Word]) -> [(name: String, word: Word)] {
+    statNames.compactMap { name in
+        words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }
+            .min { $0.box.minX < $1.box.minX }.map { (name, $0) }
+    }
+}
+
 /// Where each row's count is, cut into glyphs: the row is found by its label (which the recogniser
 /// reads reliably) and the glyphs by their ink, in a band of pixel rows level with the label.
 func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
-    func label(_ name: String) -> Word? {
-        // The section's heading says "Total Enemies" too; the row is the one further left.
-        words.filter { $0.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) == .orderedSame }.min { $0.box.minX < $1.box.minX }
-    }
-    let labels = statNames.compactMap { name in label(name).map { (name, $0) } }
+    let labels = statsLabels(words)
     // The band is as tall as the shortest label read plus a little: a label with a tail ("Rays")
     // has a taller box, and rows are only about twice a label's height apart.
     guard let shortest = labels.map({ $0.1.box.height }).min() else { return [:] }
@@ -242,6 +284,14 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     for preparation in preparations {
         var reading = StatsReading()
         let words = recognise(shot, as: preparation)
+        if words.isEmpty, recogniser.failure != nil {
+            // The recogniser is failing, and will for every preparation alike. The counts are
+            // read by glyph from where the rows last were, when that is known.
+            if let pixels = pixels, let layout = statsLayout, layout.fits(pixels) {
+                return readStatsByLayout(pixels, layout, expecting: expected, look: look)
+            }
+            break
+        }
         if !words.isEmpty { anyWords = true }
         // The other sections' rows on the screenshot, once: from the first preparation that
         // gave any words, with the figures it dropped looked for cell by cell.
@@ -253,6 +303,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         }
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
+        var titleRow: [Word] = []
         for row in groupIntoRows(words) {
             let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             if reading.wave == nil, !titleMisread, let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) {
@@ -261,6 +312,8 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 reading.tier = title?.tier
                 reading.wave = title?.wave
                 titleMisread = title == nil
+                // The title's own words: not a stray word the recogniser put on its line.
+                titleRow = row.filter { firstMatch(#"\d|Tier|Wave|^\s*[-–—]\s*$"#, in: $0.text) != nil }
             }
             guard let m = firstMatch(#"^(.*?)\s+([0-9OoDlI,.]+[KMBTqQsSOND]?)$"#, in: text) else { continue }
             let label = m[1].trimmingCharacters(in: .whitespaces)
@@ -296,15 +349,14 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                 if panelAmount(count) != nil { reading.texts[name] = count; break }
             }
         }
-        // Counts only ever rise within a battle. A wave lower than the last one read is a new
-        // battle, and there the counts start again: the untyped enemies with them.
-        let sameBattle = UntypedGap.sameBattle(reading, as: lastStats)
-        reading.untypedAllowed = statsGap.allowance(for: reading, after: lastStats, look: look)
-        let notFallen = !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
+        let notFallen = statsNotFallen(&reading, look: look)
         if reading.complete, notFallen {
             reading.voteRows = statNames.filter { reading.texts[$0] != nil && !glyphRows.contains($0) }
             statsGap.accepted(reading, after: lastStats)
-            if let pixels = pixels { learnStats(pixels, cells, reading) }
+            if let pixels = pixels {
+                learnStats(pixels, cells, reading)
+                statsLayout = StatsLayout(width: pixels.width, height: pixels.height, title: titleRow, words: words) ?? statsLayout
+            }
             reading.more = more
             return reading
         }
@@ -339,6 +391,46 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     best.unread = !anyWords
     best.more = more
     return best
+}
+
+/// Allows in `reading` for the battle's untyped enemies, and says whether none of its counts is
+/// below the last accepted reading's. Counts only ever rise within a battle. A wave lower than the
+/// last one read is a new battle, and there the counts start again: the untyped enemies with them.
+func statsNotFallen(_ reading: inout StatsReading, look: Int) -> Bool {
+    let sameBattle = UntypedGap.sameBattle(reading, as: lastStats)
+    reading.untypedAllowed = statsGap.allowance(for: reading, after: lastStats, look: look)
+    return !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
+}
+
+/// The Total Enemies section read by glyph alone, from where `layout` says the title and the rows
+/// are: for a screenshot the recogniser could not read. It is held to every check any reading is,
+/// and nothing is learned from it (it takes only glyphs the matcher knows for sure). One that
+/// does not pass goes back `unread`, as a screenshot with no words always has, so it says nothing
+/// about where the list is: with the recogniser failing it could not be found again anyway.
+func readStatsByLayout(_ pixels: Pixels, _ layout: StatsLayout, expecting expected: (tier: Int, wave: Int)?, look: Int) -> StatsReading {
+    var reading = StatsReading()
+    reading.fromLayout = true
+    let title = statsTitle(byGlyph: statsTitleByGlyph(pixels, row: layout.title, widen: 2), read: nil, expecting: expected)
+    reading.tier = title?.tier
+    reading.wave = title?.wave
+    let cells = statsCells(pixels, words: layout.labels)
+    for name in statNames {
+        guard let run = cells[name] else { continue }
+        let spelled = spell(pixels, run, with: statsIndex, white: false)
+        if spelled.sure, panelAmount(spelled.text) != nil {
+            reading.texts[name] = spelled.text
+        } else if run.pieces.count == 1, isLoneZero(pixels, run.pieces[0]) {
+            reading.texts[name] = "0"
+        }
+    }
+    if statsNotFallen(&reading, look: look), reading.complete {
+        statsGap.accepted(reading, after: lastStats)
+        return reading
+    }
+    // As below: an attempt that fails the checks cannot be mistaken for a complete reading.
+    if reading.complete { reading.texts["Total Enemies"] = nil }
+    reading.unread = true
+    return reading
 }
 
 /// Which of two attempts that failed the checks goes back: one whose title was read, over one

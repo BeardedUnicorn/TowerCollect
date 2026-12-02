@@ -4,8 +4,10 @@
 # Run it from any folder; readings go to out/<start time> beside this script (or to --out).
 #
 # If the tool crashes it is started again with the same options, and carries on from the screen
-# the game is on; each start writes its own out/<start time>. Three crashes inside ten minutes
-# and it gives up. Stopping it (q, Ctrl-C, Escape) or an error it reports itself ends the run.
+# the game is on; each start writes its own out/<start time>. So it is when the tool ends itself
+# with status 75 because its text recognition stopped working (it does not come back in the same
+# process: see RecogniserOutage in VoteReader.swift). Three such starts inside ten minutes and it
+# gives up. Stopping it (q, Ctrl-C, Escape) or an error it reports itself ends the run.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
@@ -35,20 +37,24 @@ caffeinate -dim -w $$ &
 # (A handler, not '': an ignored signal would be ignored by the tool as well.)
 trap : INT HUP
 
-crashes=0   # in all
+crashes=0   # starts again, in all
 recent=0    # inside the ten minutes that began at $since
 since=0
+reason=crash
 while :; do
     set +e
-    TOWER_CAPTURE_RELAUNCH=$crashes "$tool" "$@"
+    TOWER_CAPTURE_RELAUNCH=$crashes TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@"
     status=$?
     set -e
     # Above 128 the tool was ended by a signal. Interrupt, kill and terminate are someone
-    # stopping it (2, 9, 15); anything else is a crash.
+    # stopping it (2, 9, 15); anything else is a crash. 75 is the tool asking to be started
+    # again because its text recognition stopped working.
     case $status in
         130 | 137 | 143) exit $status ;;
+        75) reason=recognition ;;
+        *) [ "$status" -gt 128 ] || exit $status
+           reason=crash ;;
     esac
-    [ "$status" -gt 128 ] || exit $status
 
     # The dashboard had the terminal: give it back before saying anything.
     if [ -t 1 ]; then
@@ -59,10 +65,11 @@ while :; do
     if [ $((now - since)) -gt 600 ]; then since=$now; recent=0; fi
     recent=$((recent + 1))
     crashes=$((crashes + 1))
+    if [ "$reason" = recognition ]; then what="its text recognition stopped working"; else what="the tool crashed (signal $((status - 128)))"; fi
     if [ "$recent" -ge 3 ]; then
-        echo "capture: the tool crashed three times in ten minutes (signal $((status - 128))). Giving up." >&2
+        echo "capture: the tool was started again twice in ten minutes and now $what. Giving up." >&2
         exit $status
     fi
-    echo "capture: the tool crashed (signal $((status - 128))). Starting it again." >&2
+    echo "capture: $what. Starting it again." >&2
     sleep 2
 done
