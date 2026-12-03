@@ -20,6 +20,11 @@ extension SharedStateTests {
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        statsMeta = [:]
+        tripSeconds = [:]
+        battlesWritten = 1
+        lastRowWave = nil
+        rowsWritten = 0
         tripStats = [:]
         visitsUnderWay = []
         visitSeconds = [:]
@@ -121,6 +126,57 @@ extension SharedStateTests {
         see(wave(4), trip: 2)
         tripFinished(2)
         #expect(written() == ["W3", "W4 total 71"])
+    }
+
+    /// The rows written so far, as objects.
+    func rows() -> [[String: Any]] {
+        guard let text = try? String(contentsOfFile: jsonPath, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isNewline).map { (try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) ?? [:] }
+    }
+
+    @Test func aCountTheBattleBeforeLeftBehindIsNotThisBattles() {
+        // The first battle ended on wave 7 with its count read and its row never written.
+        see(wave(6), trip: 6)
+        tripFinished(6)
+        statsArrived(stats(7, total: 500), trip: 7, final: true)
+        // The next battle, on the same tier, comes to wave 7 with no count of its own.
+        see(wave(1), trip: 8)
+        tripFinished(8)
+        see(wave(7), trip: 14)
+        tripFinished(14)
+        #expect(written() == ["W6", "W1", "W7"])
+        #expect(rows().map { $0["battle"] as? Int } == [1, 2, 2])
+    }
+
+    @Test func aRowSaysWhenItsCountWasTakenAndHowLongTheWaveWas() {
+        see(wave(3), trip: 1)
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "2026-01-01T00-00-07", name: "2026-01-01T00-00-07-250-stats.png", path: nil)
+        tripFinished(1, seconds: 7.512)
+        let row = rows().first ?? [:]
+        #expect(row["statsCapturedAt"] as? String == "2026-01-01T00-00-07-250")
+        #expect(row["waveSeconds"] as? Double == 7.51)
+        #expect(row["battle"] as? Int == 1)
+        #expect(row["wavesSkippedBefore"] == nil)
+    }
+
+    @Test func aRowSaysHowManyWavesTheTitleJumpedOver() {
+        see(wave(3), trip: 1)
+        tripFinished(1)
+        recordOncePerWave(wave(6), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w6.png", trip: 2, readerSeconds: 0.0314, skippedBefore: 2)
+        tripFinished(2)
+        #expect(rows().map { $0["wavesSkippedBefore"] as? Int } == [nil, 2])
+        #expect(rows().last?["readerSeconds"] as? Double == 0.031)
+    }
+
+    @Test func theRunsWavesAreAccountedForAtItsEnd() {
+        #expect(waveAccount(rows: 0, shown: 0, notShown: 0, held: 0, ran: 10, stats: true).isEmpty)
+        #expect(waveAccount(rows: 5, shown: 5, notShown: 0, held: 0, ran: 10, stats: false).isEmpty)
+        #expect(waveAccount(rows: 80, shown: 80, notShown: 20, held: 0, ran: 600, stats: true)
+                == ["80 waves written. 20 wave numbers the game never showed (the Wave Skip card)."])
+        let lost = waveAccount(rows: 78, shown: 80, notShown: 0, held: 90, ran: 600, stats: true)
+        #expect(lost.count == 2)
+        #expect(lost[0].contains("2 waves the game showed have no row."))
+        #expect(lost[1] == "The game stood paused for the tool 1m 30s of 10m 0s (15%): sweeps of STATS and visits to the upgrade panel.")
     }
 
     @Test func aRowWaitsForItsVisitToBeTimedAndCarriesTheTime() throws {

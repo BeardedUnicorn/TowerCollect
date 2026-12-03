@@ -202,7 +202,7 @@ func isLoneZero(_ pixels: Pixels, _ piece: Piece) -> Bool {
 /// recogniser shown just that cell. `witness` asks the recogniser about the cell as well whenever
 /// the glyphs did not settle it, so that there are two readings to hold against each other.
 ///
-/// `cells: false` leaves that last step out. The STATS lane reads a screenshot every second,
+/// `cells: false` leaves that last step out. The STATS lane reads a screenshot every look (twice a second),
 /// and a cell is a request to the recogniser of its own: eight rows of them a second is a load
 /// the recogniser was not under before, and it stopped answering fifteen minutes into the run
 /// of 2026-12-02. A sweep, which is one pass with the game paused, asks.
@@ -426,11 +426,12 @@ var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 /// A pass takes about a minute and a half of dragging (104 s on 2026-12-01), so the game is
 /// paused for it: no wave goes by unread, and the figures are all of one moment. The speed
 /// control is under the modal, so pausing is close, pause, open; and the same to carry on.
-func sweepDuringRun() {
+func sweepDuringRun(alreadyPaused: Bool = false) {
     let began = Date()
     driver.lastSweepAt = began
-    closeModal()
-    let paused = !stopRequested && setSpeed(0, must: false)
+    // After a visit to the upgrade panel the modal is closed and the game paused already.
+    if !alreadyPaused { closeModal() }
+    let paused = alreadyPaused || (!stopRequested && setSpeed(0, must: false))
     let sweep = stopRequested ? nil : sweepStats()
     // The list is at its end now: Total Enemies is back towards the top.
     var found = !stopRequested && showStats(back: true) != nil
@@ -449,6 +450,7 @@ func sweepDuringRun() {
     driver.lastSweepAt = Date()
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
+    if paused { driver.held(Date().timeIntervalSince(began)) }
     guard let sweep = sweep, sweep.rowCount > 0 else {
         print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
         return
@@ -463,8 +465,12 @@ func sweepDuringRun() {
         let record = SweepRecord(wave: titleWave(lastPanelKey), sections: sections)
         onMain { dashboardModel.record(record) }
     }
+    // Wave numbers the title jumped over this battle, beside the game's own count of the waves
+    // its Wave Skip card skipped: the two should keep step.
+    var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle]
+    if let skipped = (sweep.object as? [String: [String: String]])?["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
-                               "backOnTotalEnemies": found].merging(how) { first, _ in first })
+                               "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first })
     print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"
         + (paused ? " with the game paused." : ". The game could not be paused for it."), .dim))
 }

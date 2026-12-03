@@ -45,6 +45,11 @@ struct WaveRecord: Sendable {
     var learned: Int? = nil
     /// The wave the game's header showed, when the panel was a wave behind it (a stale panel).
     var stale: Int? = nil
+    /// How long the wave lasted, with the game running. Nil where a run did not record it.
+    var seconds: Double? = nil
+    /// Wave numbers the title jumped over to reach this wave: the game never showed them (its
+    /// Wave Skip card). Nil where a run did not record it.
+    var skippedBefore: Int? = nil
 }
 
 /// One reading of the STATS tab's Total Enemies section.
@@ -111,6 +116,8 @@ struct EventRecord: Sendable, Identifiable {
 /// One pass through the whole STATS list: every section's rows as written.
 struct SweepRecord: Sendable {
     var wave: Int?
+    /// When the pass was made.
+    var at: Date? = nil
     var sections: [(name: String, rows: [(label: String, value: String)])]
 
     /// From a line of stats-sections.jsonl, or the same object as a capture has it. Battle
@@ -260,6 +267,24 @@ final class CaptureModel {
     /// Set by a capture that has started a new battle: the next wave given is its first.
     var newBattleNext = false
     func battleBegins() { newBattleNext = true }
+
+    // What the run has done beside reading waves (DashboardData.swift).
+    /// Every battle of the run, the one in hand last.
+    var battles: [BattleSummary] = []
+    var upgrades = UpgradeTally()
+    var gemLog = GemTally()
+    var pauses = PauseTally()
+    /// What the driver will do next, as it last said.
+    var next = NextDue()
+    var relaunches = 0
+    /// The game's own count of the waves its Wave Skip card skipped, as the last sweep read it.
+    var gameSkipped: String? = nil
+    /// The rows the run's sweeps have had ("Section/Label"), and how many sweeps there have been.
+    var knownRows: [String: Int] = [:]
+    var sweepsInRun = 0
+    /// Which enemy type the Wave Info values page is of, and which section the Trends page.
+    var infoType = 0
+    var trendSection = 0
     var events: [EventRecord] = []
     /// Set-up lines, shown until the first wave arrives.
     var notes: [String] = []
@@ -382,10 +407,13 @@ final class CaptureModel {
             if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
             if !old.complete, wave.complete { incompleteRun = 0 }
             waves[index] = wave
+            noteBattle(wave, fresh: false)
             return
         }
         changedNow = []
+        var began = waves.isEmpty
         if let previous = waves.last, fresh || wave.wave < previous.wave || wave.tier != previous.tier {
+            began = true
             // The graphs are of one battle, wave by wave: the next battle's waves begin at 1
             // again, and drawn on with the last one's they lay over them, two lines on one axis
             // (seen on the first run that restarted a battle, 2026-12-02). So the battle's own
@@ -442,6 +470,7 @@ final class CaptureModel {
         }
         if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
         waves.append(wave)
+        noteBattle(wave, fresh: began)
     }
 
     /// Where a wave is, when it has been shown before in the battle in hand. The search goes back
@@ -460,6 +489,7 @@ final class CaptureModel {
     }
 
     func record(_ reading: StatsRecord) {
+        noteBattle(reading)
         if reading.byGlyph { statsByGlyph += 1 } else { statsByVote += 1 }
         guard reading.complete, let total = reading.counts["Total Enemies"] else {
             incompleteStats += 1
@@ -494,7 +524,10 @@ final class CaptureModel {
 
     /// A pass through the whole STATS list.
     func record(_ sweep: SweepRecord) {
+        var sweep = sweep
+        if sweep.at == nil { sweep.at = replaying ? waves.last?.at : Date() }
         sweeps.append(sweep)
+        learnRows(of: sweep)
         sweepPage = 0
     }
 
@@ -516,7 +549,9 @@ final class CaptureModel {
         for reading in stats { for key in reading.more.keys { seen[key, default: 0] += 1 } }
         let readings = stats.filter { !$0.more.isEmpty }.count
         let enough = max(min(3, readings), readings / 5)
-        return seen.filter { $0.value >= enough }.keys.sorted()
+        // And one the sweeps of the whole list do not know is a misreading that lasted
+        // ("Coins/Snotlight" beside Spotlight, through most of a battle).
+        return seen.filter { $0.value >= enough && isKnownRow($0.key) }.keys.sorted()
     }
 
     /// One of those rows wave by wave, where it read as a figure.
@@ -548,9 +583,17 @@ final class CaptureModel {
     /// is nothing to check against.)
     var latestSweep: SweepRecord? {
         guard var sweep = sweeps.last else { return nil }
-        guard sweeps.count > 1 else { return sweep }
+        // A battle's first pass is held to the passes of the battles before it, when there were any.
+        guard sweeps.count > 1 || sweepsInRun > 2 else { return sweep }
         var seen: [String: Int] = [:]
-        for each in sweeps { for section in each.sections { for row in section.rows { seen["\(section.name)/\(row.label)", default: 0] += 1 } } }
+        if sweeps.count > 1 {
+            for each in sweeps { for section in each.sections { for row in section.rows { seen["\(section.name)/\(row.label)", default: 0] += 1 } } }
+        } else {
+            sweep.sections = sweep.sections.map { section in
+                (name: section.name, rows: section.rows.filter { (knownRows["\(section.name)/\($0.label)"] ?? 0) * 2 > sweepsInRun })
+            }.filter { !$0.rows.isEmpty }
+            return sweep
+        }
         var kept: [(name: String, rows: [(label: String, value: String)])] = []
         for section in sweep.sections {
             let rows = section.rows.filter { (seen["\(section.name)/\($0.label)"] ?? 0) * 2 > sweeps.count }
@@ -620,7 +663,7 @@ final class CaptureModel {
     }
 
     /// How each wave of the battle was read, squeezed to `cells` cells: 0 by glyph, 1 by vote,
-    /// 2 incomplete, 3 no reading at all. A cell that covers several waves takes the worst of them.
+    /// 2 incomplete, 3 no reading at all, 4 never shown by the game (its Wave Skip card). A cell that covers several waves takes the worst of them.
     /// The counts are by wave, in the same order.
     func health(cells: Int) -> (waveInfo: [Int], stats: [Int], from: Int, to: Int, per: Int, waveInfoCounts: [Int], statsCounts: [Int]) {
         // (The series are of the battle in hand only: a new battle starts them afresh.)
@@ -636,10 +679,21 @@ final class CaptureModel {
             counted[reading.wave - first] = min(counted[reading.wave - first], !reading.complete ? 2 : reading.byGlyph ? 0 : 1)
         }
         let per = max(1, (span + cells - 1) / cells)
-        func squeeze(_ states: [Int]) -> [Int] {
-            stride(from: 0, to: span, by: per).map { states[$0..<min(span, $0 + per)].max() ?? 3 }
+        // A wave the title jumped over was never shown by the game (4): no reading was there to
+        // be made. It is the least of a cell's states, so a cell of several waves shows what
+        // became of the ones that were shown.
+        for wave in battle where wave.wave >= first && wave.wave <= last {
+            guard let skipped = wave.skippedBefore, skipped > 0 else { continue }
+            for number in max(first, wave.wave - skipped)..<wave.wave {
+                if info[number - first] == 3 { info[number - first] = 4 }
+                if counted[number - first] == 3 { counted[number - first] = 4 }
+            }
         }
-        func tally(_ states: [Int]) -> [Int] { (0...3).map { state in states.filter { $0 == state }.count } }
+        func rank(_ state: Int) -> Int { state == 4 ? -1 : state }
+        func squeeze(_ states: [Int]) -> [Int] {
+            stride(from: 0, to: span, by: per).map { states[$0..<min(span, $0 + per)].max { rank($0) < rank($1) } ?? 3 }
+        }
+        func tally(_ states: [Int]) -> [Int] { (0...4).map { state in states.filter { $0 == state }.count } }
         return (squeeze(info), squeeze(counted), first, last, per, tally(info), tally(counted))
     }
 

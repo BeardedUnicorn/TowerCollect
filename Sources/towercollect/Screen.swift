@@ -199,9 +199,13 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
     append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)
-    guard outputView == .dashboard, kind != "relaunched" else { return }
+    guard outputView == .dashboard else { return }
     var all = fields
     if let title = lastPanelKey { all["title"] = title }
+    // Every event is counted (the upgrades bought, the pauses, the battles); the news is also said.
+    let facts = EventFacts(kind: kind, fields: all, at: Date())
+    onMain { dashboardModel.take(facts) }
+    guard kind != "relaunched" else { return }
     if let shown = gameEvent(kind, all) { onMain { dashboardModel.record(shown) } }
 }
 

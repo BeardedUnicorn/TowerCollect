@@ -641,10 +641,10 @@ func visitWaveInfo() {
             // The wave turned again on the way here: this is the next wave's table, and the one
             // meant has gone unread.
             pipeline.noWaveInfo(for: currentTrip)
-            pipeline.finishTrip(currentTrip)
+            pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
             driver.startNextTrip(key)
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
         driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
@@ -688,13 +688,16 @@ func setUpForStats(again: Bool = false) {
     showWaveInfo()
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         if again {
-            pipeline.finishTrip(currentTrip)
+            pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
             pipeline.battleBegins()
             driver.startNextTrip(key)
         } else {
             lastPanelKey = key
+            driver.tripsBegun += 1
+            driver.tripBeganAt = Date()
+            driver.tripHeld = 0
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {

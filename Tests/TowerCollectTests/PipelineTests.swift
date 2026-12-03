@@ -32,6 +32,11 @@ extension SharedStateTests {
         waitingRows = []
         finishedTrips = []
         statsByWave = [:]
+        statsMeta = [:]
+        tripSeconds = [:]
+        battlesWritten = 1
+        lastRowWave = nil
+        rowsWritten = 0
         tripStats = [:]
         visitsUnderWay = []
         visitSeconds = [:]

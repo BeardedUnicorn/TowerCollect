@@ -226,9 +226,20 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
         return values.allSatisfy { $0 == "0" } ? paint(text, .dim) : paint(text, .bold, .magenta)
     }
     var line = timePrefix(capturedAt) + paint("T\(wave.tier)", .bold, .cyan) + " " + paint("W" + padLeft(String(wave.wave), 5), .bold)
-    line += bar + [chance("B", "Basic"), chance("F", "Fast"), chance("T", "Tank"), chance("R", "Ranged")].joined(separator: " ")
-    if (wave.chances["Protector"] ?? 0) > 0 { line += " " + chance("P", "Protector") }
-    line += bar + chanceGroups.map { group($0.label, $0.names) }.joined(separator: " ")
+    var chances = [chance("B", "Basic"), chance("F", "Fast"), chance("T", "Tank"), chance("R", "Ranged")].joined(separator: " ")
+    if (wave.chances["Protector"] ?? 0) > 0 { chances += " " + chance("P", "Protector") }
+    let groups = chanceGroups.map { group($0.label, $0.names) }.joined(separator: " ")
+    // The chances stand for hundreds of waves at a time. They are written when they change, on
+    // a battle's first line and every twenty-fifth line (with the totals); a line between says
+    // only that they stand, in the same width, so the columns after them stay in line.
+    let stand = previous != nil && wave.complete && plainWaves % 25 != 0 && !(ordinaryTypes + eliteTypes + fleetTypes).contains(where: changed)
+    if stand {
+        let width = stripColor(chances).count + 3 + stripColor(groups).count
+        let note = "chances as before"
+        line += bar + paint(note.count <= width ? note + String(repeating: " ", count: width - note.count) : String(note.prefix(width)), .dim)
+    } else {
+        line += bar + chances + bar + groups
+    }
     let rateChanged = previous?.spawnRate != nil && previous?.spawnRate != wave.spawnRate
     let rate = "rate " + padLeft(wave.spawnRate.map(String.init) ?? "?", 2)
     line += bar + paint("speed ", .dim) + padLeft(wave.speed, 5) + " " + (rateChanged ? paint(rate, .bold, .yellow) : rate)
@@ -258,6 +269,8 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
         if rateChanged { tail.append(paint("rate \(previous.spawnRate!)→\(wave.spawnRate.map(String.init) ?? "?")", .bold, .yellow)) }
     }
     if !tail.isEmpty { line += "  " + paint("▲", .bold, .yellow) + " " + tail.joined(separator: " ") }
+    // Wave numbers the game never showed on the way to this one (its Wave Skip card).
+    if let skipped = wave.skippedBefore, skipped > 0 { line += "  " + paint("⤼ \(skipped) skipped", .dim) }
     if !wave.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     if let header = stale { line += "  " + paint("⚠ panel is stale: header shows \(header)", .magenta) }
     if wave.complete { plainPrevious = wave }

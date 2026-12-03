@@ -70,7 +70,12 @@ Without `--stats` it clicks nothing. Open the Wave Info modal yourself and run:
 ```
 
 Stop with `q` (or Ctrl-C). Under `--stats`, holding Escape for a second in any app also stops it.
-What has been screenshotted is read and written before it leaves.
+What has been screenshotted is read and written before it leaves. A `kill`, and the terminal
+closing, stop it the same way.
+
+The last lines a `--stats` run prints account for its waves: how many were written, how many wave
+numbers the game never showed (its Wave Skip card), how many it showed that have no row, and how
+long the tool held the game paused.
 
 ## What it writes
 
@@ -79,10 +84,11 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Also how the capture went for the wave: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readSeconds` (screenshot to written row) and `learned` (drawings learned so far). |
+| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone. |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
@@ -102,53 +108,93 @@ wave before.
 A wave's row is written when the wave ends, since that is when its count is known. The dashboard
 shows the wave as soon as its WAVE INFO has been read.
 
+**How exact a count is.** The count is the last look before the title turned, so it is short of
+the wave's end by up to one look: half a second under `--stats` (it was a second), of a wave of
+seven to nine seconds at x5. `statsCapturedAt` and `waveSeconds` are in the row for anyone who
+wants to allow for it.
+
+**A wave number with no row.** With the Wave Skip card about one wave number in five never
+appears: the game goes from wave 3 to wave 5. Those are counted (`wavesSkippedBefore` on the next
+row). A gap between two rows beyond that count is a wave the game did show and the tool did not
+record; the closing lines and the Capture view say how many there were.
+
 ## The dashboard
 
 In a terminal a capture shows a live dashboard. `--plain` gives one line per wave instead, and is
 what you get when the output is not a terminal.
 
-- **Header:** tier and wave, state, game speed, seconds per wave, time running. It turns yellow,
-  then red ("stalled"), when no new wave has been read for several wave-lengths, and says how far
-  the readers are behind the capture when they are.
-- **THIS WAVE:** the ordinary chances as bars, elites, fleets, speed, spawn rate, and the attack
-  and health skips. A value that changed this wave is lit.
+- **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
+  real time (over the last ten minutes; the coins from the Coins Earned row read with every
+  count), the battle's number in a run that has had several, time running. It turns yellow, then
+  red ("stalled"), when no new wave has been read for several wave-lengths, and says how far the
+  readers are behind the capture when they are.
+- **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,
+  fleets and boss; speed, spawn rate, skips, active enemies) and three on the run:
+  - `next`: when the next sweep of STATS, look for the ad gem and export from the game fall due;
+  - `waves`: how many the battle has read, how many the game skipped (with its own count from
+    the last sweep), how many it showed that were not read, and the share of the run the tool has
+    held the game paused;
+  - `buys`: the upgrade preset, the cash, the levels bought and what the list waits for. Without
+    `--upgrades` the line is `disk`: room free, and the size of the run's folder.
 - **TOTAL ENEMIES:** the counts by type, each type's share, what the last wave added. A count the
   game abbreviates ("1.31M") is shown as written. It says "as of wave N" when the counts are
   behind the wave shown. On a wide terminal a last line gives the battle so far (coins and cells,
-  each per hour, and the game time) from the last pass through the whole STATS list.
-- **Views** (keys 1 to 7): enemies per wave; per unit of spawn rate; the mix seen against the
-  panel's chances; the chances by wave; Basic's health, attack, speed and the spawn rate by wave;
-  each type's share by wave; and the run by the hundred waves, in figures.
-- **Coins** (key 8): the rows of STATS that are read with every count (the coin sources, and
-  the orbs' kills), each as written and with what it gained over the last fifty readings, beside
-  the coins earned per wave. The rows are whatever the run kept (`statsMore`): none is named in
-  the code. A figure the game abbreviates moves in steps of its last digit, so a wave's gain is
-  no finer than that.
-- **Battle stats** (key 9): every section of the STATS list as the last pass through it read
-  them (`stats-sections.jsonl`), in columns; `,` and `.` turn the pages. A row's name that most
-  of the battle's passes do not have is a misreading and is left out, and a figure in none of
-  the forms the list writes is lit.
-- **Capture** (key 0, then `←` `→` through its five graphs): how the reading itself went. A strip
-  with a cell for each wave showing how it was read (by glyph, by vote, incomplete, not at all),
-  for both tabs; the seconds each wave took; the seconds the driver was away from STATS at
-  WAVE INFO, against the wave's length; the seconds from a screenshot to its written row; and the share of readings
-  that needed the vote beside the drawings learned.
+  each per hour of game time, and the game time) from the last pass through the whole STATS list.
+- **Views**, in five groups. A group's key shows its first view, and pressed again its next;
+  `←` `→` go through every view in turn.
+
+  | Key | Group | Views |
+  |---|---|---|
+  | `1` | Enemies | per wave; per unit of spawn rate; each type's share by wave; the mix seen against the panel's chances; the run by the hundred waves, in figures |
+  | `2` | Wave Info | the ordinary chances by wave; the elites' and fleets'; one enemy's health, attack, speed and mass with the spawn rate (`,` `.` choose the enemy); the skip counters and active enemies |
+  | `3` | Economy | coins; upgrades; gems |
+  | `4` | Battle | every section of STATS as last read; a section between passes; the battles of the run |
+  | `5` | Capture | six pages on how the reading went |
+
+  - **Coins:** the rows of STATS that are read with every count (the coin sources, and the orbs'
+    kills), each as written and with what it gained over the last fifty readings, beside the coins
+    earned per wave. The rows are whatever the run kept (`statsMore`): none is named in the code.
+    A name the sweeps of the whole list do not have is a misreading and is left out. A figure the
+    game abbreviates moves in steps of its last digit, so a wave's gain is no finer than that.
+  - **Upgrades:** the preset in use and why, the cash, what the list waits for, each upgrade
+    bought (levels, the level reached, cash spent, the wave), and each visit with what it bought
+    and how long it held the game.
+  - **Gems:** gems gained, looks made and what they found, the last claims.
+  - **Battle stats:** every section of the STATS list as the last pass through it read them
+    (`stats-sections.jsonl`), in columns; `,` and `.` turn the pages. A row's name that most
+    passes do not have is a misreading and is left out, and a figure in none of the forms the
+    list writes is lit.
+  - **Between passes:** one section (`,` `.` choose it) with each row as first read, at the pass
+    before and now, what it gained between those two, and that gain per hour.
+  - **Battles of the run:** each battle's tier, waves, rows, skipped waves, time, enemies, coins,
+    gems, upgrades and how it ended. The graphs are of the battle in hand only.
+  - **Capture:** a strip with a cell for each wave showing how it was read (by glyph, by vote,
+    incomplete, not at all, or skipped by the game), for both tabs; the seconds each wave took;
+    the seconds the driver was away from STATS at WAVE INFO, against the wave's length; the
+    seconds from a screenshot to its written row; the share of readings that needed the vote
+    beside the drawings learned; and an account of the waves, the pauses and the disk.
 - **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
   EVENTS also has what `events.jsonl` records that is news: gems claimed, a pass through STATS,
-  a battle's end and what ended it. LAST WAVES marks a stale panel. The footer counts the gems
-  the run has gained.
+  a battle's end and what ended it. LAST WAVES has, for each wave, the wave numbers skipped
+  before it, what it added in all and by type, the coins it earned, its seconds and its spawn
+  rate (the chances stand for hundreds of waves at a time, and are in THIS WAVE and the Wave Info
+  views; a capture without `--stats` has only the chances, and shows those). It marks a stale
+  panel. The log's wave lines write the chances when they change and every twenty-fifth line,
+  and "chances as before" between. The footer counts the gems the run has gained.
 
 A replay (`--replay`) shows all of this from the run's files, the events and passes in their
 places among the waves.
 
-The views are one list (`DashView` in Dashboard.swift): a view added there has its tab, its key,
-its place in `--render` and in the layout test.
+The views are one list (`DashView` in Dashboard.swift), each in a group (`DashGroup`): a view
+added there has its place in the tab bar, under its group's key, in `--render` and in the layout
+test.
 
 | Key | What it does |
 |---|---|
-| `1` to `9`, `0`, `←` `→`, Tab | Choose the view. |
+| `1` to `5` | Choose a group of views; again for the group's next view. |
+| `←` `→`, Tab | The view before and the view after. |
 | `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
-| `,` `.` | In the Battle stats view: the page before and the page after. |
+| `,` `.` | Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. |
 | `l` | Log panel: everything, only votes and training, off. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
 | `p` | Pause the capture: no looking, no clicking, so you can use the game. `p` again carries on. |
@@ -240,7 +286,7 @@ not changed. Set `TOWER_TEMPLATES=<a copy>` to try it on a copy first.
 It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, screenshots
 WAVE INFO for the wave it is paused at, sets the speed, and then stays on STATS:
 
-1. Every look (once a second) is a screenshot of STATS. Each is read.
+1. Every look (twice a second; `--interval` changes it) is a screenshot of STATS. Each is read.
 2. The title is on both tabs. When it shows a new wave, the tool clicks WAVE INFO, screenshots the
    table once, and clicks straight back to STATS. The table does not change within a wave, so one
    screenshot is enough.
@@ -300,7 +346,8 @@ to its total, and a learned drawing that complete readings contradict twice is r
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. No section
 or row name is built in, so one the game adds is picked up. A sweep is about a minute and a half of
 scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
-same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`.
+same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`. A
+sweep due within a minute of a visit to the upgrade panel is made under that visit's pause.
 
 `./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
 `survey-NN.png`, and prints the sections and rows it found, with how each figure was read.
@@ -358,6 +405,21 @@ be done (the speed control cannot be found, say) the run ends with a message, as
 and `auto` takes the one named like the card preset in use (`--upgrades Farm` names one). A card
 preset with no upgrade preset (DATA, say) buys nothing.
 
+**Which preset.** The game's export names its card presets and says which is in use
+(`PresetName`, `CurrentPreset`). Under `auto` the upgrade preset is the one of that name, or one
+that lists the name under `"cardPresets"` (so one preset can serve several card presets); names
+are compared without their case or the spaces around them, and two presets may not answer to the
+same card preset. The choice is made when the tool starts, at each new battle, and each time the
+export is rewritten; every change is said in the log and recorded (`upgradePreset`), with the
+reason. A battle's first choice goes by the export written before it: if that export is more than
+six minutes old (the game writes one every five while it runs) the card preset is not known, and
+the set-up's buying waits for the next export. `./capture --upgrades-plan` lists every card
+preset with the upgrade preset it would be bought by, and the export's age.
+
+A preset named on the command line that is not in the file ends the run before it starts, and so
+does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys
+that start with `_`, and `notes` and `why`, are yours.
+
 A preset is a list in priority order: an upgrade (as the Workshop names it) and the in-run level
 to take it to, or `max`, and if wanted the wave it waits for. On each visit the entries are bought
 in order, each as far as it wants. The first that the cash does not cover is bought as far as the
@@ -386,7 +448,9 @@ packages (`pnpm install`). The table is written again after each `pnpm install`.
 the preset, the modal is closed, the game paused (as for a sweep of STATS, so no wave goes by
 unread), the multiplier set to x1, and each upgrade's card found on its tab (the list is dragged
 in the margin left of the cards). Taps come in bursts, and after each the card is read again: the
-levels bought are how far its price has moved on. At most `--upgrade-taps` (300) taps a visit, so
+levels bought are how far its price has moved on. Far into a battle one more level does not move
+the price as it is written (two neighbouring levels are both "$1.31M"), so the cash is read too:
+what it fell by says how many levels a burst bought. At most `--upgrade-taps` (300) taps a visit, so
 the game is not held paused for long; what is left waits for the next. Then the game's speed is
 set again and the modal opened on STATS. A battle caught at its start, or begun by RETRY, also
 buys once at the set-up with its starting cash. `events.jsonl` has an `upgradeVisit` line for each
@@ -490,7 +554,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
 | `Run.swift` | The modes and the capture loops. |
-| `Output.swift`, `CaptureModel.swift`, `Dashboard.swift` | The log, and the dashboard. |
+| `Output.swift`, `CaptureModel.swift`, `DashboardData.swift`, `Dashboard.swift` | The log, and the dashboard. |
 | `capture` (beside `Package.swift`) | Builds the tool, writes the upgrade table, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 

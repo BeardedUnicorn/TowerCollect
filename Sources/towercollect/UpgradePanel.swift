@@ -189,6 +189,9 @@ final class UpgradeState: @unchecked Sendable {
     let asked: String
     var preset: UpgradePreset? = nil
     var presetWhy = ""
+    /// The card preset the choice went by, and when the export that named it was written.
+    var cardPreset: String? = nil
+    var presetExportAt: Date? = nil
     var exportPath: String?
     /// When the export was last read.
     var exportReadAt: Date? = nil
@@ -196,6 +199,8 @@ final class UpgradeState: @unchecked Sendable {
     var battleBegan: Date? = nil
     /// Cards not found on their tab this battle: a stat not unlocked shows none.
     var unavailable: Set<UpgradeKey> = []
+    /// The entry the last plan stopped at for want of cash, as it is said ("Damage, 132 more for $154.64M").
+    var waiting: String? = nil
     /// What the tool has bought this run, by name.
     var boughtLevels = 0
     var spent = 0.0
@@ -207,16 +212,41 @@ final class UpgradeState: @unchecked Sendable {
         self.exportPath = exportPath
         let export = exportPath.flatMap(readGameExport)
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
-        choose(cardPreset: export?.cardPreset)
+        choose(from: export, announce: false)
     }
 
-    /// Picks the preset again: with "auto", the one named like the card preset in use.
-    func choose(cardPreset: String?) {
-        let chosen = choosePreset(asked, from: presets, cardPreset: cardPreset)
-        if chosen.preset?.name != preset?.name || preset == nil {
-            preset = chosen.preset
-            presetWhy = chosen.why
-        }
+    /// Picks the preset again: with "auto", the one that answers to the card preset in use. A
+    /// change is said and recorded (`upgradePreset` in events.jsonl): to another preset, to
+    /// none, or from one reason for none to another. The first choice is said by whoever
+    /// starts the upgrades.
+    func choose(from export: GameExport?, announce: Bool = true) {
+        let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset)
+        cardPreset = export?.cardPreset
+        presetExportAt = export?.writtenAt
+        let changed = chosen.preset?.name != preset?.name || (chosen.preset == nil && chosen.why != presetWhy)
+        guard changed else { return }
+        let before = preset?.name
+        preset = chosen.preset
+        presetWhy = chosen.why
+        guard announce else { return }
+        print(timePrefix(stamp()) + (chosen.preset.map { paint("▲ upgrades: now buying by preset \($0.name) (\(chosen.why))", .bold) }
+            ?? warning("upgrades: no preset to buy by now (\(chosen.why)). Nothing is bought until there is one.")))
+        fflush(stdout)
+        recordEvent("upgradePreset", ["from": before ?? "", "to": chosen.preset?.name ?? "", "why": chosen.why, "cardPreset": export?.cardPreset ?? ""])
+    }
+
+    /// How the choice was made, with the age of the export it went by when the card preset made it.
+    func presetReason(now: Date = Date()) -> String {
+        guard upgradesAskedAuto(asked), let at = presetExportAt else { return presetWhy }
+        return "\(presetWhy), by the export written \(ageText(now.timeIntervalSince(at))) ago"
+    }
+
+    /// Whether the card preset is known too long ago to buy by: the choice is the card preset's
+    /// ("auto") and the export that named it is older than the game leaves one while it runs.
+    func presetIsStale(now: Date = Date()) -> Bool {
+        guard upgradesAskedAuto(asked) else { return false }
+        guard let at = presetExportAt else { return true }
+        return now.timeIntervalSince(at) > exportStaleAfter
     }
 
     /// A new battle: the levels start again from the workshop's.
@@ -225,7 +255,7 @@ final class UpgradeState: @unchecked Sendable {
         levels = RunLevels(table: table, workshopFrom: export, at: date)
         battleBegan = date
         unavailable = []
-        choose(cardPreset: export?.cardPreset)
+        choose(from: export)
     }
 
     /// Reads the export when it has been written since it was last read, and takes its levels if
@@ -235,7 +265,7 @@ final class UpgradeState: @unchecked Sendable {
         guard let path = exportPath, let at = modifiedAt(path), at != exportReadAt else { return false }
         exportReadAt = at
         guard let export = readGameExport(path) else { return false }
-        choose(cardPreset: export.cardPreset)
+        choose(from: export)
         guard exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave) else { return false }
         levels.adopt(export, table: table)
         return true
@@ -264,8 +294,11 @@ func startUpgrades(_ asked: String) -> UpgradeState {
     let path = findGameExport()
     if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
     let state = UpgradeState(table: table, presets: presets, asked: asked, exportPath: path)
-    say(state.preset.map { paint("✓", .green) + " upgrades: preset \($0.name) (\(state.presetWhy)), \($0.buy.count) entries" }
-        ?? warning("--upgrades: no preset to buy by (\(state.presetWhy)). Nothing is bought until there is one."))
+    // A preset asked for by name has to be there: a name misspelt would otherwise buy nothing all run.
+    if !upgradesAskedAuto(asked), state.preset == nil { fail("--upgrades: \(state.presetWhy)") }
+    say(state.preset.map { paint("✓", .green) + " upgrades: preset \($0.name) (\(state.presetReason())), \($0.buy.count) entries" }
+        ?? warning("--upgrades: no preset to buy by (\(state.presetReason())). Nothing is bought until there is one."))
+    recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
     return state
 }
 
@@ -379,6 +412,8 @@ func buyLevels(_ info: UpgradeInfo, count: Int, state: UpgradeState, taps: inout
         return (0, 0, "its price $\(abbreviated(price)) is not one the table has near level \(state.levels.level(info.key))")
     }
     var bought = 0, paid = 0.0, misses = 0, burstSize = 1
+    // The cash on the panel, for telling what a burst bought where the price does not show it.
+    var cash = seen.upgradePanel.cash
     while bought < wanted, taps > 0, !stopRequested, !card.maxed {
         let size = min(burstSize, wanted - bought, taps)
         let before = state.levels.gained(info.key)
@@ -388,7 +423,12 @@ func buyLevels(_ info: UpgradeInfo, count: Int, state: UpgradeState, taps: inout
         // The card again, by name: the list does not move when a level is bought.
         guard let after = panelLook(), let again = after.panel.cards.first(where: { $0.name == card.name }) else { break }
         let now = again.maxed ? min(info.maxLevel - state.levels.workshopLevel(info.key), before + size) : gainedOnCard(again, info, levels: state.levels)
-        let got = max(0, min(size, (now ?? before) - before))
+        var got = max(0, min(size, (now ?? before) - before))
+        // The price may not have moved for a level or two (see `levelsPaidFor`): the cash has.
+        if got < size, let had = cash, let has = after.panel.cash {
+            got = max(got, levelsPaidFor(info, gained: before, cashBefore: had, cashAfter: has, atMost: size))
+        }
+        cash = after.panel.cash ?? cash
         if got > 0 {
             state.levels.bought(info.key, levels: got, at: Date())
             paid += info.cost(gained: before, levels: got) ?? 0
@@ -436,6 +476,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     }
     state.boughtLevels += total
     state.spent += cost
+    state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
     if let waiting = plan.waitingFor {
         say(paint("  next: \(waiting.name), \(waiting.levels) more" + (waiting.cost.map { " for $\(abbreviated($0))" } ?? ""), .dim))
     }
@@ -444,22 +485,32 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 
 /// A visit to the panel during the run: the modal is closed and the game paused (as a sweep of
 /// STATS does), the plan bought, and the game set going again on STATS.
-func buyDuringRun(_ state: UpgradeState, why: String) {
+///
+/// `thenSweep`: a sweep of STATS is due as well, and is made under the same pause. The game is
+/// then left paused with the modal closed, which is where a sweep begins, and the sweep sets it
+/// going again. (They were two pauses, each with its own closing, pausing, speed and opening.)
+func buyDuringRun(_ state: UpgradeState, why: String, thenSweep: Bool = false) {
     let began = Date()
     closeModal()
     let paused = !stopRequested && setSpeed(0, must: false)
     let wave = driver.wave ?? 0
     let result = stopRequested ? (levels: 0, cost: 0.0, lines: []) : buyPlanned(state, wave: wave)
-    if paused, !stopRequested, !setSpeed(options.gameSpeed, must: false) {
-        print(timePrefix(stamp()) + warning("the game was paused to buy upgrades and its speed could not be set again. Set it by hand."))
+    let sweepNext = thenSweep && paused && !stopRequested
+    if !sweepNext {
+        if paused, !stopRequested, !setSpeed(options.gameSpeed, must: false) {
+            print(timePrefix(stamp()) + warning("the game was paused to buy upgrades and its speed could not be set again. Set it by hand."))
+        }
+        if !stopRequested { _ = showStats() }
     }
-    if !stopRequested { _ = showStats() }
     nothingKnownSince = nil
     // The game stood still for the visit: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
     let seconds = Date().timeIntervalSince(began)
+    if paused { driver.held(seconds) }
     recordEvent("upgradeVisit", ["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
-                                 "seconds": (seconds * 100).rounded() / 100, "paused": paused, "stats": result.lines.count])
+                                 "seconds": (seconds * 100).rounded() / 100, "paused": paused, "stats": result.lines.count,
+                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? ""])
+    if sweepNext { sweepDuringRun(alreadyPaused: true) }
 }
 
 /// At the set-up, with the game paused and the modal closed. A battle caught at its start (or
@@ -470,6 +521,13 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool) {
     let (tier, wave) = titleTierWave(lastPanelKey)
     if again || (wave ?? 0) <= 1 {
         state.newBattle(at: began)
+        // The battle has no export of its own yet, so the card preset is the last export's. One
+        // written while the game ran (five minutes ago at most) is gone by; an older one is not.
+        if state.presetIsStale(now: began) {
+            let age = state.presetExportAt.map { "written \(ageText(began.timeIntervalSince($0))) ago" } ?? "not there"
+            say(paint("upgrades: the game's export is \(age), so the card preset in use is not known; buying waits for its next export", .dim))
+            return
+        }
     } else {
         _ = state.refresh(tier: tier, wave: wave)
         guard state.levels.export != nil else {
@@ -483,6 +541,7 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool) {
     let result = buyPlanned(state, wave: wave ?? 0)
     say(paint("✓", .green) + " upgrades: \(result.levels) level\(result.levels == 1 ? "" : "s") bought at the set-up" + (result.cost > 0 ? " for $\(abbreviated(result.cost))" : ""))
     recordEvent("upgradeVisit", ["why": again ? "retry" : "set-up", "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
+                                 "cardPreset": state.cardPreset ?? "", "waiting": state.waiting ?? "",
                                  "seconds": (Date().timeIntervalSince(began) * 100).rounded() / 100, "paused": true, "stats": result.lines.count])
 }
 
@@ -563,6 +622,16 @@ func showUpgradePlan(_ asked: String) {
     print("written \(formatter.string(from: export.writtenAt)); round \(export.roundActive == true ? "on" : "not on"), tier \(export.tier.map(String.init) ?? "?"), wave \(export.wave.map(String.init) ?? "?"), cash \(export.cash.map { "$" + abbreviated($0) } ?? "?"), card preset \(export.cardPreset ?? "?")")
     var levels = RunLevels(table: table, workshopFrom: export, at: export.writtenAt)
     if export.roundActive == true { levels.adopt(export, table: table) }
+    let age = Date().timeIntervalSince(export.writtenAt)
+    print("the export is \(ageText(age)) old" + (age > exportStaleAfter ? paint(" (the game writes one every five minutes while it runs: this one is from before)", .yellow) : ""))
+    if !export.cardPresetNames.isEmpty {
+        print("card presets, and the upgrade preset each is bought by:")
+        for name in export.cardPresetNames {
+            let serves = choosePreset("auto", from: presets, cardPreset: name).preset
+            let inUse = presetNameKey(name) == presetNameKey(export.cardPreset ?? "")
+            print("  " + (inUse ? "▸ " : "  ") + name.padding(toLength: 18, withPad: " ", startingAt: 0) + (serves?.name ?? paint("none: buys nothing", .dim)))
+        }
+    }
     let chosen = choosePreset(asked, from: presets, cardPreset: export.cardPreset)
     guard let preset = chosen.preset else { fail("--upgrades-plan: \(chosen.why)") }
     print("preset \(preset.name) (\(chosen.why)): free upgrades counted on for \(preset.freeHorizonWaves) waves, $\(abbreviated(preset.keepCash)) kept")

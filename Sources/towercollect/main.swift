@@ -23,7 +23,7 @@
 //                          (change with --interval) and writes a row the first time each wave
 //                          reads completely. A wave the Wave Skip card skips is never shown by
 //                          the game, so it cannot be recorded.
-//   --interval <seconds>   Time between captures (default 45; 2 with --every-wave; 1 with --stats).
+//   --interval <seconds>   Time between captures (default 45; 2 with --every-wave; 0.5 with --stats).
 //   --out <dir>            Where to write (default out/<start time> beside Package.swift).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
@@ -65,7 +65,7 @@
 //   --stats                Also record the STATS tab's Total Enemies each wave (a running count of
 //                          every enemy type). The script works the game itself: it pauses it,
 //                          opens the modal, scrolls STATS to Total Enemies, sets the game speed,
-//                          and then stays on STATS, screenshotting it every second. When the
+//                          and then stays on STATS, screenshotting it twice a second. When the
 //                          title shows a new wave it goes to WAVE INFO for one screenshot and
 //                          comes straight back. Every STATS screenshot is read; the last one read
 //                          completely before the wave ends is the count written for that wave.
@@ -102,14 +102,16 @@
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
 //   --upgrades <preset|auto>
 //                          With --stats: buy in-run upgrades by a preset of upgrade-presets.json
-//                          ("auto": the one named like the card preset in use). Each stat's level
+//                          ("auto": the one named like the card preset in use, or that lists it
+//                          under "cardPresets"; a preset named here must be in the file). Each stat's level
 //                          comes from the export the game rewrites every five minutes; when it is
 //                          rewritten and its cash buys something of the preset, the modal is
 //                          closed, the game paused, and the levels bought at the x1 multiplier.
 //                          Once at the set-up too, with the starting cash.
 //   --upgrade-presets <path>  Another presets file than upgrade-presets.json.
 //   --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300).
-//   --upgrades-plan [preset]  Print the levels the game's export gives and what the preset
+//   --upgrades-plan [preset]  Print the levels the game's export gives, its age, every card
+//                          preset with the upgrade preset it is bought by, and what the preset
 //                          ("auto" when none is named) would buy now. Clicks nothing.
 //   --upgrades-probe       Close the modal, set the upgrade panel's multiplier to x1, and print the
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the

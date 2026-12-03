@@ -71,6 +71,15 @@ struct GemWatch: Sendable {
         return now.timeIntervalSince(lastClaimAt ?? looked) >= rules.adGemSeconds
     }
 
+    /// When the next look for the ad gem's button falls due, by the same rule: now when one is
+    /// due already, nil when the day's claims are used up.
+    func adGemNext(after now: Date) -> Date? {
+        guard claimsToday(now) < rules.adClaimsPerDay else { return nil }
+        guard let looked = lastLookAt else { return now }
+        if misses > 0 { return looked.addingTimeInterval(min(rules.adGemSeconds, 60 * pow(2, Double(misses - 1)))) }
+        return (lastClaimAt ?? looked).addingTimeInterval(rules.adGemSeconds)
+    }
+
     /// Whether to look for a floating gem now. Never before wave 10, nor after the run's ten. The
     /// first look is made straight away (one may be waiting). After a tap the next is by the
     /// game's rule: a battle's first, eleven minutes after the last tap; any other, thirty

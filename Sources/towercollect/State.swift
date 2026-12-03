@@ -111,6 +111,17 @@ final class Recording: @unchecked Sendable {
     var finishedTrips: Set<Int> = []
     /// The complete STATS readings not yet written with a row, by tier and wave.
     var statsByWave: [String: StatsReading] = [:]
+    /// For each of those, the trip it was read on and when its screenshot was taken (to the
+    /// millisecond). The trip tells a count of this battle from one a battle before left behind
+    /// for the same tier and wave.
+    var statsMeta: [String: (trip: Int, at: String)] = [:]
+    /// How long the title showed each finished trip's wave, less the time the game stood paused.
+    var tripSeconds: [Int: Double] = [:]
+    /// Which battle of the run the rows being written are of, the wave of the last row, and
+    /// how many rows have been written.
+    var battlesWritten: Int = 1
+    var lastRowWave: Int? = nil
+    var rowsWritten: Int = 0
     /// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
     /// its visit to be timed, so the time goes into the row.
     var visitsUnderWay: Set<Int> = []
@@ -179,6 +190,21 @@ final class Driver: @unchecked Sendable {
     /// place a wave begins comes here. One of them once left the last wave's count standing, and
     /// the new wave had fewer second looks, or none.)
     func startNextTrip(_ key: String) {
+        // A title that jumps a wave or more: the game never showed the ones between (the Wave
+        // Skip card). A lower wave is a new battle.
+        tripSkippedBefore = 0
+        if let before = wave, let now = titleWave(key) {
+            if now > before + 1 {
+                tripSkippedBefore = now - before - 1
+                wavesNotShown += tripSkippedBefore
+                wavesNotShownThisBattle += tripSkippedBefore
+            } else if now < before {
+                wavesNotShownThisBattle = 0
+            }
+        }
+        tripsBegun += 1
+        tripBeganAt = Date()
+        tripHeld = 0
         waveSeenAt = Date()
         stallChecks = 0
         currentTrip += 1
@@ -186,6 +212,25 @@ final class Driver: @unchecked Sendable {
         extraLooks = 0
         tableTaken = false
     }
+    /// When the trip under way began, and the seconds of it the game stood paused for the tool
+    /// (a sweep of STATS, a visit to the upgrade panel): a wave's length is what is left.
+    var tripBeganAt: Date = Date()
+    var tripHeld: Double = 0
+    /// Waves the title has shown (each is a trip), and wave numbers it jumped over: in the run,
+    /// and in the battle under way.
+    var tripsBegun: Int = 0
+    /// Wave numbers the title jumped over to reach the wave of the trip under way.
+    var tripSkippedBefore: Int = 0
+    var wavesNotShown: Int = 0
+    var wavesNotShownThisBattle: Int = 0
+    /// Everything the tool has paused the game for this run, in seconds.
+    var heldInAll: Double = 0
+    func held(_ seconds: Double) {
+        tripHeld += seconds
+        heldInAll += seconds
+    }
+    /// How long the wave under way has been showing, with the game running.
+    func tripSeconds(at now: Date = Date()) -> Double { max(0, now.timeIntervalSince(tripBeganAt) - tripHeld) }
     /// Whether a WAVE INFO screenshot has been sent to be read for the wave the driver is on.
     var tableTaken: Bool = false
     /// Whether a WAVE INFO screenshot showing `key` is one to read: the wave the driver is on has
@@ -286,6 +331,11 @@ var heldIncomplete: Row? { get { recording.heldIncomplete } set { recording.held
 var waitingRows: [Row] { get { recording.waitingRows } set { recording.waitingRows = newValue } }
 var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.finishedTrips = newValue } }
 var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
+var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
+var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
+var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
+var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
+var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }
 var visitsUnderWay: Set<Int> { get { recording.visitsUnderWay } set { recording.visitsUnderWay = newValue } }
 var visitSeconds: [Int: Double] { get { recording.visitSeconds } set { recording.visitSeconds = newValue } }
 var tripStats: [Int: (stats: StatsReading, capturedAt: String, name: String, path: String?, crop: CGRect?, image: CGImage?)] { get { recording.tripStats } set { recording.tripStats = newValue } }

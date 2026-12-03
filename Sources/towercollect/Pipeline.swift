@@ -86,6 +86,10 @@ struct WaveJob: Sendable {
     var trip: Int?
     /// The screenshot, in memory.
     var image: CGImage? = nil
+    /// The title the driver read off this screenshot by its pixels ("Tier7-Wave691"), when it did.
+    var title: String? = nil
+    /// Wave numbers the title jumped over to reach this wave.
+    var skippedBefore: Int? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -153,8 +157,8 @@ final class ReadPipeline: @unchecked Sendable {
 
     /// The wave is over: the driver will send no more STATS screenshots for it. This goes through
     /// the STATS lane, so it reaches the writer after every screenshot of the wave has been read.
-    func finishTrip(_ trip: Int) {
-        statsLane.async { self.writer.async { tripFinished(trip) } }
+    func finishTrip(_ trip: Int, seconds: Double? = nil) {
+        statsLane.async { self.writer.async { tripFinished(trip, seconds: seconds) } }
     }
 
     /// The driver has started a new battle. The dashboard is told by the same way the last
@@ -191,15 +195,29 @@ final class ReadPipeline: @unchecked Sendable {
             if let trip = job.trip { settle(trip, nil) }
             return
         }
-        let reading = readPanel(image)
-        if reading.panelOpen { rememberReading(reading) }
+        let began = Date()
+        var reading = readPanel(image)
+        let readerSeconds = Date().timeIntervalSince(began)
+        if reading.panelOpen {
+            rememberReading(reading)
+        } else if case let (tier?, wave?) = titleTierWave(job.title) {
+            // The driver read the title off this very screenshot, so the panel was showing: the
+            // readers found nothing of it. The wave is written as an incomplete reading and its
+            // screenshot kept, and another look is asked for. (It was once dropped without a
+            // row, and its screenshot deleted.)
+            reading.tier = tier
+            reading.panelWave = wave
+            reading.unsettled.append("the panel was not read: its wave is the title's")
+        }
         if let trip = job.trip {
             // Only a complete reading's wave is trusted enough to hold the STATS title to.
             settle(trip, reading.complete ? (reading.tier!, reading.panelWave!) : nil)
             // An incomplete reading: another look at the same wave may read completely.
             if reading.panelOpen, !reading.complete { frameWanted.store(trip, ordering: .relaxed) }
         }
-        writer.async { recordOncePerWave(reading, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image) }
+        let read = reading
+        writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,
+                                         skippedBefore: job.skippedBefore) }
     }
 
     private func settle(_ trip: Int, _ wave: (tier: Int, wave: Int)?) {
@@ -242,7 +260,7 @@ final class ReadPipeline: @unchecked Sendable {
         let stats = readStats(image, expecting: waveOf(job.trip, upTo: 20))
         if stats.complete {
             lastStats = stats
-            // Said once for a wave and a set of rows: STATS is read every second.
+            // Said once for a wave and a set of rows: STATS is read on every look.
             let said = "\(stats.wave ?? 0) \(stats.voteRows)"
             if !stats.voteRows.isEmpty, said != lastVoteSaid {
                 lastVoteSaid = said

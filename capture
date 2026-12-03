@@ -45,11 +45,11 @@ while :; do
     TOWER_CAPTURE_RELAUNCH=$crashes TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@"
     status=$?
     set -e
-    # Above 128 the tool was ended by a signal. Interrupt, kill and terminate are someone
-    # stopping it (2, 9, 15); anything else is a crash. 75 is the tool asking to be started
+    # Above 128 the tool was ended by a signal. Hang-up, interrupt, kill and terminate are
+    # someone stopping it (1, 2, 9, 15); anything else is a crash. 75 is the tool asking to be started
     # again because its text recognition stopped working.
     case $status in
-        130 | 137 | 143) exit $status ;;
+        129 | 130 | 137 | 143) exit $status ;;
         75) reason=recognition ;;
         *) [ "$status" -gt 128 ] || exit $status
            reason=crash ;;

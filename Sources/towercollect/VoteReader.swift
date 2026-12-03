@@ -7,6 +7,7 @@ import CoreImage
 import CoreML
 import Foundation
 import ImageIO
+import Synchronization
 import Vision
 
 // MARK: - Reading the panel
@@ -311,10 +312,24 @@ func groupIntoRows(_ words: [Word]) -> [[Word]] {
     return rows.map { $0.sorted(by: { $0.box.minX < $1.box.minX }) }
 }
 
+/// A pattern, compiled once. The patterns are a few dozen literals, asked for on every cell of
+/// every reading and on every redraw of the dashboard: each call used to compile its own.
+private struct CompiledPattern: @unchecked Sendable { let regex: NSRegularExpression? }
+private let compiledPatterns = Mutex<[String: CompiledPattern]>([:])
+private func compiled(_ pattern: String, caseSensitive: Bool) -> NSRegularExpression? {
+    let key = (caseSensitive ? "s" : "i") + pattern
+    return compiledPatterns.withLock { known -> CompiledPattern in
+        if let found = known[key] { return found }
+        let made = CompiledPattern(regex: try? NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive]))
+        known[key] = made
+        return made
+    }.regex
+}
+
 /// The groups of the first match. Case is ignored unless `caseSensitive` says otherwise: labels
 /// come back in any case, but the suffixes of an amount are told apart by theirs.
 func firstMatch(_ pattern: String, in text: String, caseSensitive: Bool = false) -> [String]? {
-    guard let regex = try? NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive]) else { return nil }
+    guard let regex = compiled(pattern, caseSensitive: caseSensitive) else { return nil }
     let range = NSRange(text.startIndex..., in: text)
     guard let match = regex.firstMatch(in: text, options: [], range: range) else { return nil }
     return (0..<match.numberOfRanges).map { index in

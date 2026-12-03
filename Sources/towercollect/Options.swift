@@ -227,7 +227,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
     // look is a screenshot of STATS, and the sooner a new wave is seen the sooner its WAVE INFO
-    // is screenshotted, so it looks every second.
+    // is screenshotted, so it looks twice a second.
     // An option that would do nothing as the command line stands is refused, not passed over.
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
@@ -247,6 +247,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
-    if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 1 : 2 }
+    // Under --stats a wave's count is the last look before the wave turned, so it is short of the
+    // wave's end by up to one look: at half a second that is 3% of an eight-second wave on
+    // average, where a second was 6%. A look is the stream's newest frame and costs little.
+    if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 0.5 : 2 }
     return options
 }

@@ -17,8 +17,8 @@ import Testing
         #expect(options.hours == 1.5)
         #expect(options.gameSpeed == 5)
         #expect(options.keepEvery == 10)
-        // Under --stats a look is every second unless another interval is given.
-        #expect(options.interval == 1)
+        // Under --stats a look is every half second unless another interval is given.
+        #expect(options.interval == 0.5)
         #expect(try parseOptions(["--stats", "--interval", "3"]).interval == 3)
     }
 

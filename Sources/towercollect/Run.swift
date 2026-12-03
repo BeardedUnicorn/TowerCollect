@@ -44,6 +44,64 @@ func watchForInterrupt() {
     signal(SIGINT) { _ in
         if stopFlag.exchange(true, ordering: .relaxed) { _exit(130) }
     }
+    // A `kill`, and the terminal closing, stop the run the same way: what has been screenshotted
+    // is read and written first. (They once ended the tool where it stood, with rows still
+    // waiting, and `./capture` took the hang-up for a crash and started the tool again.)
+    signal(SIGTERM) { _ in
+        if stopFlag.exchange(true, ordering: .relaxed) { _exit(143) }
+    }
+    signal(SIGHUP) { _ in
+        if stopFlag.exchange(true, ordering: .relaxed) { _exit(129) }
+    }
+}
+
+/// What the run was made with, written once as `run.json` beside its readings: whoever reads
+/// the files later has the options, the speed, the window's size and the tool's commit there.
+/// `schema` goes up when a field of readings.jsonl or events.jsonl changes its meaning.
+func writeRunFile() {
+    let path = "\(outDir)/run.json"
+    guard !FileManager.default.fileExists(atPath: path) else { return }
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    iso.timeZone = .current
+    var object: [String: Any] = [
+        "schema": 2,
+        "tool": "towercollect",
+        "startedAt": iso.string(from: Date()),
+        "timeZone": TimeZone.current.identifier,
+        "arguments": Array(CommandLine.arguments.dropFirst()),
+        "reader": readerKind,
+        "lookSeconds": options.interval,
+        "everyWave": options.everyWave,
+        "stats": options.stats,
+        "app": options.app,
+    ]
+    if options.stats { object["gameSpeed"] = options.gameSpeed }
+    if let commit = toolCommit() { object["commit"] = commit }
+    if let window = findWindow(owner: options.app) {
+        object["window"] = ["width": Int(window.bounds.width), "height": Int(window.bounds.height)]
+    }
+    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 { object["relaunch"] = again }
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]),
+          let text = String(data: data, encoding: .utf8) else { return }
+    append(text, to: path)
+}
+
+/// The commit the tool's sources are at, when they are a git checkout and git is there.
+func toolCommit() -> String? {
+    guard let folder = packageFolder?.path, FileManager.default.fileExists(atPath: "\(folder)/.git") else { return nil }
+    let git = Process()
+    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    git.arguments = ["-C", folder, "describe", "--always", "--dirty"]
+    let out = Pipe()
+    git.standardOutput = out
+    git.standardError = FileHandle.nullDevice
+    guard (try? git.run()) != nil else { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    git.waitUntilExit()
+    guard git.terminationStatus == 0 else { return nil }
+    let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    return text.isEmpty ? nil : text
 }
 
 private let stampFormatter: DateFormatter = {
@@ -187,7 +245,7 @@ func runStats() -> Never {
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String) {
-        pipeline.finishTrip(currentTrip)
+        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
         let before = driver.wave
         driver.startNextTrip(key)
         // A lower wave than the last is a new battle.
@@ -199,6 +257,7 @@ func runStats() -> Never {
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         waitWhilePaused()
         let started = Date()
+        tellDashboardWhatIsNext(now: started)
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
             restartForRecognition()
@@ -251,7 +310,9 @@ func runStats() -> Never {
                         peekForGems()
                     } else if let state = driver.upgrades, upgradesDue(state) {
                         // The export has just been written with this battle's levels, and its cash buys something.
-                        buyDuringRun(state, why: "export")
+                        // A sweep of STATS due within the minute is made under the same pause.
+                        let sweepToo = options.statsSweep.map { Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= $0 * 60 - 60 } ?? false
+                        buyDuringRun(state, why: "export", thenSweep: sweepToo)
                     } else if let minutes = options.statsSweep, Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= minutes * 60 {
                         sweepDuringRun()
                     }
@@ -264,7 +325,7 @@ func runStats() -> Never {
                 sawScreen(.battle(modal: .waveInfo, popUp: nil))
                 if key != lastPanelKey { newWave(key) }
                 if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image))
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
                     driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
@@ -343,9 +404,85 @@ func runLoop() {
   sayClosingSummary()
 }
 
+/// When this process began.
+let runBegan = Date()
+
+/// What the dashboard was last told is coming, and when the folder and the disk were last
+/// measured. They belong to the capture thread.
+nonisolated(unsafe) private var nextTold = NextDue()
+nonisolated(unsafe) private var diskMeasuredAt: Date? = nil
+
+/// Megabytes a folder's files hold (not those of folders inside it).
+func folderMegabytes(_ path: String) -> Double? {
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
+    var bytes = 0.0
+    for name in names {
+        if let size = (try? FileManager.default.attributesOfItem(atPath: "\(path)/\(name)"))?[.size] as? NSNumber { bytes += size.doubleValue }
+    }
+    return bytes / 1_000_000
+}
+
+/// Gigabytes free for this user on the disk a folder is on.
+func freeGigabytes(_ path: String) -> Double? {
+    let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    return values?.volumeAvailableCapacityForImportantUsage.map { Double($0) / 1_000_000_000 }
+}
+
+/// Tells the dashboard when the next sweep, gem look and export fall due, the cash the export
+/// gave, and (once a minute) the folder's size and the disk's room. Only what has changed is
+/// handed over. A disk nearly full is also said in the log, once, while there is time to act.
+func tellDashboardWhatIsNext(now: Date = Date()) {
+    var next = nextTold
+    next.sweepAt = options.statsSweep.map { (driver.lastSweepAt ?? now).addingTimeInterval($0 * 60) }
+    next.adGemAt = options.gems ? driver.gems.adGemNext(after: now) : nil
+    if let state = driver.upgrades {
+        // The game rewrites its export every five minutes.
+        next.exportAt = (state.exportReadAt ?? state.presetExportAt).map { $0.addingTimeInterval(300) }
+        next.exportCash = state.levels.export?.cash
+        next.exportWrittenAt = state.levels.export?.writtenAt
+    }
+    next.recogniserFailing = recogniser.failingSince != nil
+    next.relaunches = environment["TOWER_CAPTURE_RELAUNCH"].flatMap { Int($0) } ?? 0
+    if diskMeasuredAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
+        diskMeasuredAt = now
+        let before = next.freeGB
+        next.folderMB = folderMegabytes(outDir).map { ($0 * 10).rounded() / 10 }
+        next.freeGB = freeGigabytes(outDir).map { ($0 * 10).rounded() / 10 }
+        if let free = next.freeGB, free < lowDiskGigabytes, (before ?? .infinity) >= lowDiskGigabytes {
+            print(timePrefix(stamp()) + warning("the disk has \(String(format: "%.1f", free)) GB free. Screenshots that are kept (--save-all, --keep-all) take about 0.7 MB a wave; when the disk is full, readings are lost."))
+        }
+    }
+    guard next != nextTold else { return }
+    nextTold = next
+    guard outputView == .dashboard else { return }
+    onMain { dashboardModel.next = next }
+}
+
+/// The disk's free room under which a capture says so.
+let lowDiskGigabytes = 2.0
+
+/// What became of the run's waves, in a line or two: how many were written, how many wave
+/// numbers the game never showed (its Wave Skip card), how many it showed that have no row, and
+/// how long the tool held the game paused.
+func waveAccount(rows: Int, shown: Int, notShown: Int, held: Double, ran: Double, stats: Bool) -> [String] {
+    guard stats, shown > 0 || rows > 0 else { return [] }
+    var lines: [String] = []
+    var text = "\(rows) wave\(rows == 1 ? "" : "s") written."
+    if notShown > 0 { text += " \(notShown) wave number\(notShown == 1 ? "" : "s") the game never showed (the Wave Skip card)." }
+    let lost = max(0, shown - rows)
+    if lost > 0 { text += " " + warning("\(lost) wave\(lost == 1 ? "" : "s") the game showed \(lost == 1 ? "has" : "have") no row.") }
+    lines.append(text)
+    if held >= 1, ran > 0 {
+        lines.append("The game stood paused for the tool \(ageText(held)) of \(ageText(ran)) (\(String(format: "%.0f", 100 * held / ran))%): sweeps of STATS and visits to the upgrade panel.")
+    }
+    return lines
+}
+
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
+    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
+                            ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -673,6 +810,7 @@ func runMain() -> Never {
     // From here this process watches the game, maybe for hours: its recogniser's model is kept
     // apart from any other process's (see `liveProcessName`).
     takeLiveProcessName()
+    writeRunFile()
 
     // The dashboard is the view in a terminal; --plain, a pipe or a dumb terminal get the log.
     let useDashboard = !options.plain && !options.once && isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0

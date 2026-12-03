@@ -170,6 +170,32 @@ func gainedShowing(_ price: Double, _ info: UpgradeInfo, from expected: Int, wit
     return nil
 }
 
+/// How many levels a burst of taps bought, by the cash it took: the count whose price is nearest
+/// what the cash fell by, when that is within half a level's price. Zero when the cash says
+/// nothing (it did not fall, or one level costs less than the cash's last written digit).
+///
+/// A card's price is written to two decimals of its unit, so far into a battle one more level
+/// does not move it: Damage's 1,360th level and its 1,361st are both "$1.31M". Read by the price
+/// alone, a first tap there bought nothing, and the visit was given up with the cash unspent
+/// (2026-12-02: four visits of ten, each with $38M to $108M in hand, each having bought two
+/// levels it did not count). The cash is written the same way but falls by the whole price.
+func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAfter: Double, atMost: Int) -> Int {
+    let spent = cashBefore - cashAfter
+    guard spent > 0, atMost > 0, let one = info.cost(gained: gained, levels: 1), one > 0 else { return 0 }
+    // The cash's last written digit: a hundredth of its unit.
+    let step = pow(1000, floor(log10(max(cashBefore, 1)) / 3)) / 100
+    guard one >= 2 * step else { return 0 }
+    var best = 0, miss = Double.infinity
+    for levels in 1...atMost {
+        guard let cost = info.cost(gained: gained, levels: levels) else { break }
+        if abs(cost - spent) < miss {
+            best = levels
+            miss = abs(cost - spent)
+        }
+    }
+    return miss < one / 2 ? best : 0
+}
+
 // MARK: - The game's export
 //
 // On a Mac the game rewrites tool_export.json in its container every five minutes of real time,
@@ -191,6 +217,8 @@ struct GameExport: Sendable {
     var lockedFromFree: [UpgradeTab: [Bool]] = [:]
     /// The name of the card preset in use ("Farm").
     var cardPreset: String? = nil
+    /// Every card preset's name, in the game's order.
+    var cardPresetNames: [String] = []
 
     func workshopLevel(_ key: UpgradeKey) -> Int {
         workshop[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil } ?? 0
@@ -227,9 +255,11 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
         if let locked = field(root, tab.lockedFromFreeField) as? [Any] { export.lockedFromFree[tab] = locked.map { flag($0) ?? false } }
         if let free = number(field(root, tab.freeThisRoundField)) { export.freeThisRound[tab] = Int(free) }
     }
-    if let names = field(root, "PresetName") as? [Any], let current = number(field(root, "CurrentPreset")).map({ Int($0) }),
-       current >= 0, current < names.count {
-        export.cardPreset = names[current] as? String
+    if let names = field(root, "PresetName") as? [Any] {
+        export.cardPresetNames = names.compactMap { $0 as? String }
+        if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
+            export.cardPreset = names[current] as? String
+        }
     }
     return export
 }
@@ -363,7 +393,8 @@ func exportBelongs(_ export: GameExport, battleBegan: Date?, tier: Int?, wave: I
 // MARK: - Presets
 //
 // upgrade-presets.json beside Package.swift (a player's own, kept out of git): one preset per card
-// preset, by its name. upgrade-presets.example.json shows the form.
+// preset, by its name. A preset may name other card presets it also serves ("cardPresets").
+// upgrade-presets.example.json shows the form.
 
 struct PresetEntry: Sendable, Equatable {
     var key: UpgradeKey
@@ -376,6 +407,8 @@ struct PresetEntry: Sendable, Equatable {
 
 struct UpgradePreset: Sendable, Equatable {
     var name: String
+    /// Other card presets this one is also bought by under "auto", beside the one of its own name.
+    var cardPresets: [String] = []
     /// How far ahead free upgrades are counted on: levels a stat is expected to get free within
     /// this many waves are not bought.
     var freeHorizonWaves: Int = 0
@@ -386,13 +419,38 @@ struct UpgradePreset: Sendable, Equatable {
 
 var upgradePresetsPath: String { "\(packageFolder?.path ?? ".")/upgrade-presets.json" }
 
+/// A preset's name or a card preset's, made comparable: case and the spaces around it do not count.
+func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+/// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
+/// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "buy", "cardPresets", "notes", "why"]
+private let presetEntryKeys: Set<String> = ["stat", "to", "fromWave", "notes", "why"]
+private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
+    object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
+}
+
 func parsePresets(_ data: Data, table: UpgradeTable) throws -> [String: UpgradePreset] {
-    guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+    let parsed: Any
+    do {
+        parsed = try JSONSerialization.jsonObject(with: data)
+    } catch {
+        // The parser's own words say where: "Unexpected character } around line 12, column 3."
+        let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
+        throw UpgradeError("the presets are not JSON: \(detail)")
+    }
+    guard let root = parsed as? [String: Any] else {
         throw UpgradeError("the presets are not a JSON object of presets by name")
     }
     var presets: [String: UpgradePreset] = [:]
-    for (name, value) in root where !name.hasPrefix("$") && !name.hasPrefix("_") {
-        guard let body = value as? [String: Any] else { throw UpgradeError("preset \(name) is not an object") }
+    // Which preset answers to each card preset's name, to refuse two that claim the same one.
+    var claimed: [String: String] = [:]
+    for name in root.keys.sorted() where !name.hasPrefix("$") && !name.hasPrefix("_") {
+        guard let body = root[name] as? [String: Any] else { throw UpgradeError("preset \(name) is not an object") }
+        let unknown = unknownKeys(body, known: presetKeys)
+        guard unknown.isEmpty else {
+            throw UpgradeError("preset \(name) has \(unknown.count == 1 ? "a key that means" : "keys that mean") nothing: \(unknown.joined(separator: ", ")) (a preset has: \(presetKeys.sorted().joined(separator: ", ")))")
+        }
         var preset = UpgradePreset(name: name)
         if let horizon = body["freeHorizonWaves"] {
             guard let waves = number(horizon), waves >= 0, waves == waves.rounded() else { throw UpgradeError("preset \(name): freeHorizonWaves is a whole number of waves") }
@@ -402,9 +460,24 @@ func parsePresets(_ data: Data, table: UpgradeTable) throws -> [String: UpgradeP
             guard let cash = number(keep) ?? (keep as? String).flatMap(cashShown), cash >= 0 else { throw UpgradeError("preset \(name): keepCash is an amount of cash") }
             preset.keepCash = cash
         }
+        if let others = body["cardPresets"] {
+            guard let names = others as? [String] else { throw UpgradeError("preset \(name): cardPresets is a list of card preset names") }
+            preset.cardPresets = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        for answering in [name] + preset.cardPresets {
+            let key = presetNameKey(answering)
+            if let other = claimed[key], other != name {
+                throw UpgradeError("presets \(other) and \(name) both answer to the card preset \(answering.trimmingCharacters(in: .whitespacesAndNewlines)): only one may")
+            }
+            claimed[key] = name
+        }
         guard let entries = body["buy"] as? [[String: Any]] else { throw UpgradeError("preset \(name) has no \"buy\" list") }
         for (place, entry) in entries.enumerated() {
             let at = "preset \(name), buy entry \(place + 1)"
+            let unknown = unknownKeys(entry, known: presetEntryKeys)
+            guard unknown.isEmpty else {
+                throw UpgradeError("\(at) has \(unknown.count == 1 ? "a key that means" : "keys that mean") nothing: \(unknown.joined(separator: ", ")) (an entry has: \(presetEntryKeys.sorted().joined(separator: ", ")))")
+            }
             guard let stat = entry["stat"] as? String else { throw UpgradeError("\(at) has no \"stat\"") }
             guard let info = table.named(stat) else { throw UpgradeError("\(at): no upgrade is called \"\(stat)\"") }
             var to: Int? = nil
@@ -436,16 +509,38 @@ func loadPresets(_ path: String = upgradePresetsPath, table: UpgradeTable) throw
     return try parsePresets(data, table: table)
 }
 
-/// The preset `asked` names, or with "auto" the one named like the card preset in use. Nil with
-/// the reason when there is none.
+/// Whether `--upgrades` left the choice to the card preset in use.
+func upgradesAskedAuto(_ asked: String) -> Bool { presetNameKey(asked) == "auto" }
+
+/// The preset `asked` names, or with "auto" the one that answers to the card preset in use: the
+/// one of its name, or one that lists it under "cardPresets". Nil with the reason when there is
+/// none. Names are compared without their case or the spaces around them.
 func choosePreset(_ asked: String, from presets: [String: UpgradePreset], cardPreset: String?) -> (preset: UpgradePreset?, why: String) {
-    let wanted = asked.lowercased() == "auto" ? cardPreset : asked
-    guard let name = wanted else { return (nil, "the export does not say which card preset is in use") }
-    if let preset = presets.first(where: { $0.key.caseInsensitiveCompare(name) == .orderedSame })?.value {
-        return (preset, asked.lowercased() == "auto" ? "the card preset in use is \(name)" : "asked for")
+    let auto = upgradesAskedAuto(asked)
+    guard let name = (auto ? cardPreset : asked)?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+        return (nil, "the export does not say which card preset is in use")
     }
-    return (nil, "there is no preset called \(name) (there are: \(presets.keys.sorted().joined(separator: ", ")))")
+    let key = presetNameKey(name)
+    let byName = presets.keys.sorted().first { presetNameKey($0) == key }.flatMap { presets[$0] }
+    if let preset = byName { return (preset, auto ? "the card preset in use is \(name)" : "asked for") }
+    if auto, let preset = presets.keys.sorted().compactMap({ presets[$0] }).first(where: { $0.cardPresets.contains { presetNameKey($0) == key } }) {
+        return (preset, "the card preset in use is \(name), which \(preset.name) also serves")
+    }
+    let there = "there are: \(presets.keys.sorted().joined(separator: ", "))"
+    return (nil, auto ? "the card preset in use is \(name), and no preset is named for it (\(there))" : "there is no preset called \(name) (\(there))")
 }
+
+/// How long ago, in the words a line of the log has room for: "40s", "3m 10s", "2h 5m".
+func ageText(_ seconds: TimeInterval) -> String {
+    let whole = max(0, Int(seconds.rounded()))
+    if whole < 60 { return "\(whole)s" }
+    if whole < 3600 { return "\(whole / 60)m \(whole % 60)s" }
+    return "\(whole / 3600)h \(whole % 3600 / 60)m"
+}
+
+/// The game rewrites its export every five minutes while it runs. One older than this was not
+/// written by a game that is running now, and what it says of the card preset may be long out of date.
+let exportStaleAfter: TimeInterval = 360
 
 // MARK: - What to buy now
 

@@ -162,6 +162,31 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
     }
 }
 
+@Suite struct CashWitnessTests {
+    private let damage = sdkTable.named("Damage")!
+
+    @Test func aLevelThePriceDoesNotShowIsSeenInTheCash() throws {
+        // Far into a battle two neighbouring levels are written the same.
+        let gained = try #require((1000..<3000).first { shownCash(damage.prices[$0]) == shownCash(damage.prices[$0 + 1]) && damage.prices[$0] > 1e6 })
+        #expect(gainedShowing(shownCash(damage.prices[gained + 1]), damage, from: gained) == gained)
+        let cash = 38_710_000.0
+        for levels in [1, 2, 7] {
+            let after = shownCash(cash - damage.cost(gained: gained, levels: levels)!)
+            #expect(levelsPaidFor(damage, gained: gained, cashBefore: cash, cashAfter: after, atMost: 10) == levels)
+        }
+        // No more than were tapped for, and nothing where the cash did not fall.
+        #expect(levelsPaidFor(damage, gained: gained, cashBefore: cash, cashAfter: cash, atMost: 10) == 0)
+        #expect(levelsPaidFor(damage, gained: gained, cashBefore: cash, cashAfter: cash + 5e6, atMost: 10) == 0)
+        let three = shownCash(cash - damage.cost(gained: gained, levels: 3)!)
+        #expect(levelsPaidFor(damage, gained: gained, cashBefore: cash, cashAfter: three, atMost: 1) == 0)
+    }
+
+    @Test func cashTooCoarseToShowALevelSaysNothing() {
+        // Early levels cost a few dollars: with millions in hand the cash's last digit is worth more.
+        #expect(levelsPaidFor(damage, gained: 0, cashBefore: 38_710_000, cashAfter: 38_700_000, atMost: 10) == 0)
+    }
+}
+
 @Suite struct PresetTests {
     private func parse(_ json: String) throws -> [String: UpgradePreset] {
         try parsePresets(Data(json.utf8), table: sdkTable)
@@ -200,6 +225,108 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(choosePreset("Push", from: presets, cardPreset: "Farm").preset?.name == "Push")
         #expect(choosePreset("auto", from: presets, cardPreset: "DATA").preset == nil)
         #expect(choosePreset("auto", from: presets, cardPreset: nil).preset == nil)
+    }
+
+    @Test func aPresetServesTheCardPresetsItLists() throws {
+        let presets = try parse(#"""
+        { "Farm": { "buy": [] },
+          "Data": { "cardPresets": ["DATA2", " Research "], "buy": [] } }
+        """#)
+        #expect(presets["Data"]?.cardPresets == ["DATA2", "Research"])
+        #expect(choosePreset("auto", from: presets, cardPreset: "DATA").preset?.name == "Data")
+        #expect(choosePreset("auto", from: presets, cardPreset: "data2").preset?.name == "Data")
+        #expect(choosePreset("auto", from: presets, cardPreset: "Research ").preset?.name == "Data")
+        #expect(choosePreset("auto", from: presets, cardPreset: "Push").preset == nil)
+        // A preset asked for by name is that one: the card presets it lists are not names for it.
+        #expect(choosePreset("DATA2", from: presets, cardPreset: "Farm").preset == nil)
+        #expect(choosePreset(" farm ", from: presets, cardPreset: "DATA").preset?.name == "Farm")
+        #expect(choosePreset("auto", from: presets, cardPreset: "DATA2").why == "the card preset in use is DATA2, which Data also serves")
+    }
+
+    @Test func oneCardPresetHasOnePreset() {
+        #expect(throws: UpgradeError("presets Farm and farm both answer to the card preset farm: only one may")) {
+            try parse(#"{ "Farm": { "buy": [] }, "farm": { "buy": [] } }"#)
+        }
+        #expect(throws: UpgradeError("presets Farm and Push both answer to the card preset Farm: only one may")) {
+            try parse(#"{ "Farm": { "buy": [] }, "Push": { "cardPresets": ["Farm"], "buy": [] } }"#)
+        }
+    }
+
+    @Test func aKeyThatMeansNothingIsRefused() {
+        #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: fromWave, notes, stat, to, why)")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
+        }
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: buy, cardPresets, freeHorizonWaves, keepCash, notes, why)")) {
+            try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
+        }
+        // A key that starts with _ is a note, here as at the top.
+        #expect((try? parse(#"{ "Farm": { "_was": 1, "buy": [ { "stat": "Health", "to": 5, "_old": 9 } ] } }"#))?.count == 1)
+    }
+
+    @Test func aFileThatIsNotJSONSaysWhere() {
+        do {
+            _ = try parse("{ \"Farm\": { \"buy\": [ }")
+            Issue.record("it was read")
+        } catch {
+            #expect("\(error)".hasPrefix("the presets are not JSON: "))
+            #expect("\(error)".count > "the presets are not JSON: ".count)
+        }
+    }
+
+    @Test func theExportsAgeIsSaidInAFewWords() {
+        #expect(ageText(40.2) == "40s")
+        #expect(ageText(190) == "3m 10s")
+        #expect(ageText(7500) == "2h 5m")
+        #expect(ageText(-3) == "0s")
+    }
+
+    @Test func theExportNamesEveryCardPreset() {
+        let export = parseGameExport(["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 1], path: "", writtenAt: Date())
+        #expect(export.cardPreset == "Farm")
+        #expect(export.cardPresetNames == ["Push", "Farm", "DATA"])
+    }
+}
+
+@Suite struct PresetChoiceTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+    private func state(_ asked: String, export: [String: Any]?, writtenAt: Date) throws -> UpgradeState {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent("tool_export.json").path
+        if let export = export {
+            try JSONSerialization.data(withJSONObject: export).write(to: URL(fileURLWithPath: path))
+            try FileManager.default.setAttributes([.modificationDate: writtenAt], ofItemAtPath: path)
+        }
+        let presets = ["Farm": UpgradePreset(name: "Farm"), "Push": UpgradePreset(name: "Push")]
+        return UpgradeState(table: sdkTable, presets: presets, asked: asked, exportPath: export == nil ? nil : path)
+    }
+
+    @Test func anOldExportsCardPresetIsNotBoughtBy() throws {
+        let fresh = try state("auto", export: ["PresetName": ["Push", "Farm"], "CurrentPreset": 1], writtenAt: at)
+        #expect(fresh.preset?.name == "Farm")
+        #expect(!fresh.presetIsStale(now: at.addingTimeInterval(200)))
+        #expect(fresh.presetIsStale(now: at.addingTimeInterval(400)))
+        #expect(fresh.presetReason(now: at.addingTimeInterval(190)) == "the card preset in use is Farm, by the export written 3m 10s ago")
+    }
+
+    @Test func aPresetAskedForByNameDoesNotGoByTheExport() throws {
+        let named = try state("Push", export: ["PresetName": ["Push", "Farm"], "CurrentPreset": 1], writtenAt: at)
+        #expect(named.preset?.name == "Push")
+        #expect(!named.presetIsStale(now: at.addingTimeInterval(4000)))
+        #expect(named.presetReason(now: at) == "asked for")
+        let none = try state("auto", export: nil, writtenAt: at)
+        #expect(none.preset == nil)
+        #expect(none.presetIsStale(now: at))
+    }
+
+    @Test func theChoiceFollowsTheCardPreset() throws {
+        let state = try state("auto", export: ["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 1], writtenAt: at)
+        state.choose(from: parseGameExport(["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 0], path: "", writtenAt: at), announce: false)
+        #expect(state.preset?.name == "Push")
+        #expect(state.cardPreset == "Push")
+        state.choose(from: parseGameExport(["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 2], path: "", writtenAt: at), announce: false)
+        #expect(state.preset == nil)
+        #expect(state.presetWhy.hasPrefix("the card preset in use is DATA, and no preset is named for it"))
     }
 }
 

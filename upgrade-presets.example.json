@@ -1,5 +1,5 @@
 {
-  "_about": "In-run upgrade presets for ./capture --stats --upgrades auto. Copy this file to upgrade-presets.json (kept out of git) and make it your own. One preset per card preset, by the card preset's name: --upgrades auto takes the one named like the card preset in use. Entries are bought in order at the x1 multiplier: each as far as it wants, and the first that the cash does not cover is bought as far as the cash goes, and waits for the next visit. \"stat\" is the upgrade's name as the Workshop writes it, \"to\" an in-run level or \"max\", \"fromWave\" holds an entry back until that wave. Levels a stat is expected to get from free upgrades within freeHorizonWaves (at the rate this battle has given it) are not bought. keepCash is never spent. Keys that start with _ and the \"notes\" and \"why\" fields are ignored.",
+  "_about": "In-run upgrade presets for ./capture --stats --upgrades auto. Copy this file to upgrade-presets.json (kept out of git) and make it your own. One preset per card preset, by the card preset's name: --upgrades auto takes the one named like the card preset in use, or one that lists that card preset under \"cardPresets\". A card preset no preset answers to buys nothing. Entries are bought in order at the x1 multiplier: each as far as it wants, and the first that the cash does not cover is bought as far as the cash goes, and waits for the next visit. \"stat\" is the upgrade's name as the Workshop writes it, \"to\" an in-run level or \"max\", \"fromWave\" holds an entry back until that wave. Levels a stat is expected to get from free upgrades within freeHorizonWaves (at the rate this battle has given it) are not bought. keepCash is never spent. Keys that start with _ and the \"notes\" and \"why\" fields are ignored; any other key the tool does not know is an error, so a misspelt one is caught.",
   "Farm": {
     "notes": "An example, not advice: economy first, then health, then damage.",
     "freeHorizonWaves": 200,
@@ -13,6 +13,7 @@
     ]
   },
   "Push": {
+    "cardPresets": ["Tournament"],
     "freeHorizonWaves": 50,
     "keepCash": "1.00M",
     "buy": [
