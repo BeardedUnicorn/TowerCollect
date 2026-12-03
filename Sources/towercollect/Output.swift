@@ -74,7 +74,13 @@ func print(_ items: Any..., separator: String = " ", terminator: String = "\n") 
 
 /// Runs on the main thread, in order, without waiting.
 func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
-    DispatchQueue.main.async { MainActor.assumeIsolated { work() } }
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+            work()
+            // The dashboard's program is told of it within a tenth of a second (DashboardLink.swift).
+            dashboardLink?.dirty = true
+        }
+    }
 }
 
 /// From here on the run is ending: what is printed is the closing summary.

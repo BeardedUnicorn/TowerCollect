@@ -1,0 +1,261 @@
+package ui
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"towercollect/dashboard/internal/proto"
+)
+
+var update = flag.Bool("update", false, "write the golden files again")
+
+// fixture is ../../testdata/play320.ndjson: what the capture tool sends for a made-up battle
+// (Tests/TowerCollectTests/ProtocolTests.swift writes it). each is called at every line that
+// asks for a drawing, with the state and the look the lines before it left.
+func fixture(t *testing.T, width, height int, each func(*State, *UI)) {
+	t.Helper()
+	file, err := os.Open("../../testdata/play320.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	state := State{Views: map[int]proto.ViewFrame{}}
+	look := NewUI(width, height)
+	reader := bufio.NewReaderSize(file, 1<<20)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if len(line) > 1 {
+			// Strict: a field the capture tool sends and this side does not know is a mistake.
+			kind, message, problem := proto.Decode(line, true)
+			if problem != nil {
+				t.Fatalf("a %q line does not decode: %v", kind, problem)
+			}
+			switch message := message.(type) {
+			case *proto.Hello:
+				state.Hello = *message
+			case *proto.Status:
+				state.Status = *message
+			case *proto.Panels:
+				state.Panels = *message
+			case *proto.ViewFrame:
+				state.Views[message.Show.View] = *message
+				view := message.Show.View
+				look.Chosen, look.Capture = &view, message.Show.Capture
+			case *proto.Log:
+				state.AddLog(&look, message.Lines)
+			}
+			if kind == "render" {
+				each(&state, &look)
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func TestTheFixtureSpeaksThisVersion(t *testing.T) {
+	drawn := 0
+	fixture(t, 120, 34, func(s *State, u *UI) {
+		drawn++
+		if s.Hello.V != proto.Version {
+			t.Fatalf("the fixture is version %d, this dashboard %d", s.Hello.V, proto.Version)
+		}
+	})
+	if drawn < 16 {
+		t.Fatalf("the fixture asks for %d drawings; there are 16 views and more", drawn)
+	}
+}
+
+func TestEveryViewFitsItsTerminal(t *testing.T) {
+	// 80 by 24 did not fit before: the layout now gives things up until it does.
+	for _, size := range [][2]int{{120, 34}, {150, 44}, {190, 60}, {80, 30}, {80, 48}, {80, 24}, {60, 16}, {240, 70}} {
+		width, height := size[0], size[1]
+		fixture(t, width, height, func(s *State, u *UI) {
+			name := fmt.Sprintf("%dx%d view %d/%d", width, height, u.View(s), u.Capture)
+			lines := strings.Split(ansi.Strip(Render(s, u)), "\n")
+			if len(lines) != height {
+				t.Errorf("%s: %d rows", name, len(lines))
+			}
+			for row, line := range lines {
+				if cells(line) != width {
+					t.Errorf("%s: row %d is %d cells: %q", name, row, cells(line), line)
+				}
+			}
+			text := strings.Join(lines, "\n")
+			for _, wanted := range []string{"THIS WAVE", "TOTAL ENEMIES", "EVENTS", "Tier 1 · Wave 320"} {
+				if !strings.Contains(text, wanted) {
+					t.Errorf("%s: no %q", name, wanted)
+				}
+			}
+			if !strings.Contains(lines[len(lines)-1], "q stop") {
+				t.Errorf("%s: the footer has no keys: %q", name, lines[len(lines)-1])
+			}
+		})
+	}
+}
+
+func TestTheViewsSayWhatTheyAreOf(t *testing.T) {
+	// The view's number to something its drawing must say, at a size with room for it.
+	wanted := map[int][]string{
+		0:  {"Enemies added per wave", "━━ enemies added", "wave 1 ", " wave 319"},
+		1:  {"per unit of the panel's spawn rate", "run so far"},
+		3:  {"against the panel's chance", "█", "◆"},
+		4:  {"The run by the hundred waves", "301–400"},
+		5:  {"Spawn chance by wave", "Fast 10%"},
+		10: {"preset Farm", "Damage", "+34"},
+		11: {"+5 gems this run"},
+		12: {"The whole STATS list as written, at wave 320: pass 2", "Battle Report", "Damage Dealt"},
+		13: {"section 1 of 3", "Coins Earned", "544.82M"},
+		14: {"battle", "1–320"},
+		15: {"1 of 6", "How each wave was read"},
+	}
+	fixture(t, 150, 44, func(s *State, u *UI) {
+		if u.Capture != 0 {
+			return
+		}
+		text := ansi.Strip(Render(s, u))
+		for _, piece := range wanted[u.View(s)] {
+			if !strings.Contains(text, piece) {
+				t.Errorf("view %d: no %q", u.View(s), piece)
+			}
+		}
+		// A figure the STATS list was misread in is not shown as a row every pass had.
+		if u.View(s) == 12 && strings.Contains(text, "Damage Farned") {
+			t.Errorf("a row only one pass had is shown")
+		}
+	})
+}
+
+func TestTheFirstViewIsAsItWas(t *testing.T) {
+	first := true
+	fixture(t, 120, 34, func(s *State, u *UI) {
+		if !first {
+			return
+		}
+		first = false
+		got := ansi.Strip(Render(s, u)) + "\n"
+		path := "testdata/first-view-120x34.golden"
+		if *update {
+			os.MkdirAll("testdata", 0o755)
+			os.WriteFile(path, []byte(got), 0o644)
+		}
+		kept, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%v (go test ./... -update writes it)", err)
+		}
+		if got != string(kept) {
+			t.Errorf("the first view at 120x34 has changed (go test ./... -update if it was meant to):\n%s", got)
+		}
+	})
+}
+
+func TestTheLayoutNeverAsksForMoreRowsThanThereAre(t *testing.T) {
+	for width := 60; width <= 240; width += 3 {
+		for height := 16; height <= 80; height++ {
+			for _, hasWaves := range []bool{true, false} {
+				for filter := LogAll; filter <= LogOff; filter++ {
+					for _, chosen := range []bool{true, false} {
+						l := Compute(width, height, hasWaves, filter, chosen)
+						if l.TooSmall {
+							t.Fatalf("%dx%d is said to be too small", width, height)
+						}
+						if l.used() != height {
+							t.Fatalf("%dx%d (waves %v, log %d/%v): %d rows are asked for: %+v", width, height, hasWaves, filter, chosen, l.used(), l)
+						}
+						if l.GraphRows < 3 || l.BottomRows < 2 || l.Left+l.Right > width+width || (l.Wide && l.Left+1+l.Right != width) {
+							t.Fatalf("%dx%d: %+v", width, height, l)
+						}
+						if l.LogOn && (!hasWaves || filter == LogOff) {
+							t.Fatalf("%dx%d: the log is on when it is off: %+v", width, height, l)
+						}
+					}
+				}
+			}
+		}
+	}
+	if !Compute(59, 30, true, LogAll, false).TooSmall || !Compute(100, 15, true, LogAll, false).TooSmall {
+		t.Fatal("a terminal under 60 by 16 is not said to be too small")
+	}
+}
+
+func TestATooSmallTerminalSaysSo(t *testing.T) {
+	fixture(t, 50, 12, func(s *State, u *UI) {
+		lines := strings.Split(ansi.Strip(Render(s, u)), "\n")
+		if len(lines) != 12 || !strings.Contains(lines[1], "needs 60 by 16") {
+			t.Fatalf("%q", lines)
+		}
+	})
+}
+
+func TestAStripCellTakesTheWorstOfItsWaves(t *testing.T) {
+	states := make([]int, 400)
+	states[10], states[200], states[399] = 1, 2, 4
+	block := proto.Block{K: "strip", Title: "How each wave was read", From: 1, To: 400, Strip: []proto.StripRow{{Label: "Wave Info", States: states}}}
+	lines := strip(&block, 114)
+	text := ansi.Strip(strings.Join(lines, "\n"))
+	// 400 waves in 100 cells: four waves to a cell.
+	if !strings.Contains(text, "a cell is 4 waves") {
+		t.Fatalf("%s", text)
+	}
+	row := []rune(strings.TrimPrefix(ansi.Strip(lines[1]), " Wave Info "))
+	if len(row) != 100 || row[2] != '▒' || row[50] != '×' || row[99] != '█' {
+		t.Fatalf("%q", string(row))
+	}
+	// The counts are by wave, not by cell; a wave the game skipped is said only when there is one.
+	for _, piece := range []string{"█ 397 by glyph", "▒ 1 by vote", "× 1 incomplete", "· 0 no reading", "╌ 1 skipped by the game"} {
+		if !strings.Contains(text, piece) {
+			t.Errorf("no %q in %s", piece, text)
+		}
+	}
+}
+
+func TestATableKeepsItsNewestRowsAndLeavesOutWhatDoesNotFit(t *testing.T) {
+	rows := []proto.Row{}
+	for index := 1; index <= 9; index++ {
+		rows = append(rows, proto.Row{Cells: []proto.Span{{T: fmt.Sprint(index)}, {T: "coins"}}, Tail: []proto.Span{{T: "  tail"}}})
+	}
+	tab := proto.Table{Cols: []proto.Column{{Title: "wave", W: 6, Right: true}, {Title: "coins", W: 8, Right: true, Min: 78}}, Rows: rows, Keep: "tail", TailTitle: "  why"}
+	narrow := ansi.Strip(strings.Join(table(&tab, 60, 4, 0), "\n"))
+	if strings.Contains(narrow, "coins") || !strings.Contains(narrow, "     9  tail") || strings.Contains(narrow, "     6") || !strings.Contains(narrow, "  wave  why") {
+		t.Fatalf("%q", narrow)
+	}
+	tab.Keep = "head"
+	wide := ansi.Strip(strings.Join(table(&tab, 80, 4, 0), "\n"))
+	if !strings.Contains(wide, "     1   coins  tail") || strings.Contains(wide, "     4") {
+		t.Fatalf("%q", wide)
+	}
+}
+
+func TestTheLogPanelStaysWhereItWasScrolledTo(t *testing.T) {
+	state := State{Views: map[int]proto.ViewFrame{}}
+	look := NewUI(120, 40)
+	line := func(id int, kind string) proto.LogLine {
+		return proto.LogLine{ID: id, Kind: kind, Text: fmt.Sprint("line ", id)}
+	}
+	for id := 0; id < 50; id++ {
+		state.AddLog(&look, []proto.LogLine{line(id, "note")})
+	}
+	look.LogScroll = 5
+	state.AddLog(&look, []proto.LogLine{line(50, "note"), line(51, "vote")})
+	if look.LogScroll != 7 {
+		t.Fatalf("scrolled to %d", look.LogScroll)
+	}
+	// Under the readers' filter only a reader's line moves it.
+	look.LogFilter = LogReaders
+	state.AddLog(&look, []proto.LogLine{line(52, "note"), line(53, "learned")})
+	if look.LogScroll != 8 || len(state.ShownLog(LogReaders)) != 2 {
+		t.Fatalf("scrolled to %d, %d shown", look.LogScroll, len(state.ShownLog(LogReaders)))
+	}
+	state.Hello.LogLimit = 10
+	state.AddLog(&look, []proto.LogLine{line(54, "note")})
+	if len(state.Log) != 10 || state.Log[9].ID != 54 {
+		t.Fatalf("%d lines kept", len(state.Log))
+	}
+}

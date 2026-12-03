@@ -23,6 +23,7 @@ and of the game's files it only reads the export the game writes itself (for `--
 - The game running in a window on this Mac (the iOS app, on Apple silicon).
 - **Screen & System Audio Recording** permission for the terminal you run it from, always.
 - **Accessibility** permission as well for `--stats` and `--reopen`, which click in the game.
+- For the dashboard: Go 1.27 or later (`brew install go`). Without it a capture shows the plain log.
 - For `--upgrades` and for `swift test`: Node.js 22 or later, and pnpm.
 
 Both permissions are under System Settings > Privacy & Security.
@@ -41,7 +42,8 @@ pnpm install    # only for --upgrades and the tests
 ./capture --stats --reader auto --save-all
 ```
 
-`./capture` builds the tool when its sources have changed, then runs it with the Mac kept awake.
+`./capture` builds the tool and the dashboard's program when their sources have changed, then
+runs the tool with the Mac kept awake.
 The first build fetches and compiles the dashboard's libraries and takes about five minutes.
 
 If the tool crashes, `./capture` starts it again with the same options. It carries on from the
@@ -123,6 +125,15 @@ record; the closing lines and the Capture view say how many there were.
 In a terminal a capture shows a live dashboard. `--plain` gives one line per wave instead, and is
 what you get when the output is not a terminal.
 
+The dashboard is a program of its own, `towercollect-dash` (`dashboard/`, in Go, on Bubble Tea).
+The tool starts it, leaves it the terminal, and tells it what to draw over a socket, one JSON
+object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the other side's
+copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
+decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
+everything once more; if it dies a second time, or was never built, the run carries on as the
+plain log. `--dashboard swift` shows the dashboard that was built into the tool before this one
+(on SwiftTUI), which is kept until this one has run for some hours without it.
+
 - **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
   real time (over the last ten minutes; the coins from the Coins Earned row read with every
   count), the battle's number in a run that has had several, time running. It turns yellow, then
@@ -185,9 +196,10 @@ what you get when the output is not a terminal.
 A replay (`--replay`) shows all of this from the run's files, the events and passes in their
 places among the waves.
 
-The views are one list (`DashView` in Dashboard.swift), each in a group (`DashGroup`): a view
-added there has its place in the tab bar, under its group's key, in `--render` and in the layout
-test.
+The views are one list (`DashView` in CaptureModel.swift), each in a group (`DashGroup`): a view
+added there has its place in the tab bar, under its group's key, in `--render` and in the tests.
+What a view shows is said in `DashboardSnapshot.swift` as lines of text, tables and series for
+charts, so a new view needs nothing new in the dashboard's program.
 
 | Key | What it does |
 |---|---|
@@ -202,9 +214,9 @@ test.
 | `q`, Ctrl-C | Stop. Press again to leave at once. |
 | `?` | The keys. |
 
-A changed chance, a new wave and a learned drawing catch the light briefly; an incomplete reading
-shakes its count; panels wipe and fade as they come and go. `--no-motion` (or `NO_COLOR`, or
-`SWIFTTUI_REDUCE_MOTION=1`) shows the dashboard without any of it.
+A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
+counts in the footer. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
+dashboard without any of it.
 
 ## How it reads
 
@@ -554,8 +566,12 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
 | `Run.swift` | The modes and the capture loops. |
-| `Output.swift`, `CaptureModel.swift`, `DashboardData.swift`, `Dashboard.swift` | The log, and the dashboard. |
-| `capture` (beside `Package.swift`) | Builds the tool, writes the upgrade table, keeps the Mac awake, and starts the tool again after a crash. |
+| `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
+| `DashboardProtocol.swift`, `DashboardSnapshot.swift`, `DashboardLink.swift` | What the dashboard's program is told, and the line to it. |
+| `Replay.swift` | A finished run read back for `--replay`. |
+| `Dashboard.swift` | The earlier dashboard, built in (`--dashboard swift`). |
+| `dashboard/` | The dashboard's program, in Go: `go test ./...` there runs its tests. |
+| `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 
 ```bash

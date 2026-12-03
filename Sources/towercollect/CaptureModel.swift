@@ -783,3 +783,86 @@ func grouped(_ value: Double) -> String {
     }
     return out
 }
+
+/// The one model the dashboard draws from. The capture hands it records on the main thread
+/// (`onMain`, Output.swift).
+@MainActor let dashboardModel = CaptureModel()
+
+// MARK: - The views
+
+/// The views under the tab bar, in the order of their keys. Everything that goes through the
+/// views (the tabs, the keys, the help, --render, the layout test) goes through this list, so a
+/// view added here is in all of them.
+enum DashView: Int, CaseIterable {
+    case perWave, perRate, byType, mix, hundreds
+    case chances, rareChances, waveInfo, skips
+    case coins, upgrades, gems
+    case battleStats, trends, battles
+    case capture
+
+    /// Its name on a wide terminal, a middling one and a narrow one.
+    var names: (long: String, mid: String, short: String) {
+        switch self {
+        case .perWave: return ("Enemies per wave", "Per wave", "Wave")
+        case .perRate: return ("Per spawn rate", "Per rate", "Rate")
+        case .byType: return ("By type", "By type", "Type")
+        case .mix: return ("Mix: panel vs seen", "Mix", "Mix")
+        case .hundreds: return ("By the hundred", "By 100", "100s")
+        case .chances: return ("Chances", "Chances", "Chance")
+        case .rareChances: return ("Elites and fleets", "Elites", "Elite")
+        case .waveInfo: return ("Values by type", "Values", "Value")
+        case .skips: return ("Skips and active", "Skips", "Skips")
+        case .coins: return ("Coins", "Coins", "Coins")
+        case .upgrades: return ("Upgrades", "Upgrades", "Buys")
+        case .gems: return ("Gems", "Gems", "Gems")
+        case .battleStats: return ("Battle stats", "Stats", "Stats")
+        case .trends: return ("Between passes", "Passes", "Pass")
+        case .battles: return ("Battles of the run", "Battles", "Runs")
+        case .capture: return ("Capture", "Capture", "Capt")
+        }
+    }
+
+    /// The group of views it is one of: the groups have the keys, and the arrows go through
+    /// every view in turn.
+    var group: DashGroup {
+        switch self {
+        case .perWave, .perRate, .byType, .mix, .hundreds: return .enemies
+        case .chances, .rareChances, .waveInfo, .skips: return .waveInfo
+        case .coins, .upgrades, .gems: return .economy
+        case .battleStats, .trends, .battles: return .battle
+        case .capture: return .capture
+        }
+    }
+
+    /// Whether it is drawn from what the STATS tab shows, which only --stats reads.
+    var needsStats: Bool { [.perWave, .perRate, .mix, .byType, .hundreds, .coins, .battleStats, .trends].contains(self) }
+
+    /// The key that chooses it: its group's.
+    var key: Character { group.key }
+
+    /// How many graphs it has of its own, which the left and right arrows go through.
+    var inner: Int { self == .capture ? captureViewNames.count : 1 }
+}
+
+/// The groups the views are in. A group's key shows its first view, and pressed again its next.
+enum DashGroup: Int, CaseIterable {
+    case enemies, waveInfo, economy, battle, capture
+
+    var names: (long: String, short: String) {
+        switch self {
+        case .enemies: return ("Enemies", "Enemy")
+        case .waveInfo: return ("Wave Info", "Info")
+        case .economy: return ("Economy", "Econ")
+        case .battle: return ("Battle", "Battle")
+        case .capture: return ("Capture", "Capt")
+        }
+    }
+
+    /// The key that chooses it: 1 to 5.
+    var key: Character { Character(String(rawValue + 1)) }
+
+    var views: [DashView] { DashView.allCases.filter { $0.group == self } }
+}
+
+/// The Capture view's graphs, about how the reading went.
+let captureViewNames = ["how each wave was read", "seconds per wave", "time away at WAVE INFO", "read delay", "learning", "waves, pauses and disk"]

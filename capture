@@ -13,6 +13,18 @@ here="$(cd "$(dirname "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
+# The dashboard is a program of its own (dashboard/, in Go): built here when its sources are
+# newer than it. Without Go, or if it does not build, the tool shows the plain log instead.
+dash="$here/.build/dash/towercollect-dash"
+if [ ! -x "$dash" ] || [ -n "$(find "$here/dashboard" -newer "$dash" \( -name '*.go' -o -name 'go.mod' -o -name 'go.sum' \) -print -quit)" ]; then
+    if command -v go >/dev/null 2>&1; then
+        go build -C "$here/dashboard" -o "$dash" ./cmd/towercollect-dash >&2 \
+            || echo "capture: the dashboard did not build; the run will be shown as the plain log." >&2
+    else
+        echo "capture: Go is needed to build the dashboard (brew install go); the run will be shown as the plain log." >&2
+    fi
+fi
+
 # The in-run upgrade table (--upgrades) comes from TheTowerSDK: in-run-upgrades.ts writes it when it
 # is missing, or older than the script or the last `pnpm install` here. It needs node and this
 # folder's packages (pnpm install); without them, --upgrades says so and the rest works as before.

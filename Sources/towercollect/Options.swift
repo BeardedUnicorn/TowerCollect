@@ -48,6 +48,8 @@ struct Options: Sendable {
     var replay: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
+    /// Which dashboard draws: "go" is the program in dashboard/, "swift" the one built in.
+    var dashboard = "go"
     var captureCheck = false
     var gems = false
     var battleWatch = false
@@ -175,6 +177,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--once": options.once = true
         case "--plain": options.plain = true
         case "--no-motion": options.noMotion = true
+        case "--dashboard":
+            options.dashboard = try value(flag)
+            guard ["go", "swift"].contains(options.dashboard) else { throw OptionError("--dashboard is go or swift") }
         case "--capture-check": options.captureCheck = true
         case "--replay": options.replay = try value(flag)
         case "--render":
