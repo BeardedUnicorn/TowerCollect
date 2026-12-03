@@ -721,21 +721,9 @@ func runMain() -> Never {
                 for step in run {
                     dashboardModel.replay(step)
                 }
-                if options.dashboard == "go" {
-                    guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
-                    exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1)
-                }
-                // Every view, and each of the Capture view's own graphs.
-                for view in DashView.allCases {
-                    dashboardModel.graph = view.rawValue
-                    for inner in 0..<view.inner {
-                        dashboardModel.captureView = inner
-                        Swift.print(renderDashboard(width: size.width, height: size.height))
-                        Swift.print("")
-                    }
-                }
+                guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
+                exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1)
             }
-            exit(0)
         }
         if options.plain {
             let formatter = DateFormatter()
@@ -772,12 +760,9 @@ func runMain() -> Never {
             beginClosing()
             print(paint("Stopped.", .bold, .green) + " Replayed \(shown) of \(run.count) waves from \(folder).")
         }
-        if options.dashboard == "go" {
-            guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
-            // A replay only reads the run's folder: the dashboard's own complaints go elsewhere.
-            runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", replay)
-        }
-        runUnderDashboard(replay)
+        guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
+        // A replay only reads the run's folder: the dashboard's own complaints go elsewhere.
+        runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", replay)
     }
 
     watchForInterrupt()
@@ -836,15 +821,11 @@ func runMain() -> Never {
             dashboardModel.modeNote = modeNote
             dashboardModel.gameSpeed = options.stats ? options.gameSpeed : nil
         }
-        if options.dashboard == "go" {
-            if let binary = dashboardBinary() {
-                runUnderDashboardProgram(binary, errorLog: "\(outDir)/capture.log", runAll)
-            }
-            outputView = .plain
-            print("! " + noDashboardProgram + ": the run is shown as the plain log")
-        } else {
-            runUnderDashboard(runAll)
+        if let binary = dashboardBinary() {
+            runUnderDashboardProgram(binary, errorLog: "\(outDir)/capture.log", runAll)
         }
+        outputView = .plain
+        print("! " + noDashboardProgram + ": the run is shown as the plain log")
     }
     openLog(in: outDir)
     runAll()

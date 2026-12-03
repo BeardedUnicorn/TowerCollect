@@ -34,12 +34,6 @@ if [ ! -f "$table" ] || [ "$here/in-run-upgrades.ts" -nt "$table" ] || [ "$here/
         || echo "capture: the in-run upgrade table could not be written (node and pnpm install are needed); --upgrades will not work." >&2
 fi
 
-# The largest main-thread stack the system allows (64 MB in place of 8). SwiftTUI 0.26.0 wraps
-# its wake handler two calls deeper each time the dashboard is redrawn, and after some hours
-# calling it overran the stack (see runUnderDashboard in Dashboard.swift). This puts that off;
-# the loop below is for when it happens all the same.
-ulimit -s "$(ulimit -H -s)" 2>/dev/null || true
-
 # Awake for as long as this script lives. The tool is not run under caffeinate, so that the
 # status seen below is the tool's own.
 caffeinate -dim -w $$ &

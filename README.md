@@ -44,15 +44,13 @@ pnpm install    # only for --upgrades and the tests
 
 `./capture` builds the tool and the dashboard's program when their sources have changed, then
 runs the tool with the Mac kept awake.
-The first build fetches and compiles the dashboard's libraries and takes about five minutes.
+The dashboard's first build fetches its Go libraries.
 
 If the tool crashes, `./capture` starts it again with the same options. It carries on from the
 screen the game is on (a battle in progress is set up and recorded as it is; GAME STATS gets
 RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `relaunched` event
-there. Three crashes inside ten minutes and it gives up. The dashboard library is the known
-cause: after some hours it overruns the main thread's stack, so `./capture` also runs the tool
-with the largest stack the system allows. Running `.build/release/towercollect` by hand
-gets neither.
+there. Three crashes inside ten minutes and it gives up. Running `.build/release/towercollect`
+by hand does not start it again.
 
 It does the same when the tool's text recognition has stopped working for a minute (see "When
 readings are incomplete"): the tool writes what it has and ends itself with status 75, and
@@ -131,8 +129,7 @@ object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the o
 copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
 decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
 everything once more; if it dies a second time, or was never built, the run carries on as the
-plain log. `--dashboard swift` shows the dashboard that was built into the tool before this one
-(on SwiftTUI), which is kept until this one has run for some hours without it.
+plain log.
 
 - **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
   real time (over the last ten minutes; the coins from the Coins Earned row read with every
@@ -569,7 +566,6 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
 | `DashboardProtocol.swift`, `DashboardSnapshot.swift`, `DashboardLink.swift` | What the dashboard's program is told, and the line to it. |
 | `Replay.swift` | A finished run read back for `--replay`. |
-| `Dashboard.swift` | The earlier dashboard, built in (`--dashboard swift`). |
 | `dashboard/` | The dashboard's program, in Go: `go test ./...` there runs its tests. |
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |

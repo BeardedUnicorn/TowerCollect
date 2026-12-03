@@ -26,7 +26,7 @@ func dashboardBinary() -> String? {
 
 /// Whether the dashboard may move: not under --no-motion, NO_COLOR or a reduced-motion setting.
 var dashboardMotion: Bool {
-    !(options.noMotion || environment["NO_COLOR"] != nil || environment["SWIFTTUI_REDUCE_MOTION"] == "1" || environment["TOWER_REDUCE_MOTION"] == "1")
+    !(options.noMotion || environment["NO_COLOR"] != nil || environment["TOWER_REDUCE_MOTION"] == "1")
 }
 
 /// A count that threads share.

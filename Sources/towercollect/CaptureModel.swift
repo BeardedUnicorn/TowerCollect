@@ -101,8 +101,6 @@ struct LogLine: Sendable, Identifiable {
     }
 }
 
-enum LogFilter: Sendable { case all, readers, off }
-
 struct EventRecord: Sendable, Identifiable {
     /// `game` is something that happened in the game or to the run (a gem claimed, a battle
     /// ended, a sweep of STATS), as events.jsonl has it.
@@ -241,22 +239,13 @@ final class CaptureModel {
     /// When the newest wave was taken, and how many readings in a row have been incomplete.
     var lastWaveAt: Date? = nil
     var incompleteRun = 0
-    /// The keys' help, and one wave's whole table, shown over the graph when asked for.
-    var showHelp = false
-    var showDetail = false
-    /// Which of the Capture view's graphs is showing (0 to 4).
-    var captureView = 0
-    /// How many waves back from the newest the table shown is.
-    var detailBack = 0
 
     // What has been read.
     var waves: [WaveRecord] = []
     var stats: [StatsRecord] = []
     var gains: [WaveGain] = []
-    /// The passes through the whole STATS list made in this battle, oldest first, and which
-    /// page of the newest the Battle stats view is on.
+    /// The passes through the whole STATS list made in this battle, oldest first.
     var sweeps: [SweepRecord] = []
-    var sweepPage = 0
     /// Gems the run has gained (ad gems and floating gems), and the count last seen.
     var gemsGained = 0
     var gemsNow: Int? = nil
@@ -306,11 +295,6 @@ final class CaptureModel {
 
     // The log, as written to capture.log.
     var logLines: [LogLine] = []
-    /// What the log panel shows. Until `l` is pressed it is everything, where there is room.
-    var logFilter = LogFilter.all
-    var logFilterChosen = false
-    /// How far back from the newest line the panel is scrolled.
-    var logScroll = 0
     /// How many lines are kept. A capture keeps the last thousand; a replay keeps the run's whole log.
     var logLimit = 1000
     private var nextLogLine = 0
@@ -321,29 +305,11 @@ final class CaptureModel {
         logLines.append(entry)
         nextLogLine += 1
         if logLines.count > logLimit { logLines.removeFirst(logLines.count - logLimit) }
-        // A panel that is scrolled back stays on the lines it was showing.
-        if logScroll > 0, shows(entry) { logScroll += 1 }
     }
 
-    /// Whether the panel's filter shows a line. A wave line counts as a reader line when a vote
-    /// read any of it.
-    func shows(_ line: LogLine) -> Bool {
-        switch logFilter {
-        case .all, .off: return true
-        case .readers: return line.kind == .vote || line.kind == .learned || (line.kind == .wave && line.text.contains("vote"))
-        }
-    }
-
-    var shownLog: [LogLine] { logFilter == .readers ? logLines.filter(shows) : logLines }
-
-    /// Which view is showing, as a `DashView`'s number. Until
-    /// one is chosen it is the first that has data: enemies per wave when STATS is being read, the
-    /// spawn chances when it is not.
-    var chosenGraph: Int? = nil
-    var graph: Int {
-        get { chosenGraph ?? (stats.isEmpty && !waves.isEmpty ? DashView.chances.rawValue : 0) }
-        set { chosenGraph = newValue }
-    }
+    /// The view the dashboard opens on, as a `DashView`'s number: the first that has data, which
+    /// is enemies per wave when STATS is being read and the spawn chances when it is not.
+    var defaultView: Int { stats.isEmpty && !waves.isEmpty ? DashView.chances.rawValue : 0 }
 
     /// The names whose value changed in the newest wave, so the panel can light them up.
     var changedNow: Set<String> = []
@@ -425,13 +391,9 @@ final class CaptureModel {
             stats.removeAll()
             gains.removeAll()
             sweeps.removeAll()
-            sweepPage = 0
-            detailBack = 0
             addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
-        // A step back through the waves stays on the wave it was showing.
-        if showDetail, detailBack > 0 { detailBack += 1 }
         if let previous = waves.last, previous.tier == wave.tier, wave.complete, previous.complete {
             var changes: [String] = []
             func change(_ name: String) -> (before: Double, after: Double)? {
@@ -528,7 +490,6 @@ final class CaptureModel {
         if sweep.at == nil { sweep.at = replaying ? waves.last?.at : Date() }
         sweeps.append(sweep)
         learnRows(of: sweep)
-        sweepPage = 0
     }
 
     /// Something that happened in the game, for the events panel and the gem count.

@@ -95,7 +95,7 @@ extension CaptureModel {
         return DashStatus(title: latest.map { "Tier \($0.tier) · Wave \($0.wave)" } ?? "TowerCollect", mark: mark, word: word, tone: tone, facts: facts,
                           folder: folder.split(separator: "/").suffix(2).joined(separator: "/"), state: state, quiet: quiet.level,
                           hasWaves: !waves.isEmpty, hasStats: !stats.isEmpty,
-                          defaultView: stats.isEmpty && !waves.isEmpty ? DashView.chances.rawValue : 0,
+                          defaultView: defaultView,
                           wave: latest?.wave, incomplete: incomplete, learned: learned, footer: footer)
     }
 

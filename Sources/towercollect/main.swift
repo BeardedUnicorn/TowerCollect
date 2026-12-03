@@ -14,8 +14,6 @@
 //                          Used by itself when the output is not a terminal.
 //   --no-motion            The dashboard without what lights up for a moment. (NO_COLOR and
 //                          TOWER_REDUCE_MOTION=1 do the same.)
-//   --dashboard go|swift   Which dashboard draws: its own program, towercollect-dash (go, the
-//                          default; ./capture builds it), or the earlier one built into the tool.
 //   --replay <dir>         Show a finished run's folder in the dashboard, played through in about
 //                          ten seconds (space pauses, e jumps to the end).
 //                          Captures nothing and writes nothing. With --plain it prints the run as
