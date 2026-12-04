@@ -354,10 +354,12 @@ func runStats() -> Never {
                     } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
                         // One wave for too long: the battle may be over behind the modal.
                         lookBehindModal(under: shot.image)
+                    } else if utilityReturnLost() {
+                        // The last visit to Utility left the list off Total Enemies: it has been found
+                        // again. (A return that came to rest a row or more off is dragged back in it,
+                        // before the nudge below, and the next visit's drag back learns by how much.)
                     } else if statsNudged() {
                         // The list had come to rest a row or so off Total Enemies: it has been dragged back.
-                    } else if utilityReturnLost() {
-                        // The last visit to Utility left the list off Total Enemies: it has been found again.
                     } else if utilityVisitDue() {
                         // The wave's table is in hand and the wave is young: the list is dragged to
                         // the Utility section for one screenshot, and back (Utility.swift).

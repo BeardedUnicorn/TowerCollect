@@ -139,7 +139,8 @@ struct StatsJob: Sendable {
     var crop: CGRect?
     /// The screenshot, in memory. The file at `path` is there already only when this is nil.
     var image: CGImage? = nil
-    /// How many drags the driver had made when it took the screenshot (`StatsMoment`).
+    /// How many drags the driver had made when it took the screenshot (`StatsMoment`). Nil when
+    /// the list may still have been coasting after the last drag (`listSettled`), and outside a capture.
     var moves: Int? = nil
 }
 
@@ -313,10 +314,12 @@ final class ReadPipeline: @unchecked Sendable {
         // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
         let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
         let stats = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) }) }
-        noteStatsOff(stats)
+        noteStatsOff(stats, moves: job.moves)
+        var homeY: Double? = nil
+        defer { noteStatsRest(stats, homeY: homeY, moves: job.moves) }
         if stats.complete {
             lastStats = stats
-            if !stats.fromLayout { noteStatsHome() }
+            if !stats.fromLayout { homeY = noteStatsHome() }
             // Said once for a wave and a set of rows: STATS is read on every look.
             let said = "\(stats.wave ?? 0) \(stats.voteRows)"
             if !stats.voteRows.isEmpty, said != lastVoteSaid {

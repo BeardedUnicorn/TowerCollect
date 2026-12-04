@@ -190,7 +190,8 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
     /// apart from the way back only when its own four figures are given.
     @Test func theDragsAreTimedAsTheEnvironmentAsks() {
         let usual = UtilityDrag(nil)
-        #expect(usual.oneDrag && usual.back == .init(steps: 16, step: 0.015, hold: 0.3, settle: 0.15) && usual.there.hold == 0.2 && usual.between == 0.3)
+        // The way back is held half a second, so that the list does not coast on after the lift.
+        #expect(usual.oneDrag && usual.back == .init(steps: 16, step: 0.015, hold: 0.5, settle: 0.15) && usual.there.hold == 0.2 && usual.between == 0.3)
         // The four figures there were before: the way there has them too, held 0.2 seconds at the most.
         let four = UtilityDrag("10,0.02,0.25,0.1")
         #expect(four.back == .init(steps: 10, step: 0.02, hold: 0.25, settle: 0.1) && four.there == .init(steps: 10, step: 0.02, hold: 0.2, settle: 0.1))
@@ -199,6 +200,40 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(ten.there == .init(steps: 8, step: 0.01, hold: 0.05, settle: 0.1) && ten.between == 0.2 && !ten.oneDrag)
         // Figures that make no drag are not taken.
         #expect(UtilityDrag("1,0.015,0.3,0.15").back == usual.back && UtilityDrag("a,b").back == usual.back)
+    }
+
+    /// The return is judged by the first reading of the list at rest after the way back, complete
+    /// or not; the list of 2026-12-04 kept Total Enemies at 0.335 with rows 0.0277 apart.
+    @Test func aReturnIsJudgedWhereTheListCameToRest() throws {
+        let (homeY, pitch) = (0.335, 0.0277)
+        func verdict(_ rest: ListRest?, movesNow: Int = 7, waited: Double = 1) -> UtilityPlan.ReturnVerdict {
+            UtilityPlan.returnVerdict(rest: rest, homeY: homeY, pitch: pitch, moves: 7, movesNow: movesNow, waited: waited)
+        }
+        // Nothing at rest yet: the last rest was before the way back.
+        #expect(verdict(nil) == .wait)
+        #expect(verdict(ListRest(y: 0.2, complete: true, moves: 6)) == .wait)
+        func rested(_ rest: ListRest) -> (off: Double, correct: Bool)? {
+            guard case let .rested(off, correct) = verdict(rest) else { return nil }
+            return (off, correct)
+        }
+        // Coasted two and a half rows on, Total Enemies cut by the list's top: dragged back.
+        let cut = try #require(rested(ListRest(y: homeY - 2.5 * pitch, complete: false, moves: 7)))
+        #expect(abs(cut.off + 2.5 * pitch) < 1e-12 && cut.correct)
+        // Within a row: learned from, and left.
+        let near = try #require(rested(ListRest(y: homeY + 0.4 * pitch, complete: true, moves: 7)))
+        #expect(abs(near.off - 0.4 * pitch) < 1e-12 && !near.correct)
+        // Nowhere a drag back could leave it: not dragged.
+        let far = try #require(rested(ListRest(y: homeY + 0.35, complete: false, moves: 7)))
+        #expect(abs(far.off - 0.35) < 1e-12 && !far.correct)
+        // Dragged again since (a nudge, a sweep): nothing will say.
+        #expect(verdict(ListRest(y: homeY, complete: true, moves: 7), movesNow: 8) == .moved)
+        // Two readings at rest that say nothing: found the slow way. Time away from STATS (a
+        // gem looked for) is not counted against it, short of ten seconds with no reading at all.
+        #expect(verdict(ListRest(y: nil, complete: false, moves: 7, blind: 1), waited: 5) == .wait)
+        #expect(verdict(ListRest(y: nil, complete: false, moves: 7, blind: 2), waited: 1) == .lost)
+        #expect(verdict(nil, waited: 4.5) == .wait)
+        #expect(verdict(nil, waited: 10) == .lost)
+        #expect(verdict(ListRest(y: homeY, complete: true, moves: 6), waited: 10.5) == .lost)
     }
 
     /// A list a row off its place still shows thirteen of the section's labels, and half of
@@ -241,9 +276,9 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
             }
             return words
         }
-        let shift = try #require(UtilityPlan.shift(from: look(0), to: look(0.21)))
+        let shift = try #require(listShift(from: look(0), to: look(0.21)))
         #expect(abs(shift - 0.21) < 0.0001)
-        #expect(UtilityPlan.shift(from: look(0), to: [heading("Coins", y: 0.5)]) == nil)
+        #expect(listShift(from: look(0), to: [heading("Coins", y: 0.5)]) == nil)
     }
 
     @Test func visitsThatRunOverWavesAreMadeLessOften() {
@@ -329,6 +364,48 @@ extension SharedStateTests {
     /// one there is: its counts are single digits.
     private var screenshot: CGImage? {
         loadImage(URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/stats-utility.png").path)
+    }
+
+    /// Three incomplete readings of the list as it stands set the nudge off; readings across a drag
+    /// do not, and a screenshot of a list that may still be coasting counts for nothing. (The
+    /// count is the STATS lane's own: the test runs with the others that use the program's state.)
+    @Test func theNudgeCountsReadingsOfTheListAsItStands() throws {
+        var cut = StatsReading()
+        cut.rowsStand = 0.265
+        (statsOffLooks, statsOffMoves) = (0, nil)
+        statsOff.withLock { $0 = nil }
+        defer {
+            (statsOffLooks, statsOffMoves) = (0, nil)
+            statsOff.withLock { $0 = nil }
+        }
+        noteStatsOff(cut, moves: 3)
+        noteStatsOff(cut, moves: 3)
+        noteStatsOff(cut, moves: nil)
+        noteStatsOff(cut, moves: 4)
+        noteStatsOff(cut, moves: 4)
+        #expect(statsOff.withLock { $0 } == nil)
+        noteStatsOff(cut, moves: 4)
+        let off = try #require(statsOff.withLock { $0 })
+        #expect(off.stands == 0.265 && off.moves == 4)
+    }
+
+    /// What the lane keeps of the list at rest: a reading that says where the row is, and how many
+    /// since the last drag said nothing; one that says nothing does not undo one that said.
+    @Test func theListAtRestIsKeptSinceTheLastDrag() throws {
+        utilityState.rest.withLock { $0 = nil }
+        defer { utilityState.rest.withLock { $0 = nil } }
+        var cut = StatsReading()
+        cut.rowsStand = 0.265
+        let blind = StatsReading()
+        noteStatsRest(blind, homeY: nil, moves: nil)
+        #expect(utilityState.rest.withLock { $0 } == nil)
+        noteStatsRest(blind, homeY: nil, moves: 5)
+        noteStatsRest(blind, homeY: nil, moves: 5)
+        #expect(utilityState.rest.withLock { $0 } == ListRest(y: nil, complete: false, moves: 5, blind: 2))
+        noteStatsRest(blind, homeY: nil, moves: 6)
+        noteStatsRest(cut, homeY: nil, moves: 6)
+        noteStatsRest(blind, homeY: nil, moves: 6)
+        #expect(utilityState.rest.withLock { $0 } == ListRest(y: 0.265, complete: false, moves: 6, blind: 2))
     }
 
     @Test func theSixRowsAreReadFromARealScreenshot() throws {
