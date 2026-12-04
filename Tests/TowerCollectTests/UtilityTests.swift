@@ -219,6 +219,19 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(statsRowsStand(labels(off: 0, from: 9), pitch: pitch) == nil)
     }
 
+    /// The list of 2026-12-04, come to rest with Total Enemies cut in two: its top at 0.262 of
+    /// the height, rows 0.0277 apart, and the row's middle at 0.2655.
+    @Test func aRowCutByTheListsTopIsBroughtAWholeRowUnderIt() throws {
+        let down = try #require(UtilityPlan.nudge(stands: 0.2655, listTop: 0.262, pitch: 0.0277))
+        #expect(abs(down - 0.0242) < 1e-4)
+        // A row that shows whole is left where it is, however the reading fell short.
+        #expect(UtilityPlan.nudge(stands: 0.262 + 0.6 * 0.0277, listTop: 0.262, pitch: 0.0277) == nil)
+        #expect(UtilityPlan.nudge(stands: 0.31, listTop: 0.262, pitch: 0.0277) == nil)
+        // Rows out of sight above the top: still one drag, up to three tenths of the height.
+        #expect(abs(try #require(UtilityPlan.nudge(stands: 0.1, listTop: 0.262, pitch: 0.0277)) - 0.1897) < 1e-4)
+        #expect(UtilityPlan.nudge(stands: -0.1, listTop: 0.262, pitch: 0.0277) == nil)
+    }
+
     @Test func howFarTheListMovedIsReadOffItsLabels() throws {
         func look(_ offset: Double) -> [Word] {
             var words = [Word(text: "Tier 6 - Wave 86", box: CGRect(x: 0.3, y: 0.82, width: 0.4, height: 0.03)), Word(text: "WAVE INFO", box: CGRect(x: 0.2, y: 0.77, width: 0.2, height: 0.02))]

@@ -524,6 +524,11 @@ as the wave ended.
   `TOWER_UTILITY_DEBUG=1` says where each visit landed and came back to, and `TOWER_TIMING=1`
   adds to the closing lines how long each part of the capture took (`TOWER_TIMING=2`: each one
   as it ends, on stderr).
+- A STATS screenshot taken with the list where the last complete reading left it (the same wave,
+  no drag since) is read by glyph alone, with no request to the text recogniser, when the glyphs
+  settle the title, all fourteen counts and the other sections' rows; any other is read as
+  before. `TOWER_STATS_BY_GLYPH=0` has the recogniser read every one; `=check` reads both ways
+  and says on stderr where they differ.
 
 `--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on

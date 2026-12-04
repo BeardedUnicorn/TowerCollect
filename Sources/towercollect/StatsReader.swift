@@ -5,6 +5,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import ImageIO
+import Synchronization
 import Vision
 
 // MARK: - Reading the STATS tab
@@ -85,6 +86,13 @@ struct StatsLayout: Sendable {
     let title: [Word]
     /// Each row's label, with the row's name as its text.
     let labels: [Word]
+    /// The rows of the other sections that were on the screenshot, each as it was read there and
+    /// with its label: where they are to be read again, and what a row whose glyphs have not
+    /// changed still says (`readStatsByGlyph`).
+    var others: [(read: ReadRow, label: Word)] = []
+    /// When the screenshot was taken: the wave's trip, and how many drags the driver had made
+    /// (`StatsMoment`). Nil for a screenshot read outside a capture.
+    var moment: StatsMoment? = nil
 
     /// Where `words` put the title row and the labels, when they have the title and every label.
     init?(width: Int, height: Int, title: [Word], words: [Word]) {
@@ -96,6 +104,17 @@ struct StatsLayout: Sendable {
 
     func fits(_ pixels: Pixels) -> Bool { pixels.width == width && pixels.height == height }
 }
+
+/// When the driver took a STATS screenshot: the wave's trip, and how many drags it had made by
+/// then (`listMoves`). Two screenshots of one moment show the list in one place: nothing has
+/// scrolled it between them.
+struct StatsMoment: Equatable, Sendable {
+    var trip: Int
+    var moves: Int
+}
+
+/// How many drags the driver has made: every one may have moved the STATS list.
+let listMoves = Atomic<Int>(0)
 
 /// The enemies in a battle's Total Enemies that are in none of its type rows, and the rule for
 /// when that figure may move.
@@ -288,15 +307,34 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 /// `expecting` is the tier and wave the Wave Info tab had just shown. The title here is read once,
 /// with no vote, so a title that is not that wave or one of the two after it is taken as misread
 /// and the reading is left without a wave (which leaves it incomplete).
-func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil) -> StatsReading {
+///
+/// `moment` is when the driver took the screenshot. With the list where the last complete
+/// reading left it (the same trip, no drag since), the recogniser is not asked at all when the
+/// glyphs settle everything: see `readStatsByGlyph`.
+func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil, moment: StatsMoment? = nil) -> StatsReading {
     var best = StatsReading()
     var anyWords = false
     var more: [String: String] = [:]
+    var others: [(read: ReadRow, label: Word)] = []
     statsLooks += 1
     let look = statsLooks
     let pixels = Pixels(image)
     if matcherAvailable { _ = glyphTemplates() }
     let shot = Shot(image)
+    if moment != nil, statsLayout?.moment != moment { timings.add("readStats: not by glyph alone, the list may have moved", 0) }
+    if statsByGlyph != .never, let moment = moment, let pixels = pixels, let layout = statsLayout, layout.moment == moment, layout.fits(pixels),
+       recogniser.failure == nil, let quick = timed("readStats: by glyph alone", { readStatsByGlyph(pixels, layout, shot: shot, expecting: expected, look: look) }) {
+        guard statsByGlyph == .checked else { return quick }
+        // TOWER_STATS_BY_GLYPH=check: the recogniser reads it too, and says where the two differ.
+        let full = readStats(image, expecting: expected, moment: nil)
+        let same = full.complete && full.texts == quick.texts && full.wave == quick.wave && full.tier == quick.tier && full.more == quick.more
+        timings.add(same ? "readStats: by glyph alone, as the recogniser read it" : "readStats: by glyph alone, NOT as the recogniser read it", 0)
+        if !same {
+            let differing = Set(full.more.keys).union(quick.more.keys).filter { full.more[$0] != quick.more[$0] }.sorted().map { "\($0): \(quick.more[$0] ?? "none") / \(full.more[$0] ?? "none")" }
+            FileHandle.standardError.write("stats by glyph: wave \(quick.wave ?? 0) differs (by glyph / by the recogniser). complete \(full.complete); counts \(full.texts == quick.texts ? "the same" : "\(quick.texts) / \(full.texts)"); other rows: \(differing.joined(separator: "; "))\n".data(using: .utf8)!)
+        }
+        return quick
+    }
     for preparation in preparations {
         var reading = StatsReading()
         let words = recognise(shot, as: preparation)
@@ -312,10 +350,12 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         // The other sections' rows on the screenshot, once: from the first preparation that
         // gave any words, with the figures it dropped looked for cell by cell.
         if more.isEmpty, !words.isEmpty {
-            let others = statsRowsPlaced(words).filter { placed in
+            let placed = statsRowsPlaced(words).filter { placed in
                 !((placed.row.section == nil || placed.row.section == "Total Enemies") && statNames.contains { $0.caseInsensitiveCompare(placed.row.label) == .orderedSame })
             }
-            more = otherStats(readFigures(others, shot: shot, pixels: pixels, cells: false))
+            let rows = readRows(placed, shot: shot, pixels: pixels, cells: false)
+            others = zip(rows, placed).map { ($0, $1.label) }
+            more = otherStats(rows.map { $0.row })
         }
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
@@ -372,7 +412,11 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             statsGap.accepted(reading, after: lastStats)
             if let pixels = pixels {
                 timed("learnStats") { learnStats(pixels, cells, reading) }
-                statsLayout = StatsLayout(width: pixels.width, height: pixels.height, title: titleRow, words: words) ?? statsLayout
+                if var layout = StatsLayout(width: pixels.width, height: pixels.height, title: titleRow, words: words) {
+                    layout.others = others
+                    layout.moment = moment
+                    statsLayout = layout
+                }
             }
             reading.more = more
             return reading
@@ -417,6 +461,61 @@ func statsNotFallen(_ reading: inout StatsReading, look: Int) -> Bool {
     let sameBattle = UntypedGap.sameBattle(reading, as: lastStats)
     reading.untypedAllowed = statsGap.allowance(for: reading, after: lastStats, look: look)
     return !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
+}
+
+/// Whether a STATS screenshot is read by glyph alone when it can be. TOWER_STATS_BY_GLYPH=0:
+/// never, the recogniser reads every one, as it did until 2026-12-04. =check: both, and what
+/// differs is said on stderr and counted in the timings.
+enum StatsByGlyph { case usual, never, checked }
+let statsByGlyph: StatsByGlyph = environment["TOWER_STATS_BY_GLYPH"] == "0" ? .never : environment["TOWER_STATS_BY_GLYPH"] == "check" ? .checked : .usual
+
+/// A STATS screenshot read with no request to the recogniser: for one taken with the list where
+/// the last complete reading left it (`layout`, of the same moment), which is most of them. The
+/// driver looks twice a second, and the recogniser took a sixth of a second and more over each
+/// screenshot only to say again where the title and the labels are: the counts were read by
+/// glyph all along.
+///
+/// It stands only where the recogniser's reading would have been the same: the title and all
+/// fourteen counts spelled from drawings the matcher is sure of, every check passed, and every
+/// row of the other sections the layout has either spelled by glyph too or drawn with the very
+/// glyphs it had on the layout's screenshot (a figure that has not changed says what it said
+/// there; so does the half of a row the list's foot cuts off). Anything less is nil, and the
+/// screenshot is read the usual way, which is also where anything new is learned.
+func readStatsByGlyph(_ pixels: Pixels, _ layout: StatsLayout, shot: Shot, expecting expected: (tier: Int, wave: Int)?, look: Int) -> StatsReading? {
+    /// Why not, for the timings.
+    func no(_ why: String) -> StatsReading? {
+        timings.add("readStats: not by glyph alone, \(why)", 0)
+        return nil
+    }
+    guard matcherAvailable, let spelled = statsTitleByGlyph(pixels, row: layout.title, widen: 2),
+          let title = statsTitle(byGlyph: spelled, read: nil, expecting: expected) else { return no("the title") }
+    var reading = StatsReading()
+    (reading.tier, reading.wave) = (title.tier, title.wave)
+    let cells = statsCells(pixels, words: layout.labels)
+    for name in statNames {
+        guard let run = cells[name] else { return no("a count") }
+        let spelled = spell(pixels, run, with: statsIndex, white: false)
+        guard spelled.sure, panelAmount(spelled.text) != nil else { return no("a count") }
+        reading.texts[name] = spelled.text
+    }
+    // Each row is looked for with no figure given: what the recogniser said of it then is not
+    // what it would say now.
+    var rows = readRows(layout.others.map { placed in
+        var row = placed.read.row
+        row.value = nil
+        return (row, placed.label)
+    }, shot: shot, pixels: pixels, cells: false)
+    for (index, then) in layout.others.enumerated() where rows[index].by != .glyph {
+        guard rows[index].shapes == then.read.shapes else {
+            if timings.each { FileHandle.standardError.write("stats by glyph: \(then.read.row.key) is not spelled by its glyphs, and they have changed\n".data(using: .utf8)!) }
+            return no("a row of another section")
+        }
+        rows[index] = then.read
+    }
+    guard statsNotFallen(&reading, look: look), reading.complete else { return no("the checks") }
+    statsGap.accepted(reading, after: lastStats)
+    reading.more = otherStats(rows.map { $0.row })
+    return reading
 }
 
 /// The Total Enemies section read by glyph alone, from where `layout` says the title and the rows

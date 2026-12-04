@@ -412,46 +412,60 @@ func noteStatsHome() {
     utilityState.home.withLock { $0 = StatsHome(y: y, pitch: pitch, at: Date()) }
 }
 
-/// How far the list stands from its place, when three readings running have been incomplete
-/// with the rows a third of a row or more from where the last complete reading had them (down
-/// is positive): for the driver, which drags it back (`statsNudged`). Nil otherwise.
+/// Where the Total Enemies row stands (`StatsReading.rowsStand`), when three readings running
+/// have been incomplete: for the driver, which drags the list down when that is too near the
+/// list's top for the row to show whole (`statsNudged`). Nil otherwise.
 ///
-/// On the live run of 2026-12-04 a quicker drag back from Utility left the list coasting: one
+/// On the live runs of 2026-12-04 a quicker drag back from Utility left the list coasting: one
 /// complete reading confirmed the return, the list came to rest a row on with Total Enemies cut
 /// in two, and every reading of the next eighteen waves was incomplete. Nothing looked for a
 /// list a row off its place: the rows were all there, and the slow search takes the half row
-/// the recogniser still reads for the section in view.
+/// the recogniser still reads for the section in view. (It is held to the list's top and not to
+/// where the last complete reading had the row: that place creeps up with the list, a third of
+/// a row at a time, until the row is cut.)
 let statsOff = Mutex<Double?>(nil)
-/// How many readings running have been so. Only the STATS lane touches it.
+/// How many readings running have been incomplete. Only the STATS lane touches it.
 nonisolated(unsafe) var statsOffLooks = 0
 
-/// The STATS lane has read a screenshot: whether the list stands off its place.
+/// The STATS lane has read a screenshot: where its rows stand, if it was not complete.
 func noteStatsOff(_ stats: StatsReading) {
-    guard !stats.complete, let stands = stats.rowsStand, let home = utilityState.home.withLock({ $0 }),
-          abs(stands - home.y) > home.pitch / 3 else {
+    guard !stats.complete, let stands = stats.rowsStand else {
         // A reading with no word says nothing of where the list is.
         if !stats.unread { statsOffLooks = 0 }
         if stats.complete { statsOff.withLock { $0 = nil } }
         return
     }
     statsOffLooks += 1
-    if statsOffLooks >= 3 { statsOff.withLock { $0 = stands - home.y } }
+    if statsOffLooks >= 3 { statsOff.withLock { $0 = stands } }
 }
 
-/// The list has stood off its place for three readings: one careful drag puts it back. True
-/// when the drag was made.
+extension UtilityPlan {
+    /// How far down the list is to be dragged for the Total Enemies row to show whole, as a
+    /// fraction of the height: the row's middle is `stands`, the list begins at `listTop`, and
+    /// rows are `pitch` apart. A row whose middle is six tenths of a row under the top or lower
+    /// shows whole, and nothing is to be done: nil. One higher is brought to a whole row under it.
+    static func nudge(stands: Double, listTop: Double, pitch: Double) -> Double? {
+        guard pitch > 0, stands < listTop + 0.6 * pitch else { return nil }
+        let down = listTop + pitch - stands
+        return down < 0.3 ? down : nil
+    }
+}
+
+/// Three readings running were incomplete with the Total Enemies row cut by the list's top: one
+/// careful drag brings it down. True when the drag was made.
 func statsNudged() -> Bool {
-    guard let off = statsOff.withLock({ $0 }) else { return false }
+    guard let stands = statsOff.withLock({ $0 }) else { return false }
     statsOff.withLock { $0 = nil }
-    statsOffLooks = 0
-    guard abs(off) < 0.3, !stopRequested, let window = findWindow(owner: options.app) else { return false }
+    guard let place = titlePlace, let pitch = utilityState.home.withLock({ $0?.pitch }) else { return false }
+    let titleY = Double(place.line.lowerBound + place.line.upperBound) / 2 / Double(place.height)
+    guard let down = UtilityPlan.nudge(stands: stands, listTop: titleY + 0.095, pitch: pitch), !stopRequested, let window = findWindow(owner: options.app) else { return false }
     clickWindow = window
     utilityState.nudged += 1
     let x = window.bounds.midX
     drag(from: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * 0.6),
-         to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 - off)), settle: 0.3)
+         to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 + down)), settle: 0.3)
     if environment["TOWER_UTILITY_DEBUG"] != nil {
-        FileHandle.standardError.write(String(format: "utility: the list stood %+.3f of the height off its place and was dragged back\n", off).data(using: .utf8)!)
+        FileHandle.standardError.write(String(format: "utility: the Total Enemies row stood at %.3f of the height, cut by the list's top, and the list was dragged %.3f down\n", stands, down).data(using: .utf8)!)
     }
     return true
 }

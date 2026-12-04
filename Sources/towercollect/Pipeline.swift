@@ -137,6 +137,8 @@ struct StatsJob: Sendable {
     var crop: CGRect?
     /// The screenshot, in memory. The file at `path` is there already only when this is nil.
     var image: CGImage? = nil
+    /// How many drags the driver had made when it took the screenshot (`StatsMoment`).
+    var moves: Int? = nil
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -306,7 +308,7 @@ final class ReadPipeline: @unchecked Sendable {
         // The title is held to the wave the Wave Info lane read for this trip. The first STATS
         // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
         let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
-        let stats = timed("readStats") { readStats(image, expecting: expected) }
+        let stats = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) }) }
         noteStatsOff(stats)
         if stats.complete {
             lastStats = stats

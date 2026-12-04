@@ -717,6 +717,60 @@ extension SharedStateTests {
         #expect(crossed)
     }
 
+    /// A screenshot taken with the list where the last complete reading left it (the same trip,
+    /// no drag since) is read with no request to the recogniser, and says what the recogniser's
+    /// reading said, the other sections' rows too. After a drag the recogniser is asked again.
+    @Test(.enabled(if: root != nil)) func aScreenshotOfTheSameMomentIsReadWithoutTheRecogniser() throws {
+        final class Asked: @unchecked Sendable {
+            private let lock = NSLock()
+            private var count = 0
+            func one() { lock.lock(); count += 1; lock.unlock() }
+            var times: Int { lock.lock(); defer { lock.unlock() }; return count }
+        }
+        let shots = Self.kept("2026-12-04T04-41-49").filter { $0.row["complete"] == "yes" }
+        guard shots.count > 20 else { return }
+        Self.fresh()
+        defer { Self.fresh() }
+        let moment = StatsMoment(trip: 1, moves: 0)
+        func read(_ image: CGImage, at moment: StatsMoment) -> StatsReading {
+            var reading = readStats(image, moment: moment)
+            if !reading.complete { reading = readStats(image, moment: moment) }
+            if reading.complete { lastStats = reading }
+            return reading
+        }
+        // The first screenshot whose counts the glyphs settle by themselves.
+        var found: (image: CGImage, reading: StatsReading, index: Int)? = nil
+        for (index, shot) in shots.prefix(12).enumerated() {
+            Self.fresh()
+            guard let image = loadImage(shot.path) else { continue }
+            let reading = read(image, at: moment)
+            if reading.complete, reading.voteRows.isEmpty { found = (image, reading, index); break }
+        }
+        let first = try #require(found)
+        #expect(statsLayout?.moment == moment)
+        let asked = Asked()
+        recogniser.replace { image, region, level, onCPU in
+            asked.one()
+            return try visionWords(image, region: region, level: level, onCPU: onCPU)
+        }
+        let again = readStats(first.image, moment: moment)
+        #expect(asked.times == 0)
+        #expect(again.complete && again.texts == first.reading.texts && again.wave == first.reading.wave && again.more == first.reading.more)
+        // The driver has dragged since: where the rows are is no longer known.
+        let moved = read(first.image, at: StatsMoment(trip: 1, moves: 1))
+        #expect(asked.times > 0 && moved.complete && moved.texts == first.reading.texts)
+        // The waves that follow, each read as of the moment of the last: by glyph alone or not,
+        // the counts are the ones the run wrote.
+        for shot in shots[(first.index + 1)...].prefix(12) {
+            let image = try #require(loadImage(shot.path))
+            let reading = read(image, at: StatsMoment(trip: 1, moves: 1))
+            #expect(reading.complete && reading.wave == shot.row["wave"].flatMap { Int($0) }, "\(shot.path)")
+            for name in statNames {
+                #expect(reading.texts[name] == shot.row[name.replacingOccurrences(of: " ", with: "")], "\(name) in \(shot.path)")
+            }
+        }
+    }
+
     /// The runs whose recogniser stopped: the STATS screenshots it could not read are kept, with
     /// no wave in stats.csv. Read by layout, from the last screenshot the recogniser did read (or,
     /// when the run kept none, from the first of them read with the recogniser working now), every

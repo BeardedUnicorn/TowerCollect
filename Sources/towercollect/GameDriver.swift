@@ -197,6 +197,9 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
     guard !stopRequested else { return }
     var laps = Laps()
     defer { laps.lap("drag") }
+    // The STATS list may be about to move: what the reader keeps of where its rows are is for
+    // screenshots taken before this.
+    listMoves.add(1, ordering: .relaxed)
     defer { if clickMode == .screen { pointerLeftAt = end } }
     let window = clickMode == .background ? clickWindow : nil
     func post(_ type: CGEventType, _ point: CGPoint) {
@@ -549,6 +552,8 @@ func titleKey(_ pixels: Pixels, _ image: CGImage) -> String? {
     guard let place = titlePlace, place.width == pixels.width, place.height == pixels.height else { return nil }
     let pieces = glyphPieces(pixels, white: true, x: place.span, line: place.line)
     guard pieces.count >= 10 else { return nil }
+    var laps = Laps()
+    defer { laps.lap("titleKey") }
     if matcherAvailable {
         // The Wave Info lane adds to the templates as it learns.
         timed("titleKey: waiting for the learning lock") { learningLock.lock() }
@@ -559,7 +564,7 @@ func titleKey(_ pixels: Pixels, _ image: CGImage) -> String? {
     let tall = CGFloat(place.line.count) / CGFloat(place.height)
     let strip = CGRect(x: 0, y: 1 - CGFloat(place.line.upperBound) / CGFloat(place.height) - tall, width: 1, height: tall * 3)
         .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-    return recognise(image, region: strip).lazy.compactMap { titleKey(in: $0.text) }.first
+    return timed("titleKey: by the recogniser") { recognise(image, region: strip).lazy.compactMap { titleKey(in: $0.text) }.first }
 }
 
 /// A title the recogniser read, as the same key the matcher gives.
@@ -718,7 +723,7 @@ func sendStats(_ shot: Screenshot) {
     // A run started with --no-setup has not yet found the modal's edges to cut kept screenshots to.
     if statsCropBox == nil, options.cropKept, let seen = look(), statsInView(seen) { statsCropBox = modalBox(seen) }
     let name = "\(shot.name)-stats.png"
-    pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image))
+    pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image, moves: listMoves.load(ordering: .relaxed)))
 }
 
 /// The wave has changed (or its WAVE INFO has to be looked at again): go to WAVE INFO for one
