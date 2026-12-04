@@ -23,6 +23,10 @@ struct PopUp: Sendable, Equatable {
 let knownPopUps = [
     // Opened by a click on the coins figure beside the Tier / Wave tile.
     PopUp(name: "All Coins Bonuses", title: #"^All\s*Coins\s*Bonuses$"#, closeAcross: 0.779, closeUp: 0.101),
+    // Opened by a tap on the perk bar at the top of the battle screen. It is told by its
+    // "Selected Perks" heading, not its "Perks" title: the GAME STATS box has a PERKS button.
+    // (Heading 0.223 down, the X 0.794 across and 0.113 down: probe of 2026-12-03.)
+    PopUp(name: "Perks", title: #"^Selected\s*Perks$"#, closeAcross: 0.794, closeUp: 0.110),
 ]
 
 enum Modal: String, Sendable { case none, waveInfo, stats }

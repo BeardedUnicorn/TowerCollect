@@ -182,9 +182,9 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         let taken = fields["taken"] as? Int ?? 0, all = fields["fromStart"] as? Bool ?? false
         return GameEvent(text: "✦ perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
     case "perks":
-        guard let taken = fields["taken"] as? Int, taken > 0 else { return nil }
-        let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["perk"] as? String }
-        return GameEvent(text: "✦ \(taken) perk\(taken == 1 ? "" : "s") taken" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ")), wave: wave)
+        guard let kinds = fields["distinct"] as? Int, kinds > 0 else { return nil }
+        let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["raw"] as? String ?? $0["perk"] as? String }
+        return GameEvent(text: "✦ perks: \(kinds) kind\(kinds == 1 ? "" : "s") listed" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ")), wave: wave)
     case "relaunched":
         let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)

@@ -15,9 +15,10 @@ import Foundation
 // costs one small read a wave and no click.
 //
 // Which perk it was is only in the game's list of the battle's perks, behind the bar (a tap on
-// it) and behind the PERKS button of the GAME STATS box. That list has not been screenshotted
-// yet, so reading it is asked for (--perk-list) and tried by hand first (--perks-probe); what
-// it reads is `perks`.
+// it opens a "Perks" panel) and behind the PERKS button of the GAME STATS box. Reading it is
+// asked for (--perk-list): it pauses the game for a few seconds after each perk. What it reads
+// is `perks`. The panel off the bar was seen by --perks-probe on 2026-12-03; the one off the
+// GAME STATS button has not been yet.
 
 // MARK: The catalog
 
@@ -310,25 +311,35 @@ struct PerkBarWatch: Sendable {
 }
 
 // MARK: The list
+//
+// The list as the probe of 2026-12-03 showed it (perks-2026-12-03T19-50-22-746.png): a panel
+// over the battle, "Perks" at its top with an X to the right, an Auto Pick Perks box, and under
+// "Selected Perks" one row for each perk the battle has, seven and a half rows at a time: it
+// scrolls. A perk taken more than once is still one row, with the value it has come to
+// ("x2.18 max health", "Orbs +2"), so there is no count to read: a perk taken again shows as
+// its value changing.
 
 /// One perk of the game's list, as read.
 struct PerkListed: Sendable, Equatable {
     var match: PerkMatch
-    var count: Int
-    var object: [String: Any] {
-        var object = match.object
-        object["count"] = count
-        return object
-    }
+    /// The numbers the row shows, as written: what the perk has come to.
+    var values: [String] { allMatches(#"\d+(?:\.\d+)?"#, in: match.raw) }
+    var object: [String: Any] { match.object }
 }
 
-/// The perks named among a screen's words.
+/// Every match of a pattern in a text.
+func allMatches(_ pattern: String, in text: String) -> [String] {
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+    return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+}
+
+/// The perks named among a screen's words, in the order they stand, each once.
 ///
 /// A long perk is written over two or three lines, and each line is a word of its own to the
 /// recogniser: lines that stand one under another are also tried joined, the longest join first.
-/// A perk that is listed more than once, or with a count after it ("x2"), is counted.
 func perksListed(in words: [Word], catalog: PerkCatalog, ignoring known: Set<String> = []) -> [PerkListed] {
-    let lines = words.filter { PerkText($0.text).letters.count >= 3 }.sorted { ($0.box.midY, -$0.box.minX) > ($1.box.midY, -$1.box.minX) }
+    // (A line may be numbers alone: the "-70.0%" a trade-off ends on. It names nothing itself.)
+    let lines = words.filter { PerkText($0.text).letters.count >= 3 || !PerkText($0.text).signs.isEmpty }.sorted { ($0.box.midY, -$0.box.minX) > ($1.box.midY, -$1.box.minX) }
     let height = lineHeight(of: lines)
     func follows(_ lower: Word, _ upper: Word) -> Bool {
         let gap = upper.box.minY - lower.box.maxY
@@ -336,7 +347,7 @@ func perksListed(in words: [Word], catalog: PerkCatalog, ignoring known: Set<Str
     }
     var found: [PerkListed] = []
     var used = Set<Int>()
-    for start in lines.indices where !used.contains(start) {
+    for start in lines.indices where !used.contains(start) && PerkText(lines[start].text).letters.count >= 3 {
         // The lines under this one, each following the last.
         var chain = [start]
         for next in lines.indices where next > chain.last! && !used.contains(next) && chain.count < 3 {
@@ -348,14 +359,7 @@ func perksListed(in words: [Word], catalog: PerkCatalog, ignoring known: Set<Str
             let match = catalog.match(text)
             guard match.perk != nil, !known.contains(text) else { continue }
             used.formUnion(part)
-            // A count written after the name: "x2" at the line's end, beyond the perk's own numbers.
-            let extra = PerkText(text).signs.count - PerkText(match.perk!.name).signs.count
-            let count = extra > 0 ? firstMatch(#"[x×]\s?(\d{1,2})\)?$"#, in: text).flatMap { Int($0[1]) } : nil
-            if let index = found.firstIndex(where: { $0.match.perk == match.perk }) {
-                found[index].count += count ?? 1
-            } else {
-                found.append(PerkListed(match: match, count: count ?? 1))
-            }
+            if !found.contains(where: { $0.match.perk == match.perk }) { found.append(PerkListed(match: match)) }
             break
         }
     }
@@ -365,24 +369,30 @@ func perksListed(in words: [Word], catalog: PerkCatalog, ignoring known: Set<Str
 /// A read of the list, beside the one before it.
 struct PerkListRead: Sendable {
     var listed: [PerkListed]
-    /// What this read has that the last did not: a perk not there before, or one with a higher count.
-    var new: [PerkListed]
+    /// What this read has that the last did not: a perk not there before, or one whose value
+    /// has changed (it was taken again), with the text it had before.
+    var new: [(perk: PerkListed, was: String?)]
 
     init(_ listed: [PerkListed], after before: [PerkListed]) {
         self.listed = listed
         new = listed.compactMap { now in
-            let had = before.first { $0.match.name == now.match.name }?.count ?? 0
-            return now.count > had ? PerkListed(match: now.match, count: now.count - had) : nil
+            guard let had = before.first(where: { $0.match.name == now.match.name }) else { return (now, nil) }
+            return had.values == now.values ? nil : (now, had.match.raw)
         }
     }
-    var taken: Int { listed.reduce(0) { $0 + $1.count } }
 }
 
-/// The fields of a `perks` event.
-func perksFields(_ read: PerkListRead, wave: Int?, where place: String, file: String?, closedBy: String?) -> [String: Any] {
-    var fields: [String: Any] = ["active": read.listed.map { $0.object }, "new": read.new.map { $0.object }, "taken": read.taken, "where": place]
+/// The fields of a `perks` event. `pages` is how many screens of the list were read.
+func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?) -> [String: Any] {
+    let new = read.new.map { entry -> [String: Any] in
+        var object = entry.perk.object
+        if let was = entry.was { object["was"] = was }
+        return object
+    }
+    var fields: [String: Any] = ["active": read.listed.map { $0.object }, "new": new, "distinct": read.listed.count, "where": place, "pages": pages]
     if let wave = wave { fields["wave"] = wave }
-    if let file = file { fields["file"] = file }
+    if let file = files.first { fields["file"] = file }
+    if files.count > 1 { fields["files"] = files }
     if let closedBy = closedBy { fields["closedBy"] = closedBy } else { fields["closed"] = false }
     return fields
 }
@@ -436,62 +446,94 @@ func watchPerkBar(in image: CGImage) {
 /// Whether the list should be read now (--perk-list): the bar has moved since it last was.
 func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp }
 
-/// What can close the list, in the order tried. Never a perk: a word that says so, the thing
-/// that opened it, and where the modal of the same frame has its X.
-private func closeAttempts(_ seen: Look, opener: CGPoint) -> [(name: String, point: CGPoint)] {
+/// What can close the list, in the order tried. Never a perk, and never the Auto Pick Perks
+/// box: the panel's X, where the panel says it is; a word that says so; the X placed from the
+/// "Perks" title (0.295 of the window to its right, on its line: the probe of 2026-12-03).
+private func closeAttempts(_ seen: Look) -> [(name: String, point: CGPoint)] {
     var attempts: [(String, CGPoint)] = []
+    if let close = seen.popUpClose { attempts.append(("the panel's X", close)) }
     if let word = seen.word(#"^(CLOSE|BACK|DONE|OK)$"#) { attempts.append((word.text.trimmingCharacters(in: .whitespaces).uppercased(), seen.point(word))) }
-    if let title = seen.word(#"^(ACTIVE\s*|CURRENT\s*|YOUR\s*)?PERKS?(\s*LIST)?$"#, where: { $0.box.midY > 0.5 }) {
-        attempts.append(("the X by the title", seen.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012)))
+    if let title = seen.word(#"^PERKS$"#, where: { $0.box.midY > 0.8 && abs($0.box.midX - 0.5) < 0.1 }) {
+        attempts.append(("the X by the title", seen.point(title, right: 0.295)))
     }
-    attempts.append(("the same place again", opener))
     return attempts
 }
 
-/// Opens the game's list of the battle's perks with one tap at `opener`, reads it, keeps its
-/// picture, and closes it. `back` says a look shows the screen the tap was made from.
+/// How far the list is dragged for its next screen, and from where: from low in the panel to
+/// under its heading, which is a little over half of the rows it shows.
+private let perkListDrag = (across: 0.5, from: 0.80, to: 0.40)
+
+/// Opens the game's list of the battle's perks with one tap at `opener`, reads it screen by
+/// screen (it scrolls), keeps each picture, and closes it. `back` says a look shows the screen
+/// the tap was made from.
 ///
-/// Nothing in the list is tapped. If the tap opens nothing that names a perk, or the list will
-/// not close, it is said, recorded, and not tried again this run.
+/// Nothing in the list is tapped. If the tap opens nothing that names a perk (and `finalTry`),
+/// or the list will not close, it is said, recorded, and not tried again this run.
 @discardableResult
-func readPerkList(from first: Look, opener: CGPoint, where place: String, verbose: Bool = false, back: (Look) -> Bool) -> PerkListRead? {
+func readPerkList(from first: Look, opener: CGPoint, where place: String, verbose: Bool = false, finalTry: Bool = true, back: (Look) -> Bool) -> PerkListRead? {
     let catalog = perkCatalog()
     // What the screen already says that reads like a perk (a free upgrade's notice) is not the list's.
     let already = Set(first.words.map { $0.text.trimmingCharacters(in: .whitespaces) })
     tap(opener, wait: 0.7)
     guard !stopRequested, let seen = look() else { return nil }
-    let file = "perks-\(captureStamp().name).png"
-    let kept = writePNG(seen.image, to: "\(outDir)/\(file)")
-    let listed = perksListed(in: seen.words, catalog: catalog, ignoring: already)
-    if verbose {
-        say("after the tap the screen is: \(seen.screen.name)" + (kept ? "   (kept as \(file))" : ""))
-        for word in seen.words.sorted(by: { $0.box.midY > $1.box.midY }) where !already.contains(word.text.trimmingCharacters(in: .whitespaces)) {
+    let stampName = captureStamp().name
+    var files: [String] = []
+    func keep(_ image: CGImage) {
+        let file = "perks-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
+        if writePNG(image, to: "\(outDir)/\(file)") { files.append(file) }
+    }
+    keep(seen.image)
+    var listed = perksListed(in: seen.words, catalog: catalog, ignoring: already)
+    func tell(_ look: Look) {
+        guard verbose else { return }
+        say("the screen is: \(look.screen.name)" + (files.last.map { "   (kept as \($0))" } ?? ""))
+        for word in look.words.sorted(by: { $0.box.midY > $1.box.midY }) where !already.contains(word.text.trimmingCharacters(in: .whitespaces)) {
             say(String(format: "  %.3f across, %.3f down   ", word.box.midX, 1 - word.box.midY) + word.text)
         }
     }
-    // Back to where it was opened from.
-    var closedBy: String? = back(seen) ? "it was not in the way" : nil
-    var now = seen
-    for attempt in closeAttempts(seen, opener: opener) where closedBy == nil && !stopRequested {
-        tap(attempt.point, wait: 0.6)
-        guard let after = look() else { continue }
-        now = after
-        if back(after) { closedBy = attempt.name }
-        if verbose { say("tapped \(attempt.name): " + (closedBy != nil ? paint("the screen is back", .green) : "the screen is \(after.screen.name)")) }
+    tell(seen)
+    // The rest of the list, a drag at a time, until a screen has no perk the ones before lacked.
+    var now = seen, pages = 1
+    while !listed.isEmpty, pages < 10, !stopRequested {
+        drag(from: pointIn(now.window, fx: perkListDrag.across, fy: perkListDrag.from), to: pointIn(now.window, fx: perkListDrag.across, fy: perkListDrag.to))
+        guard let next = look() else { break }
+        now = next
+        let more = perksListed(in: next.words, catalog: catalog, ignoring: already).filter { row in !listed.contains { $0.match.perk == row.match.perk } }
+        guard !more.isEmpty else { break }
+        pages += 1
+        keep(next.image)
+        tell(next)
+        listed += more
     }
+    // Back to where it was opened from.
+    var closedBy: String? = back(now) ? "it was not in the way" : nil
+    for _ in 0..<2 where closedBy == nil {
+        for attempt in closeAttempts(now) where closedBy == nil && !stopRequested {
+            tap(attempt.point, wait: 0.6)
+            guard let after = look() else { continue }
+            now = after
+            if back(after) { closedBy = attempt.name }
+            if verbose { say("tapped \(attempt.name): " + (closedBy != nil ? paint("the screen is back", .green) : "the screen is \(after.screen.name)")) }
+        }
+    }
+    // A perk the battle has does not leave it: one this read did not reach (the list opened
+    // part way down) is kept from the read before.
+    if !listed.isEmpty { listed += driver.perks.listed.filter { old in !listed.contains { $0.match.perk == old.match.perk } } }
     let read = PerkListRead(listed, after: driver.perks.listed)
-    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, file: kept ? file : nil, closedBy: closedBy)
+    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy)
     if listed.isEmpty { fields["screen"] = seen.screen.name }
     recordEvent("perks", fields)
     if listed.isEmpty {
-        driver.perks.listGivenUp = true
-        print(timePrefix(stamp()) + warning("perks: the tap opened nothing that names a perk" + (kept ? " (kept as \(file))" : "") + ". The list is not tried again this run; the bar is still watched."))
+        if finalTry {
+            driver.perks.listGivenUp = true
+            print(timePrefix(stamp()) + warning("perks: the tap opened nothing that names a perk" + (files.first.map { " (kept as \($0))" } ?? "") + ". The list is not tried again this run; the bar is still watched."))
+        }
     } else {
         driver.perks.listed = listed
         driver.perks.listDue = false
-        let news = read.new.map { $0.match.name + ($0.count > 1 ? " ×\($0.count)" : "") }
-        print(timePrefix(stamp()) + paint("✦ perks: \(read.taken) taken" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ")), .bold, .cyan)
-              + paint(kept ? "  (\(file))" : "", .dim))
+        let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
+        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kinds listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ")), .bold, .cyan)
+              + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if closedBy == nil {
         driver.perks.listGivenUp = true
@@ -501,27 +543,43 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     return listed.isEmpty ? nil : read
 }
 
-/// --perk-list, during the battle: the bar has moved, so the modal is closed for a moment, the
-/// bar tapped, the list read and closed, and the modal opened again on STATS. The game is not
-/// paused for it (as it is not for a look for gems): it is a few seconds of one wave.
+/// Where the bar is tapped: its middle.
+private func perkBarPoint(_ seen: Look) -> CGPoint { pointIn(seen.window, fx: Double(perkBarStrip.midX), fy: 1 - 0.935) }
+/// The battle screen with nothing over it.
+private func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, popUp: nil) && seen.tile != nil }
+
+/// --perk-list, during the battle: the bar has moved, so the modal is closed, the game paused
+/// (as for a visit to the upgrade panel: the list is several screens, and no wave should go by
+/// unread), the bar tapped, the list read and closed, the speed set again and the modal opened
+/// on STATS. If the list does not open with the game paused it is tried once with it running.
 func readPerksDuringRun() {
+    let began = Date()
     closeModal()
     var over = false
+    var paused = false
     defer {
-        if !stopRequested, !over, !driver.perks.listGivenUp || driver.screenSeen == .battle(modal: .none, popUp: nil) { _ = showStats() }
+        if paused, !stopRequested, !setSpeed(options.gameSpeed, must: false) {
+            print(timePrefix(stamp()) + warning("the game was paused to read the perks and its speed could not be set again. Set it by hand."))
+        }
+        if !stopRequested, !over { _ = showStats() }
         nothingKnownSince = nil
+        driver.waveSeenAt = Date()
+        if paused { driver.held(Date().timeIntervalSince(began)) }
     }
+    paused = !stopRequested && setSpeed(0, must: false)
     guard !stopRequested, let seen = look() else { driver.perks.listDue = false; return }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)
-    guard screen == .battle(modal: .none, popUp: nil) else {
+    guard bareBattle(seen) else {
         // Not the bare battle screen: nothing is clicked, and the next move of the bar asks again.
         over = screen == .battleEnded || screen == .mainMenu
         driver.perks.listDue = false
         return
     }
-    let bare: (Look) -> Bool = { $0.screen == .battle(modal: .none, popUp: nil) && $0.tile != nil && perksListed(in: $0.words, catalog: perkCatalog()).isEmpty }
-    readPerkList(from: seen, opener: pointIn(seen.window, fx: Double(perkBarStrip.midX), fy: Double(1 - 0.935)), where: "battle", back: bare)
+    if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
+        paused = !setSpeed(options.gameSpeed, must: false)
+        if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }
+    }
     if let after = look() { sawScreen(after.screen, image: after.image) }
 }
 
@@ -577,7 +635,7 @@ func readPerkPicture(_ path: String) {
     let listed = perksListed(in: words, catalog: catalog)
     print(listed.isEmpty ? "perks named: none" : "perks named:")
     for perk in listed {
-        print("  [\(perk.match.perk?.index ?? -1)] \(perk.match.name)" + (perk.count > 1 ? "  ×\(perk.count)" : "") + (perk.match.raw != perk.match.name ? paint("   read as: \(perk.match.raw)", .dim) : ""))
+        print("  [\(perk.match.perk?.index ?? -1)] \(perk.match.name)" + (perk.match.raw != perk.match.name ? paint("   read as: \(perk.match.raw)", .dim) : ""))
     }
 }
 
@@ -605,8 +663,7 @@ func probePerks() {
         readPerksAtEnd(seen, verbose: true)
     } else if seen.screen == .battle(modal: .none, popUp: nil) {
         say("tapping the bar at the top of the battle screen.")
-        let bare: (Look) -> Bool = { $0.screen == .battle(modal: .none, popUp: nil) && $0.tile != nil && perksListed(in: $0.words, catalog: perkCatalog()).isEmpty }
-        readPerkList(from: seen, opener: pointIn(seen.window, fx: Double(perkBarStrip.midX), fy: Double(1 - 0.935)), where: "battle", verbose: true, back: bare)
+        readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", verbose: true, back: bareBattle)
     } else {
         fail("--perks-probe needs the battle screen or the GAME STATS box; the game shows: \(seen.screen.name)")
     }

@@ -203,48 +203,77 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
     }
 }
 
-@Suite struct PerkListTests {
-    /// A list as it is expected: a title, a perk on one line, one over two lines, one listed
-    /// with a count, and things of the battle screen that are not perks.
-    private let list = words([("Perks", 0.5, 0.80),
-                              ("Perk Wave Requirement -20.00%", 0.5, 0.72),
-                              ("x1.80 Coins, but Tower Max", 0.5, 0.66), ("Health -70%", 0.5, 0.642),
-                              ("x1.15 All Coin Bonuses x3", 0.5, 0.58),
-                              ("Golden Tower Bonus x1.5", 0.5, 0.52),
-                              ("Damage", 0.19, 0.06), ("+1 Defense Absolute", 0.71, 0.3), ("Wave 794", 0.61, 0.43)], width: 0.5)
+/// The list as the probe of 2026-12-03 read it (perks-2026-12-03T19-50-22-746.png, wave 2417):
+/// each word with its place across and DOWN the window, as the probe printed them.
+private let probed: [(String, Double, Double)] = [
+    ("Perks", 0.499, 0.113), ("Auto Pick Perks", 0.529, 0.169), ("Selected Perks", 0.501, 0.223),
+    ("x1.25 Defense Absolute", 0.474, 0.297), ("Extra set of inner mines", 0.481, 0.387), ("Orbs +2", 0.366, 0.476),
+    ("x2.18 max health", 0.430, 0.568), ("Interest x1.64", 0.408, 0.658), ("x1.74 all coins bonuses", 0.472, 0.747),
+    ("x1.82 coins, but tower max health", 0.549, 0.825), ("-70.0%", 0.362, 0.850), ("............1", 0.569, 0.923)]
+private func probedWords(_ given: [(String, Double, Double)] = probed) -> [Word] {
+    // A word is about as wide as its text: 0.012 of the window a letter in this panel.
+    given.map { Word(text: $0.0, box: CGRect(x: $0.1 - Double($0.0.count) * 0.006, y: 1 - $0.2 - 0.009, width: Double($0.0.count) * 0.012, height: 0.018)) }
+}
+private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
 
-    @Test func thePerksOfAListAreNamedAndCounted() {
-        let listed = perksListed(in: list, catalog: catalog)
-        #expect(listed.map { $0.match.perk?.index } == [10, 41, 3, 24])
-        #expect(listed.map { $0.count } == [1, 1, 3, 1])
-        // The two lines are one perk, kept as they were read.
-        #expect(listed[1].match.raw == "x1.80 Coins, but Tower Max Health -70%")
-        // A perk whose own name ends in a number is not counted by it.
-        #expect(listed[3].count == 1)
+@Suite struct PerkListTests {
+    /// With the SDK's whole catalog (perks.json, which ./capture and `pnpm perks` write).
+    @Test(.enabled(if: fullCatalog != nil)) func theProbedListIsNamed() throws {
+        let listed = perksListed(in: probedWords(), catalog: try #require(fullCatalog))
+        #expect(listed.map { $0.match.perk?.index } == [14, 23, 7, 0, 5, 3, 41])
+        #expect(listed.map { $0.match.raw } == ["x1.25 Defense Absolute", "Extra set of inner mines", "Orbs +2", "x2.18 max health", "Interest x1.64",
+                                                "x1.74 all coins bonuses", "x1.82 coins, but tower max health -70.0%"])
+        // The value a row shows is what the perk has come to.
+        #expect(listed[3].values == ["2.18"] && listed[6].values == ["1.82", "70.0"])
     }
 
-    @Test func aPerkListedTwiceIsCountedTwice() {
-        let twice = words([("x1.20 Max Health", 0.5, 0.7), ("x1.15 Damage", 0.5, 0.64), ("x1.20 Max Health", 0.5, 0.58)], width: 0.5)
-        let listed = perksListed(in: twice, catalog: catalog)
-        #expect(listed.count == 2 && listed[0].match.perk?.index == 0 && listed[0].count == 2)
+    @Test func thePerksOfAListAreNamedOnceEachInOrder() {
+        let listed = perksListed(in: probedWords(), catalog: catalog)
+        // (The test's part of the catalog has no Inner Mines or Interest.)
+        #expect(listed.map { $0.match.perk?.index } == [14, 7, 0, 3, 41])
+        // The two lines of the trade-off are one perk, kept as they were read.
+        #expect(listed[4].match.raw == "x1.82 coins, but tower max health -70.0%")
+        let twice = probedWords([("x1.20 Max Health", 0.43, 0.3), ("x1.15 Damage", 0.4, 0.39), ("x1.20 Max Health", 0.43, 0.48)])
+        #expect(perksListed(in: twice, catalog: catalog).map { $0.match.perk?.index } == [0, 1])
+    }
+
+    /// A row cut off by the panel's edge gives its first line alone: it is still its perk.
+    @Test func aTradeOffCutToItsFirstLineIsStillNamed() {
+        let cut = probedWords([("x1.82 coins, but tower max health", 0.549, 0.9)])
+        #expect(perksListed(in: cut, catalog: catalog).first?.match.perk?.index == 41)
     }
 
     @Test func whatTheScreenAlreadySaidIsNotTheLists() {
-        let listed = perksListed(in: list, catalog: catalog, ignoring: ["Golden Tower Bonus x1.5"])
-        #expect(listed.map { $0.match.perk?.index } == [10, 41, 3])
-        #expect(perksListed(in: words([("Wave 794", 0.61, 0.43), ("x5.0", 0.7, 0.5)]), catalog: catalog).isEmpty)
+        let listed = perksListed(in: probedWords(), catalog: catalog, ignoring: ["Orbs +2"])
+        #expect(listed.map { $0.match.perk?.index } == [14, 0, 3, 41])
+        #expect(perksListed(in: probedWords([("Wave 794", 0.61, 0.57), ("x5.0", 0.7, 0.5), ("+1 Defense Absolute", 0.71, 0.46)]), catalog: catalog).isEmpty)
         // With no catalog nothing is named.
-        #expect(perksListed(in: list, catalog: PerkCatalog(perks: [])).isEmpty)
+        #expect(perksListed(in: probedWords(), catalog: PerkCatalog(perks: [])).isEmpty)
     }
 
     @Test func aReadSaysWhatIsNewSinceTheLast() {
-        let before = perksListed(in: words([("Perk Wave Requirement -20.00%", 0.5, 0.72), ("x1.15 All Coin Bonuses x2", 0.5, 0.58)], width: 0.5), catalog: catalog)
-        let read = PerkListRead(perksListed(in: list, catalog: catalog), after: before)
-        #expect(read.taken == 6)
-        #expect(read.new.map { $0.match.perk?.index } == [41, 3, 24])
-        // One more of a perk already held is new by that one.
-        #expect(read.new[1].count == 1)
+        let before = perksListed(in: probedWords([("x1.25 Defense Absolute", 0.474, 0.297), ("Orbs +1", 0.366, 0.476), ("x1.74 all coins bonuses", 0.472, 0.747)]), catalog: catalog)
+        let read = PerkListRead(perksListed(in: probedWords(), catalog: catalog), after: before)
+        // Max Health and the trade-off were not there; Orbs was, with another value: taken again.
+        #expect(read.new.map { $0.perk.match.perk?.index } == [7, 0, 41])
+        #expect(read.new.map { $0.was } == ["Orbs +1", nil, nil])
         #expect(PerkListRead(before, after: before).new.isEmpty)
+        // The same value read with a letter wrong is not new.
+        let again = perksListed(in: probedWords([("x1.25 Defence Absolute", 0.474, 0.297)]), catalog: catalog)
+        #expect(PerkListRead(again, after: before).new.isEmpty)
+    }
+
+    /// The panel is a pop-up the driver knows, told by its heading, with its X where the probe's picture has it.
+    @Test func theListIsAKnownPopUpAndItsCloseIsWhereItWas() {
+        let window = GameWindow(id: 1, bounds: CGRect(x: 100, y: 50, width: 600, height: 900), pid: 1)
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let seen = Look(window: window, image: context.makeImage()!, words: probedWords())
+        #expect(seen.screen == .battle(modal: .none, popUp: "Perks"))
+        let close = try! #require(seen.popUpClose)
+        #expect(abs(close.x - (100 + 0.794 * 600)) < 1 && abs(close.y - (50 + 0.113 * 900)) < 1)
+        // The GAME STATS box, with its PERKS button, is not the pop-up.
+        let ended = probedWords([("GAME STATS", 0.5, 0.265), ("Wave 2397", 0.5, 0.315), ("MORE STATS", 0.37, 0.56), ("PERKS", 0.63, 0.56), ("RETRY", 0.33, 0.75), ("HOME", 0.67, 0.75)])
+        #expect(classify(ended) == .battleEnded)
     }
 }
 
@@ -258,33 +287,36 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
     }
 
     @Test func aReadOfTheListIsOneLine() throws {
-        let listed = perksListed(in: words([("Perk Wave Requirement -25.00%", 0.5, 0.72), ("x1.15 All Coin Bonuses x2", 0.5, 0.58)], width: 0.5), catalog: catalog)
-        let read = PerkListRead(listed, after: Array(listed.prefix(1)))
-        let line = eventLine("perks", perksFields(read, wave: 303, where: "battle", file: "perks-2026-12-02T06-15-53-631.png", closedBy: "the same place again"),
+        let before = perksListed(in: probedWords([("Orbs +1", 0.366, 0.476)]), catalog: catalog)
+        let listed = perksListed(in: probedWords([("Orbs +2", 0.366, 0.476), ("x1.74 all coins bonuses", 0.472, 0.747)]), catalog: catalog)
+        let read = PerkListRead(listed, after: before)
+        let line = eventLine("perks", perksFields(read, wave: 303, where: "battle", files: ["perks-2026-12-02T06-15-53-631.png", "perks-2026-12-02T06-15-53-631-2.png"], pages: 2, closedBy: "the panel's X"),
                              at: "2026-12-02T06-15-53-631", title: "Tier7-Wave303")
         let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
         #expect(object["kind"] as? String == "perks" && object["at"] as? String == "2026-12-02T06-15-53-631" && object["title"] as? String == "Tier7-Wave303")
-        #expect(object["wave"] as? Int == 303 && object["taken"] as? Int == 3 && object["where"] as? String == "battle")
-        #expect(object["file"] as? String == "perks-2026-12-02T06-15-53-631.png" && object["closedBy"] as? String == "the same place again")
+        #expect(object["wave"] as? Int == 303 && object["distinct"] as? Int == 2 && object["where"] as? String == "battle" && object["pages"] as? Int == 2)
+        #expect(object["file"] as? String == "perks-2026-12-02T06-15-53-631.png" && (object["files"] as? [String])?.count == 2)
+        #expect(object["closedBy"] as? String == "the panel's X")
         let active = try #require(object["active"] as? [[String: Any]])
         #expect(active.count == 2)
-        #expect(active[0]["perk"] as? String == "Perk Wave Requirement -20.00%" && active[0]["index"] as? Int == 10 && active[0]["count"] as? Int == 1)
+        #expect(active[0]["perk"] as? String == "Orbs +1" && active[0]["index"] as? Int == 7 && active[0]["pool"] as? String == "standard")
         // The value the game showed is kept where it is not the catalog's.
-        #expect(active[0]["raw"] as? String == "Perk Wave Requirement -25.00%" && active[0]["pool"] as? String == "standard")
-        #expect(active[1]["index"] as? Int == 3 && active[1]["count"] as? Int == 2)
+        #expect(active[0]["raw"] as? String == "Orbs +2")
+        #expect(active[1]["index"] as? Int == 3 && active[1]["raw"] as? String == "x1.74 all coins bonuses")
         let new = try #require(object["new"] as? [[String: Any]])
-        #expect(new.count == 1 && new[0]["index"] as? Int == 3)
-        // A list that would not close says so.
-        #expect(perksFields(read, wave: nil, where: "GAME STATS", file: nil, closedBy: nil)["closed"] as? Bool == false)
+        #expect(new.count == 2 && new[0]["index"] as? Int == 7 && new[0]["was"] as? String == "Orbs +1" && new[1]["was"] == nil)
+        // One screen has one file; a list that would not close says so.
+        let one = perksFields(read, wave: nil, where: "GAME STATS", files: [], closedBy: nil)
+        #expect(one["closed"] as? Bool == false && one["files"] == nil && one["file"] == nil)
     }
 
     @Test func theDashboardSaysAPerkAndItsCount() {
         let taken = gameEvent("perkBar", ["wave": 794, "before": 792, "next": 858, "taken": 7, "fromStart": true, "title": "Tier7-Wave794"])
         #expect(taken?.text == "✦ perk 7 taken: the next comes at wave 858" && taken?.wave == 794)
         #expect(gameEvent("perkBar", ["wave": 1320, "next": 1403, "taken": 1, "fromStart": false])?.text == "✦ perk (1 seen) taken: the next comes at wave 1403")
-        let read = gameEvent("perks", ["wave": 303, "taken": 3, "new": [["perk": "x1.15 All Coin Bonuses", "index": 3]], "active": []])
-        #expect(read?.text == "✦ 3 perks taken; new: x1.15 All Coin Bonuses")
-        #expect(gameEvent("perks", ["taken": 0, "active": [], "new": []]) == nil)
+        let read = gameEvent("perks", ["wave": 303, "distinct": 3, "new": [["perk": "x1.15 All Coin Bonuses", "index": 3, "raw": "x1.74 all coins bonuses"]], "active": []])
+        #expect(read?.text == "✦ perks: 3 kinds listed; new: x1.74 all coins bonuses")
+        #expect(gameEvent("perks", ["distinct": 0, "active": [], "new": []]) == nil)
     }
 
     @Test func thePerkOptionsAreTaken() throws {
@@ -314,5 +346,13 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         // A boss wave's "Boss Stats" bar under it, which a wider read was thrown by.
         #expect(bar("2026-12-03T03-13-47/peek-2026-12-03T03-51-25-375.png") == PerkBar(wave: 320, next: 450))
         #expect(bar("2026-12-02T01-27-38/peek-2026-12-02T05-20-24-441.png") == PerkBar(wave: 2061, next: 2160))
+    }
+
+    /// The list of perks as --perks-probe kept it on 2026-12-03, read as the driver reads it.
+    @Test(.enabled(if: root != nil && fullCatalog != nil)) func theListIsReadFromTheProbesPicture() throws {
+        guard let root = Self.root, let image = loadImage("\(root)/_kept-from-worktrees/perk-capture-387494/perks-2026-12-03T19-50-22-746.png") else { return }
+        let words = recognise(image)
+        #expect(classify(words) == .battle(modal: .none, popUp: "Perks"))
+        #expect(perksListed(in: words, catalog: try #require(fullCatalog)).map { $0.match.perk?.index } == [14, 23, 7, 0, 5, 3, 41])
     }
 }

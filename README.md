@@ -88,7 +88,7 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index`, `pool` and a `count`, and `new`, what the read before did not have). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`, and `new`, what the read before did not have or had with another value, then with `was`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. |
@@ -484,20 +484,27 @@ once it has been read twice, and only on the wave the modal's title shows. A bat
 counts what it sees (`"fromStart": false`). The bar also says how far apart perks are, which the
 Perk Wave Requirement perk changes.
 
-Which perk it was is only in the game's list of the battle's perks, behind a tap on the bar and
-behind the PERKS button of the GAME STATS box. `--perk-list` (with `--stats`) reads it: after each
-perk the modal is closed for a moment, the bar tapped, the list read and closed, and STATS opened
-again; and once more from the PERKS button when the battle ends. Each read is a `perks` line and a
-kept picture. The names are matched to TheTowerSDK's catalog (`perks.json`, written by `./capture`
-with `perks.ts`; `pnpm perks` does the same by hand): the nearest name by its letters, so a
-misread letter does not make a new perk, with the text as it was read kept as `raw` (it has the
-value the game showed, which labs change). Text that is no perk of the catalog is kept as read,
-with `"unmatched": true`. The tool taps the bar or the button and what closes the list, never a perk.
+Which perk it was is only in the game's list of the battle's perks: a tap on the bar opens a
+"Perks" panel with one row for each perk the battle has, seven and a half rows at a time. A perk
+taken more than once is still one row, with the value it has come to ("x2.18 max health",
+"Orbs +2"), so the list has no count: a perk taken again shows as its value changing.
+`--perk-list` (with `--stats`) reads it. After each perk the modal is closed and the game paused
+(the list is several screens, and no wave should go by unread), the bar tapped, the list read and
+dragged until a screen has nothing new, the panel closed by its X, the speed set again and STATS
+opened; and it is read once more from the PERKS button when the battle ends. Each read is a
+`perks` line, with a kept picture of each screen. The names are matched to TheTowerSDK's catalog
+(`perks.json`, written by `./capture` with `perks.ts`; `pnpm perks` does the same by hand): the
+nearest name by its letters, so a misread letter does not make a new perk, with the row as it was
+read kept as `raw`. Text that is no perk of the catalog is kept as read, with `"unmatched": true`.
+The tool taps the bar or the button, drags the list and taps the X; never a perk, and never the
+panel's Auto Pick Perks box.
 
-`--perk-list` is asked for, and not on with `--stats`, because the list has not been screenshotted
-yet: what it looks like and what closes it are guesses until `--perks-probe` has been run once on a
-battle and once on a GAME STATS box. If the tap opens nothing that names a perk, or the list will
-not close, the tool says so, keeps the picture, and does not open it again that run.
+The panel is a pop-up the tool knows (see Screens), so one left open is closed like any other.
+`--perk-list` is asked for, and not on with `--stats`: it pauses the game for a few seconds at
+every perk, and of its parts only the first screen of the panel off the bar has been seen
+(`--perks-probe`, 2026-12-03). Dragging the list, opening it with the game paused, and the panel
+behind the GAME STATS button have not been. If the tap opens nothing that names a perk, or the
+panel will not close, the tool says so, keeps the picture, and does not open it again that run.
 
 ```bash
 ./capture --perks-probe                   # open the list once, print what it shows, close it
@@ -519,7 +526,7 @@ to five minutes.
 ## Screens
 
 Each look that is not one of the modal's two tabs is given a name: the battle screen, a known
-pop-up over it, the main menu, or unknown. The main menu on two looks running ends the run at
+pop-up over it (All Coins Bonuses, Perks: closed by its X), the main menu, or unknown. The main menu on two looks running ends the run at
 once; a screen with no name is kept as `unknown-<time>.png` (once for each) and nothing is clicked
 on it. A minute of nothing known still ends the run, as before.
 

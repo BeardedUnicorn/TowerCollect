@@ -118,11 +118,11 @@
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
 //   --perk-list            With --stats: after each perk the bar at the top of the battle screen shows
-//                          taken, close the modal for a moment, tap the bar, read the game's list
-//                          of the battle's perks and close it; and read it once more from the
-//                          PERKS button when the battle ends. (Without it a perk taken is still
-//                          recorded, with its wave, from the bar alone: no click.) Run
-//                          --perks-probe first: the list has not been screenshotted yet.
+//                          taken, close the modal, pause the game, tap the bar, read the game's
+//                          list of the battle's perks (dragging it to its end) and close it; and
+//                          read it once more from the PERKS button when the battle ends. (Without
+//                          it a perk taken is still recorded, with its wave, from the bar alone:
+//                          no click.)
 //   --perks-probe          Open the game's list of perks once (by the bar on the battle screen, or
 //                          the PERKS button of the GAME STATS box), print every word it shows and
 //                          what was read as a perk, keep its picture, and close it. Never taps a perk.
