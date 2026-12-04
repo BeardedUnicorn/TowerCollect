@@ -129,6 +129,18 @@ enum StatsListMap {
         return Array(repeating: (each, steps, step), count: count)
     }
 
+    /// The headings on the frames of a recorded pass that the catalog does not have and that only
+    /// one frame shows: misreadings, of a heading the list's edge cut ("Lasil" for "Cash" on the
+    /// live run of 2026-12-04, with two of Cash's rows written again under it). Every heading is
+    /// on several frames, so one the game has added still counts.
+    static func headingsSeenOnce(_ frames: [[Word]]) -> Set<String> {
+        var count: [String: Int] = [:]
+        for words in frames {
+            for text in Set(statsLinesPlaced(words).headings.map { $0.text }) where StatsNames.section(text) == nil { count[text, default: 0] += 1 }
+        }
+        return Set(count.filter { $0.value == 1 }.keys)
+    }
+
     /// Whether the frames of a recorded pass, in the order taken, cover the list: every two in a
     /// row show three labels or more in common (`listShift`), so no row went by between them, and
     /// the last shows the list's end, by the map or, where the map cannot place it, by the list

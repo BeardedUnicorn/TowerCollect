@@ -564,6 +564,7 @@ func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?
     if let why = StatsListMap.recordingGap(frames.map { $0.words }, pitch: place.pitch) { return .dropped(why + ", \(frames.count) frames") }
     var sweep = StatsSweep()
     sweep.way = "recorded"
+    let misread = StatsListMap.headingsSeenOnce(frames.map { $0.words })
     for (index, frame) in frames.enumerated() {
         if let m = frame.words.first(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil })
             .flatMap({ firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: $0.text) }) {
@@ -574,7 +575,14 @@ func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?
         // are left to the frames either side, where they stand whole. The first frame and the
         // last show the list at rest, at its top and at its end, and are read whole.
         let moving = index > 0 && index < frames.count - 1
-        sweep.add(moving ? Array(frame.rows.dropFirst().dropLast()) : frame.rows)
+        // Rows under a heading that is a misreading go by the headings they had on the frames before.
+        let rows = (moving ? Array(frame.rows.dropFirst().dropLast()) : frame.rows).map { read -> ReadRow in
+            guard let section = read.row.section, misread.contains(section) else { return read }
+            var row = read
+            row.row.section = nil
+            return row
+        }
+        sweep.add(rows)
         keep?(Look(window: window, image: frame.image, words: frame.words), sweep.pages)
     }
     sweep.settle()

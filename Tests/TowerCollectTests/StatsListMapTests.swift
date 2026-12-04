@@ -149,6 +149,19 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
         return origins.map { page(origin: $0) }
     }
 
+    /// A heading the catalog does not have, on one frame only, is a misreading; one on several
+    /// frames is a section the game has added, and stands.
+    @Test func aHeadingReadOnceIsAMisreading() throws {
+        var pages = try frames(apart: 0.22)
+        let cash = try #require(pages.firstIndex { $0.contains { $0.text == "Cash" } })
+        pages[cash] = pages[cash].map { $0.text == "Cash" ? Word(text: "Lasil", box: $0.box) : $0 }
+        // A section the game has added, wherever "Counts" stands: on every frame that shows it.
+        pages = pages.map { words in words.map { $0.text == "Counts" ? Word(text: "Bonus Coins Earned", box: $0.box) : $0 } }
+        #expect(pages.filter { $0.contains { $0.text == "Bonus Coins Earned" } }.count >= 2)
+        #expect(StatsListMap.headingsSeenOnce(pages) == ["Lasil"])
+        #expect(StatsListMap.headingsSeenOnce(try frames(apart: 0.22)).isEmpty)
+    }
+
     @Test func framesThatOverlapDownToTheEndCoverTheList() throws {
         #expect(StatsListMap.recordingGap(try frames(apart: 0.22), pitch: 0.0277) == nil)
         // The list standing still at its end, as the last frames see it.
