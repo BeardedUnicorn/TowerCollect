@@ -478,9 +478,9 @@ Utility is not on the screen the tool keeps. Between its first row and the Total
 39 rows and four headings (Utility, Counts, Enemies Hit By, Killed With Effect Active): 46 rows'
 height, 1.8 times what the list shows, measured on the kept screenshots. So once a wave, right
 after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (one drag, carried past the list's edge), takes one
-screenshot and drags back. The STATS reader's next complete reading of Total Enemies confirms the
-return; a list that comes to rest a row or so off is dragged back by what the row labels say, and
-one that is lost is found the slow way. The game is not paused. The counts are
+screenshot and drags back. The STATS reader's first reading of the list at rest says where the
+return left it; a list that comes to rest a row or more off is dragged back by what the row labels
+say, and one that is lost is found the slow way. The game is not paused. The counts are
 those two to three seconds into the wave (`utilityCapturedAt` says when), where `stats` is the count
 as the wave ended.
 
@@ -499,7 +499,7 @@ as the wave ended.
   five waves is said in the log. Nothing is hidden or put right.
 - **Cost.** A visit is two drags and two pictures: 1.7 seconds in which Total Enemies is not
   watched, measured on 2026-12-04 at x5, where a wave is about eight (it was four drags and 3.6
-  seconds until then) (`utilityVisitSeconds` in
+  seconds until then), and about 1.9 since the way back is held longer (`utilityVisitSeconds` in
   each row; the closing lines give the average and the share of the run). The looks that close
   the wave come after it. A wave too short to leave 1.2 seconds for them is not visited (going
   by the last wave's length; nor is the part wave after a set-up), and a visit the wave turned
@@ -510,22 +510,31 @@ as the wave ended.
 - **The drags.** Each covers most of its way at once and the rest ever more slowly, and is held
   before the lift, so the list is still when it is let go: drags at an even pace left it
   coasting, and it came to rest two rows from where the next look had seen it. A short move
-  goes first, because the list does not follow a drag's first move. After the return, the next
-  complete reading of Total Enemies confirms it; if none comes within a second and a half the
-  section is found again the slow way.
+  goes first, because the list does not follow a drag's first move. The list keeps some of a
+  drag's speed until it has been held still a while, and coasts on with what is left at the
+  lift: held 0.3 seconds, the way back coasted about two rows and now and then cut Total Enemies
+  in two, so it is held half a second.
+- **The return.** The picture taken on the way back only says the list is on STATS: it is taken
+  0.15 seconds after the lift, when the list may still be moving. A STATS screenshot is taken to
+  show the list at rest half a second after a drag lets go of it, and the first such reading after
+  the return, complete or not (a row cut by the list's top is placed by the rows under it), says
+  where the row came to rest. What the drags back fall short or go past by is learned from it, and
+  a row or more off is dragged back at once. After two readings of the list at rest that say
+  nothing of where the row is (or ten seconds with none: time away from STATS, as for a gem, does
+  not count) the section is found again the slow way.
 - **Steering.** Where Utility's first row landed is read off each visit's screenshot and corrects
-  the next visit's drags; so does where Total Enemies came back to. Two visits running that show
+  the next visit's drags; so does where Total Enemies came to rest. Two visits running that show
   nothing of Utility start a search with recognised looks (`utilityFound` or `utilityNotFound` in
   `events.jsonl`); after three failed searches the visits stop for the run.
 - `--utility-every 4` visits every fourth wave; `--utility-every 0` never does.
-  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.3,0.15`) times the
+  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.5,0.15`) times the
   drags; four more figures time the way there apart from the way back, a ninth is the wait
   between two drags, and a tenth, `0`, goes back to several drags that stay inside the list.
-  `TOWER_UTILITY_DEBUG=1` says where each visit landed and came back to, and `TOWER_TIMING=1`
+  `TOWER_UTILITY_DEBUG=1` says where each visit landed and where the list came to rest after it, and `TOWER_TIMING=1`
   adds to the closing lines how long each part of the capture took (`TOWER_TIMING=2`: each one
   as it ends, on stderr).
 - A STATS screenshot taken with the list where the last complete reading left it (the same wave,
-  no drag since) is read by glyph alone, with no request to the text recogniser, when the glyphs
+  no drag since, and half a second or more after the last one let go of the list) is read by glyph alone, with no request to the text recogniser, when the glyphs
   settle the title, all fourteen counts and the other sections' rows; any other is read as
   before. `TOWER_STATS_BY_GLYPH=0` has the recogniser read every one; `=check` reads both ways
   and says on stderr where they differ.
@@ -536,6 +545,18 @@ the list is read whether the catalog has its name or not, so one the game adds i
 scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
 same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`. A
 sweep due within a minute of a visit to the upgrade panel is made under that visit's pause.
+
+Where the list stands is known from one look. The catalog has the list's sections and rows in
+order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows
+and headings a look reads say which part of the list is in view, how far any other row is, and
+whether an end is in view. A sweep is dragged to the list's top at once, with no look between the
+drags, and one look sees the top. Going down, each drag is measured by how far the labels moved:
+one that moved the list under seven tenths of the others met the end, and the page it brought is
+the last (before, a drag that moved nothing was made to find the end, and another whenever the
+look after it caught the list springing back). Total Enemies is found the same way, after a sweep
+or whenever the list is lost: dragged to at once, and the next look checks. A look the catalog
+cannot place, with too few rows read or a part of the list the game has changed, goes the old way:
+one way to an end, and back.
 
 `./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
 `survey-NN.png`, and prints the sections and rows it found, with how each figure was read.

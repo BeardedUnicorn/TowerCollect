@@ -272,6 +272,20 @@ struct StatsHome: Sendable {
     var at: Date
 }
 
+/// Where the Total Enemies row stood on the STATS screenshots the lane read of the list at rest
+/// (`listSettled`) since the last drag: what the driver judges a visit's return by.
+struct ListRest: Sendable, Equatable {
+    /// The row's middle, as a fraction of the height from the top: by its label on a complete
+    /// reading, by the rows under it (`StatsReading.rowsStand`) on one the list's top cut short.
+    /// Nil while no reading has said.
+    var y: Double?
+    var complete: Bool
+    /// How many drags the driver had made when the screenshots were taken (`listMoves`).
+    var moves: Int
+    /// The readings since that drag that said nothing of where the row is.
+    var blind: Int = 0
+}
+
 /// What the lane made of a visit's screenshot, for the driver to steer the next visit by.
 struct UtilityFeedback: Sendable {
     var trip: Int
@@ -286,6 +300,7 @@ final class UtilityState: @unchecked Sendable {
     // From the STATS lane to the driver.
     let home = Mutex<StatsHome?>(nil)
     let feedback = Mutex<UtilityFeedback?>(nil)
+    let rest = Mutex<ListRest?>(nil)
 
     // The STATS lane's.
     var watch = UtilityWatch()
@@ -313,15 +328,16 @@ final class UtilityState: @unchecked Sendable {
     var lastTrips: [Double] = []
     /// What a visit is taken to need.
     var expectedTrip: Double { max(roundTrip, lastTrips.max() ?? 0) }
-    /// After a visit: where the Total Enemies row was meant to come back to, and the distance
-    /// between rows, until the lane's next reading says where it came to rest.
-    var returnCheck: (homeY: Double, pitch: Double)? = nil
+    /// After a visit: where the Total Enemies row was meant to come back to, the distance between
+    /// rows, how many drags had been made at the end of the way back, and the visit's trip, until
+    /// a reading of the list at rest says where it came to rest (`utilityReturnLost`).
+    var returnCheck: (homeY: Double, pitch: Double, moves: Int, trip: Int)? = nil
     var watchedTrip = -1, watchedAge = 0.0
     var lastWaveSeconds: Double? = nil
     /// The visit whose screenshot the lane has yet to answer for: its trip and where the first
     /// row was meant to land.
     var pending: (trip: Int, target: Double)? = nil
-    /// When the last visit came back, until a complete reading of Total Enemies has followed it.
+    /// When the last visit came back, until a reading of the list at rest has followed it.
     var returnedAt: Date? = nil
     /// Trips the loop has watched begin since the run started.
     var watchedTrips = 0
@@ -359,6 +375,7 @@ final class UtilityState: @unchecked Sendable {
     func reset() {
         home.withLock { $0 = nil }
         feedback.withLock { $0 = nil }
+        rest.withLock { $0 = nil }
         watch = UtilityWatch()
         (byWave, visitsByWave) = ([:], [:])
         (readings, completeReadings, differed, keptIncomplete) = (0, 0, 0, 0)
@@ -404,12 +421,35 @@ extension ReadPipeline {
 }
 
 /// The STATS lane has read Total Enemies completely: where its rows stand is kept for the driver.
-func noteStatsHome() {
+/// The row's middle, as kept.
+@discardableResult
+func noteStatsHome() -> Double? {
     guard let layout = statsLayout, let first = layout.labels.first(where: { $0.text == "Total Enemies" }),
-          let last = layout.labels.first(where: { $0.text == "Summoned Enemies" }) else { return }
+          let last = layout.labels.first(where: { $0.text == "Summoned Enemies" }) else { return nil }
     let y = Double(1 - first.box.midY), pitch = (Double(1 - last.box.midY) - y) / Double(statNames.count - 1)
-    guard pitch > 0 else { return }
+    guard pitch > 0 else { return nil }
     utilityState.home.withLock { $0 = StatsHome(y: y, pitch: pitch, at: Date()) }
+    return y
+}
+
+/// The STATS lane has read a screenshot: where the Total Enemies row stood, if the list was at
+/// rest (`moves` is nil for one taken while it may still have been coasting) and the reading
+/// says. `homeY` is what `noteStatsHome` kept of a complete reading.
+/// A reading that says nothing (the rows too few, the recogniser silent) is counted; one that
+/// does not take the place of one that said, until the list is dragged again.
+func noteStatsRest(_ stats: StatsReading, homeY: Double?, moves: Int?) {
+    guard let moves = moves else { return }
+    let y = stats.complete ? homeY : stats.rowsStand
+    utilityState.rest.withLock { rest in
+        let same = rest.flatMap { $0.moves == moves ? $0 : nil }
+        if let y = y {
+            rest = ListRest(y: y, complete: stats.complete, moves: moves, blind: same?.blind ?? 0)
+        } else if let same = same, same.y != nil {
+            rest?.blind = same.blind + 1
+        } else {
+            rest = ListRest(y: nil, complete: false, moves: moves, blind: (same?.blind ?? 0) + 1)
+        }
+    }
 }
 
 /// Where the Total Enemies row stands (`StatsReading.rowsStand`), when three readings running
@@ -423,20 +463,30 @@ func noteStatsHome() {
 /// the recogniser still reads for the section in view. (It is held to the list's top and not to
 /// where the last complete reading had the row: that place creeps up with the list, a third of
 /// a row at a time, until the row is cut.)
-let statsOff = Mutex<Double?>(nil)
-/// How many readings running have been incomplete. Only the STATS lane touches it.
+///
+/// Only readings of the list as it is now count: each says how many drags had been made when its
+/// screenshot was taken, and a drag since starts the count again. Readings taken before the
+/// driver dragged the list back once set off a second drag, down past the row.
+let statsOff = Mutex<(stands: Double, moves: Int)?>(nil)
+/// How many readings running have been incomplete, and the drags made when they were taken.
+/// Only the STATS lane touches them.
 nonisolated(unsafe) var statsOffLooks = 0
+nonisolated(unsafe) var statsOffMoves: Int? = nil
 
-/// The STATS lane has read a screenshot: where its rows stand, if it was not complete.
-func noteStatsOff(_ stats: StatsReading) {
+/// The STATS lane has read a screenshot: where its rows stand, if it was not complete. `moves` is
+/// nil for a screenshot of a list that may still have been coasting after a drag, which says
+/// nothing of where it rests.
+func noteStatsOff(_ stats: StatsReading, moves: Int?) {
+    guard let moves = moves else { return }
     guard !stats.complete, let stands = stats.rowsStand else {
         // A reading with no word says nothing of where the list is.
         if !stats.unread { statsOffLooks = 0 }
         if stats.complete { statsOff.withLock { $0 = nil } }
         return
     }
+    if moves != statsOffMoves { (statsOffLooks, statsOffMoves) = (0, moves) }
     statsOffLooks += 1
-    if statsOffLooks >= 3 { statsOff.withLock { $0 = stands } }
+    if statsOffLooks >= 3 { statsOff.withLock { $0 = (stands, moves) } }
 }
 
 extension UtilityPlan {
@@ -454,8 +504,11 @@ extension UtilityPlan {
 /// Three readings running were incomplete with the Total Enemies row cut by the list's top: one
 /// careful drag brings it down. True when the drag was made.
 func statsNudged() -> Bool {
-    guard let stands = statsOff.withLock({ $0 }) else { return false }
+    guard let off = statsOff.withLock({ $0 }) else { return false }
     statsOff.withLock { $0 = nil }
+    // The list has been dragged since those readings: they say nothing of where it is now.
+    guard off.moves == listMoves.load(ordering: .relaxed) else { return false }
+    let stands = off.stands
     guard let place = titlePlace, let pitch = utilityState.home.withLock({ $0?.pitch }) else { return false }
     let titleY = Double(place.line.lowerBound + place.line.upperBound) / 2 / Double(place.height)
     guard let down = UtilityPlan.nudge(stands: stands, listTop: titleY + 0.095, pitch: pitch), !stopRequested, let window = findWindow(owner: options.app) else { return false }
@@ -568,23 +621,6 @@ enum UtilityPlan {
         let expected = lastWave ?? StallWatch.waveSeconds / max(speed, 0.25)
         return age + roundTrip + margin <= expected
     }
-
-    /// How far the list moved between two looks: the middle of what each label seen once in both
-    /// moved by, as a fraction of the height (down is positive). Nil with fewer than three such.
-    static func shift(from before: [Word], to after: [Word]) -> Double? {
-        func labels(_ words: [Word]) -> [String: Double] {
-            var seen: [String: [Double]] = [:]
-            for word in words where word.box.minX > 0.15 && word.box.minX < 0.5 && word.box.midY > 0.03 && firstMatch(#"[A-Za-z]{3}"#, in: word.text) != nil
-                && firstMatch(titlePattern, in: word.text.trimmingCharacters(in: .whitespaces)) == nil
-                && firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: word.text.trimmingCharacters(in: .whitespaces)) == nil {
-                seen[word.text.trimmingCharacters(in: .whitespaces), default: []].append(Double(1 - word.box.midY))
-            }
-            return seen.filter { $0.value.count == 1 }.mapValues { $0[0] }
-        }
-        let a = labels(before), b = labels(after)
-        let moved = a.compactMap { name, y in b[name].map { $0 - y } }
-        return moved.count >= 3 ? middle(moved) : nil
-    }
 }
 
 /// How a visit's drags are timed: quicker than the careful drag the set-up scrolls with, and
@@ -603,6 +639,13 @@ enum UtilityPlan {
 /// that did not hold: with twelve steps of 0.012 seconds and a hold of 0.2 on the way back, and
 /// ten steps and 0.1 on the way there (1.1 seconds a visit), the list coasted after the lift
 /// and came to rest one to six rows off, wave after wave.
+///
+/// The way back is held half a second before the lift. The list keeps a smoothed speed while it
+/// is dragged, which falls away by about e^(-10t) while the pointer is still, and what is left at
+/// the lift it coasts on: a drag of 1.25 heights in a quarter of a second, held 0.3 seconds, left
+/// about a twentieth of its speed, some two rows of coast, which the picture taken on the way
+/// back (0.15 seconds after the lift) did not see, and every so often it cut Total Enemies in two
+/// (2026-12-04). Held 0.5 seconds, under a hundredth is left: a third of a row.
 struct UtilityDrag: Sendable {
     struct Timing: Sendable, Equatable {
         var steps: Int, step: Double, hold: Double, settle: Double
@@ -617,7 +660,7 @@ struct UtilityDrag: Sendable {
     // twenty-four of 0.008 left the list coasting after the lift, and it came to rest two rows
     // from where the look that followed had seen it. So the steps slow towards the end (`drag`'s
     // `slowing`) and the hold is a little longer.
-    static let usual = UtilityDrag(back: Timing(steps: 16, step: 0.015, hold: 0.3, settle: 0.15),
+    static let usual = UtilityDrag(back: Timing(steps: 16, step: 0.015, hold: 0.5, settle: 0.15),
                                    there: Timing(steps: 16, step: 0.015, hold: 0.2, settle: 0.15), between: 0.3, oneDrag: true)
 
     /// What "steps,secondsAStep,hold,settle[,the same four for the way there[,between[,oneDrag]]]" asks for.
@@ -674,57 +717,107 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     return utilityState.home.withLock { $0 }.map { now.timeIntervalSince($0.at) < 3 } ?? false
 }
 
-/// Whether the last visit's return has gone unconfirmed: a second and a half on, the STATS lane
-/// has read no complete Total Enemies. The look on the way back saw the section in view, but
-/// the list can come to rest after that look (on the live run of 2026-12-03 it did, two rows
-/// on, and nine waves went without a count). The section is then found the slow way, which is
-/// one recognised look when it is in view after all. True when it had to be.
+/// TOWER_UTILITY_DEBUG=1 says how each visit went, for tuning the drags.
+func utilityDebug(_ text: @autoclosure () -> String) {
+    guard environment["TOWER_UTILITY_DEBUG"] != nil else { return }
+    FileHandle.standardError.write(("utility: " + text() + "\n").data(using: .utf8)!)
+}
+
+extension UtilityPlan {
+    /// How many readings of the list at rest that say nothing of where the row is make a return
+    /// lost. Time away from STATS does not count against a return: on the live run of
+    /// 2026-12-04 a floating gem was looked for straight after one, the modal closed for four
+    /// seconds, and a limit of two seconds sent the driver searching for a list in its place.
+    static let blindReadings = 2
+    /// The seconds after which a return with no reading of the list at rest at all is lost.
+    static let restWait = 10.0
+
+    /// What is known of a visit's return.
+    enum ReturnVerdict: Equatable {
+        /// No reading of the list at rest since the way back, yet.
+        case wait
+        /// Where the Total Enemies row came to rest: `off` from its place (down is positive), and
+        /// whether that is far enough off to drag it back.
+        case rested(off: Double, correct: Bool)
+        /// The list has been dragged again since: nothing will say where the return left it.
+        case moved
+        /// No reading of the list at rest in time: the section is to be found again.
+        case lost
+    }
+
+    /// The return, from the lane's readings of the list at rest (`rest`), where the row was meant
+    /// to come back to (`homeY`, rows `pitch` apart), the drags made by the end of the way back
+    /// (`moves`) and since (`movesNow`), and the seconds since the return.
+    ///
+    /// A row more than a row off is dragged back (within three tenths of the height: one further
+    /// is not where any drag back could leave it). A row the list's top cuts in two is always
+    /// that far: the row is kept two and a half rows under the top.
+    static func returnVerdict(rest: ListRest?, homeY: Double, pitch: Double, moves: Int, movesNow: Int, waited: Double) -> ReturnVerdict {
+        if movesNow != moves { return .moved }
+        if let rest = rest, rest.moves == moves {
+            if let y = rest.y {
+                let off = y - homeY
+                return .rested(off: off, correct: abs(off) > pitch && abs(off) < 0.3)
+            }
+            if rest.blind >= blindReadings { return .lost }
+        }
+        return waited >= restWait ? .lost : .wait
+    }
+}
+
+/// Whether the last visit's return has gone unconfirmed, and the section had to be found again.
+///
+/// The return is judged where the list came to rest: by the first reading of a screenshot taken
+/// half a second or more after the way back let go of it (`listSettled`), complete or not. The
+/// picture taken on the way back does not count: the list can still be coasting then. On the
+/// live runs of 2026-12-04 it was, every so often: that picture confirmed the return, and the
+/// list went on two rows and cut Total Enemies in two. What the drags back fall short or go past
+/// by is learned from where it rests, and a row or more off is put right by one careful drag.
+/// After two readings of the list at rest that say nothing of where the row is (or ten seconds
+/// with none at all) the section is found the slow way, which is one recognised look when it is
+/// in view after all.
 func utilityReturnLost(now: Date = Date()) -> Bool {
     let state = utilityState
-    guard let returned = state.returnedAt else { return false }
-    if let home = state.home.withLock({ $0 }), home.at > returned {
-        state.returnedAt = nil
-        // Where the row came to rest, as the lane has just read it: what the drags back fall
-        // short by is learned from it, and a row or more off is put right by one careful drag.
-        // (The visit itself once ended on a recognised look for this, a second or two of a
-        // wave that has eight.)
-        if let check = state.returnCheck {
-            state.returnCheck = nil
-            let off = home.y - check.homeY
-            state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
-            if abs(off) > check.pitch, abs(off) < 0.3, !stopRequested, let window = findWindow(owner: options.app) {
-                state.corrected += 1
-                clickWindow = window
-                let x = window.bounds.midX
-                drag(from: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * 0.6),
-                     to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 - off)), settle: 0.3)
-            }
+    guard let returned = state.returnedAt, let check = state.returnCheck else { return false }
+    let verdict = UtilityPlan.returnVerdict(rest: state.rest.withLock { $0 }, homeY: check.homeY, pitch: check.pitch, moves: check.moves,
+                                            movesNow: listMoves.load(ordering: .relaxed), waited: now.timeIntervalSince(returned))
+    if verdict == .wait { return false }
+    (state.returnedAt, state.returnCheck) = (nil, nil)
+    switch verdict {
+    case .wait, .moved:
+        return false
+    case let .rested(off, correct):
+        state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
+        let complete = state.rest.withLock { $0?.complete } ?? false
+        utilityDebug("trip \(check.trip): the list came to rest \(String(format: "%+.2f", off / check.pitch)) rows from Total Enemies' place"
+            + (complete ? "" : ", the reading incomplete") + (correct ? ", and was dragged back" : ""))
+        if correct, !stopRequested, let window = findWindow(owner: options.app) {
+            state.corrected += 1
+            clickWindow = window
+            let x = window.bounds.midX
+            drag(from: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * 0.6),
+                 to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 - off)), settle: 0.3)
         }
         return false
+    case .lost:
+        state.lostReturns += 1
+        state.homeY = nil
+        utilityDebug("trip \(check.trip): nothing said where the list came to rest; Total Enemies is searched for")
+        if showStats() != nil {
+            statsLost.store(false, ordering: .relaxed)
+            statsSearchFailedAt = nil
+        } else {
+            statsSearchFailedAt = Date()
+        }
+        return true
     }
-    guard now.timeIntervalSince(returned) >= 1.5 else { return false }
-    state.returnedAt = nil
-    state.returnCheck = nil
-    state.lostReturns += 1
-    state.homeY = nil
-    if showStats() != nil {
-        statsLost.store(false, ordering: .relaxed)
-        statsSearchFailedAt = nil
-    } else {
-        statsSearchFailedAt = Date()
-    }
-    return true
 }
 
 /// One visit: up to Utility, a screenshot for the lane, and back to Total Enemies, checked.
 func visitUtility() {
     let state = utilityState
     let began = Date(), trip = currentTrip, key = lastPanelKey
-    /// TOWER_UTILITY_DEBUG=1 says how each visit went, for tuning the drags.
-    func debug(_ text: @autoclosure () -> String) {
-        guard environment["TOWER_UTILITY_DEBUG"] != nil else { return }
-        FileHandle.standardError.write(("utility: " + text() + "\n").data(using: .utf8)!)
-    }
+    func debug(_ text: @autoclosure () -> String) { utilityDebug(text()) }
     // (A visit that cannot be made is not asked for again this wave: the loop has other work.)
     guard let place = titlePlace, let window = findWindow(owner: options.app), let home = state.home.withLock({ $0 }) else {
         state.declinedTrip = trip
@@ -801,11 +894,12 @@ func visitUtility() {
     laps.lap("Utility visit: drags back")
     // Back on STATS? A picture says, by the title's glyphs: no recognised look, which took a
     // second or two of the wave. Where the Total Enemies row came to rest is the lane's to say,
-    // with its next reading (`utilityReturnLost`), and the slow search puts right what is not.
+    // with its first reading of the list at rest (`utilityReturnLost`): this picture is taken
+    // while it may still be coasting.
     var back = false
     if onStats, !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
         back = true
-        state.returnCheck = (homeY, home.pitch)
+        state.returnCheck = (homeY, home.pitch, listMoves.load(ordering: .relaxed), trip)
         debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, and back on STATS")
         if shown == key { sendStats(shot) } else { overran = true }
     }
@@ -827,8 +921,9 @@ func visitUtility() {
         // The search takes seconds: the wave's closing looks are taken as lost.
         overran = true
     }
-    // The lane's next complete reading of Total Enemies confirms the return (`utilityReturnLost`).
-    state.returnedAt = Date()
+    // The lane's first reading of the list at rest says where the return left it
+    // (`utilityReturnLost`). A return found the slow way has been looked at already.
+    state.returnedAt = back ? Date() : nil
     let seconds = Date().timeIntervalSince(began)
     debug("trip \(trip): \(String(format: "%.2f", seconds))s" + (back ? "" : ", Total Enemies searched for") + (overran ? ", the wave turned meanwhile" : ""))
     state.roundTrip += 0.3 * (min(seconds, 12) - state.roundTrip)
@@ -862,7 +957,7 @@ func searchForUtility() {
         var moved = 0.0, before = first
         for _ in 0..<9 where !stopRequested {
             drag(from: point(top), to: point(top + 0.45), settle: 0.25)
-            guard let seen = look(), seen.modalOpen, !seen.onWaveInfo, let shift = UtilityPlan.shift(from: before.words, to: seen.words) else { break }
+            guard let seen = look(), seen.modalOpen, !seen.onWaveInfo, let shift = listShift(from: before.words, to: seen.words) else { break }
             moved += shift
             before = seen
             if let places = utilityRowsPlaced(seen.words), places.found >= 5, places.firstRowY > top - 0.02 + places.pitch,

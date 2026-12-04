@@ -229,6 +229,7 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
     post(.leftMouseUp, end)
     if let window = window { backgroundEnd(window) }
     lastClickAt = Date()
+    lastLiftAt = lastClickAt
     Thread.sleep(forTimeInterval: settle)
     watchWindowOrder(after: "a drag")
 }
@@ -445,7 +446,41 @@ func listLabels(_ seen: Look) -> String {
     seen.words.filter { $0.box.minX < 0.5 && firstMatch(#"[A-Za-z]{2}"#, in: $0.text) != nil }.map { $0.text }.joined(separator: "|")
 }
 
+/// Drags the STATS list `distance` of the window's height (down is positive: the rows above come
+/// into view), `listTop` being where the list begins on the screen, as a fraction of the height.
+/// Under a third of the height is one careful drag inside the list. More is carried in long
+/// presses as a Utility visit's drags are (`utilityDrag`), past the list's edge and the window's,
+/// 1.2 heights at the most each, held before the lift so that the list does not coast on.
+func dragList(by distance: Double, in window: GameWindow, listTop: Double) {
+    guard abs(distance) > 0.002 else { return }
+    clickWindow = window
+    let x = window.bounds.midX
+    func point(_ fraction: Double) -> CGPoint { CGPoint(x: x, y: window.bounds.minY + window.bounds.height * fraction) }
+    let down = distance > 0, top = listTop + 0.013, bottom = 0.958
+    if abs(distance) < 1.0 / 3 {
+        let from = down ? top + 0.05 : bottom - 0.05
+        drag(from: point(from), to: point(from + distance), settle: 0.3)
+        return
+    }
+    let count = Int((abs(distance) / 1.2).rounded(.up)), each = distance / Double(count), timing = utilityDrag.back
+    for index in 0..<count where !stopRequested {
+        let from = down ? top : bottom
+        drag(from: point(from), to: point(from + each), settle: index < count - 1 ? utilityDrag.between : 0.3,
+             steps: timing.steps, step: timing.step, hold: timing.hold, slowing: true)
+    }
+}
+
+/// Where the STATS list begins on a look's screen, as a fraction of the height: just under the tabs.
+func statsListTop(_ seen: Look) -> Double? { seen.title.map { 1 - Double($0.box.midY) + 0.095 } }
+
+/// Where the STATS list ends on the screen, as a fraction of the height.
+let listFoot = 0.958
+
 /// Switches to STATS and scrolls its list until the whole Total Enemies section shows.
+///
+/// Where a look stands in the list (`StatsListMap`) says which way Total Enemies is and how far:
+/// the list is dragged there at once, and the next look checks. A look the map cannot place (too
+/// few rows read, or a part of the list the game has changed) goes the old way, below.
 ///
 /// The list is searched one way until it stops moving (its end), and then the other. It once
 /// only went on through the list: left at its end by a sweep, or scrolled past the section by
@@ -454,6 +489,10 @@ func listLabels(_ seen: Look) -> String {
 /// caller that knows the list is past the section.
 func showStats(back startBack: Bool = false) -> Look? {
     var same = 0, before = "", back = startBack, turned = false
+    // Drags the map has sized. A map put wrong by rows the game has added could keep the list
+    // going back and forth: after four, the old way finishes.
+    var placed = 0
+    let pitch = utilityState.home.withLock { $0?.pitch }
     for _ in 0..<90 {
         pollStop()
         guard !stopRequested else { stopNow() }
@@ -472,6 +511,14 @@ func showStats(back startBack: Bool = false) -> Look? {
             return seen
         }
         guard let title = seen.title else { continue }
+        // The row is put half a row under where the old way below puts it.
+        if placed < 4, let top = statsListTop(seen), let place = StatsListMap.place(seen.words, pitch: pitch),
+           let distance = place.distance(toPut: StatsListMap.totalEnemies, at: 1 - Double(title.box.midY) + 0.16 + place.pitch / 2),
+           abs(distance) > place.pitch / 2 {
+            placed += 1
+            dragList(by: distance, in: seen.window, listTop: top)
+            continue
+        }
         // Drag inside the list, well below the tabs. If the section's end is showing but not its
         // start, the list has gone too far and is dragged back a little.
         let x = seen.window.bounds.midX
@@ -718,12 +765,29 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
 /// been scrolled away, and the driver must find the section again.
 let statsLost = Atomic<Bool>(false)
 
-/// A STATS screenshot goes to be read, under the name STATS screenshots are kept by.
+/// How long after a drag lets go of the STATS list it is taken to be at rest. A drag leaves the
+/// list a little of its speed, and it coasts on after the lift: on the live runs of 2026-12-04
+/// the return from Utility coasted two rows, and the picture taken 0.15 s after the lift saw it
+/// still moving.
+let listSettleSeconds = 0.5
+
+/// Whether a screenshot taken at `at` shows the list at rest: half a second or more after the
+/// last drag let go of it.
+func listSettled(at: Date, lifted: Date?) -> Bool {
+    lifted.map { at.timeIntervalSince($0) >= listSettleSeconds } ?? true
+}
+
+/// A STATS screenshot goes to be read, under the name STATS screenshots are kept by. One taken
+/// while the list may still be coasting after a drag goes with no moment (`StatsMoment`): it is
+/// read and counted all the same, but it says nothing of where the list rests, and no glyph-only
+/// reading takes its layout for where the rows are.
 func sendStats(_ shot: Screenshot) {
     // A run started with --no-setup has not yet found the modal's edges to cut kept screenshots to.
     if statsCropBox == nil, options.cropKept, let seen = look(), statsInView(seen) { statsCropBox = modalBox(seen) }
     let name = "\(shot.name)-stats.png"
-    pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image, moves: listMoves.load(ordering: .relaxed)))
+    let settled = listSettled(at: shotDate(name) ?? Date(), lifted: lastLiftAt)
+    pipeline.read(StatsJob(path: "\(outDir)/\(name)", capturedAt: shot.capturedAt, name: name, trip: currentTrip, crop: statsCropBox, image: shot.image,
+                           moves: settled ? listMoves.load(ordering: .relaxed) : nil))
 }
 
 /// The wave has changed (or its WAVE INFO has to be looked at again): go to WAVE INFO for one

@@ -46,8 +46,13 @@ func cleanFigure(_ text: String) -> String {
 }
 
 /// The same, each row with the word that is its label: where its figure is to be looked for.
-func statsRowsPlaced(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
+func statsRowsPlaced(_ words: [Word]) -> [(row: StatsRow, label: Word)] { statsLinesPlaced(words).rows }
+
+/// The list's lines in a look's words: its rows, each with the word that is its label, and its
+/// headings, each with its word (for where it sits: `StatsListMap`).
+func statsLinesPlaced(_ words: [Word]) -> (rows: [(row: StatsRow, label: Word)], headings: [(text: String, word: Word)]) {
     var rows: [(row: StatsRow, label: Word)] = []
+    var headings: [(text: String, word: Word)] = []
     var section: String? = nil
     // The list begins under the tabs. What is above them is not the list (the window's own
     // title, the modal's title and its X), and a line just under them is cut off by the list's
@@ -64,13 +69,14 @@ func statsRowsPlaced(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
         let values = line.dropFirst().filter { $0.box.minX > 0.5 }
         if line.count == 1, abs(first.box.midX - 0.5) < 0.12, first.box.minX > 0.2 {
             section = text
+            headings.append((text, first))
         } else if first.box.minX < 0.4 {
             let label = line.filter { $0.box.minX <= 0.5 }.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             let value = values.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             rows.append((StatsRow(section: section, label: label, value: value.isEmpty ? nil : cleanFigure(value)), first))
         }
     }
-    return rows
+    return (rows, headings)
 }
 
 /// The ways the STATS list writes a figure. A text that is none of these is not taken from the
@@ -374,6 +380,11 @@ struct StatsSweep: Sendable {
 /// Scrolls the STATS list from its top to its end, reading every screenshot's rows. The modal
 /// is opened and put on STATS if it is not. `keep` is given each screenshot, for --stats-survey.
 /// The list is left at its end: the caller scrolls back to Total Enemies (`showStats`).
+///
+/// Where the list stands (`StatsListMap`) says how far its top is: it is dragged there at once,
+/// with no look between the drags, and one look sees the top. An end is known by a drag that moved
+/// the list less than the others (`StatsListMap.atEnd`): the page it brought is the last, and no
+/// drag is made to find that nothing moves. Two looks with the same labels still end a pass.
 func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     func statsLook() -> Look? {
         for _ in 0..<6 {
@@ -392,27 +403,54 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
         let bounds = seen.window.bounds
         return (bounds.midX, bounds.minY + bounds.height * (1 - title.box.midY + 0.16), bounds.minY + bounds.height * 0.86)
     }
-    // To the top: drag down until the list no longer moves.
-    var before = ""
+    let pitch = utilityState.home.withLock { $0?.pitch }
+    func place(_ seen: Look) -> ListPlace? { StatsListMap.place(seen.words, pitch: pitch) }
+    /// How far a drag moved the list between two looks, the way it was dragged (`down`), as a
+    /// fraction of the height.
+    func moved(_ before: Look, _ after: Look, down: Bool) -> Double? { listShift(from: before.words, to: after.words).map { down ? $0 : -$0 } }
+
+    // To the top: at once by the map, past the top by two rows (the list stops at its end).
+    guard var seen = statsLook(), ends(seen) != nil else { return nil }
+    if let at = place(seen), !at.topInView, let top = statsListTop(seen) {
+        dragList(by: top - at.origin + 2 * at.pitch, in: seen.window, listTop: top)
+        guard let next = statsLook() else { return nil }
+        seen = next
+    }
+    // A look the map cannot place, or one the top is not on yet: down a list's height at a time.
     for _ in 0..<30 {
-        guard let seen = statsLook(), let list = ends(seen) else { return nil }
-        let now = labels(seen)
-        if now == before { break }
-        before = now
+        if place(seen)?.topInView ?? false { break }
+        guard let list = ends(seen) else { return nil }
         drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: 0.3)
+        guard let next = statsLook() else { return nil }
+        let asked = Double(list.bottom - list.top) / Double(seen.window.bounds.height)
+        let startAbove = statsListTop(next).flatMap { top in place(next)?.startAbove(top) } ?? false
+        let end = StatsListMap.atEnd(moved: moved(seen, next, down: true), asked: asked, usual: nil, same: labels(next) == labels(seen), endOutOfView: startAbove)
+        seen = next
+        if end { break }
     }
     // And down through it, a little over half a screen at a time, so every row is seen twice.
     var sweep = StatsSweep()
-    before = ""
+    var previous: Look? = nil
+    var usual: [Double] = []
     for _ in 0..<60 {
-        guard let seen = statsLook(), let list = ends(seen) else { return sweep.pages > 0 ? sweep : nil }
-        let now = labels(seen)
-        if now == before { break }
-        before = now
+        guard let list = ends(seen) else { return sweep.pages > 0 ? sweep : nil }
+        // Nothing moved: the page is the last one read.
+        if let before = previous, labels(seen) == labels(before) { break }
         if let m = seen.title.flatMap({ firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: $0.text) }) { (sweep.tier, sweep.wave) = (Int(m[1]), Int(m[2])) }
         sweep.add(readRows(statsRowsPlaced(seen.words), shot: Shot(seen.image), pixels: Pixels(seen.image), witness: learningEnabled))
         keep?(seen, sweep.pages)
+        if let before = previous, let last = ends(before) {
+            // The drag that brought this page: short of the others, it met the list's end.
+            let asked = 0.6 * Double(last.bottom - last.top) / Double(before.window.bounds.height)
+            let went = moved(before, seen, down: false)
+            let endBelow = place(seen)?.endBelow(listFoot) ?? false
+            if StatsListMap.atEnd(moved: went, asked: asked, usual: middle(usual), same: false, endOutOfView: endBelow) { break }
+            if let went = went { usual.append(went) }
+        }
+        previous = seen
         drag(from: CGPoint(x: list.x, y: list.bottom), to: CGPoint(x: list.x, y: list.bottom - (list.bottom - list.top) * 0.6), settle: 0.3)
+        guard let next = statsLook() else { break }
+        seen = next
     }
     sweep.settle()
     return sweep

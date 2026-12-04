@@ -189,6 +189,8 @@ final class Driver: @unchecked Sendable {
     var windowsInFrontSeen: Set<Int>? = nil
     var gameWasFrontApp = false
     var lastClickAt: Date? = nil
+    /// When the last drag let go of the list (`listSettleSeconds`).
+    var lastLiftAt: Date? = nil
     var pausedAfter: Double? = nil
     /// How the pause at a battle's start went: seconds from the speed control's first showing to
     /// a speed of zero read back, how many bursts of clicks it took, and whether zero was read.
@@ -406,6 +408,7 @@ var windowRankSeen: Int? { get { driver.windowRankSeen } set { driver.windowRank
 var windowsInFrontSeen: Set<Int>? { get { driver.windowsInFrontSeen } set { driver.windowsInFrontSeen = newValue } }
 var gameWasFrontApp: Bool { get { driver.gameWasFrontApp } set { driver.gameWasFrontApp = newValue } }
 var lastClickAt: Date? { get { driver.lastClickAt } set { driver.lastClickAt = newValue } }
+var lastLiftAt: Date? { get { driver.lastLiftAt } set { driver.lastLiftAt = newValue } }
 var pausedAfter: Double? { get { driver.pausedAfter } set { driver.pausedAfter = newValue } }
 var tabPlaces: (waveInfo: CGPoint, stats: CGPoint)? { get { driver.tabPlaces } set { driver.tabPlaces = newValue } }
 var escapeHeldSince: Date? { get { driver.escapeHeldSince } set { driver.escapeHeldSince = newValue } }
