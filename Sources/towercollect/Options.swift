@@ -52,8 +52,8 @@ struct Options: Sendable {
     var gems = false
     var battleWatch = false
     var statsSurvey = false
-    /// Minutes between passes through the whole STATS list.
-    var statsSweep: Double? = nil
+    /// Under --stats the whole STATS list is swept every so many waves: 10 unless said, 0 never.
+    var statsSweep = 10
     /// Under --stats the Utility section is visited every so many waves: 1 is every wave, 0 never.
     var utilityEvery = 1
     var findGem: String? = nil
@@ -235,7 +235,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--dry-run": options.dryRun = true
         case "--stats-survey": options.statsSurvey = true
         case "--stats-sweep":
-            guard let v = Double(try value(flag)), v.isFinite, v >= 1 else { throw OptionError("--stats-sweep needs a number of minutes, 1 or more") }
+            guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--stats-sweep needs a number of waves (0 for none)") }
             options.statsSweep = v
         case "--utility-every":
             guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }

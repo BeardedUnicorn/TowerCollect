@@ -409,7 +409,8 @@ private let statsTab = [title, ("WAVE INFO", 0.30, 0.22), ("STATS", 0.70, 0.22),
         #expect(refused("--stats", "--auto-start", "--tier", "0") == "--tier needs a tier number, 1 or more")
         #expect(refused("--stats", "--no-setup", "--auto-start") == "--auto-start does not go with --no-setup: a battle the script starts has to be set up")
         #expect(refused("--stats-sweep", "5") == "--stats-sweep goes with --stats")
-        #expect(refused("--stats", "--stats-sweep", "0.5") == "--stats-sweep needs a number of minutes, 1 or more")
+        #expect(refused("--stats", "--stats-sweep", "0.5") == "--stats-sweep needs a number of waves (0 for none)")
+        #expect(try parseOptions(["--stats"]).statsSweep == 10 && parseOptions(["--stats", "--stats-sweep", "0"]).statsSweep == 0)
         #expect(refused("--foreground-clicks") == "--foreground-clicks goes with --stats")
     }
 

@@ -138,7 +138,7 @@ extension CaptureModel {
 
         var nextFacts: [DashSpan] = []
         if next.recogniserFailing { nextFacts.append(span("text recognition is failing", "bad")) }
-        if let at = next.sweepAt { nextFacts.append(span("sweep " + until(at))) }
+        if let wave = next.sweepWave { nextFacts.append(span("sweep at W\(wave)")) }
         if let at = next.adGemAt { nextFacts.append(span("gem look " + until(at))) }
         if let at = next.exportAt { nextFacts.append(span("export " + until(at))) }
         if nextFacts.isEmpty { nextFacts.append(span(replaying ? "a replay: nothing is to come" : "nothing is due (sweeps, gems and upgrades are off)", "muted")) }
@@ -568,7 +568,7 @@ extension CaptureModel {
         let sections = trendSections
         guard !sections.isEmpty else {
             return [.line(stats.isEmpty ? "this view needs the STATS tab: run with --stats"
-                : "no pass through the whole STATS list has been made in this battle yet (--stats-sweep 5 makes one every five minutes)")]
+                : "no pass through the whole STATS list has been made in this battle yet (one is made every 10 waves; --stats-sweep 5 makes it every 5, and 0 none)")]
         }
         let index = min(max(0, asked), sections.count - 1)
         return [

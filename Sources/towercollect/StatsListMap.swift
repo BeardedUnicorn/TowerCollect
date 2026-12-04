@@ -118,7 +118,56 @@ enum StatsListMap {
         guard let moved = moved, !endOutOfView else { return false }
         return moved < 0.7 * (usual ?? asked)
     }
+
+    /// The presses that carry the list `distance` (a fraction of the height) at an even `speed`
+    /// (heights a second) while it is filmed: as few as fit `longest` each (the reach a Utility
+    /// visit's drags have shown), in steps of a sixtieth of a second.
+    static func sweepPresses(distance: Double, speed: Double, longest: Double = 1.2, step: Double = 1.0 / 60) -> [(distance: Double, steps: Int, step: Double)] {
+        guard distance > 0, speed > 0, longest > 0, step > 0 else { return [] }
+        let count = max(1, Int((distance / longest - 1e-9).rounded(.up))), each = distance / Double(count)
+        let steps = max(2, Int((each / speed / step).rounded()))
+        return Array(repeating: (each, steps, step), count: count)
+    }
+
+    /// Whether the frames of a recorded pass, in the order taken, cover the list: every two in a
+    /// row show three labels or more in common (`listShift`), so no row went by between them, and
+    /// the last shows the list's end, by the map or, where the map cannot place it, by the list
+    /// standing still over the last two frames. Nil when they do; otherwise why not.
+    static func recordingGap(_ frames: [[Word]], pitch: Double?) -> String? {
+        guard frames.count >= 2 else { return "\(frames.count) frame\(frames.count == 1 ? "" : "s")" }
+        var still = false
+        for index in 1..<frames.count {
+            guard let moved = listShift(from: frames[index - 1], to: frames[index]) else { return "nothing in common between frames \(index) and \(index + 1)" }
+            still = abs(moved) < 0.005
+        }
+        if let place = place(frames[frames.count - 1], pitch: pitch) {
+            return place.bottomInView || !place.endBelow(listFoot) ? nil : "the last frame is not at the list's end"
+        }
+        return still ? nil : "the last frame is not at the list's end"
+    }
 }
+
+/// How a sweep goes down the list: filmed in one scroll without a stop (`speed` heights a second,
+/// a frame kept every `every` seconds), or page by page. TOWER_SWEEP=pages asks for pages, and
+/// TOWER_SWEEP=speed,every for other figures.
+struct SweepRecording: Sendable, Equatable {
+    var on = true
+    var speed = 1.5
+    var every = 0.15
+
+    init(_ text: String?) {
+        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }
+        if text == "pages" {
+            on = false
+            return
+        }
+        let given = text.split(separator: ",").compactMap { Double($0) }
+        guard given.count == 2, given[0] > 0, given[0] < 10, given[1] > 0, given[1] < 2 else { return }
+        (speed, every) = (given[0], given[1])
+    }
+}
+
+let sweepRecording = SweepRecording(environment["TOWER_SWEEP"])
 
 /// Where a look stands in the STATS list (`StatsListMap.place`).
 struct ListPlace: Sendable, Equatable {
