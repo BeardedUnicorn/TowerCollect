@@ -204,6 +204,11 @@ private final class WeakBox: @unchecked Sendable {
 @Suite struct SpeedSettingTests {
     @Test func theClicksToSendAreFortyAtMost() {
         #expect(speedClicks(from: 1, to: 5, step: 0.5) == 8)
+        // x0.0 is one click from x1.0, not two: ten clicks from x0.0 went on to x5.5.
+        #expect(speedClicks(from: 0, to: 5, step: 0.5) == 9)
+        #expect(speedClicks(from: 5.5, to: 0, step: 0.5) == 10)
+        #expect(speedClicks(from: 0, to: 1, step: 0.5) == 1)
+        #expect(speedClicks(from: 5.5, to: 5, step: 0.5) == 1)
         #expect(speedClicks(from: 5, to: 1, step: 0.5) == 8)
         #expect(speedClicks(from: 0, to: 100, step: 0.5) == 40)
         // Figures no whole number can hold.
