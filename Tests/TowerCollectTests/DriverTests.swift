@@ -41,6 +41,81 @@ private let tile = ("Wave 5", 0.582, 0.568)
     }
 }
 
+@Suite struct PausedGameTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    // 2026-12-03, 08:27: a visit to the upgrade panel clicked the game to x0.0 and could not
+    // read the speed back. It took the game for running, set no speed again, and the game stood.
+    @Test func theSpeedIsSetAgainAfterAPauseThatCouldNotBeConfirmed() {
+        #expect(AfterPause.step(pause: .unread) == .setSpeedAgain)
+        #expect(AfterPause.step(pause: .reached) == .setSpeedAgain)
+        #expect(AfterPause.step(pause: .notOffered(1)) == .setSpeedAgain)
+        // No pause was tried (a stop was asked for), or the battle was over already.
+        #expect(AfterPause.step(pause: nil) == .leaveIt)
+        #expect(AfterPause.step(pause: .battleOver) == .leaveIt)
+    }
+
+    @Test func onlyASpeedReadAsZeroIsAPause() {
+        #expect(SpeedOutcome.reached.isAt(0))
+        #expect(!SpeedOutcome.unread.isAt(0))
+        #expect(!SpeedOutcome.battleOver.isAt(0))
+        // The game would not go below x1: it is not paused.
+        #expect(!SpeedOutcome.notOffered(1).isAt(0))
+        #expect(SpeedOutcome.notOffered(4.5).isAt(4.5))
+    }
+
+    // 2026-12-03, 15:11: the battle ended while the speed was being set after a sweep, and the
+    // log told the player to set it by hand. The next battle's set-up had it at x5.0.
+    @Test func aBattleThatEndsWhileTheSpeedIsSetIsNotAWarning() {
+        #expect(AfterPause.warning(for: .battleOver, after: "for a sweep of STATS") == nil)
+        #expect(AfterPause.warning(for: .reached, after: "for a sweep of STATS") == nil)
+        #expect(AfterPause.warning(for: .unread, after: "for a sweep of STATS")?.contains("Set it by hand") == true)
+    }
+
+    @Test func aLookBehindTheModalSetsAPausedGameGoing() {
+        #expect(StallWatch.shouldSetSpeed(seen: 0, checks: 1))
+        // Running, at the speed asked for or a slower one the game offers: left alone.
+        #expect(!StallWatch.shouldSetSpeed(seen: 5, checks: 1))
+        #expect(!StallWatch.shouldSetSpeed(seen: 4.5, checks: 3))
+        // A speed that cannot be read: tried from the second look on.
+        #expect(!StallWatch.shouldSetSpeed(seen: nil, checks: 1))
+        #expect(StallWatch.shouldSetSpeed(seen: nil, checks: 2))
+    }
+
+    @Test func aSleepIsTheWallClockRunningOnWithoutTheUptime() {
+        var watch = SleepWatch(wall: start, uptime: 500)
+        // Awake: both clocks went on a second.
+        #expect(watch.slept(wall: start.addingTimeInterval(1), uptime: 501) == nil)
+        // The night of 2026-12-03: 19,438 seconds asleep, 14 awake around them.
+        #expect(watch.slept(wall: start.addingTimeInterval(1 + 19_452), uptime: 515) == 19_438)
+        // Told once.
+        #expect(watch.slept(wall: start.addingTimeInterval(1 + 19_453), uptime: 516) == nil)
+    }
+
+    @Test func aVisitIsAsLongAsTheMacWasAwakeForIt() {
+        #expect(AwakeClock(uptime: 500).seconds(uptime: 514) == 14)
+    }
+}
+
+@Suite struct StatsQueueTests {
+    @Test func aLaneThatKeepsUpReadsEveryScreenshot() {
+        let queue = StatsQueue()
+        for _ in 0..<5 {
+            let number = queue.queued(trip: 7)
+            #expect(queue.worthReading(number, trip: 7))
+        }
+    }
+
+    @Test func aLaneThatIsBehindReadsTheNewestTwoOfAWave() {
+        let queue = StatsQueue()
+        let numbers = (0..<16).map { _ in queue.queued(trip: 7) }
+        let next = queue.queued(trip: 8)
+        #expect(numbers.filter { queue.worthReading($0, trip: 7) } == [15, 16])
+        // The next wave's are its own.
+        #expect(queue.worthReading(next, trip: 8))
+    }
+}
+
 @Suite struct RecogniserOutageTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 
@@ -95,6 +170,13 @@ private let tile = ("Wave 5", 0.582, 0.568)
     @Test func theSpeedIsReadAtAnyValue() {
         #expect(look([coinsMultiplier, ("x5.0", 0.70, 0.505)]).speed?.value == 5)
         #expect(look([("x1.5O", 0.70, 0.505)]).speed?.value == 1.5)
+        // As a paused game may be read, the same way on every look: a capital X, a small o, a comma.
+        #expect(speedValue(of: "X0.o") == 0)
+        #expect(speedValue(of: "x0,0") == 0)
+        #expect(speedValue(of: "× 0.0") == 0)
+        #expect(speedValue(of: "x") == nil)
+        #expect(speedValue(of: "x1.5.0") == nil)
+        #expect(speedValue(of: "Max") == nil)
     }
 
     // The All Coins Bonuses pop-up, as the recogniser gave it: rows of multipliers, the first of
@@ -272,6 +354,46 @@ private final class WeakBox: @unchecked Sendable {
         driver.startNextTrip("Tier1-Wave9")
         #expect(driver.wantsTable(showing: "Tier1-Wave9"))
     }
+}
+
+extension SharedStateTests {
+@Suite struct WaveJumpTests {
+    init() {
+        options = Options()
+        options.gameSpeed = 5
+        options.interval = 0.5
+    }
+
+    @Test func aJumpSeenAsItHappensIsASkipAndOneFoundOnComingBackIsNotKnown() {
+        // At x5 a wave is seven seconds: away for 4.2 at the most, no whole wave was missed.
+        #expect(WaveJump.limit(speed: 5, interval: 0.5) == 4.2)
+        #expect(WaveJump.seen(away: 0.6, speed: 5, interval: 0.5))
+        #expect(!WaveJump.seen(away: 5.6, speed: 5, interval: 0.5))
+        // Never less than two looks.
+        #expect(WaveJump.limit(speed: 50, interval: 1) == 2.5)
+    }
+
+    // 2026-12-03: waves 331, 2610, 2642 and 2643 were played while the tool was at the upgrade
+    // panel or looking for a gem, and were counted as skipped by the game: 689 to its 680.
+    @Test func wavesThatWentByWhileTheDriverWasAwayAreCountedApart() {
+        let driver = Driver()
+        driver.startNextTrip("Tier6-Wave330")
+        // Under the driver's eye: the Wave Skip card.
+        driver.startNextTrip("Tier6-Wave333", away: 0.5)
+        #expect(driver.tripSkippedBefore == 2 && driver.tripUnseenBefore == 0)
+        // Found on coming back from a visit of eleven seconds.
+        driver.startNextTrip("Tier6-Wave335", away: 11.3)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 1)
+        #expect(driver.wavesNotShownThisBattle == 2 && driver.wavesUnseenThisBattle == 1)
+        // The next wave in turn: nothing before it.
+        driver.startNextTrip("Tier6-Wave336", away: 30)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
+        // A new battle starts both again; the run's totals stand.
+        driver.startNextTrip("Tier6-Wave1", away: 40)
+        #expect(driver.wavesNotShownThisBattle == 0 && driver.wavesUnseenThisBattle == 0)
+        #expect(driver.wavesNotShown == 2 && driver.wavesUnseen == 1)
+    }
+}
 }
 
 @Suite struct DisplayScaleTests {

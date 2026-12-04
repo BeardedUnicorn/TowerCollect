@@ -1,0 +1,178 @@
+// Copies of the game's export (tool_export.json), kept in the run's folder under exports/: one
+// when a battle starts, one each time the game rewrites the file, one when the battle ends. A
+// run then carries the account it was played with: the cards and their presets, the workshop,
+// the labs, and every stat's in-run level. The game's file is only read; nothing else of the
+// game's is. Where the file is looked for and how a rewrite is noticed are Upgrades.swift's
+// (`findGameExport`, `modifiedAt`).
+
+import CryptoKit
+import Foundation
+
+/// Why a copy was taken.
+enum ExportCopyReason: String, Sendable {
+    case start, rewrite, end
+}
+
+/// One copy kept, as `exportSaved` in events.jsonl says it.
+struct ExportCopy: Sendable, Equatable {
+    var why: ExportCopyReason
+    var battle: Int
+    /// The copy, from the run's folder ("exports/b1-2026-12-03T03-13-52-481-start.json").
+    var file: String
+    /// When the export says it was written (its `ExportedAt`), else when its file was.
+    var exportedAt: String
+    /// How old the export was when it was copied, by its file's time.
+    var ageSeconds: Int
+    var cardPreset: String?
+    var bytes: Int
+
+    var fields: [String: Any] {
+        var fields: [String: Any] = ["why": why.rawValue, "battle": battle, "file": file, "exportedAt": exportedAt,
+                                     "ageSeconds": ageSeconds, "bytes": bytes]
+        if let preset = cardPreset { fields["cardPreset"] = preset }
+        return fields
+    }
+}
+
+/// What became of one try at a copy.
+enum ExportCopyOutcome: Sendable, Equatable {
+    case saved(ExportCopy)
+    /// The export's bytes are those of the last copy kept (`file`): nothing new is stored.
+    case unchanged(file: String, ageSeconds: Int)
+    /// No export was found. `first` once a run, for it to be said once.
+    case missing(first: Bool)
+    /// The file could not be read as JSON (the game may be part-way through writing it), or the
+    /// copy could not be written. The next look tries again.
+    case failed(String)
+}
+
+/// Keeps the copies. It belongs to the thread that works the game.
+final class ExportKeeper: @unchecked Sendable {
+    /// The run's folder; the copies go in `exports/` under it.
+    let folder: String
+    /// Finds the export when its path is not known yet.
+    let find: () -> String?
+    private(set) var path: String?
+    /// The file's time when it was last copied (or found unchanged).
+    private(set) var seenModified: Date? = nil
+    private var lastHash: String? = nil
+    private var lastFile: String? = nil
+    private var missingSaid = false
+    private var searchedAt: Date? = nil
+
+    init(folder: String, path: String? = nil, find: @escaping () -> String? = { findGameExport() }) {
+        self.folder = folder
+        self.path = path
+        self.find = find
+    }
+
+    /// The export's path, looked for again at most once a minute while it is not known.
+    private func located(now: Date, search: Bool) -> String? {
+        if let path = path { return path }
+        guard search || searchedAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true else { return nil }
+        searchedAt = now
+        path = find()
+        return path
+    }
+
+    /// Between a battle's start and end: copies the export if it has been written since the last
+    /// copy. One `stat` when it has not, so it can be asked on every look. Nil when there is
+    /// nothing to say.
+    func poll(battle: Int, now: Date = Date()) -> ExportCopyOutcome? {
+        guard let path = located(now: now, search: false), let at = modifiedAt(path), at != seenModified else { return nil }
+        let outcome = keep(.rewrite, battle: battle, now: now)
+        if case .unchanged = outcome { return nil }
+        return outcome
+    }
+
+    /// Copies the export as it is now.
+    func keep(_ why: ExportCopyReason, battle: Int, now: Date = Date()) -> ExportCopyOutcome {
+        guard let path = located(now: now, search: why != .rewrite), let modified = modifiedAt(path) else {
+            let first = !missingSaid
+            missingSaid = true
+            return .missing(first: first)
+        }
+        guard let data = FileManager.default.contents(atPath: path),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return .failed("the game's export could not be read as JSON")
+        }
+        let age = max(0, Int(now.timeIntervalSince(modified).rounded()))
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if hash == lastHash, let file = lastFile {
+            seenModified = modified
+            return .unchanged(file: file, ageSeconds: age)
+        }
+        let file = "exports/b\(battle)-\(exportCopyStamp(now))-\(why.rawValue).json"
+        do {
+            try FileManager.default.createDirectory(atPath: "\(folder)/exports", withIntermediateDirectories: true)
+            try data.write(to: URL(fileURLWithPath: "\(folder)/\(file)"))
+        } catch {
+            return .failed("a copy of the game's export could not be written: \(error.localizedDescription)")
+        }
+        seenModified = modified
+        lastHash = hash
+        lastFile = file
+        let export = parseGameExport(root, path: path, writtenAt: modified)
+        return .saved(ExportCopy(why: why, battle: battle, file: file, exportedAt: export.exportedAt ?? isoTime(modified),
+                                 ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count))
+    }
+}
+
+/// A time as the copies' names carry it, to the millisecond ("2026-12-03T03-13-52-481").
+func exportCopyStamp(_ date: Date) -> String {
+    "\(stamp(date))-\(String(format: "%03d", Int(date.timeIntervalSince1970 * 1000) % 1000))"
+}
+
+/// A time as the export writes its own ("2026-12-04T01:30:20.821Z").
+func isoTime(_ date: Date) -> String {
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return iso.string(from: date)
+}
+
+/// The run's keeper, made when the first copy is asked for. The capture thread's.
+nonisolated(unsafe) private var exportKeeper: ExportKeeper? = nil
+private func runExportKeeper() -> ExportKeeper {
+    if let keeper = exportKeeper { return keeper }
+    // --upgrades has looked for the export already: the same path serves both.
+    let keeper = ExportKeeper(folder: outDir, path: driver.upgrades?.exportPath, find: { driver.upgrades?.exportPath ?? findGameExport() })
+    exportKeeper = keeper
+    return keeper
+}
+
+/// Says an outcome in the log and writes it to events.jsonl: `exportSaved` for a copy,
+/// `exportUnchanged` when a battle's start or end found the bytes already kept, `exportMissing`
+/// once when there is no export. A failure is tried again at the next look, and said once.
+nonisolated(unsafe) private var exportFailureSaid = false
+private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle: Int) {
+    switch outcome {
+    case .saved(let copy):
+        exportFailureSaid = false
+        print(timePrefix(stamp()) + paint("⇩ export kept (\(copy.why.rawValue), battle \(copy.battle)): \(copy.file), written \(ageText(Double(copy.ageSeconds))) ago"
+            + (copy.cardPreset.map { ", card preset \($0)" } ?? "") + ", \(copy.bytes / 1000) kB", .dim))
+        recordEvent("exportSaved", copy.fields)
+    case .unchanged(let file, let age):
+        recordEvent("exportUnchanged", ["why": why.rawValue, "battle": battle, "file": file, "ageSeconds": age])
+    case .missing(let first):
+        guard first else { return }
+        print(timePrefix(stamp()) + warning("the game's export (tool_export.json) was not found: no copies of it are kept until it is."))
+        recordEvent("exportMissing", ["why": why.rawValue, "battle": battle])
+    case .failed(let text):
+        guard !exportFailureSaid else { return }
+        exportFailureSaid = true
+        print(timePrefix(stamp()) + warning("\(text). It is tried again at the next look."))
+    }
+}
+
+/// A battle has started or ended: the export is copied as it stands. Only the thread that works
+/// the game calls this. It never stops a capture: whatever goes wrong is said and passed over.
+func keepExport(_ why: ExportCopyReason) {
+    guard !outDir.isEmpty else { return }
+    report(runExportKeeper().keep(why, battle: driver.battles), why: why, battle: driver.battles)
+}
+
+/// On every look: a copy when the game has rewritten its export.
+func keepExportIfRewritten() {
+    guard !outDir.isEmpty, let outcome = runExportKeeper().poll(battle: driver.battles) else { return }
+    report(outcome, why: .rewrite, battle: driver.battles)
+}

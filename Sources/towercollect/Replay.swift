@@ -12,9 +12,24 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
     formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
     func chance(_ text: String?) -> Double? { text.flatMap { $0.hasSuffix("%") ? Double($0.dropLast()) : nil } }
     var out: [(WaveRecord, StatsRecord?)] = []
+    /// Each row's battle, where the row says it.
+    var battles: [Int?] = []
     for line in text.split(whereSeparator: \.isNewline) {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-              let tier = object["tier"] as? Int, let waveNumber = object["panelWave"] as? Int else { continue }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+        // A count that came after its wave's row: it joins the row it names.
+        if object["kind"] as? String == "lateStats", let tier = object["tier"] as? Int, let wave = object["wave"] as? Int,
+           let texts = object["stats"] as? [String: String] {
+            let battle = object["battle"] as? Int
+            if let index = out.indices.last(where: { out[$0].0.tier == tier && out[$0].0.wave == wave && (battle == nil || battles[$0] == battle) }), out[index].1 == nil {
+                var record = StatsRecord(wave: wave, byGlyph: (object["statsReader"] as? String) != "vote", atEnd: true)
+                for (name, value) in texts { record.take(name, value) }
+                record.more = object["statsMore"] as? [String: String] ?? [:]
+                out[index].1 = record
+                if out[index].0.seconds == nil { out[index].0.seconds = object["waveSeconds"] as? Double }
+            }
+            continue
+        }
+        guard let tier = object["tier"] as? Int, let waveNumber = object["panelWave"] as? Int else { continue }
         var wave = WaveRecord(tier: tier, wave: waveNumber)
         let enemies = object["enemies"] as? [String: [String: String]] ?? [:]
         for (name, row) in enemies {
@@ -34,6 +49,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         wave.seconds = object["waveSeconds"] as? Double
         // A run made since the rows said so has the field's absence mean none; one made before has no rows that say.
         if object["battle"] != nil { wave.skippedBefore = object["wavesSkippedBefore"] as? Int ?? 0 }
+        wave.unseenBefore = object["wavesUnseenBefore"] as? Int
         if object["stale"] as? Bool == true { wave.stale = object["headerWave"] as? Int ?? waveNumber }
         wave.complete = object["complete"] as? Bool ?? false
         wave.reader = (object["reader"] as? String) == "match" ? "glyph" : "vote"
@@ -47,6 +63,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
             stats = record
         }
         out.append((wave, stats))
+        battles.append(object["battle"] as? Int)
     }
     return out
 }

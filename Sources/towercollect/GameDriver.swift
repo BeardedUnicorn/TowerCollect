@@ -80,6 +80,8 @@ func look() -> Look? {
         }
         tabPlaces = (fraction(waveInfo), fraction(stats))
     }
+    // The tower's health bar is in sight only with the modal closed (HealthBar.swift).
+    if options.stats { noteHealth(seen) }
     return seen
 }
 
@@ -186,7 +188,9 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 }
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
-func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
+/// (The steps, the time each takes and the hold before the lift can be given: a visit to the
+/// Utility section drags faster than this, and slows towards its end.)
+func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false) {
     yieldToUser()
     guard !stopRequested else { return }
     defer { if clickMode == .screen { pointerLeftAt = end } }
@@ -199,13 +203,22 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
     if let window = window { backgroundBegin(window, at: start) }
     post(.leftMouseDown, start)
     Thread.sleep(forTimeInterval: 0.08)
-    let steps = 14
-    for step in 1...steps {
-        let t = CGFloat(step) / CGFloat(steps)
-        post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+    if slowing {
+        // The list does not follow a drag's first move (the game takes it to tell a drag from a
+        // tap). A slowing drag's first step is its longest, and all of it was lost: on the live
+        // run of 2026-12-03 such drags fell a tenth short. So a short move goes first.
+        let length = max(1, hypot(end.x - start.x, end.y - start.y)), first = min(8, length / 4)
+        post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * first / length, y: start.y + (end.y - start.y) * first / length))
         Thread.sleep(forTimeInterval: 0.03)
     }
-    Thread.sleep(forTimeInterval: 0.25)
+    for step in 1...max(1, steps) {
+        // `slowing` covers most of the way at once and the rest ever more slowly, so that the
+        // list is nearly still when the hold begins and does not coast on after the lift.
+        let even = CGFloat(step) / CGFloat(max(1, steps)), t = slowing ? 1 - (1 - even) * (1 - even) * (1 - even) : even
+        post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+        Thread.sleep(forTimeInterval: stepSeconds)
+    }
+    Thread.sleep(forTimeInterval: hold)
     post(.leftMouseUp, end)
     if let window = window { backgroundEnd(window) }
     lastClickAt = Date()
@@ -283,10 +296,64 @@ func closePopUp(_ seen: Look) -> Bool {
 }
 
 
+/// How a try at setting the game's speed came out.
+enum SpeedOutcome: Equatable, Sendable {
+    /// The control reads the speed asked for.
+    case reached
+    /// The game does not offer that speed: it was left at the nearest it has.
+    case notOffered(Double)
+    /// The control could not be read (too many looks without it). Clicks may have been sent
+    /// before that: the speed is not known to be what it was.
+    case unread
+    /// The battle ended meanwhile: its GAME STATS box, or the main menu, is where the control was.
+    case battleOver
+
+    /// Whether the game is known to stand at `target` now.
+    func isAt(_ target: Double) -> Bool {
+        switch self {
+        case .reached: return true
+        case .notOffered(let speed): return abs(speed - target) < 0.001
+        case .unread, .battleOver: return false
+        }
+    }
+}
+
+/// What a visit to the upgrade panel or a sweep of STATS does about the speed once it is done,
+/// by how its pause came out. Whenever a pause was tried the speed is set again, also when the
+/// pause could not be confirmed: the clicks may have stopped the game all the same, and a game
+/// left at x0.0 stays there (2026-12-03: three minutes, then the night). Setting a speed the
+/// game already has clicks nothing.
+enum AfterPause: Equatable {
+    case setSpeedAgain, leaveIt
+    static func step(pause: SpeedOutcome?) -> AfterPause {
+        switch pause {
+        case nil, .battleOver?: return .leaveIt
+        case .reached?, .notOffered?, .unread?: return .setSpeedAgain
+        }
+    }
+    /// What to say when the speed could not be set again, nil when there is nothing to say.
+    static func warning(for outcome: SpeedOutcome, after what: String) -> String? {
+        switch outcome {
+        case .reached, .notOffered: return nil
+        case .battleOver: return nil
+        case .unread: return "the game was paused \(what) and its speed could not be set again. Set it by hand."
+        }
+    }
+}
+
+/// The speed a look shows: among its words, or, when the recogniser gave none for the whole
+/// window, by reading the control's strip alone (which reads it larger, as the first pause of a
+/// battle does). Nil under a pop-up, which covers the control.
+func speedShown(_ seen: Look) -> (value: Double, word: Word)? {
+    if let speed = seen.speed { return speed }
+    guard seen.popUp == nil, let strip = speedInStrip(seen.image) else { return nil }
+    return (strip.value, Word(text: "x\(strip.value)", box: CGRect(x: strip.x - 0.03, y: strip.y - 0.01, width: 0.06, height: 0.02)))
+}
+
 /// `must` is for the set-up, where a speed that cannot be read ends the run. During the run
-/// (a sweep of STATS pauses the game) it gives false and the run carries on.
+/// (a sweep of STATS pauses the game) the outcome is given and the run carries on.
 @discardableResult
-func setSpeed(_ target: Double, must: Bool = true) -> Bool {
+func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
     var watch = SpeedWatch(), last: Double? = nil
     /// How many clicks the last look was followed by.
     var sent = 1
@@ -296,19 +363,23 @@ func setSpeed(_ target: Double, must: Bool = true) -> Bool {
         guard let seen = look() else { Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue }
         // The pop-up covers the speed control, and its rows of multipliers are not the speed.
         if closePopUp(seen) { if watch.sawNothing() { break }; continue }
-        guard let speed = seen.speed else { Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue }
-        if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return true }
+        guard let speed = speedShown(seen) else {
+            // No control: the battle may have ended under the hand that was setting it.
+            if !must, [Screen.battleEnded, .mainMenu].contains(seen.screen) { return .battleOver }
+            Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue
+        }
+        if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return .reached }
         if let before = last, (before - target) * (speed.value - target) < 0, sent == 1 {
             // One click took the speed from one side of the target to the other: the game has no
             // such speed (it goes x0.0, x1.0, x1.5, …), and more clicks would only go back and forth.
             // (Several clicks sent together may only have gone too far: the next are counted from here.)
             say(warning("x\(target) is not a speed the game offers: it goes from x\(min(before, speed.value)) to x\(max(before, speed.value)). Carrying on at x\(speed.value)."))
-            return true
+            return .notOffered(speed.value)
         }
         if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
         if watch.saw(speed.value, last: last) {
             say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
-            return true
+            return .notOffered(speed.value)
         }
         last = speed.value
         // The buttons sit either side of the number, a little under a tenth of the window away.
@@ -323,7 +394,7 @@ func setSpeed(_ target: Double, must: Bool = true) -> Bool {
             tap(button, wait: 0.3)
         }
     }
-    guard must else { return false }
+    guard must else { return .unread }
     fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
 
@@ -656,7 +727,7 @@ func visitWaveInfo() {
             pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
             driver.startNextTrip(key)
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
         driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
@@ -709,7 +780,7 @@ func setUpForStats(again: Bool = false) {
             driver.tripBeganAt = Date()
             driver.tripHeld = 0
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {
@@ -746,6 +817,92 @@ enum StallWatch {
     static func due(since waveSeenAt: Date, now: Date, speed: Double, checks: Int) -> Bool {
         now.timeIntervalSince(waveSeenAt) >= limit(speed: speed, checks: checks)
     }
+    /// Whether a look behind the modal that found the battle still on should set the speed: the
+    /// control reads x0.0 (the game stands paused, and the tool is not the one holding it: it
+    /// does not look behind the modal during its own pauses), or it could not be read on a
+    /// second look or later. A game that runs slower than asked is left: that may be all it offers.
+    static func shouldSetSpeed(seen speed: Double?, checks: Int) -> Bool {
+        guard let speed = speed else { return checks >= 2 }
+        return speed <= 0
+    }
+}
+
+/// Whether a jump in the title was seen as it happened: the driver had the title before it a
+/// moment ago. A wave takes 35 seconds at the game's own pace (`StallWatch`), 7 at x5; away for
+/// less than six tenths of one, the driver cannot have missed a whole wave being played, so the
+/// numbers jumped were skipped. Never less than two looks' worth: the title is only seen once a look.
+enum WaveJump {
+    static func limit(speed: Double, interval: Double) -> Double {
+        max(2 * interval + 0.5, 0.6 * StallWatch.waveSeconds / max(speed, 0.25))
+    }
+    static func seen(away: Double, speed: Double, interval: Double) -> Bool {
+        away <= limit(speed: speed, interval: interval)
+    }
+}
+
+/// Seconds awake since a moment. The wall clock counts the time a Mac sleeps and the system's
+/// uptime does not, so a visit the Mac slept through is as long as it was worked on.
+struct AwakeClock: Sendable {
+    let uptime: TimeInterval
+    init(uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) { self.uptime = uptime }
+    func seconds(uptime now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double { max(0, now - uptime) }
+}
+
+/// Tells that the Mac has slept: the wall clock went on by more than the uptime did.
+///
+/// On 2026-12-03 a Mac on battery slept from 08:31 to 13:55 with the game left at x0.0. The
+/// time was charged to the visit that was under way, and after the wake nothing set the game
+/// going. The loop asks this on every look; a sleep is recorded, taken off the wave's length,
+/// and followed by a look at the speed (`afterWake`).
+struct SleepWatch: Sendable {
+    private(set) var wall: Date
+    private(set) var uptime: TimeInterval
+    /// A difference under this is the two clocks' own drift over a long look.
+    static let least = 30.0
+    init(wall: Date = Date(), uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        self.wall = wall
+        self.uptime = uptime
+    }
+    /// The seconds slept since the last call, nil when the Mac has been awake throughout.
+    mutating func slept(wall now: Date = Date(), uptime up: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double? {
+        let asleep = now.timeIntervalSince(wall) - (up - uptime)
+        wall = now
+        uptime = up
+        return asleep >= SleepWatch.least ? asleep : nil
+    }
+}
+
+/// The Mac has woken from `seconds` of sleep: the sleep is recorded and taken off the wave's
+/// length, the modal closed, and the speed set to the one asked for if it reads anything else
+/// (a game that was paused when the Mac slept is still paused). Then back to STATS.
+func afterWake(slept seconds: Double) {
+    driver.held(seconds)
+    closeModal()
+    let seen = stopRequested ? nil : look()
+    let speed = seen.flatMap(speedShown)?.value
+    var fields: [String: Any] = ["seconds": (seconds * 10).rounded() / 10]
+    if let speed = speed { fields["speedSeen"] = speed }
+    var said = "the Mac slept for \(ageText(seconds))"
+    if let seen = seen, [Screen.battleEnded, .mainMenu].contains(seen.screen) {
+        // The loop's next look ends the run or starts the next battle.
+        recordEvent("slept", fields)
+        print(timePrefix(stamp()) + warning(said + "; the battle is over."))
+        return
+    }
+    if speed != options.gameSpeed, !stopRequested {
+        let back = setSpeed(options.gameSpeed, must: false)
+        fields["speedSet"] = back.isAt(options.gameSpeed)
+        said += speed.map { "; the game was at x\($0)" } ?? "; the game's speed could not be read"
+        said += back.isAt(options.gameSpeed) ? " and is set going again at x\(options.gameSpeed)." : " and could not be set to x\(options.gameSpeed). Set it by hand."
+    } else {
+        said += "; the game is at x\(options.gameSpeed)."
+    }
+    recordEvent("slept", fields)
+    print(timePrefix(stamp()) + warning(said))
+    fflush(stdout)
+    if !stopRequested { _ = showStats() }
+    nothingKnownSince = nil
+    driver.waveSeenAt = Date()
 }
 
 /// The title has stood still too long: closes the modal and looks. When the battle has ended
@@ -764,10 +921,22 @@ func lookBehindModal(under image: CGImage) {
         print(timePrefix(stamp()) + paint("The wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s: the battle had ended behind the modal.", .yellow))
         return
     }
-    // Still a battle: back to STATS, and the next such look waits longer.
+    // Still a battle: back to STATS, and the next such look waits longer. A battle that stands
+    // paused is set going first: nothing else would (the tool's own pauses end before this
+    // look is made, and `p` holds the loop that makes it).
     driver.stallChecks += 1
+    var fields: [String: Any] = ["screen": screen.name, "checks": driver.stallChecks]
+    let speed = speedShown(seen)?.value
+    if let speed = speed { fields["speedSeen"] = speed }
+    if case .battle = screen, StallWatch.shouldSetSpeed(seen: speed, checks: driver.stallChecks) {
+        let back = setSpeed(options.gameSpeed, must: false)
+        fields["speedSet"] = back.isAt(options.gameSpeed)
+        print(timePrefix(stamp()) + warning("the wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s and the game "
+            + (speed.map { "was at x\($0)" } ?? "showed no speed") + ": "
+            + (back.isAt(options.gameSpeed) ? "it is set going again at x\(options.gameSpeed)." : "its speed could not be set. Set it by hand.")))
+    }
     driver.waveSeenAt = Date()
-    recordEvent("stallCheck", ["screen": screen.name, "checks": driver.stallChecks])
+    recordEvent("stallCheck", fields)
     _ = showStats()
     nothingKnownSince = nil
 }
@@ -790,6 +959,7 @@ func restartBattle() -> Bool {
     driver.battles += 1
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
+    keepExport(.start)
     pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
     if stopRequested { stopNow() }
     setUpForStats(again: true)
@@ -838,6 +1008,7 @@ func findTheWayBack() -> String? {
         if options.perkList, !driver.perks.listGivenUp, recogniser.failure == nil { readPerksAtEnd(seen) }
         // And MORE STATS opens ROUND STATS, the game's account of the whole battle.
         if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
+        keepExport(.end)
         return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
@@ -845,11 +1016,13 @@ func findTheWayBack() -> String? {
         guard driver.menuLooks >= 2 else { return nil }
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         recordEvent("battleEnded", ["by": "main menu"])
+        keepExport(.end)
         return "the game is back at its main menu"
     case .unknown, .unreadable:
         if driver.nothingKnown(at: Date()) {
             writePNG(seen.image, to: "\(outDir)/\(endedFile())")
             recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])
+            keepExport(.end)
             return "no modal, tile or speed control for a minute"
         }
     }

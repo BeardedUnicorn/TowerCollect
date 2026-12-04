@@ -117,10 +117,18 @@ final class Recording: @unchecked Sendable {
     var statsMeta: [String: (trip: Int, at: String)] = [:]
     /// How long the title showed each finished trip's wave, less the time the game stood paused.
     var tripSeconds: [Int: Double] = [:]
+    /// Rows written without their STATS reading because it had not come in time, by trip: the
+    /// battle, tier and wave each was written as. A reading that comes later is written as a
+    /// `lateStats` line. And whether that has been said this run.
+    var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] = [:]
+    var lateStatsSaid = false
     /// Which battle of the run the rows being written are of, the wave of the last row, and
     /// how many rows have been written.
     var battlesWritten: Int = 1
     var lastRowWave: Int? = nil
+    /// The same for the lines of stats.csv.
+    var statsBattle: Int = 1
+    var lastStatsWave: Int? = nil
     var rowsWritten: Int = 0
     /// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
     /// its visit to be timed, so the time goes into the row.
@@ -189,17 +197,31 @@ final class Driver: @unchecked Sendable {
     /// The title shows a new wave: the next trip begins, with its own extra looks to use. (Every
     /// place a wave begins comes here. One of them once left the last wave's count standing, and
     /// the new wave had fewer second looks, or none.)
-    func startNextTrip(_ key: String) {
-        // A title that jumps a wave or more: the game never showed the ones between (the Wave
-        // Skip card). A lower wave is a new battle.
+    ///
+    /// `away` is how long the driver had not seen the title when this look showed the new wave.
+    func startNextTrip(_ key: String, away: Double = 0) {
+        // A title that jumps a wave or more under the driver's eye: the game never showed the
+        // ones between (the Wave Skip card). A jump found on coming back to the title (from the
+        // upgrade panel, a sweep, a look for a gem) says less: the waves between were skipped or
+        // were played while the driver was away, and it cannot tell which. They are counted
+        // apart. (They were all counted as skipped, and the count ran ahead of the game's own:
+        // 689 to its 680 on 2026-12-03.) A lower wave is a new battle.
         tripSkippedBefore = 0
+        tripUnseenBefore = 0
         if let before = wave, let now = titleWave(key) {
             if now > before + 1 {
-                tripSkippedBefore = now - before - 1
-                wavesNotShown += tripSkippedBefore
-                wavesNotShownThisBattle += tripSkippedBefore
+                if WaveJump.seen(away: away, speed: options.gameSpeed, interval: options.interval) {
+                    tripSkippedBefore = now - before - 1
+                    wavesNotShown += tripSkippedBefore
+                    wavesNotShownThisBattle += tripSkippedBefore
+                } else {
+                    tripUnseenBefore = now - before - 1
+                    wavesUnseen += tripUnseenBefore
+                    wavesUnseenThisBattle += tripUnseenBefore
+                }
             } else if now < before {
                 wavesNotShownThisBattle = 0
+                wavesUnseenThisBattle = 0
             }
         }
         tripsBegun += 1
@@ -223,6 +245,13 @@ final class Driver: @unchecked Sendable {
     var tripSkippedBefore: Int = 0
     var wavesNotShown: Int = 0
     var wavesNotShownThisBattle: Int = 0
+    /// Wave numbers the title was found past when the driver came back to it: skipped by the
+    /// game or played unseen (see `startNextTrip`). For the trip under way, the run, the battle.
+    var tripUnseenBefore: Int = 0
+    var wavesUnseen: Int = 0
+    var wavesUnseenThisBattle: Int = 0
+    /// When a look last showed the title.
+    var titleSeenAt: Date = Date()
     /// Everything the tool has paused the game for this run, in seconds.
     var heldInAll: Double = 0
     func held(_ seconds: Double) {
@@ -337,8 +366,12 @@ var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.fi
 var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
 var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
+var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }
+var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
+var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }
+var lastStatsWave: Int? { get { recording.lastStatsWave } set { recording.lastStatsWave = newValue } }
 var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }
 var visitsUnderWay: Set<Int> { get { recording.visitsUnderWay } set { recording.visitsUnderWay = newValue } }
 var visitSeconds: [Int: Double] { get { recording.visitSeconds } set { recording.visitSeconds = newValue } }

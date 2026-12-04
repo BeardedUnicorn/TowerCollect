@@ -50,6 +50,9 @@ struct WaveRecord: Sendable {
     /// Wave numbers the title jumped over to reach this wave: the game never showed them (its
     /// Wave Skip card). Nil where a run did not record it.
     var skippedBefore: Int? = nil
+    /// Wave numbers the title was found past when the driver came back to it (from the upgrade
+    /// panel, a sweep, a gem): skipped, or played unseen.
+    var unseenBefore: Int? = nil
 }
 
 /// One reading of the STATS tab's Total Enemies section.

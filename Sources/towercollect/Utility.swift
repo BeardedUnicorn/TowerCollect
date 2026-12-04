@@ -1,0 +1,770 @@
+// The STATS tab's Utility section, read with every wave.
+
+import AppKit
+import CoreGraphics
+import Foundation
+import Synchronization
+import Vision
+
+// MARK: - Utility, wave by wave
+//
+// Utility is six running counts for the battle: recovery packages, the three free upgrades, and
+// the enemy attack and health levels skipped. A sweep of the whole list gives them every ten
+// minutes, about every 75 waves; what happens across one skipped wave or one boss wave needs them
+// every wave.
+//
+// The section is not on the screen the driver keeps. Measured on the screenshots of 2026-12-01
+// and the sweeps of 2026-12-03 (a window 1284 x 1902 pixels): the list shows 1350 pixels, a row
+// is 52.7 and a heading takes 95 more; between Utility's first row and the Total Enemies row lie
+// Utility's own six rows, Counts (9), Enemies Hit By (16), Killed With Effect Active (8) and four
+// headings: 46.2 rows, 2436 pixels, 1.8 times what the list shows. No one place shows both.
+//
+// So the driver goes there once a wave: right after the wave's WAVE INFO screenshot, while the
+// wave is young, it drags the list up to Utility, takes one screenshot, drags back, and checks by
+// a recognised look that the whole of Total Enemies is in view again before it carries on. The
+// game is not paused. The looks at Total Enemies that close the wave come after the visit; a wave
+// too short for that is not left (`UtilityPlan.worthLeaving`), and when visits still run over the
+// end of waves they are made every second wave, then every fourth (`UtilityState.noted`).
+
+/// The section's rows, in the order the list has them.
+let utilityNames = ["Recovery Packages", "Free Attack Upgrade", "Free Defense Upgrade", "Free Utility Upgrade",
+                    "Enemy Attack Levels Skipped", "Enemy Health Levels Skipped"]
+
+/// What the Utility section showed, each count as it was written: "131", "0", "1.09K".
+struct UtilityReading: Sendable {
+    var tier: Int? = nil
+    var wave: Int? = nil
+    var texts: [String: String] = [:]
+    /// The rows the glyph matcher could not spell, which two readings by the recogniser agreed on.
+    var voteRows: [String] = []
+    /// What was left out and why: a count not read, or one below the last ("Free Attack Upgrade:
+    /// 53 after 59"). A count named here is not in `texts`.
+    var suspect: [String] = []
+    /// How many of the six labels the recogniser found, and where the first row sits (a fraction
+    /// of the screenshot's height, from the top): what the driver steers its next visit by.
+    var found = 0
+    var firstRowY: Double? = nil
+    /// The recogniser gave no words at all.
+    var unread = false
+
+    /// Every count read and none doubted.
+    var complete: Bool { wave != nil && suspect.isEmpty && utilityNames.allSatisfy { texts[$0] != nil } }
+    /// "glyph" when every count was spelled from stored drawings, "vote" when any was the recogniser's.
+    var reader: String { voteRows.isEmpty ? "glyph" : "vote" }
+}
+
+/// Which of the six rows a label is, if any: its name, or within two letters of it and nearer to
+/// it than to any other. (A row cut by the list's edge reads as "Rocovory Dackagos": four letters
+/// out, and not taken.)
+func utilityIndex(_ label: String) -> Int? {
+    let text = label.trimmingCharacters(in: .whitespaces).lowercased()
+    let distances = utilityNames.map { editDistance(text, $0.lowercased()) }
+    guard let best = distances.min(), best <= 2, distances.filter({ $0 == best }).count == 1 else { return nil }
+    return distances.firstIndex(of: best)
+}
+
+/// Where the six rows are in a look's words.
+struct UtilityPlaces {
+    /// Each row that is in view, with its label: the recogniser's word, or where the row must be
+    /// (a row's label the recogniser missed, placed from the others).
+    var rows: [(row: StatsRow, label: Word)]
+    /// Where the first row is, from the top, and how far apart rows are: fractions of the height.
+    var firstRowY: Double
+    var pitch: Double
+    /// Labels the recogniser found.
+    var found: Int
+}
+
+private func middle(_ values: [Double]) -> Double? {
+    guard !values.isEmpty else { return nil }
+    return values.sorted()[values.count / 2]
+}
+
+/// The six rows among a look's words. They stand one under another at one pitch, so two labels
+/// place all six, and a label that does not stand where the others put it is not one of them:
+/// "Recovery Packages" is also a row of Health Regenerated, some forty rows up the list.
+func utilityRowsPlaced(_ words: [Word]) -> UtilityPlaces? {
+    let candidates = statsRowsPlaced(words).compactMap { placed -> (index: Int, row: StatsRow, label: Word, y: Double)? in
+        utilityIndex(placed.row.label).map { ($0, placed.row, placed.label, Double(1 - placed.label.box.midY)) }
+    }
+    var pitches: [Double] = []
+    for a in candidates { for b in candidates where b.index > a.index { pitches.append((b.y - a.y) / Double(b.index - a.index)) } }
+    guard let pitch = middle(pitches.filter { $0 > 0.008 && $0 < 0.08 }),
+          let first = middle(candidates.map { $0.y - Double($0.index) * pitch }) else { return nil }
+    var kept: [Int: (row: StatsRow, label: Word, y: Double)] = [:]
+    for candidate in candidates {
+        let off = abs(candidate.y - (first + Double(candidate.index) * pitch))
+        guard off < 0.4 * pitch else { continue }
+        if let held = kept[candidate.index], abs(held.y - (first + Double(candidate.index) * pitch)) <= off { continue }
+        kept[candidate.index] = (candidate.row, candidate.label, candidate.y)
+    }
+    guard kept.count >= 2, let tall = middle(kept.values.map { Double($0.label.box.height) }) else { return nil }
+    // The list begins under the tabs and ends a little above the window's foot.
+    let tabs = words.first { firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+    let listTop = tabs.map { Double(1 - $0.box.minY) + 0.01 }
+        ?? words.first { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }.map { Double(1 - $0.box.midY) + 0.095 } ?? 0.2
+    var rows: [(row: StatsRow, label: Word)] = []
+    for (index, name) in utilityNames.enumerated() {
+        if let held = kept[index] {
+            rows.append((StatsRow(section: "Utility", label: name, value: held.row.value), held.label))
+        } else {
+            let y = first + Double(index) * pitch
+            guard y > listTop + 0.6 * pitch, y < 0.955 else { continue }
+            rows.append((StatsRow(section: "Utility", label: name, value: nil),
+                         Word(text: name, box: CGRect(x: 0.19, y: 1 - y - tall / 2, width: 0.2, height: tall))))
+        }
+    }
+    return UtilityPlaces(rows: rows, firstRowY: first, pitch: pitch, found: kept.count)
+}
+
+/// A figure as a running count writes it, "131" or "1.09K", without spaces. Nil for anything else.
+func utilityCount(_ text: String?) -> String? {
+    guard let text = text else { return nil }
+    let compact = FigureFormat.compact(text)
+    guard let format = FigureFormat.of(compact), format == .count || format == .short else { return nil }
+    return compact
+}
+
+/// The Utility section in a screenshot of the STATS tab.
+///
+/// The labels are found by the recogniser and held to the six names. Each count is spelled glyph
+/// by glyph from the STATS drawings, as Total Enemies' counts are. A count the drawings do not
+/// settle is taken from the recogniser only when two of its readings agree: the whole screenshot,
+/// the row's cell alone, and the cell shown another way. (One reading is not enough: the
+/// recogniser drops a lone digit and takes one digit for another, and these rows have no sum to
+/// catch it.) A count that is neither is left out and named in `suspect`.
+///
+/// `title` is the title the driver read off this screenshot by its pixels, when it did.
+func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading {
+    var reading = UtilityReading()
+    if case let (tier?, wave?) = titleTierWave(given) { (reading.tier, reading.wave) = (tier, wave) }
+    let pixels = Pixels(image)
+    if matcherAvailable { _ = glyphTemplates() }
+    let shot = Shot(image)
+    var anyWords = false
+    for preparation in preparations.prefix(3) {
+        let words = recognise(shot, as: preparation)
+        if words.isEmpty {
+            if recogniser.failure != nil { break }
+            continue
+        }
+        anyWords = true
+        if reading.wave == nil {
+            for row in groupIntoRows(words) {
+                let text = row.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                guard let m = firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: text) else { continue }
+                let read = Int(m[1]).flatMap { tier in Int(m[2]).map { (tier: tier, wave: $0) } }
+                let title = statsTitle(byGlyph: pixels.flatMap { statsTitleByGlyph($0, row: row) }, read: read, expecting: nil)
+                (reading.tier, reading.wave) = (title?.tier, title?.wave)
+                break
+            }
+        }
+        guard let places = utilityRowsPlaced(words) else { continue }
+        reading.found = places.found
+        reading.firstRowY = places.firstRowY
+        reading.texts = [:]
+        reading.voteRows = []
+        reading.suspect = []
+        let rows = readRows(places.rows, shot: shot, pixels: pixels, witness: true, cells: true)
+        for (read, placed) in zip(rows, places.rows) {
+            let name = read.row.label
+            if read.by == .glyph, let count = utilityCount(read.row.value) {
+                reading.texts[name] = count
+                continue
+            }
+            var witnesses = read.saw.compactMap(utilityCount)
+            func agreed() -> String? { Dictionary(grouping: witnesses, by: { $0 }).first { $0.value.count >= 2 }?.key }
+            if agreed() == nil {
+                // The row's cell, shown without the inversion the first reading had.
+                let tall = placed.label.box.height
+                let cell = CGRect(x: 0.55, y: placed.label.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                let text = recognise(shot, as: preparations[2], region: cell).map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                if let count = utilityCount(text.isEmpty ? nil : cleanFigure(text)) { witnesses.append(count) }
+            }
+            if let count = agreed() {
+                reading.texts[name] = count
+                reading.voteRows.append(name)
+            } else if read.by == .zero {
+                // A lone ring, which the recogniser drops more often than it reads.
+                reading.texts[name] = "0"
+                reading.voteRows.append(name)
+            } else {
+                reading.suspect.append("\(name): not read" + (witnesses.isEmpty ? "" : " (the recogniser gave \(witnesses.joined(separator: ", ")))"))
+            }
+        }
+        for name in utilityNames where !places.rows.contains(where: { $0.row.label == name }) { reading.suspect.append("\(name): not in view") }
+        if places.rows.count == utilityNames.count { return reading }
+    }
+    reading.unread = !anyWords
+    if reading.texts.isEmpty, reading.suspect.isEmpty { reading.suspect.append(anyWords ? "the Utility section was not in view" : "text recognition gave nothing") }
+    return reading
+}
+
+// MARK: - The checks
+
+/// Holds each count to the last one accepted: a running count never falls within a battle.
+///
+/// A count below the last is left out of the reading and named in `suspect`. Should the same
+/// count stay below for three readings running, never falling among themselves, it was the
+/// earlier, higher reading that was wrong: the lower count is taken from then on, and the
+/// reading says so.
+struct UtilityWatch: Sendable {
+    private(set) var last: [String: String] = [:]
+    private(set) var tier: Int? = nil
+    private(set) var wave: Int? = nil
+    private var doubts: [String: (value: Double, times: Int)] = [:]
+
+    mutating func check(_ reading: inout UtilityReading) {
+        // A wave lower than the last one read is a new battle, and the counts start again.
+        if let now = reading.wave, let before = wave, now < before || reading.tier != tier { self = UtilityWatch() }
+        if reading.wave != nil { (tier, wave) = (reading.tier, reading.wave) }
+        for name in utilityNames {
+            guard let text = reading.texts[name], let value = panelAmount(text) else { continue }
+            guard let held = last[name], let before = panelAmount(held), value < before - lastDigit(of: text) - lastDigit(of: held) else {
+                last[name] = text
+                doubts[name] = nil
+                continue
+            }
+            let times = (doubts[name].map { value >= $0.value ? $0.times : 0 } ?? 0) + 1
+            if times >= 3 {
+                reading.suspect.append("\(name): \(text) taken after three readings below \(held), which is taken as misread")
+                last[name] = text
+                doubts[name] = nil
+            } else {
+                doubts[name] = (value, times)
+                reading.texts[name] = nil
+                reading.voteRows.removeAll { $0 == name }
+                reading.suspect.append("\(name): \(text) after \(held)")
+            }
+        }
+    }
+}
+
+/// The Utility section's two skip counts less the ones the Wave Info modal gave for the same
+/// wave: "attack" and "health", each only when the two differ. The counts are the same counters,
+/// so a difference is a misread, a count that moved between the two screenshots (the Utility one
+/// is taken a second or two later), or a rule not yet understood: it is written, not hidden.
+func utilitySkipDifference(_ utility: [String: String], attackSkips: Int?, healthSkips: Int?) -> [String: Int] {
+    var differ: [String: Int] = [:]
+    for (key, name, panel) in [("attack", "Enemy Attack Levels Skipped", attackSkips), ("health", "Enemy Health Levels Skipped", healthSkips)] {
+        guard let text = utility[name], let count = panelAmount(text), let panel = panel else { continue }
+        // An abbreviated count ("1.09K") can only be held to its last digit.
+        if abs(count - Double(panel)) > lastDigit(of: text) { differ[key] = Int(count) - panel }
+    }
+    return differ
+}
+
+// MARK: - What is written
+
+var utilityCsvPath: String { "\(outDir)/utility.csv" }
+let utilityCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + utilityNames.map { $0.replacingOccurrences(of: " ", with: "") } + ["reader", "suspect"])
+    .joined(separator: ",")
+func utilityCsvLine(_ reading: UtilityReading, capturedAt: String, file: String) -> String {
+    ([capturedAt, file, reading.tier.map(String.init) ?? "", reading.wave.map(String.init) ?? "", reading.complete ? "yes" : "no"]
+        + utilityNames.map { reading.texts[$0] ?? "" } + [reading.texts.isEmpty ? "" : reading.reader, reading.suspect.joined(separator: "; ")]).map(csvField).joined(separator: ",")
+}
+
+/// Where the Total Enemies row stands, as the STATS lane last read it completely.
+struct StatsHome: Sendable {
+    /// The row's middle and the distance between rows, as fractions of the height from the top.
+    var y: Double
+    var pitch: Double
+    var at: Date
+}
+
+/// What the lane made of a visit's screenshot, for the driver to steer the next visit by.
+struct UtilityFeedback: Sendable {
+    var trip: Int
+    var firstRowY: Double?
+    var found: Int
+}
+
+/// Everything the Utility visits keep. Each part belongs to one thread: the driver's to the
+/// thread that works the game, the lane's to the STATS lane, the writer's to the writer. What
+/// passes between them goes through the two locked values.
+final class UtilityState: @unchecked Sendable {
+    // From the STATS lane to the driver.
+    let home = Mutex<StatsHome?>(nil)
+    let feedback = Mutex<UtilityFeedback?>(nil)
+
+    // The STATS lane's.
+    var watch = UtilityWatch()
+
+    // The writer's.
+    var byWave: [String: (reading: UtilityReading, at: String, taken: Date?)] = [:]
+    var visitsByWave: [String: (seconds: Double, overran: Bool)] = [:]
+    var readings = 0, completeReadings = 0, differed = 0, keptIncomplete = 0
+    var standing: (attack: Int, health: Int, times: Int) = (0, 0, 0)
+
+    // The driver's.
+    /// From the Total Enemies row up to Utility's first row, as a fraction of the window's
+    /// height: what a visit drags. Nil until a visit or a search has shown it.
+    var gap: Double? = nil
+    /// What the drags back fall short by, learned from where each one left the list.
+    var backBias = 0.0
+    /// Where the Total Enemies row is kept.
+    var homeY: Double? = nil
+    var visitedTrip = -1, lastVisitTrip = -1_000, declinedTrip = -1
+    /// A visit's length, there and back, as the last ones went.
+    var roundTrip = 3.5
+    var watchedTrip = -1, watchedAge = 0.0
+    var lastWaveSeconds: Double? = nil
+    /// The visit whose screenshot the lane has yet to answer for: its trip and where the first
+    /// row was meant to land.
+    var pending: (trip: Int, target: Double)? = nil
+    /// When the last visit came back, until a complete reading of Total Enemies has followed it.
+    var returnedAt: Date? = nil
+    /// Trips the loop has watched begin since the run started.
+    var watchedTrips = 0
+    var misses = 0, failedSearches = 0
+    var searchedAt: Date? = nil
+    var off = false
+    /// A visit is made every so many waves: one, until visits run over the ends of waves.
+    var every = 1
+    var recent: [Bool] = []
+    var visits = 0, overruns = 0, declined = 0, lostReturns = 0, corrected = 0
+    var secondsInAll = 0.0
+
+    /// A visit is over. When three of the last twenty ran over the end of their wave, visits are
+    /// made half as often (every eighth wave at the least); after twenty running that did not,
+    /// twice as often again. True when how often has just changed.
+    func noted(overran: Bool) -> Bool {
+        visits += 1
+        if overran { overruns += 1 }
+        recent.append(overran)
+        if recent.count > 20 { recent.removeFirst() }
+        if recent.filter({ $0 }).count >= 3, every < 8 {
+            every *= 2
+        } else if recent.count == 20, !recent.contains(true), every > 1 {
+            every /= 2
+        } else {
+            return false
+        }
+        recent = []
+        return true
+    }
+
+    /// As a run starts. (For tests: a run has one of these.)
+    func reset() {
+        home.withLock { $0 = nil }
+        feedback.withLock { $0 = nil }
+        watch = UtilityWatch()
+        (byWave, visitsByWave) = ([:], [:])
+        (readings, completeReadings, differed, keptIncomplete) = (0, 0, 0, 0)
+        standing = (0, 0, 0)
+        (gap, backBias, homeY) = (nil, 0, nil)
+        (visitedTrip, lastVisitTrip, declinedTrip) = (-1, -1_000, -1)
+        (roundTrip, watchedTrip, watchedAge, lastWaveSeconds) = (3.5, -1, 0, nil)
+        pending = nil
+        (returnedAt, watchedTrips) = (nil, 0)
+        (misses, failedSearches, searchedAt, off) = (0, 0, nil, false)
+        (every, recent) = (1, [])
+        (visits, overruns, declined, lostReturns, corrected, secondsInAll) = (0, 0, 0, 0, 0, 0)
+    }
+}
+let utilityState = UtilityState()
+
+/// A screenshot of the STATS tab scrolled to Utility, for the STATS lane.
+struct UtilityJob: Sendable {
+    var capturedAt: String
+    /// The file's name, if it is kept.
+    var name: String
+    var trip: Int
+    /// The title the driver read off the screenshot ("Tier6-Wave86"): the wave the counts are for.
+    var title: String?
+    var crop: CGRect?
+    var image: CGImage
+}
+
+extension ReadPipeline {
+    /// The lane the Total Enemies screenshots are read on reads this too, in the order taken: the
+    /// reading reaches the writer before the wave's end does.
+    func read(_ job: UtilityJob) {
+        statsLane.async {
+            var reading = readUtility(job.image, title: job.title)
+            utilityState.feedback.withLock { $0 = UtilityFeedback(trip: job.trip, firstRowY: reading.firstRowY, found: reading.found) }
+            utilityState.watch.check(&reading)
+            let read = reading
+            self.writer.async { utilityRead(read, name: job.name, crop: job.crop, image: job.image) }
+        }
+    }
+}
+
+/// The STATS lane has read Total Enemies completely: where its rows stand is kept for the driver.
+func noteStatsHome() {
+    guard let layout = statsLayout, let first = layout.labels.first(where: { $0.text == "Total Enemies" }),
+          let last = layout.labels.first(where: { $0.text == "Summoned Enemies" }) else { return }
+    let y = Double(1 - first.box.midY), pitch = (Double(1 - last.box.midY) - y) / Double(statNames.count - 1)
+    guard pitch > 0 else { return }
+    utilityState.home.withLock { $0 = StatsHome(y: y, pitch: pitch, at: Date()) }
+}
+
+/// A wave's Utility reading has arrived: a line of utility.csv, and it waits for the wave's row.
+/// Its screenshot is kept when the reading is not complete (it is then the only record; two
+/// hundred a run at most), and when every screenshot is kept. `name` is the screenshot's file
+/// name, which begins with when it was taken, to the millisecond.
+func utilityRead(_ reading: UtilityReading, name: String, crop: CGRect? = nil, image: CGImage? = nil) {
+    let state = utilityState
+    let at = name.hasSuffix("-utility.png") ? String(name.dropLast("-utility.png".count)) : (name as NSString).deletingPathExtension
+    state.readings += 1
+    if reading.complete { state.completeReadings += 1 }
+    var kept = false
+    if let image = image, options.keepAll || (!reading.complete && state.keptIncomplete < 200) {
+        if !reading.complete { state.keptIncomplete += 1 }
+        kept = writePNG(options.cropKept ? crop.flatMap { cropped(image, to: $0) } ?? image : image, to: "\(outDir)/\(name)")
+    }
+    if !FileManager.default.fileExists(atPath: utilityCsvPath) { append(utilityCsvHeader, to: utilityCsvPath) }
+    append(utilityCsvLine(reading, capturedAt: at, file: kept ? name : ""), to: utilityCsvPath)
+    guard let tier = reading.tier, let wave = reading.wave else { return }
+    state.byWave["\(tier)|\(wave)"] = (reading, at, shotDate(name))
+}
+
+/// The driver's visit to Utility during a wave is over: how long it was away from Total
+/// Enemies, and whether the wave had turned by the time it was back.
+func utilityVisited(tier: Int, wave: Int, seconds: Double, overran: Bool) {
+    utilityState.visitsByWave["\(tier)|\(wave)"] = (seconds, overran)
+}
+
+/// What a wave's row says of Utility: the counts, when and how they were read, what was doubted,
+/// how the two skip counts stand beside the Wave Info modal's, and what the visit cost.
+func utilityFields(for reading: Reading, capturedAt: String) -> [String: Any] {
+    let state = utilityState
+    guard let tier = reading.tier, let wave = reading.panelWave, !(state.byWave.isEmpty && state.visitsByWave.isEmpty) else { return [:] }
+    let key = "\(tier)|\(wave)"
+    var fields: [String: Any] = [:]
+    if let visit = state.visitsByWave.removeValue(forKey: key) {
+        fields["utilityVisitSeconds"] = (visit.seconds * 100).rounded() / 100
+        // The wave turned while the list was away from Total Enemies: this row's count is the
+        // last look before the visit, not the last before the wave ended.
+        if visit.overran { fields["utilityOverran"] = true }
+    }
+    // A reading for a wave of this number left by an earlier battle is not this wave's.
+    let rowAt = stampDate(capturedAt)
+    if let held = state.byWave.removeValue(forKey: key),
+       rowAt == nil || held.taken == nil || abs(held.taken!.timeIntervalSince(rowAt!)) < 120 {
+        if !held.reading.texts.isEmpty {
+            fields["utility"] = held.reading.texts
+            fields["utilityReader"] = held.reading.reader
+        }
+        fields["utilityCapturedAt"] = held.at
+        fields["utilityComplete"] = held.reading.complete
+        if !held.reading.suspect.isEmpty { fields["utilitySuspect"] = held.reading.suspect }
+        let differ = utilitySkipDifference(held.reading.texts, attackSkips: reading.attackSkips, healthSkips: reading.healthSkips)
+        if !differ.isEmpty {
+            fields["utilitySkipsDiffer"] = differ
+            state.differed += 1
+        }
+        // The same difference wave after wave is not a count caught moving: it is said once.
+        let now = (differ["attack"] ?? 0, differ["health"] ?? 0)
+        state.standing = now == (state.standing.attack, state.standing.health) ? (now.0, now.1, state.standing.times + 1) : (now.0, now.1, 1)
+        if state.standing.times == 5, now != (0, 0) {
+            print(timePrefix(capturedAt) + warning("for five waves running the Utility section's skipped levels have stood apart from the Wave Info modal's by the same figure "
+                + "(attack \(now.0 >= 0 ? "+" : "")\(now.0), health \(now.1 >= 0 ? "+" : "")\(now.1)). Each row says so in utilitySkipsDiffer."))
+        }
+    }
+    // What is left for waves long past will never be asked for.
+    if state.byWave.count > 8 { state.byWave = state.byWave.filter { entry in entry.value.taken.map { Date().timeIntervalSince($0) < 600 } ?? false } }
+    if state.visitsByWave.count > 64 { state.visitsByWave = [:] }
+    return fields
+}
+
+// MARK: - The visit
+
+/// The rules of a visit, apart from the game.
+enum UtilityPlan {
+    /// From the Total Enemies row up to Utility's first row, in rows: 39 rows and four headings,
+    /// a heading taking 1.8 rows more than a row, which is 46.2; and what a visit's quick drags
+    /// fall short by (on the live run of 2026-12-03 the first visit, dragging 46.2 rows, landed
+    /// 2.8 short). The first guess; each visit corrects it.
+    static let gapInRows = 47.6
+    /// Where Utility's first row is put: so many rows under the top of the list. (At two rows
+    /// a landing two rows short, which happens, hides the first row.)
+    static let targetRows = 3.0
+    /// The seconds of a wave kept clear of the visit, for the looks at Total Enemies that close it
+    /// (one every half second).
+    static let margin = 1.2
+
+    /// How many drags cover a distance when one covers `longest` at the most.
+    static func drags(_ distance: Double, longest: Double) -> Int {
+        guard distance > 0, longest > 0 else { return 0 }
+        return max(1, Int((distance / longest - 1e-9).rounded(.up)))
+    }
+
+    /// Whether a wave `age` seconds old leaves time for a visit of `roundTrip` seconds and the
+    /// closing looks after it, going by how long the last wave was (seven seconds at x5, when
+    /// that is not known: the wiki's 26 seconds of wave and 9 of cooldown).
+    static func worthLeaving(age: Double, lastWave: Double?, roundTrip: Double, speed: Double) -> Bool {
+        let expected = lastWave ?? StallWatch.waveSeconds / max(speed, 0.25)
+        return age + roundTrip + margin <= expected
+    }
+
+    /// How far the list moved between two looks: the middle of what each label seen once in both
+    /// moved by, as a fraction of the height (down is positive). Nil with fewer than three such.
+    static func shift(from before: [Word], to after: [Word]) -> Double? {
+        func labels(_ words: [Word]) -> [String: Double] {
+            var seen: [String: [Double]] = [:]
+            for word in words where word.box.minX > 0.15 && word.box.minX < 0.5 && word.box.midY > 0.03 && firstMatch(#"[A-Za-z]{3}"#, in: word.text) != nil
+                && firstMatch(titlePattern, in: word.text.trimmingCharacters(in: .whitespaces)) == nil
+                && firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: word.text.trimmingCharacters(in: .whitespaces)) == nil {
+                seen[word.text.trimmingCharacters(in: .whitespaces), default: []].append(Double(1 - word.box.midY))
+            }
+            return seen.filter { $0.value.count == 1 }.mapValues { $0[0] }
+        }
+        let a = labels(before), b = labels(after)
+        let moved = a.compactMap { name, y in b[name].map { $0 - y } }
+        return moved.count >= 3 ? middle(moved) : nil
+    }
+}
+
+/// How a visit's drags are timed: quicker than the careful drag the set-up scrolls with, and
+/// still held before the lift so that the list does not fling. TOWER_UTILITY_DRAG gives other
+/// figures for a run ("steps,secondsAStep,hold,settle"), for finding what the game will take.
+let utilityDrag: (steps: Int, step: Double, hold: Double, settle: Double) = {
+    let given = (environment["TOWER_UTILITY_DRAG"] ?? "").split(separator: ",").compactMap { Double($0) }
+    // On the live runs of 2026-12-03: ten even steps of 0.02 seconds landed within a row or so;
+    // twenty-four of 0.008 left the list coasting after the lift, and it came to rest two rows
+    // from where the look that followed had seen it. So the steps slow towards the end (`drag`'s
+    // `slowing`) and the hold is a little longer.
+    guard given.count == 4, given[0] >= 2, given.allSatisfy({ $0 >= 0 && $0 < 100 }) else { return (16, 0.015, 0.3, 0.15) }
+    return (Int(given[0]), given[1], given[2], given[3])
+}()
+
+/// Whether the driver, on STATS with the wave's WAVE INFO in hand, should visit Utility now.
+func utilityVisitDue(now: Date = Date()) -> Bool {
+    let state = utilityState
+    guard options.utilityEvery > 0, !state.off else { return false }
+    // How long the last wave was: the age the last trip had reached when this one began.
+    let age = driver.tripSeconds(at: now)
+    if state.watchedTrip != currentTrip {
+        if state.watchedTrip == currentTrip - 1 { state.lastWaveSeconds = state.watchedAge + options.interval }
+        state.watchedTrip = currentTrip
+        state.watchedTrips += 1
+    }
+    state.watchedAge = age
+    guard state.visitedTrip != currentTrip, state.declinedTrip != currentTrip, driver.tableTaken, recogniser.failingSince == nil,
+          currentTrip - state.lastVisitTrip >= max(state.every, options.utilityEvery),
+          state.searchedAt.map({ state.failedSearches == 0 || now.timeIntervalSince($0) >= 300 }) ?? true else { return false }
+    // The wave the set-up paused in is long by the set-up, and the one the game carries on in
+    // is only part of a wave: no visit until a whole wave has been timed after those. (The live
+    // runs of 2026-12-03 left on that part wave, which had under four seconds to go.)
+    guard state.lastWaveSeconds != nil, state.watchedTrips >= 3 else { return false }
+    guard UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.roundTrip, speed: options.gameSpeed) else {
+        // A wave too short, or already too old: it will not be younger at the next look.
+        state.declinedTrip = currentTrip
+        state.declined += 1
+        return false
+    }
+    // Where Total Enemies stands must be known, and known lately: the lane says after each reading.
+    return utilityState.home.withLock { $0 }.map { now.timeIntervalSince($0.at) < 3 } ?? false
+}
+
+/// Whether the last visit's return has gone unconfirmed: a second and a half on, the STATS lane
+/// has read no complete Total Enemies. The look on the way back saw the section in view, but
+/// the list can come to rest after that look (on the live run of 2026-12-03 it did, two rows
+/// on, and nine waves went without a count). The section is then found the slow way, which is
+/// one recognised look when it is in view after all. True when it had to be.
+func utilityReturnLost(now: Date = Date()) -> Bool {
+    let state = utilityState
+    guard let returned = state.returnedAt else { return false }
+    if let home = state.home.withLock({ $0 }), home.at > returned {
+        state.returnedAt = nil
+        return false
+    }
+    guard now.timeIntervalSince(returned) >= 1.5 else { return false }
+    state.returnedAt = nil
+    state.lostReturns += 1
+    state.homeY = nil
+    if showStats() != nil {
+        statsLost.store(false, ordering: .relaxed)
+        statsSearchFailedAt = nil
+    } else {
+        statsSearchFailedAt = Date()
+    }
+    return true
+}
+
+/// One visit: up to Utility, a screenshot for the lane, and back to Total Enemies, checked.
+func visitUtility() {
+    let state = utilityState
+    let began = Date(), trip = currentTrip, key = lastPanelKey
+    /// TOWER_UTILITY_DEBUG=1 says how each visit went, for tuning the drags.
+    func debug(_ text: @autoclosure () -> String) {
+        guard environment["TOWER_UTILITY_DEBUG"] != nil else { return }
+        FileHandle.standardError.write(("utility: " + text() + "\n").data(using: .utf8)!)
+    }
+    // (A visit that cannot be made is not asked for again this wave: the loop has other work.)
+    guard let place = titlePlace, let window = findWindow(owner: options.app), let home = state.home.withLock({ $0 }) else {
+        state.declinedTrip = trip
+        return
+    }
+    state.visitedTrip = trip
+    state.lastVisitTrip = trip
+    // What the lane made of the last visit's screenshot corrects this one.
+    if let pending = state.pending, let answer = state.feedback.withLock({ $0 }), answer.trip == pending.trip {
+        state.pending = nil
+        if let landed = answer.firstRowY, answer.found >= 2, let gap = state.gap {
+            // Lower than meant is too far.
+            state.gap = gap + 0.5 * (pending.target - landed)
+            debug("the visit of trip \(pending.trip) landed \(String(format: "%+.2f", (landed - pending.target) / home.pitch)) rows from its place (\(answer.found) labels found)")
+            state.misses = 0
+        } else {
+            state.misses += 1
+        }
+    }
+    if state.misses >= 2 {
+        searchForUtility()
+        return
+    }
+    let titleY = Double(place.line.lowerBound + place.line.upperBound) / 2 / Double(place.height)
+    // Drags stay inside the list: from just under the tabs to just above its foot.
+    let top = titleY + 0.108, bottom = 0.958, listTop = titleY + 0.095
+    let gap = state.gap ?? UtilityPlan.gapInRows * home.pitch
+    state.gap = gap
+    // Another part of the tool has put the list somewhere else (a sweep, a look for a gem).
+    if state.homeY.map({ abs(home.y - $0) > 3 * home.pitch }) ?? true { state.homeY = home.y }
+    let homeY = state.homeY ?? home.y
+    let target = listTop + UtilityPlan.targetRows * home.pitch
+    let distance = gap + target - home.y
+    guard distance > 0.2, distance < 4 else {
+        state.gap = nil
+        return
+    }
+    clickWindow = window
+    let x = window.bounds.midX
+    func point(_ fraction: Double) -> CGPoint { CGPoint(x: x, y: window.bounds.minY + window.bounds.height * fraction) }
+    func scroll(_ distance: Double, down: Bool) {
+        let count = UtilityPlan.drags(distance, longest: bottom - top)
+        guard count > 0 else { return }
+        let each = distance / Double(count)
+        for index in 0..<count where !stopRequested {
+            // Between two drags the list is left a little longer than after the last: on the live
+            // run of 2026-12-03, with 0.15 seconds between them, the game's window came forward
+            // twice in some two hundred drags, which no drag of a sweep has done.
+            drag(from: point(down ? top : bottom), to: point(down ? top + each : bottom - each),
+                 settle: index < count - 1 ? max(0.3, utilityDrag.settle) : utilityDrag.settle, steps: utilityDrag.steps, step: utilityDrag.step,
+                 // Where the list comes to rest matters on the way back; on the way there a row or two is nothing.
+                 hold: down ? min(0.2, utilityDrag.hold) : utilityDrag.hold, slowing: true)
+        }
+    }
+    scroll(distance, down: true)
+    var overran = false, onStats = false
+    if !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
+        onStats = true
+        pipeline.read(UtilityJob(capturedAt: shot.capturedAt, name: "\(shot.name)-utility.png", trip: trip, title: shown, crop: statsCropBox, image: shot.image))
+        state.pending = (trip, target)
+        overran = shown != key
+    }
+    guard !stopRequested else { return }
+    if onStats { scroll(max(0, distance + state.backBias + (home.y - homeY)), down: false) }
+    // Back where it was? A recognised look says, and the slow search puts right what is not.
+    var back = false
+    if onStats, let seen = look(), statsInView(seen), let row = seen.statRow("Total Enemies") {
+        back = true
+        let off = Double(1 - row.box.midY) - homeY
+        state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
+        debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, back to \(String(format: "%+.2f", off / home.pitch)) rows from home")
+        if abs(off) > home.pitch {
+            // In view, but a row or more from where it is kept: one careful drag.
+            state.corrected += 1
+            drag(from: point(0.6), to: point(0.6 - off), settle: 0.3)
+        }
+        if let shown = seen.title.flatMap({ titleKey(in: $0.text) }), shown != key { overran = true }
+    }
+    if !back {
+        state.lostReturns += 1
+        state.homeY = nil
+        if showStats() != nil {
+            statsLost.store(false, ordering: .relaxed)
+            statsSearchFailedAt = nil
+        } else {
+            statsSearchFailedAt = Date()
+        }
+        // The search takes seconds: the wave's closing looks are taken as lost.
+        overran = true
+    }
+    // The lane's next complete reading of Total Enemies confirms the return (`utilityReturnLost`).
+    state.returnedAt = Date()
+    let seconds = Date().timeIntervalSince(began)
+    debug("trip \(trip): \(String(format: "%.2f", seconds))s" + (back ? "" : ", Total Enemies searched for") + (overran ? ", the wave turned meanwhile" : ""))
+    state.roundTrip += 0.3 * (min(seconds, 12) - state.roundTrip)
+    state.secondsInAll += seconds
+    let ranOver = overran
+    if case let (tier?, wave?) = titleTierWave(key) { pipeline.writer.async { utilityVisited(tier: tier, wave: wave, seconds: seconds, overran: ranOver) } }
+    if state.noted(overran: overran) {
+        recordEvent("utilityEvery", ["every": state.every, "why": overran ? "three of the last twenty visits ran over the end of their wave" : "twenty visits running ended within their wave"])
+        print(timePrefix(stamp()) + (overran ? warning("visits to the Utility section are running over the ends of waves: they are now made every \(state.every) waves.")
+            : paint("Visits to the Utility section are keeping within their waves: they are now made every \(state.every == 1 ? "wave" : "\(state.every) waves").", .dim)))
+    }
+}
+
+/// Two visits running showed nothing of Utility: the section is looked for with recognised
+/// looks, a careful drag at a time from Total Enemies, measuring how far the list has moved by
+/// its labels. Then back to Total Enemies the slow way. A search that fails is tried again five
+/// minutes on; after three the visits stop for the run.
+func searchForUtility() {
+    let state = utilityState
+    state.misses = 0
+    state.pending = nil
+    state.searchedAt = Date()
+    let began = Date()
+    var gap: Double? = nil, pitch = 0.0
+    if let first = look(), statsInView(first), let row = first.statRow("Total Enemies"), let last = first.statRow("Summoned Enemies"), let title = first.title {
+        let homeY = Double(1 - row.box.midY), top = Double(1 - title.box.midY) + 0.115
+        pitch = (Double(1 - last.box.midY) - homeY) / Double(statNames.count - 1)
+        let x = first.window.bounds.midX
+        func point(_ fraction: Double) -> CGPoint { CGPoint(x: x, y: first.window.bounds.minY + first.window.bounds.height * fraction) }
+        var moved = 0.0, before = first
+        for _ in 0..<9 where !stopRequested {
+            drag(from: point(top), to: point(top + 0.45), settle: 0.25)
+            guard let seen = look(), seen.modalOpen, !seen.onWaveInfo, let shift = UtilityPlan.shift(from: before.words, to: seen.words) else { break }
+            moved += shift
+            before = seen
+            if let places = utilityRowsPlaced(seen.words), places.found >= 5, places.firstRowY > top - 0.02 + places.pitch,
+               places.firstRowY + 5 * places.pitch < 0.95 {
+                gap = homeY + moved - places.firstRowY
+                break
+            }
+        }
+    }
+    guard !stopRequested else { return }
+    state.homeY = nil
+    if showStats() != nil {
+        statsLost.store(false, ordering: .relaxed)
+        statsSearchFailedAt = nil
+    } else {
+        statsSearchFailedAt = Date()
+    }
+    let seconds = (Date().timeIntervalSince(began) * 100).rounded() / 100
+    if let found = gap, pitch > 0 {
+        state.gap = found
+        state.failedSearches = 0
+        recordEvent("utilityFound", ["rowsAboveTotalEnemies": (found / pitch * 10).rounded() / 10, "seconds": seconds])
+        print(timePrefix(stamp()) + paint(String(format: "The Utility section was found %.1f rows above Total Enemies.", found / pitch), .dim))
+    } else {
+        state.failedSearches += 1
+        state.off = state.failedSearches >= 3
+        recordEvent("utilityNotFound", ["seconds": seconds, "searches": state.failedSearches, "visitsStopped": state.off])
+        print(timePrefix(stamp()) + warning("the Utility section could not be found on the STATS list. "
+            + (state.off ? "It is not looked for again in this run: rows carry no utility counts from here." : "It is looked for again in five minutes.")))
+    }
+}
+
+/// What the Utility visits came to, for the closing lines. `ran` is how long the run lasted.
+func utilityAccount(ran: Double) -> [String] {
+    let state = utilityState
+    guard state.visits > 0 || state.readings > 0 else { return [] }
+    var text = "Utility: \(state.readings) wave\(state.readings == 1 ? "" : "s") read, \(state.completeReadings) completely, in \(utilityCsvPath)."
+    if state.visits > 0 {
+        text += String(format: " A visit took %.1fs on average (%.0f%% of the run away from Total Enemies).", state.secondsInAll / Double(state.visits),
+                       ran > 0 ? 100 * state.secondsInAll / ran : 0)
+    }
+    var lines = [text]
+    var notes: [String] = []
+    if state.overruns > 0 { notes.append("\(state.overruns) visit\(state.overruns == 1 ? "" : "s") ran over the end of the wave (utilityOverran)") }
+    if state.declined > 0 { notes.append("\(state.declined) wave\(state.declined == 1 ? " was" : "s were") too short to leave") }
+    if state.lostReturns > 0 { notes.append("Total Enemies had to be searched for after \(state.lostReturns)") }
+    if state.every > 1 { notes.append("visits ended at every \(state.every) waves") }
+    if state.differed > 0 { notes.append("the skipped levels differed from the Wave Info modal's in \(state.differed) row\(state.differed == 1 ? "" : "s") (utilitySkipsDiffer)") }
+    if !notes.isEmpty { lines.append("  " + notes.joined(separator: "; ") + ".") }
+    return lines
+}

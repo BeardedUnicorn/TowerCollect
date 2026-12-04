@@ -22,8 +22,12 @@ extension SharedStateTests {
         statsByWave = [:]
         statsMeta = [:]
         tripSeconds = [:]
+        rowsWithoutStats = [:]
+        lateStatsSaid = false
         battlesWritten = 1
         lastRowWave = nil
+        statsBattle = 1
+        lastStatsWave = nil
         rowsWritten = 0
         tripStats = [:]
         visitsUnderWay = []
@@ -159,6 +163,57 @@ extension SharedStateTests {
         #expect(row["wavesSkippedBefore"] == nil)
     }
 
+    // The run of 2026-12-03 had two battles, and its CSVs did not say which a line was of.
+    @Test func theCsvsSayWhichBattleALineIsOf() throws {
+        #expect(csvHeader.hasSuffix(",battle") && statsCsvHeader.hasSuffix(",battle"))
+        for (trip, number) in [(1, 7), (2, 8), (3, 2)] {
+            see(wave(number), trip: trip)
+            statsRead(stats(number, total: 40 + trip), trip: trip, capturedAt: "t", name: "n", path: nil)
+            tripFinished(trip)
+        }
+        func lastColumn(_ path: String) throws -> [String] {
+            try String(contentsOfFile: path, encoding: .utf8).split(whereSeparator: \.isNewline).map { String($0.split(separator: ",", omittingEmptySubsequences: false).last ?? "") }
+        }
+        #expect(try lastColumn(csvPath).suffix(3) == ["1", "1", "2"])
+        #expect(try lastColumn(statsCsvPath) == ["battle", "1", "1", "2"])
+    }
+
+    /// Every line of readings.jsonl, rows and late counts alike.
+    func lines() -> [[String: Any]] {
+        guard let text = try? String(contentsOfFile: jsonPath, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    }
+
+    // 2026-12-03: the STATS lane fell minutes behind, 123 rows were written when their wait ran
+    // out, and the counts that came later were dropped (and the waves' lengths with them).
+    @Test func aCountThatComesAfterItsRowIsWrittenAsALineOfItsOwn() {
+        var row = Row(reading: wave(3), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w3.png", trip: 1)
+        row.queuedAt = Date().addingTimeInterval(-longestWaitForStats - 1)
+        // The wave's length comes straight from the driver, ahead of the wave's screenshots.
+        tripLasted(1, seconds: 7.512)
+        queue(row)
+        #expect(lines().count == 1)
+        #expect(lines()[0]["stats"] == nil)
+        #expect(lines()[0]["waveSeconds"] as? Double == 7.51)
+        // The lane gets to the wave's count at last.
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "2026-01-01T00-00-07", name: "2026-01-01T00-00-07-250-stats.png", path: nil)
+        tripFinished(1)
+        let late = lines().last ?? [:]
+        #expect(lines().count == 2)
+        #expect(late["kind"] as? String == "lateStats")
+        #expect(late["battle"] as? Int == 1 && late["tier"] as? Int == 1 && late["wave"] as? Int == 3)
+        #expect((late["stats"] as? [String: String])?["Total Enemies"] == "42")
+        #expect(late["statsCapturedAt"] as? String == "2026-01-01T00-00-07-250")
+        // Not a row to whoever reads rows by their wave.
+        #expect(late["panelWave"] == nil)
+        // And it does not wait to be given to a later wave of the same number.
+        #expect(statsByWave.isEmpty)
+        // A replay puts it back with its row.
+        let run = loadRun(outDir)
+        #expect(run.count == 1)
+        #expect(run[0].stats?.wave == 3)
+    }
+
     @Test func aRowSaysHowManyWavesTheTitleJumpedOver() {
         see(wave(3), trip: 1)
         tripFinished(1)
@@ -166,6 +221,13 @@ extension SharedStateTests {
         tripFinished(2)
         #expect(rows().map { $0["wavesSkippedBefore"] as? Int } == [nil, 2])
         #expect(rows().last?["readerSeconds"] as? Double == 0.031)
+        // Wave numbers that went by while the tool was away are said apart.
+        recordOncePerWave(wave(9), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w9.png", trip: 3, unseenBefore: 2)
+        tripFinished(3)
+        #expect(rows().last?["wavesUnseenBefore"] as? Int == 2)
+        #expect(rows().last?["wavesSkippedBefore"] == nil)
+        #expect(loadRun(outDir).last?.wave.unseenBefore == 2)
+        #expect(waveAccount(rows: 80, shown: 80, notShown: 20, unseen: 3, held: 0, ran: 600, stats: true).first?.contains("3 more went by while the tool was away") == true)
     }
 
     @Test func theRunsWavesAreAccountedForAtItsEnd() {

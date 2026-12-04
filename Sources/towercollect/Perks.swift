@@ -629,16 +629,20 @@ func readPerksDuringRun() {
     closeModal()
     var over = false
     var paused = false
+    // How the pause came out: the speed is set again whenever one was tried and not undone since.
+    var pause: SpeedOutcome? = nil
     defer {
-        if paused, !stopRequested, !setSpeed(options.gameSpeed, must: false) {
-            print(timePrefix(stamp()) + warning("the game was paused to read the perks and its speed could not be set again. Set it by hand."))
+        if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain,
+           let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "to read the perks") {
+            print(timePrefix(stamp()) + warning(said))
         }
         if !stopRequested, !over { _ = showStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
         if paused { driver.held(Date().timeIntervalSince(began)) }
     }
-    paused = !stopRequested && setSpeed(0, must: false)
+    if !stopRequested { pause = setSpeed(0, must: false) }
+    paused = pause?.isAt(0) ?? false
     guard !stopRequested, let seen = look() else { driver.perks.listDue = false; return }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)
@@ -649,7 +653,8 @@ func readPerksDuringRun() {
         return
     }
     if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
-        paused = !setSpeed(options.gameSpeed, must: false)
+        // With the game running: the speed is set again here, and not a second time after.
+        if setSpeed(options.gameSpeed, must: false).isAt(options.gameSpeed) { paused = false; pause = nil }
         if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }
     }
     if let after = look() { sawScreen(after.screen, image: after.image) }
