@@ -932,6 +932,7 @@ func restartBattle() -> Bool {
     driver.battles += 1
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
+    keepExport(.start)
     pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
     if stopRequested { stopNow() }
     setUpForStats(again: true)
@@ -975,6 +976,7 @@ func findTheWayBack() -> String? {
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         let said = gameStats(seen.words)
         recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
+        keepExport(.end)
         return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
@@ -982,11 +984,13 @@ func findTheWayBack() -> String? {
         guard driver.menuLooks >= 2 else { return nil }
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         recordEvent("battleEnded", ["by": "main menu"])
+        keepExport(.end)
         return "the game is back at its main menu"
     case .unknown, .unreadable:
         if driver.nothingKnown(at: Date()) {
             writePNG(seen.image, to: "\(outDir)/\(endedFile())")
             recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])
+            keepExport(.end)
             return "no modal, tile or speed control for a minute"
         }
     }

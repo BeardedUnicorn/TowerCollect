@@ -85,14 +85,31 @@ own game and is kept out of git.
 | File | What it holds |
 |---|---|
 | `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export). |
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields. |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), and a Mac that slept (`slept`). Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
-| `export-battle<N>-first.json`, `-last.json` | Under `--upgrades`: the game's own export as it was first read in the battle, and as it was last. Cards, labs, modules, workshop: what the run otherwise says nothing of. |
-| `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
+| `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
+| `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
+
+**The account a battle was played with.** The game writes its own export, `tool_export.json`: the
+cards and their presets, the workshop, the labs, every stat's in-run level. A capture copies it
+into `exports/` when a battle starts (each RETRY under `--auto-restart` too), each time the game
+rewrites it (every five minutes of real time), and when the battle ends, as
+`exports/b<battle>-<time>-<start|rewrite|end>.json`. The game's file is only read, and nothing
+else of the game's is. Each copy has a line in `events.jsonl`: `exportSaved`, with `why`,
+`battle`, `file`, `exportedAt` (the export's own time), `ageSeconds` (how old the export was when
+copied), `cardPreset` and `bytes`. An export whose bytes are those of the last copy is not stored
+again; at a battle's start or end that is recorded as `exportUnchanged`, naming the copy that
+stands for it. The game does not write its export when a battle starts, so a `start` copy is up to
+five minutes old and may be of the battle before (`ageSeconds` says how old; the first `rewrite`
+copy is the first written during the battle). If no export is found the run says so once
+(`exportMissing`) and carries on. `run.json` has the same at the run's start, as `export`:
+`cardPreset`, `exportedAt`, `ageSeconds`. An export is 0.4 to 0.9 MB, so a run adds about 5 to
+10 MB an hour: 20 to 60 MB for four to six hours. Like everything in `out/`, the copies are a
+player's own account and are kept out of git.
 
 A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
 ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
@@ -349,10 +366,50 @@ shows the time away against the wave's length.
 ## More of STATS
 
 The STATS tab is one long list of sections. Total Enemies is the one the tool stays on, reads by
-glyph and checks (its rows add up). Whatever other section shares the screenshot (the end of
-"Killed With Effect Active", as the list is left by the set-up) is read as well and written with
-the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the tab wrote
-(`"1 [4.2%]"`). These rows have no rule to be held to: they are what was read, unchecked.
+glyph and checks (its rows add up). Whatever other rows share the screenshot are read as well and
+written with the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the tab
+wrote (`"1 [4.2%]"`). As the set-up leaves the list, those are the last row of "Killed With Effect
+Active" (Orbs) above Total Enemies and the first seven rows of "Coins" below it (Coins Earned,
+Coins / Kill, Other Coin Bonuses, Critical Coin, Golden Tower, Golden Combo, Death Wave). Their
+figures have no rule to be held to: they are what was read, unchecked.
+
+### Names
+
+The names of headings and rows come from the text recogniser, which now and then writes "Urbs"
+for "Orbs", "Loins / Kill" for "Coins / Kill" or "otal tnemie!" for "Total Enemies". So that one
+stat is not kept under several keys, every name is folded onto a catalog of the list as the game
+writes it (`statsCatalog` in `StatsNames.swift`: 16 sections and 142 rows in the list's own
+order, the names all 145 sweeps of the runs to 2026-12-03 agreed on). This is done where the
+names are written, in `statsMore` and in each line of `stats-sections.jsonl`:
+
+- A name is matched exactly, then without regard to case, then to the nearest catalog name by
+  edit distance (O, U and 0 count as one letter, as do I, l and 1). It must be within three
+  tenths of the real name's length, and no other name may be nearly as close, so a misreading
+  midway between two real rows goes to neither.
+- A row is matched within its section, because several names repeat (`Orbs`, `Death Wave`,
+  `Golden Tower`, `Black Hole`, `Flame Bot`, `Recovery Packages`). A heading too garbled to match
+  is known by its rows, when at least three are one section's and no other section has as many.
+  A row that is none of its section's but is a row of exactly one other section is moved there.
+- A row whose heading is off the screenshot (`?/Orbs`) is given its section only when the
+  evidence names one: the section just above the first heading on the screenshot has such a row,
+  or the figure carries a share (`[17.8%]`, which only Killed With Effect Active writes), or only
+  one section has a row of that name. So the wave's `?/Orbs` is written as
+  `Killed With Effect Active/Orbs`. Evidence that points two ways leaves the `?`.
+- When a misread name folds onto a name the same reading has, the figure under the real name is
+  kept and the other dropped. If the two figures differ both are kept, the misread one under its
+  name as read, and its key is listed in `statsMoreFlagged` (`sectionsFlagged` in a sweep's line).
+- What was read is kept: `statsMoreRaw` (`sectionsRaw` in a sweep's line) maps each key that was
+  changed to the key it became, and is absent when nothing was. A name that matches nothing
+  stays as read. A row the game adds is such a name until it is added to the catalog.
+- Figures are never changed, and a misread name often has a misread figure beside it.
+
+A capture closes with a count (`STATS names folded onto the game's own: 12. Left as read: 1
+unmatched, 0 with no section.`) when there is anything to count.
+
+`./capture --fold-names out/<run>` does the same to a finished run: it writes
+`readings.folded.jsonl` and `stats-sections.folded.jsonl` beside the originals, which are left as
+they are, and prints every name it changed and every name it left. Given a folder of runs
+(`--fold-names out`) it does each. With `--dry-run` it prints and writes nothing.
 
 Every row of the list is read as Total Enemies is: glyph by glyph against the STATS drawings,
 when every glyph is known and the result is a form the list writes (a count, `1.12K`, `0.00`,
@@ -369,8 +426,8 @@ with the game paused teaches. The drawings join the one STATS set; Total Enemies
 to its total, and a learned drawing that complete readings contradict twice is retired.
 
 `--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
-section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. No section
-or row name is built in, so one the game adds is picked up. A sweep is about a minute and a half of
+section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on
+the list is read whether the catalog has its name or not, so one the game adds is picked up. A sweep is about a minute and a half of
 scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
 same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`. A
 sweep due within a minute of a visit to the upgrade panel is made under that visit's pause.
