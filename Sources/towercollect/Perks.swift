@@ -576,7 +576,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         driver.perks.listed = listed
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
-        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kinds listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ")), .bold, .cyan)
+        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ")), .bold, .cyan)
               + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if closedBy == nil {
