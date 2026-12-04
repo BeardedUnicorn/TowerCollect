@@ -259,10 +259,10 @@ func runStats() -> Never {
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
-    func newWave(_ key: String) {
+    func newWave(_ key: String, away: Double) {
         pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
         let before = driver.wave
-        driver.startNextTrip(key)
+        driver.startNextTrip(key, away: away)
         // A lower wave than the last is a new battle.
         if let before = before, let wave = driver.wave, wave < before {
             driver.gems.newBattle()
@@ -299,9 +299,12 @@ func runStats() -> Never {
                 lost = 0
                 nothingKnownSince = nil
                 sawScreen(.battle(modal: .stats, popUp: nil))
+                // How long the title went unseen before this look (a visit, a sweep, a gem).
+                let away = started.timeIntervalSince(driver.titleSeenAt)
+                driver.titleSeenAt = started
                 if key != lastPanelKey {
                     // A new wave. This screenshot is its first count; its table is on WAVE INFO.
-                    newWave(key)
+                    newWave(key, away: away)
                     sendStats(shot)
                     visitWaveInfo()
                 } else {
@@ -344,9 +347,11 @@ func runStats() -> Never {
                 lost = 0
                 nothingKnownSince = nil
                 sawScreen(.battle(modal: .waveInfo, popUp: nil))
-                if key != lastPanelKey { newWave(key) }
+                let away = started.timeIntervalSince(driver.titleSeenAt)
+                driver.titleSeenAt = started
+                if key != lastPanelKey { newWave(key, away: away) }
                 if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
                     driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
@@ -485,11 +490,12 @@ let lowDiskGigabytes = 2.0
 /// What became of the run's waves, in a line or two: how many were written, how many wave
 /// numbers the game never showed (its Wave Skip card), how many it showed that have no row, and
 /// how long the tool held the game paused.
-func waveAccount(rows: Int, shown: Int, notShown: Int, held: Double, ran: Double, stats: Bool) -> [String] {
+func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Double, ran: Double, stats: Bool) -> [String] {
     guard stats, shown > 0 || rows > 0 else { return [] }
     var lines: [String] = []
     var text = "\(rows) wave\(rows == 1 ? "" : "s") written."
     if notShown > 0 { text += " \(notShown) wave number\(notShown == 1 ? "" : "s") the game never showed (the Wave Skip card)." }
+    if unseen > 0 { text += " \(unseen) more went by while the tool was away from the title (skipped, or played unseen)." }
     let lost = max(0, shown - rows)
     if lost > 0 { text += " " + warning("\(lost) wave\(lost == 1 ? "" : "s") the game showed \(lost == 1 ? "has" : "have") no row.") }
     lines.append(text)
@@ -502,7 +508,7 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, held: Double, ran: Double
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
-    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
+    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."

@@ -194,17 +194,31 @@ final class Driver: @unchecked Sendable {
     /// The title shows a new wave: the next trip begins, with its own extra looks to use. (Every
     /// place a wave begins comes here. One of them once left the last wave's count standing, and
     /// the new wave had fewer second looks, or none.)
-    func startNextTrip(_ key: String) {
-        // A title that jumps a wave or more: the game never showed the ones between (the Wave
-        // Skip card). A lower wave is a new battle.
+    ///
+    /// `away` is how long the driver had not seen the title when this look showed the new wave.
+    func startNextTrip(_ key: String, away: Double = 0) {
+        // A title that jumps a wave or more under the driver's eye: the game never showed the
+        // ones between (the Wave Skip card). A jump found on coming back to the title (from the
+        // upgrade panel, a sweep, a look for a gem) says less: the waves between were skipped or
+        // were played while the driver was away, and it cannot tell which. They are counted
+        // apart. (They were all counted as skipped, and the count ran ahead of the game's own:
+        // 689 to its 680 on 2026-12-03.) A lower wave is a new battle.
         tripSkippedBefore = 0
+        tripUnseenBefore = 0
         if let before = wave, let now = titleWave(key) {
             if now > before + 1 {
-                tripSkippedBefore = now - before - 1
-                wavesNotShown += tripSkippedBefore
-                wavesNotShownThisBattle += tripSkippedBefore
+                if WaveJump.seen(away: away, speed: options.gameSpeed, interval: options.interval) {
+                    tripSkippedBefore = now - before - 1
+                    wavesNotShown += tripSkippedBefore
+                    wavesNotShownThisBattle += tripSkippedBefore
+                } else {
+                    tripUnseenBefore = now - before - 1
+                    wavesUnseen += tripUnseenBefore
+                    wavesUnseenThisBattle += tripUnseenBefore
+                }
             } else if now < before {
                 wavesNotShownThisBattle = 0
+                wavesUnseenThisBattle = 0
             }
         }
         tripsBegun += 1
@@ -228,6 +242,13 @@ final class Driver: @unchecked Sendable {
     var tripSkippedBefore: Int = 0
     var wavesNotShown: Int = 0
     var wavesNotShownThisBattle: Int = 0
+    /// Wave numbers the title was found past when the driver came back to it: skipped by the
+    /// game or played unseen (see `startNextTrip`). For the trip under way, the run, the battle.
+    var tripUnseenBefore: Int = 0
+    var wavesUnseen: Int = 0
+    var wavesUnseenThisBattle: Int = 0
+    /// When a look last showed the title.
+    var titleSeenAt: Date = Date()
     /// Everything the tool has paused the game for this run, in seconds.
     var heldInAll: Double = 0
     func held(_ seconds: Double) {

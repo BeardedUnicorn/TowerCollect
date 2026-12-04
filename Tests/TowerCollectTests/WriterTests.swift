@@ -204,6 +204,13 @@ extension SharedStateTests {
         tripFinished(2)
         #expect(rows().map { $0["wavesSkippedBefore"] as? Int } == [nil, 2])
         #expect(rows().last?["readerSeconds"] as? Double == 0.031)
+        // Wave numbers that went by while the tool was away are said apart.
+        recordOncePerWave(wave(9), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w9.png", trip: 3, unseenBefore: 2)
+        tripFinished(3)
+        #expect(rows().last?["wavesUnseenBefore"] as? Int == 2)
+        #expect(rows().last?["wavesSkippedBefore"] == nil)
+        #expect(loadRun(outDir).last?.wave.unseenBefore == 2)
+        #expect(waveAccount(rows: 80, shown: 80, notShown: 20, unseen: 3, held: 0, ran: 600, stats: true).first?.contains("3 more went by while the tool was away") == true)
     }
 
     @Test func theRunsWavesAreAccountedForAtItsEnd() {

@@ -474,7 +474,11 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     }
     // Wave numbers the title jumped over this battle, beside the game's own count of the waves
     // its Wave Skip card skipped: the two should keep step.
-    var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle]
+    // The numbers the title was found past on coming back to it are given apart: with them the
+    // tool's count is at most the game's, and without them at least. `sweepWave` is the wave the
+    // sweep's own screenshots showed, which may be one on from the title the driver last saw.
+    var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle, "wavesUnseen": driver.wavesUnseenThisBattle]
+    if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = (sweep.object as? [String: [String: String]])?["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
                                "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first })

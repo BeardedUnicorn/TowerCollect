@@ -120,8 +120,10 @@ struct WaveJob: Sendable {
     var image: CGImage? = nil
     /// The title the driver read off this screenshot by its pixels ("Tier7-Wave691"), when it did.
     var title: String? = nil
-    /// Wave numbers the title jumped over to reach this wave.
+    /// Wave numbers the title jumped over to reach this wave, and those it was found past when
+    /// the driver came back to it.
     var skippedBefore: Int? = nil
+    var unseenBefore: Int? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -263,7 +265,7 @@ final class ReadPipeline: @unchecked Sendable {
         }
         let read = reading
         writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,
-                                         skippedBefore: job.skippedBefore) }
+                                         skippedBefore: job.skippedBefore, unseenBefore: job.unseenBefore) }
     }
 
     private func settle(_ trip: Int, _ wave: (tier: Int, wave: Int)?) {

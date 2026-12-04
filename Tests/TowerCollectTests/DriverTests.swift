@@ -351,6 +351,46 @@ private final class WeakBox: @unchecked Sendable {
     }
 }
 
+extension SharedStateTests {
+@Suite struct WaveJumpTests {
+    init() {
+        options = Options()
+        options.gameSpeed = 5
+        options.interval = 0.5
+    }
+
+    @Test func aJumpSeenAsItHappensIsASkipAndOneFoundOnComingBackIsNotKnown() {
+        // At x5 a wave is seven seconds: away for 4.2 at the most, no whole wave was missed.
+        #expect(WaveJump.limit(speed: 5, interval: 0.5) == 4.2)
+        #expect(WaveJump.seen(away: 0.6, speed: 5, interval: 0.5))
+        #expect(!WaveJump.seen(away: 5.6, speed: 5, interval: 0.5))
+        // Never less than two looks.
+        #expect(WaveJump.limit(speed: 50, interval: 1) == 2.5)
+    }
+
+    // 2026-12-03: waves 331, 2610, 2642 and 2643 were played while the tool was at the upgrade
+    // panel or looking for a gem, and were counted as skipped by the game: 689 to its 680.
+    @Test func wavesThatWentByWhileTheDriverWasAwayAreCountedApart() {
+        let driver = Driver()
+        driver.startNextTrip("Tier6-Wave330")
+        // Under the driver's eye: the Wave Skip card.
+        driver.startNextTrip("Tier6-Wave333", away: 0.5)
+        #expect(driver.tripSkippedBefore == 2 && driver.tripUnseenBefore == 0)
+        // Found on coming back from a visit of eleven seconds.
+        driver.startNextTrip("Tier6-Wave335", away: 11.3)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 1)
+        #expect(driver.wavesNotShownThisBattle == 2 && driver.wavesUnseenThisBattle == 1)
+        // The next wave in turn: nothing before it.
+        driver.startNextTrip("Tier6-Wave336", away: 30)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
+        // A new battle starts both again; the run's totals stand.
+        driver.startNextTrip("Tier6-Wave1", away: 40)
+        #expect(driver.wavesNotShownThisBattle == 0 && driver.wavesUnseenThisBattle == 0)
+        #expect(driver.wavesNotShown == 2 && driver.wavesUnseen == 1)
+    }
+}
+}
+
 @Suite struct DisplayScaleTests {
     private let main = (id: 1, frame: CGRect(x: 0, y: 0, width: 1512, height: 982))
     private let left = (id: 2, frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080))

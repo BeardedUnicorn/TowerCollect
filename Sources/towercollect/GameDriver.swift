@@ -702,7 +702,7 @@ func visitWaveInfo() {
             pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
             driver.startNextTrip(key)
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
         driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
@@ -755,7 +755,7 @@ func setUpForStats(again: Bool = false) {
             driver.tripBeganAt = Date()
             driver.tripHeld = 0
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {
@@ -799,6 +799,19 @@ enum StallWatch {
     static func shouldSetSpeed(seen speed: Double?, checks: Int) -> Bool {
         guard let speed = speed else { return checks >= 2 }
         return speed <= 0
+    }
+}
+
+/// Whether a jump in the title was seen as it happened: the driver had the title before it a
+/// moment ago. A wave takes 35 seconds at the game's own pace (`StallWatch`), 7 at x5; away for
+/// less than six tenths of one, the driver cannot have missed a whole wave being played, so the
+/// numbers jumped were skipped. Never less than two looks' worth: the title is only seen once a look.
+enum WaveJump {
+    static func limit(speed: Double, interval: Double) -> Double {
+        max(2 * interval + 0.5, 0.6 * StallWatch.waveSeconds / max(speed, 0.25))
+    }
+    static func seen(away: Double, speed: Double, interval: Double) -> Bool {
+        away <= limit(speed: speed, interval: interval)
     }
 }
 
