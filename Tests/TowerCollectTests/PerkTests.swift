@@ -190,6 +190,17 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         #expect(feed(&watch, 300, 450)?.taken == 2)
     }
 
+    /// The run of 2026-12-03 20:44: the title said wave 2988 while the bar said 2990 / 3059.
+    @Test func theBarMayRunAheadOfTheTitle() {
+        var watch = PerkBarWatch()
+        #expect(watch.saw(PerkBar(wave: 2990, next: 3059), wave: 2988) == nil)
+        #expect(watch.saw(PerkBar(wave: 2990, next: 3059), wave: 2988) == nil)
+        #expect(watch.next == 3059 && !watch.fromStart)
+        #expect(watch.saw(PerkBar(wave: 3060, next: 3129), wave: 3058) == nil)
+        // The perk is put at the wave the bar gave, not the title's.
+        #expect(watch.saw(PerkBar(wave: 3061, next: 3129), wave: 3060)?.wave == 3060)
+    }
+
     @Test func aBattleMetPartWayCountsWhatItSees() {
         var watch = PerkBarWatch()
         #expect(feed(&watch, 1290, 1320) == nil)

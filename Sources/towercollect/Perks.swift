@@ -258,8 +258,8 @@ struct PerkBarChange: Sendable, Equatable {
 
 /// Follows the bar through a battle and says when a perk was taken.
 ///
-/// A read is believed when its first number is the wave the driver is on (the bar and the
-/// modal's title say the same wave), and a new second number only once two reads have given it:
+/// A read is believed when its first number is the wave the driver is on or a few past it
+/// (the bar runs ahead of the modal's title), and a new second number only once two reads have given it:
 /// one misread digit would otherwise be a perk.
 struct PerkBarWatch: Sendable {
     /// The wave the next perk comes at, as last settled.
@@ -278,8 +278,11 @@ struct PerkBarWatch: Sendable {
 
     /// A read of the bar, with the wave the modal's title shows. Gives the change it settles.
     mutating func saw(_ bar: PerkBar, wave: Int) -> PerkBarChange? {
-        // The wave may have turned between the title's read and the bar's.
-        guard abs(bar.wave - wave) <= 1 else { return nil }
+        // The bar runs ahead of the modal's title: the title shows a wave once it has begun,
+        // the bar counts it sooner, and a wave the Wave Skip card skips is one more (title
+        // 2988 under a bar of 2990 / 3059, on the run of 2026-12-03 20:44, where a guard of
+        // one wave either way let no read through). A misread first number is far from both.
+        guard bar.wave >= wave - 1, bar.wave <= wave + 5 else { return nil }
         if let last = lastWave, bar.wave < last { newBattle() }
         lastWave = bar.wave
         guard let known = next else {
