@@ -6,7 +6,8 @@
 // becomes a template. A sighting is a cell of the panel at a wave of a run: another cell of the
 // same reading counts (each cell is voted on by itself), another look at the same cell in the same
 // wave does not. Drawings still waiting are kept in the learned file, so a later run can be the
-// second sighting; one not seen again for thirty days is dropped.
+// second sighting; one not seen again for seven days decays: it is dropped, when a run starts and
+// as a run goes on.
 //
 // Each tab has its own set of drawings (the Wave Info values, the title, the STATS counts), and
 // within a set every row reads from the same drawings: nothing here is kept by row.
@@ -49,16 +50,28 @@ struct PendingGlyph: Codable, Sendable {
     var seenAt: String
 }
 
-/// How long a drawing may wait for its second sighting before it is forgotten.
-let pendingKeptSeconds: TimeInterval = 30 * 24 * 3600
+/// How long a drawing may wait for its second sighting before it is forgotten. A drawing named
+/// once and never again is as likely a misreading as a new drawing, and the list of them only
+/// grows: a week leaves room for the next few runs to confirm it.
+let pendingKeptSeconds: TimeInterval = 7 * 24 * 3600
+
+/// Whether a waiting drawing last sighted at `seenAt` may still wait. One whose time cannot be
+/// read has no claim to: it goes.
+func isRecent(_ seenAt: String, now: Date = Date(), parser: ISO8601DateFormatter = ISO8601DateFormatter()) -> Bool {
+    guard let seen = parser.date(from: seenAt) else { return false }
+    return now.timeIntervalSince(seen) <= pendingKeptSeconds
+}
 
 /// The waiting drawings of `pending` that were sighted recently enough to keep.
 func recentPending(_ pending: [PendingGlyph], now: Date = Date()) -> [PendingGlyph] {
-    let formatter = ISO8601DateFormatter()
-    return pending.filter { entry in
-        guard let seen = formatter.date(from: entry.seenAt) else { return false }
-        return now.timeIntervalSince(seen) <= pendingKeptSeconds
-    }
+    let parser = ISO8601DateFormatter()
+    return pending.filter { isRecent($0.seenAt, now: now, parser: parser) }
+}
+
+/// Says how many waiting drawings decayed, if any did.
+func sayDecayed(_ count: Int) {
+    guard count > 0 else { return }
+    print(paint("          · \(count) drawing\(count == 1 ? "" : "s") waiting for a second sighting \(count == 1 ? "was" : "were") not seen again within seven days and \(count == 1 ? "was" : "were") dropped", .dim))
 }
 
 /// What the vote's name for one drawing came to.
@@ -145,6 +158,17 @@ struct GlyphLearner: Sendable {
             packed[shape] = nil
         }
         noted[key] = nil
+    }
+
+    /// Forgets the waiting drawings not sighted within `pendingKeptSeconds` of `now`, as loading
+    /// the learned file does (`recentPending`), so a run that goes on for days lets them go too.
+    /// A drawing given two names is not waiting and is left be. Gives how many were forgotten.
+    @discardableResult
+    mutating func decay(now: Date = Date()) -> Int {
+        let parser = ISO8601DateFormatter()
+        let old = noted.filter { $0.value.names.count == 1 && !isRecent($0.value.seenAt, now: now, parser: parser) }.map { $0.key }
+        for key in old { forget(key) }
+        return old.count
     }
 
     /// Stops waiting on what the templates have come to read: a drawing noted before one like it
@@ -350,9 +374,12 @@ struct Lessons {
         }
     }
 
-    /// Says what was noted, learned, contradicted and retired, and saves what changed.
+    /// Says what was noted, learned, contradicted, retired and let decay, and saves what changed.
     func report(what: String) {
+        // What has waited too long goes first: a drawing noted now has only just been seen.
+        let decayed = GlyphSet.allCases.reduce(0) { $0 + learning.learners[$1]!.decay() }
         for set in grown { settleWaiting(set) }
+        sayDecayed(decayed)
         sayNoted(notedNow, wave: wave, what: what)
         if !disputedNow.isEmpty {
             learning.disputedCount += disputedNow.count
@@ -361,7 +388,7 @@ struct Lessons {
         if !retiredNow.isEmpty {
             print(paint("          ! W\(wave) \(what): retired \(retiredNow.count) learned drawing\(retiredNow.count == 1 ? "" : "s") that votes contradicted twice: \(retiredNow.joined(separator: ", "))", .yellow))
         }
-        guard !fresh.isEmpty || !retiredNow.isEmpty || !notedNow.isEmpty else { return }
+        guard !fresh.isEmpty || !retiredNow.isEmpty || !notedNow.isEmpty || decayed > 0 else { return }
         learnedCount += fresh.count
         saveLearned()
         guard !fresh.isEmpty else { return }

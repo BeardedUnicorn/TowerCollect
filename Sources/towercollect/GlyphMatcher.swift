@@ -468,6 +468,7 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     loadedTemplates = ready
     // What earlier runs left waiting, less what is too old and what the templates now read.
     let waiting = recentPending(learned.pending ?? [])
+    sayDecayed((learned.pending ?? []).count - waiting.count)
     for set in GlyphSet.allCases {
         learning.learners[set]!.load(waiting.filter { $0.set == set })
         settleWaiting(set)

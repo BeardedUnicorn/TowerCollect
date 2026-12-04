@@ -348,13 +348,31 @@ private extension GlyphLearner {
         #expect(learner.pending(.values).isEmpty)
     }
 
-    @Test func aDrawingNotSeenForThirtyDaysIsForgotten() {
+    @Test func aDrawingNotSeenForSevenDaysIsForgotten() {
         let now = ISO8601DateFormatter().date(from: "2026-11-30T08:00:00Z")!
         func entry(_ seenAt: String) -> PendingGlyph {
             PendingGlyph(set: .values, character: "0", shapes: [drawing(ring)], place: .figure, sightings: [at(4, "Basic/health")], seenAt: seenAt)
         }
-        let kept = recentPending([entry("2026-11-29T08:00:00Z"), entry("2026-10-01T08:00:00Z"), entry("no date")], now: now)
-        #expect(kept.map { $0.seenAt } == ["2026-11-29T08:00:00Z"])
+        let kept = recentPending([entry("2026-11-29T08:00:00Z"), entry("2026-11-23T08:00:00Z"), entry("2026-11-22T08:00:00Z"),
+                                  entry("2026-10-01T08:00:00Z"), entry("no date")], now: now)
+        #expect(kept.map { $0.seenAt } == ["2026-11-29T08:00:00Z", "2026-11-23T08:00:00Z"])
+    }
+
+    @Test func aWaitingDrawingDecaysAsARunGoesOn() {
+        let now = ISO8601DateFormatter().date(from: "2026-11-30T08:00:00Z")!
+        var learner = GlyphLearner()
+        _ = learner.lesson(drawing(ring), named: "0", at: at(4, "Basic/health"), place: .figure, seenAt: "2026-11-22T08:00:00Z", match: unknown, templateIsLearned: false)
+        _ = learner.lesson(drawing(bar), named: "1", at: at(9, "Basic/health"), place: .figure, seenAt: "2026-11-29T08:00:00Z", match: unknown, templateIsLearned: false)
+        // Given two names, long ago: not waiting, so not counted as decayed.
+        _ = learner.lesson(drawing(squared), named: "8", at: at(4, "Fast/attack"), place: .figure, seenAt: "2026-11-01T08:00:00Z", match: unknown, templateIsLearned: false)
+        _ = learner.lesson(drawing(squared), named: "B", at: at(5, "Fast/attack"), place: .figure, seenAt: "2026-11-01T08:00:00Z", match: unknown, templateIsLearned: false)
+        #expect(learner.waiting == 2)
+        #expect(learner.decay(now: now) == 1)
+        #expect(learner.waiting == 1)
+        #expect(learner.pending(.values).map { $0.character } == ["1"])
+        // What decayed starts afresh: seen again, it waits for a second sighting once more.
+        #expect(learner.lesson(drawing(ring), named: "0", at: at(20, "Basic/health"), place: .figure, seenAt: "2026-11-30T08:00:00Z", match: unknown, templateIsLearned: false)
+            == .waiting(newSighting: true))
     }
 }
 
