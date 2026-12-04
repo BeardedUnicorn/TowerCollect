@@ -454,6 +454,10 @@ struct HealthLookWatch: Sendable, Equatable {
 nonisolated(unsafe) var healthPlaces = HealthPlaces()
 nonisolated(unsafe) var healthLookWatch = HealthLookWatch()
 
+/// Whether the Tier / Wave tile may be clicked by its place after this reading of the bar: only
+/// with the tower alive.
+func tileMayBeClicked(after read: HealthRead) -> Bool { (panelAmount(read.current) ?? 0) > 0 }
+
 /// The modal is on STATS with the wave's count and table in hand: close it, read the bar, open it again.
 func glimpseHealth() {
     guard !options.noHealthLooks, !healthLookWatch.off, !healthTemplates.isEmpty, !stopRequested,
@@ -485,8 +489,12 @@ func glimpseHealth() {
         recordHealth(read)
     }
     // Back: the tile, only with the bar in sight, and pictures until the modal shows STATS.
+    // (And not with the tower at no health: the box a battle ends on is about to come up, with
+    // its PERKS button where the tile is. On 2026-12-03 the bar read "0 / 3.01B" and the tile was
+    // clicked a moment before the box showed.)
     var back = false
-    if read != nil, !stopRequested {
+    let alive = read.map { tileMayBeClicked(after: $0) } ?? false
+    if alive, !stopRequested {
         let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
         tap(tile, wait: 0.05)
         limit = Date().addingTimeInterval(1.2)

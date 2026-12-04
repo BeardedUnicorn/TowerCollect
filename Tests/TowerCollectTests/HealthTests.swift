@@ -149,6 +149,12 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(places == before)
     }
 
+    @Test func theTileIsNotClickedWithTheTowerDead() {
+        // The last look of the tier 11 battle of 2026-12-03, at wave 858.
+        #expect(!tileMayBeClicked(after: read("0", "3.01B")))
+        #expect(tileMayBeClicked(after: read("8.46B", "3.01B")))
+    }
+
     @Test func threeLooksRunningThatGoWrongEndThemAndAGoodOneStartsTheCountAgain() {
         var watch = HealthLookWatch()
         // (read, back) of each look, and whether it was the one that ended them.
