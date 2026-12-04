@@ -56,6 +56,9 @@ struct Options: Sendable {
     var statsSweep: Double? = nil
     var findGem: String? = nil
     var learnSurvey: String? = nil
+    /// --fold-names: a run folder (or a folder of them) whose STATS names are folded into new files.
+    var foldNames: String? = nil
+    var dryRun = false
     var autoStart = false
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
@@ -209,6 +212,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)
+        case "--fold-names": options.foldNames = try value(flag)
+        case "--dry-run": options.dryRun = true
         case "--stats-survey": options.statsSurvey = true
         case "--stats-sweep":
             guard let v = Double(try value(flag)), v.isFinite, v >= 1 else { throw OptionError("--stats-sweep needs a number of minutes, 1 or more") }

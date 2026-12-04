@@ -51,7 +51,13 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
         // on WAVE INFO have no such mark: their count was read as the wave began.)
         object["statsAt"] = "end"
         // The other sections on the same screenshot, as text and unchecked.
-        if !stats.more.isEmpty { object["statsMore"] = stats.more }
+        // Their names are folded onto the game's own (StatsNames.swift); `statsMoreRaw` keeps what was read.
+        if !stats.more.isEmpty {
+            let names = stats.foldedMore
+            namesTally.withLock { $0.add(names) }
+            object["statsMore"] = names.rows
+            for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged") { object[name] = value }
+        }
     }
     for (name, value) in more { object[name] = value }
     object["tier"] = reading.tier
@@ -219,7 +225,7 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
 func statsRecord(_ stats: StatsReading) -> StatsRecord {
     var record = StatsRecord(wave: stats.wave ?? 0, complete: stats.complete, byGlyph: stats.byGlyph, atEnd: true)
     for (name, text) in stats.texts { record.take(name, text) }
-    record.more = stats.more
+    record.more = stats.foldedMore.rows
     return record
 }
 

@@ -459,16 +459,20 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     // Only a pass made with the game paused teaches: otherwise the figures move between screenshots.
     let taught = paused ? learnMore(sweep) : (taught: 0, learned: 0)
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
-    append(eventLine("statsSweep", ["sections": sweep.object, "seconds": (seconds * 100).rounded() / 100, "paused": paused].merging(how) { first, _ in first },
+    // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
+    let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
+    namesTally.withLock { $0.add(named.names) }
+    let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged")) { first, _ in first }
+    append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused].merging(fields) { first, _ in first },
                      at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
-    if outputView == .dashboard, let sections = sweep.object as? [String: [String: String]] {
-        let record = SweepRecord(wave: titleWave(lastPanelKey), sections: sections)
+    if outputView == .dashboard {
+        let record = SweepRecord(wave: titleWave(lastPanelKey), sections: named.sections)
         onMain { dashboardModel.record(record) }
     }
     // Wave numbers the title jumped over this battle, beside the game's own count of the waves
     // its Wave Skip card skipped: the two should keep step.
     var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle]
-    if let skipped = (sweep.object as? [String: [String: String]])?["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
+    if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
                                "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first })
     print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"

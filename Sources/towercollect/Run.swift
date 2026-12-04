@@ -486,6 +486,7 @@ func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
+    if let line = namesTally.withLock({ $0.line }) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -599,6 +600,11 @@ func runMain() -> Never {
 
     if let folder = options.learnSurvey {
         learnSurvey(folder)
+        exit(0)
+    }
+
+    if let folder = options.foldNames {
+        foldNamesCommand(folder, dryRun: options.dryRun)
         exit(0)
     }
 
