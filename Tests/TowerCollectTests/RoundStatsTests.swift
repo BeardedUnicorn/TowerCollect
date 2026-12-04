@@ -72,9 +72,70 @@ private let roundStats: [(String, Double, Double)] = [
               let image = loadImage("\(root)/_kept-from-worktrees/perk-capture-387494/round-stats-2026-12-03.png") else { return }
         let seen = recognise(image)
         #expect(classify(seen) == .battle(modal: .none, popUp: "Round Stats"))
-        let rows = readFigures(roundStatsRows(seen), shot: Shot(image), pixels: nil)
+        let rows = roundStatsScreen(seen, shot: Shot(image)).rows
         #expect(rows.contains(StatsRow(section: "Battle Report", label: "Game Time", value: "21h 43m 16s")))
+        // A figure of one digit, which the recogniser gives nothing for, is told from its pixels.
+        #expect(rows.contains(StatsRow(section: "Records", label: "Largest Inner Landmine Charge", value: "0")))
         #expect(rows.contains(StatsRow(section: "Battle Report", label: "Cells Per Hour", value: "1.47K")))
         #expect(rows.contains(StatsRow(section: "Records", label: "Most Cells From Wave Skip", value: "70")))
+    }
+
+    /// The 13 screens of the battle that ended at wave 180 on 2026-12-03, as the run kept them.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func theWholeListIsReadFromARunsPictures() {
+        guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] else { return }
+        let folder = "\(root)/_kept-from-worktrees/perk-capture-387494/round-stats-run", stem = "round-stats-2026-12-03T23-36-14-655"
+        var read = RoundStatsRead()
+        for page in 1...13 {
+            guard let image = loadImage("\(folder)/\(stem)\(page == 1 ? "" : "-\(page)").png") else { return }
+            read.add(roundStatsScreen(recognise(image), shot: Shot(image)))
+        }
+        let sweep = read.sweep
+        #expect(sweep.sections.map { $0.name } == ["Battle Report", "Records", "Damage", "Damage Taken", "Bonus Health Gained", "Health Regenerated", "Damage Blocked",
+            "Utility", "Counts", "Enemies Hit By", "Killed With Effect Active", "Total Enemies", "Coins", "Cash", "Currencies", "Enemies Destroyed By"])
+        func figure(_ section: String, _ label: String) -> String? { sweep.sections.first { $0.name == section }?.rows.first { $0.label == label }?.value }
+        // The same label under four headings, each with its own figure.
+        #expect(figure("Damage", "Land Mines") == "141.02T" && figure("Enemies Hit By", "Land Mines") == "6.53K" && figure("Enemies Destroyed By", "Land Mines") == "49")
+        #expect(figure("Damage", "Death Wave") == "1.22T" && figure("Coins", "Death Wave") == "4.88M" && figure("Enemies Hit By", "Death Wave") == "1.39K")
+        // Under the copy button on one screen, whole on the next.
+        #expect(figure("Health Regenerated", "Recovery Packages") == "19.63B" && figure("Utility", "Free Attack Upgrade") == "112")
+        #expect(figure("Health Regenerated", "Tower Health Regen") == "1" && figure("Battle Report", "Cells Earned") == "0")
+        #expect(figure("Counts", "Hits Absorbed By Energy Shield") == "0")
+        #expect(sweep.rowCount == 143)
+    }
+
+    /// Labels repeat between sections: a row at the top of a screen, its heading scrolled off, is
+    /// under the heading it had on the screen before.
+    @Test func aRowWithNoHeadingOnItsScreenKeepsTheOneItHad() {
+        func screen(_ rows: [(String?, String, String?)]) -> RoundStatsScreen {
+            RoundStatsScreen(rows: rows.map { StatsRow(section: $0.0, label: $0.1, value: $0.2) }, down: rows.indices.map { 0.25 + Double($0) * 0.03 })
+        }
+        var read = RoundStatsRead()
+        read.add(screen([("Damage", "Orbs", "179.82q"), ("Damage", "Death Wave", "1.22T"), ("Damage", "Black Hole", "0"),
+                         ("Enemies Hit By", "Orbs", "7.81K"), ("Enemies Hit By", "Death Wave", "1.39K")]))
+        read.add(screen([(nil, "Orbs", "7.81K"), (nil, "Death Wave", "1.39K"), (nil, "Black Hole", "3"), ("Coins", "Death Wave", "4.88M")]))
+        let sweep = read.sweep
+        func figure(_ section: String, _ label: String) -> String? { sweep.sections.first { $0.name == section }?.rows.first { $0.label == label }?.value }
+        #expect(figure("Damage", "Black Hole") == "0" && figure("Enemies Hit By", "Black Hole") == "3")
+        #expect(figure("Damage", "Death Wave") == "1.22T" && figure("Enemies Hit By", "Death Wave") == "1.39K" && figure("Coins", "Death Wave") == "4.88M")
+    }
+
+    /// The copy button covers the figure of a row low on the screen ("19.6" for "19.63B"): it is
+    /// taken from the next screen, where the row is higher; on the last screen it is kept.
+    @Test func aFigureUnderTheCopyButtonIsTakenFromTheNextScreen() {
+        var read = RoundStatsRead()
+        read.add(RoundStatsScreen(rows: [StatsRow(section: "Utility", label: "Wall", value: "0"), StatsRow(section: "Utility", label: "Recovery Packages", value: "19.6")], down: [0.5, 0.86]))
+        read.add(RoundStatsScreen(rows: [StatsRow(section: nil, label: "Wall", value: "0"), StatsRow(section: nil, label: "Recovery Packages", value: "19.63B"),
+                                         StatsRow(section: nil, label: "Free Attack Upgrade", value: "11")], down: [0.3, 0.5, 0.86]))
+        let rows = read.sweep.sections.first { $0.name == "Utility" }?.rows ?? []
+        #expect(rows.map { $0.value } == ["0", "19.63B", "11"])
+    }
+
+    /// A long label with no figure read beside it is a row, not a heading: "Second Wind" was
+    /// once filed under a section called "Hits Absorbed By Energy Shield".
+    @Test func aLongLabelAloneOnItsLineIsARow() {
+        let rows = roundStatsRows(words([("Counts", 0.45, 0.30), ("Death Defy", 0.235, 0.34), ("1", 0.755, 0.34),
+                                         ("Hits Absorbed By Energy Shield", 0.235, 0.37), ("Second Wind", 0.235, 0.40), ("0", 0.755, 0.40)])).map { $0.row }
+        #expect(rows.map { $0.section } == ["Counts", "Counts", "Counts"])
+        #expect(rows.map { $0.label } == ["Death Defy", "Hits Absorbed By Energy Shield", "Second Wind"])
     }
 }

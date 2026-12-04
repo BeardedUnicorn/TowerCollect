@@ -129,8 +129,9 @@
 //   --perks-read <picture|folder>
 //                          Print the perk bar and the perks a kept picture shows, as the driver
 //                          reads them; for a run's folder, the bar of each whole-window picture.
-//   --round-stats-read <picture>
-//                          Print the ROUND STATS rows a kept picture shows, as the driver reads them.
+//   --round-stats-read <picture|folder>
+//                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
+//                          for a run's folder, the whole list from its round-stats-*.png.
 //   --stats-sweep <min>    With --stats: every <min> minutes, scroll through the whole STATS list
 //                          and write every section's rows to stats-sections.jsonl.
 //   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and
