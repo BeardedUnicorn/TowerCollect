@@ -88,6 +88,7 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
+| `utility.csv` | Under `--stats`, one line per wave the Utility section was read for: `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
@@ -332,8 +333,9 @@ shows the time away against the wave's length.
 ## More of STATS
 
 The STATS tab is one long list of sections. Total Enemies is the one the tool stays on, reads by
-glyph and checks (its rows add up). Whatever other section shares the screenshot (the end of
-"Killed With Effect Active", as the list is left by the set-up) is read as well and written with
+glyph and checks (its rows add up). Whatever other section shares the screenshot (the first rows
+of "Coins", which follows it, as the list is left by the set-up: Total Enemies is brought to the
+top of the list) is read as well and written with
 the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the tab wrote
 (`"1 [4.2%]"`). These rows have no rule to be held to: they are what was read, unchecked.
 
@@ -350,6 +352,49 @@ its characters, and no glyph the matcher already knows says otherwise. A drawing
 once it has been named the same at a second sighting, as everywhere else. Only a sweep made
 with the game paused teaches. The drawings join the one STATS set; Total Enemies is still held
 to its total, and a learned drawing that complete readings contradict twice is retired.
+
+### Utility, every wave
+
+The Utility section's six rows (Recovery Packages, the three Free … Upgrade rows, Enemy Attack
+Levels Skipped, Enemy Health Levels Skipped) are read with every wave, not only on a sweep: what
+happens across one skipped wave or one boss wave cannot be seen every 75 waves.
+
+Utility is not on the screen the tool keeps. Between its first row and the Total Enemies row lie
+39 rows and four headings (Utility, Counts, Enemies Hit By, Killed With Effect Active): 46 rows'
+height, 1.8 times what the list shows, measured on the kept screenshots. So once a wave, right
+after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (two drags), takes one
+screenshot, drags back, and makes one recognised look to see that all of Total Enemies is in view
+again; if it is not, the section is found the slow way. The game is not paused. The counts are
+those a second or two into the wave (`utilityCapturedAt` says when), where `stats` is the count
+as the wave ended.
+
+- **Reading.** The six labels are found by the text recogniser and held to the six names (a
+  label's place among the others counts too: Health Regenerated has a "Recovery Packages" of its
+  own). Each count is spelled glyph by glyph from the STATS drawings. A count the drawings do not
+  settle is taken from the recogniser only when two of its readings agree (the whole screenshot,
+  the row's cell, the cell shown another way); otherwise it is left out. Abbreviated counts
+  ("1.09K") are kept as written.
+- **Checks.** A count never falls within a battle: one below the last accepted is left out of the
+  row and named in `utilitySuspect` ("Free Attack Upgrade: 53 after 59"). If a count stays below
+  for three readings running, the earlier, higher one was the misread, and the lower is taken
+  from then on (the row says so). The two skip counts are the same counters the Wave Info modal
+  shows as `attackSkips` and `healthSkips`: where they differ for a wave, the row has
+  `utilitySkipsDiffer` (`{"attack": 1}` is Utility one ahead), and a difference that stands for
+  five waves is said in the log. Nothing is hidden or put right.
+- **Cost.** A visit is four quick drags and a look, about three seconds in which Total Enemies
+  is not watched (`utilityVisitSeconds` in each row; the closing lines give the average and the
+  share of the run). The looks that close the wave come after it. A wave too short to leave two
+  seconds for them is not visited (going by the last wave's length), and a visit the wave turned
+  during is marked `utilityOverran`: that row's `stats` is the last look before the visit. When
+  three of twenty visits overrun, visits are made every second wave, then every fourth, up to
+  every eighth (`utilityEvery` in `events.jsonl`).
+- **Steering.** Where Utility's first row landed is read off each visit's screenshot and corrects
+  the next visit's drags; so does where Total Enemies came back to. Two visits running that show
+  nothing of Utility start a search with recognised looks (`utilityFound` or `utilityNotFound` in
+  `events.jsonl`); after three failed searches the visits stop for the run.
+- `--utility-every 4` visits every fourth wave; `--utility-every 0` never does.
+  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `10,0.02,0.22,0.15`) times the
+  drags, for finding what the game will take.
 
 `--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. No section
@@ -521,6 +566,10 @@ try what a run does when the recogniser stops.
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
+- **Utility missing or `utilityComplete` false for a stretch:** look at the kept `-utility.png`
+  files and the `suspect` column of `utility.csv`. "not in view" means the drags did not land on
+  the section (the next visits correct themselves, or a search is made); many `utilityOverran`
+  rows mean waves are too short for the visit at this speed: use `--utility-every` or a lower `--speed`.
 - **`✗ text recognition is failing`:** the system's text recogniser stopped answering, and it does
   not come back for as long as the process lives. Seen on 2026-11-30, 2026-12-01 and 2026-12-02.
   On the last two, a Debug build of the tool (a `--ocr-file` or a probe, run from another
@@ -557,6 +606,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `GlyphMatcher.swift` | The glyph matcher and its templates. |
 | `GlyphLearner.swift` | What the matcher learns from the vote, and the learned file. |
 | `StatsReader.swift` | The STATS tab. |
+| `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
 | `GameDriver.swift` | Working the game for `--stats`. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
@@ -575,7 +625,9 @@ pnpm install    # the upgrade tests read the SDK's workshop table from node_modu
 swift test
 ```
 
-runs the tests that need no screenshot. Two more read a saved run again and hold the readers and
+runs the tests that need no run's folder. (One reads `Tests/Fixtures/stats-utility.png`: the STATS
+tab on its Utility section, from the survey of 2026-12-01, with everything outside the modal
+blacked out. It is the only real screenshot of that section there is: sweeps keep none.) Two more read a saved run again and hold the readers and
 the reading lanes to what the run recorded. They need a run's folder and an optimised build:
 
 ```bash

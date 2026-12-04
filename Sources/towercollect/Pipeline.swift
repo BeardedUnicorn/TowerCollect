@@ -260,6 +260,7 @@ final class ReadPipeline: @unchecked Sendable {
         let stats = readStats(image, expecting: waveOf(job.trip, upTo: 20))
         if stats.complete {
             lastStats = stats
+            if !stats.fromLayout { noteStatsHome() }
             // Said once for a wave and a set of rows: STATS is read on every look.
             let said = "\(stats.wave ?? 0) \(stats.voteRows)"
             if !stats.voteRows.isEmpty, said != lastVoteSaid {

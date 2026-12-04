@@ -54,6 +54,8 @@ struct Options: Sendable {
     var statsSurvey = false
     /// Minutes between passes through the whole STATS list.
     var statsSweep: Double? = nil
+    /// Under --stats the Utility section is visited every so many waves: 1 is every wave, 0 never.
+    var utilityEvery = 1
     var findGem: String? = nil
     var learnSurvey: String? = nil
     var autoStart = false
@@ -213,6 +215,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--stats-sweep":
             guard let v = Double(try value(flag)), v.isFinite, v >= 1 else { throw OptionError("--stats-sweep needs a number of minutes, 1 or more") }
             options.statsSweep = v
+        case "--utility-every":
+            guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }
+            options.utilityEvery = v
         case "--speed":
             // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
             guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
@@ -232,7 +237,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart", "--upgrades"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--auto-start", "--auto-restart", "--upgrades"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.

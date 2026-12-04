@@ -179,7 +179,9 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 }
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
-func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
+/// (The steps, the time each takes and the hold before the lift can be given: a visit to the
+/// Utility section drags faster than this.)
+func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25) {
     yieldToUser()
     guard !stopRequested else { return }
     defer { if clickMode == .screen { pointerLeftAt = end } }
@@ -192,13 +194,12 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5) {
     if let window = window { backgroundBegin(window, at: start) }
     post(.leftMouseDown, start)
     Thread.sleep(forTimeInterval: 0.08)
-    let steps = 14
-    for step in 1...steps {
-        let t = CGFloat(step) / CGFloat(steps)
+    for step in 1...max(1, steps) {
+        let t = CGFloat(step) / CGFloat(max(1, steps))
         post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
-        Thread.sleep(forTimeInterval: 0.03)
+        Thread.sleep(forTimeInterval: stepSeconds)
     }
-    Thread.sleep(forTimeInterval: 0.25)
+    Thread.sleep(forTimeInterval: hold)
     post(.leftMouseUp, end)
     if let window = window { backgroundEnd(window) }
     lastClickAt = Date()

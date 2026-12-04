@@ -170,6 +170,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // Wave Skip card). A gap in the rows beyond this is a wave that was shown and has no row.
     if let skipped = skippedBefore, skipped > 0 { about["wavesSkippedBefore"] = skipped }
     if let battle = rowBattle(reading) { about["battle"] = battle }
+    // The STATS tab's Utility section for this wave, when the driver visited it (Utility.swift).
+    for (name, value) in utilityFields(for: reading, capturedAt: capturedAt) { about[name] = value }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))

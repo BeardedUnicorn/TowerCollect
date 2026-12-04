@@ -306,6 +306,10 @@ func runStats() -> Never {
                     } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
                         // One wave for too long: the battle may be over behind the modal.
                         lookBehindModal(under: shot.image)
+                    } else if utilityVisitDue() {
+                        // The wave's table is in hand and the wave is young: the list is dragged to
+                        // the Utility section for one screenshot, and back (Utility.swift).
+                        visitUtility()
                     } else if failingSince != nil {
                         // Gems, upgrades and sweeps are found and read by the recogniser: they wait for it.
                     } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
@@ -486,6 +490,7 @@ func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
+    for line in utilityAccount(ran: Date().timeIntervalSince(runBegan)) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -644,7 +649,7 @@ func runMain() -> Never {
     if let dir = options.reread {
         let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png"
             && !["peek-", "unknown-", "survey-", "debug-", "battle-ended"].contains(where: $0.hasPrefix) }.sorted()
-        let files = pictures.filter { !$0.hasSuffix("-stats.png") }
+        let files = pictures.filter { !$0.hasSuffix("-stats.png") && !$0.hasSuffix("-utility.png") }
         let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
         guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
         if !statsFiles.isEmpty {
