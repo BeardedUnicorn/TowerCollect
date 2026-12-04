@@ -366,8 +366,9 @@ func runStats() -> Never {
                         visitUtility()
                     } else if failingSince != nil {
                         // Gems, upgrades and sweeps are found and read by the recogniser: they wait for it.
-                    } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
-                        // The wave's table and a count are in hand: the modal can be left for a moment.
+                    } else if options.gems, driver.gems.peekDue(at: Date(), wave: driver.wave) {
+                        // A gem is due by the timer, or the health look saw one. The wave's table and
+                        // a count are in hand: the modal can be left for a moment.
                         peekForGems()
                     } else if perkChoiceDue() {
                         // The bar says New Perk (Auto Pick Perks is off): the game is paused and the
@@ -506,7 +507,8 @@ func freeGigabytes(_ path: String) -> Double? {
 func tellDashboardWhatIsNext(now: Date = Date()) {
     var next = nextTold
     next.sweepAt = options.statsSweep.map { (driver.lastSweepAt ?? now).addingTimeInterval($0 * 60) }
-    next.adGemAt = options.gems ? driver.gems.adGemNext(after: now) : nil
+    // An ad gem the health look saw is taken on the loop's next look.
+    next.adGemAt = options.gems ? (driver.gems.sighted?.ad == true ? now : driver.gems.adGemNext(after: now)) : nil
     if let state = driver.upgrades {
         // The game rewrites its export every five minutes.
         next.exportAt = (state.exportReadAt ?? state.presetExportAt).map { $0.addingTimeInterval(300) }

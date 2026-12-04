@@ -469,7 +469,7 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     let began = AwakeClock()
     driver.lastSweepAt = Date()
     // After a visit to the upgrade panel the modal is closed and the game paused already.
-    if !alreadyPaused { closeModal() }
+    if !alreadyPaused { takeGemsInSight(closeModal(), during: "sweep") }
     let pause: SpeedOutcome? = alreadyPaused ? .reached : (stopRequested ? nil : setSpeed(0, must: false))
     let paused = pause?.isAt(0) ?? false
     let sweep = stopRequested || pause == .battleOver ? nil : sweepStats()

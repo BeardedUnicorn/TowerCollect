@@ -563,7 +563,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 /// going again. (They were two pauses, each with its own closing, pausing, speed and opening.)
 func buyDuringRun(_ state: UpgradeState, why: String, thenSweep: Bool = false) {
     let began = AwakeClock()
-    closeModal()
+    takeGemsInSight(closeModal(), during: "upgrade visit")
     let pause: SpeedOutcome? = stopRequested ? nil : setSpeed(0, must: false)
     let paused = pause?.isAt(0) ?? false
     let wave = driver.wave ?? 0

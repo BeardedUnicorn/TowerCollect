@@ -148,6 +148,9 @@ func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     return .unknown(long.sorted { ($0.count, $1) > ($1.count, $0) }.prefix(6).joined(separator: "|"))
 }
 
+/// The ad-gem button's word: "CLAIM", with the count before it when the two are read as one.
+let claimPattern = #"^(?:\D{0,2}\s*\d+\s+)?CLAIM$"#
+
 extension Look {
     var screen: Screen { classify(words, recogniserFailed: recogniser.failure != nil) }
     /// A known pop-up that is open, with its title.
@@ -184,7 +187,7 @@ extension Look {
     /// in a battle it is on the same side. Other "CLAIM"s (missions, a reward box) are elsewhere.
     var claim: (word: Word, gems: Int?)? {
         guard let word = words.first(where: {
-            $0.box.midX < 0.3 && firstMatch(#"^(?:\D{0,2}\s*\d+\s+)?CLAIM$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil
+            $0.box.midX < 0.3 && firstMatch(claimPattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil
         }) else { return nil }
         if let m = firstMatch(#"(\d+)\s+CLAIM$"#, in: word.text) { return (word, Int(m[1])) }
         // The count is on the line above the word.

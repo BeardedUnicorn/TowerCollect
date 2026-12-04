@@ -34,6 +34,9 @@ struct GemRules: Sendable {
     /// "After that, a new block needs at least 30 minutes and 400 waves since the last one."
     var floatingGapSeconds = 1800.0
     var floatingGapWaves = 400
+    /// Not the game's: how long a floating gem seen in a picture, and then not found when the
+    /// modal was closed for it, is not acted on again (`GemWatch.sight`).
+    var falseSightingQuiet = 120.0
 }
 
 /// What the driver knows of the gems it has taken, and from that when to look again.
@@ -50,6 +53,12 @@ struct GemWatch: Sendable {
     private(set) var floatingMisses = 0
     /// Whether the next floating gem is its battle's first, which has its own rule.
     private(set) var firstOfRun = true
+    /// What pictures taken for something else saw with the modal out of the way (the health
+    /// look, which clicks nothing but the X and the tile): the loop's next look takes it.
+    private(set) var sighted: (ad: Bool, floating: Bool, at: Date)? = nil
+    /// A floating gem seen and then not found is a picture the finder got wrong: what it sees is
+    /// not acted on again before this.
+    private(set) var ignoreFloatingSightingsUntil: Date? = nil
 
     /// The day the daily limit counts by: it starts again at 00:00 UTC.
     static func day(_ date: Date) -> String {
@@ -93,6 +102,31 @@ struct GemWatch: Sendable {
         if firstOfRun { return now.timeIntervalSince(last.at) >= rules.floatingFirstSeconds }
         return now.timeIntervalSince(last.at) >= rules.floatingGapSeconds && wave - last.wave >= rules.floatingGapWaves
     }
+
+    /// Whether a floating gem can be on the screen at all, by the game's limits that do not
+    /// depend on time: not before wave 10, and ten a run. (The gaps in time between them are left
+    /// to the timer: a gem in sight is taken whatever they say.)
+    func floatingGemPossible(wave: Int) -> Bool { floatingTaken < rules.floatingPerRun && wave >= rules.floatingFirstWave }
+
+    /// Whether to close the modal for the gems now: one is due by the timer, or one was seen.
+    func peekDue(at now: Date, wave: Int?) -> Bool {
+        sighted != nil || adGemDue(at: now) || wave.map { floatingGemDue(at: now, wave: $0) } ?? false
+    }
+
+    /// Whether a floating gem found in a picture is to be acted on.
+    func floatingSightingsHeard(at now: Date) -> Bool { ignoreFloatingSightingsUntil.map { now >= $0 } ?? true }
+
+    /// Pictures taken for something else showed a gem: the loop's next look takes it. Kept until
+    /// that look, and added to by any seen meanwhile.
+    mutating func sight(ad: Bool, floating: Bool, at now: Date) {
+        let floating = floating && floatingSightingsHeard(at: now)
+        guard ad || floating else { return }
+        sighted = (ad || (sighted?.ad ?? false), floating || (sighted?.floating ?? false), sighted?.at ?? now)
+    }
+    /// The look that takes what was seen has been made.
+    mutating func clearSighting() { sighted = nil }
+    /// A floating gem was searched for because it was seen, and was not found.
+    mutating func floatingSightingMissed(at now: Date) { ignoreFloatingSightingsUntil = now.addingTimeInterval(rules.falseSightingQuiet) }
 
     /// A look was made for the button, and `claimed` of them were claimed.
     mutating func looked(at now: Date, claimed: Int) {
@@ -146,8 +180,9 @@ func claimAdGems(from first: Look) -> (claimed: Int, clicks: Int, before: Int?, 
     return (claimed, clicks, before, seen.gemsShown, seen)
 }
 
-/// Writes and says what a look for the ad gem came to.
-private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, after: Int?, last: Look), where place: String, seconds: Double, file: String?) {
+/// Writes and says what a look for the ad gem came to. `seenDuring`: what the modal was closed
+/// for, when it was not for the gems (`takeGems`).
+private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, after: Int?, last: Look), where place: String, seconds: Double, file: String?, seenDuring: String?) {
     let gems = driver.gems.rules.adGemsPerClaim * result.claimed
     // The counter is the check: it should stand higher by six for each claim.
     let confirmed = result.before.flatMap { before in result.after.map { $0 - before == gems } }
@@ -157,20 +192,26 @@ private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, aft
     if let after = result.after { fields["gemsAfter"] = after }
     if let confirmed = confirmed { fields["confirmed"] = confirmed }
     if let file = file { fields["file"] = file }
+    if let during = seenDuring { fields["seenDuring"] = during }
     recordEvent(result.clicks == 0 ? "gemLook" : "adGems", fields)
     guard result.clicks > 0 else { return }
     let check = confirmed.map { $0 ? "the gem counter went \(result.before!) → \(result.after!)" : "but the gem counter went \(result.before!) → \(result.after!), not up by \(gems)" }
         ?? "the gem counter could not be read to check it"
+    let how = seenDuring.map { " Seen during the \($0)." } ?? " \(String(format: "%.1f", seconds))s away from STATS."
     print(timePrefix(stamp()) + (result.claimed > 0
-        ? paint("◆ ad gem claimed\(result.claimed > 1 ? " ×\(result.claimed)" : "") (+\(gems) gems)", .bold, .magenta) + paint(": \(check). \(String(format: "%.1f", seconds))s away from STATS.", .dim)
+        ? paint("◆ ad gem claimed\(result.claimed > 1 ? " ×\(result.claimed)" : "") (+\(gems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
         : warning("the ad gem's CLAIM button was clicked \(result.clicks) time\(result.clicks == 1 ? "" : "s") and stayed: \(check).")))
 }
 
 /// Closes the modal, looks at the battle screen for the ad gem's button, claims what is there,
-/// and goes back to STATS. The look's screenshot is kept as peek-<time>.png: they are the only
-/// pictures a run has of the battle itself.
+/// and goes back to STATS. Made when the timer says a gem is due, or when pictures taken for
+/// something else showed one (`GemWatch.sighted`). The look's screenshot is kept as
+/// peek-<time>.png: they are the only pictures a run has of the battle itself.
 func peekForGems() {
     let began = Date()
+    // What the health look saw. Taken here, or not at all: the next sighting asks again.
+    let sighted = driver.gems.sighted
+    driver.gems.clearSighting()
     closeModal()
     var over = false
     defer {
@@ -199,13 +240,43 @@ func peekForGems() {
         recordEvent("gemLook", ["where": "battle", "claimed": 0, "clicks": 0, "screen": screen.name])
         return
     }
+    // A peek made for what the health look saw, and for nothing the timer asked, says so.
+    let forSighting = sighted != nil && !adDue && !floatingDue
+    takeGems(from: seen, adDue: adDue, floatingDue: floatingDue, floatingSeen: sighted?.floating ?? false,
+             seenDuring: forSighting ? "health look" : nil, began: began)
+}
+
+/// --gems: the modal has been closed for something else (an upgrade visit, the perks, a sweep, a
+/// stall check, a wake), and `seen` is the look that found it closed. A gem it shows is taken
+/// now, due or not: the modal is out of the way already, and the visit opens it again after.
+/// (The timer only says when to close the modal for a gem. It was all the driver went by, and a
+/// gem in plain sight at such a moment was left there until the timer came round.) Nothing is
+/// clicked when the look shows no gem, and the timer is left as it was.
+func takeGemsInSight(_ seen: Look?, during: String) {
+    guard options.gems, !stopRequested, recogniser.failure == nil, let seen = seen,
+          seen.screen == .battle(modal: .none, popUp: nil) else { return }
+    let floating = floatingGemShown(in: [seen.image], atLeast: 1)
+    guard seen.claim != nil || floating else { return }
+    takeGems(from: seen, adDue: false, floatingDue: false, floatingSeen: floating, seenDuring: during, began: Date())
+}
+
+/// Takes the gems a look of the bare battle screen offers.
+/// - The floating gem is searched for (`tapFloatingGem`) when it is due, or when it was seen:
+///   in this look, or by the health look. The timer hears of the search when the gem was due
+///   or found; a search that was neither leaves it as it was, and what was seen is not acted on
+///   again for a while (`GemWatch.floatingSightingMissed`).
+/// - The ad gem's button is clicked when the ad gem is due or the button shows.
+/// `seenDuring` is written with what is recorded when the gems were not what the modal was closed for.
+@discardableResult
+func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Bool, seenDuring: String?, began: Date) -> Look {
     let file = "peek-\(captureStamp().name).png"
     let kept = writePNG(seen.image, to: "\(outDir)/\(file)")
     var now = seen
-    if floatingDue, let wave = driver.wave {
+    if let wave = driver.wave, floatingDue || (floatingSeen && driver.gems.floatingGemPossible(wave: wave)) {
         let result = tapFloatingGem()
         var fields: [String: Any] = ["found": result.found, "taps": result.taps, "wave": wave]
         if kept { fields["file"] = file }
+        if let during = seenDuring { fields["seenDuring"] = during }
         var tapped = false
         if result.taps > 0 {
             // The counter moves once the gem's animation is over.
@@ -220,21 +291,70 @@ func peekForGems() {
                 tapped = confirmed ?? result.gone
                 let check = confirmed.map { $0 ? "the gem counter went \(before!) → \(shown!)" : "but the gem counter went \(before!) → \(shown!), not up by \(driver.gems.rules.floatingGems)" }
                     ?? "the gem counter could not be read to check it"
+                let how = seenDuring.map { " Seen during the \($0)." } ?? ""
                 print(timePrefix(stamp()) + (tapped
-                    ? paint("◆ floating gem tapped (+\(driver.gems.rules.floatingGems) gems)", .bold, .magenta) + paint(": \(check).", .dim)
+                    ? paint("◆ floating gem tapped (+\(driver.gems.rules.floatingGems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
                     : warning("the floating gem was tapped \(result.taps) time\(result.taps == 1 ? "" : "s") and not taken: \(check).")))
                 now = after
             }
         }
-        driver.gems.floatingLooked(at: Date(), wave: wave, tapped: tapped)
+        if floatingDue || result.found { driver.gems.floatingLooked(at: Date(), wave: wave, tapped: tapped) }
+        if !floatingDue, !result.found { driver.gems.floatingSightingMissed(at: Date()) }
         recordEvent("floatingGem", fields)
     }
-    guard now.screen == .battle(modal: .none, popUp: nil) else { return }
+    guard now.screen == .battle(modal: .none, popUp: nil) else { return now }
     if adDue || now.claim != nil {
         let result = claimAdGems(from: now)
-        driver.gems.looked(at: Date(), claimed: result.claimed)
-        reportClaim(result, where: "battle", seconds: Date().timeIntervalSince(began), file: kept ? file : nil)
+        if adDue || result.clicks > 0 { driver.gems.looked(at: Date(), claimed: result.claimed) }
+        reportClaim(result, where: "battle", seconds: Date().timeIntervalSince(began), file: kept ? file : nil, seenDuring: seenDuring)
+        now = result.last
     }
+    return now
+}
+
+/// Whether pictures of the battle screen show the floating gem, in `atLeast` of them, where the
+/// game's limits allow one and a picture got wrong lately is not being heard out (`GemWatch`).
+func floatingGemShown(in pictures: [CGImage], atLeast: Int) -> Bool {
+    guard let wave = driver.wave, driver.gems.floatingGemPossible(wave: wave), driver.gems.floatingSightingsHeard(at: Date()) else { return false }
+    var found = 0
+    for picture in pictures {
+        guard let pixels = Pixels(picture), findFloatingGem(pixels) != nil else { continue }
+        found += 1
+        if found >= atLeast { return true }
+    }
+    return false
+}
+
+/// Where the ad gem's CLAIM button sits on the battle screen, as a region for the recogniser
+/// (Vision's: from the bottom left). In the peek of 2026-12-04 06:30 (a window 1284 wide) the
+/// button was 0.11 to 0.30 across and 0.39 to 0.46 down; the strip is the left 35% from 0.30 to
+/// 0.55 down, for a button placed a little otherwise.
+let claimStrip = CGRect(x: 0, y: 0.45, width: 0.35, height: 0.25)
+
+/// Whether the words read in `claimStrip` include the button's CLAIM.
+func claimInStrip(_ words: [Word]) -> Bool {
+    words.contains { firstMatch(claimPattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+}
+
+/// --gems: pictures of the battle screen with the modal out of the way, taken by the health look
+/// (which clicks only the X and the tile, and reads no words). A gem they show is noted
+/// (`GemWatch.sight`), and the loop's next look closes the modal to take it (`peekForGems`).
+/// Nothing is clicked here: the health look goes back to STATS by the tile as it always does.
+/// - The ad gem's button: the words in its strip of the last picture.
+/// - The floating gem: by its pixels, in two of the pictures at least (one alone may be a
+///   picture of something else purple).
+func noteGemsInSight(_ pictures: [CGImage]) {
+    guard options.gems, !stopRequested, recogniser.failure == nil, let last = pictures.last else { return }
+    let now = Date()
+    // The day's claims used up by the script's own count: the game's count is as high at least.
+    let ad = driver.gems.sighted?.ad != true && driver.gems.claimsToday(now) < driver.gems.rules.adClaimsPerDay
+        && claimInStrip(recognise(last, region: claimStrip))
+    let floating = driver.gems.sighted?.floating != true && floatingGemShown(in: pictures, atLeast: 2)
+    guard ad || floating else { return }
+    driver.gems.sight(ad: ad, floating: floating, at: now)
+    var fields: [String: Any] = ["ad": ad, "floating": floating]
+    if let wave = driver.wave { fields["wave"] = wave }
+    recordEvent("gemSighted", fields)
 }
 
 /// Finds the floating gem in the game's pictures and taps it, up to three times. It moves, so

@@ -192,6 +192,59 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         watch.newBattle()
         #expect(watch.floatingTaken == 0)
     }
+
+    @Test func aGemSeenWhileTheModalWasClosedMakesALookDueWhateverTheTimerSays() {
+        var watch = GemWatch()
+        watch.looked(at: start, claimed: 1)
+        watch.floatingLooked(at: start, wave: 100, tapped: true)
+        let now = start.addingTimeInterval(120)
+        #expect(!watch.peekDue(at: now, wave: 120))
+        watch.sight(ad: true, floating: false, at: now)
+        #expect(watch.peekDue(at: now, wave: 120))
+        // A sighting does not move the timer: it is the look that takes the gem that does.
+        #expect(!watch.adGemDue(at: now) && !watch.floatingGemDue(at: now, wave: 120))
+        // What is seen meanwhile is added, and the first sighting's time kept.
+        watch.sight(ad: false, floating: true, at: now.addingTimeInterval(7))
+        #expect(watch.sighted?.ad == true && watch.sighted?.floating == true && watch.sighted?.at == now)
+        watch.clearSighting()
+        #expect(!watch.peekDue(at: now, wave: 120))
+    }
+
+    @Test func aFloatingGemSeenAndThenNotFoundIsNotHeardOutForTwoMinutes() {
+        var watch = GemWatch()
+        watch.floatingSightingMissed(at: start)
+        #expect(!watch.floatingSightingsHeard(at: start.addingTimeInterval(119)))
+        watch.sight(ad: false, floating: true, at: start.addingTimeInterval(60))
+        #expect(watch.sighted == nil)
+        // The ad gem's button is read by its word, and is still heard.
+        watch.sight(ad: true, floating: true, at: start.addingTimeInterval(60))
+        #expect(watch.sighted?.ad == true && watch.sighted?.floating == false)
+        #expect(watch.floatingSightingsHeard(at: start.addingTimeInterval(120)))
+    }
+
+    @Test func aFloatingGemCanOnlyBeThereFromWaveTenAndTenARun() {
+        var watch = GemWatch()
+        #expect(!watch.floatingGemPossible(wave: 9))
+        #expect(watch.floatingGemPossible(wave: 10))
+        // Unlike the timer, no gap in time is asked for: one in sight is taken.
+        watch.floatingLooked(at: start, wave: 10, tapped: true)
+        #expect(watch.floatingGemPossible(wave: 11))
+        for _ in 0..<9 { watch.floatingLooked(at: start, wave: 11, tapped: true) }
+        #expect(!watch.floatingGemPossible(wave: 500))
+        watch.newBattle()
+        #expect(watch.floatingGemPossible(wave: 10))
+    }
+
+    @Test func theClaimStripIsReadForTheButtonsWord() {
+        func words(_ texts: String...) -> [Word] { texts.map { Word(text: $0, box: CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.1)) } }
+        #expect(claimInStrip(words("6", "CLAIM")))
+        #expect(claimInStrip(words("◆ 6 CLAIM")))
+        #expect(claimInStrip(words(" CLAIM ")))
+        #expect(!claimInStrip(words("CLAIMED")))
+        #expect(!claimInStrip(words("Claim all")))
+        #expect(!claimInStrip(words("$ 912.76K", "1704")))
+        #expect(!claimInStrip([]))
+    }
 }
 
 /// A battle screen 642 wide, drawn with what `draw` adds, as the matcher sees it.

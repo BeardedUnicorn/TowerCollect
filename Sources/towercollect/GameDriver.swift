@@ -417,7 +417,10 @@ func openModal() -> Look? {
     }
 }
 
-func closeModal() {
+/// Closes the modal, and gives the look that showed it closed (for what else it shows: a gem,
+/// `takeGemsInSight`).
+@discardableResult
+func closeModal() -> Look? {
     bring("close the modal", until: { !$0.modalOpen }) { seen in
         guard let title = seen.title else { return false }
         // The X is a third of the window to the right of the title's middle and sits a little
@@ -954,7 +957,7 @@ struct SleepWatch: Sendable {
 /// (a game that was paused when the Mac slept is still paused). Then back to STATS.
 func afterWake(slept seconds: Double) {
     driver.held(seconds)
-    closeModal()
+    takeGemsInSight(closeModal(), during: "look after a wake")
     let seen = stopRequested ? nil : look()
     let speed = seen.flatMap(speedShown)?.value
     var fields: [String: Any] = ["seconds": (seconds * 10).rounded() / 10]
@@ -987,7 +990,8 @@ func afterWake(slept seconds: Double) {
 /// `under` is the screenshot that showed the modal, kept when the battle had ended behind it:
 /// it is the picture the darker background can be learned from.
 func lookBehindModal(under image: CGImage) {
-    closeModal()
+    // (A gem is only taken from the battle screen: not when the battle has ended behind the modal.)
+    takeGemsInSight(closeModal(), during: "stall check")
     guard !stopRequested, let seen = look() else { return }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)

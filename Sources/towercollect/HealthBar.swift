@@ -467,6 +467,8 @@ func glimpseHealth() {
     var laps = Laps()
     // Out: the X, and pictures until two running read the same.
     var read: HealthRead? = nil, last: HealthRead? = nil
+    // The pictures the bar was read from: the battle with the modal out of the way (for a gem).
+    var barPictures: [CGImage] = []
     var limit = Date().addingTimeInterval(0.7)
     let closePoint = pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y))
     tap(closePoint, wait: 0.05)
@@ -474,6 +476,8 @@ func glimpseHealth() {
     while Date() < limit, !stopRequested {
         guard let image = picture(of: window) else { pause(0.03); continue }
         if let now = readHealth(image, words: [], mayVote: false) {
+            // (The last three: a look whose readings keep differing takes a picture every 30 ms.)
+            barPictures = barPictures.suffix(2) + [image]
             // (Current moves from one picture to the next; max is what has to hold.)
             if now.max == last?.max { read = now; break }
             // The first reading of the bar: the modal is out of the way, and the second reading
@@ -572,6 +576,12 @@ func glimpseHealth() {
     let ended = healthLookWatch.took(seconds, read: read != nil, back: back)
     if environment["TOWER_DRIVE_DEBUG"] != nil {
         FileHandle.standardError.write(String(format: "health look: %@, %@ after %.2fs\n", read == nil ? "bar NOT read" : "bar read", back ? "back on STATS" : "NOT back by place", seconds).data(using: .utf8)!)
+    }
+    // --gems: a gem in those pictures is noted, and the loop's next look takes it. Looked for
+    // once the tile has been clicked: the modal is not kept closed any longer for it.
+    if !barPictures.isEmpty {
+        noteGemsInSight(barPictures)
+        laps.lap("health look: gems")
     }
     guard !back, !stopRequested else { return }
     // The slow way back, as after a look for a gem. (If the battle has ended there is no modal

@@ -694,7 +694,7 @@ private func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .n
 /// on STATS. If the list does not open with the game paused it is tried once with it running.
 func readPerksDuringRun() {
     let began = Date()
-    closeModal()
+    takeGemsInSight(closeModal(), during: "perk list")
     var over = false
     var paused = false
     // How the pause came out: the speed is set again whenever one was tried and not undone since.
@@ -751,7 +751,7 @@ func readPerksDuringRun() {
 /// choice is opened again while the bar still says so.
 func offerPerkChoice() {
     let began = Date()
-    closeModal()
+    takeGemsInSight(closeModal(), during: "perk choice")
     var over = false
     var stopped: SpeedOutcome? = nil
     defer {
