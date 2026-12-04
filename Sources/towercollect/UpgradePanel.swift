@@ -490,22 +490,32 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 /// then left paused with the modal closed, which is where a sweep begins, and the sweep sets it
 /// going again. (They were two pauses, each with its own closing, pausing, speed and opening.)
 func buyDuringRun(_ state: UpgradeState, why: String, thenSweep: Bool = false) {
-    let began = Date()
+    let began = AwakeClock()
     closeModal()
-    let paused = !stopRequested && setSpeed(0, must: false)
+    let pause: SpeedOutcome? = stopRequested ? nil : setSpeed(0, must: false)
+    let paused = pause?.isAt(0) ?? false
     let wave = driver.wave ?? 0
-    let result = stopRequested ? (levels: 0, cost: 0.0, lines: []) : buyPlanned(state, wave: wave)
+    // Buying goes by a panel that stands still: with the game running, cash and free levels move
+    // under the count (2026-12-03, 03:52: the cash fell by what fits no number of levels).
+    var result: (levels: Int, cost: Double, lines: [[String: Any]]) = (0, 0, [])
+    if paused, !stopRequested {
+        result = buyPlanned(state, wave: wave)
+    } else if !stopRequested, pause != .battleOver {
+        print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
+    }
     let sweepNext = thenSweep && paused && !stopRequested
     if !sweepNext {
-        if paused, !stopRequested, !setSpeed(options.gameSpeed, must: false) {
-            print(timePrefix(stamp()) + warning("the game was paused to buy upgrades and its speed could not be set again. Set it by hand."))
+        if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain {
+            let back = setSpeed(options.gameSpeed, must: false)
+            if let text = AfterPause.warning(for: back, after: "to buy upgrades") { print(timePrefix(stamp()) + warning(text)) }
         }
-        if !stopRequested { _ = showStats() }
+        if !stopRequested, pause != .battleOver { _ = showStats() }
     }
     nothingKnownSince = nil
     // The game stood still for the visit: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
-    let seconds = Date().timeIntervalSince(began)
+    // Seconds awake: a visit the Mac slept through is not that much longer (`SleepWatch`).
+    let seconds = began.seconds()
     if paused { driver.held(seconds) }
     recordEvent("upgradeVisit", ["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
                                  "seconds": (seconds * 100).rounded() / 100, "paused": paused, "stats": result.lines.count,

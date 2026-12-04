@@ -41,6 +41,62 @@ private let tile = ("Wave 5", 0.582, 0.568)
     }
 }
 
+@Suite struct PausedGameTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    // 2026-12-03, 08:27: a visit to the upgrade panel clicked the game to x0.0 and could not
+    // read the speed back. It took the game for running, set no speed again, and the game stood.
+    @Test func theSpeedIsSetAgainAfterAPauseThatCouldNotBeConfirmed() {
+        #expect(AfterPause.step(pause: .unread) == .setSpeedAgain)
+        #expect(AfterPause.step(pause: .reached) == .setSpeedAgain)
+        #expect(AfterPause.step(pause: .notOffered(1)) == .setSpeedAgain)
+        // No pause was tried (a stop was asked for), or the battle was over already.
+        #expect(AfterPause.step(pause: nil) == .leaveIt)
+        #expect(AfterPause.step(pause: .battleOver) == .leaveIt)
+    }
+
+    @Test func onlyASpeedReadAsZeroIsAPause() {
+        #expect(SpeedOutcome.reached.isAt(0))
+        #expect(!SpeedOutcome.unread.isAt(0))
+        #expect(!SpeedOutcome.battleOver.isAt(0))
+        // The game would not go below x1: it is not paused.
+        #expect(!SpeedOutcome.notOffered(1).isAt(0))
+        #expect(SpeedOutcome.notOffered(4.5).isAt(4.5))
+    }
+
+    // 2026-12-03, 15:11: the battle ended while the speed was being set after a sweep, and the
+    // log told the player to set it by hand. The next battle's set-up had it at x5.0.
+    @Test func aBattleThatEndsWhileTheSpeedIsSetIsNotAWarning() {
+        #expect(AfterPause.warning(for: .battleOver, after: "for a sweep of STATS") == nil)
+        #expect(AfterPause.warning(for: .reached, after: "for a sweep of STATS") == nil)
+        #expect(AfterPause.warning(for: .unread, after: "for a sweep of STATS")?.contains("Set it by hand") == true)
+    }
+
+    @Test func aLookBehindTheModalSetsAPausedGameGoing() {
+        #expect(StallWatch.shouldSetSpeed(seen: 0, checks: 1))
+        // Running, at the speed asked for or a slower one the game offers: left alone.
+        #expect(!StallWatch.shouldSetSpeed(seen: 5, checks: 1))
+        #expect(!StallWatch.shouldSetSpeed(seen: 4.5, checks: 3))
+        // A speed that cannot be read: tried from the second look on.
+        #expect(!StallWatch.shouldSetSpeed(seen: nil, checks: 1))
+        #expect(StallWatch.shouldSetSpeed(seen: nil, checks: 2))
+    }
+
+    @Test func aSleepIsTheWallClockRunningOnWithoutTheUptime() {
+        var watch = SleepWatch(wall: start, uptime: 500)
+        // Awake: both clocks went on a second.
+        #expect(watch.slept(wall: start.addingTimeInterval(1), uptime: 501) == nil)
+        // The night of 2026-12-03: 19,438 seconds asleep, 14 awake around them.
+        #expect(watch.slept(wall: start.addingTimeInterval(1 + 19_452), uptime: 515) == 19_438)
+        // Told once.
+        #expect(watch.slept(wall: start.addingTimeInterval(1 + 19_453), uptime: 516) == nil)
+    }
+
+    @Test func aVisitIsAsLongAsTheMacWasAwakeForIt() {
+        #expect(AwakeClock(uptime: 500).seconds(uptime: 514) == 14)
+    }
+}
+
 @Suite struct RecogniserOutageTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 
@@ -95,6 +151,13 @@ private let tile = ("Wave 5", 0.582, 0.568)
     @Test func theSpeedIsReadAtAnyValue() {
         #expect(look([coinsMultiplier, ("x5.0", 0.70, 0.505)]).speed?.value == 5)
         #expect(look([("x1.5O", 0.70, 0.505)]).speed?.value == 1.5)
+        // As a paused game may be read, the same way on every look: a capital X, a small o, a comma.
+        #expect(speedValue(of: "X0.o") == 0)
+        #expect(speedValue(of: "x0,0") == 0)
+        #expect(speedValue(of: "× 0.0") == 0)
+        #expect(speedValue(of: "x") == nil)
+        #expect(speedValue(of: "x1.5.0") == nil)
+        #expect(speedValue(of: "Max") == nil)
     }
 
     // The All Coins Bonuses pop-up, as the recogniser gave it: rows of multipliers, the first of

@@ -483,8 +483,7 @@ let speedStrip = CGRect(x: 0.5, y: 0.40, width: 0.46, height: 0.22)
 func speedInStrip(_ image: CGImage) -> (value: Double, x: CGFloat, y: CGFloat)? {
     let strip = speedStrip
     for word in recognise(image, region: strip) {
-        let text = word.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
-        guard let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) else { continue }
+        guard let value = speedValue(of: word.text) else { continue }
         // A region's words are placed within the region: put this one back in the window.
         return (value, strip.minX + word.box.midX * strip.width, strip.minY + word.box.midY * strip.height)
     }

@@ -427,20 +427,27 @@ var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 /// paused for it: no wave goes by unread, and the figures are all of one moment. The speed
 /// control is under the modal, so pausing is close, pause, open; and the same to carry on.
 func sweepDuringRun(alreadyPaused: Bool = false) {
-    let began = Date()
-    driver.lastSweepAt = began
+    let began = AwakeClock()
+    driver.lastSweepAt = Date()
     // After a visit to the upgrade panel the modal is closed and the game paused already.
     if !alreadyPaused { closeModal() }
-    let paused = alreadyPaused || (!stopRequested && setSpeed(0, must: false))
-    let sweep = stopRequested ? nil : sweepStats()
+    let pause: SpeedOutcome? = alreadyPaused ? .reached : (stopRequested ? nil : setSpeed(0, must: false))
+    let paused = pause?.isAt(0) ?? false
+    let sweep = stopRequested || pause == .battleOver ? nil : sweepStats()
     // The list is at its end now: Total Enemies is back towards the top.
-    var found = !stopRequested && showStats(back: true) != nil
-    if paused, !stopRequested {
+    var found = !stopRequested && pause != .battleOver && showStats(back: true) != nil
+    // The speed is set again whenever a pause was tried, confirmed or not (`AfterPause`).
+    if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain {
         closeModal()
-        if !setSpeed(options.gameSpeed, must: false) {
-            print(timePrefix(stamp()) + warning("the game was paused for a sweep of STATS and its speed could not be set again. Set it by hand."))
+        let back = setSpeed(options.gameSpeed, must: false)
+        if let text = AfterPause.warning(for: back, after: "for a sweep of STATS") { print(timePrefix(stamp()) + warning(text)) }
+        if back == .battleOver {
+            // The battle ended as the sweep did: the loop's next look finds its GAME STATS box.
+            print(timePrefix(stamp()) + paint("the battle ended while the speed was being set after the sweep", .dim))
+            found = false
+        } else {
+            found = showStats() != nil
         }
-        found = showStats() != nil
     }
     if found {
         statsLost.store(false, ordering: .relaxed)
@@ -450,12 +457,12 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     driver.lastSweepAt = Date()
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
-    if paused { driver.held(Date().timeIntervalSince(began)) }
+    if paused { driver.held(began.seconds()) }
     guard let sweep = sweep, sweep.rowCount > 0 else {
         print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
         return
     }
-    let seconds = Date().timeIntervalSince(began)
+    let seconds = began.seconds()
     // Only a pass made with the game paused teaches: otherwise the figures move between screenshots.
     let taught = paused ? learnMore(sweep) : (taught: 0, learned: 0)
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]

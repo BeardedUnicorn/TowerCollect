@@ -4,6 +4,7 @@ import AppKit
 import CoreGraphics
 import CoreImage
 import Foundation
+import IOKit.ps
 import ImageIO
 import Synchronization
 import Vision
@@ -56,6 +57,13 @@ func watchForInterrupt() {
     signal(SIGHUP) { _ in
         if stopFlag.exchange(true, ordering: .relaxed) { _exit(129) }
     }
+}
+
+/// Whether the Mac is running from its battery.
+func onBattery() -> Bool {
+    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+          let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
+    return (source as String) == "Battery Power"
 }
 
 /// What the run was made with, written once as `run.json` beside its readings: whoever reads
@@ -244,6 +252,10 @@ func runStats() -> Never {
     driver.lastSweepAt = Date()
     driver.waveSeenAt = Date()
     var outageSaid = false
+    var sleepWatch = SleepWatch()
+    if onBattery() {
+        say(warning("the Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
+    }
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
@@ -258,7 +270,13 @@ func runStats() -> Never {
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
+        let playerPaused = pauseRequested
         waitWhilePaused()
+        // A Mac that slept since the last look: the game is where it was left, paused or not.
+        // (After a pause of the player's own the game is theirs: the clocks are only read.)
+        if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
+            autoreleasepool { afterWake(slept: asleep) }
+        }
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         let failingSince = recogniser.failingSince
