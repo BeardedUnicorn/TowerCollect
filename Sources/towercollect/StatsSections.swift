@@ -128,6 +128,9 @@ enum FigureFormat: CaseIterable, Sendable {
     static func place(of character: String) -> GlyphPlace { figureCharacters.contains(character) ? .figure : .ending }
 }
 
+/// Whether a figure as read (spaces and all) is one of the forms the list writes.
+func isWrittenFigure(_ text: String) -> Bool { FigureFormat.of(FigureFormat.compact(text)) != nil }
+
 /// What the matcher is sure a glyph could be: as a figure (a digit, a point, a percent sign)
 /// and as anything else (a letter, "$", a bracket). Each kind is weighed only against its own,
 /// which is what keeps an 8 from a B and a 0 from an O; which kind stands where is settled by
@@ -358,7 +361,10 @@ struct StatsSweep: Sendable {
     /// same label had on the one before, or else the last section met. A figure spelled by glyph
     /// stands: one the recogniser gave on a later screenshot does not take its place (a row the
     /// list's edge cut was read "LS" for 15 on the survey of 2026-12-04, after its glyphs had been
-    /// spelled whole).
+    /// spelled whole). Nor does a figure that is no form the list writes (`FigureFormat`) take the
+    /// place of one that is: the list stands still while it is read, so the two are one figure read
+    /// twice, and the one that is no form is the misreading (ROUND STATS of 2026-12-04 read Inner
+    /// Land Mines as "606.80B" on one screen and "606.80฿" on the next, and kept the second).
     mutating func add(_ rows: [StatsRow]) { add(rows.map { ReadRow(row: $0) }) }
 
     mutating func add(_ rows: [ReadRow]) {
@@ -370,10 +376,13 @@ struct StatsSweep: Sendable {
             let key = "\(name)/\(row.label)"
             sightings[key, default: 0] += 1
             seen[key, default: []].append(read)
+            let held = sections[at].rows.firstIndex(where: { $0.label == row.label })
             let spelled = readers[key] == .glyph && read.by != .glyph
-            if let by = read.by, row.value != nil, !spelled { readers[key] = by }
-            if let held = sections[at].rows.firstIndex(where: { $0.label == row.label }) {
-                if let value = row.value, !spelled { sections[at].rows[held].value = value }
+            let formless = held.flatMap { sections[at].rows[$0].value }.map(isWrittenFigure) == true && !(row.value.map(isWrittenFigure) ?? false)
+            let stands = spelled || formless
+            if let by = read.by, row.value != nil, !stands { readers[key] = by }
+            if let held = held {
+                if let value = row.value, !stands { sections[at].rows[held].value = value }
             } else {
                 sections[at].rows.append((row.label, row.value))
             }

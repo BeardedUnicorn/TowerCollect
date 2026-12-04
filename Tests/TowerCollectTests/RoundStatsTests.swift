@@ -99,6 +99,21 @@ private let roundStats: [(String, Double, Double)] = [
         #expect((again.sweep.object["Damage"] as? [String: String])?["Death Ray"] == "32.96Q")
     }
 
+    @Test func aFigureInAWrittenFormIsNotReplacedByOneThatIsNot() {
+        // The T14 battle of 2026-12-04: "606.80B" on one screen, "606.80฿" on the next.
+        var sweep = StatsSweep()
+        sweep.add([StatsRow(section: "Damage", label: "Inner Land Mines", value: "606.80B"), StatsRow(section: "Damage", label: "Flame Bot", value: "1.5Fů")])
+        sweep.add([StatsRow(section: "Damage", label: "Inner Land Mines", value: "606.80฿"), StatsRow(section: "Damage", label: "Flame Bot", value: "1.55q")])
+        // Text that is no figure at all still goes by the later reading.
+        sweep.add([StatsRow(section: "Battle Report", label: "Killed By", value: "Bass")])
+        sweep.add([StatsRow(section: "Battle Report", label: "Killed By", value: "Boss")])
+        sweep.settle()
+        let damage = sweep.object["Damage"] as? [String: String]
+        #expect(damage?["Inner Land Mines"] == "606.80B")
+        #expect(damage?["Flame Bot"] == "1.55q")
+        #expect((sweep.object["Battle Report"] as? [String: String])?["Killed By"] == "Boss")
+    }
+
     /// The Damage screen of the battle of 2026-12-04 (T13 W121), when TOWER_FIXTURES_ROOT is the out folder that has it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func aLetterReadAsADigitIsSpelledOrLeftUnread() throws {
         guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"],

@@ -333,6 +333,11 @@ import Testing
         #expect(model.upgrades.cash == 745_400)
         #expect(model.upgrades.waiting == "Damage, 132 more for $154.64M")
         #expect(model.pauses.visits == 1 && model.pauses.sweeps == 1)
+        // A look at the cash by everyWaves that bought nothing: what it waits for and the cash, no visit.
+        model.take(EventFacts(kind: "upgradeCheck", fields: ["why": "waves", "preset": "Farm", "cash": 1_200_000.0, "waiting": "Damage, 132 more for $154.64M",
+                                                              "seconds": 1.4, "title": "Tier7-Wave1360"]))
+        #expect(model.upgrades.cash == 1_200_000 && model.upgrades.cashWave == 1360)
+        #expect(model.upgrades.visits == 1 && model.pauses.visits == 1)
         #expect(model.pauses.seconds == 75.3)
         #expect(model.gameSkipped == "179")
         #expect(model.battles.last?.upgradeLevels == 95)

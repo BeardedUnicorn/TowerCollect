@@ -302,6 +302,30 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
                              PresetEntry(key: key("Attack Range"), name: "Attack Range", to: nil, fromWave: 50)])
     }
 
+    @Test func aPresetMayAskForAVisitEverySoManyWaves() throws {
+        let presets = try parse(#"{ "Push": { "everyWaves": 5, "buy": [] }, "Farm": { "buy": [] } }"#)
+        #expect(presets["Push"]?.everyWaves == 5)
+        #expect(presets["Farm"]?.everyWaves == nil)
+        for bad in ["0", "2.5", "\"five\""] {
+            #expect(throws: UpgradeError("preset Push: everyWaves is a whole number of waves, 1 or more")) {
+                try parse(#"{ "Push": { "everyWaves": \#(bad), "buy": [] } }"#)
+            }
+        }
+    }
+
+    @Test func aVisitByWavesIsDueEverySoManyWavesOnceTheLevelsAreKnown() {
+        // From the battle's start: wave 5 is the first, then five after each visit or look at the cash.
+        #expect(!waveVisitDue(every: 5, wave: 4, lastVisitWave: nil, levelsKnown: true))
+        #expect(waveVisitDue(every: 5, wave: 5, lastVisitWave: nil, levelsKnown: true))
+        #expect(!waveVisitDue(every: 5, wave: 32, lastVisitWave: 28, levelsKnown: true))
+        #expect(waveVisitDue(every: 5, wave: 33, lastVisitWave: 28, levelsKnown: true))
+        // A wave skipped past the mark (Wave Skip) still makes it due.
+        #expect(waveVisitDue(every: 5, wave: 35, lastVisitWave: 28, levelsKnown: true))
+        // A preset without it, and a battle met part way with no export of its own, are not.
+        #expect(!waveVisitDue(every: nil, wave: 100, lastVisitWave: nil, levelsKnown: true))
+        #expect(!waveVisitDue(every: 5, wave: 100, lastVisitWave: nil, levelsKnown: false))
+    }
+
     @Test func aMistakeIsSaidAtTheStart() {
         #expect(throws: UpgradeError("preset Farm, buy entry 1: no upgrade is called \"Healht\"")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Healht", "to": 5 } ] } }"#)
@@ -352,7 +376,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: fromWave, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: buy, cardPresets, freeHorizonWaves, keepCash, notes, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: buy, cardPresets, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.

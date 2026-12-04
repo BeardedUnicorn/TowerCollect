@@ -209,6 +209,13 @@ final class UpgradeState: @unchecked Sendable {
     /// What the tool has bought this run, by name.
     var boughtLevels = 0
     var spent = 0.0
+    /// The wave of the last visit to the panel this battle, or of the last look at the cash that
+    /// found nothing to buy: where the preset's `everyWaves` counts from.
+    var lastVisitWave: Int? = nil
+
+    /// Whether this battle's levels are known: it was seen from its start, or an export of it has
+    /// been read.
+    var levelsKnown: Bool { battleBegan != nil || levels.export != nil }
 
     init(table: UpgradeTable, presets: [String: UpgradePreset], asked: String, exportPath: String?) {
         self.table = table
@@ -260,6 +267,7 @@ final class UpgradeState: @unchecked Sendable {
         levels = RunLevels(table: table, workshopFrom: export, at: date)
         battleBegan = date
         unavailable = []
+        lastVisitWave = nil
         choose(from: export)
     }
 
@@ -561,12 +569,28 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 /// `thenSweep`: a sweep of STATS is due as well, and is made under the same pause. The game is
 /// then left paused with the modal closed, which is where a sweep begins, and the sweep sets it
 /// going again. (They were two pauses, each with its own closing, pausing, speed and opening.)
-func buyDuringRun(_ state: UpgradeState, why: String, thenSweep: Bool = false) {
+///
+/// `ifAffordable`: no export has said what the cash is (a visit by the preset's `everyWaves`), so
+/// the cash is read off the battle screen once the modal is closed, and when it buys nothing of
+/// the preset the modal is opened again without pausing the game. A cash that cannot be read is
+/// looked for on the panel, as any visit does.
+func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false) {
     let began = AwakeClock()
-    takeGemsInSight(closeModal(), during: "upgrade visit")
+    let wave = driver.wave ?? 0
+    let closed = closeModal()
+    takeGemsInSight(closed, during: "upgrade visit")
+    if ifAffordable, !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cash), plan.buys.isEmpty {
+        state.lastVisitWave = wave
+        state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
+        if !stopRequested { _ = showStats() }
+        nothingKnownSince = nil
+        recordEvent("upgradeCheck", ["why": why, "preset": state.preset?.name ?? "", "cash": cash, "waiting": state.waiting ?? "",
+                                     "seconds": (began.seconds() * 100).rounded() / 100])
+        return
+    }
     let pause: SpeedOutcome? = stopRequested ? nil : setSpeed(0, must: false)
     let paused = pause?.isAt(0) ?? false
-    let wave = driver.wave ?? 0
+    state.lastVisitWave = wave
     // Buying goes by a panel that stands still: with the game running, cash and free levels move
     // under the count (2026-12-03, 03:52: the cash fell by what fits no number of levels).
     var result: (levels: Int, cost: Double, lines: [[String: Any]]) = (0, 0, [])
@@ -620,6 +644,7 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool) {
     // Buying goes by what the recogniser reads (the cards, the speed): not while it is failing.
     // (A new battle's levels are set going above all the same.)
     guard state.preset != nil, recogniser.failure == nil else { return }
+    state.lastVisitWave = wave ?? 0
     let result = buyPlanned(state, wave: wave ?? 0)
     say(paint("✓", .green) + " upgrades: \(result.levels) level\(result.levels == 1 ? "" : "s") bought at the set-up" + (result.cost > 0 ? " for $\(abbreviated(result.cost))" : ""))
     recordEvent("upgradeVisit", ["why": again ? "retry" : "set-up", "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
@@ -635,6 +660,14 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
     guard state.refresh(tier: tier, wave: wave), let wave = wave, let cash = state.levels.export?.cash,
           let plan = state.plan(wave: wave, cash: cash) else { return false }
     return !plan.buys.isEmpty
+}
+
+/// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`). Not while the
+/// card preset the choice went by is too old to buy by.
+func upgradesDueByWaves(_ state: UpgradeState) -> Bool {
+    guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(),
+          let wave = titleTierWave(lastPanelKey).wave else { return false }
+    return waveVisitDue(every: preset.everyWaves, wave: wave, lastVisitWave: state.lastVisitWave, levelsKnown: state.levelsKnown)
 }
 
 // MARK: - Probes
@@ -716,7 +749,8 @@ func showUpgradePlan(_ asked: String) {
     }
     let chosen = choosePreset(asked, from: presets, cardPreset: export.cardPreset)
     guard let preset = chosen.preset else { fail("--upgrades-plan: \(chosen.why)") }
-    print("preset \(preset.name) (\(chosen.why)): free upgrades counted on for \(preset.freeHorizonWaves) waves, $\(abbreviated(preset.keepCash)) kept")
+    print("preset \(preset.name) (\(chosen.why)): free upgrades counted on for \(preset.freeHorizonWaves) waves, $\(abbreviated(preset.keepCash)) kept"
+          + (preset.everyWaves.map { ", a visit every \($0) wave\($0 == 1 ? "" : "s")" } ?? ", a visit when the export is written"))
     print("")
     print("  " + "upgrade".padding(toLength: 24, withPad: " ", startingAt: 0) + "workshop   run   gained   free/wave   target")
     for entry in preset.buy {

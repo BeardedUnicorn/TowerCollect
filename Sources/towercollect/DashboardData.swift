@@ -183,6 +183,13 @@ extension CaptureModel {
                 pauses.visits += 1
                 pauses.visitSeconds += seconds
             }
+        case "upgradeCheck":
+            // A look at the cash by the preset's everyWaves that found nothing to buy: no visit.
+            upgrades.waiting = facts.texts["waiting"].flatMap { $0.isEmpty ? nil : $0 }
+            if let cash = facts.numbers["cash"] {
+                upgrades.cash = cash
+                upgrades.cashWave = facts.wave
+            }
         case "statsSweep":
             if facts.flags["paused"] == true {
                 pauses.sweeps += 1

@@ -684,6 +684,17 @@ taps is found again; if it still cannot, the burst is counted by the cash, the l
 (`note`) and a picture is kept (`upgrade-unread-….png`). Nothing is bought on a visit whose pause
 could not be read back: with the game running, cash and levels move under the count.
 
+**Every so many waves.** A battle on a high tier can be over before the game has written its
+export twice: the T14 pushes of 2026-12-04 lasted 3m56s and 5m18s, and were bought for once, at
+wave 28, and not at all. A preset with `"everyWaves": 5` also visits five waves after its last
+visit (or the battle's start), without waiting for an export. The levels are the last export's
+(or the workshop's, for a battle seen from its start) with what the tool has bought since, and a
+free level since then shows on its card's price, as above. There is no export to say the cash, so
+the modal is closed and the cash read off the battle screen first: when it buys nothing of the
+preset the modal is opened again at once, the game never paused, and `events.jsonl` has an
+`upgradeCheck` line (the cash, what the list waits for) instead of an `upgradeVisit`. A battle met
+part way is not bought for this way until an export of its own has been read.
+
 ```bash
 ./capture --upgrades-plan                 # the levels the export gives, and what would be bought now
 ./capture --upgrades-probe                # the panel as the tool reads it, tab by tab; buys nothing

@@ -512,7 +512,21 @@ struct UpgradePreset: Sendable, Equatable {
     var freeHorizonWaves: Int = 0
     /// Cash never spent (Project Funding goes by the cash held).
     var keepCash: Double = 0
+    /// A visit every this many waves, beside the one each export of the battle brings. The game
+    /// writes its export every five minutes, and a battle on a high tier can be over in less: the
+    /// T14 pushes of 2026-12-04 lasted 3m56s and 5m18s, and were bought for at wave 28 once, and
+    /// not at all. Nil: only when the export is written.
+    var everyWaves: Int? = nil
     var buy: [PresetEntry] = []
+}
+
+/// Whether a visit is due by a preset's `everyWaves`: that many waves since the last visit this
+/// battle (or since its start), and the battle's levels known: it was seen from its start, or an
+/// export of it has been read. A battle met part way, with no export of its own yet, is not bought
+/// for: the workshop levels are not its levels.
+func waveVisitDue(every: Int?, wave: Int, lastVisitWave: Int?, levelsKnown: Bool) -> Bool {
+    guard let every = every, every > 0, levelsKnown else { return false }
+    return wave >= (lastVisitWave ?? 0) + every
 }
 
 var upgradePresetsPath: String { "\(packageFolder?.path ?? ".")/upgrade-presets.json" }
@@ -522,7 +536,7 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "buy", "cardPresets", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "buy", "cardPresets", "notes", "why"]
 private let presetEntryKeys: Set<String> = ["stat", "to", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
@@ -557,6 +571,10 @@ func parsePresets(_ data: Data, table: UpgradeTable) throws -> [String: UpgradeP
         if let keep = body["keepCash"] {
             guard let cash = number(keep) ?? (keep as? String).flatMap(cashShown), cash >= 0 else { throw UpgradeError("preset \(name): keepCash is an amount of cash") }
             preset.keepCash = cash
+        }
+        if let every = body["everyWaves"] {
+            guard let waves = number(every), waves >= 1, waves == waves.rounded() else { throw UpgradeError("preset \(name): everyWaves is a whole number of waves, 1 or more") }
+            preset.everyWaves = Int(waves)
         }
         if let others = body["cardPresets"] {
             guard let names = others as? [String] else { throw UpgradeError("preset \(name): cardPresets is a list of card preset names") }
