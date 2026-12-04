@@ -75,7 +75,7 @@ struct UtilityPlaces {
     var found: Int
 }
 
-private func middle(_ values: [Double]) -> Double? {
+func middle(_ values: [Double]) -> Double? {
     guard !values.isEmpty else { return nil }
     return values.sorted()[values.count / 2]
 }
@@ -306,7 +306,7 @@ final class UtilityState: @unchecked Sendable {
     var homeY: Double? = nil
     var visitedTrip = -1, lastVisitTrip = -1_000, declinedTrip = -1
     /// A visit's length, there and back, as the last ones went.
-    var roundTrip = 3.5
+    var roundTrip = 2.0
     /// The last three visits' lengths. A visit is begun only when the longest of them fits in
     /// what is left of the wave: the average let visits of 5 to 7 seconds begin with 4 to spare
     /// (2026-12-04), and the wave's count stopped at the visit.
@@ -332,6 +332,8 @@ final class UtilityState: @unchecked Sendable {
     var every = 1
     var recent: [Bool] = []
     var visits = 0, overruns = 0, declined = 0, lostReturns = 0, corrected = 0
+    /// How often the list was found a row or so off Total Enemies and dragged back (`statsNudged`).
+    var nudged = 0
     var secondsInAll = 0.0
 
     /// A visit is over. When three of the last twenty ran over the end of their wave, visits are
@@ -363,13 +365,14 @@ final class UtilityState: @unchecked Sendable {
         standing = (0, 0, 0)
         (gap, backBias, homeY) = (nil, 0, nil)
         (visitedTrip, lastVisitTrip, declinedTrip) = (-1, -1_000, -1)
-        (roundTrip, watchedTrip, watchedAge, lastWaveSeconds) = (3.5, -1, 0, nil)
+        (roundTrip, watchedTrip, watchedAge, lastWaveSeconds) = (2.0, -1, 0, nil)
         pending = nil
         (lastTrips, returnCheck) = ([], nil)
         (returnedAt, watchedTrips) = (nil, 0)
         (misses, failedSearches, searchedAt, off) = (0, 0, nil, false)
         (every, recent) = (1, [])
         (visits, overruns, declined, lostReturns, corrected, secondsInAll) = (0, 0, 0, 0, 0, 0)
+        nudged = 0
     }
 }
 let utilityState = UtilityState()
@@ -391,7 +394,7 @@ extension ReadPipeline {
     /// reading reaches the writer before the wave's end does.
     func read(_ job: UtilityJob) {
         statsLane.async {
-            var reading = readUtility(job.image, title: job.title)
+            var reading = timed("readUtility") { readUtility(job.image, title: job.title) }
             utilityState.feedback.withLock { $0 = UtilityFeedback(trip: job.trip, firstRowY: reading.firstRowY, found: reading.found) }
             utilityState.watch.check(&reading)
             let read = reading
@@ -407,6 +410,50 @@ func noteStatsHome() {
     let y = Double(1 - first.box.midY), pitch = (Double(1 - last.box.midY) - y) / Double(statNames.count - 1)
     guard pitch > 0 else { return }
     utilityState.home.withLock { $0 = StatsHome(y: y, pitch: pitch, at: Date()) }
+}
+
+/// How far the list stands from its place, when three readings running have been incomplete
+/// with the rows a third of a row or more from where the last complete reading had them (down
+/// is positive): for the driver, which drags it back (`statsNudged`). Nil otherwise.
+///
+/// On the live run of 2026-12-04 a quicker drag back from Utility left the list coasting: one
+/// complete reading confirmed the return, the list came to rest a row on with Total Enemies cut
+/// in two, and every reading of the next eighteen waves was incomplete. Nothing looked for a
+/// list a row off its place: the rows were all there, and the slow search takes the half row
+/// the recogniser still reads for the section in view.
+let statsOff = Mutex<Double?>(nil)
+/// How many readings running have been so. Only the STATS lane touches it.
+nonisolated(unsafe) var statsOffLooks = 0
+
+/// The STATS lane has read a screenshot: whether the list stands off its place.
+func noteStatsOff(_ stats: StatsReading) {
+    guard !stats.complete, let stands = stats.rowsStand, let home = utilityState.home.withLock({ $0 }),
+          abs(stands - home.y) > home.pitch / 3 else {
+        // A reading with no word says nothing of where the list is.
+        if !stats.unread { statsOffLooks = 0 }
+        if stats.complete { statsOff.withLock { $0 = nil } }
+        return
+    }
+    statsOffLooks += 1
+    if statsOffLooks >= 3 { statsOff.withLock { $0 = stands - home.y } }
+}
+
+/// The list has stood off its place for three readings: one careful drag puts it back. True
+/// when the drag was made.
+func statsNudged() -> Bool {
+    guard let off = statsOff.withLock({ $0 }) else { return false }
+    statsOff.withLock { $0 = nil }
+    statsOffLooks = 0
+    guard abs(off) < 0.3, !stopRequested, let window = findWindow(owner: options.app) else { return false }
+    clickWindow = window
+    utilityState.nudged += 1
+    let x = window.bounds.midX
+    drag(from: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * 0.6),
+         to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 - off)), settle: 0.3)
+    if environment["TOWER_UTILITY_DEBUG"] != nil {
+        FileHandle.standardError.write(String(format: "utility: the list stood %+.3f of the height off its place and was dragged back\n", off).data(using: .utf8)!)
+    }
+    return true
 }
 
 /// A wave's Utility reading has arrived: a line of utility.csv, and it waits for the wave's row.
@@ -529,15 +576,60 @@ enum UtilityPlan {
 /// How a visit's drags are timed: quicker than the careful drag the set-up scrolls with, and
 /// still held before the lift so that the list does not fling. TOWER_UTILITY_DRAG gives other
 /// figures for a run ("steps,secondsAStep,hold,settle"), for finding what the game will take.
-let utilityDrag: (steps: Int, step: Double, hold: Double, settle: Double) = {
-    let given = (environment["TOWER_UTILITY_DRAG"] ?? "").split(separator: ",").compactMap { Double($0) }
+///
+/// Four more figures time the drags on the way there apart from those on the way back (without
+/// them the way there has the same steps and settle, and a hold of 0.2 seconds at the most). A
+/// ninth is the wait between two drags one after the other, and a tenth, 0, makes each way as
+/// many drags as fit inside the list instead of one carried past its edge.
+///
+/// One drag each way: the list follows the pointer past its own edge and past the window's, so
+/// the whole distance (1.2 to 1.3 of the window's height) is one press, one hold and one lift.
+/// On the live runs of 2026-12-04 two drags each way took 3.6 seconds a visit and one took 1.7,
+/// landing within half a row either way over 45 visits, every one read completely. Quicker than
+/// that did not hold: with twelve steps of 0.012 seconds and a hold of 0.2 on the way back, and
+/// ten steps and 0.1 on the way there (1.1 seconds a visit), the list coasted after the lift
+/// and came to rest one to six rows off, wave after wave.
+struct UtilityDrag: Sendable {
+    struct Timing: Sendable, Equatable {
+        var steps: Int, step: Double, hold: Double, settle: Double
+    }
+    var back: Timing
+    var there: Timing
+    /// Between two drags the list is left longer than after the last (see `visitUtility`).
+    var between: Double
+    var oneDrag: Bool
+
     // On the live runs of 2026-12-03: ten even steps of 0.02 seconds landed within a row or so;
     // twenty-four of 0.008 left the list coasting after the lift, and it came to rest two rows
     // from where the look that followed had seen it. So the steps slow towards the end (`drag`'s
     // `slowing`) and the hold is a little longer.
-    guard given.count == 4, given[0] >= 2, given.allSatisfy({ $0 >= 0 && $0 < 100 }) else { return (16, 0.015, 0.3, 0.15) }
-    return (Int(given[0]), given[1], given[2], given[3])
-}()
+    static let usual = UtilityDrag(back: Timing(steps: 16, step: 0.015, hold: 0.3, settle: 0.15),
+                                   there: Timing(steps: 16, step: 0.015, hold: 0.2, settle: 0.15), between: 0.3, oneDrag: true)
+
+    /// What "steps,secondsAStep,hold,settle[,the same four for the way there[,between[,oneDrag]]]" asks for.
+    init(_ text: String?) {
+        self = UtilityDrag.usual
+        let given = (text ?? "").split(separator: ",").compactMap { Double($0) }
+        guard given.count >= 4, given.allSatisfy({ $0 >= 0 && $0 < 100 }) else { return }
+        func timing(_ four: ArraySlice<Double>) -> Timing? {
+            let four = Array(four)
+            return four[0] >= 2 ? Timing(steps: Int(four[0]), step: four[1], hold: four[2], settle: four[3]) : nil
+        }
+        guard let back = timing(given[0..<4]) else { return }
+        self.back = back
+        there = Timing(steps: back.steps, step: back.step, hold: min(0.2, back.hold), settle: back.settle)
+        between = max(0.3, back.settle)
+        if given.count >= 8, let there = timing(given[4..<8]) { self.there = there }
+        if given.count >= 9 { between = given[8] }
+        if given.count >= 10 { oneDrag = given[9] != 0 }
+    }
+
+    init(back: Timing, there: Timing, between: Double, oneDrag: Bool) {
+        (self.back, self.there, self.between, self.oneDrag) = (back, there, between, oneDrag)
+    }
+}
+
+let utilityDrag = UtilityDrag(environment["TOWER_UTILITY_DRAG"])
 
 /// Whether the driver, on STATS with the wave's WAVE INFO in hand, should visit Utility now.
 func utilityVisitDue(now: Date = Date()) -> Bool {
@@ -660,29 +752,39 @@ func visitUtility() {
     let x = window.bounds.midX
     func point(_ fraction: Double) -> CGPoint { CGPoint(x: x, y: window.bounds.minY + window.bounds.height * fraction) }
     func scroll(_ distance: Double, down: Bool) {
-        let count = UtilityPlan.drags(distance, longest: bottom - top)
+        let count = utilityDrag.oneDrag ? (distance > 0 ? 1 : 0) : UtilityPlan.drags(distance, longest: bottom - top)
         guard count > 0 else { return }
         let each = distance / Double(count)
+        // Where the list comes to rest matters on the way back; on the way there a row or two is nothing.
+        let timing = down ? utilityDrag.there : utilityDrag.back
         for index in 0..<count where !stopRequested {
             // Between two drags the list is left a little longer than after the last: on the live
             // run of 2026-12-03, with 0.15 seconds between them, the game's window came forward
             // twice in some two hundred drags, which no drag of a sweep has done.
             drag(from: point(down ? top : bottom), to: point(down ? top + each : bottom - each),
-                 settle: index < count - 1 ? max(0.3, utilityDrag.settle) : utilityDrag.settle, steps: utilityDrag.steps, step: utilityDrag.step,
-                 // Where the list comes to rest matters on the way back; on the way there a row or two is nothing.
-                 hold: down ? min(0.2, utilityDrag.hold) : utilityDrag.hold, slowing: true)
+                 settle: index < count - 1 ? utilityDrag.between : timing.settle, steps: timing.steps, step: timing.step, hold: timing.hold, slowing: true)
         }
     }
+    var laps = Laps()
     scroll(distance, down: true)
+    laps.lap("Utility visit: drags there")
     var overran = false, onStats = false
+    // The section's screenshot waits for the lane until the one that follows the way back has
+    // gone to it: the lane reads one at a time, and the return is confirmed by its reading of
+    // Total Enemies (`utilityReturnLost`, which gives it a second and a half), while nothing
+    // waits on these six counts.
+    var taken: UtilityJob? = nil
+    defer { if let job = taken { pipeline.read(job) } }
     if !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
         onStats = true
-        pipeline.read(UtilityJob(capturedAt: shot.capturedAt, name: "\(shot.name)-utility.png", trip: trip, title: shown, crop: statsCropBox, image: shot.image))
+        taken = UtilityJob(capturedAt: shot.capturedAt, name: "\(shot.name)-utility.png", trip: trip, title: shown, crop: statsCropBox, image: shot.image)
         state.pending = (trip, target)
         overran = shown != key
     }
     guard !stopRequested else { return }
+    laps.lap("Utility visit: the picture there")
     if onStats { scroll(max(0, distance + state.backBias + (home.y - homeY)), down: false) }
+    laps.lap("Utility visit: drags back")
     // Back on STATS? A picture says, by the title's glyphs: no recognised look, which took a
     // second or two of the wave. Where the Total Enemies row came to rest is the lane's to say,
     // with its next reading (`utilityReturnLost`), and the slow search puts right what is not.
@@ -693,7 +795,13 @@ func visitUtility() {
         debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, and back on STATS")
         if shown == key { sendStats(shot) } else { overran = true }
     }
+    if let job = taken {
+        pipeline.read(job)
+        taken = nil
+    }
+    laps.lap("Utility visit: the picture back")
     if !back {
+        defer { laps.lap("Utility visit: Total Enemies searched for") }
         state.lostReturns += 1
         state.homeY = nil
         if showStats() != nil {
@@ -787,6 +895,7 @@ func utilityAccount(ran: Double) -> [String] {
     if state.overruns > 0 { notes.append("\(state.overruns) visit\(state.overruns == 1 ? "" : "s") ran over the end of the wave (utilityOverran)") }
     if state.declined > 0 { notes.append("\(state.declined) wave\(state.declined == 1 ? " was" : "s were") too short to leave") }
     if state.lostReturns > 0 { notes.append("Total Enemies had to be searched for after \(state.lostReturns)") }
+    if state.corrected + state.nudged > 0 { notes.append("the list was dragged back onto Total Enemies after \(state.corrected + state.nudged)") }
     if state.every > 1 { notes.append("visits ended at every \(state.every) waves") }
     if state.differed > 0 { notes.append("the skipped levels differed from the Wave Info modal's in \(state.differed) row\(state.differed == 1 ? "" : "s") (utilitySkipsDiffer)") }
     if !notes.isEmpty { lines.append("  " + notes.joined(separator: "; ") + ".") }

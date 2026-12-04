@@ -164,6 +164,8 @@ func yieldToUser() {
 /// can be found. A window opening or closing in front of the game is not that, and neither is
 /// someone bringing the game forward by hand, which makes it the front app first.
 func watchWindowOrder(after what: String) {
+    var laps = Laps()
+    defer { laps.lap("watchWindowOrder") }
     guard clickMode == .background, let window = clickWindow, let now = windowsInFront(of: window) else { return }
     let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid
     let wasFront = gameWasFrontApp, before = windowsInFrontSeen, rankBefore = windowRankSeen
@@ -193,6 +195,8 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false) {
     yieldToUser()
     guard !stopRequested else { return }
+    var laps = Laps()
+    defer { laps.lap("drag") }
     defer { if clickMode == .screen { pointerLeftAt = end } }
     let window = clickMode == .background ? clickWindow : nil
     func post(_ type: CGEventType, _ point: CGPoint) {
@@ -547,7 +551,7 @@ func titleKey(_ pixels: Pixels, _ image: CGImage) -> String? {
     guard pieces.count >= 10 else { return nil }
     if matcherAvailable {
         // The Wave Info lane adds to the templates as it learns.
-        learningLock.lock()
+        timed("titleKey: waiting for the learning lock") { learningLock.lock() }
         let title = spell(pixels, GlyphRun(pieces: pieces, top: place.top, unit: place.unit), with: glyphTemplates().title, white: true)
         learningLock.unlock()
         if title.sure, firstMatch(#"^Tier\d+-Wave\d+$"#, in: title.text) != nil { return title.text }
@@ -575,9 +579,11 @@ enum Showing {
 /// can find by its pixels; with the title in place and no table, the modal is on STATS. Where the
 /// layout cannot be found by pixels at all (a window size the cut does not fit), the recogniser
 /// is asked, which is slower.
-func showing(_ image: CGImage) -> Showing {
+func showing(_ image: CGImage) -> Showing { timed("showing") { showingUntimed(image) } }
+
+private func showingUntimed(_ image: CGImage) -> Showing {
     guard let pixels = Pixels(image) else { return .neither }
-    if let glyphs = panelGlyphs(pixels) {
+    if let glyphs = timed("showing: panelGlyphs", { panelGlyphs(pixels) }) {
         titlePlace = TitlePlace(span: glyphs.titleSpan, line: glyphs.titleLine, top: glyphs.title.top, unit: glyphs.title.unit,
                                 width: pixels.width, height: pixels.height)
         if let key = titleKey(pixels, image) { return .waveInfo(key) }
@@ -600,7 +606,9 @@ struct Screenshot: Sendable {
     var image: CGImage
 }
 
-func takeShot() -> Screenshot? {
+func takeShot() -> Screenshot? { timed("takeShot") { takeShotUntimed() } }
+
+private func takeShotUntimed() -> Screenshot? {
     guard let window = findWindow(owner: options.app) else { return nil }
     let (capturedAt, name) = captureStamp()
     let path = "\(outDir)/\(name).png"
@@ -719,7 +727,7 @@ func visitWaveInfo() {
     let left = Date(), trip = currentTrip
     pipeline.visitBegins(trip)
     defer { pipeline.visitEnds(trip, seconds: Date().timeIntervalSince(left)) }
-    if let (shot, key) = switchTo(stats: false) {
+    if let (shot, key) = timed("WAVE INFO visit: there", { switchTo(stats: false) }) {
         if key != lastPanelKey {
             // The wave turned again on the way here: this is the next wave's table, and the one
             // meant has gone unread.
@@ -732,7 +740,7 @@ func visitWaveInfo() {
     } else {
         pipeline.noWaveInfo(for: currentTrip)
     }
-    if let (shot, key) = switchTo(stats: true), key == lastPanelKey { sendStats(shot) }
+    if let (shot, key) = timed("WAVE INFO visit: back", { switchTo(stats: true) }), key == lastPanelKey { sendStats(shot) }
 }
 
 /// The user's set-up: pause, open the modal, find Total Enemies on STATS, screenshot WAVE INFO

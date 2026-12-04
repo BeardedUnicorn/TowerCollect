@@ -546,6 +546,8 @@ func writeLearned(_ templates: GlyphTemplates, to path: String, keepingOld: Bool
 /// could not be read whole is kept, under another name, the first time this writes.
 func saveLearned() {
     guard learningPersists else { return }
+    var laps = Laps()
+    defer { laps.lap("saveLearned") }
     let pending = GlyphSet.allCases.flatMap { learning.learners[$0]!.pending($0) }
     learned.pending = pending.isEmpty ? nil : pending
     do {

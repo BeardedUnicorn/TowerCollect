@@ -354,6 +354,8 @@ func runStats() -> Never {
                     } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
                         // One wave for too long: the battle may be over behind the modal.
                         lookBehindModal(under: shot.image)
+                    } else if statsNudged() {
+                        // The list had come to rest a row or so off Total Enemies: it has been dragged back.
                     } else if utilityReturnLost() {
                         // The last visit to Utility left the list off Total Enemies: it has been found again.
                     } else if utilityVisitDue() {
@@ -559,6 +561,7 @@ func sayClosingSummary() {
             + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
+    for line in timings.lines { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))

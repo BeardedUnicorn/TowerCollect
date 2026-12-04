@@ -464,6 +464,7 @@ func glimpseHealth() {
           let closeAt = healthPlaces.close, let tileAt = healthPlaces.tile, let window = findWindow(owner: options.app) else { return }
     clickWindow = window
     let began = Date()
+    var laps = Laps()
     // Out: the X, and pictures until two running read the same.
     var read: HealthRead? = nil, last: HealthRead? = nil
     var limit = Date().addingTimeInterval(0.7)
@@ -486,6 +487,7 @@ func glimpseHealth() {
         }
         pause(0.03)
     }
+    laps.lap(read != nil ? "health look: out, bar read" : "health look: out, bar not read twice")
     if var read = read {
         read.seenTwice = true
         healthLooks.read += 1
@@ -534,6 +536,7 @@ func glimpseHealth() {
             FileHandle.standardError.write("health look: no reading of the bar; the picture shows \(what) (kept as \(file))\n".data(using: .utf8)!)
         }
     }
+    laps.lap("health look: between")
     if alive, !back, !stopRequested {
         let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
         tap(tile, wait: 0.05)
@@ -564,6 +567,7 @@ func glimpseHealth() {
             pause(0.03)
         }
     }
+    laps.lap(back ? "health look: back by place" : "health look: not back by place")
     let seconds = Date().timeIntervalSince(began)
     let ended = healthLookWatch.took(seconds, read: read != nil, back: back)
     if environment["TOWER_DRIVE_DEBUG"] != nil {
@@ -573,6 +577,7 @@ func glimpseHealth() {
     // The slow way back, as after a look for a gem. (If the battle has ended there is no modal
     // to open, and the loop finds that out on its next look.)
     if let seen = look(), seen.screen == .battleEnded || seen.screen == .mainMenu { sawScreen(seen.screen, image: seen.image) } else { _ = showStats() }
+    laps.lap("health look: the slow way back")
     nothingKnownSince = nil
     if ended {
         recordEvent("healthLooksOff", ["made": healthLookWatch.made, "why": read == nil ? "the bar was not read" : "the modal did not come back by its place"])

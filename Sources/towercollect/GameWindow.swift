@@ -19,6 +19,8 @@ struct GameWindow: Sendable {
 }
 
 func findWindow(owner: String) -> GameWindow? {
+    var laps = Laps()
+    defer { laps.lap("findWindow") }
     let listOptions: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
     guard let list = CGWindowListCopyWindowInfo(listOptions, kCGNullWindowID) as? [[String: Any]] else { return nil }
     var best: GameWindow? = nil
@@ -350,7 +352,7 @@ final class WaitBox<Value>: @unchecked Sendable {
 
 let camera = WindowCamera()
 /// The game window's picture, in memory.
-func picture(of window: GameWindow) -> CGImage? { camera.picture(of: window) }
+func picture(of window: GameWindow) -> CGImage? { timed("picture") { camera.picture(of: window) } }
 
 /// Writes a picture to a file as a PNG. Lossless, so it reads the same afterwards.
 @discardableResult

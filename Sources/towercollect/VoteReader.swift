@@ -76,6 +76,8 @@ final class Shot: @unchecked Sendable {
         let ready = made[preparation]
         lock.unlock()
         if let ready = ready { return ready }
+        var laps = Laps()
+        defer { laps.lap(preparation.scale == 1 ? "prepare a picture" : "prepare a picture, scaled") }
         var result = image
         if preparation.grey || preparation.invert {
             var filtered = CIImage(cgImage: image)
@@ -162,7 +164,7 @@ final class Recogniser: @unchecked Sendable {
         }
         do {
             if let limit = failsAfter, number > limit { throw RecogniserStopped() }
-            let words = try request(image, region, level, onCPU)
+            let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
             if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
             return words
         } catch {

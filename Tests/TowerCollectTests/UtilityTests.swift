@@ -157,12 +157,12 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
     /// 3.5, 5.2 and 6.7 seconds is under five, and a visit of 6.7 does not fit where five does.
     @Test func aVisitIsTakenToNeedWhatTheLongestOfTheLastThreeDid() {
         let state = UtilityState()
-        #expect(state.expectedTrip == 3.5)
+        #expect(state.expectedTrip == 2.0)
         state.lastTrips = [5.2, 6.7, 4.4]
         #expect(state.expectedTrip == 6.7)
         #expect(!UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
         state.lastTrips = [3.1, 3.3, 3.0]
-        #expect(state.expectedTrip == 3.5)
+        #expect(state.expectedTrip == 3.3)
         #expect(UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
         state.reset()
         #expect(state.lastTrips.isEmpty && state.returnCheck == nil)
@@ -184,6 +184,39 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(UtilityPlan.drags(1.34, longest: 0.668) == 3)
         #expect(UtilityPlan.drags(0.668, longest: 0.668) == 1)
         #expect(UtilityPlan.drags(0, longest: 0.668) == 0)
+    }
+
+    /// Each way is one drag unless the tenth figure says otherwise, and the way there is timed
+    /// apart from the way back only when its own four figures are given.
+    @Test func theDragsAreTimedAsTheEnvironmentAsks() {
+        let usual = UtilityDrag(nil)
+        #expect(usual.oneDrag && usual.back == .init(steps: 16, step: 0.015, hold: 0.3, settle: 0.15) && usual.there.hold == 0.2 && usual.between == 0.3)
+        // The four figures there were before: the way there has them too, held 0.2 seconds at the most.
+        let four = UtilityDrag("10,0.02,0.25,0.1")
+        #expect(four.back == .init(steps: 10, step: 0.02, hold: 0.25, settle: 0.1) && four.there == .init(steps: 10, step: 0.02, hold: 0.2, settle: 0.1))
+        #expect(four.between == 0.3 && four.oneDrag)
+        let ten = UtilityDrag("16,0.015,0.3,0.15,8,0.01,0.05,0.1,0.2,0")
+        #expect(ten.there == .init(steps: 8, step: 0.01, hold: 0.05, settle: 0.1) && ten.between == 0.2 && !ten.oneDrag)
+        // Figures that make no drag are not taken.
+        #expect(UtilityDrag("1,0.015,0.3,0.15").back == usual.back && UtilityDrag("a,b").back == usual.back)
+    }
+
+    /// A list a row off its place still shows thirteen of the section's labels, and half of
+    /// the first, which the recogniser reads all the same: where the rows stand is told by the
+    /// thirteen.
+    @Test func whereTheRowsStandIsToldByTheRowsUnderTheFirst() throws {
+        let pitch = 0.0277, home = 0.262
+        func labels(off: Double, from first: Int = 0) -> [(name: String, word: Word)] {
+            statNames.enumerated().filter { $0.offset >= first }.map { index, name in
+                (name, Word(text: name, box: CGRect(x: 0.18, y: 1 - (home + off + Double(index) * pitch) - 0.008, width: 0.2, height: 0.016)))
+            }
+        }
+        #expect(abs(try #require(statsRowsStand(labels(off: 0), pitch: pitch)) - home) < 1e-9)
+        #expect(abs(try #require(statsRowsStand(labels(off: -0.03), pitch: pitch)) - (home - 0.03)) < 1e-9)
+        // The first rows scrolled out of sight: the rest still say.
+        #expect(abs(try #require(statsRowsStand(labels(off: -0.1, from: 4), pitch: pitch)) - (home - 0.1)) < 1e-9)
+        // Too few rows to go by.
+        #expect(statsRowsStand(labels(off: 0, from: 9), pitch: pitch) == nil)
     }
 
     @Test func howFarTheListMovedIsReadOffItsLabels() throws {

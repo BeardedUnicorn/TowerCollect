@@ -477,9 +477,10 @@ happens across one skipped wave or one boss wave cannot be seen every 75 waves.
 Utility is not on the screen the tool keeps. Between its first row and the Total Enemies row lie
 39 rows and four headings (Utility, Counts, Enemies Hit By, Killed With Effect Active): 46 rows'
 height, 1.8 times what the list shows, measured on the kept screenshots. So once a wave, right
-after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (two drags), takes one
-screenshot, drags back, and makes one recognised look to see that all of Total Enemies is in view
-again; if it is not, the section is found the slow way. The game is not paused. The counts are
+after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (one drag, carried past the list's edge), takes one
+screenshot and drags back. The STATS reader's next complete reading of Total Enemies confirms the
+return; a list that comes to rest a row or so off is dragged back by what the row labels say, and
+one that is lost is found the slow way. The game is not paused. The counts are
 those two to three seconds into the wave (`utilityCapturedAt` says when), where `stats` is the count
 as the wave ended.
 
@@ -496,8 +497,9 @@ as the wave ended.
   shows as `attackSkips` and `healthSkips`: where they differ for a wave, the row has
   `utilitySkipsDiffer` (`{"attack": 1}` is Utility one ahead), and a difference that stands for
   five waves is said in the log. Nothing is hidden or put right.
-- **Cost.** A visit is four quick drags and a look: 3.8 seconds in which Total Enemies is not
-  watched, measured on 2026-12-03 at x5.5, where a wave is about seven (`utilityVisitSeconds` in
+- **Cost.** A visit is two drags and two pictures: 1.7 seconds in which Total Enemies is not
+  watched, measured on 2026-12-04 at x5, where a wave is about eight (it was four drags and 3.6
+  seconds until then) (`utilityVisitSeconds` in
   each row; the closing lines give the average and the share of the run). The looks that close
   the wave come after it. A wave too short to leave 1.2 seconds for them is not visited (going
   by the last wave's length; nor is the part wave after a set-up), and a visit the wave turned
@@ -517,7 +519,11 @@ as the wave ended.
   `events.jsonl`); after three failed searches the visits stop for the run.
 - `--utility-every 4` visits every fourth wave; `--utility-every 0` never does.
   `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.3,0.15`) times the
-  drags, and `TOWER_UTILITY_DEBUG=1` says where each visit landed and came back to.
+  drags; four more figures time the way there apart from the way back, a ninth is the wait
+  between two drags, and a tenth, `0`, goes back to several drags that stay inside the list.
+  `TOWER_UTILITY_DEBUG=1` says where each visit landed and came back to, and `TOWER_TIMING=1`
+  adds to the closing lines how long each part of the capture took (`TOWER_TIMING=2`: each one
+  as it ends, on stderr).
 
 `--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on

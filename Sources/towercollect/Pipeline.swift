@@ -244,7 +244,7 @@ final class ReadPipeline: @unchecked Sendable {
             return
         }
         let began = Date()
-        var reading = readPanel(image)
+        var reading = timed("readPanel") { readPanel(image) }
         let readerSeconds = Date().timeIntervalSince(began)
         if reading.panelOpen {
             rememberReading(reading)
@@ -305,7 +305,9 @@ final class ReadPipeline: @unchecked Sendable {
         }
         // The title is held to the wave the Wave Info lane read for this trip. The first STATS
         // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
-        let stats = readStats(image, expecting: waveOf(job.trip, upTo: 20))
+        let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
+        let stats = timed("readStats") { readStats(image, expecting: expected) }
+        noteStatsOff(stats)
         if stats.complete {
             lastStats = stats
             if !stats.fromLayout { noteStatsHome() }

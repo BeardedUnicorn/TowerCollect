@@ -23,13 +23,27 @@ struct Pixels: Sendable {
     let data: [UInt8]
 
     init?(_ image: CGImage) {
+        var laps = Laps()
         width = image.width
         height = image.height
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let base = context.data else { return nil }
-        data = Array(UnsafeBufferPointer(start: base.assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+        // Drawn straight into the array: a screenshot is ten megabytes, and it was once drawn
+        // into a context of its own and then copied.
+        let (wide, tall, count) = (width, height, width * height * 4)
+        var drawn = false
+        data = [UInt8](unsafeUninitializedCapacity: count) { buffer, used in
+            if let context = CGContext(data: buffer.baseAddress, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                // (Nothing is cleared first: every screenshot is opaque and covers the whole of it.)
+                context.setBlendMode(.copy)
+                context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: tall))
+                drawn = true
+            } else {
+                buffer.initialize(repeating: 0)
+            }
+            used = count
+        }
+        guard drawn else { return nil }
+        laps.lap("Pixels")
     }
 
     /// The panel's own background.
