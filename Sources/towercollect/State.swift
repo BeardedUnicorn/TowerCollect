@@ -117,6 +117,11 @@ final class Recording: @unchecked Sendable {
     var statsMeta: [String: (trip: Int, at: String)] = [:]
     /// How long the title showed each finished trip's wave, less the time the game stood paused.
     var tripSeconds: [Int: Double] = [:]
+    /// Rows written without their STATS reading because it had not come in time, by trip: the
+    /// battle, tier and wave each was written as. A reading that comes later is written as a
+    /// `lateStats` line. And whether that has been said this run.
+    var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] = [:]
+    var lateStatsSaid = false
     /// Which battle of the run the rows being written are of, the wave of the last row, and
     /// how many rows have been written.
     var battlesWritten: Int = 1
@@ -333,6 +338,8 @@ var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.fi
 var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
 var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
+var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }
+var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
 var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }

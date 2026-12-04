@@ -97,6 +97,25 @@ private let tile = ("Wave 5", 0.582, 0.568)
     }
 }
 
+@Suite struct StatsQueueTests {
+    @Test func aLaneThatKeepsUpReadsEveryScreenshot() {
+        let queue = StatsQueue()
+        for _ in 0..<5 {
+            let number = queue.queued(trip: 7)
+            #expect(queue.worthReading(number, trip: 7))
+        }
+    }
+
+    @Test func aLaneThatIsBehindReadsTheNewestTwoOfAWave() {
+        let queue = StatsQueue()
+        let numbers = (0..<16).map { _ in queue.queued(trip: 7) }
+        let next = queue.queued(trip: 8)
+        #expect(numbers.filter { queue.worthReading($0, trip: 7) } == [15, 16])
+        // The next wave's are its own.
+        #expect(queue.worthReading(next, trip: 8))
+    }
+}
+
 @Suite struct RecogniserOutageTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 

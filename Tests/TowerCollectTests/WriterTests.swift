@@ -22,6 +22,8 @@ extension SharedStateTests {
         statsByWave = [:]
         statsMeta = [:]
         tripSeconds = [:]
+        rowsWithoutStats = [:]
+        lateStatsSaid = false
         battlesWritten = 1
         lastRowWave = nil
         rowsWritten = 0
@@ -157,6 +159,42 @@ extension SharedStateTests {
         #expect(row["waveSeconds"] as? Double == 7.51)
         #expect(row["battle"] as? Int == 1)
         #expect(row["wavesSkippedBefore"] == nil)
+    }
+
+    /// Every line of readings.jsonl, rows and late counts alike.
+    func lines() -> [[String: Any]] {
+        guard let text = try? String(contentsOfFile: jsonPath, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isNewline).compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    }
+
+    // 2026-12-03: the STATS lane fell minutes behind, 123 rows were written when their wait ran
+    // out, and the counts that came later were dropped (and the waves' lengths with them).
+    @Test func aCountThatComesAfterItsRowIsWrittenAsALineOfItsOwn() {
+        var row = Row(reading: wave(3), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w3.png", trip: 1)
+        row.queuedAt = Date().addingTimeInterval(-longestWaitForStats - 1)
+        // The wave's length comes straight from the driver, ahead of the wave's screenshots.
+        tripLasted(1, seconds: 7.512)
+        queue(row)
+        #expect(lines().count == 1)
+        #expect(lines()[0]["stats"] == nil)
+        #expect(lines()[0]["waveSeconds"] as? Double == 7.51)
+        // The lane gets to the wave's count at last.
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "2026-01-01T00-00-07", name: "2026-01-01T00-00-07-250-stats.png", path: nil)
+        tripFinished(1)
+        let late = lines().last ?? [:]
+        #expect(lines().count == 2)
+        #expect(late["kind"] as? String == "lateStats")
+        #expect(late["battle"] as? Int == 1 && late["tier"] as? Int == 1 && late["wave"] as? Int == 3)
+        #expect((late["stats"] as? [String: String])?["Total Enemies"] == "42")
+        #expect(late["statsCapturedAt"] as? String == "2026-01-01T00-00-07-250")
+        // Not a row to whoever reads rows by their wave.
+        #expect(late["panelWave"] == nil)
+        // And it does not wait to be given to a later wave of the same number.
+        #expect(statsByWave.isEmpty)
+        // A replay puts it back with its row.
+        let run = loadRun(outDir)
+        #expect(run.count == 1)
+        #expect(run[0].stats?.wave == 3)
     }
 
     @Test func aRowSaysHowManyWavesTheTitleJumpedOver() {
