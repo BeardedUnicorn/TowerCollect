@@ -196,6 +196,58 @@ func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAft
     return miss < one / 2 ? best : 0
 }
 
+/// What a buy of one upgrade has counted: the levels it began at, the taps sent, and the levels
+/// those taps are known to have bought.
+///
+/// The count goes by where the stat stands against where it began, with every tap of the buy
+/// as the most it can be. It once went burst by burst: a burst whose look failed was never
+/// counted, though its taps had bought (2026-12-03: Max Recovery +61 of 63, +21 of 24 and +11
+/// of 15, where the cash had paid for all 63, 24 and 15), and levels a look showed late could
+/// not be made up, being more than the burst they came after.
+struct BuyCount: Sendable {
+    let info: UpgradeInfo
+    /// Levels gained this battle when the buy began.
+    let start: Int
+    /// The cash on the panel when it began.
+    let cashAtStart: Double?
+    private(set) var taps = 0
+    private(set) var levels = 0
+    /// Whether the cash, and not the card's price, gave the last levels counted.
+    private(set) var byCash = false
+
+    init(_ info: UpgradeInfo, start: Int, cash: Double?) {
+        self.info = info
+        self.start = start
+        cashAtStart = cash
+    }
+
+    mutating func tapped(_ count: Int) { taps += max(0, count) }
+
+    /// A look after taps. `gained` is what the card says the stat has gained now (its price's
+    /// row, or its last level when it shows Max), nil when the card could not be read; `cash`
+    /// is the panel's. Gives the levels newly counted.
+    ///
+    /// The cash is asked where the card says less than the taps sent: a price far into a battle
+    /// does not move for a level or two (see `levelsPaidFor`), and a card may not be read at all.
+    mutating func saw(gained: Int?, cash: Double?) -> Int {
+        var total = levels
+        if let gained = gained { total = max(total, min(taps, gained - start)) }
+        if total < taps, let had = cashAtStart, let has = cash {
+            let paid = levelsPaidFor(info, gained: start, cashBefore: had, cashAfter: has, atMost: taps)
+            if paid > total {
+                total = paid
+                byCash = true
+            }
+        }
+        let new = total - levels
+        levels = total
+        return new
+    }
+
+    /// What the levels counted cost, by the table.
+    var cost: Double { info.cost(gained: start, levels: levels) ?? 0 }
+}
+
 // MARK: - The game's export
 //
 // On a Mac the game rewrites tool_export.json in its container every five minutes of real time,

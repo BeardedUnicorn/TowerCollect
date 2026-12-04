@@ -26,6 +26,7 @@ private let sdkTable: UpgradeTable = {
         info(.defense, 0, "Health", "Health", 6000),
         info(.defense, 9, "Orbs", "Orbs", 4),
         info(.utility, 0, "Cash Bonus", "Cash Bonus", 149),
+        info(.utility, 9, "Max Recovery", "Max Recovery", 500),
     ])
 }()
 private func key(_ name: String) -> UpgradeKey { sdkTable.named(name)!.key }
@@ -184,6 +185,80 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
     @Test func cashTooCoarseToShowALevelSaysNothing() {
         // Early levels cost a few dollars: with millions in hand the cash's last digit is worth more.
         #expect(levelsPaidFor(damage, gained: 0, cashBefore: 38_710_000, cashAfter: 38_700_000, atMost: 10) == 0)
+    }
+}
+
+@Suite struct BuyCountTests {
+    private let recovery = sdkTable.named("Max Recovery")!
+    private let damage = sdkTable.named("Damage")!
+
+    /// A buy as the driver makes it: one tap, then tens, each followed by a look that shows the
+    /// card at `gainedSeen` (nil: the card could not be read) and the cash at `cash`.
+    private func run(_ info: UpgradeInfo, start: Int, cash: Double, bursts: [(taps: Int, gainedSeen: Int?, cash: Double?)]) -> BuyCount {
+        var count = BuyCount(info, start: start, cash: cash)
+        for burst in bursts {
+            count.tapped(burst.taps)
+            _ = count.saw(gained: burst.gainedSeen, cash: burst.cash)
+        }
+        return count
+    }
+
+    // The run of 2026-12-03, battle 2: the last burst's card could not be read and the burst was
+    // not counted (+61 of 63, +21 of 24, +11 of 15), though the cash had paid for every level.
+    @Test func aBurstWhoseCardCannotBeReadIsCountedByTheCash() {
+        for (start, planned, before, after, price) in [(66, 63, 8_320_000.0, 176_940.0, 8_151_939.0), (138, 24, 8_800_000.0, 210_930.0, 8_597_110.0),
+                                                       (171, 15, 8_510_000.0, 240_560.0, 8_279_241.0)] {
+            var bursts: [(taps: Int, gainedSeen: Int?, cash: Double?)] = []
+            var sent = 0
+            while sent < planned {
+                let size = sent == 0 ? 1 : min(10, planned - sent)
+                sent += size
+                // Every look but the last shows the card, moved on by the taps sent.
+                bursts.append((size, sent < planned ? start + sent : nil, sent < planned ? nil : after))
+            }
+            let count = run(recovery, start: start, cash: before, bursts: bursts)
+            #expect(count.levels == planned)
+            #expect(count.taps == planned)
+            #expect(count.byCash)
+            #expect(abs(count.cost - price) < 1)
+        }
+    }
+
+    @Test func levelsALookShowedLateAreMadeUpByTheNext() {
+        // Ten taps, and the look shows eight of them; the look after the next ten shows all twenty.
+        var count = BuyCount(recovery, start: 66, cash: nil)
+        count.tapped(10)
+        #expect(count.saw(gained: 74, cash: nil) == 8)
+        count.tapped(10)
+        #expect(count.saw(gained: 86, cash: nil) == 12)
+        #expect(count.levels == 20 && !count.byCash)
+    }
+
+    @Test func noMoreLevelsThanTapsAndNoneWithoutEither() {
+        // A card further on than the taps could take it (free levels): the taps are the most.
+        var count = BuyCount(recovery, start: 66, cash: 8_320_000)
+        count.tapped(1)
+        #expect(count.saw(gained: 70, cash: nil) == 1)
+        // A tap that bought nothing: the card and the cash stand.
+        count.tapped(1)
+        #expect(count.saw(gained: 67, cash: shownCash(8_320_000 - recovery.prices[66])) == 0)
+        // Neither the card nor the cash read: nothing is counted.
+        var blind = BuyCount(recovery, start: 66, cash: 8_320_000)
+        blind.tapped(10)
+        #expect(blind.saw(gained: nil, cash: nil) == 0)
+        #expect(blind.levels == 0 && blind.cost == 0)
+    }
+
+    @Test func aPriceThatDoesNotMoveIsHelpedByTheCashOverTheWholeBuy() throws {
+        let gained = try #require((1000..<3000).first { shownCash(damage.prices[$0]) == shownCash(damage.prices[$0 + 1]) && damage.prices[$0] > 1e6 })
+        let cash = 38_710_000.0
+        var count = BuyCount(damage, start: gained, cash: cash)
+        count.tapped(1)
+        // The price reads the same row as before; the cash fell by one level's price.
+        #expect(count.saw(gained: gained, cash: shownCash(cash - damage.cost(gained: gained, levels: 1)!)) == 1)
+        count.tapped(10)
+        #expect(count.saw(gained: gained + 1, cash: shownCash(cash - damage.cost(gained: gained, levels: 11)!)) == 10)
+        #expect(count.levels == 11 && count.byCash)
     }
 }
 
@@ -434,6 +509,9 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
     }
 
     @Test func noHeadingNoPanel() {
+        // The "$" read as a word of its own: the figure is the word to its right, on its line.
+        let apart = readUpgradePanel(words([("$", 0.035, 0.066, 0.02, 0.026), ("13.64K", 0.105, 0.066, 0.1, 0.026), ("34.21B", 0.127, 0.105, 0.11, 0.026)]))
+        #expect(apart.cash == 13_640)
         let panel = readUpgradePanel(words([("$ 450", 0.073, 0.068, 0.103, 0.026), ("Tier 7 - Wave 12", 0.5, 0.2, 0.3, 0.02)]))
         #expect(panel.tab == nil && panel.cards.isEmpty && panel.cash == 450)
     }
