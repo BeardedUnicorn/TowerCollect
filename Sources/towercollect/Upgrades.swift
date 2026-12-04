@@ -196,6 +196,58 @@ func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAft
     return miss < one / 2 ? best : 0
 }
 
+/// What a buy of one upgrade has counted: the levels it began at, the taps sent, and the levels
+/// those taps are known to have bought.
+///
+/// The count goes by where the stat stands against where it began, with every tap of the buy
+/// as the most it can be. It once went burst by burst: a burst whose look failed was never
+/// counted, though its taps had bought (2026-12-03: Max Recovery +61 of 63, +21 of 24 and +11
+/// of 15, where the cash had paid for all 63, 24 and 15), and levels a look showed late could
+/// not be made up, being more than the burst they came after.
+struct BuyCount: Sendable {
+    let info: UpgradeInfo
+    /// Levels gained this battle when the buy began.
+    let start: Int
+    /// The cash on the panel when it began.
+    let cashAtStart: Double?
+    private(set) var taps = 0
+    private(set) var levels = 0
+    /// Whether the cash, and not the card's price, gave the last levels counted.
+    private(set) var byCash = false
+
+    init(_ info: UpgradeInfo, start: Int, cash: Double?) {
+        self.info = info
+        self.start = start
+        cashAtStart = cash
+    }
+
+    mutating func tapped(_ count: Int) { taps += max(0, count) }
+
+    /// A look after taps. `gained` is what the card says the stat has gained now (its price's
+    /// row, or its last level when it shows Max), nil when the card could not be read; `cash`
+    /// is the panel's. Gives the levels newly counted.
+    ///
+    /// The cash is asked where the card says less than the taps sent: a price far into a battle
+    /// does not move for a level or two (see `levelsPaidFor`), and a card may not be read at all.
+    mutating func saw(gained: Int?, cash: Double?) -> Int {
+        var total = levels
+        if let gained = gained { total = max(total, min(taps, gained - start)) }
+        if total < taps, let had = cashAtStart, let has = cash {
+            let paid = levelsPaidFor(info, gained: start, cashBefore: had, cashAfter: has, atMost: taps)
+            if paid > total {
+                total = paid
+                byCash = true
+            }
+        }
+        let new = total - levels
+        levels = total
+        return new
+    }
+
+    /// What the levels counted cost, by the table.
+    var cost: Double { info.cost(gained: start, levels: levels) ?? 0 }
+}
+
 // MARK: - The game's export
 //
 // On a Mac the game rewrites tool_export.json in its container every five minutes of real time,
@@ -219,6 +271,37 @@ struct GameExport: Sendable {
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
     var cardPresetNames: [String] = []
+    /// When the export says it was written ("2026-12-04T01:30:20.821Z").
+    var exportedAt: String? = nil
+    /// The perks picked this battle, as the game numbers them, in the order they were picked.
+    var perksPicked: [Int] = []
+    /// The game's own count of the waves its Wave Skip card has skipped this battle.
+    var wavesSkipped: Int? = nil
+    /// Seconds of this battle by the clock, and by the game's (which runs at its speed).
+    var realTime: Double? = nil
+    var gameplayTime: Double? = nil
+    /// The game's build ("VersionNumber") and the version of its save data.
+    var gameVersion: Int? = nil
+    var dataVersion: Int? = nil
+
+    /// What an export says of the battle under way, as the `gameExport` event records it: the
+    /// record of what the game itself counted, to set beside what the tool read off the screen.
+    var eventFields: [String: Any] {
+        var fields: [String: Any] = ["writtenAt": captureStampName(writtenAt), "perksPicked": perksPicked]
+        if let wave = wave { fields["wave"] = wave }
+        if let tier = tier { fields["tier"] = tier }
+        if let cash = cash { fields["cash"] = cash }
+        if let preset = cardPreset { fields["cardPreset"] = preset }
+        if let skipped = wavesSkipped { fields["wavesSkipped"] = skipped }
+        if let seconds = realTime { fields["realTime"] = (seconds * 10).rounded() / 10 }
+        if let seconds = gameplayTime { fields["gameplayTime"] = (seconds * 10).rounded() / 10 }
+        if let version = gameVersion { fields["gameVersion"] = version }
+        for tab in UpgradeTab.allCases {
+            if let run = levels[tab] { fields["\(tab.rawValue)Levels"] = run }
+            if let free = freeThisRound[tab] { fields["\(tab.rawValue)Free"] = free }
+        }
+        return fields
+    }
 
     func workshopLevel(_ key: UpgradeKey) -> Int {
         workshop[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil } ?? 0
@@ -249,12 +332,19 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.tier = number(field(root, "CurrentTier")).map { Int($0) }
     export.roundActive = flag(field(root, "RoundActiveBool"))
     export.cash = number(field(root, "Cash"))
+    export.exportedAt = field(root, "ExportedAt") as? String
     for tab in UpgradeTab.allCases {
         if let levels = field(root, tab.levelsField) as? [Any] { export.levels[tab] = levels.map { number($0).map { Int($0) } ?? 0 } }
         if let levels = field(root, tab.workshopField) as? [Any] { export.workshop[tab] = levels.map { number($0).map { Int($0) } ?? 0 } }
         if let locked = field(root, tab.lockedFromFreeField) as? [Any] { export.lockedFromFree[tab] = locked.map { flag($0) ?? false } }
         if let free = number(field(root, tab.freeThisRoundField)) { export.freeThisRound[tab] = Int(free) }
     }
+    if let picked = field(root, "PerksPicked") as? [Any] { export.perksPicked = picked.compactMap { number($0).map { Int($0) } } }
+    export.wavesSkipped = number(field(root, "WavesSkippedThisRound")).map { Int($0) }
+    export.realTime = number(field(root, "RealTimeThisRound"))
+    export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
+    export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
+    export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
@@ -262,6 +352,14 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
         }
     }
     return export
+}
+
+/// A moment as the run's files write one ("2026-12-03T16-00-32-821").
+func captureStampName(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss-SSS"
+    return formatter.string(from: date)
 }
 
 /// When the file was last written, or nil when it is not there.

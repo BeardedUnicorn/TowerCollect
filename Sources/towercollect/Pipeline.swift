@@ -77,6 +77,38 @@ final class Lane: @unchecked Sendable {
     }
 }
 
+/// Which of a wave's STATS screenshots are still worth reading when the lane gets to them.
+///
+/// The driver sends one on every look, sixteen or so a wave, and only the last that reads
+/// completely is kept. A lane that keeps up reads each as it comes, and every one is then the
+/// newest. A lane that is behind (a Mac that has slowed: 2026-12-03, each read 25 times its
+/// usual length, the lane seven minutes behind and the rows written without counts) reads only
+/// the newest two of each wave: two, because a count that moved is taken when two looks agree
+/// (`UntypedGap`).
+final class StatsQueue: @unchecked Sendable {
+    static let kept = 2
+    private let lock = NSLock()
+    private var newest: [Int: Int] = [:]
+
+    /// A screenshot of `trip` is queued. Gives its number among the trip's.
+    func queued(trip: Int) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let number = (newest[trip] ?? 0) + 1
+        newest[trip] = number
+        // Trips long past are let go.
+        if newest.count > 400 { newest = newest.filter { $0.key > trip - 200 } }
+        return number
+    }
+
+    /// Whether the trip's screenshot `number` is among its newest `kept`.
+    func worthReading(_ number: Int, trip: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return number > (newest[trip] ?? number) - StatsQueue.kept
+    }
+}
+
 /// A screenshot of the WAVE INFO tab for the Wave Info lane. `trip` numbers the wave as the
 /// driver counts them; the STATS screenshots taken during that wave carry the same number.
 struct WaveJob: Sendable {
@@ -88,8 +120,10 @@ struct WaveJob: Sendable {
     var image: CGImage? = nil
     /// The title the driver read off this screenshot by its pixels ("Tier7-Wave691"), when it did.
     var title: String? = nil
-    /// Wave numbers the title jumped over to reach this wave.
+    /// Wave numbers the title jumped over to reach this wave, and those it was found past when
+    /// the driver came back to it.
     var skippedBefore: Int? = nil
+    var unseenBefore: Int? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -136,9 +170,21 @@ final class ReadPipeline: @unchecked Sendable {
         var waiting = given
         if let image = given.image, crowded, writePNG(image, to: given.path) { waiting.image = nil }
         let job = waiting
-        statsLane.async { self.readStatsTab(job) }
+        let number = statsQueue.queued(trip: given.trip)
+        statsLane.async {
+            // A screenshot the lane comes to late, with two newer ones of its wave waiting, is
+            // not read: only the wave's last complete count is kept.
+            guard self.statsQueue.worthReading(number, trip: job.trip) else {
+                if job.image == nil { try? FileManager.default.removeItem(atPath: job.path) }
+                self.sayBehind()
+                return
+            }
+            self.readStatsTab(job)
+        }
         sayBehind()
     }
+
+    private let statsQueue = StatsQueue()
 
     /// Screenshots wait in memory. When the readers are this far behind, a new one is written to
     /// its file and waits there, so a long backlog costs disk and not memory.
@@ -158,7 +204,9 @@ final class ReadPipeline: @unchecked Sendable {
     /// The wave is over: the driver will send no more STATS screenshots for it. This goes through
     /// the STATS lane, so it reaches the writer after every screenshot of the wave has been read.
     func finishTrip(_ trip: Int, seconds: Double? = nil) {
-        statsLane.async { self.writer.async { tripFinished(trip, seconds: seconds) } }
+        // The wave's length is the driver's own figure and waits for no reading.
+        if let seconds = seconds { writer.async { tripLasted(trip, seconds: seconds) } }
+        statsLane.async { self.writer.async { tripFinished(trip) } }
     }
 
     /// The driver has started a new battle. The dashboard is told by the same way the last
@@ -217,7 +265,7 @@ final class ReadPipeline: @unchecked Sendable {
         }
         let read = reading
         writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,
-                                         skippedBefore: job.skippedBefore) }
+                                         skippedBefore: job.skippedBefore, unseenBefore: job.unseenBefore) }
     }
 
     private func settle(_ trip: Int, _ wave: (tier: Int, wave: Int)?) {

@@ -56,11 +56,24 @@ private func found(_ pattern: String, in words: [Word]) -> Word? {
     words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
 }
 
+/// The speed a word of the speed control says: "x5.0", "×0.0". The recogniser now and then gives
+/// a letter O for a zero (either case), a capital X, or a comma for the point ("X0,o"): on a
+/// paused game the picture does not change, so a reading like that comes back on every look, and
+/// a speed that cannot be read is a pause that cannot be told (2026-12-03: the game stood at
+/// x0.0 for the tool, which went on as if it ran).
+func speedValue(of text: String) -> Double? {
+    var text = text.trimmingCharacters(in: .whitespaces)
+    guard let first = text.first, "xX×".contains(first) else { return nil }
+    text = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
+        .replacingOccurrences(of: "O", with: "0").replacingOccurrences(of: "o", with: "0").replacingOccurrences(of: ",", with: ".")
+    guard firstMatch(#"^\d+(?:\.\d+)?$"#, in: text) != nil else { return nil }
+    return Double(text)
+}
+
 /// The game's speed among a look's words: "x5.0", inside the strip the speed control sits in.
 func speedWord(in words: [Word]) -> (value: Double, word: Word)? {
     for candidate in words where speedStrip.contains(CGPoint(x: candidate.box.midX, y: candidate.box.midY)) {
-        let text = candidate.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "O", with: "0")
-        if let m = firstMatch(#"^[x×]\s?(\d+(?:\.\d+)?)$"#, in: text), let value = Double(m[1]) { return (value, candidate) }
+        if let value = speedValue(of: candidate.text) { return (value, candidate) }
     }
     return nil
 }
@@ -196,6 +209,9 @@ func eventLine(_ kind: String, _ fields: [String: Any], at: String, title: Strin
 /// Writes an event. Only the thread that works the game calls this.
 func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
     guard !outDir.isEmpty else { return }
+    // Which battle of the run it happened in, where the event does not say.
+    var fields = fields
+    if fields["battle"] == nil { fields["battle"] = driver.battles }
     append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)
@@ -216,6 +232,8 @@ func sawScreen(_ screen: Screen, image: CGImage? = nil) {
     let before = driver.screenSeen
     driver.screenSeen = screen
     if screen != .mainMenu { driver.menuLooks = 0 }
+    // The battle is over: the next one's max health is its own, and no change from this one's.
+    if screen == .battleEnded || screen == .mainMenu { healthTrack = HealthTrack() }
     var fields: [String: Any] = ["to": screen.name]
     if let before = before { fields["from"] = before.name }
     if case .unknown(let signature) = screen, let image = image, !driver.unknownSaved.contains(signature), driver.unknownSaved.count < 20 {

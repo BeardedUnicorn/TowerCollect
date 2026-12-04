@@ -122,12 +122,19 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
+//   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
+//   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
 //   --stats-sweep <min>    With --stats: every <min> minutes, scroll through the whole STATS list
 //                          and write every section's rows to stats-sections.jsonl.
 //   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and
 //                          print every section and row. Scrolls the list and changes nothing else.
 //   --learn-survey <dir>   Read the screenshots a --stats-survey kept and learn the list's drawings
 //                          from them. No game needed; nothing is clicked.
+//   --fold-names <dir>     Fold misread STATS names in a finished run (or every run under <dir>) onto
+//                          the game's own, into readings.folded.jsonl and stats-sections.folded.jsonl
+//                          beside the originals, which are left as they are. Prints what it changed.
+//                          With --dry-run it only prints. No game needed.
 //   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
 //                          words read from each. Clicks nothing. For reference pictures of the
 //                          battle screen: close the modal in the game first.
