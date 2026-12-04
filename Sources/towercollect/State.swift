@@ -274,6 +274,8 @@ final class Driver: @unchecked Sendable {
     var gems = GemWatch()
     /// The in-run upgrades: levels, the preset, what has been bought (--upgrades).
     var upgrades: UpgradeState? = nil
+    /// The battle's perks: the bar that says when one was taken, and the list that names them.
+    var perks = PerkWatch()
     /// When the whole STATS list was last swept (--stats-sweep), or the run began.
     var lastSweepAt: Date? = nil
     /// When the search for the Total Enemies section last failed during the run.

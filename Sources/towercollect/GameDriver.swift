@@ -781,6 +781,7 @@ func restartBattle() -> Bool {
     setUpForStats(again: true)
     // The new battle's counts start again, and so do the things counted by the battle.
     driver.gems.newBattle()
+    driver.perks.newBattle()
     driver.waveSeenAt = Date()
     driver.stallChecks = 0
     statsLost.store(false, ordering: .relaxed)
@@ -819,6 +820,8 @@ func findTheWayBack() -> String? {
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         let said = gameStats(seen.words)
         recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
+        // The box's PERKS button lists every perk the battle took (--perk-list).
+        if options.perkList, !driver.perks.listGivenUp, recogniser.failure == nil { readPerksAtEnd(seen) }
         return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.

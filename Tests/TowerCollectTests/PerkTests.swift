@@ -1,0 +1,318 @@
+// Perks: a name matched to the catalog, the bar at the top of the battle screen, the list, and
+// the lines they are written as. None of it needs the game.
+
+import CoreGraphics
+import Foundation
+import Testing
+@testable import towercollect
+
+/// Words, each given by its text and where its middle is (across, and UP from the bottom, as the
+/// recogniser gives them).
+private func words(_ given: [(String, Double, Double)], width: Double = 0.3) -> [Word] {
+    given.map { Word(text: $0.0, box: CGRect(x: $0.1 - width / 2, y: $0.2 - 0.008, width: width, height: 0.016)) }
+}
+
+/// A part of the SDK's catalog (PERK_IMPORT_CATALOG of @beardedunicorn/thetowersdk 3.8.1), as perks.ts writes it.
+private let catalogJSON = #"""
+{"source":"@beardedunicorn/thetowersdk 3.8.1","perks":[
+{"index":0,"pool":"standard","name":"x1.20 Max Health","maxLevel":5},
+{"index":1,"pool":"standard","name":"x1.15 Damage","maxLevel":5},
+{"index":2,"pool":"standard","name":"x1.75 Health Regen","maxLevel":5},
+{"index":3,"pool":"standard","name":"x1.15 All Coin Bonuses","maxLevel":5},
+{"index":7,"pool":"standard","name":"Orbs +1","maxLevel":2},
+{"index":9,"pool":"standard","name":"Defense Percent +4.00","maxLevel":5},
+{"index":10,"pool":"standard","name":"Perk Wave Requirement -20.00%","maxLevel":3},
+{"index":12,"pool":"standard","name":"Increase Max Game Speed by +1.00","maxLevel":1},
+{"index":13,"pool":"standard","name":"x1.15 Cash Bonus","maxLevel":5},
+{"index":14,"pool":"standard","name":"x1.15 Defense Absolute","maxLevel":5},
+{"index":24,"pool":"ultimate_weapon","name":"Golden Tower Bonus x1.5","maxLevel":1},
+{"index":40,"pool":"trade_off","name":"x1.50 Tower Damage, but Bosses Have 8x Health","maxLevel":1},
+{"index":41,"pool":"trade_off","name":"x1.80 Coins, but Tower Max Health -70%","maxLevel":1},
+{"index":47,"pool":"trade_off","name":"Tower Health Regen x8.00, but Tower Max Health -60%","maxLevel":1}
+]}
+"""#
+private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
+
+@Suite struct PerkNameTests {
+    @Test func theCatalogIsReadAsPerksTsWritesIt() throws {
+        #expect(catalog.perks.count == 14 && catalog.source == "@beardedunicorn/thetowersdk 3.8.1")
+        #expect(catalog.perks[12] == Perk(index: 41, pool: "trade_off", name: "x1.80 Coins, but Tower Max Health -70%", maxLevel: 1))
+        #expect(throws: PerkError.self) { try parsePerkCatalog(Data(#"{"upgrades":[]}"#.utf8)) }
+    }
+
+    @Test func anExactNameIsItsPerk() {
+        let match = catalog.match("x1.80 Coins, but Tower Max Health -70%")
+        #expect(match.perk?.index == 41 && match.distance == 0)
+        #expect(match.object["perk"] as? String == "x1.80 Coins, but Tower Max Health -70%")
+        #expect(match.object["index"] as? Int == 41 && match.object["pool"] as? String == "trade_off")
+        // The name as the catalog has it says nothing more than the name.
+        #expect(match.object["raw"] == nil)
+        #expect(catalog.match("  Perk Wave Requirement -20.00%  ").perk?.index == 10)
+    }
+
+    @Test func aMisreadIsStillItsPerk() {
+        // A letter dropped, two swapped, and the recogniser's Cyrillic for the game's letters.
+        #expect(catalog.match("x1.80 Coins, but Twer Max Health -70%").perk?.index == 41)
+        #expect(catalog.match("Perk Wave Reqiurement -20.00%").perk?.index == 10)
+        #expect(catalog.match("х1.20 Мах Health").perk?.index == 0)
+        #expect(catalog.match("Golden Tovver Bonus x1.5").perk?.index == 24)
+        // What was read is kept beside the catalog's name.
+        let match = catalog.match("x1.75 Halth Regen")
+        #expect(match.perk?.index == 2 && match.distance == 1 && match.object["raw"] as? String == "x1.75 Halth Regen")
+    }
+
+    /// A lab changes a perk's value: the game writes its own number, and it is the same perk.
+    @Test func anotherValueIsTheSamePerkAndIsKept() {
+        let match = catalog.match("x2.07 Coins, but Tower Max Health -70%")
+        #expect(match.perk?.index == 41)
+        #expect(match.object["raw"] as? String == "x2.07 Coins, but Tower Max Health -70%")
+        #expect(catalog.match("Perk Wave Requirement -25.00%").perk?.index == 10)
+    }
+
+    @Test func whatIsNoPerkIsKeptAsItWasRead() {
+        let none = catalog.match("Research Complete:")
+        #expect(none.perk == nil && none.raw == "Research Complete:")
+        #expect(none.object["perk"] as? String == "Research Complete:" && none.object["unmatched"] as? Bool == true && none.object["index"] == nil)
+        // A short name is not guessed at: one letter of four is another word.
+        #expect(catalog.match("Orks +1").perk == nil)
+        #expect(catalog.match("").perk == nil)
+    }
+
+    /// The battle screen writes things that read like perks and are not: a card of the upgrade
+    /// panel, and the notice of a free upgrade (peek of 2026-12-02 21:28:53: "+1 Defense Absolute").
+    @Test func whatIsOnlyWrittenLikeAPerkIsNotOne() {
+        #expect(catalog.match("Damage").perk == nil)
+        #expect(catalog.match("Health Regen").perk == nil)
+        #expect(catalog.match("+1 Defense Absolute").perk == nil)
+        #expect(catalog.match("x1.15 Defense Absolute").perk?.index == 14)
+        #expect(catalog.match("Defense Absolute").perk == nil)
+    }
+
+    @Test func aTextIsItsLettersAndTheSignsOfItsNumbers() {
+        #expect(PerkText("x1.80 Coins, but Tower Max Health -70%") == PerkText("X 1.80 coins but tower max health - 70 %"))
+        #expect(PerkText("x1.50 Tower Damage, but Bosses Have 8x Health").signs == ["x", "x"])
+        #expect(PerkText("x1.50 Tower Damage, but Bosses Have 8x Health").letters == "towerdamagebutbosseshavehealth")
+        #expect(PerkText("Free Upgrade Chance for All +5.0%").signs == ["+"])
+        // The x of a word is a letter: "Max" keeps its own.
+        #expect(PerkText("x1.20 Max Health").letters == "maxhealth")
+        #expect(PerkText("Increase Max Game Speed by +1.00").letters == "increasemaxgamespeedby")
+    }
+}
+
+@Suite struct PerkBarTests {
+    /// The bar as the recogniser gave it on kept pictures (out/, 2026-12-02 and 12-03): whole,
+    /// behind the modal, over GAME STATS with its stroke read as a 7, and as two words.
+    @Test func theBarIsReadAsTheRecogniserGaveIt() {
+        #expect(perkBar(text: "806 / 858") == PerkBar(wave: 806, next: 858))
+        #expect(perkBar(text: "1/ 192") == PerkBar(wave: 1, next: 192))
+        #expect(perkBar(text: "23977 2453") == PerkBar(wave: 2397, next: 2453))
+        #expect(perkBar(text: "1859 1901") == PerkBar(wave: 1859, next: 1901))
+        #expect(perkBar(text: "Boss Stats") == nil)
+        #expect(perkBar(text: "$ 17.10M") == nil)
+        #expect(perkBar(text: "858 / 806") == nil)
+    }
+
+    @Test func theBarIsFoundAtTheTopOfALook() {
+        // unknown-2026-12-03T04-47-16-176.png: the modal on STATS, a "Research Complete" notice over its title.
+        let behindModal = words([("806 / 858", 0.509, 0.935), ("$ 17.10M", 0.096, 0.933), ("Research Complete:", 0.501, 0.881), ("WAVE INFO", 0.318, 0.781)])
+        #expect(perkBar(in: behindModal) == PerkBar(wave: 806, next: 858))
+        // peek-2026-12-02T21-28-53-651.png: the two numbers as two words.
+        let split = words([("$ 1.17M", 0.08, 0.93), ("1859", 0.47, 0.94), ("1901", 0.55, 0.94), ("Wave 1859", 0.61, 0.43)], width: 0.06)
+        #expect(perkBar(in: split) == PerkBar(wave: 1859, next: 1901))
+        // battle-ended-2026-12-02T22-30-44-408.png, as the tool's own recogniser read it.
+        let ended = words([("23977 2453", 0.506, 0.935), ("$2.42M", 0.092, 0.932), ("GAME STATS", 0.5, 0.735), ("Wave 2397", 0.501, 0.685)])
+        #expect(perkBar(in: ended) == PerkBar(wave: 2397, next: 2453))
+        // The same figures lower down are not the bar.
+        #expect(perkBar(in: words([("806 / 858", 0.5, 0.6)])) == nil)
+        #expect(perkBar(in: words([("109.38B / 6.67B", 0.30, 0.42)])) == nil)
+    }
+
+    /// Each read given as two looks would give it.
+    private func feed(_ watch: inout PerkBarWatch, _ wave: Int, _ next: Int) -> PerkBarChange? {
+        let first = watch.saw(PerkBar(wave: wave, next: next), wave: wave)
+        return first ?? watch.saw(PerkBar(wave: wave, next: next), wave: wave)
+    }
+
+    /// The battle of 2026-12-02 05:42 (out/2026-12-02T01-27-38), by the bar its pictures showed.
+    @Test func aPerkIsTakenWhenTheNextWaveMoves() {
+        var watch = PerkBarWatch()
+        #expect(feed(&watch, 10, 192) == nil)
+        #expect(watch.next == 192 && watch.fromStart)
+        #expect(feed(&watch, 191, 192) == nil)
+        #expect(feed(&watch, 192, 300) == PerkBarChange(wave: 192, before: 192, next: 300, taken: 1, fromStart: true))
+        #expect(feed(&watch, 203, 300) == nil)
+        // A wave the Wave Skip card jumped over: the perk is seen at the first wave after.
+        #expect(feed(&watch, 303, 450) == PerkBarChange(wave: 303, before: 300, next: 450, taken: 2, fromStart: true))
+        #expect(feed(&watch, 486, 600)?.taken == 3)
+        #expect(feed(&watch, 689, 726)?.taken == 4)
+        #expect(feed(&watch, 786, 792)?.taken == 5)
+        #expect(feed(&watch, 791, 792) == nil)
+        let change = feed(&watch, 794, 858)
+        #expect(change?.taken == 6 && change?.before == 792 && change?.next == 858)
+        #expect(change?.text == "perk 6 taken, due at wave 792: seen at wave 794, the next comes at 858")
+    }
+
+    @Test func aNewNumberIsBelievedWhenItHasBeenReadTwice() {
+        var watch = PerkBarWatch()
+        _ = feed(&watch, 1, 192)
+        #expect(watch.saw(PerkBar(wave: 192, next: 300), wave: 192) == nil)
+        #expect(watch.wantsAnotherRead)
+        // The wave turned before the second read: the perk is put at the wave it was first seen.
+        #expect(watch.saw(PerkBar(wave: 193, next: 300), wave: 193)?.wave == 192)
+        #expect(!watch.wantsAnotherRead)
+        // One read of another number, and then the old one again, is a misread.
+        #expect(watch.saw(PerkBar(wave: 300, next: 950), wave: 300) == nil)
+        #expect(watch.saw(PerkBar(wave: 300, next: 450), wave: 300) == nil)
+        #expect(watch.saw(PerkBar(wave: 300, next: 450), wave: 300)?.next == 450)
+    }
+
+    @Test func aReadThatIsNotOfTheWaveShowingIsLeft() {
+        var watch = PerkBarWatch()
+        _ = feed(&watch, 1, 192)
+        // The title says wave 192; a bar read as wave 792 is a misread.
+        #expect(watch.saw(PerkBar(wave: 792, next: 858), wave: 192) == nil)
+        #expect(watch.saw(PerkBar(wave: 792, next: 858), wave: 192) == nil)
+        #expect(watch.next == 192 && watch.taken == 0)
+        // A number that moves before its wave has come is not a perk either.
+        #expect(feed(&watch, 100, 300) == nil)
+        #expect(watch.taken == 0)
+    }
+
+    @Test func aNumberReadWrongIsPutRightWithoutAPerk() {
+        var watch = PerkBarWatch()
+        _ = feed(&watch, 1, 192)
+        #expect(feed(&watch, 192, 380)?.taken == 1)
+        // The bar says 300 on the waves after: at one wave it is not yet believed, at two it is.
+        #expect(feed(&watch, 193, 300) == nil)
+        let right = feed(&watch, 194, 300)
+        #expect(right?.corrects == 380 && right?.next == 300 && right?.taken == 1)
+        #expect(right?.fields["corrects"] as? Int == 380)
+        #expect(feed(&watch, 300, 450)?.taken == 2)
+    }
+
+    @Test func aBattleMetPartWayCountsWhatItSees() {
+        var watch = PerkBarWatch()
+        #expect(feed(&watch, 1290, 1320) == nil)
+        #expect(!watch.fromStart)
+        let change = feed(&watch, 1320, 1403)
+        #expect(change?.taken == 1 && change?.fromStart == false)
+        #expect(change?.text.hasPrefix("perk (1 seen) taken") == true)
+        // A lower wave is a new battle: the count starts again.
+        #expect(feed(&watch, 1, 192) == nil)
+        #expect(watch.taken == 0 && watch.next == 192 && watch.fromStart)
+    }
+}
+
+@Suite struct PerkListTests {
+    /// A list as it is expected: a title, a perk on one line, one over two lines, one listed
+    /// with a count, and things of the battle screen that are not perks.
+    private let list = words([("Perks", 0.5, 0.80),
+                              ("Perk Wave Requirement -20.00%", 0.5, 0.72),
+                              ("x1.80 Coins, but Tower Max", 0.5, 0.66), ("Health -70%", 0.5, 0.642),
+                              ("x1.15 All Coin Bonuses x3", 0.5, 0.58),
+                              ("Golden Tower Bonus x1.5", 0.5, 0.52),
+                              ("Damage", 0.19, 0.06), ("+1 Defense Absolute", 0.71, 0.3), ("Wave 794", 0.61, 0.43)], width: 0.5)
+
+    @Test func thePerksOfAListAreNamedAndCounted() {
+        let listed = perksListed(in: list, catalog: catalog)
+        #expect(listed.map { $0.match.perk?.index } == [10, 41, 3, 24])
+        #expect(listed.map { $0.count } == [1, 1, 3, 1])
+        // The two lines are one perk, kept as they were read.
+        #expect(listed[1].match.raw == "x1.80 Coins, but Tower Max Health -70%")
+        // A perk whose own name ends in a number is not counted by it.
+        #expect(listed[3].count == 1)
+    }
+
+    @Test func aPerkListedTwiceIsCountedTwice() {
+        let twice = words([("x1.20 Max Health", 0.5, 0.7), ("x1.15 Damage", 0.5, 0.64), ("x1.20 Max Health", 0.5, 0.58)], width: 0.5)
+        let listed = perksListed(in: twice, catalog: catalog)
+        #expect(listed.count == 2 && listed[0].match.perk?.index == 0 && listed[0].count == 2)
+    }
+
+    @Test func whatTheScreenAlreadySaidIsNotTheLists() {
+        let listed = perksListed(in: list, catalog: catalog, ignoring: ["Golden Tower Bonus x1.5"])
+        #expect(listed.map { $0.match.perk?.index } == [10, 41, 3])
+        #expect(perksListed(in: words([("Wave 794", 0.61, 0.43), ("x5.0", 0.7, 0.5)]), catalog: catalog).isEmpty)
+        // With no catalog nothing is named.
+        #expect(perksListed(in: list, catalog: PerkCatalog(perks: [])).isEmpty)
+    }
+
+    @Test func aReadSaysWhatIsNewSinceTheLast() {
+        let before = perksListed(in: words([("Perk Wave Requirement -20.00%", 0.5, 0.72), ("x1.15 All Coin Bonuses x2", 0.5, 0.58)], width: 0.5), catalog: catalog)
+        let read = PerkListRead(perksListed(in: list, catalog: catalog), after: before)
+        #expect(read.taken == 6)
+        #expect(read.new.map { $0.match.perk?.index } == [41, 3, 24])
+        // One more of a perk already held is new by that one.
+        #expect(read.new[1].count == 1)
+        #expect(PerkListRead(before, after: before).new.isEmpty)
+    }
+}
+
+@Suite struct PerkEventTests {
+    @Test func aPerkTakenIsOneLine() {
+        let change = PerkBarChange(wave: 794, before: 792, next: 858, taken: 7, fromStart: true)
+        var fields = change.fields
+        fields["file"] = "perk-bar-2026-12-02T07-11-20-026.png"
+        #expect(eventLine("perkBar", fields, at: "2026-12-02T07-11-20-026", title: "Tier7-Wave794")
+            == #"{"at":"2026-12-02T07-11-20-026","before":792,"file":"perk-bar-2026-12-02T07-11-20-026.png","fromStart":true,"kind":"perkBar","next":858,"taken":7,"title":"Tier7-Wave794","wave":794}"#)
+    }
+
+    @Test func aReadOfTheListIsOneLine() throws {
+        let listed = perksListed(in: words([("Perk Wave Requirement -25.00%", 0.5, 0.72), ("x1.15 All Coin Bonuses x2", 0.5, 0.58)], width: 0.5), catalog: catalog)
+        let read = PerkListRead(listed, after: Array(listed.prefix(1)))
+        let line = eventLine("perks", perksFields(read, wave: 303, where: "battle", file: "perks-2026-12-02T06-15-53-631.png", closedBy: "the same place again"),
+                             at: "2026-12-02T06-15-53-631", title: "Tier7-Wave303")
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(object["kind"] as? String == "perks" && object["at"] as? String == "2026-12-02T06-15-53-631" && object["title"] as? String == "Tier7-Wave303")
+        #expect(object["wave"] as? Int == 303 && object["taken"] as? Int == 3 && object["where"] as? String == "battle")
+        #expect(object["file"] as? String == "perks-2026-12-02T06-15-53-631.png" && object["closedBy"] as? String == "the same place again")
+        let active = try #require(object["active"] as? [[String: Any]])
+        #expect(active.count == 2)
+        #expect(active[0]["perk"] as? String == "Perk Wave Requirement -20.00%" && active[0]["index"] as? Int == 10 && active[0]["count"] as? Int == 1)
+        // The value the game showed is kept where it is not the catalog's.
+        #expect(active[0]["raw"] as? String == "Perk Wave Requirement -25.00%" && active[0]["pool"] as? String == "standard")
+        #expect(active[1]["index"] as? Int == 3 && active[1]["count"] as? Int == 2)
+        let new = try #require(object["new"] as? [[String: Any]])
+        #expect(new.count == 1 && new[0]["index"] as? Int == 3)
+        // A list that would not close says so.
+        #expect(perksFields(read, wave: nil, where: "GAME STATS", file: nil, closedBy: nil)["closed"] as? Bool == false)
+    }
+
+    @Test func theDashboardSaysAPerkAndItsCount() {
+        let taken = gameEvent("perkBar", ["wave": 794, "before": 792, "next": 858, "taken": 7, "fromStart": true, "title": "Tier7-Wave794"])
+        #expect(taken?.text == "✦ perk 7 taken: the next comes at wave 858" && taken?.wave == 794)
+        #expect(gameEvent("perkBar", ["wave": 1320, "next": 1403, "taken": 1, "fromStart": false])?.text == "✦ perk (1 seen) taken: the next comes at wave 1403")
+        let read = gameEvent("perks", ["wave": 303, "taken": 3, "new": [["perk": "x1.15 All Coin Bonuses", "index": 3]], "active": []])
+        #expect(read?.text == "✦ 3 perks taken; new: x1.15 All Coin Bonuses")
+        #expect(gameEvent("perks", ["taken": 0, "active": [], "new": []]) == nil)
+    }
+
+    @Test func thePerkOptionsAreTaken() throws {
+        #expect(try parseOptions(["--stats", "--perk-list"]).perkList)
+        #expect(try !parseOptions(["--stats"]).perkList)
+        #expect(try parseOptions(["--perks-probe"]).perksProbe)
+        #expect(try parseOptions(["--perks-read", "a.png"]).perksRead == "a.png")
+        #expect(throws: OptionError("--perk-list goes with --stats")) { try parseOptions(["--perk-list"]) }
+    }
+}
+
+/// Against kept pictures, when TOWER_FIXTURES_ROOT names the folder of runs that has them (they
+/// are a player's own game and are not in the repository).
+@Suite struct SavedPerkBarTests {
+    private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
+    private func bar(_ file: String) -> PerkBar? {
+        guard let root = Self.root, let image = loadImage("\(root)/\(file)") else { return nil }
+        return perkBar(in: image)
+    }
+
+    @Test(.enabled(if: root != nil)) func theBarIsReadFromKeptPictures() {
+        // The bare battle screen; the modal on STATS with a notice over its title; the two numbers as two words.
+        #expect(bar("2026-12-02T17-50-39/peek-2026-12-02T21-42-26-684.png") == PerkBar(wave: 1981, next: 1984))
+        #expect(bar("2026-12-03T03-13-47/unknown-2026-12-03T04-47-16-176.png") == PerkBar(wave: 806, next: 858))
+        #expect(bar("2026-12-02T01-27-38/unknown-2026-12-02T02-13-26-879.png") == PerkBar(wave: 406, next: 450))
+        #expect(bar("2026-12-02T17-50-39/peek-2026-12-02T21-28-53-651.png") == PerkBar(wave: 1859, next: 1901))
+        // A boss wave's "Boss Stats" bar under it, which a wider read was thrown by.
+        #expect(bar("2026-12-03T03-13-47/peek-2026-12-03T03-51-25-375.png") == PerkBar(wave: 320, next: 450))
+        #expect(bar("2026-12-02T01-27-38/peek-2026-12-02T05-20-24-441.png") == PerkBar(wave: 2061, next: 2160))
+    }
+}

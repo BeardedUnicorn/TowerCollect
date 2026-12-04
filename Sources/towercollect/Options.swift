@@ -69,6 +69,10 @@ struct Options: Sendable {
     var upgradesProbe = false
     var upgradesPlan: String? = nil
     var upgradesRead: String? = nil
+    /// --perk-list: also open the game's list of perks and read which they are.
+    var perkList = false
+    var perksProbe = false
+    var perksRead: String? = nil
 }
 
 
@@ -206,6 +210,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The preset is optional: "auto" (the card preset's) when none is named.
             if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
         case "--upgrades-read": options.upgradesRead = try value(flag)
+        case "--perk-list": options.perkList = true
+        case "--perks-probe": options.perksProbe = true
+        case "--perks-read": options.perksRead = try value(flag)
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)
@@ -232,7 +239,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart", "--upgrades"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--auto-start", "--auto-restart", "--upgrades", "--perk-list"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
@@ -243,7 +250,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         throw OptionError("\(flag) goes with --upgrades or --upgrades-plan")
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe { throw OptionError("--foreground-clicks goes with --stats") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe { throw OptionError("--foreground-clicks goes with --stats") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
