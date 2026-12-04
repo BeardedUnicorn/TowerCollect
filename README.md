@@ -558,6 +558,16 @@ or whenever the list is lost: dragged to at once, and the next look checks. A lo
 cannot place, with too few rows read or a part of the list the game has changed, goes the old way:
 one way to an end, and back.
 
+The pass down the list is filmed. The window's stream sends thirty frames a second, so from the
+top the list is dragged to its end at an even speed without a stop, a frame is kept every 0.15
+seconds (about a fifth of the list's height apart, so every row is on three frames or so), and the
+frames are read as they come, three at a time. The pass is taken only when every two frames in a
+row have labels in common and the last shows the list's end; otherwise it is read page by page
+from the top, as before, and the `statsSweep` line says why in `recordingDropped`. The line's
+`way` is `recorded` or `pages`, and `pages` how many screenshots were read. `TOWER_SWEEP=pages`
+reads page by page; `TOWER_SWEEP=speed,every` (default `1.5,0.15`: heights a second, seconds between
+frames) films it otherwise.
+
 `./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
 `survey-NN.png`, and prints the sections and rows it found, with how each figure was read.
 `./capture --learn-survey out/<run>` reads those kept screenshots again and learns from them,

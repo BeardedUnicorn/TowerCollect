@@ -110,6 +110,25 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     /// The colour space the screenshot command's pictures are in, once one has been looked at.
     private var colours: String? = nil
     private var coloursKnown = false
+    /// While a sweep records the list scrolling (`record`): which frames to keep, and what is done
+    /// with each one kept.
+    private var recording: (keeper: FrameKeeper, deliver: @Sendable (CGImage, Date) -> Void)? = nil
+
+    /// Hands `deliver` a copy of a frame of the window every `every` seconds or so, on the
+    /// stream's own queue, until `stopRecording`. The stream sends a frame whenever the window
+    /// changes, thirty a second at most: a list scrolled without a stop is filmed as it goes.
+    /// False when the window's pictures are not coming from the stream (it would not start, and
+    /// the screenshot command is in use): there is nothing to record then.
+    func record(_ window: GameWindow, every: Double, deliver: @escaping @Sendable (CGImage, Date) -> Void) -> Bool {
+        // A picture starts the stream for this window if it is not running.
+        guard picture(of: window) != nil, lastWay == "memory" else { return false }
+        lock.withLock { recording = (FrameKeeper(every: every), deliver) }
+        return true
+    }
+
+    func stopRecording() {
+        lock.withLock { recording = nil }
+    }
 
     func picture(of window: GameWindow) -> CGImage? {
         // The capture thread never ends: what a picture autoreleases is let go here.
@@ -300,15 +319,25 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]]
         let status = (attachments?.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
         lock.lock()
-        defer { lock.unlock() }
         // A stream that was stopped or given up on may still have frames on their way.
-        guard stream === self.stream || stream === starting else { return }
+        guard stream === self.stream || stream === starting else {
+            lock.unlock()
+            return
+        }
         heardAt = Date()
         // Only a complete frame carries a picture; the rest say the window has not changed.
+        var kept: (pixels: CVPixelBuffer, at: Date, deliver: @Sendable (CGImage, Date) -> Void)? = nil
         if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) {
             newest = pixels
             newestAt = Date()
+            if var held = recording, held.keeper.keep(at: newestAt) {
+                recording = held
+                kept = (pixels, newestAt, held.deliver)
+            }
         }
+        lock.unlock()
+        // The copy is made while the stream still lends the buffer: before this returns.
+        if let kept = kept, let image = copied(kept.pixels) { kept.deliver(image, kept.at) }
     }
 }
 
@@ -348,6 +377,18 @@ final class WaitBox<Value>: @unchecked Sendable {
     let lock = NSLock()
     var value: Value? = nil
     var abandoned = false
+}
+
+/// Which frames a recording keeps: one every `every` seconds at the most, the first always.
+struct FrameKeeper: Sendable, Equatable {
+    var every: Double
+    var last: Date? = nil
+
+    mutating func keep(at time: Date) -> Bool {
+        if let last = last, time.timeIntervalSince(last) < every { return false }
+        last = time
+        return true
+    }
 }
 
 let camera = WindowCamera()

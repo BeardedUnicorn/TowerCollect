@@ -293,6 +293,10 @@ struct StatsSweep: Sendable {
     /// Sections in the order met, each with its rows in order.
     var sections: [(name: String, rows: [(label: String, value: String?)])] = []
     var pages = 0
+    /// How the pass went down the list: "recorded" (filmed in one scroll, `sweepRecorded`) or "pages".
+    var way = "pages"
+    /// Why a recorded pass was not taken, when one was made and the pass went page by page after it.
+    var dropped: String? = nil
     /// The tier and wave the list's title showed.
     var tier: Int? = nil
     var wave: Int? = nil
@@ -351,7 +355,10 @@ struct StatsSweep: Sendable {
 
     /// Adds a screenshot's rows. Screenshots overlap, so a row already held only has its figure
     /// filled in; a row with no heading above it on this screenshot goes under the heading the
-    /// same label had on the one before, or else the last section met.
+    /// same label had on the one before, or else the last section met. A figure spelled by glyph
+    /// stands: one the recogniser gave on a later screenshot does not take its place (a row the
+    /// list's edge cut was read "LS" for 15 on the survey of 2026-12-04, after its glyphs had been
+    /// spelled whole).
     mutating func add(_ rows: [StatsRow]) { add(rows.map { ReadRow(row: $0) }) }
 
     mutating func add(_ rows: [ReadRow]) {
@@ -360,11 +367,13 @@ struct StatsSweep: Sendable {
             let row = read.row
             let name = row.section ?? sections.last(where: { section in section.rows.contains { $0.label == row.label } })?.name ?? sections.last?.name ?? "?"
             let at = sections.firstIndex { $0.name == name } ?? { sections.append((name, [])); return sections.count - 1 }()
-            sightings["\(name)/\(row.label)", default: 0] += 1
-            seen["\(name)/\(row.label)", default: []].append(read)
-            if let by = read.by, row.value != nil { readers["\(name)/\(row.label)"] = by }
+            let key = "\(name)/\(row.label)"
+            sightings[key, default: 0] += 1
+            seen[key, default: []].append(read)
+            let spelled = readers[key] == .glyph && read.by != .glyph
+            if let by = read.by, row.value != nil, !spelled { readers[key] = by }
             if let held = sections[at].rows.firstIndex(where: { $0.label == row.label }) {
-                if let value = row.value { sections[at].rows[held].value = value }
+                if let value = row.value, !spelled { sections[at].rows[held].value = value }
             } else {
                 sections[at].rows.append((row.label, row.value))
             }
@@ -410,27 +419,45 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     /// fraction of the height.
     func moved(_ before: Look, _ after: Look, down: Bool) -> Double? { listShift(from: before.words, to: after.words).map { down ? $0 : -$0 } }
 
-    // To the top: at once by the map, past the top by two rows (the list stops at its end).
-    guard var seen = statsLook(), ends(seen) != nil else { return nil }
-    if let at = place(seen), !at.topInView, let top = statsListTop(seen) {
-        dragList(by: top - at.origin + 2 * at.pitch, in: seen.window, listTop: top)
-        guard let next = statsLook() else { return nil }
-        seen = next
+    /// To the top: at once by the map, past the top by two rows (the list stops at its end). A look
+    /// the map cannot place, or one the top is not on yet, goes down a list's height at a time.
+    func toTop() -> Look? {
+        guard var seen = statsLook(), ends(seen) != nil else { return nil }
+        if let at = place(seen), !at.topInView, let top = statsListTop(seen) {
+            dragList(by: top - at.origin + 2 * at.pitch, in: seen.window, listTop: top)
+            guard let next = statsLook() else { return nil }
+            seen = next
+        }
+        for _ in 0..<30 {
+            if place(seen)?.topInView ?? false { break }
+            guard let list = ends(seen) else { return nil }
+            drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: 0.3)
+            guard let next = statsLook() else { return nil }
+            let asked = Double(list.bottom - list.top) / Double(seen.window.bounds.height)
+            let startAbove = statsListTop(next).flatMap { top in place(next)?.startAbove(top) } ?? false
+            let end = StatsListMap.atEnd(moved: moved(seen, next, down: true), asked: asked, usual: nil, same: labels(next) == labels(seen), endOutOfView: startAbove)
+            seen = next
+            if end { break }
+        }
+        return seen
     }
-    // A look the map cannot place, or one the top is not on yet: down a list's height at a time.
-    for _ in 0..<30 {
-        if place(seen)?.topInView ?? false { break }
-        guard let list = ends(seen) else { return nil }
-        drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: 0.3)
-        guard let next = statsLook() else { return nil }
-        let asked = Double(list.bottom - list.top) / Double(seen.window.bounds.height)
-        let startAbove = statsListTop(next).flatMap { top in place(next)?.startAbove(top) } ?? false
-        let end = StatsListMap.atEnd(moved: moved(seen, next, down: true), asked: asked, usual: nil, same: labels(next) == labels(seen), endOutOfView: startAbove)
-        seen = next
-        if end { break }
+    guard var seen = toTop() else { return nil }
+    // Down through it filmed in one scroll, when that can be made and covers the list.
+    var dropped: String? = nil
+    switch sweepRecorded(from: seen, pitch: pitch, keep: keep) {
+    case .read(let recorded):
+        return recorded
+    case .dropped(let why):
+        dropped = why
+        FileHandle.standardError.write("sweep: the recorded pass was dropped (\(why)); the list is read page by page\n".data(using: .utf8)!)
+        guard let top = toTop() else { return nil }
+        seen = top
+    case .notMade:
+        break
     }
-    // And down through it, a little over half a screen at a time, so every row is seen twice.
+    // Or a little over half a screen at a time, so every row is seen twice.
     var sweep = StatsSweep()
+    sweep.dropped = dropped
     var previous: Look? = nil
     var usual: [Double] = []
     for _ in 0..<60 {
@@ -455,6 +482,103 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     }
     sweep.settle()
     return sweep
+}
+
+/// How a recorded pass went.
+enum RecordedPass {
+    /// Not made: recording is off (TOWER_SWEEP=pages), the stream is not in use, or the map
+    /// cannot place the look at the top.
+    case notMade
+    /// Made, and the frames do not cover the list: why not.
+    case dropped(String)
+    case read(StatsSweep)
+}
+
+/// The frames of a recorded pass, each read as it comes, three at a time.
+final class FrameReader: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "sweep frames", attributes: .concurrent)
+    private let group = DispatchGroup()
+    private let slots = DispatchSemaphore(value: 3)
+    private let witness: Bool
+    private var count = 0
+    private var read: [Int: (image: CGImage, words: [Word], rows: [ReadRow])] = [:]
+
+    init(witness: Bool) { self.witness = witness }
+
+    func add(_ image: CGImage) {
+        let index = lock.withLock { () -> Int in
+            defer { count += 1 }
+            return count
+        }
+        group.enter()
+        queue.async { [self] in
+            slots.wait()
+            defer {
+                slots.signal()
+                group.leave()
+            }
+            let words = recognise(image)
+            let rows = readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: witness)
+            lock.withLock { read[index] = (image, words, rows) }
+        }
+    }
+
+    /// Every frame, read, in the order taken: once all are.
+    func all() -> [(image: CGImage, words: [Word], rows: [ReadRow])] {
+        group.wait()
+        return lock.withLock { read.sorted { $0.key < $1.key }.map { $0.value } }
+    }
+}
+
+/// The pass down the list, filmed: from its top (`seen`), the list is dragged to its end at an
+/// even speed without a stop while the window's stream keeps a frame every so often
+/// (`sweepRecording`), and the frames are read as they come, three at a time. A page-by-page pass
+/// spent about a second on each of thirteen drags, held and settled before each look.
+///
+/// The pass is taken only when every two frames in a row overlap and the last shows the list's
+/// end (`StatsListMap.recordingGap`). The list is left at its end, as by the page-by-page pass.
+/// The first frame is the look at the top, at rest; the last, the list at rest at its end.
+func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?) -> RecordedPass {
+    let setting = sweepRecording
+    guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return .notMade }
+    // Past the end by three tenths of the height: the list stops there.
+    let distance = last + place.pitch / 2 - listFoot + 0.3
+    let presses = StatsListMap.sweepPresses(distance: distance, speed: setting.speed)
+    guard !presses.isEmpty else { return .notMade }
+    let reader = FrameReader(witness: learningEnabled)
+    // The top at rest is the first frame, read whole.
+    reader.add(seen.image)
+    guard camera.record(seen.window, every: setting.every, deliver: { image, _ in reader.add(image) }) else { return .notMade }
+    let window = seen.window
+    clickWindow = window
+    let x = window.bounds.midX, from = window.bounds.minY + window.bounds.height * 0.9
+    for press in presses where !stopRequested {
+        drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: from - window.bounds.height * press.distance), settle: 0, steps: press.steps, step: press.step, hold: 0)
+    }
+    // The list springs back from past its end: the page it comes to rest on is the last frame.
+    Thread.sleep(forTimeInterval: 0.4)
+    camera.stopRecording()
+    if let rest = picture(of: window) { reader.add(rest) }
+    let frames = reader.all()
+    if let why = StatsListMap.recordingGap(frames.map { $0.words }, pitch: place.pitch) { return .dropped(why + ", \(frames.count) frames") }
+    var sweep = StatsSweep()
+    sweep.way = "recorded"
+    for (index, frame) in frames.enumerated() {
+        if let m = frame.words.first(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil })
+            .flatMap({ firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: $0.text) }) {
+            (sweep.tier, sweep.wave) = (Int(m[1]), Int(m[2]))
+        }
+        // A frame taken while the list moved has a row cut by each of the list's edges, which the
+        // recogniser reads as rows of their own ("Lana Mlnes", "uems"): its first and last rows
+        // are left to the frames either side, where they stand whole. The first frame and the
+        // last show the list at rest, at its top and at its end, and are read whole.
+        let moving = index > 0 && index < frames.count - 1
+        sweep.add(moving ? Array(frame.rows.dropFirst().dropLast()) : frame.rows)
+        keep?(Look(window: window, image: frame.image, words: frame.words), sweep.pages)
+    }
+    sweep.settle()
+    return .read(sweep)
 }
 
 var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
@@ -523,9 +647,13 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle, "wavesUnseen": driver.wavesUnseenThisBattle]
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
+    // How the pass went down the list, and over how many screenshots (frames, when filmed).
+    var way: [String: Any] = ["way": sweep.way, "pages": sweep.pages]
+    if let dropped = sweep.dropped { way["recordingDropped"] = dropped }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
-                               "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first })
+                               "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first }.merging(way) { first, _ in first })
     print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"
+        + (sweep.way == "recorded" ? ", filmed in one scroll (\(sweep.pages) frames)" : ", page by page (\(sweep.pages) pages)")
         + (paused ? " with the game paused." : ". The game could not be paused for it."), .dim))
 }
 
@@ -536,7 +664,13 @@ func surveyStats() {
     clickMode = options.foregroundClicks ? .screen : .background
     if clickMode == .background, setWindowLocation == nil { fail("--stats-survey cannot click in the background on this system. Run it with --foreground-clicks instead.") }
     print("Surveying the STATS tab: the list is scrolled from its top to its end. Start a battle first.")
-    guard let sweep = sweepStats(keep: { seen, page in writePNG(seen.image, to: "\(outDir)/survey-\(String(format: "%02d", page)).png") }), sweep.rowCount > 0 else {
+    // The screenshots are written after the pass, which is timed without them.
+    let began = Date()
+    var kept: [(page: Int, image: CGImage)] = []
+    let swept = sweepStats(keep: { seen, page in kept.append((page, seen.image)) })
+    let seconds = Date().timeIntervalSince(began)
+    for (page, image) in kept { writePNG(image, to: "\(outDir)/survey-\(String(format: "%02d", page)).png") }
+    guard let sweep = swept, sweep.rowCount > 0 else {
         fail("could not read the STATS list. Is a battle showing, with nothing over the game's window?")
     }
     for section in sweep.sections {
@@ -547,7 +681,8 @@ func surveyStats() {
     if let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) {
         FileManager.default.createFile(atPath: "\(outDir)/stats-survey.json", contents: data)
     }
-    print("\(sweep.rowCount) rows in \(sweep.sections.count) sections, from \(sweep.pages) screenshots. Written to \(outDir)/stats-survey.json.")
+    print("\(sweep.rowCount) rows in \(sweep.sections.count) sections, from \(sweep.pages) screenshots (\(sweep.way == "recorded" ? "filmed in one scroll" : "page by page")"
+        + (sweep.dropped.map { "; the recording was dropped: \($0)" } ?? "") + String(format: ", %.1fs", seconds) + "). Written to \(outDir)/stats-survey.json.")
     print(readBySummary(sweep))
     _ = showStats(back: true)
 }

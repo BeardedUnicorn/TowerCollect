@@ -85,6 +85,75 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
     }
 }
 
+/// A recorded pass: which frames are kept, how the list is dragged, and whether the frames cover it.
+@Suite struct RecordedSweepTests {
+    /// A figure spelled by glyph is not replaced by what the recogniser made of the same row on a
+    /// later screenshot, where the list's edge cut it; one read by the recogniser is, as before.
+    @Test func aFigureSpelledByGlyphStands() {
+        func read(_ value: String, _ by: FigureReader, label: String = "Free Attack Upgrade") -> ReadRow {
+            ReadRow(row: StatsRow(section: "Utility", label: label, value: value), by: by)
+        }
+        var sweep = StatsSweep()
+        sweep.add([read("15", .glyph), read("3", .vote, label: "Free Defense Upgrade")])
+        sweep.add([read("LS", .vote), read("8", .vote, label: "Free Defense Upgrade")])
+        sweep.add([read("16", .glyph)])
+        let rows = Dictionary(uniqueKeysWithValues: sweep.sections.flatMap { $0.rows }.map { ($0.label, $0.value) })
+        #expect(rows["Free Attack Upgrade"] == "16" && rows["Free Defense Upgrade"] == "8")
+        #expect(sweep.readers["Utility/Free Attack Upgrade"] == .glyph)
+    }
+
+    @Test func aFrameIsKeptEverySoOften() {
+        var keeper = FrameKeeper(every: 0.15)
+        let start = Date()
+        // At thirty frames a second, one in five: the first always.
+        let kept = (0..<30).filter { keeper.keep(at: start.addingTimeInterval(Double($0) / 30)) }
+        #expect(kept == [0, 5, 10, 15, 20, 25])
+    }
+
+    @Test func theListIsDraggedInPressesItCanFollow() {
+        let presses = StatsListMap.sweepPresses(distance: 4.6, speed: 1.5)
+        #expect(presses.count == 4)
+        #expect(abs(presses.map { $0.distance }.reduce(0, +) - 4.6) < 1e-9)
+        #expect(presses.allSatisfy { $0.distance <= 1.2 && $0.steps == 46 && abs($0.step - 1.0 / 60) < 1e-12 })
+        #expect(StatsListMap.sweepPresses(distance: 0.5, speed: 1.5).count == 1)
+        #expect(StatsListMap.sweepPresses(distance: 0, speed: 1.5).isEmpty)
+    }
+
+    @Test func theRecordingIsAskedForByTheEnvironment() {
+        #expect(SweepRecording(nil) == SweepRecording(""))
+        let usual = SweepRecording(nil)
+        #expect(usual.on && usual.speed == 1.5 && usual.every == 0.15)
+        #expect(!SweepRecording("pages").on)
+        let given = SweepRecording("2,0.1")
+        #expect(given.on && given.speed == 2 && given.every == 0.1)
+        #expect(SweepRecording("fast") == usual && SweepRecording("40,0.1") == usual)
+    }
+
+    /// Frames of the list from its top to its end, so many heights apart.
+    private func frames(apart: Double, to end: Double? = nil) throws -> [[Word]] {
+        let length = try #require(StatsListMap.places[StatsListMap.last]) + 0.5
+        let bottom = listFoot - length * 0.0277
+        var origins = Array(stride(from: 0.27, to: end ?? bottom, by: -apart))
+        if end == nil { origins.append(bottom) }
+        return origins.map { page(origin: $0) }
+    }
+
+    @Test func framesThatOverlapDownToTheEndCoverTheList() throws {
+        #expect(StatsListMap.recordingGap(try frames(apart: 0.22), pitch: 0.0277) == nil)
+        // The list standing still at its end, as the last frames see it.
+        let still = try frames(apart: 0.22)
+        #expect(StatsListMap.recordingGap(still + [still[still.count - 1]], pitch: 0.0277) == nil)
+    }
+
+    @Test func aGapOrAShortRecordingDoesNot() throws {
+        let gap = try #require(StatsListMap.recordingGap(try frames(apart: 0.8), pitch: 0.0277))
+        #expect(gap.hasPrefix("nothing in common"))
+        let short = try #require(StatsListMap.recordingGap(try frames(apart: 0.22, to: -2.0), pitch: 0.0277))
+        #expect(short == "the last frame is not at the list's end")
+        #expect(StatsListMap.recordingGap([], pitch: 0.0277) != nil)
+    }
+}
+
 // The recogniser is the program's own: the test runs with the others that use it, one at a time.
 extension SharedStateTests {
 @Suite struct StatsListMapScreenshotTests {
