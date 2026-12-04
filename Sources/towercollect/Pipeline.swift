@@ -124,6 +124,8 @@ struct WaveJob: Sendable {
     /// the driver came back to it.
     var skippedBefore: Int? = nil
     var unseenBefore: Int? = nil
+    /// The battle of the run it was taken in (`driver.battles`): --auto-restart starts several.
+    var battle: Int = 1
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -245,6 +247,8 @@ final class ReadPipeline: @unchecked Sendable {
             if let trip = job.trip { settle(trip, nil) }
             return
         }
+        // A screenshot of a new battle carries on from nothing the last battle's left.
+        readerMemory.enter(battle: job.battle)
         let began = Date()
         var reading = timed("readPanel") { readPanel(image) }
         let readerSeconds = Date().timeIntervalSince(began)

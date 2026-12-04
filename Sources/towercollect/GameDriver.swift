@@ -740,7 +740,7 @@ func visitWaveInfo() {
             pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
             driver.startNextTrip(key)
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
         driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
@@ -793,7 +793,7 @@ func setUpForStats(again: Bool = false) {
             driver.tripBeganAt = Date()
             driver.tripHeld = 0
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {

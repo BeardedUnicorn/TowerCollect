@@ -808,3 +808,37 @@ extension SharedStateTests {
     }
 }
 }
+
+extension SharedStateTests {
+@Suite struct BattleMemoryTests {
+    /// What a battle's first WAVE INFO says: tier 7, wave 1, no level skipped yet.
+    private func firstWave() -> Reading {
+        var reading = Reading()
+        reading.tier = 7
+        reading.panelWave = 1
+        reading.attackSkips = 0
+        reading.healthSkips = 0
+        return reading
+    }
+
+    @Test func aNewBattlesFirstWaveIsNotTakenForAMisreadOfTheLastBattlesWave() {
+        defer { readerMemory.forget() }
+        readerMemory.forget()
+        let battle = readerMemory.battle
+        lastSeen = (tier: 7, wave: 6, attackSkips: 0, healthSkips: 0)
+        // In the same battle, a 1 after a 6 can only be a misread 7.
+        var same = firstWave()
+        same.settleBySequence()
+        #expect(same.panelWave == 7)
+        // The same battle again changes nothing.
+        readerMemory.enter(battle: battle)
+        #expect(lastSeen != nil)
+        // The next battle's screenshots carry on from nothing the last one left.
+        readerMemory.enter(battle: battle + 1)
+        #expect(lastSeen == nil && lastBasicHealth == nil)
+        var next = firstWave()
+        next.settleBySequence()
+        #expect(next.panelWave == 1)
+    }
+}
+}

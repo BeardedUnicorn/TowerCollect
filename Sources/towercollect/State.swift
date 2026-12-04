@@ -53,6 +53,26 @@ final class ReaderMemory: @unchecked Sendable {
     /// laid out as expected (twelve rows of five cells, three footer counters, a title).
     /// How many readings each reader gave under --reader auto.
     var readerCounts: (match: Int, vote: Int) = (0, 0)
+    /// The battle of the run (the driver's count) that what is remembered here comes from.
+    var battle: Int = 1
+
+    /// Takes up the screenshots of `battle`. What was remembered of another battle is let go: its
+    /// wave and counters are not where this one's carry on from, and a new battle's wave 1 read
+    /// after the last one's wave 6 was "repaired" to 7 (a 1 can be a misread 7).
+    func enter(battle: Int) {
+        guard battle != self.battle else { return }
+        self.battle = battle
+        forget()
+    }
+
+    /// Lets go of what earlier readings left: the next reading carries on from nothing.
+    func forget() {
+        lastBasicHealth = nil
+        lastSeen = nil
+        sequenceMisses = 0
+        lastSequenceMissWave = nil
+        lastVoteSaidWave = -1
+    }
 }
 let readerMemory = ReaderMemory()
 
