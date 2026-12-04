@@ -307,6 +307,15 @@ final class UtilityState: @unchecked Sendable {
     var visitedTrip = -1, lastVisitTrip = -1_000, declinedTrip = -1
     /// A visit's length, there and back, as the last ones went.
     var roundTrip = 3.5
+    /// The last three visits' lengths. A visit is begun only when the longest of them fits in
+    /// what is left of the wave: the average let visits of 5 to 7 seconds begin with 4 to spare
+    /// (2026-12-04), and the wave's count stopped at the visit.
+    var lastTrips: [Double] = []
+    /// What a visit is taken to need.
+    var expectedTrip: Double { max(roundTrip, lastTrips.max() ?? 0) }
+    /// After a visit: where the Total Enemies row was meant to come back to, and the distance
+    /// between rows, until the lane's next reading says where it came to rest.
+    var returnCheck: (homeY: Double, pitch: Double)? = nil
     var watchedTrip = -1, watchedAge = 0.0
     var lastWaveSeconds: Double? = nil
     /// The visit whose screenshot the lane has yet to answer for: its trip and where the first
@@ -356,6 +365,7 @@ final class UtilityState: @unchecked Sendable {
         (visitedTrip, lastVisitTrip, declinedTrip) = (-1, -1_000, -1)
         (roundTrip, watchedTrip, watchedAge, lastWaveSeconds) = (3.5, -1, 0, nil)
         pending = nil
+        (lastTrips, returnCheck) = ([], nil)
         (returnedAt, watchedTrips) = (nil, 0)
         (misses, failedSearches, searchedAt, off) = (0, 0, nil, false)
         (every, recent) = (1, [])
@@ -548,7 +558,7 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     // is only part of a wave: no visit until a whole wave has been timed after those. (The live
     // runs of 2026-12-03 left on that part wave, which had under four seconds to go.)
     guard state.lastWaveSeconds != nil, state.watchedTrips >= 3 else { return false }
-    guard UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.roundTrip, speed: options.gameSpeed) else {
+    guard UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.expectedTrip, speed: options.gameSpeed) else {
         // A wave too short, or already too old: it will not be younger at the next look.
         state.declinedTrip = currentTrip
         state.declined += 1
@@ -568,10 +578,27 @@ func utilityReturnLost(now: Date = Date()) -> Bool {
     guard let returned = state.returnedAt else { return false }
     if let home = state.home.withLock({ $0 }), home.at > returned {
         state.returnedAt = nil
+        // Where the row came to rest, as the lane has just read it: what the drags back fall
+        // short by is learned from it, and a row or more off is put right by one careful drag.
+        // (The visit itself once ended on a recognised look for this, a second or two of a
+        // wave that has eight.)
+        if let check = state.returnCheck {
+            state.returnCheck = nil
+            let off = home.y - check.homeY
+            state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
+            if abs(off) > check.pitch, abs(off) < 0.3, !stopRequested, let window = findWindow(owner: options.app) {
+                state.corrected += 1
+                clickWindow = window
+                let x = window.bounds.midX
+                drag(from: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * 0.6),
+                     to: CGPoint(x: x, y: window.bounds.minY + window.bounds.height * (0.6 - off)), settle: 0.3)
+            }
+        }
         return false
     }
     guard now.timeIntervalSince(returned) >= 1.5 else { return false }
     state.returnedAt = nil
+    state.returnCheck = nil
     state.lostReturns += 1
     state.homeY = nil
     if showStats() != nil {
@@ -656,19 +683,15 @@ func visitUtility() {
     }
     guard !stopRequested else { return }
     if onStats { scroll(max(0, distance + state.backBias + (home.y - homeY)), down: false) }
-    // Back where it was? A recognised look says, and the slow search puts right what is not.
+    // Back on STATS? A picture says, by the title's glyphs: no recognised look, which took a
+    // second or two of the wave. Where the Total Enemies row came to rest is the lane's to say,
+    // with its next reading (`utilityReturnLost`), and the slow search puts right what is not.
     var back = false
-    if onStats, let seen = look(), statsInView(seen), let row = seen.statRow("Total Enemies") {
+    if onStats, !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
         back = true
-        let off = Double(1 - row.box.midY) - homeY
-        state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
-        debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, back to \(String(format: "%+.2f", off / home.pitch)) rows from home")
-        if abs(off) > home.pitch {
-            // In view, but a row or more from where it is kept: one careful drag.
-            state.corrected += 1
-            drag(from: point(0.6), to: point(0.6 - off), settle: 0.3)
-        }
-        if let shown = seen.title.flatMap({ titleKey(in: $0.text) }), shown != key { overran = true }
+        state.returnCheck = (homeY, home.pitch)
+        debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, and back on STATS")
+        if shown == key { sendStats(shot) } else { overran = true }
     }
     if !back {
         state.lostReturns += 1
@@ -687,6 +710,7 @@ func visitUtility() {
     let seconds = Date().timeIntervalSince(began)
     debug("trip \(trip): \(String(format: "%.2f", seconds))s" + (back ? "" : ", Total Enemies searched for") + (overran ? ", the wave turned meanwhile" : ""))
     state.roundTrip += 0.3 * (min(seconds, 12) - state.roundTrip)
+    state.lastTrips = Array((state.lastTrips + [min(seconds, 12)]).suffix(3))
     state.secondsInAll += seconds
     let ranOver = overran
     if case let (tier?, wave?) = titleTierWave(key) { pipeline.writer.async { utilityVisited(tier: tier, wave: wave, seconds: seconds, overran: ranOver) } }

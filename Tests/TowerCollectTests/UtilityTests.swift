@@ -153,6 +153,21 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(utilitySkipDifference(["Enemy Attack Levels Skipped": "1.09K"], attackSkips: 1120, healthSkips: nil) == ["attack": -30])
     }
 
+    /// A visit is begun only when the longest of the last three fits: the average of visits of
+    /// 3.5, 5.2 and 6.7 seconds is under five, and a visit of 6.7 does not fit where five does.
+    @Test func aVisitIsTakenToNeedWhatTheLongestOfTheLastThreeDid() {
+        let state = UtilityState()
+        #expect(state.expectedTrip == 3.5)
+        state.lastTrips = [5.2, 6.7, 4.4]
+        #expect(state.expectedTrip == 6.7)
+        #expect(!UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
+        state.lastTrips = [3.1, 3.3, 3.0]
+        #expect(state.expectedTrip == 3.5)
+        #expect(UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
+        state.reset()
+        #expect(state.lastTrips.isEmpty && state.returnCheck == nil)
+    }
+
     @Test func aVisitIsOnlyMadeWhenTheWaveLeavesTimeForIt() {
         // An eight-second wave, just begun, and a visit of three seconds: time enough.
         #expect(UtilityPlan.worthLeaving(age: 0.9, lastWave: 8.05, roundTrip: 3.2, speed: 5))
