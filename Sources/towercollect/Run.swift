@@ -4,6 +4,7 @@ import AppKit
 import CoreGraphics
 import CoreImage
 import Foundation
+import IOKit.ps
 import ImageIO
 import Synchronization
 import Vision
@@ -58,9 +59,19 @@ func watchForInterrupt() {
     }
 }
 
+/// Whether the Mac is running from its battery.
+func onBattery() -> Bool {
+    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+          let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
+    return (source as String) == "Battery Power"
+}
+
 /// What the run was made with, written once as `run.json` beside its readings: whoever reads
 /// the files later has the options, the speed, the window's size and the tool's commit there.
 /// `schema` goes up when a field of readings.jsonl or events.jsonl changes its meaning.
+/// 3: `wavesSkippedBefore` no longer holds the wave numbers that went by while the tool was away
+/// from the title (`wavesUnseenBefore`); readings.jsonl may hold `lateStats` lines; the CSVs end
+/// in a `battle` column and every event says its battle.
 func writeRunFile() {
     let path = "\(outDir)/run.json"
     guard !FileManager.default.fileExists(atPath: path) else { return }
@@ -68,7 +79,7 @@ func writeRunFile() {
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     iso.timeZone = .current
     var object: [String: Any] = [
-        "schema": 2,
+        "schema": 3,
         "tool": "towercollect",
         "startedAt": iso.string(from: Date()),
         "timeZone": TimeZone.current.identifier,
@@ -81,10 +92,21 @@ func writeRunFile() {
     ]
     if options.stats { object["gameSpeed"] = options.gameSpeed }
     if let commit = toolCommit() { object["commit"] = commit }
+    // The game's build, by its own export (written every five minutes while it runs).
+    if let export = findGameExport().flatMap(readGameExport) {
+        if let version = export.gameVersion { object["gameVersion"] = version }
+        if let version = export.dataVersion { object["gameDataVersion"] = version }
+    }
     if let window = findWindow(owner: options.app) {
         object["window"] = ["width": Int(window.bounds.width), "height": Int(window.bounds.height)]
     }
-    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 { object["relaunch"] = again }
+    // The card preset in use when the run began, by the game's export, and how old that export was.
+    if let export = findGameExport().flatMap(readGameExport) {
+        var said: [String: Any] = ["exportedAt": export.exportedAt ?? isoTime(export.writtenAt),
+                                   "ageSeconds": max(0, Int(Date().timeIntervalSince(export.writtenAt).rounded()))]
+        if let preset = export.cardPreset { said["cardPreset"] = preset }
+        object["export"] = said
+    }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]),
           let text = String(data: data, encoding: .utf8) else { return }
     append(text, to: path)
@@ -235,6 +257,8 @@ func runStats() -> Never {
     }
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     if !options.noSetup { setUpForStats() }
+    // The account the battle is played with: the game's export, copied as it stands.
+    keepExport(.start)
     // From here this thread only drives. It stays on STATS and screenshots it on every look;
     // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
     // Reading is the lanes' work (Pipeline.swift).
@@ -244,14 +268,18 @@ func runStats() -> Never {
     driver.lastSweepAt = Date()
     driver.waveSeenAt = Date()
     var outageSaid = false
+    var sleepWatch = SleepWatch()
+    if onBattery() {
+        say(warning("the Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
+    }
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
-    func newWave(_ key: String) {
+    func newWave(_ key: String, away: Double) {
         pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
         let before = driver.wave
-        driver.startNextTrip(key)
+        driver.startNextTrip(key, away: away)
         // A lower wave than the last is a new battle.
         if let before = before, let wave = driver.wave, wave < before {
             driver.gems.newBattle()
@@ -259,9 +287,16 @@ func runStats() -> Never {
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
+        let playerPaused = pauseRequested
         waitWhilePaused()
+        // A Mac that slept since the last look: the game is where it was left, paused or not.
+        // (After a pause of the player's own the game is theirs: the clocks are only read.)
+        if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
+            autoreleasepool { afterWake(slept: asleep) }
+        }
         let started = Date()
         tellDashboardWhatIsNext(now: started)
+        keepExportIfRewritten()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
             restartForRecognition()
@@ -282,9 +317,12 @@ func runStats() -> Never {
                 lost = 0
                 nothingKnownSince = nil
                 sawScreen(.battle(modal: .stats, popUp: nil))
+                // How long the title went unseen before this look (a visit, a sweep, a gem).
+                let away = started.timeIntervalSince(driver.titleSeenAt)
+                driver.titleSeenAt = started
                 if key != lastPanelKey {
                     // A new wave. This screenshot is its first count; its table is on WAVE INFO.
-                    newWave(key)
+                    newWave(key, away: away)
                     sendStats(shot)
                     visitWaveInfo()
                     // The wave's first count and its table are in hand: the health bar, behind the modal.
@@ -329,9 +367,11 @@ func runStats() -> Never {
                 lost = 0
                 nothingKnownSince = nil
                 sawScreen(.battle(modal: .waveInfo, popUp: nil))
-                if key != lastPanelKey { newWave(key) }
+                let away = started.timeIntervalSince(driver.titleSeenAt)
+                driver.titleSeenAt = started
+                if key != lastPanelKey { newWave(key, away: away) }
                 if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore))
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
                     driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
@@ -367,9 +407,11 @@ func runStats() -> Never {
 }
 
 func runLoop() {
+  if !options.once { keepExport(.start) }
   while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
     waitWhilePaused()
     let started = Date()
+    if !options.once { keepExportIfRewritten() }
     // As in the --stats loop: what one look autoreleases is let go when the look is over.
     autoreleasepool {
     if let window = findWindow(owner: options.app) {
@@ -470,11 +512,12 @@ let lowDiskGigabytes = 2.0
 /// What became of the run's waves, in a line or two: how many were written, how many wave
 /// numbers the game never showed (its Wave Skip card), how many it showed that have no row, and
 /// how long the tool held the game paused.
-func waveAccount(rows: Int, shown: Int, notShown: Int, held: Double, ran: Double, stats: Bool) -> [String] {
+func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Double, ran: Double, stats: Bool) -> [String] {
     guard stats, shown > 0 || rows > 0 else { return [] }
     var lines: [String] = []
     var text = "\(rows) wave\(rows == 1 ? "" : "s") written."
     if notShown > 0 { text += " \(notShown) wave number\(notShown == 1 ? "" : "s") the game never showed (the Wave Skip card)." }
+    if unseen > 0 { text += " \(unseen) more went by while the tool was away from the title (skipped, or played unseen)." }
     let lost = max(0, shown - rows)
     if lost > 0 { text += " " + warning("\(lost) wave\(lost == 1 ? "" : "s") the game showed \(lost == 1 ? "has" : "have") no row.") }
     lines.append(text)
@@ -487,13 +530,14 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, held: Double, ran: Double
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
-    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
+    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     if options.stats, healthLooks.read + healthLooks.unread > 0 {
         print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
             + ". In \(healthCsvPath)."
             + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
     }
+    if let line = namesTally.withLock({ $0.line }) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -607,6 +651,11 @@ func runMain() -> Never {
 
     if let folder = options.learnSurvey {
         learnSurvey(folder)
+        exit(0)
+    }
+
+    if let folder = options.foldNames {
+        foldNamesCommand(folder, dryRun: options.dryRun)
         exit(0)
     }
 

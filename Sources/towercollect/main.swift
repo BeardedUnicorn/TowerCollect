@@ -126,6 +126,10 @@
 //                          print every section and row. Scrolls the list and changes nothing else.
 //   --learn-survey <dir>   Read the screenshots a --stats-survey kept and learn the list's drawings
 //                          from them. No game needed; nothing is clicked.
+//   --fold-names <dir>     Fold misread STATS names in a finished run (or every run under <dir>) onto
+//                          the game's own, into readings.folded.jsonl and stats-sections.folded.jsonl
+//                          beside the originals, which are left as they are. Prints what it changed.
+//                          With --dry-run it only prints. No game needed.
 //   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
 //                          words read from each. Clicks nothing. For reference pictures of the
 //                          battle screen: close the modal in the game first.

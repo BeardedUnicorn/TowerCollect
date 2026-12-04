@@ -671,7 +671,8 @@ extension CaptureModel {
         let told = waves.contains { $0.skippedBefore != nil }
         var out: [DashBlock] = [
             .line("waves of this battle: \(waves.count) read"
-                + (told ? " · \(skipped) the game never showed (its Wave Skip card)" + (gameSkipped.map { "; its own count at the last sweep: \($0)" } ?? "")
+                + (told ? " · \(skipped) the game never showed (its Wave Skip card)" + (unseenThisBattle > 0 ? " · \(unseenThisBattle) went by while the tool was away" : "")
+                        + (gameSkipped.map { "; the game's own count of skipped at the last sweep: \($0)" } ?? "")
                     : " · this run's rows do not say which wave numbers the game skipped"), nil),
             .line(unread > 0 ? "\(unread) wave\(unread == 1 ? "" : "s") the game showed \(unread == 1 ? "has" : "have") no row: lower --speed if this grows"
                 : told ? "every wave the game showed has a row" : "", unread > 0 ? "warn" : "good"),

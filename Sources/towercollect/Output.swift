@@ -277,6 +277,7 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     if !tail.isEmpty { line += "  " + paint("▲", .bold, .yellow) + " " + tail.joined(separator: " ") }
     // Wave numbers the game never showed on the way to this one (its Wave Skip card).
     if let skipped = wave.skippedBefore, skipped > 0 { line += "  " + paint("⤼ \(skipped) skipped", .dim) }
+    if let unseen = wave.unseenBefore, unseen > 0 { line += "  " + paint("⤼ \(unseen) not seen", .dim) }
     if !wave.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     if let header = stale { line += "  " + paint("⚠ panel is stale: header shows \(header)", .magenta) }
     if wave.complete { plainPrevious = wave }

@@ -480,10 +480,10 @@ func buildStatsTemplates(from folder: String) {
     print("Wrote \(templatesPath).")
 }
 
-let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") }).joined(separator: ",")
-func statsCsvLine(_ stats: StatsReading, capturedAt: String, file: String) -> String {
+let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") } + ["battle"]).joined(separator: ",")
+func statsCsvLine(_ stats: StatsReading, capturedAt: String, file: String, battle: Int? = nil) -> String {
     ([capturedAt, file, stats.tier.map(String.init) ?? "", stats.wave.map(String.init) ?? "", stats.complete ? "yes" : "no"]
-        + statNames.map { stats.texts[$0] ?? "" }).map(csvField).joined(separator: ",")
+        + statNames.map { stats.texts[$0] ?? "" } + [battle.map(String.init) ?? ""]).map(csvField).joined(separator: ",")
 }
 
 func describe(_ stats: StatsReading) -> String {
