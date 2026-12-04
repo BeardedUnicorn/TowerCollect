@@ -475,6 +475,9 @@ func glimpseHealth() {
         if let now = readHealth(image, words: [], mayVote: false) {
             // (Current moves from one picture to the next; max is what has to hold.)
             if now.max == last?.max { read = now; break }
+            // The first reading of the bar: the modal is out of the way, and the second reading
+            // is given its time. (The limit once ran out between the two: see below.)
+            if last == nil { limit = max(limit, Date().addingTimeInterval(0.5)) }
             last = now
         } else if !clickedAgain, Date().timeIntervalSince(began) > 0.35 {
             // The click did not take: once more, and only with the modal still there to close.
@@ -493,8 +496,18 @@ func glimpseHealth() {
     // its PERKS button where the tile is. On 2026-12-03 the bar read "0 / 3.01B" and the tile was
     // clicked a moment before the box showed.)
     var back = false
-    let alive = read.map { tileMayBeClicked(after: $0) } ?? false
-    if alive, !stopRequested {
+    // A bar read once is enough to know the modal is closed and the tower alive, though it is
+    // not written down as the health: without it the tile was not clicked, and the modal came
+    // back the slow way, by recognised looks, in 5 to 17 seconds. On the run of 2026-12-04 that
+    // was one wave in nine ("bar NOT read, NOT back by place"), and nearly every wave whose count
+    // stopped early or that went by unseen.
+    let alive = (read ?? last).map { tileMayBeClicked(after: $0) } ?? false
+    if read == nil, last == nil, !stopRequested, let shot = takeShot(), case .stats(let key) = showing(shot.image) {
+        // The bar was never seen because the modal never closed: STATS is still showing.
+        if key == lastPanelKey { sendStats(shot) }
+        back = true
+    }
+    if alive, !back, !stopRequested {
         let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
         tap(tile, wait: 0.05)
         // Three seconds, with the tile clicked again every 0.4 while the bar still shows: on the
