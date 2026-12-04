@@ -781,6 +781,8 @@ func restartBattle() -> Bool {
     var left = false
     for _ in 0..<6 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
+        // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
+        if closePopUp(seen) { continue }
         guard let retry = retryButton(in: seen.words) else { left = seen.screen != .battleEnded; if left { break }; pause(0.5); continue }
         tap(seen.point(retry), wait: 1.2)
     }
@@ -834,6 +836,8 @@ func findTheWayBack() -> String? {
         recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
         // The box's PERKS button lists every perk the battle took (--perk-list).
         if options.perkList, !driver.perks.listGivenUp, recogniser.failure == nil { readPerksAtEnd(seen) }
+        // And MORE STATS opens ROUND STATS, the game's account of the whole battle.
+        if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
         return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.

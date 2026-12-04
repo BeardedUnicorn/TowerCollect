@@ -88,10 +88,10 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`, and `new`, what the read before did not have or had with another value, then with `was`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`, and `new`, what the read before did not have or had with another value, then with `was`). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
-| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. |
+| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. |
 
 A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
 ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
@@ -520,6 +520,21 @@ again that run.
 ./capture --perks-read out/<run>          # the bar of each whole-window picture, and the perks they add up to
 ```
 
+## Round stats
+
+When a battle ends on its GAME STATS box, the tool (under `--stats`) taps MORE STATS, which opens
+ROUND STATS: the game's account of the whole battle, in the same kind of list as the STATS tab.
+The list is dragged to its top and read to its end, each screen kept as a picture, the panel
+closed by its X, and everything written as one `roundStats` line of `events.jsonl`. The battle is
+over, so nothing is paused or missed for it; with `--auto-restart`, RETRY is clicked afterwards as
+before. The panel is a pop-up the tool knows, so one left open is closed before RETRY is looked
+for. If MORE STATS opens something else, or the panel will not close, the tool says so and does
+not try again that run.
+
+The first screen was read from a picture of 2026-12-03 (`--round-stats-read <picture>` prints the
+rows a kept picture shows). Dragging the list and closing the panel have not been run against the
+game yet. A figure under the panel's copy button is read when the row stands higher on the next screen.
+
 ## A battle lost behind the modal
 
 When the tower dies with the modal open, the GAME STATS box comes up *under* the modal: the
@@ -534,7 +549,7 @@ to five minutes.
 ## Screens
 
 Each look that is not one of the modal's two tabs is given a name: the battle screen, a known
-pop-up over it (All Coins Bonuses, Perks: closed by its X), the main menu, or unknown. The main menu on two looks running ends the run at
+pop-up over it (All Coins Bonuses, Perks, Round Stats: closed by its X), the main menu, or unknown. The main menu on two looks running ends the run at
 once; a screen with no name is kept as `unknown-<time>.png` (once for each) and nothing is clicked
 on it. A minute of nothing known still ends the run, as before.
 
@@ -609,6 +624,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `GameDriver.swift` | Working the game for `--stats`. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
+| `RoundStats.swift` | ROUND STATS at a battle's end. |
 | `Perks.swift` | Perks: the catalog and its matcher, the bar that says when one was taken, the list that names them. |
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |

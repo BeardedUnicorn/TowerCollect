@@ -627,6 +627,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.roundStatsRead {
+        readRoundStatsPicture(path)
+        exit(0)
+    }
+
     if let path = options.perksRead {
         readPerkPicture(path)
         exit(0)

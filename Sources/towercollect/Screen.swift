@@ -26,6 +26,9 @@ let knownPopUps = [
     // Opened by a tap on the perk bar at the top of the battle screen. It is told by its
     // "Selected Perks" heading, not its "Perks" title: the GAME STATS box has a PERKS button.
     // (Heading 0.223 down, the X 0.794 across and 0.113 down: probe of 2026-12-03.)
+    // Opened by the MORE STATS button of the GAME STATS box (title 0.166 down, the X 0.774
+    // across on its line: the user's picture of 2026-12-03).
+    PopUp(name: "Round Stats", title: #"^ROUND\s*STATS$"#, closeAcross: 0.774, closeUp: 0),
     PopUp(name: "Perks", title: #"^Selected\s*Perks$"#, closeAcross: 0.794, closeUp: 0.110),
 ]
 
