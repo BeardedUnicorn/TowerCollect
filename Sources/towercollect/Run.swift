@@ -306,6 +306,8 @@ func runStats() -> Never {
                     } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
                         // One wave for too long: the battle may be over behind the modal.
                         lookBehindModal(under: shot.image)
+                    } else if utilityReturnLost() {
+                        // The last visit to Utility left the list off Total Enemies: it has been found again.
                     } else if utilityVisitDue() {
                         // The wave's table is in hand and the wave is young: the list is dragged to
                         // the Utility section for one screenshot, and back (Utility.swift).
@@ -490,7 +492,7 @@ func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
-    for line in utilityAccount(ran: Date().timeIntervalSince(runBegan)) { print(line) }
+    for line in utilityAccount(ran: Date().timeIntervalSince(launched)) { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))

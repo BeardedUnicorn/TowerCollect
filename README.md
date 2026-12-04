@@ -365,7 +365,7 @@ height, 1.8 times what the list shows, measured on the kept screenshots. So once
 after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (two drags), takes one
 screenshot, drags back, and makes one recognised look to see that all of Total Enemies is in view
 again; if it is not, the section is found the slow way. The game is not paused. The counts are
-those a second or two into the wave (`utilityCapturedAt` says when), where `stats` is the count
+those two to three seconds into the wave (`utilityCapturedAt` says when), where `stats` is the count
 as the wave ended.
 
 - **Reading.** The six labels are found by the text recogniser and held to the six names (a
@@ -381,20 +381,28 @@ as the wave ended.
   shows as `attackSkips` and `healthSkips`: where they differ for a wave, the row has
   `utilitySkipsDiffer` (`{"attack": 1}` is Utility one ahead), and a difference that stands for
   five waves is said in the log. Nothing is hidden or put right.
-- **Cost.** A visit is four quick drags and a look, about three seconds in which Total Enemies
-  is not watched (`utilityVisitSeconds` in each row; the closing lines give the average and the
-  share of the run). The looks that close the wave come after it. A wave too short to leave two
-  seconds for them is not visited (going by the last wave's length), and a visit the wave turned
+- **Cost.** A visit is four quick drags and a look: 3.8 seconds in which Total Enemies is not
+  watched, measured on 2026-12-03 at x5.5, where a wave is about seven (`utilityVisitSeconds` in
+  each row; the closing lines give the average and the share of the run). The looks that close
+  the wave come after it. A wave too short to leave 1.2 seconds for them is not visited (going
+  by the last wave's length; nor is the part wave after a set-up), and a visit the wave turned
   during is marked `utilityOverran`: that row's `stats` is the last look before the visit. When
   three of twenty visits overrun, visits are made every second wave, then every fourth, up to
-  every eighth (`utilityEvery` in `events.jsonl`).
+  every eighth; twenty running that do not overrun bring them back (`utilityEvery` in
+  `events.jsonl`).
+- **The drags.** Each covers most of its way at once and the rest ever more slowly, and is held
+  before the lift, so the list is still when it is let go: drags at an even pace left it
+  coasting, and it came to rest two rows from where the next look had seen it. A short move
+  goes first, because the list does not follow a drag's first move. After the return, the next
+  complete reading of Total Enemies confirms it; if none comes within a second and a half the
+  section is found again the slow way.
 - **Steering.** Where Utility's first row landed is read off each visit's screenshot and corrects
   the next visit's drags; so does where Total Enemies came back to. Two visits running that show
   nothing of Utility start a search with recognised looks (`utilityFound` or `utilityNotFound` in
   `events.jsonl`); after three failed searches the visits stop for the run.
 - `--utility-every 4` visits every fourth wave; `--utility-every 0` never does.
-  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `10,0.02,0.22,0.15`) times the
-  drags, for finding what the game will take.
+  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.3,0.15`) times the
+  drags, and `TOWER_UTILITY_DEBUG=1` says where each visit landed and came back to.
 
 `--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. No section

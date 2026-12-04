@@ -157,11 +157,11 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         // An eight-second wave, just begun, and a visit of three seconds: time enough.
         #expect(UtilityPlan.worthLeaving(age: 0.9, lastWave: 8.05, roundTrip: 3.2, speed: 5))
         // The wave is already old, or the last one was short (a skipped wave, a faster game).
-        #expect(!UtilityPlan.worthLeaving(age: 3.5, lastWave: 8.05, roundTrip: 3.2, speed: 5))
-        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: 5.78, roundTrip: 3.2, speed: 5))
+        #expect(!UtilityPlan.worthLeaving(age: 4.0, lastWave: 8.05, roundTrip: 3.2, speed: 5))
+        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: 5.2, roundTrip: 3.2, speed: 5))
         // With no wave timed yet it goes by the game's speed: 35 seconds of wave and cooldown.
         #expect(UtilityPlan.worthLeaving(age: 0.9, lastWave: nil, roundTrip: 3.2, speed: 5))
-        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: nil, roundTrip: 3.2, speed: 7))
+        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: nil, roundTrip: 3.2, speed: 7.5))
     }
 
     @Test func theDistanceIsCoveredInAsFewDragsAsTheListAllows() {
@@ -198,6 +198,10 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(state.every == 8)
         for _ in 0..<3 { #expect(!state.noted(overran: true)) }
         #expect(state.every == 8)
+        // Twenty visits running that kept within their wave, and they are made more often again.
+        for _ in 0..<19 { #expect(!state.noted(overran: false)) }
+        #expect(state.noted(overran: false))
+        #expect(state.every == 4)
     }
 
     @Test func theOptionSaysHowOftenOrNever() throws {

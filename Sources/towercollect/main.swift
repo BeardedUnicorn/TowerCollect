@@ -87,7 +87,7 @@
 //                          a wave ends before both tabs have been read.
 //   --utility-every <n>    With --stats, the list is dragged to the Utility section once a wave for
 //                          one screenshot (recovery packages, free upgrades, enemy levels skipped)
-//                          and back, about three seconds in which Total Enemies is not watched.
+//                          and back, about four seconds in which Total Enemies is not watched.
 //                          <n> makes that every n-th wave; 0 never. Counts go to utility.csv and
 //                          into each wave's row as "utility".
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The

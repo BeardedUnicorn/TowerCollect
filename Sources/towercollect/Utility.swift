@@ -312,6 +312,10 @@ final class UtilityState: @unchecked Sendable {
     /// The visit whose screenshot the lane has yet to answer for: its trip and where the first
     /// row was meant to land.
     var pending: (trip: Int, target: Double)? = nil
+    /// When the last visit came back, until a complete reading of Total Enemies has followed it.
+    var returnedAt: Date? = nil
+    /// Trips the loop has watched begin since the run started.
+    var watchedTrips = 0
     var misses = 0, failedSearches = 0
     var searchedAt: Date? = nil
     var off = false
@@ -322,14 +326,20 @@ final class UtilityState: @unchecked Sendable {
     var secondsInAll = 0.0
 
     /// A visit is over. When three of the last twenty ran over the end of their wave, visits are
-    /// made half as often (every eighth wave at the least): true when that has just happened.
+    /// made half as often (every eighth wave at the least); after twenty running that did not,
+    /// twice as often again. True when how often has just changed.
     func noted(overran: Bool) -> Bool {
         visits += 1
         if overran { overruns += 1 }
         recent.append(overran)
         if recent.count > 20 { recent.removeFirst() }
-        guard recent.filter({ $0 }).count >= 3, every < 8 else { return false }
-        every *= 2
+        if recent.filter({ $0 }).count >= 3, every < 8 {
+            every *= 2
+        } else if recent.count == 20, !recent.contains(true), every > 1 {
+            every /= 2
+        } else {
+            return false
+        }
         recent = []
         return true
     }
@@ -346,6 +356,7 @@ final class UtilityState: @unchecked Sendable {
         (visitedTrip, lastVisitTrip, declinedTrip) = (-1, -1_000, -1)
         (roundTrip, watchedTrip, watchedAge, lastWaveSeconds) = (3.5, -1, 0, nil)
         pending = nil
+        (returnedAt, watchedTrips) = (nil, 0)
         (misses, failedSearches, searchedAt, off) = (0, 0, nil, false)
         (every, recent) = (1, [])
         (visits, overruns, declined, lostReturns, corrected, secondsInAll) = (0, 0, 0, 0, 0, 0)
@@ -462,12 +473,16 @@ func utilityFields(for reading: Reading, capturedAt: String) -> [String: Any] {
 /// The rules of a visit, apart from the game.
 enum UtilityPlan {
     /// From the Total Enemies row up to Utility's first row, in rows: 39 rows and four headings,
-    /// a heading taking 1.8 rows more than a row. The first guess; a visit corrects it.
-    static let gapInRows = 46.2
-    /// Where Utility's first row is put: so many rows under the top of the list.
-    static let targetRows = 2.5
-    /// The seconds of a wave kept clear of the visit, for the looks at Total Enemies that close it.
-    static let margin = 2.0
+    /// a heading taking 1.8 rows more than a row, which is 46.2; and what a visit's quick drags
+    /// fall short by (on the live run of 2026-12-03 the first visit, dragging 46.2 rows, landed
+    /// 2.8 short). The first guess; each visit corrects it.
+    static let gapInRows = 47.6
+    /// Where Utility's first row is put: so many rows under the top of the list. (At two rows
+    /// a landing two rows short, which happens, hides the first row.)
+    static let targetRows = 3.0
+    /// The seconds of a wave kept clear of the visit, for the looks at Total Enemies that close it
+    /// (one every half second).
+    static let margin = 1.2
 
     /// How many drags cover a distance when one covers `longest` at the most.
     static func drags(_ distance: Double, longest: Double) -> Int {
@@ -506,7 +521,11 @@ enum UtilityPlan {
 /// figures for a run ("steps,secondsAStep,hold,settle"), for finding what the game will take.
 let utilityDrag: (steps: Int, step: Double, hold: Double, settle: Double) = {
     let given = (environment["TOWER_UTILITY_DRAG"] ?? "").split(separator: ",").compactMap { Double($0) }
-    guard given.count == 4, given[0] >= 2, given.allSatisfy({ $0 >= 0 && $0 < 100 }) else { return (10, 0.02, 0.22, 0.15) }
+    // On the live runs of 2026-12-03: ten even steps of 0.02 seconds landed within a row or so;
+    // twenty-four of 0.008 left the list coasting after the lift, and it came to rest two rows
+    // from where the look that followed had seen it. So the steps slow towards the end (`drag`'s
+    // `slowing`) and the hold is a little longer.
+    guard given.count == 4, given[0] >= 2, given.allSatisfy({ $0 >= 0 && $0 < 100 }) else { return (16, 0.015, 0.3, 0.15) }
     return (Int(given[0]), given[1], given[2], given[3])
 }()
 
@@ -519,11 +538,16 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     if state.watchedTrip != currentTrip {
         if state.watchedTrip == currentTrip - 1 { state.lastWaveSeconds = state.watchedAge + options.interval }
         state.watchedTrip = currentTrip
+        state.watchedTrips += 1
     }
     state.watchedAge = age
     guard state.visitedTrip != currentTrip, state.declinedTrip != currentTrip, driver.tableTaken, recogniser.failingSince == nil,
           currentTrip - state.lastVisitTrip >= max(state.every, options.utilityEvery),
           state.searchedAt.map({ state.failedSearches == 0 || now.timeIntervalSince($0) >= 300 }) ?? true else { return false }
+    // The wave the set-up paused in is long by the set-up, and the one the game carries on in
+    // is only part of a wave: no visit until a whole wave has been timed after those. (The live
+    // runs of 2026-12-03 left on that part wave, which had under four seconds to go.)
+    guard state.lastWaveSeconds != nil, state.watchedTrips >= 3 else { return false }
     guard UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.roundTrip, speed: options.gameSpeed) else {
         // A wave too short, or already too old: it will not be younger at the next look.
         state.declinedTrip = currentTrip
@@ -534,10 +558,40 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     return utilityState.home.withLock { $0 }.map { now.timeIntervalSince($0.at) < 3 } ?? false
 }
 
+/// Whether the last visit's return has gone unconfirmed: a second and a half on, the STATS lane
+/// has read no complete Total Enemies. The look on the way back saw the section in view, but
+/// the list can come to rest after that look (on the live run of 2026-12-03 it did, two rows
+/// on, and nine waves went without a count). The section is then found the slow way, which is
+/// one recognised look when it is in view after all. True when it had to be.
+func utilityReturnLost(now: Date = Date()) -> Bool {
+    let state = utilityState
+    guard let returned = state.returnedAt else { return false }
+    if let home = state.home.withLock({ $0 }), home.at > returned {
+        state.returnedAt = nil
+        return false
+    }
+    guard now.timeIntervalSince(returned) >= 1.5 else { return false }
+    state.returnedAt = nil
+    state.lostReturns += 1
+    state.homeY = nil
+    if showStats() != nil {
+        statsLost.store(false, ordering: .relaxed)
+        statsSearchFailedAt = nil
+    } else {
+        statsSearchFailedAt = Date()
+    }
+    return true
+}
+
 /// One visit: up to Utility, a screenshot for the lane, and back to Total Enemies, checked.
 func visitUtility() {
     let state = utilityState
     let began = Date(), trip = currentTrip, key = lastPanelKey
+    /// TOWER_UTILITY_DEBUG=1 says how each visit went, for tuning the drags.
+    func debug(_ text: @autoclosure () -> String) {
+        guard environment["TOWER_UTILITY_DEBUG"] != nil else { return }
+        FileHandle.standardError.write(("utility: " + text() + "\n").data(using: .utf8)!)
+    }
     // (A visit that cannot be made is not asked for again this wave: the loop has other work.)
     guard let place = titlePlace, let window = findWindow(owner: options.app), let home = state.home.withLock({ $0 }) else {
         state.declinedTrip = trip
@@ -550,7 +604,8 @@ func visitUtility() {
         state.pending = nil
         if let landed = answer.firstRowY, answer.found >= 2, let gap = state.gap {
             // Lower than meant is too far.
-            state.gap = gap + 0.7 * (pending.target - landed)
+            state.gap = gap + 0.5 * (pending.target - landed)
+            debug("the visit of trip \(pending.trip) landed \(String(format: "%+.2f", (landed - pending.target) / home.pitch)) rows from its place (\(answer.found) labels found)")
             state.misses = 0
         } else {
             state.misses += 1
@@ -562,7 +617,7 @@ func visitUtility() {
     }
     let titleY = Double(place.line.lowerBound + place.line.upperBound) / 2 / Double(place.height)
     // Drags stay inside the list: from just under the tabs to just above its foot.
-    let top = titleY + 0.115, bottom = 0.95, listTop = titleY + 0.095
+    let top = titleY + 0.108, bottom = 0.958, listTop = titleY + 0.095
     let gap = state.gap ?? UtilityPlan.gapInRows * home.pitch
     state.gap = gap
     // Another part of the tool has put the list somewhere else (a sweep, a look for a gem).
@@ -581,9 +636,14 @@ func visitUtility() {
         let count = UtilityPlan.drags(distance, longest: bottom - top)
         guard count > 0 else { return }
         let each = distance / Double(count)
-        for _ in 0..<count where !stopRequested {
+        for index in 0..<count where !stopRequested {
+            // Between two drags the list is left a little longer than after the last: on the live
+            // run of 2026-12-03, with 0.15 seconds between them, the game's window came forward
+            // twice in some two hundred drags, which no drag of a sweep has done.
             drag(from: point(down ? top : bottom), to: point(down ? top + each : bottom - each),
-                 settle: utilityDrag.settle, steps: utilityDrag.steps, step: utilityDrag.step, hold: utilityDrag.hold)
+                 settle: index < count - 1 ? max(0.3, utilityDrag.settle) : utilityDrag.settle, steps: utilityDrag.steps, step: utilityDrag.step,
+                 // Where the list comes to rest matters on the way back; on the way there a row or two is nothing.
+                 hold: down ? min(0.2, utilityDrag.hold) : utilityDrag.hold, slowing: true)
         }
     }
     scroll(distance, down: true)
@@ -601,7 +661,8 @@ func visitUtility() {
     if onStats, let seen = look(), statsInView(seen), let row = seen.statRow("Total Enemies") {
         back = true
         let off = Double(1 - row.box.midY) - homeY
-        state.backBias = min(0.3, max(-0.3, state.backBias + 0.7 * off))
+        state.backBias = min(0.3, max(-0.3, state.backBias + 0.5 * off))
+        debug("trip \(trip): dragged \(String(format: "%.3f", distance)) of the height, back to \(String(format: "%+.2f", off / home.pitch)) rows from home")
         if abs(off) > home.pitch {
             // In view, but a row or more from where it is kept: one careful drag.
             state.corrected += 1
@@ -621,14 +682,18 @@ func visitUtility() {
         // The search takes seconds: the wave's closing looks are taken as lost.
         overran = true
     }
+    // The lane's next complete reading of Total Enemies confirms the return (`utilityReturnLost`).
+    state.returnedAt = Date()
     let seconds = Date().timeIntervalSince(began)
+    debug("trip \(trip): \(String(format: "%.2f", seconds))s" + (back ? "" : ", Total Enemies searched for") + (overran ? ", the wave turned meanwhile" : ""))
     state.roundTrip += 0.3 * (min(seconds, 12) - state.roundTrip)
     state.secondsInAll += seconds
     let ranOver = overran
     if case let (tier?, wave?) = titleTierWave(key) { pipeline.writer.async { utilityVisited(tier: tier, wave: wave, seconds: seconds, overran: ranOver) } }
     if state.noted(overran: overran) {
-        recordEvent("utilityEvery", ["every": state.every, "why": "three of the last twenty visits ran over the end of their wave"])
-        print(timePrefix(stamp()) + warning("visits to the Utility section are running over the ends of waves: they are now made every \(state.every) waves."))
+        recordEvent("utilityEvery", ["every": state.every, "why": overran ? "three of the last twenty visits ran over the end of their wave" : "twenty visits running ended within their wave"])
+        print(timePrefix(stamp()) + (overran ? warning("visits to the Utility section are running over the ends of waves: they are now made every \(state.every) waves.")
+            : paint("Visits to the Utility section are keeping within their waves: they are now made every \(state.every == 1 ? "wave" : "\(state.every) waves").", .dim)))
     }
 }
 
