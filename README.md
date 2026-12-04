@@ -122,17 +122,24 @@ record; the closing lines and the Capture view say how many there were.
 **The tower's health.** The battle screen writes the tower's health on a bar at the bottom left,
 as `49.77B / 3.04B`: current, then maximum. Current is often the larger (Recovery Packages heal
 past maximum), and is written as the game writes it. The Tier / Wave modal covers that bar on both
-of its tabs, so under `--stats` it is only in sight on the looks the tool makes with the modal
-closed: a look for a gem, a visit to the upgrade panel, the set-up. That is every few minutes
-(about one wave in sixteen on a fifteen-hour run), not every wave. Nothing is clicked or waited
-for on health's account, and there is no flag: it is read whenever `--stats` is on.
+of its tabs, so under `--stats` the tool closes the modal for a moment as each wave begins, once
+its first count and its WAVE INFO are in hand: a click on the X, pictures until the bar reads
+(twice running, with the same maximum), a click on the Tier / Wave tile, pictures until STATS is
+back. Nothing is recognised on the way and the game is not paused. The count written for a wave
+is its last before the title turned, so it is not touched; what is given up is the looks at STATS
+for that moment at the wave's start. The run's closing lines say how long the looks took.
+`--no-health-looks` leaves them out. Three in a row that do not go as they should (the bar not
+read, or the modal not back by its place) end them for the run, with a `healthLooksOff` event.
+The bar is also read on every other look made with the modal closed: a look for a gem, a visit
+to the upgrade panel, the set-up.
 
 - Every such look is a line of `health.csv`.
 - The row of a wave that had one carries `"health"`: `current` and `max` from the last look
   before the wave's title turned, `min` (the lowest `current` among the wave's looks),
   `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the
-  millisecond), `reader` (`glyph` or `vote`) and `looks` (how many looks the wave had; with one
-  look, `min` is `current`). Most rows have no `health`.
+  millisecond), `reader` (`glyph` or `vote`) and `looks` (how many looks the wave had). A wave
+  usually has the one look, as it begins: `min` is then `current`, and is no measure of how low
+  the wave took the tower.
 - When maximum health is read as another figure than the last, `events.jsonl` gets
   `{"kind":"maxHealthChanged","wave":N,"from":"3.04B","to":"912.00M","ratio":0.3,"fromAt":"…"}`.
   `fromAt` is when `from` was last read: the change came some time between the two looks. In-run

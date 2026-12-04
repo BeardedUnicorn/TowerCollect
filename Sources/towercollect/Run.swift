@@ -245,6 +245,7 @@ func runStats() -> Never {
     driver.waveSeenAt = Date()
     var outageSaid = false
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
+    if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String) {
@@ -286,6 +287,8 @@ func runStats() -> Never {
                     newWave(key)
                     sendStats(shot)
                     visitWaveInfo()
+                    // The wave's first count and its table are in hand: the health bar, behind the modal.
+                    glimpseHealth()
                 } else {
                     sendStats(shot)
                     if statsLost.load(ordering: .relaxed) {
@@ -488,7 +491,8 @@ func sayClosingSummary() {
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     if options.stats, healthLooks.read + healthLooks.unread > 0 {
         print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
-            + String(format: ", %.0f ms a look. In \(healthCsvPath).", healthLooks.seconds / Double(healthLooks.read + healthLooks.unread) * 1000))
+            + ". In \(healthCsvPath)."
+            + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
     }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."

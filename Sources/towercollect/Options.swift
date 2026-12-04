@@ -72,6 +72,8 @@ struct Options: Sendable {
     /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
     var healthRead: String? = nil
     var healthLearn: String? = nil
+    /// --no-health-looks: the modal is not closed as each wave begins to read the health bar.
+    var noHealthLooks = false
 }
 
 
@@ -211,6 +213,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--upgrades-read": options.upgradesRead = try value(flag)
         case "--health-read": options.healthRead = try value(flag)
         case "--health-learn": options.healthLearn = try value(flag)
+        case "--no-health-looks": options.noHealthLooks = true
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)

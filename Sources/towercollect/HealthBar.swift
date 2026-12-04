@@ -120,6 +120,9 @@ struct HealthRead: Sendable, Equatable {
     /// "glyph" or "vote".
     var reader: String
     var corroborated: Bool
+    /// Two pictures a moment apart read the same by glyph (see `glimpseHealth`): what one frame
+    /// caught half-drawn is not there in the next.
+    var seenTwice = false
 }
 
 /// What the recogniser's words say the bar reads, among a look's words: those in the strip.
@@ -241,7 +244,7 @@ struct HealthTrack: Sendable {
         if max > 0, current > max * healthOverhealLimit { sample.suspect.append("current is over \(Int(healthOverhealLimit)) times max") }
         guard sample.suspect.isEmpty else { return (sample, nil) }
         guard let before = accepted else {
-            if read.corroborated || pending == read.max {
+            if read.corroborated || read.seenTwice || pending == read.max {
                 accepted = (read.max, max, at)
                 pending = nil
             } else {
@@ -255,7 +258,7 @@ struct HealthTrack: Sendable {
             pending = nil
             return (sample, nil)
         }
-        guard read.corroborated || pending == read.max else {
+        guard read.corroborated || read.seenTwice || pending == read.max else {
             pending = read.max
             sample.suspect.append("max changed on one look, by one reader")
             return (sample, nil)
@@ -347,6 +350,7 @@ nonisolated(unsafe) var healthLooks = (read: 0, unread: 0, seconds: 0.0)
 /// is read from the same screenshot and noted for the wave under way. Called on the capture
 /// thread, from `look()`, under --stats.
 func noteHealth(_ seen: Look) {
+    healthPlaces.take(seen.words)
     guard !outDir.isEmpty, !seen.modalOpen else { return }
     // The Tier / Wave tile is only there on the battle screen with nothing over it. Without it
     // (another screen, or a recogniser that is failing) only a sure glyph reading is taken.
@@ -359,6 +363,12 @@ func noteHealth(_ seen: Look) {
         return
     }
     healthLooks.read += 1
+    recordHealth(read)
+}
+
+/// A reading goes through the checks and is written: to its wave, to health.csv, and as an
+/// event when it changes max health.
+func recordHealth(_ read: HealthRead) {
     let wave = driver.wave
     let (sample, change) = healthTrack.take(read, wave: wave, at: captureStamp().name)
     healthLog.note(sample, trip: currentTrip)
@@ -367,6 +377,136 @@ func noteHealth(_ seen: Look) {
     if let change = change {
         recordEvent("maxHealthChanged", change.fields)
         print(timePrefix(stamp()) + paint("♥ max health \(change.from) → \(change.to)", .bold) + paint(" (x\(change.ratio)), now \(sample.current) / \(sample.max)", .dim))
+    }
+}
+
+// MARK: - A look at the bar as each wave begins
+//
+// The modal covers the bar, so a wave's health can only be had by closing the modal for a
+// moment. Once a wave, after its count and its WAVE INFO are in hand, the driver clicks the
+// modal's X where it was last found, takes pictures until the bar reads by glyph (twice running,
+// with the same max), clicks the Tier / Wave tile where it was last found, and takes pictures until the
+// modal is back on STATS. No recognised look is made: two clicks and a few pictures.
+//
+// The tile is only clicked when the bar has just been read: the box a battle ends on has a
+// button where the tile was, and it covers the bar. A look that does not go as it should hands
+// over to the slow way back (`showStats`), and three in a row end these looks for the run.
+
+/// Where the modal's X and the Tier / Wave tile were last found, as fractions of the window
+/// (down from the top).
+struct HealthPlaces: Sendable, Equatable {
+    var close: CGPoint? = nil
+    var tile: CGPoint? = nil
+
+    /// Takes what a look's words show: the X from the modal's title, or the tile with the modal closed.
+    mutating func take(_ words: [Word]) {
+        func found(_ pattern: String) -> Word? { words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil } }
+        if let title = found(titlePattern) {
+            // As `closeModal` places it: a third of the window right of the middle, a little above the title's line.
+            close = CGPoint(x: 0.835, y: 1 - title.box.midY - 0.012)
+        } else if knownPopUps.allSatisfy({ found($0.title) == nil }), !isGameStats(words), let tile = found(#"^Wave\s*\d+$"#) {
+            self.tile = CGPoint(x: tile.box.midX, y: 1 - tile.box.midY)
+        }
+    }
+}
+
+/// How the looks have gone: three failures running and no more are made.
+struct HealthLookWatch: Sendable, Equatable {
+    private(set) var failures = 0
+    private(set) var off = false
+    private(set) var made = 0
+    private(set) var seconds = 0.0
+    static let patience = 3
+
+    /// A look was made. True when it is the failure that ends them.
+    mutating func took(_ seconds: Double, read: Bool, back: Bool) -> Bool {
+        made += 1
+        self.seconds += seconds
+        guard !read || !back else { failures = 0; return false }
+        failures += 1
+        guard failures >= HealthLookWatch.patience, !off else { return false }
+        off = true
+        return true
+    }
+}
+
+nonisolated(unsafe) var healthPlaces = HealthPlaces()
+nonisolated(unsafe) var healthLookWatch = HealthLookWatch()
+
+/// The modal is on STATS with the wave's count and table in hand: close it, read the bar, open it again.
+func glimpseHealth() {
+    guard !options.noHealthLooks, !healthLookWatch.off, !healthTemplates.isEmpty, !stopRequested,
+          let closeAt = healthPlaces.close, let tileAt = healthPlaces.tile, let window = findWindow(owner: options.app) else { return }
+    clickWindow = window
+    let began = Date()
+    /// The bar in a picture taken now, by glyph alone.
+    func bar() -> HealthRead? {
+        guard let image = picture(of: window) else { return nil }
+        return readHealth(image, words: [], mayVote: false)
+    }
+    // Out: the X, and pictures until two running read the same.
+    var read: HealthRead? = nil, last: HealthRead? = nil
+    var limit = Date().addingTimeInterval(0.7)
+    tap(pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y)), wait: 0.05)
+    var clickedAgain = false
+    while Date() < limit, !stopRequested {
+        if let now = bar() {
+            // (Current moves from one picture to the next; max is what has to hold.)
+            if now.max == last?.max { read = now; break }
+            last = now
+        } else if !clickedAgain, Date().timeIntervalSince(began) > 0.35 {
+            // The click did not take. (With the modal gone it lands on the battle, where nothing is.)
+            clickedAgain = true
+            tap(pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y)), wait: 0.05)
+        }
+        pause(0.03)
+    }
+    if var read = read {
+        read.seenTwice = true
+        healthLooks.read += 1
+        recordHealth(read)
+    }
+    // Back: the tile, only with the bar in sight, and pictures until the modal shows STATS.
+    var back = false
+    if read != nil, !stopRequested {
+        let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
+        tap(tile, wait: 0.05)
+        limit = Date().addingTimeInterval(1.2)
+        var clicked = Date()
+        search: while Date() < limit, !stopRequested {
+            guard let shot = takeShot() else { pause(0.03); continue }
+            switch showing(shot.image) {
+            case .stats(let key):
+                if key == lastPanelKey { sendStats(shot) }
+                back = true
+                break search
+            case .waveInfo:
+                back = switchTo(stats: true) != nil
+                break search
+            case .neither:
+                // Still the battle, half a second on: the click did not take.
+                if Date().timeIntervalSince(clicked) > 0.5, readHealth(shot.image, words: [], mayVote: false) != nil {
+                    tap(tile, wait: 0.05)
+                    clicked = Date()
+                }
+            }
+            pause(0.03)
+        }
+    }
+    let seconds = Date().timeIntervalSince(began)
+    let ended = healthLookWatch.took(seconds, read: read != nil, back: back)
+    if environment["TOWER_DRIVE_DEBUG"] != nil {
+        FileHandle.standardError.write(String(format: "health look: %@, %@ after %.2fs\n", read == nil ? "bar NOT read" : "bar read", back ? "back on STATS" : "NOT back by place", seconds).data(using: .utf8)!)
+    }
+    guard !back, !stopRequested else { return }
+    // The slow way back, as after a look for a gem. (If the battle has ended there is no modal
+    // to open, and the loop finds that out on its next look.)
+    if let seen = look(), seen.screen == .battleEnded || seen.screen == .mainMenu { sawScreen(seen.screen, image: seen.image) } else { _ = showStats() }
+    nothingKnownSince = nil
+    if ended {
+        recordEvent("healthLooksOff", ["made": healthLookWatch.made, "why": read == nil ? "the bar was not read" : "the modal did not come back by its place"])
+        print(timePrefix(stamp()) + warning("three looks at the tower's health bar in a row did not go as they should (\(read == nil ? "the bar was not read" : "the modal did not come back by its place")). "
+            + "No more are made in this run; health is still read on the looks for gems and the upgrade visits."))
     }
 }
 

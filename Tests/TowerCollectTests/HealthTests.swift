@@ -88,12 +88,55 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(again.sample.suspect.isEmpty)
     }
 
+    @Test func aChangeTwoPicturesRunningShowIsBelievedThoughOnlyTheGlyphsReadIt() throws {
+        var track = HealthTrack()
+        var first = read("5.00B", "3.04B", corroborated: false)
+        first.seenTwice = true
+        #expect(track.take(first, wave: 10, at: "t1").sample.suspect.isEmpty)
+        var next = read("5.10B", "3.10B", corroborated: false)
+        next.seenTwice = true
+        let taken = track.take(next, wave: 11, at: "t2")
+        #expect(taken.sample.suspect.isEmpty)
+        #expect(try #require(taken.change).ratio == 1.02)
+    }
+
     @Test func theFirstMaxOfABattleIsNoChangeAndALowerWaveBeginsANewBattle() {
         var track = HealthTrack()
         #expect(track.take(read("5.00B", "3.04B"), wave: 900, at: "t1").change == nil)
         // The next battle starts from the workshop's health again.
         #expect(track.take(read("700.00M", "672.36M"), wave: 3, at: "t2").change == nil)
         #expect(track.accepted?.text == "672.36M")
+    }
+}
+
+@Suite struct HealthLookTests {
+    @Test func theXIsPlacedFromTheTitleAndTheTileIsOnlyTakenFromTheBareBattle() {
+        var places = HealthPlaces()
+        // The modal: its title 0.167 down. The tile's "Wave 1375" is not in sight behind it.
+        places.take([Word(text: "Tier 7 - Wave 1375", box: CGRect(x: 0.3, y: 0.823, width: 0.4, height: 0.02))])
+        #expect(places.close.map { abs($0.x - 0.835) < 1e-9 && abs($0.y - 0.155) < 1e-9 } == true)
+        #expect(places.tile == nil)
+        // The battle screen: the tile at 0.61 across, 0.567 down.
+        places.take([Word(text: "Tier 7", box: CGRect(x: 0.52, y: 0.444, width: 0.06, height: 0.014)), Word(text: "Wave 1375", box: CGRect(x: 0.53, y: 0.423, width: 0.16, height: 0.02))])
+        #expect(places.tile.map { abs($0.x - 0.61) < 1e-9 && abs($0.y - 0.567) < 1e-9 } == true)
+        // The box a battle ends on says "Wave 80" too, where its buttons are: that is no tile.
+        let before = places
+        places.take([Word(text: "GAME STATS", box: CGRect(x: 0.3, y: 0.7, width: 0.4, height: 0.03)), Word(text: "Wave 80", box: CGRect(x: 0.4, y: 0.6, width: 0.2, height: 0.02)),
+                     Word(text: "RETRY", box: CGRect(x: 0.2, y: 0.3, width: 0.2, height: 0.03)), Word(text: "HOME", box: CGRect(x: 0.6, y: 0.3, width: 0.2, height: 0.03))])
+        #expect(places == before)
+    }
+
+    @Test func threeLooksRunningThatGoWrongEndThemAndAGoodOneStartsTheCountAgain() {
+        var watch = HealthLookWatch()
+        // (read, back) of each look, and whether it was the one that ended them.
+        let looks: [(Bool, Bool)] = [(true, true), (false, false), (true, false), (true, true), (false, false), (false, false), (true, false)]
+        var ended: [Bool] = []
+        for (read, back) in looks.dropLast() { ended.append(watch.took(0.5, read: read, back: back)) }
+        #expect(ended == [false, false, false, false, false, false])
+        #expect(!watch.off)
+        let last = watch.took(0.9, read: true, back: false)
+        #expect(last)
+        #expect(watch.off && watch.made == 7)
     }
 }
 
