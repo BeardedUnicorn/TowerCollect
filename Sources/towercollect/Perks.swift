@@ -625,6 +625,15 @@ func readPerksDuringRun() {
         if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }
     }
     if let after = look() { sawScreen(after.screen, image: after.image) }
+    // The game ran on for a few seconds between the last look at STATS and the pause, with the
+    // modal closed: what was destroyed then was once counted to the next wave (wave 193 of
+    // 2026-12-04 was written with +34 and wave 194 with +221, where a wave had about 100). While
+    // the game still stands, STATS is shown once for this wave's count. The modal covers the
+    // speed control, so it is closed again for the speed to be set.
+    if paused, !stopRequested, showStats() != nil, let shot = takeShot() {
+        if case .stats(let key) = showing(shot.image), key == lastPanelKey { sendStats(shot) }
+        closeModal()
+    }
 }
 
 /// --perk-list, on the GAME STATS box a battle ends on: its PERKS button opens the same list,
