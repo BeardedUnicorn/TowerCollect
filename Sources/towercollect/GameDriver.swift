@@ -91,8 +91,15 @@ func look() -> Look? {
 
 /// How many clicks take the speed from `speed` to `target`, `step` at a time: forty at most.
 /// (The limit is put on before the figure is made a whole number, which a huge one cannot be.)
+///
+/// The game has no speed between x0.0 and x1.0: one click goes from the one to the other, and
+/// from there each click is a step. Counted as steps all the way, x0.0 to x5.0 at 0.5 a step is
+/// ten clicks, and the tenth goes on to x5.5 where the game allows it (a battle with the
+/// "Increase Max Game Speed" perk: the run of 2026-12-03 20:44).
 func speedClicks(from speed: Double, to target: Double, step: Double) -> Int {
-    let clicks = (abs(target - speed) / step).rounded()
+    /// Where x0.0 stands on the ladder of steps: one step under x1.0.
+    func rung(_ value: Double) -> Double { value == 0 && step > 0 && step < 1 ? 1 - step : value }
+    let clicks = (abs(rung(target) - rung(speed)) / step).rounded()
     return clicks.isFinite ? Int(min(40, max(0, clicks))) : 40
 }
 
@@ -348,6 +355,8 @@ func speedShown(_ seen: Look) -> (value: Double, word: Word)? {
 @discardableResult
 func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
     var watch = SpeedWatch(), last: Double? = nil
+    /// How many clicks the last look was followed by.
+    var sent = 1
     for _ in 0..<40 {
         pollStop()
         guard !stopRequested else { stopNow() }
@@ -360,9 +369,10 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
             Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue
         }
         if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return .reached }
-        if let before = last, (before - target) * (speed.value - target) < 0 {
-            // A click took the speed from one side of the target to the other: the game has no
+        if let before = last, (before - target) * (speed.value - target) < 0, sent == 1 {
+            // One click took the speed from one side of the target to the other: the game has no
             // such speed (it goes x0.0, x1.0, x1.5, …), and more clicks would only go back and forth.
+            // (Several clicks sent together may only have gone too far: the next are counted from here.)
             say(warning("x\(target) is not a speed the game offers: it goes from x\(min(before, speed.value)) to x\(max(before, speed.value)). Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)
         }
@@ -376,9 +386,11 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
         let button = seen.point(speed.word, right: speed.value > target ? -0.075 : 0.075)
         if let step = speedStep, step > 0 {
             // The size of a step is known: send the rest of the clicks together, then look once.
-            burst(button, count: speedClicks(from: speed.value, to: target, step: step))
+            sent = max(1, speedClicks(from: speed.value, to: target, step: step))
+            burst(button, count: sent)
             pause(0.25)
         } else {
+            sent = 1
             tap(button, wait: 0.3)
         }
     }
@@ -938,6 +950,8 @@ func restartBattle() -> Bool {
     var left = false
     for _ in 0..<6 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
+        // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
+        if closePopUp(seen) { continue }
         guard let retry = retryButton(in: seen.words) else { left = seen.screen != .battleEnded; if left { break }; pause(0.5); continue }
         tap(seen.point(retry), wait: 1.2)
     }
@@ -951,6 +965,7 @@ func restartBattle() -> Bool {
     setUpForStats(again: true)
     // The new battle's counts start again, and so do the things counted by the battle.
     driver.gems.newBattle()
+    driver.perks.newBattle()
     driver.waveSeenAt = Date()
     driver.stallChecks = 0
     statsLost.store(false, ordering: .relaxed)
@@ -989,6 +1004,10 @@ func findTheWayBack() -> String? {
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         let said = gameStats(seen.words)
         recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
+        // The box's PERKS button lists every perk the battle took (--perk-list).
+        if options.perkList, !driver.perks.listGivenUp, recogniser.failure == nil { readPerksAtEnd(seen) }
+        // And MORE STATS opens ROUND STATS, the game's account of the whole battle.
+        if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
         keepExport(.end)
         return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
     case .mainMenu:

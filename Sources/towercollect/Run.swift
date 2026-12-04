@@ -275,6 +275,8 @@ func runStats() -> Never {
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
+    print("  " + paint("perks", .dim) + "      the bar above the modal is read each wave: a perk taken is recorded with its wave"
+        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)"))
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String, away: Double) {
         pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
@@ -284,6 +286,7 @@ func runStats() -> Never {
         if let before = before, let wave = driver.wave, wave < before {
             driver.gems.newBattle()
             driver.upgrades?.newBattle()
+            driver.perks.newBattle()
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
@@ -324,11 +327,15 @@ func runStats() -> Never {
                     // A new wave. This screenshot is its first count; its table is on WAVE INFO.
                     newWave(key, away: away)
                     sendStats(shot)
+                    // The bar above the modal says the wave the next perk comes at: one small read a wave.
+                    watchPerkBar(in: shot.image)
                     visitWaveInfo()
                     // The wave's first count and its table are in hand: the health bar, behind the modal.
                     glimpseHealth()
                 } else {
                     sendStats(shot)
+                    // A new number on the bar is believed once it has been read twice.
+                    if driver.perks.bar.wantsAnotherRead { watchPerkBar(in: shot.image) }
                     if statsLost.load(ordering: .relaxed) {
                         // The reader found the list scrolled away from Total Enemies: find it again.
                         // (Not on every look when the search has just failed: see `switchTo`.)
@@ -358,6 +365,9 @@ func runStats() -> Never {
                     } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
                         // The wave's table and a count are in hand: the modal can be left for a moment.
                         peekForGems()
+                    } else if perkListDue() {
+                        // A perk was taken since the list was last read (--perk-list).
+                        readPerksDuringRun()
                     } else if let state = driver.upgrades, upgradesDue(state) {
                         // The export has just been written with this battle's levels, and its cash buys something.
                         // A sweep of STATS due within the minute is made under the same pause.
@@ -681,6 +691,16 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.roundStatsRead {
+        readRoundStatsPicture(path)
+        exit(0)
+    }
+
+    if let path = options.perksRead {
+        readPerkPicture(path)
+        exit(0)
+    }
+
     if let path = options.healthRead {
         readHealthPicture(path)
         exit(0)
@@ -876,6 +896,11 @@ func runMain() -> Never {
 
     if options.upgradesProbe {
         probeUpgrades()
+        exit(0)
+    }
+
+    if options.perksProbe {
+        probePerks()
         exit(0)
     }
 

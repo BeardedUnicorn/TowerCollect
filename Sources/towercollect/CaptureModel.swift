@@ -181,6 +181,21 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         guard let levels = fields["levels"] as? Int, levels > 0 else { return nil }
         let cost = fields["cost"] as? Double ?? 0
         return GameEvent(text: "▲ \(levels) upgrade level\(levels == 1 ? "" : "s") bought" + (cost > 0 ? " for $\(abbreviated(cost))" : ""), wave: wave)
+    case "roundStats":
+        guard let rows = fields["rows"] as? Int, rows > 0 else { return nil }
+        let report = (fields["sections"] as? [String: [String: String]])?["Battle Report"] ?? [:]
+        let said = ["Coins Earned", "Cells Earned", "Real Time"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
+        return GameEvent(text: "ROUND STATS read: \(rows) rows" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), wave: wave)
+    case "perkBar":
+        if fields["start"] as? Bool == true {
+            return GameEvent(text: "✦ the battle was met part way" + ((fields["next"] as? Int).map { ": the next perk comes at wave \($0)" } ?? ""), wave: wave)
+        }
+        let taken = fields["taken"] as? Int ?? 0, all = fields["fromStart"] as? Bool ?? false
+        return GameEvent(text: "✦ perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
+    case "perks":
+        guard let kinds = fields["distinct"] as? Int, kinds > 0 else { return nil }
+        let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["raw"] as? String ?? $0["perk"] as? String }
+        return GameEvent(text: "✦ perks: \(kinds) kind\(kinds == 1 ? "" : "s") listed" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ") + ((fields["autoPick"] as? Bool).map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), wave: wave)
     case "relaunched":
         let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)

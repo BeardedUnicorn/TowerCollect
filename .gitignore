@@ -6,6 +6,8 @@ out/
 glyph-templates.learned.json
 # The in-run upgrade table, written from TheTowerSDK by in-run-upgrades.ts.
 in-run-upgrades.json
+# The perk catalog, written from TheTowerSDK by perks.ts.
+perks.json
 # A player's own in-run upgrade presets (upgrade-presets.example.json shows the form).
 upgrade-presets.json
 # in-run-upgrades.ts's packages.

@@ -122,6 +122,21 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --perk-list            With --stats: after each perk the bar at the top of the battle screen shows
+//                          taken, close the modal, pause the game, tap the bar, read the game's
+//                          list of the battle's perks (dragging it to its end) and close it; and
+//                          read it once more from the PERKS button when the battle ends. (Without
+//                          it a perk taken is still recorded, with its wave, from the bar alone:
+//                          no click.)
+//   --perks-probe          Open the game's list of perks once (by the bar on the battle screen, or
+//                          the PERKS button of the GAME STATS box), print every word it shows and
+//                          what was read as a perk, keep its picture, and close it. Never taps a perk.
+//   --perks-read <picture|folder>
+//                          Print the perk bar and the perks a kept picture shows, as the driver
+//                          reads them; for a run's folder, the bar of each whole-window picture.
+//   --round-stats-read <picture|folder>
+//                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
+//                          for a run's folder, the whole list from its round-stats-*.png.
 //   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
 //   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.

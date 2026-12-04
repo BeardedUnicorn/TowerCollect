@@ -1,0 +1,287 @@
+// The ROUND STATS box of a battle that has ended: the game's own account of the whole battle.
+
+import CoreGraphics
+import Foundation
+
+// MARK: - ROUND STATS
+//
+// The GAME STATS box a battle ends on has a MORE STATS button. It opens ROUND STATS: a panel
+// over the box with the same kind of list as the STATS tab (a centred heading over rows of a
+// label and a figure), beginning with "Battle Report" (Game Time, Real Time, Tier, Wave, Killed
+// By, Coins Earned, Coins Per Hour, Cells Earned, Cells Per Hour), then "Records", "Damage" and
+// more below: it scrolls. The battle is over, so nothing is lost by reading it: under --stats
+// it is read once, top to end, when the battle ends, and written as a `roundStats` event.
+//
+// Places are from the user's picture of 2026-12-03: the title 0.166 down the window, its X
+// 0.774 across on the same line, the panel from 0.174 to 0.828 across and down to 0.905, the
+// first heading 0.234 down. A copy button sits over the lower right of the list (0.77 across,
+// 0.855 down) and covers the figure under it: every row is seen twice, once higher up.
+
+/// The panel's part of the window, below its title: where the list is. A row whose middle is
+/// outside this is cut by the list's edge, and reads as other letters ("projecunes" for
+/// "Projectiles" on 2026-12-03).
+private let roundStatsList = (left: 0.18, right: 0.83, top: 0.213, bottom: 0.872)
+/// Where the list is dragged from and to for its next screen: a little over half of what it shows.
+private let roundStatsDrag = (across: 0.5, from: 0.80, to: 0.42)
+/// Below this a row's figure may be under the copy button.
+private let roundStatsButtonTop = 0.835
+
+/// The words of a look that are in the ROUND STATS list (not behind the panel, not its title).
+func roundStatsWords(_ words: [Word]) -> [Word] {
+    words.filter {
+        let across = Double($0.box.midX), down = 1 - Double($0.box.midY)
+        return across > roundStatsList.left && across < roundStatsList.right && down > roundStatsList.top && down < roundStatsList.bottom
+    }
+}
+
+/// The rows of the ROUND STATS list in a look's words, top to bottom. A heading is a line of one
+/// word in the middle; a label begins at the list's left edge (0.232 across), also when it is
+/// long and has no figure read beside it ("Hits Absorbed By Energy Shield" is a row).
+func roundStatsRows(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
+    var rows: [(row: StatsRow, label: Word)] = []
+    var section: String? = nil
+    for line in groupIntoRows(roundStatsWords(words)) {
+        guard let first = line.first, firstMatch(#"[A-Za-z]{2}"#, in: first.text) != nil else { continue }
+        if line.count == 1, first.box.minX > 0.27, abs(first.box.midX - 0.5) < 0.06 {
+            section = first.text.trimmingCharacters(in: .whitespaces)
+        } else if first.box.minX < 0.27 {
+            let label = line.filter { $0.box.minX <= 0.5 }.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            // A time is several words ("21h 43m 16s"): it is kept as written.
+            let value = line.dropFirst().filter { $0.box.minX > 0.5 }.map { $0.text }.joined(separator: " ")
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            rows.append((StatsRow(section: section, label: label, value: value.isEmpty ? nil : cleanFigure(value)), first))
+        }
+    }
+    return rows
+}
+
+/// One screen of the list as read: its rows, and how far down the window each is.
+struct RoundStatsScreen {
+    var rows: [StatsRow]
+    var down: [Double]
+}
+
+/// A figure of one digit, told from its pixels: the recogniser gives nothing for a lone "0" or
+/// "1" in this list, shown the row alone or enlarged. Level with the label, in the figures'
+/// column, a single glyph that is a ring is "0" and one that is a narrow stroke is "1"; anything
+/// else is left unread.
+func loneDigit(_ pixels: Pixels, label: CGRect) -> String? {
+    let width = Double(pixels.width), height = Double(pixels.height)
+    let columns = Int(0.56 * width)..<Int(0.775 * width)
+    // Not past the row's own height (rows are 0.0277 of the window apart): a label with a letter
+    // that hangs down ("Attack Chip") has a taller box, and reached the figure of the row below.
+    let middle = (1 - Double(label.midY)) * height, reach = min(Double(label.height) * 0.9, 0.0125) * height
+    let rows = max(0, Int(middle - reach))..<min(pixels.height, Int(middle + reach))
+    var inked: [Int] = [], top = Int.max, bottom = Int.min
+    for x in columns {
+        var any = false
+        for y in rows where pixels.isInk(x, y, white: false) { any = true; top = min(top, y); bottom = max(bottom, y) }
+        if any { inked.append(x) }
+    }
+    // One glyph: its columns are one run, with no gap.
+    guard let first = inked.first, let last = inked.last, last - first + 1 == inked.count else { return nil }
+    // And whole: not a figure cut by the list's edge above or below.
+    guard top > rows.lowerBound, bottom < rows.upperBound - 1 else { return nil }
+    let piece = Piece(x0: first, x1: last + 1, y0: top, y1: bottom + 1)
+    if isLoneZero(pixels, piece) { return "0" }
+    return piece.height >= 8 && piece.width * 2 <= piece.height ? "1" : nil
+}
+
+/// A screen's rows with their figures: what the recogniser read on the whole picture, and for a
+/// row it read no figure on (it drops short numbers: "0", "3", "11"), the figure spelled from its
+/// glyphs by the drawings the STATS list is read with, which is the same lettering; failing
+/// that, the lone digit its pixels show.
+func roundStatsScreen(_ words: [Word], shot: Shot) -> RoundStatsScreen {
+    var screen = RoundStatsScreen(rows: [], down: [])
+    let pixels = Pixels(shot.image)
+    let placed = roundStatsRows(words)
+    if matcherAvailable { _ = glyphTemplates() }
+    let drawings = statsIndex
+    // Each row's glyphs, level with its label and within the row's own height.
+    var cut: [[Piece]] = []
+    if let pixels = pixels {
+        let height = Double(pixels.height), width = Double(pixels.width)
+        for row in placed {
+            let middle = (1 - Double(row.label.box.midY)) * height, reach = min(Double(row.label.box.height) * 0.9, 0.0125) * height
+            let band = max(0, Int(middle - reach))..<min(pixels.height, Int(middle + reach))
+            cut.append(band.isEmpty ? [] : glyphPieces(pixels, white: false, x: Int(0.5 * width)..<Int(0.775 * width), line: band))
+        }
+    }
+    // A digit's height: the commonest height of all the glyphs.
+    let unit = median(cut.flatMap { $0 }.map { $0.height })
+    for (index, placed) in placed.enumerated() {
+        var row = placed.row
+        // Not under the copy button: its frame is drawn in the figures' colour.
+        if row.value == nil, let pixels = pixels, 1 - Double(placed.label.box.midY) < roundStatsButtonTop {
+            if let unit = unit, !cut[index].isEmpty {
+                let pieces = cut[index]
+                let top = pieces.filter { $0.height * 10 >= unit * 8 }.map { $0.y0 }.min() ?? pieces.map { $0.y0 }.min() ?? 0
+                let run = GlyphRun(pieces: pieces, top: top, unit: unit)
+                row.value = spellFigure(pieces.map { GlyphShape(pixels, $0, in: run, white: false) }, in: drawings)
+            }
+            if row.value == nil { row.value = loneDigit(pixels, label: placed.label.box) }
+        }
+        screen.rows.append(row)
+        screen.down.append(1 - Double(placed.label.box.midY))
+    }
+    return screen
+}
+
+/// The whole list from its screens, top to end. Labels repeat between sections ("Death Wave" is
+/// in eight), so a row with no heading above it on its screen takes its section from the same
+/// row on the screen before: the screens overlap, and the rows a screen begins with are the rows
+/// the one before ended with.
+struct RoundStatsRead {
+    private var screens: [RoundStatsScreen] = []
+
+    private func same(_ a: String, _ b: String) -> Bool { a == b || editDistance(a.lowercased(), b.lowercased()) <= max(1, min(a.count, b.count) / 6) }
+
+    mutating func add(_ screen: RoundStatsScreen) {
+        var screen = screen
+        let headless = screen.rows.prefix { $0.section == nil }.count
+        if headless > 0, let before = screens.last?.rows, !before.isEmpty {
+            let labels = screen.rows.map { $0.label }
+            var placed = false
+            // From its first row, or its second or third when the first was misread.
+            for skip in 0..<min(3, labels.count) where !placed {
+                for start in before.indices.reversed() where !placed {
+                    let overlap = min(before.count - start, labels.count - skip)
+                    guard overlap > 0, (0..<overlap).allSatisfy({ same(before[start + $0].label, labels[skip + $0]) }) else { continue }
+                    for at in 0..<headless { screen.rows[at].section = before[max(0, min(before.count - 1, start + at - skip))].section }
+                    placed = true
+                }
+            }
+            if !placed { for at in 0..<headless { screen.rows[at].section = before.last?.section } }
+        }
+        screens.append(screen)
+    }
+
+    /// The list. A figure that may be under the copy button is taken from the next screen, where
+    /// the row is higher up; on the last screen there is no next, and it is kept as read.
+    var sweep: StatsSweep {
+        var sweep = StatsSweep()
+        for (at, screen) in screens.enumerated() {
+            var rows = screen.rows
+            if at < screens.count - 1 { for row in rows.indices where screen.down[row] > roundStatsButtonTop { rows[row].value = nil } }
+            sweep.add(rows)
+        }
+        sweep.settle()
+        return sweep
+    }
+}
+
+/// What a `roundStats` event says: every section's rows, and the battle's own line of it.
+func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool) -> [String: Any] {
+    var fields: [String: Any] = ["sections": sweep.object, "rows": sweep.rowCount, "pages": sweep.pages, "closed": closed]
+    if let file = files.first { fields["file"] = file }
+    if files.count > 1 { fields["files"] = files }
+    let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
+    if let wave = report["Wave"].flatMap({ Int($0) }) { fields["wave"] = wave }
+    if let tier = report["Tier"].flatMap({ Int($0) }) { fields["tier"] = tier }
+    return fields
+}
+
+/// On the GAME STATS box: opens ROUND STATS by the MORE STATS button, reads the list from its
+/// top to its end, keeps each screenshot, and closes the panel by its X. Taps the button, drags
+/// the list and taps the X; nothing else. If the button opens something else, or the panel will
+/// not close, it is said and recorded, and not tried again this run.
+func readRoundStats(from first: Look, verbose: Bool = false) {
+    guard let button = first.word(#"^MORE\s*STATS$"#) else { return }
+    tap(first.point(button), wait: 0.8)
+    guard !stopRequested, var now = look() else { return }
+    let stampName = captureStamp().name
+    var files: [String] = []
+    func keep(_ image: CGImage) {
+        let file = "round-stats-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
+        if writePNG(image, to: "\(outDir)/\(file)") { files.append(file) }
+    }
+    func labels(_ seen: Look) -> String { roundStatsRows(seen.words).map { $0.row.key }.joined(separator: "|") }
+    func open(_ seen: Look) -> Bool { seen.popUp?.popUp.name == "Round Stats" }
+    guard open(now) else {
+        keep(now.image)
+        driver.roundStatsGivenUp = true
+        sawScreen(now.screen, image: now.image)
+        recordEvent("roundStats", ["rows": 0, "screen": now.screen.name, "file": files.first ?? ""])
+        print(timePrefix(stamp()) + warning("round stats: MORE STATS did not open the ROUND STATS panel" + (files.first.map { " (kept as \($0))" } ?? "") + ". It is not tried again this run."))
+        return
+    }
+    func drag(_ seen: Look, toTop: Bool) {
+        let low = pointIn(seen.window, fx: roundStatsDrag.across, fy: roundStatsDrag.from), high = pointIn(seen.window, fx: roundStatsDrag.across, fy: roundStatsDrag.to)
+        towercollect.drag(from: toTop ? high : low, to: toTop ? low : high, settle: 0.4)
+    }
+    // To the top: the panel may open where it was last left.
+    for _ in 0..<20 where !stopRequested {
+        let before = labels(now)
+        drag(now, toTop: true)
+        guard let next = look(), open(next) else { break }
+        now = next
+        if labels(next) == before { break }
+    }
+    // And down through it, so that every row is seen twice.
+    var read = RoundStatsRead()
+    var pages = 0
+    var before = ""
+    for _ in 0..<40 where !stopRequested {
+        let here = labels(now)
+        if here == before { break }
+        before = here
+        let screen = roundStatsScreen(now.words, shot: Shot(now.image))
+        read.add(screen)
+        pages += 1
+        keep(now.image)
+        if verbose {
+            say("screen \(pages)" + (files.last.map { "   (kept as \($0))" } ?? ""))
+            for row in screen.rows { say("  " + (row.section ?? "?") + " / " + row.label + ": " + (row.value ?? "?")) }
+        }
+        drag(now, toTop: false)
+        guard let next = look(), open(next) else { break }
+        now = next
+    }
+    let sweep = read.sweep
+    // Closed by its X, until the GAME STATS box shows again.
+    var closed = false
+    for _ in 0..<3 where !closed {
+        guard let seen = look() else { continue }
+        if isGameStats(seen.words), !open(seen) { closed = true; break }
+        guard let close = seen.popUpClose else { break }
+        tap(close, wait: 0.6)
+    }
+    if !closed, let seen = look() { closed = isGameStats(seen.words) && !open(seen) }
+    recordEvent("roundStats", roundStatsFields(sweep, files: files, closed: closed))
+    let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
+    let said = ["Game Time", "Real Time", "Coins Earned", "Cells Earned"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
+    print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)
+          + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s"), \(files[0]) on)", .dim))
+    if !closed {
+        driver.roundStatsGivenUp = true
+        print(timePrefix(stamp()) + warning("round stats: the ROUND STATS panel would not close. It is left as it is."))
+    }
+}
+
+/// --round-stats-read <picture|folder>: the ROUND STATS rows a kept picture shows, as the driver
+/// reads them; for a folder, the whole list from its round-stats-*.png in the order kept.
+func readRoundStatsPicture(_ path: String) {
+    var folder: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: path, isDirectory: &folder) else { fail("could not read \(path)") }
+    func name(_ row: StatsRow) -> String {
+        "  " + (row.section ?? "?").padding(toLength: 26, withPad: " ", startingAt: 0) + row.label.padding(toLength: 34, withPad: " ", startingAt: 0) + (row.value ?? "?")
+    }
+    guard folder.boolValue else {
+        guard let image = loadImage(path) else { fail("could not read \(path)") }
+        let words = recognise(image)
+        print("screen: \(classify(words).name)")
+        for row in roundStatsScreen(words, shot: Shot(image)).rows { print(name(row)) }
+        return
+    }
+    func page(_ file: String) -> Int { firstMatch(#"-\d{3}-(\d+)\.png$"#, in: file).flatMap { $0.count > 1 ? Int($0[1]) : nil } ?? 1 }
+    let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).filter { $0.hasPrefix("round-stats-") && $0.hasSuffix(".png") }
+        .sorted { ($0.prefix(35), page($0)) < ($1.prefix(35), page($1)) }
+    var read = RoundStatsRead()
+    for file in files {
+        guard let image = loadImage("\(path)/\(file)") else { continue }
+        read.add(roundStatsScreen(recognise(image), shot: Shot(image)))
+    }
+    let sweep = read.sweep
+    print("\(files.count) pictures, \(sweep.rowCount) rows in \(sweep.sections.count) sections")
+    for section in sweep.sections { for row in section.rows { print(name(StatsRow(section: section.name, label: row.label, value: row.value))) } }
+}
