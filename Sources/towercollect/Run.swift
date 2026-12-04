@@ -391,7 +391,7 @@ func runStats() -> Never {
                 driver.titleSeenAt = started
                 if key != lastPanelKey { newWave(key, away: away) }
                 if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore))
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
                     driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
@@ -767,8 +767,19 @@ func runMain() -> Never {
         try? FileManager.default.removeItem(atPath: json)
         append(csvHeader, to: csv)
         var incomplete = 0
+        // The battle each screenshot was taken in, as the run wrote it: under --auto-restart a
+        // folder holds several, and a battle does not carry on from the one before it.
+        var battleOf: [String: Int] = [:]
+        if let text = try? String(contentsOfFile: "\(dir)/readings.jsonl", encoding: .utf8) {
+            for line in text.split(whereSeparator: \.isNewline) {
+                guard let row = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                      let file = row["file"] as? String, let battle = row["battle"] as? Int else { continue }
+                battleOf[(file as NSString).lastPathComponent] = battle
+            }
+        }
         for file in files { autoreleasepool {
             guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); return }
+            if let battle = battleOf[file] { readerMemory.enter(battle: battle) }
             let reading = readPanel(image)
             rememberReading(reading)
             let capturedAt = (file as NSString).deletingPathExtension

@@ -209,10 +209,18 @@ extension SharedStateTests {
             for path in folders {
                 guard let text = try? String(contentsOfFile: "\(path)/readings.jsonl", encoding: .utf8) else { continue }
                 let run = (path as NSString).lastPathComponent
+                // Each run, and each battle of a run, is read as a run reads it: carrying on from
+                // nothing of the one before.
+                var battle: Int? = nil
+                readerMemory.forget()
                 for line in text.split(whereSeparator: \.isNewline) { autoreleasepool {
                     guard let row = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any], row["complete"] as? Bool == true,
                           let file = row["file"] as? String, let image = loadImage("\(path)/\((file as NSString).lastPathComponent)"),
                           let enemies = row["enemies"] as? [String: [String: String]] else { return }
+                    if let rowBattle = row["battle"] as? Int, rowBattle != battle {
+                        if battle != nil { readerMemory.forget() }
+                        battle = rowBattle
+                    }
                     let by = row["reader"] as? String ?? "vote"
                     read[by, default: 0] += 1
                     let reading = matchPanel(image)
