@@ -501,11 +501,38 @@ func glimpseHealth() {
     // back the slow way, by recognised looks, in 5 to 17 seconds. On the run of 2026-12-04 that
     // was one wave in nine ("bar NOT read, NOT back by place"), and nearly every wave whose count
     // stopped early or that went by unseen.
-    let alive = (read ?? last).map { tileMayBeClicked(after: $0) } ?? false
-    if read == nil, last == nil, !stopRequested, let shot = takeShot(), case .stats(let key) = showing(shot.image) {
-        // The bar was never seen because the modal never closed: STATS is still showing.
-        if key == lastPanelKey { sendStats(shot) }
-        back = true
+    var alive = (read ?? last).map { tileMayBeClicked(after: $0) } ?? false
+    /// Whether the Tier / Wave tile is where it is kept, read from its own small part of a
+    /// picture: the battle screen with the modal closed. (The box a battle ends on has its
+    /// PERKS button there.)
+    func tileShows(_ image: CGImage) -> Bool {
+        let part = CGRect(x: max(0, tileAt.x - 0.16), y: max(0, 1 - tileAt.y - 0.05), width: 0.32, height: 0.1)
+        return recognise(image, region: part).contains { firstMatch(#"^(Tier|Wave)\s*\d+"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+    }
+    if read == nil, last == nil, !stopRequested, let shot = takeShot() {
+        // No reading of the bar at all (one wave in nine on the runs of 2026-12-04, and nearly
+        // every wave whose count stopped early). What the picture shows decides the way back,
+        // each quicker than recognised looks, which took 5 to 17 seconds.
+        var what = "neither"
+        switch showing(shot.image) {
+        case .stats(let key):
+            // The modal never closed.
+            what = "STATS"
+            if key == lastPanelKey { sendStats(shot) }
+            back = true
+        case .waveInfo:
+            what = "WAVE INFO"
+            back = switchTo(stats: true) != nil
+        case .neither:
+            // The modal is closed and the bar did not read: the tile itself says the battle is on.
+            alive = tileShows(shot.image)
+            what = alive ? "the battle, its tile in place" : "neither, and no tile"
+        }
+        if environment["TOWER_DRIVE_DEBUG"] != nil {
+            let file = "health-miss-\(shot.name).png"
+            _ = writePNG(shot.image, to: "\(outDir)/\(file)")
+            FileHandle.standardError.write("health look: no reading of the bar; the picture shows \(what) (kept as \(file))\n".data(using: .utf8)!)
+        }
     }
     if alive, !back, !stopRequested {
         let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
@@ -529,7 +556,7 @@ func glimpseHealth() {
             case .neither:
                 // Still the battle, half a second on: the click did not take.
                 // (Only with the tower still alive on this picture, as for the first click.)
-                if Date().timeIntervalSince(clicked) > 0.4, let now = readHealth(shot.image, words: [], mayVote: false), tileMayBeClicked(after: now) {
+                if Date().timeIntervalSince(clicked) > 0.4, readHealth(shot.image, words: [], mayVote: false).map({ tileMayBeClicked(after: $0) }) ?? tileShows(shot.image) {
                     tap(tile, wait: 0.05)
                     clicked = Date()
                 }
