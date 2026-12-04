@@ -179,6 +179,9 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         let cost = fields["cost"] as? Double ?? 0
         return GameEvent(text: "▲ \(levels) upgrade level\(levels == 1 ? "" : "s") bought" + (cost > 0 ? " for $\(abbreviated(cost))" : ""), wave: wave)
     case "perkBar":
+        if fields["start"] as? Bool == true {
+            return GameEvent(text: "✦ the battle was met part way" + ((fields["next"] as? Int).map { ": the next perk comes at wave \($0)" } ?? ""), wave: wave)
+        }
         let taken = fields["taken"] as? Int ?? 0, all = fields["fromStart"] as? Bool ?? false
         return GameEvent(text: "✦ perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
     case "perks":

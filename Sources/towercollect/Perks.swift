@@ -433,7 +433,18 @@ func perkCatalog() -> PerkCatalog {
 /// reads the bar behind the modal, and records the perk when its second number has moved.
 func watchPerkBar(in image: CGImage) {
     guard let wave = driver.wave, recogniser.failure == nil, let bar = perkBar(in: image) else { return }
-    guard let change = driver.perks.bar.saw(bar, wave: wave) else { return }
+    let followed = driver.perks.bar.next != nil
+    guard let change = driver.perks.bar.saw(bar, wave: wave) else {
+        // The bar's first settled read of a battle met part way: the perks it took before are
+        // not seen being taken, so where it stands is recorded, and the list read at once.
+        if !followed, let next = driver.perks.bar.next, !driver.perks.bar.fromStart {
+            recordEvent("perkBar", ["wave": bar.wave, "next": next, "taken": 0, "fromStart": false, "start": true])
+            print(timePrefix(stamp()) + paint("✦ the battle was met at wave \(bar.wave), part way: the next perk comes at \(next)."
+                + (options.perkList ? " The perks it has are read from the list now." : " (--perk-list reads which perks it has.)"), .bold, .cyan))
+            driver.perks.listDue = true
+        }
+        return
+    }
     // The strip is kept: a kept STATS screenshot is cut to the modal, and the bar is above it.
     let file = "perk-bar-\(captureStamp().name).png"
     var fields = change.fields
@@ -523,7 +534,12 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy)
     if listed.isEmpty { fields["screen"] = seen.screen.name }
     recordEvent("perks", fields)
-    if listed.isEmpty {
+    let panelOpened = seen.popUp?.popUp.name == "Perks"
+    if listed.isEmpty, panelOpened {
+        // The panel, with no row: the battle has no perk yet.
+        driver.perks.listDue = false
+        print(timePrefix(stamp()) + paint("✦ perks: the list is empty: no perk has been taken yet.", .dim))
+    } else if listed.isEmpty {
         if finalTry {
             driver.perks.listGivenUp = true
             print(timePrefix(stamp()) + warning("perks: the tap opened nothing that names a perk" + (files.first.map { " (kept as \($0))" } ?? "") + ". The list is not tried again this run; the bar is still watched."))
@@ -540,7 +556,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         sawScreen(now.screen, image: now.image)
         print(timePrefix(stamp()) + warning("perks: the list would not close. It is left as it is and not opened again this run."))
     }
-    return listed.isEmpty ? nil : read
+    return listed.isEmpty && !panelOpened ? nil : read
 }
 
 /// Where the bar is tapped: its middle.

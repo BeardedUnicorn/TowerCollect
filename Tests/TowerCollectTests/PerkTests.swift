@@ -314,6 +314,8 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         let taken = gameEvent("perkBar", ["wave": 794, "before": 792, "next": 858, "taken": 7, "fromStart": true, "title": "Tier7-Wave794"])
         #expect(taken?.text == "✦ perk 7 taken: the next comes at wave 858" && taken?.wave == 794)
         #expect(gameEvent("perkBar", ["wave": 1320, "next": 1403, "taken": 1, "fromStart": false])?.text == "✦ perk (1 seen) taken: the next comes at wave 1403")
+        // A battle met part way says where its bar stood, and counts no perk for it.
+        #expect(gameEvent("perkBar", ["wave": 2417, "next": 2453, "taken": 0, "fromStart": false, "start": true])?.text == "✦ the battle was met part way: the next perk comes at wave 2453")
         let read = gameEvent("perks", ["wave": 303, "distinct": 3, "new": [["perk": "x1.15 All Coin Bonuses", "index": 3, "raw": "x1.74 all coins bonuses"]], "active": []])
         #expect(read?.text == "✦ perks: 3 kinds listed; new: x1.74 all coins bonuses")
         #expect(gameEvent("perks", ["distinct": 0, "active": [], "new": []]) == nil)

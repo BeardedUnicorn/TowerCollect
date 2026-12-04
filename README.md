@@ -481,7 +481,9 @@ the modal, so under `--stats` the tool reads it once a wave (one small read, no 
 second number moves, a perk was taken: `events.jsonl` gets a `perkBar` line, the log a line, and
 the dashboard's EVENTS the same with the battle's count ("perk 7 taken"). A new number is believed
 once it has been read twice, and only on the wave the modal's title shows. A battle met part way
-counts what it sees (`"fromStart": false`). The bar also says how far apart perks are, which the
+(the tool started after wave 10) gets a `perkBar` line with `"start": true` for where its bar
+stood, counts what it sees from there (`"fromStart": false`), and with `--perk-list` has its list
+read at once, so the perks it took before the tool started are recorded too. The bar also says how far apart perks are, which the
 Perk Wave Requirement perk changes.
 
 Which perk it was is only in the game's list of the battle's perks: a tap on the bar opens a
