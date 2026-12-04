@@ -219,6 +219,8 @@ struct GameExport: Sendable {
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
     var cardPresetNames: [String] = []
+    /// When the export says it was written ("2026-12-04T01:30:20.821Z").
+    var exportedAt: String? = nil
 
     func workshopLevel(_ key: UpgradeKey) -> Int {
         workshop[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil } ?? 0
@@ -249,6 +251,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.tier = number(field(root, "CurrentTier")).map { Int($0) }
     export.roundActive = flag(field(root, "RoundActiveBool"))
     export.cash = number(field(root, "Cash"))
+    export.exportedAt = field(root, "ExportedAt") as? String
     for tab in UpgradeTab.allCases {
         if let levels = field(root, tab.levelsField) as? [Any] { export.levels[tab] = levels.map { number($0).map { Int($0) } ?? 0 } }
         if let levels = field(root, tab.workshopField) as? [Any] { export.workshop[tab] = levels.map { number($0).map { Int($0) } ?? 0 } }

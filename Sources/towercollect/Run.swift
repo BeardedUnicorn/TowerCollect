@@ -84,7 +84,13 @@ func writeRunFile() {
     if let window = findWindow(owner: options.app) {
         object["window"] = ["width": Int(window.bounds.width), "height": Int(window.bounds.height)]
     }
-    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 { object["relaunch"] = again }
+    // The card preset in use when the run began, by the game's export, and how old that export was.
+    if let export = findGameExport().flatMap(readGameExport) {
+        var said: [String: Any] = ["exportedAt": export.exportedAt ?? isoTime(export.writtenAt),
+                                   "ageSeconds": max(0, Int(Date().timeIntervalSince(export.writtenAt).rounded()))]
+        if let preset = export.cardPreset { said["cardPreset"] = preset }
+        object["export"] = said
+    }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]),
           let text = String(data: data, encoding: .utf8) else { return }
     append(text, to: path)
@@ -235,6 +241,8 @@ func runStats() -> Never {
     }
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     if !options.noSetup { setUpForStats() }
+    // The account the battle is played with: the game's export, copied as it stands.
+    keepExport(.start)
     // From here this thread only drives. It stays on STATS and screenshots it on every look;
     // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
     // Reading is the lanes' work (Pipeline.swift).
@@ -261,6 +269,7 @@ func runStats() -> Never {
         waitWhilePaused()
         let started = Date()
         tellDashboardWhatIsNext(now: started)
+        keepExportIfRewritten()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
             restartForRecognition()
@@ -364,9 +373,11 @@ func runStats() -> Never {
 }
 
 func runLoop() {
+  if !options.once { keepExport(.start) }
   while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
     waitWhilePaused()
     let started = Date()
+    if !options.once { keepExportIfRewritten() }
     // As in the --stats loop: what one look autoreleases is let go when the look is over.
     autoreleasepool {
     if let window = findWindow(owner: options.app) {

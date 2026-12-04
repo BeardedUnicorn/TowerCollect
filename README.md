@@ -90,8 +90,26 @@ own game and is kept out of git.
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
+| `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
+
+**The account a battle was played with.** The game writes its own export, `tool_export.json`: the
+cards and their presets, the workshop, the labs, every stat's in-run level. A capture copies it
+into `exports/` when a battle starts (each RETRY under `--auto-restart` too), each time the game
+rewrites it (every five minutes of real time), and when the battle ends, as
+`exports/b<battle>-<time>-<start|rewrite|end>.json`. The game's file is only read, and nothing
+else of the game's is. Each copy has a line in `events.jsonl`: `exportSaved`, with `why`,
+`battle`, `file`, `exportedAt` (the export's own time), `ageSeconds` (how old the export was when
+copied), `cardPreset` and `bytes`. An export whose bytes are those of the last copy is not stored
+again; at a battle's start or end that is recorded as `exportUnchanged`, naming the copy that
+stands for it. The game does not write its export when a battle starts, so a `start` copy is up to
+five minutes old and may be of the battle before (`ageSeconds` says how old; the first `rewrite`
+copy is the first written during the battle). If no export is found the run says so once
+(`exportMissing`) and carries on. `run.json` has the same at the run's start, as `export`:
+`cardPreset`, `exportedAt`, `ageSeconds`. An export is 0.4 to 0.9 MB, so a run adds about 5 to
+10 MB an hour: 20 to 60 MB for four to six hours. Like everything in `out/`, the copies are a
+player's own account and are kept out of git.
 
 A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
 ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from

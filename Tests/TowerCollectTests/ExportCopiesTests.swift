@@ -1,0 +1,158 @@
+// The copies of the game's export kept in a run's folder (ExportCopies.swift).
+
+import Foundation
+import Testing
+@testable import towercollect
+
+@Suite struct ExportCopiesTests {
+    /// A folder for a run and a stand-in for the game's export, both gone when the test is.
+    final class Bench {
+        let root = NSTemporaryDirectory() + "towercollect-export-tests-" + UUID().uuidString
+        var run: String { "\(root)/run" }
+        var export: String { "\(root)/game/tool_export.json" }
+        init() {
+            try? FileManager.default.createDirectory(atPath: run, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: "\(root)/game", withIntermediateDirectories: true)
+        }
+        deinit { try? FileManager.default.removeItem(atPath: root) }
+
+        /// The game writes its export: `wave` makes the bytes differ, `at` is the file's time.
+        func write(wave: Int, at: Date, preset: Int = 1) {
+            let text = #"{"ExportedAt":"2026-12-04T01:30:20.821Z","CurrentWave":\#(wave),"CurrentPreset":\#(preset),"PresetName":["Push","Farm"]}"#
+            FileManager.default.createFile(atPath: export, contents: Data(text.utf8))
+            try? FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: export)
+        }
+        var copies: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: "\(run)/exports")) ?? []).sorted() }
+    }
+
+    let began = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func saved(_ outcome: ExportCopyOutcome?) -> ExportCopy? {
+        if case .saved(let copy)? = outcome { return copy }
+        return nil
+    }
+
+    @Test func aCopyIsKeptAtTheStartOnEachRewriteAndAtTheEnd() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        bench.write(wave: 0, at: began.addingTimeInterval(-90))
+        let start = try #require(saved(keeper.keep(.start, battle: 1, now: began)))
+        #expect(start.why == .start)
+        #expect(start.ageSeconds == 90)
+        #expect(start.file.hasPrefix("exports/b1-") && start.file.hasSuffix("-start.json"))
+
+        // Nothing written since: a look costs nothing and keeps nothing.
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(10)) == nil)
+
+        bench.write(wave: 40, at: began.addingTimeInterval(210))
+        let rewrite = try #require(saved(keeper.poll(battle: 1, now: began.addingTimeInterval(211))))
+        #expect(rewrite.why == .rewrite)
+        #expect(rewrite.ageSeconds == 1)
+        #expect(rewrite.file.hasSuffix("-rewrite.json"))
+
+        bench.write(wave: 80, at: began.addingTimeInterval(500))
+        let end = try #require(saved(keeper.keep(.end, battle: 1, now: began.addingTimeInterval(520))))
+        #expect(end.why == .end)
+        #expect(end.file.hasSuffix("-end.json"))
+
+        // The next battle's copies say so in their names, and sort after the first's.
+        bench.write(wave: 1, at: began.addingTimeInterval(530))
+        let next = try #require(saved(keeper.keep(.start, battle: 2, now: began.addingTimeInterval(531))))
+        #expect(next.file.hasPrefix("exports/b2-"))
+        #expect(bench.copies.count == 4)
+        #expect(bench.copies == [start, rewrite, end, next].map { String($0.file.dropFirst("exports/".count)) })
+    }
+
+    @Test func theCopyHasTheExportsOwnBytesAndTheOriginalIsLeftAlone() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        bench.write(wave: 7, at: began)
+        let original = try #require(FileManager.default.contents(atPath: bench.export))
+        let copy = try #require(saved(keeper.keep(.start, battle: 1, now: began)))
+        #expect(FileManager.default.contents(atPath: "\(bench.run)/\(copy.file)") == original)
+        #expect(copy.bytes == original.count)
+        #expect(FileManager.default.contents(atPath: bench.export) == original)
+        #expect(modifiedAt(bench.export) == began)
+    }
+
+    @Test func anExportWithTheSameBytesIsNotStoredTwice() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        bench.write(wave: 7, at: began)
+        let first = try #require(saved(keeper.keep(.start, battle: 1, now: began)))
+        // The battle ends with the export as it was: the end is answered by the copy there is.
+        #expect(keeper.keep(.end, battle: 1, now: began.addingTimeInterval(30)) == .unchanged(file: first.file, ageSeconds: 30))
+        // Written again with the same bytes (a new time on the file): still nothing new.
+        bench.write(wave: 7, at: began.addingTimeInterval(300))
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(301)) == nil)
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(302)) == nil)
+        #expect(bench.copies.count == 1)
+    }
+
+    @Test func aMissingExportIsPassedOverAndSaidOnce() {
+        let bench = Bench()
+        var searches = 0
+        let keeper = ExportKeeper(folder: bench.run, find: { searches += 1; return nil })
+        #expect(keeper.keep(.start, battle: 1, now: began) == .missing(first: true))
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(1)) == nil)
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(2)) == nil)
+        #expect(keeper.keep(.end, battle: 1, now: began.addingTimeInterval(3)) == .missing(first: false))
+        // The looks between did not search again: that is once a minute at most.
+        #expect(searches == 2)
+        #expect(bench.copies.isEmpty)
+    }
+
+    @Test func anExportThatAppearsLaterIsFoundAndKept() throws {
+        let bench = Bench()
+        var there = false
+        let keeper = ExportKeeper(folder: bench.run, find: { there ? bench.export : nil })
+        #expect(keeper.keep(.start, battle: 1, now: began) == .missing(first: true))
+        bench.write(wave: 12, at: began.addingTimeInterval(100))
+        there = true
+        #expect(keeper.poll(battle: 1, now: began.addingTimeInterval(30)) == nil)
+        let copy = try #require(saved(keeper.poll(battle: 1, now: began.addingTimeInterval(101))))
+        #expect(copy.why == .rewrite)
+    }
+
+    @Test func anExportHalfWrittenIsTriedAgainAtTheNextLook() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        FileManager.default.createFile(atPath: bench.export, contents: Data(#"{"CurrentWave":4"#.utf8))
+        guard case .failed = keeper.keep(.start, battle: 1, now: began) else { Issue.record("a half-written export was kept"); return }
+        #expect(bench.copies.isEmpty)
+        bench.write(wave: 4, at: began.addingTimeInterval(1))
+        #expect(saved(keeper.poll(battle: 1, now: began.addingTimeInterval(2))) != nil)
+    }
+
+    @Test func theEventLineSaysWhatWasKept() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        bench.write(wave: 7, at: began.addingTimeInterval(-42))
+        let copy = try #require(saved(keeper.keep(.start, battle: 3, now: began)))
+        let line = eventLine("exportSaved", copy.fields, at: "2026-12-03T03-13-52-481", title: "Tier7-Wave1")
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(Set(object.keys) == ["at", "kind", "title", "why", "battle", "file", "exportedAt", "ageSeconds", "cardPreset", "bytes"])
+        #expect(object["kind"] as? String == "exportSaved")
+        #expect(object["at"] as? String == "2026-12-03T03-13-52-481")
+        #expect(object["title"] as? String == "Tier7-Wave1")
+        #expect(object["why"] as? String == "start")
+        #expect(object["battle"] as? Int == 3)
+        #expect(object["file"] as? String == copy.file)
+        #expect(object["exportedAt"] as? String == "2026-12-04T01:30:20.821Z")
+        #expect(object["ageSeconds"] as? Int == 42)
+        #expect(object["cardPreset"] as? String == "Farm")
+        #expect(object["bytes"] as? Int == copy.bytes)
+        #expect(!line.contains("\n"))
+    }
+
+    @Test func anExportWithNoTimeOfItsOwnIsDatedByItsFile() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        FileManager.default.createFile(atPath: bench.export, contents: Data(#"{"CurrentWave":4}"#.utf8))
+        try FileManager.default.setAttributes([.modificationDate: began], ofItemAtPath: bench.export)
+        let copy = try #require(saved(keeper.keep(.start, battle: 1, now: began)))
+        #expect(copy.exportedAt == isoTime(began))
+        #expect(copy.cardPreset == nil)
+        #expect(copy.fields["cardPreset"] == nil)
+    }
+}
