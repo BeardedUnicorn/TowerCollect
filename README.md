@@ -490,11 +490,17 @@ Which perk it was is only in the game's list of the battle's perks: a tap on the
 "Perks" panel with one row for each perk the battle has, seven and a half rows at a time. A perk
 taken more than once is still one row, with the value it has come to ("x2.18 max health",
 "Orbs +2"), so the list has no count: a perk taken again shows as its value changing.
-`--perk-list` (with `--stats`) reads it. After each perk the modal is closed and the game paused
-(the list is several screens, and no wave should go by unread), the bar tapped, the list read and
-dragged until a screen has nothing new, the panel closed by its X, the speed set again and STATS
-opened; and it is read once more from the PERKS button when the battle ends. Each read is a
-`perks` line, with a kept picture of each screen. The names are matched to TheTowerSDK's catalog
+The rows stand newest first: a perk taken, or taken again, goes to the top. The panel opens where
+it was last left.
+
+`--perk-list` (with `--stats`) reads it. After each perk the modal is closed and the game paused,
+the bar tapped, the list dragged to its top and read, the panel closed by its X, the speed set
+again and STATS opened. When the list has been read before in the battle, the top screen is
+enough: what it shows new or changed is the perk just taken (`new` in the `perks` line, with `was`
+for a value that changed). The first read of a battle, a read whose top screen shows nothing new,
+and the read from the PERKS button when the battle ends go through every screen. A battle the tool
+met part way is read in full at once. Each read is a `perks` line with `active` in the list's
+order and a kept picture of each screen read. The names are matched to TheTowerSDK's catalog
 (`perks.json`, written by `./capture` with `perks.ts`; `pnpm perks` does the same by hand): the
 nearest name by its letters, so a misread letter does not make a new perk, with the row as it was
 read kept as `raw`. Text that is no perk of the catalog is kept as read, with `"unmatched": true`.
@@ -502,11 +508,11 @@ The tool taps the bar or the button, drags the list and taps the X; never a perk
 panel's Auto Pick Perks box.
 
 The panel is a pop-up the tool knows (see Screens), so one left open is closed like any other.
-`--perk-list` is asked for, and not on with `--stats`: it pauses the game for a few seconds at
-every perk, and of its parts only the first screen of the panel off the bar has been seen
-(`--perks-probe`, 2026-12-03). Dragging the list, opening it with the game paused, and the panel
-behind the GAME STATS button have not been. If the tap opens nothing that names a perk, or the
-panel will not close, the tool says so, keeps the picture, and does not open it again that run.
+`--perk-list` is asked for, and not on with `--stats`, because it pauses the game for a few
+seconds at every perk. It was run against the game on 2026-12-03: the list opened with the game
+paused, was read through five screens (21 perks) and closed. If the tap opens nothing that names
+a perk, or the panel will not close, the tool says so, keeps the picture, and does not open it
+again that run.
 
 ```bash
 ./capture --perks-probe                   # open the list once, print what it shows, close it
