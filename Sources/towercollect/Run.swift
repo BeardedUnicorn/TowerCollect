@@ -365,6 +365,10 @@ func runStats() -> Never {
                     } else if options.gems, driver.gems.adGemDue(at: Date()) || driver.wave.map({ driver.gems.floatingGemDue(at: Date(), wave: $0) }) ?? false {
                         // The wave's table and a count are in hand: the modal can be left for a moment.
                         peekForGems()
+                    } else if perkChoiceDue() {
+                        // The bar says New Perk (Auto Pick Perks is off): the game is paused and the
+                        // choice opened for the player, who cannot get at it past the modal.
+                        offerPerkChoice()
                     } else if perkListDue() {
                         // A perk was taken since the list was last read (--perk-list).
                         readPerksDuringRun()

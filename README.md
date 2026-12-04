@@ -689,6 +689,20 @@ pictures of 2026-12-03 and 2026-12-04; a clear box has not been seen yet, and is
 being no green in it. Without `--perk-list` the panel is not opened, and `perkBar` lines do not
 say who took the perk.
 
+**A perk that waits for the player.** With Auto Pick Perks off the game does not stop for a
+perk: the bar says "New Perk" until one is picked. A capture keeps the modal open and a wave is
+some eight seconds, so the player cannot get at the choice. Under `--stats`, when the bar says
+New Perk (`perkWaiting`), the tool closes the modal, pauses the game and taps the bar, which
+opens the choice, and then waits, clicking nothing, until the bar shows its two numbers again or
+five minutes are up. After a pick it reads the game's list of perks (the `perks` line, with
+`"by": "player"`), sets the speed again and opens the modal on STATS; the `perkChoice` line has
+`picked`, the seconds `waited` and a picture of the choice (`perk-choice-<time>.png`). With
+several perks waiting the choice is opened again while the bar still says so. If nobody picks,
+the choice is closed by its X, the capture carries on, and the choice is opened again ten
+minutes later if the bar still says New Perk. A perk is never tapped. This was written on
+2026-12-04 from the bar's words alone: the choice itself had not been seen, and what closes it
+is taken to be what closes the list.
+
 The panel is a pop-up the tool knows (see Screens), so one left open is closed like any other.
 `--perk-list` is asked for, and not on with `--stats`, because it pauses the game for a few
 seconds at every perk. It was run against the game on 2026-12-03 (a battle met part way: five

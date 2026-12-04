@@ -321,6 +321,21 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(one["closed"] as? Bool == false && one["files"] == nil && one["file"] == nil)
     }
 
+    /// With Auto Pick Perks off a perk that is earned waits: the bar says "New Perk" where its two
+    /// numbers were (2026-12-04, wave 197 of a battle whose perk was due at 192).
+    @Test func theBarSaysWhenAPerkWaitsToBePicked() {
+        func bar(_ text: String, down: Double = 0.065) -> [Word] { [Word(text: text, box: CGRect(x: 0.42, y: 1 - down - 0.01, width: 0.16, height: 0.02))] }
+        #expect(perkWaiting(in: bar("New Perk")) && perkWaiting(in: bar("NEW PERK")) && perkWaiting(in: bar("New Perk!")))
+        #expect(!perkWaiting(in: bar("197 / 300")) && perkBar(in: bar("197 / 300")) == PerkBar(wave: 197, next: 300))
+        #expect(perkBar(in: bar("New Perk")) == nil)
+        // The same words elsewhere on the screen are not the bar.
+        #expect(!perkWaiting(in: bar("New Perk", down: 0.5)))
+        // What the dashboard says of it.
+        #expect(gameEvent("perkWaiting", ["wave": 197])?.text == "✦ a perk waits to be picked: the bar says New Perk")
+        #expect(gameEvent("perkChoice", ["wave": 197, "picked": 1, "waited": 42.3])?.text == "✦ 1 perk picked by the player after 42 s")
+        #expect(gameEvent("perkChoice", ["wave": 197, "picked": 0, "waited": 300.0])?.kind == .warning)
+    }
+
     /// The Auto Pick Perks box, left of its words: a green tick says the game takes the perks.
     @Test func whoTookAPerkIsReadFromTheAutoPickBox() throws {
         func panel(ticked: Bool) -> CGImage {

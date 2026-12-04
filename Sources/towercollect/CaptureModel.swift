@@ -192,6 +192,11 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         }
         let taken = fields["taken"] as? Int ?? 0, all = fields["fromStart"] as? Bool ?? false
         return GameEvent(text: "✦ perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
+    case "perkWaiting":
+        return GameEvent(text: "✦ a perk waits to be picked: the bar says New Perk", wave: wave)
+    case "perkChoice":
+        let picked = fields["picked"] as? Int ?? 0, waited = Int(fields["waited"] as? Double ?? 0)
+        return GameEvent(text: picked > 0 ? "✦ \(picked) perk\(picked == 1 ? "" : "s") picked by the player after \(waited) s" : "no perk was picked in \(waited) s", wave: wave, kind: picked > 0 ? .game : .warning)
     case "perks":
         guard let kinds = fields["distinct"] as? Int, kinds > 0 else { return nil }
         let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["raw"] as? String ?? $0["perk"] as? String }

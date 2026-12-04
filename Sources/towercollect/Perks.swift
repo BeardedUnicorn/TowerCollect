@@ -219,15 +219,23 @@ func perkBar(in words: [Word]) -> PerkBar? {
 /// the recogniser then gave nothing for either: 8 of 326 kept pictures.)
 let perkBarLine = CGRect(x: 0.3, y: 0.915, width: 0.4, height: 0.045)
 
-/// The bar in a screenshot: one read of its line.
-func perkBar(in image: CGImage) -> PerkBar? {
+/// The words of the bar's line in a screenshot: one read of it.
+func perkBarWords(in image: CGImage) -> [Word] {
     // (A region's words are placed within the region: they are put back in the window.)
     let region = perkBarLine
-    let words = recognise(image, region: region).map { word in
+    return recognise(image, region: region).map { word in
         Word(text: word.text, box: CGRect(x: region.minX + word.box.minX * region.width, y: region.minY + word.box.minY * region.height,
                                           width: word.box.width * region.width, height: word.box.height * region.height))
     }
-    return perkBar(in: words)
+}
+
+/// The bar in a screenshot: one read of its line.
+func perkBar(in image: CGImage) -> PerkBar? { perkBar(in: perkBarWords(in: image)) }
+
+/// Whether the bar says "New Perk": with Auto Pick Perks off a perk that is earned waits there
+/// for the player, and the bar shows those words in place of its two numbers until one is picked.
+func perkWaiting(in words: [Word]) -> Bool {
+    words.contains { perkBarStrip.contains(CGPoint(x: $0.box.midX, y: $0.box.midY)) && firstMatch(#"^New\s*Perk!?$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
 }
 
 /// The bar's second number moved: a perk was taken.
@@ -441,11 +449,22 @@ struct PerkWatch: Sendable {
     /// The catalog, or nil when perks.json is missing: perks are then recorded as read.
     var catalog: PerkCatalog? = nil
     var catalogAsked = false
+    /// The bar says "New Perk": a perk waits for the player to pick it.
+    var choiceDue = false
+    /// Whether that has been said for the perk now waiting.
+    var choiceSaid = false
+    /// After a choice nobody made: it is not offered again before this.
+    var choiceNotBefore: Date? = nil
+    /// Set when the choice would not close: it is not opened again this run.
+    var choiceGivenUp = false
 
     mutating func newBattle() {
         bar.newBattle()
         listed = []
         listDue = false
+        choiceDue = false
+        choiceSaid = false
+        choiceNotBefore = nil
     }
 }
 
@@ -463,7 +482,21 @@ func perkCatalog() -> PerkCatalog {
 /// A new wave's STATS screenshot (or the one after, when a new number waits to be seen twice):
 /// reads the bar behind the modal, and records the perk when its second number has moved.
 func watchPerkBar(in image: CGImage) {
-    guard let wave = driver.wave, recogniser.failure == nil, let bar = perkBar(in: image) else { return }
+    guard let wave = driver.wave, recogniser.failure == nil else { return }
+    let words = perkBarWords(in: image)
+    if perkWaiting(in: words) {
+        // With Auto Pick Perks off: the perk waits for the player (see `offerPerkChoice`).
+        driver.perks.choiceDue = true
+        if !driver.perks.choiceSaid {
+            driver.perks.choiceSaid = true
+            recordEvent("perkWaiting", ["wave": wave])
+            print(timePrefix(stamp()) + paint("✦ the perk bar says New Perk at wave \(wave): a perk waits to be picked.", .bold, .cyan))
+        }
+        return
+    }
+    guard let bar = perkBar(in: words) else { return }
+    driver.perks.choiceDue = false
+    driver.perks.choiceSaid = false
     let followed = driver.perks.bar.next != nil
     guard let change = driver.perks.bar.saw(bar, wave: wave) else {
         // The bar's first settled read of a battle met part way: the perks it took before are
@@ -486,7 +519,16 @@ func watchPerkBar(in image: CGImage) {
 }
 
 /// Whether the list should be read now (--perk-list): the bar has moved since it last was.
-func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp }
+/// (Not with a perk waiting: a tap on the bar then opens the choice, not the list.)
+func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp && !driver.perks.choiceDue }
+
+/// Whether the choice should be opened for the player now: the bar says "New Perk".
+func perkChoiceDue(now: Date = Date()) -> Bool {
+    driver.perks.choiceDue && !driver.perks.choiceGivenUp && (driver.perks.choiceNotBefore.map { now >= $0 } ?? true)
+}
+
+/// How long a choice is left open for the player before the run carries on without one.
+let perkChoiceWait = 300.0
 
 /// What can close the list, in the order tried. Never a perk, and never the Auto Pick Perks
 /// box: the panel's X, where the panel says it is; a word that says so; the X placed from the
@@ -652,6 +694,11 @@ func readPerksDuringRun() {
         driver.perks.listDue = false
         return
     }
+    // A perk waiting: a tap on the bar would open the choice, not the list. The choice goes first.
+    if perkWaiting(in: seen.words) || perkWaiting(in: perkBarWords(in: seen.image)) {
+        driver.perks.choiceDue = true
+        return
+    }
     if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
         // With the game running: the speed is set again here, and not a second time after.
         if setSpeed(options.gameSpeed, must: false).isAt(options.gameSpeed) { paused = false; pause = nil }
@@ -667,6 +714,117 @@ func readPerksDuringRun() {
         if case .stats(let key) = showing(shot.image), key == lastPanelKey { sendStats(shot) }
         closeModal()
     }
+}
+
+/// The bar says "New Perk" (Auto Pick Perks is off): the capture keeps the modal open and a wave
+/// is some eight seconds, so the player cannot get at the choice. The modal is closed, the game
+/// paused, and the bar tapped, which opens the choice; then the tool waits, clicking nothing,
+/// until the bar shows its two numbers again (a perk was picked) or five minutes are up. After
+/// a pick the game's list of perks is read, which says what was picked, the speed is set again
+/// and the modal opened on STATS. A perk is never tapped. Several perks can wait at once: the
+/// choice is opened again while the bar still says so.
+func offerPerkChoice() {
+    let began = Date()
+    closeModal()
+    var over = false
+    var stopped: SpeedOutcome? = nil
+    defer {
+        if !stopRequested, AfterPause.step(pause: stopped) == .setSpeedAgain,
+           let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "for a perk to be picked") {
+            print(timePrefix(stamp()) + warning(said))
+        }
+        if !stopRequested, !over { _ = showStats() }
+        nothingKnownSince = nil
+        driver.waveSeenAt = Date()
+        driver.held(Date().timeIntervalSince(began))
+    }
+    driver.perks.choiceDue = false
+    if !stopRequested { stopped = setSpeed(0, must: false) }
+    // Not with the game running: the wait is for a person, and waves would go by unread.
+    guard stopped?.isAt(0) ?? false, !stopRequested, var now = look() else {
+        driver.perks.choiceNotBefore = Date().addingTimeInterval(60)
+        return
+    }
+    sawScreen(now.screen, image: now.image)
+    func waiting(_ seen: Look) -> Bool { perkWaiting(in: seen.words) || perkWaiting(in: perkBarWords(in: seen.image)) }
+    func numbers(_ seen: Look) -> Bool { perkBar(in: seen.words) != nil || perkBar(in: perkBarWords(in: seen.image)) != nil }
+    /// Back to the bare battle screen by what closes the list (an X, a word that says so). Only
+    /// after a pick, or when the wait is given up: never while a choice is the player's to make.
+    func closeIt() -> Bool {
+        for _ in 0..<2 {
+            if bareBattle(now) { return true }
+            for attempt in closeAttempts(now) where !stopRequested {
+                tap(attempt.point, wait: 0.6)
+                guard let after = look() else { continue }
+                now = after
+                if bareBattle(after) { return true }
+            }
+        }
+        return bareBattle(now)
+    }
+    let wave = driver.wave
+    var picked = 0, files: [String] = []
+    let stampName = captureStamp().name
+    let limit = Date().addingTimeInterval(perkChoiceWait)
+    var said = false
+    offers: for _ in 0..<8 where !stopRequested {
+        guard bareBattle(now) else {
+            // Not the bare battle screen: nothing is clicked.
+            over = now.screen == .battleEnded || now.screen == .mainMenu
+            break
+        }
+        guard waiting(now) else { break }
+        let known = driver.perks.listed.count
+        tap(perkBarPoint(now), wait: 0.7)
+        guard let opened = look() else { break }
+        now = opened
+        let file = "perk-choice-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
+        if writePNG(opened.image, to: "\(outDir)/\(file)") { files.append(file) }
+        if !said {
+            said = true
+            print(timePrefix(stamp()) + paint("✦ A perk is waiting: the game is paused and the choice is open. Pick a perk in the game. The capture carries on when you have, or in \(Int(perkChoiceWait / 60)) minutes without one.", .bold, .yellow))
+        }
+        var chosen = false
+        while Date() < limit, !stopRequested {
+            pollStop()
+            pause(1.0)
+            guard let seen = look() else { continue }
+            now = seen
+            // Picked: the bar has its numbers again, or the list has a row it did not have.
+            if numbers(seen) { chosen = true; break }
+            if seen.popUp?.popUp.name == "Perks", perksListed(in: seen.words, catalog: perkCatalog()).count > known { chosen = true; break }
+            // Closed by the player with nothing picked.
+            if bareBattle(seen), waiting(seen) { break }
+        }
+        guard chosen else { break }
+        picked += 1
+        guard closeIt() else { break offers }
+    }
+    let waited = Date().timeIntervalSince(began)
+    var fields: [String: Any] = ["picked": picked, "waited": (waited * 10).rounded() / 10]
+    if let wave = wave { fields["wave"] = wave }
+    if let file = files.first { fields["file"] = file }
+    if files.count > 1 { fields["files"] = files }
+    recordEvent("perkChoice", fields)
+    guard !stopRequested, !over else { return }
+    guard closeIt() else {
+        driver.perks.choiceGivenUp = true
+        sawScreen(now.screen, image: now.image)
+        print(timePrefix(stamp()) + warning("perks: the choice would not close. It is left as it is and not opened again this run."))
+        return
+    }
+    if picked == 0 {
+        driver.perks.choiceNotBefore = Date().addingTimeInterval(600)
+        print(timePrefix(stamp()) + warning("no perk was picked in \(Int(waited)) s: the capture carries on, and the choice is opened again in ten minutes if the bar still says New Perk."))
+        return
+    }
+    print(timePrefix(stamp()) + paint("✦ \(picked) perk\(picked == 1 ? "" : "s") picked by the player after \(Int(waited)) s.", .bold, .cyan))
+    // The bar's new number is the perk's own line, and the list says which perk it was.
+    for _ in 0..<2 { if let seen = look() { now = seen; watchPerkBar(in: seen.image) } }
+    if !driver.perks.listGivenUp, bareBattle(now), !waiting(now) {
+        readPerkList(from: now, opener: perkBarPoint(now), where: "battle", back: bareBattle)
+    }
+    if let after = look() { sawScreen(after.screen, image: after.image) }
 }
 
 /// --perk-list, on the GAME STATS box a battle ends on: its PERKS button opens the same list,
