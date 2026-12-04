@@ -497,7 +497,11 @@ func glimpseHealth() {
     if alive, !stopRequested {
         let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
         tap(tile, wait: 0.05)
-        limit = Date().addingTimeInterval(1.2)
+        // Three seconds, with the tile clicked again every 0.4 while the bar still shows: on the
+        // run of 2026-12-04, with every part of the tool at work, the modal did not come back
+        // within 1.2 seconds in one wave of six, and the slow way back (recognised looks) took 5
+        // to 17 seconds each time: the wave's count stopped early and waves went by unseen.
+        limit = Date().addingTimeInterval(3.0)
         var clicked = Date()
         search: while Date() < limit, !stopRequested {
             guard let shot = takeShot() else { pause(0.03); continue }
@@ -511,7 +515,8 @@ func glimpseHealth() {
                 break search
             case .neither:
                 // Still the battle, half a second on: the click did not take.
-                if Date().timeIntervalSince(clicked) > 0.5, readHealth(shot.image, words: [], mayVote: false) != nil {
+                // (Only with the tower still alive on this picture, as for the first click.)
+                if Date().timeIntervalSince(clicked) > 0.4, let now = readHealth(shot.image, words: [], mayVote: false), tileMayBeClicked(after: now) {
                     tap(tile, wait: 0.05)
                     clicked = Date()
                 }
