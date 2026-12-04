@@ -88,14 +88,39 @@ func loneDigit(_ pixels: Pixels, label: CGRect) -> String? {
 }
 
 /// A screen's rows with their figures: what the recogniser read on the whole picture, and for a
-/// row it read no figure on, the lone digit its pixels show.
+/// row it read no figure on (it drops short numbers: "0", "3", "11"), the figure spelled from its
+/// glyphs by the drawings the STATS list is read with, which is the same lettering; failing
+/// that, the lone digit its pixels show.
 func roundStatsScreen(_ words: [Word], shot: Shot) -> RoundStatsScreen {
     var screen = RoundStatsScreen(rows: [], down: [])
     let pixels = Pixels(shot.image)
-    for placed in roundStatsRows(words) {
+    let placed = roundStatsRows(words)
+    if matcherAvailable { _ = glyphTemplates() }
+    let drawings = statsIndex
+    // Each row's glyphs, level with its label and within the row's own height.
+    var cut: [[Piece]] = []
+    if let pixels = pixels {
+        let height = Double(pixels.height), width = Double(pixels.width)
+        for row in placed {
+            let middle = (1 - Double(row.label.box.midY)) * height, reach = min(Double(row.label.box.height) * 0.9, 0.0125) * height
+            let band = max(0, Int(middle - reach))..<min(pixels.height, Int(middle + reach))
+            cut.append(band.isEmpty ? [] : glyphPieces(pixels, white: false, x: Int(0.5 * width)..<Int(0.775 * width), line: band))
+        }
+    }
+    // A digit's height: the commonest height of all the glyphs.
+    let unit = median(cut.flatMap { $0 }.map { $0.height })
+    for (index, placed) in placed.enumerated() {
         var row = placed.row
         // Not under the copy button: its frame is drawn in the figures' colour.
-        if row.value == nil, let pixels = pixels, 1 - Double(placed.label.box.midY) < roundStatsButtonTop { row.value = loneDigit(pixels, label: placed.label.box) }
+        if row.value == nil, let pixels = pixels, 1 - Double(placed.label.box.midY) < roundStatsButtonTop {
+            if let unit = unit, !cut[index].isEmpty {
+                let pieces = cut[index]
+                let top = pieces.filter { $0.height * 10 >= unit * 8 }.map { $0.y0 }.min() ?? pieces.map { $0.y0 }.min() ?? 0
+                let run = GlyphRun(pieces: pieces, top: top, unit: unit)
+                row.value = spellFigure(pieces.map { GlyphShape(pixels, $0, in: run, white: false) }, in: drawings)
+            }
+            if row.value == nil { row.value = loneDigit(pixels, label: placed.label.box) }
+        }
         screen.rows.append(row)
         screen.down.append(1 - Double(placed.label.box.midY))
     }

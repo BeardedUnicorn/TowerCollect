@@ -534,11 +534,13 @@ not try again that run.
 Labels repeat between sections ("Death Wave" stands under eight headings), so a row whose heading
 has scrolled off its screen keeps the heading it had on the screen before: the screens overlap. A
 figure under the panel's copy button is taken from the next screen, where the row stands higher.
-The text recogniser gives nothing for a lone "0" or "1" in this list: those are told from the
-figure's pixels (a ring, a narrow stroke). A figure nothing could read is written as "".
+The text recogniser drops short numbers in this list ("0", "3", "11"): such a figure is spelled
+from its glyphs by the drawings the STATS list is read with, and failing that a lone "0" or "1" is
+told from its pixels (a ring, a narrow stroke). A figure nothing could read is written as "".
 
-This ran against the game on 2026-12-03, at the end of a Tier 12 battle: 13 screens, closed by the
-X. Read again from the pictures it kept, the list is 145 rows in 16 sections, every figure read. `--round-stats-read <picture>` prints the rows a kept picture shows, and
+This ran against the game on 2026-12-03 and 2026-12-04, at the end of a Tier 12 and a Tier 11
+battle: 13 screens each, closed by the X. Read again from the pictures they kept, each list is 145
+rows in 16 sections with every figure read. `--round-stats-read <picture>` prints the rows a kept picture shows, and
 `--round-stats-read <run folder>` the whole list from a run's `round-stats-*.png`.
 
 ## A battle lost behind the modal

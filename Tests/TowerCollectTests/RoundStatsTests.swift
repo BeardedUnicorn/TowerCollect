@@ -106,6 +106,20 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(!sweep.sections.contains { $0.rows.contains { $0.value == nil } })
     }
 
+    /// The recogniser drops short numbers ("11", a lone "3"): they are spelled from their glyphs,
+    /// when the matcher's drawings are at hand. Two screens of the battle that ended at wave 519.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func aShortNumberIsSpelledFromItsGlyphs() {
+        guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"], matcherAvailable else { return }
+        let folder = "\(root)/_kept-from-worktrees/perk-capture-387494"
+        guard let top = loadImage("\(folder)/round-stats-t11-top.png"), let low = loadImage("\(folder)/round-stats-t11-currencies.png") else { return }
+        let first = roundStatsScreen(recognise(top), shot: Shot(top)).rows
+        #expect(first.contains(StatsRow(section: "Battle Report", label: "Tier", value: "11")))
+        #expect(first.contains(StatsRow(section: "Battle Report", label: "Wave", value: "519")))
+        let second = roundStatsScreen(recognise(low), shot: Shot(low)).rows
+        #expect(second.first { $0.label == "Fetch Gems" }?.value == "3" && second.first { $0.label == "Common Modules" }?.value == "3")
+        #expect(second.first { $0.label == "Medals" }?.value == "1" && second.first { $0.label == "Rare Modules" }?.value == "0")
+    }
+
     /// Labels repeat between sections: a row at the top of a screen, its heading scrolled off, is
     /// under the heading it had on the screen before.
     @Test func aRowWithNoHeadingOnItsScreenKeepsTheOneItHad() {
