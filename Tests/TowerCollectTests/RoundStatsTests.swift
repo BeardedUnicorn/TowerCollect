@@ -100,7 +100,10 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(figure("Health Regenerated", "Recovery Packages") == "19.63B" && figure("Utility", "Free Attack Upgrade") == "112")
         #expect(figure("Health Regenerated", "Tower Health Regen") == "1" && figure("Battle Report", "Cells Earned") == "0")
         #expect(figure("Counts", "Hits Absorbed By Energy Shield") == "0")
-        #expect(sweep.rowCount == 143)
+        // A label with a letter that hangs down has a taller box: its lone zero is still its own.
+        #expect(figure("Damage", "Attack Chip") == "0")
+        #expect(sweep.rowCount == 145)
+        #expect(!sweep.sections.contains { $0.rows.contains { $0.value == nil } })
     }
 
     /// Labels repeat between sections: a row at the top of a screen, its heading scrolled off, is

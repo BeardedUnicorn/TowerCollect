@@ -68,7 +68,9 @@ struct RoundStatsScreen {
 func loneDigit(_ pixels: Pixels, label: CGRect) -> String? {
     let width = Double(pixels.width), height = Double(pixels.height)
     let columns = Int(0.56 * width)..<Int(0.775 * width)
-    let middle = (1 - Double(label.midY)) * height, reach = Double(label.height) * height * 0.9
+    // Not past the row's own height (rows are 0.0277 of the window apart): a label with a letter
+    // that hangs down ("Attack Chip") has a taller box, and reached the figure of the row below.
+    let middle = (1 - Double(label.midY)) * height, reach = min(Double(label.height) * 0.9, 0.0125) * height
     let rows = max(0, Int(middle - reach))..<min(pixels.height, Int(middle + reach))
     var inked: [Int] = [], top = Int.max, bottom = Int.min
     for x in columns {

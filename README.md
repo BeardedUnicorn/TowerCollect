@@ -538,8 +538,7 @@ The text recogniser gives nothing for a lone "0" or "1" in this list: those are 
 figure's pixels (a ring, a narrow stroke). A figure nothing could read is written as "".
 
 This ran against the game on 2026-12-03, at the end of a Tier 12 battle: 13 screens, closed by the
-X. Read again from the pictures it kept, the list is 143 rows in 16 sections with one figure
-unread. `--round-stats-read <picture>` prints the rows a kept picture shows, and
+X. Read again from the pictures it kept, the list is 145 rows in 16 sections, every figure read. `--round-stats-read <picture>` prints the rows a kept picture shows, and
 `--round-stats-read <run folder>` the whole list from a run's `round-stats-*.png`.
 
 ## A battle lost behind the modal
