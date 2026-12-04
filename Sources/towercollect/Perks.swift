@@ -424,11 +424,13 @@ func autoPickPerks(in words: [Word], image: CGImage) -> Bool? {
     return green * 100 >= columns.count * rows.count * 3
 }
 
-func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?, autoPick: Bool? = nil) -> [String: Any] {
+func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?, autoPick: Bool? = nil, pickedByPlayer: Bool = false) -> [String: Any] {
     let new = read.new.map { entry -> [String: Any] in
         var object = entry.perk.object
         if let was = entry.was { object["was"] = was }
-        if let autoPick = autoPick { object["by"] = autoPick ? "auto" : "player" }
+        // A perk the tool has just watched the player pick is the player's, whatever the box
+        // says by the time the list is read (on 2026-12-04 it was ticked in between).
+        if pickedByPlayer { object["by"] = "player" } else if let autoPick = autoPick { object["by"] = autoPick ? "auto" : "player" }
         return object
     }
     var fields: [String: Any] = ["active": read.listed.map { $0.object }, "new": new, "distinct": read.listed.count, "where": place, "pages": pages]
@@ -571,7 +573,7 @@ private let perkListDrag = (across: 0.5, from: 0.80, to: 0.40)
 /// or the list will not close, it is said, recorded, and not tried again this run.
 @discardableResult
 func readPerkList(from first: Look, opener: CGPoint, where place: String, verbose: Bool = false, finalTry: Bool = true, full: Bool = false,
-                  back: (Look) -> Bool) -> PerkListRead? {
+                  pickedByPlayer: Bool = false, back: (Look) -> Bool) -> PerkListRead? {
     let catalog = perkCatalog()
     // What the screen already says that reads like a perk (a free upgrade's notice) is not the list's.
     let already = Set(first.words.map { $0.text.trimmingCharacters(in: .whitespaces) })
@@ -654,7 +656,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         }
     }
     let read = PerkListRead(listed, after: driver.perks.listed)
-    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy, autoPick: autoPick)
+    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy, autoPick: autoPick, pickedByPlayer: pickedByPlayer)
     if listed.isEmpty { fields["screen"] = seen.screen.name }
     recordEvent("perks", fields)
     if listed.isEmpty, panelOpened {
@@ -670,7 +672,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         driver.perks.listed = listed
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
-        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
+        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
               + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if closedBy == nil {
@@ -847,7 +849,9 @@ func offerPerkChoice() {
     // The bar's new number is the perk's own line, and the list says which perk it was.
     for _ in 0..<2 { if let seen = look() { now = seen; watchPerkBar(in: seen.image) } }
     if !driver.perks.listGivenUp, bareBattle(now), !waiting(now) {
-        readPerkList(from: now, opener: perkBarPoint(now), where: "battle", back: bareBattle)
+        // (Of a battle met part way the list has perks from before the tool was watching: those
+        // are not known to be the player's.)
+        readPerkList(from: now, opener: perkBarPoint(now), where: "battle", pickedByPlayer: !driver.perks.listed.isEmpty || driver.perks.bar.fromStart, back: bareBattle)
     }
     if let after = look() { sawScreen(after.screen, image: after.image) }
 }

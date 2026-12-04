@@ -399,6 +399,9 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         let game = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: true)
         #expect((game["new"] as? [[String: Any]])?.first?["by"] as? String == "auto")
         #expect(gameEvent("perks", game)?.text == "✦ perks: 1 kind listed; new: Perk wave requirement -21.80%, taken by the game")
+        // A perk the tool watched the player pick is the player's, though the box is ticked by the time of the read.
+        let watched = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: true, pickedByPlayer: true)
+        #expect(watched["autoPick"] as? Bool == true && (watched["new"] as? [[String: Any]])?.first?["by"] as? String == "player")
         let unknown = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X")
         #expect(unknown["autoPick"] == nil && (unknown["new"] as? [[String: Any]])?.first?["by"] == nil)
     }
