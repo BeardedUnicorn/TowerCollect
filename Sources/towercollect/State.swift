@@ -329,8 +329,9 @@ final class Driver: @unchecked Sendable {
     var perks = PerkWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
     var roundStatsGivenUp = false
-    /// When the whole STATS list was last swept (--stats-sweep), or the run began.
-    var lastSweepAt: Date? = nil
+    /// The wave the whole STATS list was last swept at (--stats-sweep), or the first wave seen of
+    /// the run or of the battle. Nil until a wave is seen.
+    var lastSweepWave: Int? = nil
     /// When the search for the Total Enemies section last failed during the run.
     var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.

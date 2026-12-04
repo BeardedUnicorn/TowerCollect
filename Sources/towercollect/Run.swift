@@ -265,7 +265,7 @@ func runStats() -> Never {
     var lost = 0
     var ended = false
     driver.extraLooks = 0
-    driver.lastSweepAt = Date()
+    driver.lastSweepWave = nil
     driver.waveSeenAt = Date()
     var outageSaid = false
     var sleepWatch = SleepWatch()
@@ -378,10 +378,9 @@ func runStats() -> Never {
                         readPerksDuringRun()
                     } else if let state = driver.upgrades, upgradesDue(state) {
                         // The export has just been written with this battle's levels, and its cash buys something.
-                        // A sweep of STATS due within the minute is made under the same pause.
-                        let sweepToo = options.statsSweep.map { Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= $0 * 60 - 60 } ?? false
-                        buyDuringRun(state, why: "export", thenSweep: sweepToo)
-                    } else if let minutes = options.statsSweep, Date().timeIntervalSince(driver.lastSweepAt ?? Date()) >= minutes * 60 {
+                        // A sweep of STATS due within a fifth of its waves is made under the same pause.
+                        buyDuringRun(state, why: "export", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
+                    } else if sweepIsDue() {
                         sweepDuringRun()
                     }
                 }
@@ -505,7 +504,7 @@ func freeGigabytes(_ path: String) -> Double? {
 /// handed over. A disk nearly full is also said in the log, once, while there is time to act.
 func tellDashboardWhatIsNext(now: Date = Date()) {
     var next = nextTold
-    next.sweepAt = options.statsSweep.map { (driver.lastSweepAt ?? now).addingTimeInterval($0 * 60) }
+    next.sweepWave = options.statsSweep > 0 ? driver.lastSweepWave.map { $0 + options.statsSweep } : nil
     next.adGemAt = options.gems ? driver.gems.adGemNext(after: now) : nil
     if let state = driver.upgrades {
         // The game rewrites its export every five minutes.

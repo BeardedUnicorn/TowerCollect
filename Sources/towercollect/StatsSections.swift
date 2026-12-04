@@ -583,6 +583,24 @@ func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?
 
 var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 
+/// Whether a sweep of the whole STATS list falls due: `every` waves (0: never) on from the wave
+/// of the last one (`since`), by the wave numbers the title shows, so that waves skipped count as
+/// gone by. `ahead` brings it so many waves early, for a sweep made under the pause of a visit to
+/// the upgrade panel; at least one wave goes by all the same.
+func sweepDue(every: Int, wave: Int?, since: Int?, ahead: Int = 0) -> Bool {
+    guard every > 0, let wave = wave, let since = since else { return false }
+    return wave - since >= max(1, every - ahead)
+}
+
+/// Whether the run's sweep is due at the wave the driver is on (`sweepDue`), or within `ahead`
+/// waves. The count starts at the first wave seen, of the run and of each battle, and again
+/// whenever the title shows a wave lower than the one counted from.
+func sweepIsDue(ahead: Int = 0) -> Bool {
+    guard let wave = driver.wave else { return false }
+    if driver.lastSweepWave.map({ $0 > wave }) ?? true { driver.lastSweepWave = wave }
+    return sweepDue(every: options.statsSweep, wave: wave, since: driver.lastSweepWave, ahead: ahead)
+}
+
 /// --stats-sweep, during a run: one pass through the list, written as a line of
 /// stats-sections.jsonl, and back to Total Enemies.
 ///
@@ -591,7 +609,6 @@ var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 /// control is under the modal, so pausing is close, pause, open; and the same to carry on.
 func sweepDuringRun(alreadyPaused: Bool = false) {
     let began = AwakeClock()
-    driver.lastSweepAt = Date()
     // After a visit to the upgrade panel the modal is closed and the game paused already.
     if !alreadyPaused { closeModal() }
     let pause: SpeedOutcome? = alreadyPaused ? .reached : (stopRequested ? nil : setSpeed(0, must: false))
@@ -617,7 +634,8 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
         statsSearchFailedAt = nil
     }
     nothingKnownSince = nil
-    driver.lastSweepAt = Date()
+    // The next sweep is counted from the wave this one was made at.
+    driver.lastSweepWave = driver.wave ?? driver.lastSweepWave
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
     if paused { driver.held(began.seconds()) }

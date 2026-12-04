@@ -7,7 +7,7 @@ the game's own Wave Info modal shows: every enemy's spawn chance, health, attack
 the spawn rate and the skip counters. With `--stats` it also keeps the running count of every enemy
 type from the STATS tab, and it can work the game while it records:
 
-- read the whole STATS list every few minutes (`--stats-sweep`);
+- read the whole STATS list every ten waves (`--stats-sweep`);
 - claim the ad gem and the floating gem (`--gems`);
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
@@ -91,7 +91,7 @@ own game and is kept out of git.
 | `utility.csv` | Under `--stats`, one line per wave the Utility section was read for: `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
-| `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
+| `stats-sections.jsonl` | Under `--stats` (unless `--stats-sweep 0`): one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. |
@@ -539,12 +539,15 @@ as the wave ended.
   before. `TOWER_STATS_BY_GLYPH=0` has the recogniser read every one; `=check` reads both ways
   and says on stderr where they differ.
 
-`--stats-sweep 5` goes further: every five minutes it scrolls through the whole list, reads every
+A sweep goes further: every ten waves it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on
 the list is read whether the catalog has its name or not, so one the game adds is picked up. A sweep is about a minute and a half of
 scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
 same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`. A
-sweep due within a minute of a visit to the upgrade panel is made under that visit's pause.
+sweep due within a fifth of its waves of a visit to the upgrade panel is made under that visit's
+pause. The waves are counted by the numbers the title shows, so waves skipped count as gone by,
+and from the first wave seen of each battle. `--stats-sweep 5` sweeps every five waves, and
+`--stats-sweep 0` never.
 
 Where the list stands is known from one look. The catalog has the list's sections and rows in
 order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows

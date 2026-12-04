@@ -102,6 +102,17 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
         #expect(sweep.readers["Utility/Free Attack Upgrade"] == .glyph)
     }
 
+    /// A sweep every ten waves by the title's numbers: waves skipped count as gone by, an upgrade
+    /// visit takes one due within a fifth of them, and 0 is never.
+    @Test func aSweepFallsDueEverySoManyWaves() {
+        #expect(!sweepDue(every: 10, wave: 49, since: 40))
+        #expect(sweepDue(every: 10, wave: 50, since: 40))
+        #expect(sweepDue(every: 10, wave: 57, since: 40))
+        #expect(sweepDue(every: 10, wave: 48, since: 40, ahead: 2) && !sweepDue(every: 10, wave: 47, since: 40, ahead: 2))
+        #expect(!sweepDue(every: 1, wave: 40, since: 40, ahead: 1) && sweepDue(every: 1, wave: 41, since: 40, ahead: 1))
+        #expect(!sweepDue(every: 0, wave: 500, since: 40) && !sweepDue(every: 10, wave: nil, since: 40) && !sweepDue(every: 10, wave: 60, since: nil))
+    }
+
     @Test func aFrameIsKeptEverySoOften() {
         var keeper = FrameKeeper(every: 0.15)
         let start = Date()

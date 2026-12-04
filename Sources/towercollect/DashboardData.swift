@@ -125,7 +125,8 @@ struct PauseTally: Sendable {
 /// game's export last gave, the folder's size, the disk's room. The capture thread hands a new
 /// one over when anything in it has changed.
 struct NextDue: Sendable, Equatable {
-    var sweepAt: Date? = nil
+    /// The wave the next sweep of the whole STATS list falls due at.
+    var sweepWave: Int? = nil
     var adGemAt: Date? = nil
     var exportAt: Date? = nil
     /// The cash the game's export gave, and when it was written.

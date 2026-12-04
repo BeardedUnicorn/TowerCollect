@@ -1048,7 +1048,8 @@ func restartBattle() -> Bool {
     statsLost.store(false, ordering: .relaxed)
     statsSearchFailedAt = nil
     nothingKnownSince = nil
-    driver.lastSweepAt = Date()
+    // The new battle's waves are counted to its first sweep from its first wave seen.
+    driver.lastSweepWave = nil
     return true
 }
 
