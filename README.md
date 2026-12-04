@@ -84,11 +84,12 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone. |
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). |
-| `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
-| `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
+| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export). |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any. Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields. |
+| `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
+| `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), and a Mac that slept (`slept`). Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
+| `export-battle<N>-first.json`, `-last.json` | Under `--upgrades`: the game's own export as it was first read in the battle, and as it was last. Cards, labs, modules, workshop: what the run otherwise says nothing of. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
@@ -115,8 +116,24 @@ wants to allow for it.
 
 **A wave number with no row.** With the Wave Skip card about one wave number in five never
 appears: the game goes from wave 3 to wave 5. Those are counted (`wavesSkippedBefore` on the next
-row). A gap between two rows beyond that count is a wave the game did show and the tool did not
-record; the closing lines and the Capture view say how many there were.
+row). A jump the tool finds on coming back to the title (from the upgrade panel, a sweep of STATS,
+a look for a gem) is counted apart (`wavesUnseenBefore`): those waves were skipped, or were played
+while it was away, and the title cannot say which. A gap between two rows beyond both counts is a
+wave the game did show and the tool did not record; the closing lines and the Capture view say how
+many there were.
+
+**A game that stands still.** The tool pauses the game for a visit to the upgrade panel and for a
+sweep of STATS, and sets its speed again afterwards whether or not it could read the pause back.
+When a wave stands for three waves' worth it looks behind the modal: a battle that has ended is
+taken up from there, and one that stands at x0.0 is set going again (`stallCheck`). A Mac that
+sleeps takes the game with it; when it wakes the sleep is recorded (`slept`), taken off the wave's
+length, and the speed is looked at and set. A Mac on battery sleeps when the battery runs low:
+plug it in for a long run (the tool says so at the start).
+
+**A row without its count.** A row is written a minute and a half after its wave at the latest,
+with or without the wave's STATS count. A count that comes later is added as a `lateStats` line.
+For a run made before that (its counts are in `stats.csv` all the same),
+`tools/join-late-stats.py out/<run>` writes the rows again with their counts, to a file of its own.
 
 ## The dashboard
 
@@ -463,7 +480,13 @@ what it fell by says how many levels a burst bought. At most `--upgrade-taps` (3
 the game is not held paused for long; what is left waits for the next. Then the game's speed is
 set again and the modal opened on STATS. A battle caught at its start, or begun by RETRY, also
 buys once at the set-up with its starting cash. `events.jsonl` has an `upgradeVisit` line for each
-visit and an `upgradeBought` line for each upgrade, with the cash before and after.
+visit and an `upgradeBought` line for each upgrade, with the cash before and after and what it fell
+by (`spent`), the card's price before and after as the screen showed it (`priceBefore`,
+`priceAfter`), the taps sent, and whether the card's price or the cash gave the count (`countedBy`).
+`cost` is the table's price for the levels counted. A card that cannot be read after a burst of
+taps is found again; if it still cannot, the burst is counted by the cash, the line says so
+(`note`) and a picture is kept (`upgrade-unread-….png`). Nothing is bought on a visit whose pause
+could not be read back: with the game running, cash and levels move under the count.
 
 ```bash
 ./capture --upgrades-plan                 # the levels the export gives, and what would be bought now
