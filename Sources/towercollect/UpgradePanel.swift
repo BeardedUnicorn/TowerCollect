@@ -752,9 +752,13 @@ func showUpgradePlan(_ asked: String) {
 /// --upgrades-read <picture>: the upgrade panel a kept picture shows, as the driver would read it.
 func readUpgradePicture(_ path: String) {
     guard let image = loadImage(path) else { fail("could not read \(path)") }
-    let panel = readUpgradePanel(recognise(image))
+    let words = recognise(image)
+    let panel = readUpgradePanel(words)
     let table = try? loadUpgradeTable()
     print("tab: \(panel.tab?.rawValue ?? "none")   multiplier: \(panel.multiplier ?? "?")   cash: \(panel.cash.map { "$" + abbreviated($0) } ?? "?")")
+    // The speed control, both ways the driver reads it, and every word the recogniser gave where it is.
+    let inStrip = words.filter { speedStrip.contains(CGPoint(x: $0.box.midX, y: $0.box.midY)) }.map { "\"\($0.text)\"" }.joined(separator: " ")
+    print("speed: \(speedWord(in: words).map { "x\($0.value)" } ?? "not read") among the window's words, \(speedInStrip(image).map { "x\($0.value)" } ?? "not read") from its strip alone   (words there: \(inStrip))")
     for card in panel.cards {
         let info = table.flatMap { table in panel.tab.flatMap { cardUpgrade(card, tab: $0, table: table) } }
         print("  " + card.name.padding(toLength: 24, withPad: " ", startingAt: 0) + (card.value ?? "?").padding(toLength: 14, withPad: " ", startingAt: 0)
