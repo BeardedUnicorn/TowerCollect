@@ -100,6 +100,29 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(try #require(taken.change).ratio == 1.02)
     }
 
+    @Test func aCreepOfAThousandthAWaveIsNoEventUntilItComesToAHundredth() throws {
+        // As the live game showed it on 2026-12-03: 18.13B, 18.14B, 18.15B, ... a wave or two apart.
+        var track = HealthTrack()
+        var changes: [MaxHealthChange] = []
+        for (index, max) in ["18.13B", "18.14B", "18.15B", "18.17B", "18.18B", "18.20B", "18.25B", "18.32B", "18.33B"].enumerated() {
+            let taken = track.take(read("290.00B", max), wave: 2877 + index, at: "t\(index)")
+            #expect(taken.sample.suspect.isEmpty)
+            if let change = taken.change { changes.append(change) }
+        }
+        // 18.32B is the first a hundredth above 18.13B; the step before it was seen at t6.
+        #expect(changes == [MaxHealthChange(wave: 2884, from: "18.13B", to: "18.32B", ratio: 1.01, fromAt: "t6")])
+        // A trade-off perk after the creep is still its own ratio, to within the creep.
+        let perk = try #require(track.take(read("5.00B", "5.50B"), wave: 2890, at: "t9").change)
+        #expect(perk.from == "18.32B" && perk.ratio == 0.3)
+    }
+
+    @Test func aFigureIsAnExactNumber() {
+        #expect(healthAmount("264.02B")?.stringValue == "264020000000")
+        #expect(healthAmount("850")?.stringValue == "850" && healthAmount("1.34T")?.stringValue == "1340000000000")
+        #expect(healthAmount("5.93q")?.stringValue == "5930000000000000")
+        #expect(healthAmount("x1.5") == nil && healthAmount("6.04k") == nil)
+    }
+
     @Test func theFirstMaxOfABattleIsNoChangeAndALowerWaveBeginsANewBattle() {
         var track = HealthTrack()
         #expect(track.take(read("5.00B", "3.04B"), wave: 900, at: "t1").change == nil)
@@ -154,9 +177,9 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(fields["current"] as? String == "2.10B")
         #expect(fields["max"] as? String == "3.10B")
         #expect(fields["min"] as? String == "812.50M")
-        #expect(fields["minValue"] as? Double == 812.5e6)
-        #expect(fields["currentValue"] as? Double == 2.1e9)
-        #expect(fields["maxValue"] as? Double == 3.1e9)
+        #expect((fields["minValue"] as? NSNumber)?.stringValue == "812500000")
+        #expect((fields["currentValue"] as? NSNumber)?.stringValue == "2100000000")
+        #expect((fields["maxValue"] as? NSNumber)?.stringValue == "3100000000")
         #expect(fields["capturedAt"] as? String == "t3")
         #expect(fields["reader"] as? String == "glyph")
         #expect(fields["looks"] as? Int == 3)

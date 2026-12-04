@@ -180,6 +180,16 @@ func readHealth(_ image: CGImage, words: [Word], templates: TemplateIndex = heal
     return HealthRead(current: parts.current, max: parts.max, reader: "vote", corroborated: false)
 }
 
+/// A figure of the bar as an exact number: "264.02B" is 264020000000, where the same sum in
+/// floating point gives 264019999999.99997.
+func healthAmount(_ text: String) -> NSDecimalNumber? {
+    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQsSOND]?)$"#, in: text, caseSensitive: true) else { return nil }
+    let powers = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 15, "Q": 18, "s": 21, "S": 24, "O": 27, "N": 30, "D": 33]
+    guard let power = powers[m[2]] else { return nil }
+    let number = NSDecimalNumber(string: m[1])
+    return number == .notANumber ? nil : number.multiplying(byPowerOf10: Int16(power))
+}
+
 // MARK: - Checks
 
 /// One reading as it is written: the two figures as the game wrote them and as numbers, when it
@@ -201,7 +211,7 @@ struct MaxHealthChange: Sendable, Equatable {
     var from: String
     var to: String
     var ratio: Double
-    /// When `from` was last read: the change came some time between then and now.
+    /// When the look before this one was made: a step came between then and now.
     var fromAt: String
     var fields: [String: Any] {
         // (As a decimal, so the line says 0.3 and not 0.29999999999999999.)
@@ -221,8 +231,16 @@ let healthOverhealLimit = 100.0
 /// bonus), and then stays. A reading that changes it is believed at once when two readers agree
 /// on it; a reading only one reader vouches for has to be seen again, and until then it is
 /// suspect. One that is gone on the next look was a misread and never becomes a change.
+///
+/// Not every change is an event. In a long battle maximum health creeps up by a thousandth every
+/// wave or two (18.13B, 18.14B, 18.15B over three waves on 2026-12-03), and health.csv has every
+/// one of those. An event is written when maximum is a hundredth or more away from what it was at
+/// the last event (or at the battle's first reading); `from` is that figure.
 struct HealthTrack: Sendable {
     private(set) var accepted: (text: String, value: Double, at: String)? = nil
+    /// Max health as the last event left it.
+    private var said: (text: String, value: Double)? = nil
+    static let leastChange = 0.01
     private var pending: String? = nil
     private var wave: Int? = nil
 
@@ -238,6 +256,7 @@ struct HealthTrack: Sendable {
         if let now = now, let before = wave, now < before {
             accepted = nil
             pending = nil
+            said = nil
         }
         if let now = now { wave = now }
         if max <= 0 { sample.suspect.append("max is zero") }
@@ -246,6 +265,7 @@ struct HealthTrack: Sendable {
         guard let before = accepted else {
             if read.corroborated || read.seenTwice || pending == read.max {
                 accepted = (read.max, max, at)
+                said = (read.max, max)
                 pending = nil
             } else {
                 pending = read.max
@@ -265,8 +285,9 @@ struct HealthTrack: Sendable {
         }
         accepted = (read.max, max, at)
         pending = nil
-        let ratio = before.value > 0 ? (max / before.value * 1000).rounded() / 1000 : 0
-        return (sample, MaxHealthChange(wave: now, from: before.text, to: read.max, ratio: ratio, fromAt: before.at))
+        guard let from = said, from.value > 0, abs(max / from.value - 1) >= HealthTrack.leastChange else { return (sample, nil) }
+        said = (read.max, max)
+        return (sample, MaxHealthChange(wave: now, from: from.text, to: read.max, ratio: (max / from.value * 1000).rounded() / 1000, fromAt: before.at))
     }
 }
 
@@ -295,9 +316,9 @@ struct WaveHealth: Sendable {
             fields["current"] = last.current
             fields["max"] = last.max
             fields["min"] = least.current
-            fields["currentValue"] = last.currentValue
-            fields["maxValue"] = last.maxValue
-            fields["minValue"] = least.currentValue
+            fields["currentValue"] = healthAmount(last.current) ?? NSNumber(value: last.currentValue)
+            fields["maxValue"] = healthAmount(last.max) ?? NSNumber(value: last.maxValue)
+            fields["minValue"] = healthAmount(least.current) ?? NSNumber(value: least.currentValue)
             fields["capturedAt"] = last.at
             fields["reader"] = last.reader
         }
@@ -332,11 +353,11 @@ let healthLog = HealthLog()
 var healthCsvPath: String { "\(outDir)/health.csv" }
 let healthCsvHeader = "capturedAt,tier,wave,current,max,currentValue,maxValue,reader,suspect"
 
-/// One reading as a line of health.csv. Numbers are written whole or in Swift's shortest form.
+/// One reading as a line of health.csv.
 func healthCsvLine(_ sample: HealthSample, tier: Int?, wave: Int?) -> String {
-    func number(_ value: Double) -> String { value == value.rounded() && abs(value) < 1e15 ? String(Int(value)) : String(value) }
     return [sample.at, tier.map(String.init) ?? "", wave.map(String.init) ?? "", sample.current, sample.max,
-            number(sample.currentValue), number(sample.maxValue), sample.reader, sample.suspect.joined(separator: "; ")].map(csvField).joined(separator: ",")
+            healthAmount(sample.current)?.stringValue ?? "", healthAmount(sample.max)?.stringValue ?? "", sample.reader,
+            sample.suspect.joined(separator: "; ")].map(csvField).joined(separator: ",")
 }
 
 // MARK: - During a capture
@@ -439,25 +460,22 @@ func glimpseHealth() {
           let closeAt = healthPlaces.close, let tileAt = healthPlaces.tile, let window = findWindow(owner: options.app) else { return }
     clickWindow = window
     let began = Date()
-    /// The bar in a picture taken now, by glyph alone.
-    func bar() -> HealthRead? {
-        guard let image = picture(of: window) else { return nil }
-        return readHealth(image, words: [], mayVote: false)
-    }
     // Out: the X, and pictures until two running read the same.
     var read: HealthRead? = nil, last: HealthRead? = nil
     var limit = Date().addingTimeInterval(0.7)
-    tap(pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y)), wait: 0.05)
+    let closePoint = pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y))
+    tap(closePoint, wait: 0.05)
     var clickedAgain = false
     while Date() < limit, !stopRequested {
-        if let now = bar() {
+        guard let image = picture(of: window) else { pause(0.03); continue }
+        if let now = readHealth(image, words: [], mayVote: false) {
             // (Current moves from one picture to the next; max is what has to hold.)
             if now.max == last?.max { read = now; break }
             last = now
         } else if !clickedAgain, Date().timeIntervalSince(began) > 0.35 {
-            // The click did not take. (With the modal gone it lands on the battle, where nothing is.)
+            // The click did not take: once more, and only with the modal still there to close.
             clickedAgain = true
-            tap(pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y)), wait: 0.05)
+            if case .neither = showing(image) {} else { tap(closePoint, wait: 0.05) }
         }
         pause(0.03)
     }

@@ -140,11 +140,13 @@ to the upgrade panel, the set-up.
   millisecond), `reader` (`glyph` or `vote`) and `looks` (how many looks the wave had). A wave
   usually has the one look, as it begins: `min` is then `current`, and is no measure of how low
   the wave took the tower.
-- When maximum health is read as another figure than the last, `events.jsonl` gets
+- When maximum health has moved a hundredth or more from what it was at the last such event (or
+  at the battle's first reading), `events.jsonl` gets
   `{"kind":"maxHealthChanged","wave":N,"from":"3.04B","to":"912.00M","ratio":0.3,"fromAt":"…"}`.
-  `fromAt` is when `from` was last read: the change came some time between the two looks. In-run
-  Health levels raise it a little at a time; a drop to 0.3 or 0.4 of what it was is a trade-off
-  perk's.
+  `from` is the figure at the last event and `fromAt` when the look before this one was made: a
+  step came between then and now. In a long battle maximum creeps up a thousandth every wave or
+  two, which `health.csv` has in full and the events sum up; a drop to 0.3 or 0.4 of what it was
+  is a trade-off perk's.
 
 The bar is read by glyph (drawings of its typeface in `health-glyphs.json`, made from kept
 `peek-*.png` by `--health-learn out`), and the recogniser's reading of the same look is its
