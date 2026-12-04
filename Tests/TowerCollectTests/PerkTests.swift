@@ -336,6 +336,41 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(gameEvent("perkChoice", ["wave": 197, "picked": 0, "waited": 300.0])?.kind == .warning)
     }
 
+    /// The Perks panel with a perk to choose (2026-12-04): the perks on offer stand between the
+    /// Auto Pick box and "Selected Perks", which they push down the panel. The tool took two
+    /// perks that day: the X was placed from that heading and landed on a perk, and the perks on
+    /// offer were read as perks already selected.
+    @Test func withPerksOnOfferNothingButTheXIsClickedAndNoneIsRead() throws {
+        func word(_ text: String, _ across: Double, _ down: Double) -> Word {
+            let width = Double(text.count) * 0.011
+            return Word(text: text, box: CGRect(x: across - width / 2, y: 1 - down - 0.009, width: width, height: 0.018))
+        }
+        let choice = [word("New Perk", 0.51, 0.065), word("Perks", 0.5, 0.111), word("Auto Pick Perks", 0.53, 0.168), word("Choose a New Perk", 0.5, 0.218),
+                      word("Perk wave requirement -21.80%", 0.56, 0.285), word("Unlock Poison Swamp", 0.56, 0.482),
+                      word("Free upgrade chance for all", 0.56, 0.568), word("+5.45%", 0.56, 0.594),
+                      word("Selected Perks", 0.5, 0.652), word("No Perks Unlocked", 0.5, 0.716)]
+        let window = GameWindow(id: 1, bounds: CGRect(x: 100, y: 50, width: 600, height: 900), pid: 1)
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let seen = Look(window: window, image: context.makeImage()!, words: choice)
+        #expect(seen.popUp?.popUp.name == "Perks" && seen.perkChoiceOpen)
+        // The X: on the title's line, 0.794 across. Not a tenth of the window above the heading, where a perk is.
+        let close = try #require(seen.popUpClose)
+        #expect(abs(close.x - (100 + 0.794 * 600)) < 1 && abs(close.y - (50 + 0.111 * 900)) < 1)
+        // With no title to place it from there is no X at all.
+        #expect(Look(window: window, image: context.makeImage()!, words: choice.filter { $0.text != "Perks" }).popUpClose == nil)
+        // The perks on offer are not the battle's perks.
+        let catalog = PerkCatalog(perks: [Perk(index: 10, pool: "standard", name: "Perk Wave Requirement -20.00%", maxLevel: 3), Perk(index: 30, pool: "ultimate_weapon", name: "Unlock Poison Swamp", maxLevel: 1)])
+        #expect(perksListed(in: choice, catalog: catalog).isEmpty)
+        // One picked: it stands under the heading, and is the only one read.
+        let after = choice.filter { $0.text != "No Perks Unlocked" } + [word("Unlock Poison Swamp", 0.5, 0.716)]
+        #expect(perksListed(in: after, catalog: catalog).map { $0.match.perk?.index } == [30])
+        // The list as it is without a choice reads as before.
+        let list = [word("Perks", 0.5, 0.111), word("Auto Pick Perks", 0.53, 0.168), word("Selected Perks", 0.5, 0.223), word("Unlock Poison Swamp", 0.5, 0.29)]
+        #expect(perksListed(in: list, catalog: catalog).count == 1)
+        let listed = Look(window: window, image: context.makeImage()!, words: list)
+        #expect(!listed.perkChoiceOpen && abs((listed.popUpClose?.y ?? 0) - (50 + 0.111 * 900)) < 1)
+    }
+
     /// The Auto Pick Perks box, left of its words: a green tick says the game takes the perks.
     @Test func whoTookAPerkIsReadFromTheAutoPickBox() throws {
         func panel(ticked: Bool) -> CGImage {

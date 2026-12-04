@@ -157,8 +157,27 @@ extension Look {
     }
     /// Where the open pop-up's X is.
     var popUpClose: CGPoint? {
-        popUp.map { point($0.title, right: $0.popUp.closeAcross - $0.title.box.midX, up: $0.popUp.closeUp) }
+        guard let open = popUp else { return nil }
+        if open.popUp.name == "Perks" {
+            // The Perks panel's X is on the line of its own title, at the panel's top. It is not
+            // placed from the "Selected Perks" heading: with a perk to choose ("Choose a New
+            // Perk", Auto Pick Perks off) the choices stand above that heading and push it down
+            // the panel, and a point placed from it is on a perk. On 2026-12-04 the tool took two
+            // perks that way. With no title to place it from, there is no X to click.
+            guard let title = perksPanelTitle else { return nil }
+            return point(title, right: open.popUp.closeAcross - title.box.midX, up: 0)
+        }
+        return point(open.title, right: open.popUp.closeAcross - open.title.box.midX, up: open.popUp.closeUp)
     }
+    /// The "Perks" title of the Perks panel: those letters as the panel writes them (the GAME
+    /// STATS box's button is "PERKS"), in the middle, in the top fifth of the window and above
+    /// the panel's Auto Pick Perks box.
+    var perksPanelTitle: Word? {
+        guard let box = words.first(where: { firstMatch(#"^Auto\s*Pick\s*Perks$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) else { return nil }
+        return words.first { $0.text.trimmingCharacters(in: .whitespaces) == "Perks" && abs($0.box.midX - 0.5) < 0.1 && $0.box.midY > 0.8 && $0.box.midY > box.box.midY }
+    }
+    /// Whether the Perks panel is offering perks to choose from.
+    var perkChoiceOpen: Bool { word(#"^Choose\s*a\s*New\s*Perk$"#) != nil }
 
     /// The ad-gem button: "CLAIM" under a gem and a count, at the window's left edge. On the main
     /// menu it is the tile at the top left (0.086 across, 0.187 down, screenshot of 2026-11-28);

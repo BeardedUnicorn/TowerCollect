@@ -349,7 +349,11 @@ func allMatches(_ pattern: String, in text: String) -> [String] {
 ///
 /// A long perk is written over two or three lines, and each line is a word of its own to the
 /// recogniser: lines that stand one under another are also tried joined, the longest join first.
-func perksListed(in words: [Word], catalog: PerkCatalog, ignoring known: Set<String> = []) -> [PerkListed] {
+func perksListed(in given: [Word], catalog: PerkCatalog, ignoring known: Set<String> = []) -> [PerkListed] {
+    // Only what stands under the "Selected Perks" heading, when the panel shows it. With a perk
+    // to choose, the perks on offer stand above it ("Choose a New Perk"): they are not taken.
+    let heading = given.first { firstMatch(#"^Selected\s*Perks$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+    let words = heading.map { heading in given.filter { $0.box.midY < heading.box.minY } } ?? given
     // (A line may be numbers alone: the "-70.0%" a trade-off ends on. It names nothing itself.)
     let lines = words.filter { PerkText($0.text).letters.count >= 3 || !PerkText($0.text).signs.isEmpty }.sorted { ($0.box.midY, -$0.box.minX) > ($1.box.midY, -$1.box.minX) }
     let height = lineHeight(of: lines)
@@ -539,6 +543,12 @@ private func closeAttempts(_ seen: Look) -> [(name: String, point: CGPoint)] {
     if let word = seen.word(#"^(CLOSE|BACK|DONE|OK)$"#) { attempts.append((word.text.trimmingCharacters(in: .whitespaces).uppercased(), seen.point(word))) }
     if let title = seen.word(#"^PERKS$"#, where: { $0.box.midY > 0.8 && abs($0.box.midX - 0.5) < 0.1 }) {
         attempts.append(("the X by the title", seen.point(title, right: 0.295)))
+    }
+    // With perks on offer nothing is clicked but the X on the title's own line, in the top
+    // fifth of the window: everything under it may be a perk.
+    if seen.perkChoiceOpen {
+        let top = seen.window.bounds.minY + seen.window.bounds.height * 0.2
+        attempts.removeAll { $0.1.y > top }
     }
     return attempts
 }
@@ -774,10 +784,11 @@ func offerPerkChoice() {
             break
         }
         guard waiting(now) else { break }
-        let known = driver.perks.listed.count
         tap(perkBarPoint(now), wait: 0.7)
         guard let opened = look() else { break }
         now = opened
+        // The perks already selected, as the panel lists them under its heading now.
+        let known = perksListed(in: opened.words, catalog: perkCatalog()).count
         let file = "perk-choice-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
         if writePNG(opened.image, to: "\(outDir)/\(file)") { files.append(file) }
         if !said {
