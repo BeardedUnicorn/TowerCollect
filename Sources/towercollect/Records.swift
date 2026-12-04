@@ -16,10 +16,11 @@ func csvField(_ value: String) -> String {
 
 let csvHeader = (["capturedAt", "file", "tier", "panelWave", "headerWave", "stale", "complete"]
     + enemyNames.map { "\($0.lowercased())Chance" }
-    + ["basicHealth", "basicAttack", "rangedAttack", "basicSpeed", "basicMass", "activeEnemies", "spawnRate", "attackSkips", "healthSkips"])
+    + ["basicHealth", "basicAttack", "rangedAttack", "basicSpeed", "basicMass", "activeEnemies", "spawnRate", "attackSkips", "healthSkips", "battle"])
     .joined(separator: ",")
 
-func csvLine(_ reading: Reading, capturedAt: String, file: String) -> String {
+/// `battle` is which battle of the run the row is of (the last column, so the others keep their places).
+func csvLine(_ reading: Reading, capturedAt: String, file: String, battle: Int? = nil) -> String {
     func text(_ value: Int?) -> String { value.map(String.init) ?? "" }
     func cell(_ name: String, _ index: Int) -> String {
         guard let values = reading.enemies[name], values.count > index else { return "" }
@@ -29,7 +30,7 @@ func csvLine(_ reading: Reading, capturedAt: String, file: String) -> String {
                   reading.stale ? "yes" : "no", reading.complete ? "yes" : "no"]
         + enemyNames.map { cell($0, 0) }
         + [cell("Basic", 1), cell("Basic", 2), cell("Ranged", 2), cell("Basic", 3), cell("Basic", 4),
-           text(reading.activeEnemies), text(reading.spawnRate), text(reading.attackSkips), text(reading.healthSkips)]
+           text(reading.activeEnemies), text(reading.spawnRate), text(reading.attackSkips), text(reading.healthSkips), text(battle)]
     return fields.map(csvField).joined(separator: ",")
 }
 
@@ -154,7 +155,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if reading.panelOpen { lastSignature = reading.signature }
 
     let name = (path as NSString).lastPathComponent
-    append(csvLine(reading, capturedAt: capturedAt, file: name), to: csvPath)
+    let battle = rowBattle(reading)
+    append(csvLine(reading, capturedAt: capturedAt, file: name, battle: battle), to: csvPath)
     // How the capture went for this wave: the delay from its screenshot to this row, the time the
     // driver spent on its visit to STATS, and the drawings learned so far. Hundredths are enough.
     var about: [String: Any] = ["learned": learnedSoFar]
@@ -172,7 +174,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // Wave numbers the title was found past when the driver came back to it: skipped, or played
     // while it was away.
     if let unseen = unseenBefore, unseen > 0 { about["wavesUnseenBefore"] = unseen }
-    if let battle = rowBattle(reading) { about["battle"] = battle }
+    if let battle = battle { about["battle"] = battle }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
@@ -389,7 +391,12 @@ func tripFinished(_ trip: Int, seconds: Double? = nil) {
             }
         }
         if !FileManager.default.fileExists(atPath: statsCsvPath) { append(statsCsvHeader, to: statsCsvPath) }
-        append(statsCsvLine(kept.stats, capturedAt: kept.capturedAt, file: kept.name), to: statsCsvPath)
+        // A wave lower than the last count's is a new battle's, as with the rows.
+        if let wave = kept.stats.wave {
+            if let last = lastStatsWave, wave < last { statsBattle += 1 }
+            lastStatsWave = wave
+        }
+        append(statsCsvLine(kept.stats, capturedAt: kept.capturedAt, file: kept.name, battle: statsBattle), to: statsCsvPath)
         if kept.stats.complete, let tier = kept.stats.tier, let wave = kept.stats.wave {
             // The screenshot's name begins with when it was taken, to the millisecond.
             let at = kept.name.hasSuffix("-stats.png") ? String(kept.name.dropLast("-stats.png".count)) : kept.capturedAt

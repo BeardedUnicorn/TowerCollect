@@ -69,6 +69,9 @@ func onBattery() -> Bool {
 /// What the run was made with, written once as `run.json` beside its readings: whoever reads
 /// the files later has the options, the speed, the window's size and the tool's commit there.
 /// `schema` goes up when a field of readings.jsonl or events.jsonl changes its meaning.
+/// 3: `wavesSkippedBefore` no longer holds the wave numbers that went by while the tool was away
+/// from the title (`wavesUnseenBefore`); readings.jsonl may hold `lateStats` lines; the CSVs end
+/// in a `battle` column and every event says its battle.
 func writeRunFile() {
     let path = "\(outDir)/run.json"
     guard !FileManager.default.fileExists(atPath: path) else { return }
@@ -76,7 +79,7 @@ func writeRunFile() {
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     iso.timeZone = .current
     var object: [String: Any] = [
-        "schema": 2,
+        "schema": 3,
         "tool": "towercollect",
         "startedAt": iso.string(from: Date()),
         "timeZone": TimeZone.current.identifier,
@@ -89,6 +92,11 @@ func writeRunFile() {
     ]
     if options.stats { object["gameSpeed"] = options.gameSpeed }
     if let commit = toolCommit() { object["commit"] = commit }
+    // The game's build, by its own export (written every five minutes while it runs).
+    if let export = findGameExport().flatMap(readGameExport) {
+        if let version = export.gameVersion { object["gameVersion"] = version }
+        if let version = export.dataVersion { object["gameDataVersion"] = version }
+    }
     if let window = findWindow(owner: options.app) {
         object["window"] = ["width": Int(window.bounds.width), "height": Int(window.bounds.height)]
     }

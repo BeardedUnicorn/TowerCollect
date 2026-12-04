@@ -271,6 +271,35 @@ struct GameExport: Sendable {
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
     var cardPresetNames: [String] = []
+    /// The perks picked this battle, as the game numbers them, in the order they were picked.
+    var perksPicked: [Int] = []
+    /// The game's own count of the waves its Wave Skip card has skipped this battle.
+    var wavesSkipped: Int? = nil
+    /// Seconds of this battle by the clock, and by the game's (which runs at its speed).
+    var realTime: Double? = nil
+    var gameplayTime: Double? = nil
+    /// The game's build ("VersionNumber") and the version of its save data.
+    var gameVersion: Int? = nil
+    var dataVersion: Int? = nil
+
+    /// What an export says of the battle under way, as the `gameExport` event records it: the
+    /// record of what the game itself counted, to set beside what the tool read off the screen.
+    var eventFields: [String: Any] {
+        var fields: [String: Any] = ["writtenAt": captureStampName(writtenAt), "perksPicked": perksPicked]
+        if let wave = wave { fields["wave"] = wave }
+        if let tier = tier { fields["tier"] = tier }
+        if let cash = cash { fields["cash"] = cash }
+        if let preset = cardPreset { fields["cardPreset"] = preset }
+        if let skipped = wavesSkipped { fields["wavesSkipped"] = skipped }
+        if let seconds = realTime { fields["realTime"] = (seconds * 10).rounded() / 10 }
+        if let seconds = gameplayTime { fields["gameplayTime"] = (seconds * 10).rounded() / 10 }
+        if let version = gameVersion { fields["gameVersion"] = version }
+        for tab in UpgradeTab.allCases {
+            if let run = levels[tab] { fields["\(tab.rawValue)Levels"] = run }
+            if let free = freeThisRound[tab] { fields["\(tab.rawValue)Free"] = free }
+        }
+        return fields
+    }
 
     func workshopLevel(_ key: UpgradeKey) -> Int {
         workshop[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil } ?? 0
@@ -307,6 +336,12 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
         if let locked = field(root, tab.lockedFromFreeField) as? [Any] { export.lockedFromFree[tab] = locked.map { flag($0) ?? false } }
         if let free = number(field(root, tab.freeThisRoundField)) { export.freeThisRound[tab] = Int(free) }
     }
+    if let picked = field(root, "PerksPicked") as? [Any] { export.perksPicked = picked.compactMap { number($0).map { Int($0) } } }
+    export.wavesSkipped = number(field(root, "WavesSkippedThisRound")).map { Int($0) }
+    export.realTime = number(field(root, "RealTimeThisRound"))
+    export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
+    export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
+    export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
@@ -314,6 +349,14 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
         }
     }
     return export
+}
+
+/// A moment as the run's files write one ("2026-12-03T16-00-32-821").
+func captureStampName(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss-SSS"
+    return formatter.string(from: date)
 }
 
 /// When the file was last written, or nil when it is not there.

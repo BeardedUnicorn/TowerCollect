@@ -466,7 +466,7 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     // Only a pass made with the game paused teaches: otherwise the figures move between screenshots.
     let taught = paused ? learnMore(sweep) : (taught: 0, learned: 0)
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
-    append(eventLine("statsSweep", ["sections": sweep.object, "seconds": (seconds * 100).rounded() / 100, "paused": paused].merging(how) { first, _ in first },
+    append(eventLine("statsSweep", ["sections": sweep.object, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": driver.battles].merging(how) { first, _ in first },
                      at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
     if outputView == .dashboard, let sections = sweep.object as? [String: [String: String]] {
         let record = SweepRecord(wave: titleWave(lastPanelKey), sections: sections)

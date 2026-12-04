@@ -89,10 +89,31 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         "UpgradeUtilityLevel": [149], "UpgradeWorkshopUtilityLevel": [149],
         "FreeAttackUpgradesThisRound": 49, "UpgradesLockedFreeUpgrades": [false, true],
         "PresetName": ["Push", "Farm", "Tournament"], "CurrentPreset": 1,
+        "PerksPicked": [10, 3, 27], "PerksPickedCount": 3, "WavesSkippedThisRound": 74, "RealTimeThisRound": 2610.44, "GameplayTimeThisRound": 13_052.21,
+        "VersionNumber": 1301, "DataVersion": 35,
     ], path: "tool_export.json", writtenAt: at)
 }
 
 @Suite struct GameExportTests {
+    // The run of 2026-12-03 said nothing of the perks, and the tool's count of skipped waves
+    // could only be set against the game's at a sweep. The export has both, every five minutes.
+    @Test func theExportSaysWhatTheGameCountedOfTheBattle() {
+        let read = export()
+        #expect(read.perksPicked == [10, 3, 27])
+        #expect(read.wavesSkipped == 74)
+        #expect(read.gameVersion == 1301 && read.dataVersion == 35)
+        let fields = read.eventFields
+        #expect(fields["perksPicked"] as? [Int] == [10, 3, 27])
+        #expect(fields["wavesSkipped"] as? Int == 74)
+        #expect(fields["wave"] as? Int == 334 && fields["tier"] as? Int == 7)
+        #expect(fields["cardPreset"] as? String == "Farm")
+        #expect(fields["attackLevels"] as? [Int] == [847, 99, 79, 133, 79, 120])
+        #expect(fields["attackFree"] as? Int == 49)
+        #expect(fields["realTime"] as? Double == 2610.4)
+        #expect(fields["gameVersion"] as? Int == 1301)
+        #expect((fields["writtenAt"] as? String)?.count == 23)
+    }
+
     @Test func theExportIsReadAsTheGameWritesIt() {
         let read = export()
         #expect(read.wave == 334)

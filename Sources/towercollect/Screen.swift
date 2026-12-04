@@ -209,6 +209,9 @@ func eventLine(_ kind: String, _ fields: [String: Any], at: String, title: Strin
 /// Writes an event. Only the thread that works the game calls this.
 func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
     guard !outDir.isEmpty else { return }
+    // Which battle of the run it happened in, where the event does not say.
+    var fields = fields
+    if fields["battle"] == nil { fields["battle"] = driver.battles }
     append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)

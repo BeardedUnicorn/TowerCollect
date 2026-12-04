@@ -26,6 +26,8 @@ extension SharedStateTests {
         lateStatsSaid = false
         battlesWritten = 1
         lastRowWave = nil
+        statsBattle = 1
+        lastStatsWave = nil
         rowsWritten = 0
         tripStats = [:]
         visitsUnderWay = []
@@ -159,6 +161,21 @@ extension SharedStateTests {
         #expect(row["waveSeconds"] as? Double == 7.51)
         #expect(row["battle"] as? Int == 1)
         #expect(row["wavesSkippedBefore"] == nil)
+    }
+
+    // The run of 2026-12-03 had two battles, and its CSVs did not say which a line was of.
+    @Test func theCsvsSayWhichBattleALineIsOf() throws {
+        #expect(csvHeader.hasSuffix(",battle") && statsCsvHeader.hasSuffix(",battle"))
+        for (trip, number) in [(1, 7), (2, 8), (3, 2)] {
+            see(wave(number), trip: trip)
+            statsRead(stats(number, total: 40 + trip), trip: trip, capturedAt: "t", name: "n", path: nil)
+            tripFinished(trip)
+        }
+        func lastColumn(_ path: String) throws -> [String] {
+            try String(contentsOfFile: path, encoding: .utf8).split(whereSeparator: \.isNewline).map { String($0.split(separator: ",", omittingEmptySubsequences: false).last ?? "") }
+        }
+        #expect(try lastColumn(csvPath).suffix(3) == ["1", "1", "2"])
+        #expect(try lastColumn(statsCsvPath) == ["battle", "1", "1", "2"])
     }
 
     /// Every line of readings.jsonl, rows and late counts alike.

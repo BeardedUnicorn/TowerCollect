@@ -126,6 +126,9 @@ final class Recording: @unchecked Sendable {
     /// how many rows have been written.
     var battlesWritten: Int = 1
     var lastRowWave: Int? = nil
+    /// The same for the lines of stats.csv.
+    var statsBattle: Int = 1
+    var lastStatsWave: Int? = nil
     var rowsWritten: Int = 0
     /// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
     /// its visit to be timed, so the time goes into the row.
@@ -363,6 +366,8 @@ var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recordi
 var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
+var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }
+var lastStatsWave: Int? { get { recording.lastStatsWave } set { recording.lastStatsWave = newValue } }
 var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }
 var visitsUnderWay: Set<Int> { get { recording.visitsUnderWay } set { recording.visitsUnderWay = newValue } }
 var visitSeconds: [Int: Double] { get { recording.visitSeconds } set { recording.visitSeconds = newValue } }

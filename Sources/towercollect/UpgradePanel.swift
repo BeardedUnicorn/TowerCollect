@@ -273,7 +273,26 @@ final class UpgradeState: @unchecked Sendable {
         choose(from: export)
         guard exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave) else { return false }
         levels.adopt(export, table: table)
+        keepExport(export)
         return true
+    }
+
+    /// An export of the battle under way has been read. What it says of the battle is recorded
+    /// (`gameExport`: the perks picked, the game's own count of waves skipped, every stat's
+    /// level, its clocks), and the file itself is copied beside the readings: the battle's
+    /// first as it is, and the newest over the last. The whole file has the cards, the labs,
+    /// the modules and the workshop, which the run otherwise says nothing of.
+    func keepExport(_ export: GameExport) {
+        guard !outDir.isEmpty else { return }
+        recordEvent("gameExport", export.eventFields)
+        let first = "\(outDir)/export-battle\(driver.battles)-first.json", last = "\(outDir)/export-battle\(driver.battles)-last.json"
+        let manager = FileManager.default
+        if !manager.fileExists(atPath: first) {
+            try? manager.copyItem(atPath: export.path, toPath: first)
+        } else {
+            try? manager.removeItem(atPath: last)
+            try? manager.copyItem(atPath: export.path, toPath: last)
+        }
     }
 
     func plan(wave: Int, cash: Double) -> UpgradePlan? {
