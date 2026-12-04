@@ -117,6 +117,8 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
+//   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
 //   --stats-sweep <min>    With --stats: every <min> minutes, scroll through the whole STATS list
 //                          and write every section's rows to stats-sections.jsonl.
 //   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and

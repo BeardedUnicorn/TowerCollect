@@ -131,7 +131,8 @@ func describe(_ reading: Reading) -> String {
 /// A screenshot arrives as a picture in memory, and its file is written here, only if it is kept.
 /// (One that arrives as a file already written, with no picture, is deleted here if it is not.)
 func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil, image: CGImage? = nil,
-            statsAt: String? = nil, waveSeconds: Double? = nil, readerSeconds: Double? = nil, skippedBefore: Int? = nil) {
+            statsAt: String? = nil, waveSeconds: Double? = nil, readerSeconds: Double? = nil, skippedBefore: Int? = nil,
+            health: WaveHealth? = nil) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -170,6 +171,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // Wave Skip card). A gap in the rows beyond this is a wave that was shown and has no row.
     if let skipped = skippedBefore, skipped > 0 { about["wavesSkippedBefore"] = skipped }
     if let battle = rowBattle(reading) { about["battle"] = battle }
+    // The tower's health, on the waves a look was made with the modal closed (HealthBar.swift).
+    if let health = health { about["health"] = health.fields }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))
@@ -327,7 +330,8 @@ func writeReadyRows(force: Bool = false) {
             tripSeconds = tripSeconds.filter { $0.key > trip }
         }
         record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image,
-               statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore)
+               statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore,
+               health: first.trip.flatMap { healthLog.take($0) })
     }
 }
 

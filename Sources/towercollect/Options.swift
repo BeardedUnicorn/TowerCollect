@@ -69,6 +69,9 @@ struct Options: Sendable {
     var upgradesProbe = false
     var upgradesPlan: String? = nil
     var upgradesRead: String? = nil
+    /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
+    var healthRead: String? = nil
+    var healthLearn: String? = nil
 }
 
 
@@ -206,6 +209,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The preset is optional: "auto" (the card preset's) when none is named.
             if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
         case "--upgrades-read": options.upgradesRead = try value(flag)
+        case "--health-read": options.healthRead = try value(flag)
+        case "--health-learn": options.healthLearn = try value(flag)
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)

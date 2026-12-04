@@ -80,6 +80,8 @@ func look() -> Look? {
         }
         tabPlaces = (fraction(waveInfo), fraction(stats))
     }
+    // The tower's health bar is in sight only with the modal closed (HealthBar.swift).
+    if options.stats { noteHealth(seen) }
     return seen
 }
 

@@ -486,6 +486,10 @@ func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
+    if options.stats, healthLooks.read + healthLooks.unread > 0 {
+        print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
+            + String(format: ", %.0f ms a look. In \(healthCsvPath).", healthLooks.seconds / Double(healthLooks.read + healthLooks.unread) * 1000))
+    }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -614,6 +618,16 @@ func runMain() -> Never {
 
     if let path = options.upgradesRead {
         readUpgradePicture(path)
+        exit(0)
+    }
+
+    if let path = options.healthRead {
+        readHealthPicture(path)
+        exit(0)
+    }
+
+    if let folder = options.healthLearn {
+        learnHealthGlyphs(from: folder)
         exit(0)
     }
 

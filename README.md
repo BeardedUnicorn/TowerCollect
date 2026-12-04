@@ -89,6 +89,7 @@ own game and is kept out of git.
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, and the counters. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies. |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle) beside `wavesSkipped` (the game's own count), which should keep step. |
+| `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `stats-sections.jsonl` | With `--stats-sweep`: one line per pass through the whole STATS list, every section's rows as text. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. |
@@ -117,6 +118,36 @@ wants to allow for it.
 appears: the game goes from wave 3 to wave 5. Those are counted (`wavesSkippedBefore` on the next
 row). A gap between two rows beyond that count is a wave the game did show and the tool did not
 record; the closing lines and the Capture view say how many there were.
+
+**The tower's health.** The battle screen writes the tower's health on a bar at the bottom left,
+as `49.77B / 3.04B`: current, then maximum. Current is often the larger (Recovery Packages heal
+past maximum), and is written as the game writes it. The Tier / Wave modal covers that bar on both
+of its tabs, so under `--stats` it is only in sight on the looks the tool makes with the modal
+closed: a look for a gem, a visit to the upgrade panel, the set-up. That is every few minutes
+(about one wave in sixteen on a fifteen-hour run), not every wave. Nothing is clicked or waited
+for on health's account, and there is no flag: it is read whenever `--stats` is on.
+
+- Every such look is a line of `health.csv`.
+- The row of a wave that had one carries `"health"`: `current` and `max` from the last look
+  before the wave's title turned, `min` (the lowest `current` among the wave's looks),
+  `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the
+  millisecond), `reader` (`glyph` or `vote`) and `looks` (how many looks the wave had; with one
+  look, `min` is `current`). Most rows have no `health`.
+- When maximum health is read as another figure than the last, `events.jsonl` gets
+  `{"kind":"maxHealthChanged","wave":N,"from":"3.04B","to":"912.00M","ratio":0.3,"fromAt":"…"}`.
+  `fromAt` is when `from` was last read: the change came some time between the two looks. In-run
+  Health levels raise it a little at a time; a drop to 0.3 or 0.4 of what it was is a trade-off
+  perk's.
+
+The bar is read by glyph (drawings of its typeface in `health-glyphs.json`, made from kept
+`peek-*.png` by `--health-learn out`), and the recogniser's reading of the same look is its
+check; where the glyphs are not sure the recogniser reads the bar under several preparations
+and the majority is taken. A reading is marked suspect, and gives a row no figures, when current
+is over a hundred times maximum (a suffix or a point misread), or when maximum changes on the
+word of one reader only and has not been seen twice: a jump that is gone on the next look was a
+misread. Suspect readings are listed in the row's `health.suspect` and keep their line in
+`health.csv`. `./capture --health-read out/<run>/peek-<time>.png` prints what each reader makes
+of a kept picture.
 
 ## The dashboard
 
