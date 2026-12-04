@@ -600,6 +600,20 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         return next
     }
     var now = seen, pages = 1
+    if seen.perkChoiceOpen {
+        // The tap opened a choice of perks, not the list alone: nothing is dragged over the
+        // perks on offer and nothing read. The panel is closed by its X, and the choice is
+        // offered to the player in its own step (`offerPerkChoice`).
+        driver.perks.choiceDue = true
+        if writePNG(seen.image, to: "\(outDir)/perk-choice-\(stampName).png") {}
+        for attempt in closeAttempts(seen) where !stopRequested {
+            tap(attempt.point, wait: 0.6)
+            if let after = look(), back(after) { return PerkListRead([], after: driver.perks.listed) }
+        }
+        driver.perks.listGivenUp = true
+        print(timePrefix(stamp()) + warning("perks: a choice of perks was open and would not close. It is left as it is, and the list is not opened again this run."))
+        return PerkListRead([], after: driver.perks.listed)
+    }
     let panelOpened = seen.popUp?.popUp.name == "Perks"
     let autoPick = autoPickPerks(in: seen.words, image: seen.image)
     var listed: [PerkListed] = []
