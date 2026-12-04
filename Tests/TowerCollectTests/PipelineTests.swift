@@ -60,6 +60,11 @@ extension SharedStateTests {
         let context = try #require(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let blank = try #require(context.makeImage())
+        // The first reading loads the templates, and settles what a player's learned file beside
+        // the package has waiting: ten seconds in a build that is not optimised, twenty and more
+        // with such a file. That is not the wait this test is about, so it is done before the clock
+        // starts. (With it inside, the test failed wherever a learned file was.)
+        if matcherAvailable { _ = glyphTemplates() }
         let began = Date()
         pipeline.noWaveInfo(for: 1)
         pipeline.read(StatsJob(path: "\(folder)/one-stats.png", capturedAt: "2026-01-01T00-00-00", name: "one-stats.png", trip: 1, crop: nil, image: blank))
