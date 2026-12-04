@@ -507,10 +507,21 @@ read kept as `raw`. Text that is no perk of the catalog is kept as read, with `"
 The tool taps the bar or the button, drags the list and taps the X; never a perk, and never the
 panel's Auto Pick Perks box.
 
+**Who took a perk.** The panel's Auto Pick Perks box is read with the list (never tapped): its
+tick is green. Each `perks` line has `"autoPick": true|false`, and each perk under `new` has
+`"by": "auto"` or `"by": "player"` from it: with the box ticked the game takes a perk itself as
+it is earned, with it clear the perk waits for the player. It is the box as it stood when the
+list was read, so for a battle met part way it speaks for the perks taken before the tool was
+watching only if the box was not changed meanwhile. A ticked box was read from the game's
+pictures of 2026-12-03 and 2026-12-04; a clear box has not been seen yet, and is told by there
+being no green in it. Without `--perk-list` the panel is not opened, and `perkBar` lines do not
+say who took the perk.
+
 The panel is a pop-up the tool knows (see Screens), so one left open is closed like any other.
 `--perk-list` is asked for, and not on with `--stats`, because it pauses the game for a few
-seconds at every perk. It was run against the game on 2026-12-03: the list opened with the game
-paused, was read through five screens (21 perks) and closed. If the tap opens nothing that names
+seconds at every perk. It was run against the game on 2026-12-03 (a battle met part way: five
+screens, 21 perks) and on 2026-12-04 (perks at waves 192, 300 and 450, each read from the top
+screen right after it was taken, and the list read again at GAME STATS). If the tap opens nothing that names
 a perk, or the panel will not close, the tool says so, keeps the picture, and does not open it
 again that run.
 

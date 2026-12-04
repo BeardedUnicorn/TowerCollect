@@ -321,6 +321,38 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(one["closed"] as? Bool == false && one["files"] == nil && one["file"] == nil)
     }
 
+    /// The Auto Pick Perks box, left of its words: a green tick says the game takes the perks.
+    @Test func whoTookAPerkIsReadFromTheAutoPickBox() throws {
+        func panel(ticked: Bool) -> CGImage {
+            let context = CGContext(data: nil, width: 400, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.setFillColor(CGColor(red: 0.07, green: 0.07, blue: 0.2, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 600))
+            // The box's frame is white; the tick, when there is one, is green.
+            context.setStrokeColor(CGColor(red: 0.9, green: 0.95, blue: 1, alpha: 1))
+            context.stroke(CGRect(x: 120, y: 490, width: 20, height: 20))
+            if ticked {
+                context.setFillColor(CGColor(red: 0.45, green: 0.86, blue: 0.35, alpha: 1))
+                context.fill(CGRect(x: 123, y: 493, width: 14, height: 14))
+            }
+            return context.makeImage()!
+        }
+        let words = [Word(text: "Perks", box: CGRect(x: 0.43, y: 0.88, width: 0.14, height: 0.03)), Word(text: "Auto Pick Perks", box: CGRect(x: 0.42, y: 0.822, width: 0.22, height: 0.02))]
+        #expect(autoPickPerks(in: words, image: panel(ticked: true)) == true)
+        #expect(autoPickPerks(in: words, image: panel(ticked: false)) == false)
+        #expect(autoPickPerks(in: [words[0]], image: panel(ticked: true)) == nil)
+        // And it is written with the list: on the event, and on each perk that is new.
+        let catalog = PerkCatalog(perks: [Perk(index: 10, pool: "standard", name: "Perk Wave Requirement -20.00%", maxLevel: 3)])
+        let listed = perksListed(in: [Word(text: "Perk wave requirement -21.80%", box: CGRect(x: 0.3, y: 0.7, width: 0.4, height: 0.02))], catalog: catalog)
+        let read = PerkListRead(listed, after: [])
+        let player = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: false)
+        #expect(player["autoPick"] as? Bool == false && (player["new"] as? [[String: Any]])?.first?["by"] as? String == "player")
+        let game = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: true)
+        #expect((game["new"] as? [[String: Any]])?.first?["by"] as? String == "auto")
+        #expect(gameEvent("perks", game)?.text == "✦ perks: 1 kind listed; new: Perk wave requirement -21.80%, taken by the game")
+        let unknown = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X")
+        #expect(unknown["autoPick"] == nil && (unknown["new"] as? [[String: Any]])?.first?["by"] == nil)
+    }
+
     @Test func theDashboardSaysAPerkAndItsCount() {
         let taken = gameEvent("perkBar", ["wave": 794, "before": 792, "next": 858, "taken": 7, "fromStart": true, "title": "Tier7-Wave794"])
         #expect(taken?.text == "✦ perk 7 taken: the next comes at wave 858" && taken?.wave == 794)

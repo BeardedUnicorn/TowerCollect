@@ -387,13 +387,40 @@ struct PerkListRead: Sendable {
 }
 
 /// The fields of a `perks` event. `pages` is how many screens of the list were read.
-func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?) -> [String: Any] {
+/// Whether the panel's Auto Pick Perks box is ticked: the box stands left of those words, and
+/// its tick is green. Nil when the words are not on the screen (the panel is not).
+///
+/// With the box ticked the game takes each perk itself as it is earned; with it clear the perk
+/// waits for the player to choose. So the box, as it stands when the list is read after a perk,
+/// says who took that perk.
+func autoPickPerks(in words: [Word], image: CGImage) -> Bool? {
+    guard let label = words.first(where: { firstMatch(#"^Auto\s*Pick\s*Perks$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }),
+          let pixels = Pixels(image) else { return nil }
+    let width = Double(pixels.width), height = Double(pixels.height)
+    let columns = max(0, Int((Double(label.box.minX) - 0.135) * width))..<max(1, Int((Double(label.box.minX) - 0.045) * width))
+    let middle = (1 - Double(label.box.midY)) * height
+    let rows = max(0, Int(middle - 0.02 * height))..<min(pixels.height, Int(middle + 0.02 * height))
+    guard !columns.isEmpty, !rows.isEmpty else { return nil }
+    var green = 0
+    for y in rows {
+        for x in columns {
+            let at = (y * pixels.width + x) * 4
+            let r = Int(pixels.data[at]), g = Int(pixels.data[at + 1]), b = Int(pixels.data[at + 2])
+            if g > 150, g > r + 40, g > b + 40 { green += 1 }
+        }
+    }
+    return green * 100 >= columns.count * rows.count * 3
+}
+
+func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?, autoPick: Bool? = nil) -> [String: Any] {
     let new = read.new.map { entry -> [String: Any] in
         var object = entry.perk.object
         if let was = entry.was { object["was"] = was }
+        if let autoPick = autoPick { object["by"] = autoPick ? "auto" : "player" }
         return object
     }
     var fields: [String: Any] = ["active": read.listed.map { $0.object }, "new": new, "distinct": read.listed.count, "where": place, "pages": pages]
+    if let autoPick = autoPick { fields["autoPick"] = autoPick }
     if let wave = wave { fields["wave"] = wave }
     if let file = files.first { fields["file"] = file }
     if files.count > 1 { fields["files"] = files }
@@ -522,6 +549,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     }
     var now = seen, pages = 1
     let panelOpened = seen.popUp?.popUp.name == "Perks"
+    let autoPick = autoPickPerks(in: seen.words, image: seen.image)
     var listed: [PerkListed] = []
     if rows(seen).isEmpty {
         keep(seen.image)
@@ -560,7 +588,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         }
     }
     let read = PerkListRead(listed, after: driver.perks.listed)
-    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy)
+    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy, autoPick: autoPick)
     if listed.isEmpty { fields["screen"] = seen.screen.name }
     recordEvent("perks", fields)
     if listed.isEmpty, panelOpened {
@@ -576,7 +604,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         driver.perks.listed = listed
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
-        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ")), .bold, .cyan)
+        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
               + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if closedBy == nil {
@@ -686,6 +714,7 @@ func readPerkPicture(_ path: String) {
     let catalog = (try? loadPerkCatalog()) ?? PerkCatalog(perks: [])
     if catalog.perks.isEmpty { print(warning("no perk catalog (perks.json): run ./capture once, or pnpm perks")) }
     let listed = perksListed(in: words, catalog: catalog)
+    print("Auto Pick Perks: " + (autoPickPerks(in: words, image: image).map { $0 ? "ticked" : "clear" } ?? "not on this picture"))
     print(listed.isEmpty ? "perks named: none" : "perks named:")
     for perk in listed {
         print("  [\(perk.match.perk?.index ?? -1)] \(perk.match.name)" + (perk.match.raw != perk.match.name ? paint("   read as: \(perk.match.raw)", .dim) : ""))
