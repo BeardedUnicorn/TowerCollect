@@ -59,6 +59,9 @@ func roundStatsRows(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
 struct RoundStatsScreen {
     var rows: [StatsRow]
     var down: [Double]
+    /// Rows whose figure the recogniser read with its letter as a digit and the glyphs could not
+    /// spell, by their place in `rows`: the text as read. Their figure is left unread.
+    var misread: [Int: String] = [:]
 }
 
 /// A figure of one digit, told from its pixels: the recogniser gives nothing for a lone "0" or
@@ -87,10 +90,28 @@ func loneDigit(_ pixels: Pixels, label: CGRect) -> String? {
     return piece.height >= 8 && piece.width * 2 <= piece.height ? "1" : nil
 }
 
+/// A figure the recogniser read with its letter as a digit. The list writes a large figure with
+/// two decimals and a letter ("542.78q", "32.96Q"); three decimals and no letter is no form it
+/// writes. On the battle of 2026-12-04 those two came back as "542.789" and "32.960".
+func suffixReadAsDigit(_ value: String) -> Bool {
+    firstMatch(#"^\$?\d+\.\d{3}$"#, in: FigureFormat.compact(value)) != nil
+}
+
+/// What stands for such a figure: its spelling from the glyphs, when that ends in a letter and
+/// keeps every character the recogniser read before it. Otherwise nothing: the row's sighting on
+/// the next screen gives its figure, or it is left unread. A letter guessed wrong is a figure a
+/// thousand times off, which is worse than no figure.
+func repairedSuffix(_ read: String, spelled: String?) -> String? {
+    guard let spelled = spelled, let last = spelled.last, last.isLetter,
+          FigureFormat.compact(spelled).dropLast() == FigureFormat.compact(read).dropLast() else { return nil }
+    return spelled
+}
+
 /// A screen's rows with their figures: what the recogniser read on the whole picture, and for a
 /// row it read no figure on (it drops short numbers: "0", "3", "11"), the figure spelled from its
 /// glyphs by the drawings the STATS list is read with, which is the same lettering; failing
-/// that, the lone digit its pixels show.
+/// that, the lone digit its pixels show. A figure read with its letter as a digit is spelled
+/// from its glyphs too (`suffixReadAsDigit`), and is not kept as read.
 func roundStatsScreen(_ words: [Word], shot: Shot) -> RoundStatsScreen {
     var screen = RoundStatsScreen(rows: [], down: [])
     let pixels = Pixels(shot.image)
@@ -111,15 +132,25 @@ func roundStatsScreen(_ words: [Word], shot: Shot) -> RoundStatsScreen {
     let unit = median(cut.flatMap { $0 }.map { $0.height })
     for (index, placed) in placed.enumerated() {
         var row = placed.row
+        let misread = row.value.map(suffixReadAsDigit) ?? false
         // Not under the copy button: its frame is drawn in the figures' colour.
-        if row.value == nil, let pixels = pixels, 1 - Double(placed.label.box.midY) < roundStatsButtonTop {
+        if row.value == nil || misread, let pixels = pixels, 1 - Double(placed.label.box.midY) < roundStatsButtonTop {
+            var spelled: String? = nil
             if let unit = unit, !cut[index].isEmpty {
                 let pieces = cut[index]
                 let top = pieces.filter { $0.height * 10 >= unit * 8 }.map { $0.y0 }.min() ?? pieces.map { $0.y0 }.min() ?? 0
                 let run = GlyphRun(pieces: pieces, top: top, unit: unit)
-                row.value = spellFigure(pieces.map { GlyphShape(pixels, $0, in: run, white: false) }, in: drawings)
+                spelled = spellFigure(pieces.map { GlyphShape(pixels, $0, in: run, white: false) }, in: drawings)
             }
-            if row.value == nil { row.value = loneDigit(pixels, label: placed.label.box) }
+            if let read = row.value, misread {
+                row.value = repairedSuffix(read, spelled: spelled)
+                if row.value == nil { screen.misread[screen.rows.count] = read }
+            } else {
+                row.value = spelled ?? loneDigit(pixels, label: placed.label.box)
+            }
+        } else if let read = row.value, misread {
+            row.value = nil
+            screen.misread[screen.rows.count] = read
         }
         screen.rows.append(row)
         screen.down.append(1 - Double(placed.label.box.midY))
@@ -158,21 +189,42 @@ struct RoundStatsRead {
 
     /// The list. A figure that may be under the copy button is taken from the next screen, where
     /// the row is higher up; on the last screen there is no next, and it is kept as read.
-    var sweep: StatsSweep {
+    var sweep: StatsSweep { reading.sweep }
+
+    /// Figures read with their letter as a digit that no screen could spell, by row
+    /// ("Damage/Death Ray"): the text as the recogniser read it. Their rows are in `sweep`, unread.
+    var misread: [String: String] { reading.misread }
+
+    private var reading: (sweep: StatsSweep, misread: [String: String]) {
         var sweep = StatsSweep()
+        var asRead: [String: String] = [:]
         for (at, screen) in screens.enumerated() {
             var rows = screen.rows
             if at < screens.count - 1 { for row in rows.indices where screen.down[row] > roundStatsButtonTop { rows[row].value = nil } }
             sweep.add(rows)
+            for (row, text) in screen.misread {
+                let label = rows[row].label
+                guard let section = sweep.sections.last(where: { $0.rows.contains { $0.label == label } })?.name else { continue }
+                asRead["\(section)/\(label)"] = text
+            }
         }
-        sweep.settle()
-        return sweep
+        // Such a row is kept unread even when it was seen once: it is a row, not a line cut by the
+        // list's edge, and a row missing says less than a row unread.
+        sweep.settle(keeping: Set(asRead.keys))
+        var misread: [String: String] = [:]
+        for section in sweep.sections {
+            for row in section.rows where row.value == nil { if let text = asRead["\(section.name)/\(row.label)"] { misread["\(section.name)/\(row.label)"] = text } }
+        }
+        return (sweep, misread)
     }
 }
 
-/// What a `roundStats` event says: every section's rows, and the battle's own line of it.
-func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool) -> [String: Any] {
+/// What a `roundStats` event says: every section's rows, and the battle's own line of it. A row
+/// whose figure was read with its letter as a digit is unread ("") in `sections`, and `misread`
+/// has the text the recogniser gave for it.
+func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool, misread: [String: String] = [:]) -> [String: Any] {
     var fields: [String: Any] = ["sections": sweep.object, "rows": sweep.rowCount, "pages": sweep.pages, "closed": closed]
+    if !misread.isEmpty { fields["misread"] = misread }
     if let file = files.first { fields["file"] = file }
     if files.count > 1 { fields["files"] = files }
     let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
@@ -247,11 +299,16 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         tap(close, wait: 0.6)
     }
     if !closed, let seen = look() { closed = isGameStats(seen.words) && !open(seen) }
-    recordEvent("roundStats", roundStatsFields(sweep, files: files, closed: closed))
+    let misread = read.misread
+    recordEvent("roundStats", roundStatsFields(sweep, files: files, closed: closed, misread: misread))
     let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
     let said = ["Game Time", "Real Time", "Coins Earned", "Cells Earned"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
     print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)
           + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s"), \(files[0]) on)", .dim))
+    if !misread.isEmpty {
+        print(timePrefix(stamp()) + warning("round stats: left unread, its letter read as a digit and not spelled by the drawings: "
+              + misread.sorted { $0.key < $1.key }.map { "\($0.key) (read as \($0.value))" }.joined(separator: ", ")))
+    }
     if !closed {
         driver.roundStatsGivenUp = true
         print(timePrefix(stamp()) + warning("round stats: the ROUND STATS panel would not close. It is left as it is."))
@@ -270,7 +327,8 @@ func readRoundStatsPicture(_ path: String) {
         guard let image = loadImage(path) else { fail("could not read \(path)") }
         let words = recognise(image)
         print("screen: \(classify(words).name)")
-        for row in roundStatsScreen(words, shot: Shot(image)).rows { print(name(row)) }
+        let screen = roundStatsScreen(words, shot: Shot(image))
+        for (index, row) in screen.rows.enumerated() { print(name(row) + (screen.misread[index].map { "  (read as \($0))" } ?? "")) }
         return
     }
     func page(_ file: String) -> Int { firstMatch(#"-\d{3}-(\d+)\.png$"#, in: file).flatMap { $0.count > 1 ? Int($0[1]) : nil } ?? 1 }
@@ -281,7 +339,11 @@ func readRoundStatsPicture(_ path: String) {
         guard let image = loadImage("\(path)/\(file)") else { continue }
         read.add(roundStatsScreen(recognise(image), shot: Shot(image)))
     }
-    let sweep = read.sweep
+    let sweep = read.sweep, misread = read.misread
     print("\(files.count) pictures, \(sweep.rowCount) rows in \(sweep.sections.count) sections")
-    for section in sweep.sections { for row in section.rows { print(name(StatsRow(section: section.name, label: row.label, value: row.value))) } }
+    for section in sweep.sections {
+        for row in section.rows {
+            print(name(StatsRow(section: section.name, label: row.label, value: row.value)) + (misread["\(section.name)/\(row.label)"].map { "  (read as \($0))" } ?? ""))
+        }
+    }
 }

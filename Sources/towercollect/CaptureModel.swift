@@ -185,7 +185,9 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         guard let rows = fields["rows"] as? Int, rows > 0 else { return nil }
         let report = (fields["sections"] as? [String: [String: String]])?["Battle Report"] ?? [:]
         let said = ["Coins Earned", "Cells Earned", "Real Time"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
-        return GameEvent(text: "ROUND STATS read: \(rows) rows" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), wave: wave)
+        let unread = (fields["misread"] as? [String: String])?.count ?? 0
+        return GameEvent(text: "ROUND STATS read: \(rows) rows" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")")
+                         + (unread == 0 ? "" : ", \(unread) figure\(unread == 1 ? "" : "s") left unread"), wave: wave)
     case "perkBar":
         if fields["start"] as? Bool == true {
             return GameEvent(text: "✦ the battle was met part way" + ((fields["next"] as? Int).map { ": the next perk comes at wave \($0)" } ?? ""), wave: wave)

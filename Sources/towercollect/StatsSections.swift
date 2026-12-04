@@ -333,11 +333,12 @@ struct StatsSweep: Sendable {
         return found
     }
     /// Rows seen on one screenshot only and never with a figure are dropped: a line cut by the
-    /// list's lower edge reads as a label of its own, with nothing beside it.
-    mutating func settle() {
+    /// list's lower edge reads as a label of its own, with nothing beside it. Rows named in
+    /// `kept` ("section/label") are known to be rows, and stay.
+    mutating func settle(keeping kept: Set<String> = []) {
         for at in sections.indices {
             let name = sections[at].name
-            sections[at].rows.removeAll { $0.value == nil && sightings["\(name)/\($0.label)", default: 0] < 2 }
+            sections[at].rows.removeAll { $0.value == nil && sightings["\(name)/\($0.label)", default: 0] < 2 && !kept.contains("\(name)/\($0.label)") }
         }
         sections.removeAll { $0.rows.isEmpty }
     }

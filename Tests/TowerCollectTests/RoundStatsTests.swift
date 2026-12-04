@@ -66,6 +66,50 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(try parseOptions(["--round-stats-read", "a.png"]).roundStatsRead == "a.png")
     }
 
+    @Test func aLetterReadAsADigitIsNoFigureTheListWrites() {
+        // The battle of 2026-12-04: "542.78q" and "32.96Q" came back as these.
+        #expect(suffixReadAsDigit("542.789") && suffixReadAsDigit("32.960") && suffixReadAsDigit("$1.235"))
+        for written in ["542.78q", "32.96Q", "0.00", "3049", "21h 43m 16s", "34 [0.6%]", "$559.75k", "Boss", "1.5Fů"] {
+            #expect(!suffixReadAsDigit(written), "\(written)")
+        }
+        // The glyphs' spelling stands for it when it ends in a letter and keeps the digits read before it.
+        #expect(repairedSuffix("542.789", spelled: "542.78q") == "542.78q")
+        #expect(repairedSuffix("32.960", spelled: nil) == nil)
+        #expect(repairedSuffix("32.960", spelled: "32.964") == nil)
+        #expect(repairedSuffix("32.960", spelled: "52.96Q") == nil)
+    }
+
+    @Test func aFigureLeftUnreadKeepsItsRowAndSaysWhatWasRead() throws {
+        // Seen once and not spelled: the row stays, unread, rather than a figure a thousand times off.
+        var read = RoundStatsRead()
+        read.add(RoundStatsScreen(rows: [StatsRow(section: "Damage", label: "Damage Dealt", value: "34.02Q"), StatsRow(section: "Damage", label: "Death Ray", value: nil)],
+                                  down: [0.50, 0.55], misread: [1: "32.960"]))
+        read.add(RoundStatsScreen(rows: [StatsRow(section: "Damage", label: "Thorns", value: "518.80q")], down: [0.30]))
+        let fields = roundStatsFields(read.sweep, files: [], closed: true, misread: read.misread)
+        let sections = try #require(fields["sections"] as? [String: [String: String]])
+        #expect(sections["Damage"]?["Death Ray"] == "" && sections["Damage"]?["Damage Dealt"] == "34.02Q" && sections["Damage"]?["Thorns"] == "518.80q")
+        #expect(fields["misread"] as? [String: String] == ["Damage/Death Ray": "32.960"])
+        #expect(gameEvent("roundStats", fields)?.text == "ROUND STATS read: 3 rows, 1 figure left unread")
+        // Read on another screen, the row has its figure and nothing is misread; a misread on a
+        // later screen does not undo a figure read before it.
+        var again = RoundStatsRead()
+        again.add(RoundStatsScreen(rows: [StatsRow(section: "Damage", label: "Death Ray", value: "32.96Q")], down: [0.50]))
+        again.add(RoundStatsScreen(rows: [StatsRow(section: "Damage", label: "Death Ray", value: nil)], down: [0.30], misread: [0: "32.960"]))
+        #expect(again.misread.isEmpty)
+        #expect((again.sweep.object["Damage"] as? [String: String])?["Death Ray"] == "32.96Q")
+    }
+
+    /// The Damage screen of the battle of 2026-12-04 (T13 W121), when TOWER_FIXTURES_ROOT is the out folder that has it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func aLetterReadAsADigitIsSpelledOrLeftUnread() throws {
+        guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"],
+              let image = loadImage("\(root)/2026-12-04T06-15-12/round-stats-2026-12-04T06-37-14-336-2.png") else { return }
+        let screen = roundStatsScreen(recognise(image), shot: Shot(image))
+        #expect(screen.rows.contains(StatsRow(section: "Damage", label: "Projectiles", value: "542.78q")))
+        let deathRay = try #require(screen.rows.firstIndex { $0.label == "Death Ray" })
+        #expect(screen.rows[deathRay].value == nil || screen.rows[deathRay].value == "32.96Q")
+        #expect(!screen.rows.contains { $0.value == "542.789" || $0.value == "32.960" })
+    }
+
     /// The user's picture of 2026-12-03, cut to the game's window, when TOWER_FIXTURES_ROOT has it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func thePanelIsReadFromAKeptPicture() {
         guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"],
