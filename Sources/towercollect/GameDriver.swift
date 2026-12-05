@@ -810,7 +810,13 @@ func visitWaveInfo() {
             // meant has gone unread.
             pipeline.noWaveInfo(for: currentTrip)
             pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
-            driver.startNextTrip(key)
+            // How long the title went unseen says whether a jump was watched (skipped) or not
+            // (unseen): a visit stalled by a capture outage took two minutes on 2026-12-04, and
+            // the four waves it missed were counted as two skipped and two gone with no word.
+            let now = Date()
+            let away = now.timeIntervalSince(driver.titleSeenAt)
+            driver.titleSeenAt = now
+            driver.startNextTrip(key, away: away)
         }
         pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles, context: driver.rowContext))
         driver.tableTaken = true

@@ -218,6 +218,12 @@ final class ReadPipeline: @unchecked Sendable {
 
     /// The wave is over: the driver will send no more STATS screenshots for it. This goes through
     /// the STATS lane, so it reaches the writer after every screenshot of the wave has been read.
+    /// ROUND STATS says the battle's Total Enemies: after every count still being read
+    /// (`confirmLastCount`).
+    func roundStatsTotal(_ total: Double, wave: Int?) {
+        statsLane.async { self.writer.async { confirmLastCount(total: total, wave: wave) } }
+    }
+
     func finishTrip(_ trip: Int, seconds: Double? = nil) {
         // The wave's length is the driver's own figure and waits for no reading.
         if let seconds = seconds { writer.async { tripLasted(trip, seconds: seconds) } }

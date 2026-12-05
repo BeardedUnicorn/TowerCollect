@@ -142,6 +142,12 @@ final class Recording: @unchecked Sendable {
     /// `lateStats` line. And whether that has been said this run.
     var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] = [:]
     var lateStatsSaid = false
+    /// The last count kept that did not read completely, with when it was taken and the wave's
+    /// length: the game's own ROUND STATS may say it was right (`confirmLastCount`). A complete
+    /// count after it puts it by.
+    var unconfirmedCount: (stats: StatsReading, at: String, seconds: Double?)? = nil
+    /// Waves still under way when the run ended: their counts were taken part way (`statsAt: "stop"`).
+    var stoppedTrips: Set<Int> = []
     /// Which battle of the run the rows being written are of, the wave of the last row, and
     /// how many rows have been written.
     var battlesWritten: Int = 1
@@ -408,6 +414,8 @@ var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } s
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
 var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }
 var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
+var unconfirmedCount: (stats: StatsReading, at: String, seconds: Double?)? { get { recording.unconfirmedCount } set { recording.unconfirmedCount = newValue } }
+var stoppedTrips: Set<Int> { get { recording.stoppedTrips } set { recording.stoppedTrips = newValue } }
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
 var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }

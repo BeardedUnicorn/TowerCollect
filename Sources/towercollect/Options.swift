@@ -94,6 +94,16 @@ struct Options: Sendable {
 
 
 func fail(_ message: String) -> Never {
+    var message = message
+    // The game's window as it was when the run gave up, kept for whoever looks into why: the
+    // set-up of 2026-12-05 02:34 could not read the speed, and nothing showed what covered it.
+    // (Not from a lane, and only once the run has a folder: an option's error has neither.)
+    let lane = (Thread.current.name ?? "").hasSuffix("reader") || Thread.current.name == "writer"
+    if !lane, !outDir.isEmpty, FileManager.default.fileExists(atPath: outDir), let window = findWindow(owner: options.app),
+       let image = picture(of: window) {
+        let file = "failed-\(captureStamp().name).png"
+        if writePNG(image, to: "\(outDir)/\(file)") { message += " (The game's window as it was is kept as \(file).)" }
+    }
     reportFailure(message)
     // What has been screenshotted is still read and written. (Not from a lane: it cannot wait for itself.)
     if capturing, !(Thread.current.name ?? "").hasSuffix("reader"), Thread.current.name != "writer" {
