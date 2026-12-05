@@ -261,6 +261,12 @@ struct DemonWatch: Sendable {
 
     var isOff: Bool { cards.map { !$0.secondWind || !$0.demonMode } ?? false }
 
+    /// Waiting for a Second Wind to answer: on, Demon Mode not due, and not yet used this battle
+    /// (no tap, its count not above 0). The Counts rows are then read every second wave however
+    /// short the waves are (`utilityVisitDue`): read only at the sweeps, a Second Wind was seen
+    /// eleven waves after the one before it, and Demon Mode came half a minute late (2026-12-05).
+    var waitingForSecondWind: Bool { !isOff && due == nil && taps == 0 && (counts.count(demonModeName) ?? 0) == 0 }
+
     mutating func newBattle() { self = DemonWatch() }
 
     /// The counts a screenshot read: the rises they make, in order. Each rise of Second Wind

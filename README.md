@@ -555,8 +555,10 @@ and from the first wave seen of each battle. `--stats-sweep 5` sweeps every five
 Where the list stands is known from one look. The catalog has the list's sections and rows in
 order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows
 and headings a look reads say which part of the list is in view, how far any other row is, and
-whether an end is in view. A sweep is dragged to the list's top at once, with no look between the
-drags, and one look sees the top. Going down, each drag is measured by how far the labels moved:
+whether an end is in view. A sweep goes to the list's top by three quick swipes down it, with no
+hold before the lift, so the list coasts on after each and its top stops it; one look sees the top.
+Short of it, it is dragged the rest of the way by where the look places it (until 2026-12-05 that
+was the only way, a list's height a drag, each drag made not to coast). Going down, each drag is measured by how far the labels moved:
 one that moved the list under seven tenths of the others met the end, and the page it brought is
 the last (before, a drag that moved nothing was made to find the end, and another whenever the
 look after it caught the list springing back). Total Enemies is found the same way, after a sweep
@@ -836,7 +838,8 @@ recorded (`tournament`). From then on, in that battle:
   the end.
 - it ends on a TOURNAMENT STATS box, not GAME STATS: the league ("Gold League"), the wave, what
   killed the tower, "currently at rank: 6", More Stats, the coins earned (and the ad's), and OK.
-  It has no RETRY. The tool keeps it (`battle-ended-<time>.png`), records it as `battleEnded` with
+  It has no RETRY. Its rank comes a moment after the box ("currently at rank: ..." first), so it is
+  waited for, ten seconds at most. The tool keeps it (`battle-ended-<time>.png`), records it as `battleEnded` with
   `by` "TOURNAMENT STATS", `league`, `rank`, `coinsEarned` and `adCoinsEarned` as written
   ("2.98M"), opens More Stats for ROUND STATS as at GAME STATS, and ends the run, with
   `--auto-restart` or without: another tournament battle takes a ticket. It taps nothing else,
@@ -888,6 +891,15 @@ first reading already shows fired before the tool was watching (`beforeWatching`
 lower than the last is held back, as Utility's are, so a misread makes no rise. The closing lines
 list each battle's. This is always on under `--stats`: it reads nothing the visits did not already
 take.
+
+A wave too short to leave is not visited (see "Utility"), and then Counts is only read at the
+sweeps: in the tournament of 2026-12-05, with waves of a second and a half, Second Wind was seen
+eleven waves after the reading before it, and Demon Mode came half a minute after Second Wind. So
+with `--demon-on-second-wind`, while a Second Wind is awaited (the card preset has both cards, or
+is not known, Demon Mode is not due, and it has not been used this battle), the visit is made every
+second wave however short the waves are. The wave it leaves in may go without its Total Enemies.
+Once Second Wind has fired and Demon Mode has been tapped (or its count is above 0), the visits go
+by the waves' length again.
 
 **Demon Mode when Second Wind fires** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon

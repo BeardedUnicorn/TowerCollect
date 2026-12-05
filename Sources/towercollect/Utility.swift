@@ -730,14 +730,18 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
         state.watchedTrips += 1
     }
     state.watchedAge = age
+    // Waiting for Second Wind to tap Demon Mode (--demon-on-second-wind): the visit, which reads
+    // the Counts rows, is made every second wave however short the waves are, so a Second Wind
+    // is seen a wave or two after it. The wave it leaves in may go without its Total Enemies.
+    let forCounts = countsVisitDue(since: state.lastVisitTrip, demonOnSecondWind: options.demonOnSecondWind, demon: driver.demon)
     guard state.visitedTrip != currentTrip, state.declinedTrip != currentTrip, driver.tableTaken, recogniser.failingSince == nil,
-          currentTrip - state.lastVisitTrip >= max(state.every, options.utilityEvery),
+          forCounts || currentTrip - state.lastVisitTrip >= max(state.every, options.utilityEvery),
           state.searchedAt.map({ state.failedSearches == 0 || now.timeIntervalSince($0) >= 300 }) ?? true else { return false }
     // The wave the set-up paused in is long by the set-up, and the one the game carries on in
     // is only part of a wave: no visit until a whole wave has been timed after those. (The live
     // runs of 2026-12-03 left on that part wave, which had under four seconds to go.)
     guard state.lastWaveSeconds != nil, state.watchedTrips >= 3 else { return false }
-    guard UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.expectedTrip, speed: options.gameSpeed) else {
+    guard forCounts || UtilityPlan.worthLeaving(age: age, lastWave: state.lastWaveSeconds, roundTrip: state.expectedTrip, speed: options.gameSpeed) else {
         // A wave too short, or already too old: it will not be younger at the next look.
         state.declinedTrip = currentTrip
         state.declined += 1
@@ -745,6 +749,13 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     }
     // Where Total Enemies stands must be known, and known lately: the lane says after each reading.
     return utilityState.home.withLock { $0 }.map { now.timeIntervalSince($0.at) < 3 } ?? false
+}
+
+/// Whether the Utility visit is due for its Counts rows, whatever the wave's length: Demon Mode
+/// is to be tapped when Second Wind fires, it is waiting for one, and the last visit was two waves
+/// (trips) ago or more.
+func countsVisitDue(since lastVisitTrip: Int, demonOnSecondWind: Bool, demon: DemonWatch, trip: Int = currentTrip) -> Bool {
+    demonOnSecondWind && demon.waitingForSecondWind && trip - lastVisitTrip >= 2
 }
 
 /// TOWER_UTILITY_DEBUG=1 says how each visit went, for tuning the drags.
