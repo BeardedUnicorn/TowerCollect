@@ -967,9 +967,17 @@ func readPanel(_ image: CGImage) -> Reading {
     // screenshots it was tested on. Anything else goes to the vote: a glyph it is unsure of, a
     // window size its templates do not fit, or no panel at all. What the vote then reads teaches
     // the matcher the drawings it was unsure of.
-    let matched = matchPanel(image)
+    var matched = matchPanel(image)
     if matched.complete {
         readerCounts.match += 1
+        // The matcher reads the panel's glyphs alone. The bar above the modal ("241 / 250": the
+        // perk bar, or a tournament's heat) is what tells a panel a wave behind the battle
+        // (`stale`), and the vote reads it with the rest; here it is read from its own strip.
+        // (With --reader auto the default since 2026-12-05, it went unread, and a stale panel
+        // was taken for the wave its title showed.)
+        if matched.headerWave == nil, let m = perkBarWords(in: image).lazy.compactMap({ firstMatch(#"^\s*(\d+)\s*/\s*(\d+)\s*$"#, in: $0.text) }).first {
+            matched.headerWave = Int(m[1])
+        }
         return matched
     }
     readerCounts.vote += 1
