@@ -250,6 +250,7 @@ final class Driver: @unchecked Sendable {
             }
         }
         tripsBegun += 1
+        lastTripSeconds = currentTrip > 0 ? tripSeconds() : nil
         tripBeganAt = Date()
         tripHeld = 0
         waveSeenAt = Date()
@@ -263,6 +264,9 @@ final class Driver: @unchecked Sendable {
     /// (a sweep of STATS, a visit to the upgrade panel): a wave's length is what is left.
     var tripBeganAt: Date = Date()
     var tripHeld: Double = 0
+    /// How long the trip before this one lasted, less the tool's pauses: the last wave's length,
+    /// timed whether or not anything watched it end.
+    var lastTripSeconds: Double? = nil
     /// Waves the title has shown (each is a trip), and wave numbers it jumped over: in the run,
     /// and in the battle under way.
     var tripsBegun: Int = 0
