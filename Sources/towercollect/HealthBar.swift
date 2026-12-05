@@ -425,7 +425,7 @@ struct HealthPlaces: Sendable, Equatable {
         if let title = found(titlePattern) {
             // As `closeModal` places it: a third of the window right of the middle, a little above the title's line.
             close = CGPoint(x: 0.835, y: 1 - title.box.midY - 0.012)
-        } else if knownPopUps.allSatisfy({ found($0.title) == nil }), !isGameStats(words), let tile = found(#"^Wave\s*\d+$"#) {
+        } else if knownPopUps.allSatisfy({ $0.title(in: words) == nil }), !isGameStats(words), let tile = found(#"^Wave\s*\d+$"#) {
             self.tile = CGPoint(x: tile.box.midX, y: 1 - tile.box.midY)
         }
     }
@@ -581,6 +581,8 @@ func glimpseHealth() {
     // once the tile has been clicked: the modal is not kept closed any longer for it.
     if !barPictures.isEmpty {
         noteGemsInSight(barPictures)
+        // And Demon Mode's button, while it is due (DemonMode.swift).
+        noteDemonButtonInSight(barPictures)
         laps.lap("health look: gems")
     }
     guard !back, !stopRequested else { return }

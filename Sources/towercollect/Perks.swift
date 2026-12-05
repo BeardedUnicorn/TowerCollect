@@ -590,6 +590,8 @@ func perkCatalog() -> PerkCatalog {
 func watchPerkBar(in image: CGImage) {
     guard let wave = driver.wave, recogniser.failure == nil else { return }
     let words = perkBarWords(in: image)
+    // A tournament has no perks: the bar is its heat (Tournament.swift).
+    if driver.tournament.isTournament { watchHeatBar(words, wave: wave); return }
     if perkWaiting(in: words) {
         // With Auto Pick Perks off: the perk waits for the player (see `offerPerkChoice`).
         driver.perks.choiceDue = true
@@ -626,11 +628,11 @@ func watchPerkBar(in image: CGImage) {
 
 /// Whether the list should be read now (--perk-list): the bar has moved since it last was.
 /// (Not with a perk waiting: a tap on the bar then opens the choice, not the list.)
-func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp && !driver.perks.choiceDue }
+func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp && !driver.perks.choiceDue && !driver.tournament.isTournament }
 
 /// Whether the choice should be opened for the player now: the bar says "New Perk".
 func perkChoiceDue(now: Date = Date()) -> Bool {
-    driver.perks.choiceDue && !driver.perks.choiceGivenUp && (driver.perks.choiceNotBefore.map { now >= $0 } ?? true)
+    driver.perks.choiceDue && !driver.perks.choiceGivenUp && !driver.tournament.isTournament && (driver.perks.choiceNotBefore.map { now >= $0 } ?? true)
 }
 
 /// How long a choice is left open for the player before the run carries on without one.
@@ -679,6 +681,14 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     let already = Set(first.words.map { $0.text.trimmingCharacters(in: .whitespaces) })
     tap(opener, wait: 0.7)
     guard !stopRequested, let seen = look() else { return nil }
+    if seen.popUp?.popUp.name == tournamentHeatPopUp {
+        // A tournament: the bar is the heat's, and the tap opened its modal. There are no perks
+        // to read; the heat is read instead (Tournament.swift), and the modal closed.
+        markTournament(tier: nil, by: "heat modal")
+        readHeatModal(seen, overheatToo: !driver.tournament.overheatRead, back: back)
+        driver.perks.listDue = false
+        return PerkListRead([], after: driver.perks.listed)
+    }
     let stampName = captureStamp().name
     var files: [String] = []
     func keep(_ image: CGImage) {
@@ -784,14 +794,15 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
 }
 
 /// Where the bar is tapped: its middle.
-private func perkBarPoint(_ seen: Look) -> CGPoint { pointIn(seen.window, fx: Double(perkBarStrip.midX), fy: 1 - 0.935) }
+func perkBarPoint(_ seen: Look) -> CGPoint { pointIn(seen.window, fx: Double(perkBarStrip.midX), fy: 1 - 0.935) }
 /// The battle screen with nothing over it.
-private func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, popUp: nil) && seen.tile != nil }
+func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, popUp: nil) && seen.tile != nil }
 
 /// --perk-list, during the battle: the bar has moved, so the modal is closed, the game paused
 /// (as for a visit to the upgrade panel: the list is several screens, and no wave should go by
 /// unread), the bar tapped, the list read and closed, the speed set again and the modal opened
 /// on STATS. If the list does not open with the game paused it is tried once with it running.
+/// In a tournament the bar opens the heat, which is read the same way (`readHeat`).
 func readPerksDuringRun() {
     let began = Date()
     takeGemsInSight(closeModal(), during: "perk list")
@@ -820,12 +831,16 @@ func readPerksDuringRun() {
         driver.perks.listDue = false
         return
     }
-    // A perk waiting: a tap on the bar would open the choice, not the list. The choice goes first.
-    if perkWaiting(in: seen.words) || perkWaiting(in: perkBarWords(in: seen.image)) {
+    if driver.tournament.isTournament {
+        // A tournament (known by now from the look just made, whose tile says "Tier 5+"): the
+        // bar opens its heat, not a list of perks.
+        driver.perks.listDue = false
+        if heatReadDue() { readHeat(from: seen, back: bareBattle) }
+    } else if perkWaiting(in: seen.words) || perkWaiting(in: perkBarWords(in: seen.image)) {
+        // A perk waiting: a tap on the bar would open the choice, not the list. The choice goes first.
         driver.perks.choiceDue = true
         return
-    }
-    if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
+    } else if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
         // With the game running: the speed is set again here, and not a second time after.
         if setSpeed(options.gameSpeed, must: false).isAt(options.gameSpeed) { paused = false; pause = nil }
         if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }

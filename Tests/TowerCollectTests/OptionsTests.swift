@@ -62,6 +62,8 @@ import Testing
         #expect(refused("--speed", "5.0") == "--speed goes with --stats")
         #expect(refused("--no-setup") == "--no-setup goes with --stats")
         #expect(refused("--foreground-clicks") == "--foreground-clicks goes with --stats")
+        #expect(refused("--demon-on-second-wind") == "--demon-on-second-wind goes with --stats")
+        #expect(try parseOptions(["--stats", "--demon-on-second-wind"]).demonOnSecondWind)
         #expect(refused("--render", "120x34") == "--render goes with --replay")
         // Each is taken where it does something.
         #expect(try parseOptions(["--once"]).once)

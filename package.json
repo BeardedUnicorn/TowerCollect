@@ -1,7 +1,7 @@
 {
   "name": "towercollect",
   "private": true,
-  "description": "Writes TowerCollect's in-run upgrade table and perk catalog from TheTowerSDK, so the Swift tool can buy upgrades and name perks by them.",
+  "description": "Writes TowerCollect's in-run upgrade table and its perk, card and battle-condition catalogs from TheTowerSDK, so the Swift tool can buy upgrades and name what it reads by them.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "upgrades": "tsx in-run-upgrades.ts",
-    "perks": "tsx perks.ts"
+    "perks": "tsx perks.ts",
+    "names": "tsx names.ts"
   },
   "dependencies": {
     "@beardedunicorn/thetowersdk": "^3.9.0"

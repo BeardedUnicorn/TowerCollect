@@ -682,6 +682,13 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle, "wavesUnseen": driver.wavesUnseenThisBattle]
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
+    // Second Wind and Demon Mode, as the Utility visits read them (DemonMode.swift).
+    let counts = named.sections["Counts"] ?? [:]
+    if counts[secondWindName] != nil || counts[demonModeName] != nil {
+        let sighting = CountsSighting(secondWind: counts[secondWindName].flatMap { Int($0) }, demonMode: counts[demonModeName].flatMap { Int($0) },
+                                      tier: titleTierWave(lastPanelKey).tier, wave: sweep.wave ?? driver.wave)
+        countsSightings.withLock { $0.append(sighting) }
+    }
     // How the pass went down the list, and over how many screenshots (frames, when filmed).
     var way: [String: Any] = ["way": sweep.way, "pages": sweep.pages]
     if let dropped = sweep.dropped { way["recordingDropped"] = dropped }

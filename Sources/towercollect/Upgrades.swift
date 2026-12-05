@@ -271,6 +271,8 @@ struct GameExport: Sendable {
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
     var cardPresetNames: [String] = []
+    /// The cards in use, by their index in the save's card arrays (`CardActive`).
+    var cardsActive: [Bool] = []
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
     var exportedAt: String? = nil
     /// The perks picked this battle, in the order they were picked, each with its wave.
@@ -382,6 +384,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
     export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
+    if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
@@ -705,7 +708,20 @@ struct PlannedBuy: Sendable, Equatable {
     /// The stat's level and levels gained before the purchase.
     var fromLevel: Int
     var fromGained: Int
+    /// The level the entry aims at: its target, less the free levels the stat is expected to get
+    /// within the preset's horizon. A buy is never taken past it, whatever level the stat turns
+    /// out to be at when its card is read.
+    var aim: Int
 }
+
+/// How many of a planned buy's levels are still wanted once the card has said the stat's level:
+/// none past the entry's aim, and no more than were planned (the cash was planned for those).
+///
+/// The plan is made from the levels the tool believes, and a card can say otherwise: levels
+/// bought by hand, or by an earlier run of the tool, since the export the levels came from, and
+/// free ones. Each rung of a ladder is held to its own aim, so a stat named several times in a
+/// preset ("Health to 1850", then "to 1950") is not bought again for rungs it has passed.
+func levelsStillWanted(_ buy: PlannedBuy, levelNow: Int) -> Int { max(0, min(buy.levels, buy.aim - levelNow)) }
 
 struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
@@ -742,7 +758,7 @@ func planPurchases(_ preset: UpgradePreset, table: UpgradeTable, levels: RunLeve
         let gained = levels.gained(entry.key) + (planned[entry.key] ?? 0)
         let buy = info.affordable(gained: gained, cash: left, limit: want)
         if buy > 0, let cost = info.cost(gained: gained, levels: buy) {
-            plan.buys.append(PlannedBuy(key: entry.key, name: info.name, levels: buy, cost: cost, fromLevel: level, fromGained: gained))
+            plan.buys.append(PlannedBuy(key: entry.key, name: info.name, levels: buy, cost: cost, fromLevel: level, fromGained: gained, aim: target - free))
             planned[entry.key, default: 0] += buy
             left -= cost
             plan.spent += cost

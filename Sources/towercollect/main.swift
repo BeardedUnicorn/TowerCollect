@@ -105,6 +105,12 @@
 //                          and go back to STATS. Each look is written to events.jsonl and its
 //                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
+//   --demon-on-second-wind With --stats: when Second Wind fires (its count in STATS rises, read
+//                          with Utility each wave), close the modal for a moment and tap Demon
+//                          Mode's button, once it shows enabled. Off for a battle whose card preset
+//                          has no Second Wind or no Demon Mode, by the game's export.
+//   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
+//                          folder, and whether it is enabled.
 //   --upgrades <preset|auto>
 //                          With --stats: buy in-run upgrades by a preset of upgrade-presets.json
 //                          ("auto": the one named like the card preset in use, or that lists it
@@ -127,13 +133,20 @@
 //                          list of the battle's perks (dragging it to its end) and close it; and
 //                          read it once more from the PERKS button when the battle ends. (Without
 //                          it a perk taken is still recorded, with its wave, from the bar alone:
-//                          no click.)
+//                          no click.) In a tournament, which has no perks, the bar opens the
+//                          TOURNAMENT HEAT modal instead: it is read (both tabs once, the Heat tab
+//                          again at each step of the heat) and closed the same way.
 //   --perks-probe          Open the game's list of perks once (by the bar on the battle screen, or
 //                          the PERKS button of the GAME STATS box), print every word it shows and
 //                          what was read as a perk, keep its picture, and close it. Never taps a perk.
 //   --perks-read <picture|folder>
 //                          Print the perk bar and the perks a kept picture shows, as the driver
 //                          reads them; for a run's folder, the bar of each whole-window picture.
+//   --heat-read <picture|folder>
+//                          Print what a kept picture of a tournament's heat modal shows, as the
+//                          driver reads it: its tab, its bar, each condition with its level (Heat)
+//                          or the wave it starts at (Overheat), and what it does. For a folder,
+//                          each heat-, overheat-, perks- and unknown- picture that shows it.
 //   --round-stats-read <picture|folder>
 //                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
 //                          for a run's folder, the whole list from its round-stats-*.png.

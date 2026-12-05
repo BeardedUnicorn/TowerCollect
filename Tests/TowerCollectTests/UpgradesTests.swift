@@ -451,6 +451,15 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(none.presetIsStale(now: at))
     }
 
+    @Test func aBattleMetPartWayHasNoLevelsUntilAnExportOfItIsRead() throws {
+        let state = try state("auto", export: ["PresetName": ["Push", "Farm"], "CurrentPreset": 1], writtenAt: at)
+        state.newBattle(at: at)
+        #expect(state.levelsKnown)
+        state.metPartWay()
+        #expect(!state.levelsKnown && state.battleBegan == nil && state.levels.export == nil)
+        #expect(state.preset?.name == "Farm")
+    }
+
     @Test func theChoiceFollowsTheCardPreset() throws {
         let state = try state("auto", export: ["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 1], writtenAt: at)
         state.choose(from: parseGameExport(["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 0], path: "", writtenAt: at), announce: false)
@@ -511,6 +520,43 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1e12)
         #expect(plan.buys.map(\.levels) == [3, 2])
         #expect(plan.buys.last?.fromGained == 45)
+    }
+
+    @Test func eachRungOfALadderCarriesTheLevelItAimsAt() {
+        // Damage has had 42 free levels in 334 waves: 0.126 a wave, 12 in 100 waves.
+        let preset = UpgradePreset(name: "Farm", freeHorizonWaves: 100, buy: [entry("Damage", 900), entry("Health", 1600), entry("Damage", 1000)])
+        let plan = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: 1e12)
+        #expect(plan.buys.map(\.name) == ["Damage", "Health", "Damage"])
+        #expect(plan.buys[0].aim == 900 - 12 && plan.buys[0].levels == 900 - 12 - 847)
+        #expect(plan.buys[2].aim == 1000 - 12 && plan.buys[2].fromLevel == 888 && plan.buys[2].levels == 100)
+    }
+
+    // The bug of the mid-run starts: the plan is made from the levels the tool believes (the
+    // export's, or the workshop's), and the card says the stat is further on. Each rung is held to
+    // its own aim, and a rung already passed is not bought again.
+    @Test func whatTheCardSaysOfTheLevelLimitsEveryRung() {
+        let low = PlannedBuy(key: key("Health"), name: "Health", levels: 287, cost: 1, fromLevel: 1563, fromGained: 63, aim: 1850)
+        let high = PlannedBuy(key: key("Health"), name: "Health", levels: 100, cost: 1, fromLevel: 1850, fromGained: 350, aim: 1950)
+        // The tool's count was right.
+        #expect(levelsStillWanted(low, levelNow: 1563) == 287)
+        // Bought by hand to 1900 since the export: the first rung is passed, the second wants 50.
+        #expect(levelsStillWanted(low, levelNow: 1900) == 0)
+        #expect(levelsStillWanted(high, levelNow: 1900) == 50)
+        // Past both.
+        #expect(levelsStillWanted(low, levelNow: 2404) == 0 && levelsStillWanted(high, levelNow: 2404) == 0)
+        // Never more than planned: the cash was planned for those.
+        #expect(levelsStillWanted(high, levelNow: 1700) == 100)
+    }
+}
+
+@Suite struct SetUpBuyingTests {
+    @Test func onlyABattleKnownToBeAtItsStartIsBoughtForFromTheWorkshop() {
+        #expect(setUpIsFresh(again: true, wave: nil))
+        #expect(setUpIsFresh(again: false, wave: 1))
+        #expect(setUpIsFresh(again: false, wave: 0))
+        // A wave that could not be read was once taken for wave 1.
+        #expect(!setUpIsFresh(again: false, wave: nil))
+        #expect(!setUpIsFresh(again: false, wave: 752))
     }
 }
 

@@ -698,7 +698,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if options.autoStart || options.autoRestart, Date() >= nextStart {
             let seen = Look(window: window, image: image, words: recognise(image))
             let button: (word: Word, name: String)? = options.autoStart && seen.screen == .mainMenu ? battleButton(in: seen.words).map { ($0, "BATTLE") }
-                : options.autoRestart ? retryButton(in: seen.words).map { ($0, "RETRY") } : nil
+                // (Not on a tournament's box, "Tier 5+": another tournament battle takes a ticket.)
+                : options.autoRestart && tournamentTier(in: seen.words) == nil ? retryButton(in: seen.words).map { ($0, "RETRY") } : nil
             if let button = button {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window

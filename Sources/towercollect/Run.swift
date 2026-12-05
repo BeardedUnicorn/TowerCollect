@@ -275,8 +275,11 @@ func runStats() -> Never {
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
+    print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read with Utility each wave, and each time either fires is recorded with its wave"
+        + (options.demonOnSecondWind ? "; when Second Wind fires the modal is closed for a moment and Demon Mode's button tapped, once it is enabled" : ""))
     print("  " + paint("perks", .dim) + "      the bar above the modal is read each wave: a perk taken is recorded with its wave"
-        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)"))
+        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)")
+        + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String, away: Double) {
         pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
@@ -285,8 +288,13 @@ func runStats() -> Never {
         // A lower wave than the last is a new battle.
         if let before = before, let wave = driver.wave, wave < before {
             driver.gems.newBattle()
-            driver.upgrades?.newBattle()
+            // Seen from near its start, a battle is bought for from the workshop's levels. Met
+            // further in (or a title misread lower), it waits for an export of its own: bought by
+            // the workshop's levels it would be bought again for levels it has.
+            if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
+            driver.tournament.newBattle()
+            driver.demon.newBattle()
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
@@ -300,6 +308,8 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
+        if options.stats { takeCounts() }
         reportCamera()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
@@ -336,7 +346,7 @@ func runStats() -> Never {
                 } else {
                     sendStats(shot)
                     // A new number on the bar is believed once it has been read twice.
-                    if driver.perks.bar.wantsAnotherRead { watchPerkBar(in: shot.image) }
+                    if driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead { watchPerkBar(in: shot.image) }
                     if statsLost.load(ordering: .relaxed) {
                         // The reader found the list scrolled away from Total Enemies: find it again.
                         // (Not on every look when the search has just failed: see `switchTo`.)
@@ -361,6 +371,11 @@ func runStats() -> Never {
                         // before the nudge below, and the next visit's drag back learns by how much.)
                     } else if statsNudged() {
                         // The list had come to rest a row or so off Total Enemies: it has been dragged back.
+                    } else if options.demonOnSecondWind, failingSince == nil,
+                              driver.demon.wantsLook(wave: driver.wave, glimpses: !options.noHealthLooks && !healthLookWatch.off) {
+                        // Second Wind has fired: the modal is closed for a moment and Demon
+                        // Mode's button tapped if it is enabled (DemonMode.swift).
+                        useDemonMode()
                     } else if utilityVisitDue() {
                         // The wave's table is in hand and the wave is young: the list is dragged to
                         // the Utility section for one screenshot, and back (Utility.swift).
@@ -375,8 +390,9 @@ func runStats() -> Never {
                         // The bar says New Perk (Auto Pick Perks is off): the game is paused and the
                         // choice opened for the player, who cannot get at it past the modal.
                         offerPerkChoice()
-                    } else if perkListDue() {
-                        // A perk was taken since the list was last read (--perk-list).
+                    } else if perkListDue() || heatReadDue() {
+                        // A perk was taken since the list was last read (--perk-list); in a
+                        // tournament, the heat has stepped up since it was last read.
                         readPerksDuringRun()
                     } else if let state = driver.upgrades, upgradesDue(state) {
                         // The export has just been written with this battle's levels, and its cash buys something.
@@ -412,7 +428,11 @@ func runStats() -> Never {
                     sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
                 }
                 if let why = findTheWayBack() {
-                    if options.autoRestart, driver.screenSeen == .battleEnded {
+                    if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
+                        // Another tournament battle takes a ticket: that is the player's to spend.
+                        print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
+                        ended = true
+                    } else if options.autoRestart, driver.screenSeen == .battleEnded {
                         print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
                         if restartBattle() {
                             lost = 0
@@ -571,6 +591,7 @@ func sayClosingSummary() {
             + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
+    if let line = countRisesLine() { print(line) }
     for line in timings.lines { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
@@ -693,6 +714,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.findDemon {
+        findDemonIn(path)
+        exit(0)
+    }
+
     if let path = options.findGem {
         findGemIn(path)
         exit(0)
@@ -710,6 +736,11 @@ func runMain() -> Never {
 
     if let path = options.roundStatsRead {
         readRoundStatsPicture(path)
+        exit(0)
+    }
+
+    if let path = options.heatRead {
+        readHeatPicture(path)
         exit(0)
     }
 

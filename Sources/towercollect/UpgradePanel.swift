@@ -261,6 +261,19 @@ final class UpgradeState: @unchecked Sendable {
         return now.timeIntervalSince(at) > exportStaleAfter
     }
 
+    /// A battle the tool did not see begin, though the title's wave went down (a battle started
+    /// again by hand and caught later than its start, or a title misread lower): its levels are
+    /// not the workshop's and not known until an export of it is read, and nothing is bought by
+    /// the workshop's meanwhile.
+    func metPartWay() {
+        let export = exportPath.flatMap(readGameExport)
+        levels = RunLevels(table: table, workshopFrom: export, at: Date())
+        battleBegan = nil
+        unavailable = []
+        lastVisitWave = nil
+        choose(from: export)
+    }
+
     /// A new battle: the levels start again from the workshop's.
     func newBattle(at date: Date = Date()) {
         let export = exportPath.flatMap(readGameExport)
@@ -445,32 +458,50 @@ struct BuyResult {
     var priceBefore: Double? = nil
     var priceAfter: Double? = nil
     var countedBy: String? = nil
+    /// The stat's level as its card showed it before the first tap.
+    var levelBefore: Int? = nil
+    /// The card showed the stat at the buy's aim or past it: nothing was wanted.
+    var alreadyThere = false
 }
 
-/// Buys up to `count` levels of one upgrade at x1. Taps come in bursts (one first, then up to ten),
-/// and after each the card is read again: the levels bought are how far its price has moved on
-/// in the table from where the buy began (or that it shows Max), and where the price says less
-/// than the taps sent, what the cash has fallen by (`BuyCount`). The game is paused, so nothing
-/// else moves either. A card that cannot be read after a burst is found again; if it still
-/// cannot, the burst is counted by the cash and a picture is kept. `taps` is what the visit has left.
-func buyLevels(_ info: UpgradeInfo, count: Int, state: UpgradeState, taps: inout Int) -> BuyResult {
+/// Buys what is still wanted of one planned buy at x1. Before any tap the stat's level is checked
+/// on its card: the price says how many levels it has gained this battle, which takes in what was
+/// bought by hand or by an earlier run since the export, and free levels. Only the levels still
+/// short of the buy's aim are bought (`levelsStillWanted`); a card whose price cannot be read, or
+/// is no price the table has near the level, is not bought at all.
+///
+/// Taps come in bursts (one first, then up to ten), and after each the card is read again: the
+/// levels bought are how far its price has moved on in the table from where the buy began (or
+/// that it shows Max), and where the price says less than the taps sent, what the cash has fallen
+/// by (`BuyCount`). The game is paused, so nothing else moves either. A card that cannot be read
+/// after a burst is found again; if it still cannot, the burst is counted by the cash and a
+/// picture is kept. `taps` is what the visit has left.
+func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int) -> BuyResult {
     guard let (first, firstCard) = findCard(info, table: state.table) else {
         state.unavailable.insert(info.key)
         return BuyResult(note: "its card was not found on the \(info.key.tab.rawValue) tab")
     }
     var seen = first, card = firstCard
+    // A price not read: the card once more, and with none still, nothing is bought blind.
+    if card.price == nil, !card.maxed, let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
     var result = BuyResult(priceBefore: card.price, priceAfter: card.price)
     if card.maxed { result.note = "the card shows Max"; return result }
-    // Free upgrades since the export show as a dearer price than the count expects.
-    var wanted = count
-    if let shown = gainedOnCard(card, info, levels: state.levels) {
-        let extra = shown - state.levels.gained(info.key)
-        if extra > 0 {
-            state.levels.saw(info.key, gained: shown)
-            wanted = max(0, count - extra)
-        }
-    } else if let price = card.price {
+    guard let price = card.price else {
+        result.note = "its price could not be read, so its level was not checked: nothing bought"
+        return result
+    }
+    guard let shown = gainedOnCard(card, info, levels: state.levels) else {
         result.note = "its price $\(abbreviated(price)) is not one the table has near level \(state.levels.level(info.key))"
+        return result
+    }
+    // Levels the card shows beyond the count (free, or bought since the export): the level is the card's.
+    state.levels.saw(info.key, gained: shown)
+    let levelNow = state.levels.level(info.key)
+    result.levelBefore = levelNow
+    let wanted = levelsStillWanted(buy, levelNow: levelNow)
+    guard wanted > 0 else {
+        result.alreadyThere = true
+        result.note = "its card says level \(levelNow): already at the \(buy.aim) this buy was for"
         return result
     }
     var tally = BuyCount(info, start: state.levels.gained(info.key), cash: seen.upgradePanel.cash ?? cashNow())
@@ -534,7 +565,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     for buy in plan.buys where !stopRequested && taps > 0 {
         guard let info = state.table[buy.key] else { continue }
         let cashBefore = cashNow()
-        let result = buyLevels(info, count: buy.levels, state: state, taps: &taps)
+        let result = buyLevels(info, buy: buy, state: state, taps: &taps)
         // The cash after, from a look made after: never the one from before the buy.
         let cashAfter = cashNow()
         var line: [String: Any] = ["stat": info.name, "planned": buy.levels, "levels": result.levels, "cost": result.cost,
@@ -547,13 +578,15 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let price = result.priceAfter { line["priceAfter"] = price }
         if let by = result.countedBy { line["countedBy"] = by }
         if let note = result.note { line["note"] = note }
+        line["aim"] = buy.aim
+        if let level = result.levelBefore { line["levelBefore"] = level }
         lines.append(line)
         recordEvent("upgradeBought", line)
         total += result.levels
         cost += result.cost
         let text = "\(info.name) +\(result.levels)" + (result.levels < buy.levels ? " of \(buy.levels)" : "") + " → \(state.levels.level(info.key))"
             + (result.cost > 0 ? " for $\(abbreviated(result.cost))" : "") + (result.note.map { " (\($0))" } ?? "")
-        print(timePrefix(stamp()) + (result.levels > 0 ? paint("▲ " + text, .bold, .green) : warning(text)))
+        print(timePrefix(stamp()) + (result.levels > 0 ? paint("▲ " + text, .bold, .green) : result.alreadyThere ? paint("  " + text, .dim) : warning(text)))
     }
     state.boughtLevels += total
     state.spent += cost
@@ -620,13 +653,21 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     if sweepNext { sweepDuringRun(alreadyPaused: true) }
 }
 
+/// Whether the set-up's battle is a fresh one, bought for from the workshop levels: begun by
+/// RETRY, or caught at wave 1, the wave known. A battle whose wave was not read is taken as met
+/// part way: its levels are not the workshop's, and buying waits for an export of its own. (An
+/// unread wave was once taken for wave 1, and a battle met at wave 752 bought from the workshop.)
+func setUpIsFresh(again: Bool, wave: Int?) -> Bool { again || (wave.map { $0 <= 1 } ?? false) }
+
 /// At the set-up, with the game paused and the modal closed. A battle caught at its start (or
 /// begun by RETRY) starts from the workshop levels and buys with its starting cash. One caught
-/// later waits for an export of its own: the workshop levels are not its levels.
-func buyAtSetUp(_ state: UpgradeState, again: Bool) {
+/// later waits for an export of its own: the workshop levels are not its levels. The wave is the
+/// one the set-up's WAVE INFO screenshot showed, or else `seenWave` (the modal's title, or the tile).
+func buyAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int? = nil) {
     let began = Date()
-    let (tier, wave) = titleTierWave(lastPanelKey)
-    if again || (wave ?? 0) <= 1 {
+    let (tier, titleWave) = titleTierWave(lastPanelKey)
+    let wave = titleWave ?? seenWave
+    if setUpIsFresh(again: again, wave: wave) {
         state.newBattle(at: began)
         // The battle has no export of its own yet, so the card preset is the last export's. One
         // written while the game ran (five minutes ago at most) is gone by; an older one is not.
@@ -638,7 +679,7 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool) {
     } else {
         _ = state.refresh(tier: tier, wave: wave)
         guard state.levels.export != nil else {
-            say(paint("upgrades: the battle was caught at wave \(wave ?? 0); buying waits for the game's next export of its levels", .dim))
+            say(paint("upgrades: the battle was caught " + (wave.map { "at wave \($0)" } ?? "at a wave that could not be read") + "; buying waits for the game's next export of its levels", .dim))
             return
         }
     }

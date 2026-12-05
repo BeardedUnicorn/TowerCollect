@@ -203,6 +203,38 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         guard let kinds = fields["distinct"] as? Int, kinds > 0 else { return nil }
         let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["raw"] as? String ?? $0["perk"] as? String }
         return GameEvent(text: "✦ perks: \(kinds) kind\(kinds == 1 ? "" : "s") listed" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ") + ((fields["autoPick"] as? Bool).map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), wave: wave)
+    case "tournament":
+        return GameEvent(text: "🏆 a tournament battle" + ((fields["tier"] as? String).map { " (Tier \($0))" } ?? "") + ": no perks; the bar is the heat's", wave: wave)
+    case "heatBar":
+        guard fields["start"] as? Bool != true else { return nil }
+        return GameEvent(text: "🔥 the heat stepped up" + ((fields["next"] as? Int).map { ": the next step is at wave \($0)" } ?? ""), wave: wave)
+    case "tournamentHeat":
+        guard fields["opened"] as? Bool != false else { return GameEvent(text: "the bar did not open the heat", wave: wave, kind: .warning) }
+        func rows(_ key: String, _ figure: String) -> [String] {
+            (fields[key] as? [[String: Any]] ?? []).map { row in (row["name"] as? String ?? "?") + ((row[figure] as? Int).map { " \($0)" } ?? "") }
+        }
+        let changed = (fields["changed"] as? [[String: Any]] ?? []).map { row -> String in
+            (row["name"] as? String ?? "?") + ((row["was"] as? Int).map { " \($0) →" } ?? "") + ((row["level"] as? Int).map { " \($0)" } ?? "")
+        }
+        var parts: [String] = []
+        if fields["heat"] != nil { parts.append("heat: " + (changed.isEmpty ? "no change" : changed.joined(separator: "; "))) }
+        if fields["overheat"] != nil { parts.append("overheat: " + rows("overheat", "wave").map { $0.replacingOccurrences(of: #" (\d+)$"#, with: " from wave $1", options: .regularExpression) }.joined(separator: "; ")) }
+        return GameEvent(text: "🔥 " + (parts.isEmpty ? "the heat modal: nothing read" : parts.joined(separator: ". ")), wave: wave, kind: fields["closed"] as? Bool == false ? .warning : .game)
+    case "secondWind", "demonMode":
+        let count = fields["count"] as? Int ?? 1
+        let name = kind == "secondWind" ? "💨 Second Wind" : "😈 Demon Mode"
+        if fields["beforeWatching"] as? Bool == true { return GameEvent(text: "\(name) had fired before the tool was watching (\(count))", wave: wave) }
+        return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the tool" : ""), wave: wave)
+    case "demonModeTap":
+        guard fields["tapped"] as? Bool == true else { return GameEvent(text: "😈 no Demon Mode button on three looks: given up for this Second Wind", wave: wave, kind: .warning) }
+        return GameEvent(text: "😈 Demon Mode tapped" + ((fields["buttonAfter"] as? String).map { " (the button then showed \($0))" } ?? ""), wave: wave)
+    case "demonModeWaiting":
+        return GameEvent(text: "😈 Demon Mode is due; its button is disabled, and is tapped once enabled", wave: wave)
+    case "demonModeOff":
+        let missing = (fields["missing"] as? [String] ?? []).joined(separator: " and no ")
+        return GameEvent(text: "Demon Mode after Second Wind is off this battle: the card preset has no \(missing)", wave: wave)
+    case "demonModeUnconfirmed":
+        return GameEvent(text: "😈 Demon Mode was tapped, and STATS does not count it", wave: wave, kind: .warning)
     case "relaunched":
         let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
