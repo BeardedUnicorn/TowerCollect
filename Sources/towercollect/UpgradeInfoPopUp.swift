@@ -144,7 +144,7 @@ func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInf
     let key = upgradeNameKey(read.title ?? "")
     if !driver.upgradeInfoKept.contains(key) {
         let file = "upgrade-info-\(captureStamp().name).png"
-        if writePNG(seen.image, to: "\(outDir)/\(file)") {
+        if keepPicture(seen.image, to: "\(outDir)/\(file)") {
             fields["file"] = file
             driver.upgradeInfoKept.insert(key)
         }
@@ -177,6 +177,7 @@ func closeUpgradeInfo(_ seen: Look) -> Look? {
 /// The level it said, or nil (it did not open, or said none of this upgrade). `closed` is false
 /// when the pop-up would not close: nothing more is to be tapped then.
 func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo) -> (level: Int?, closed: Bool) {
+    let clock = TimedScope("upgrade: info pop-up"); defer { clock.end() }
     guard let across = card.nameAcross, let down = card.nameDown else { return (nil, true) }
     tap(pointIn(seen.window, fx: across, fy: down), wait: 0.4)
     var opened: Look? = nil

@@ -308,6 +308,8 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        // Sweeps whose frames have been read since the last look (StatsSections.swift).
+        if options.stats { takeFinishedSweeps() }
         // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
         if options.stats { takeCounts() }
         reportCamera()
@@ -338,6 +340,8 @@ func runStats() -> Never {
                     // A new wave. This screenshot is its first count; its table is on WAVE INFO.
                     newWave(key, away: away)
                     sendStats(shot)
+                    // The cash and coins stand above the modal: read on every look (Cash.swift).
+                    hudReader.read(shot.image, hudPlace(at: shot.name))
                     // The bar above the modal says the wave the next perk comes at: one small read a wave.
                     watchPerkBar(in: shot.image)
                     visitWaveInfo()
@@ -345,6 +349,7 @@ func runStats() -> Never {
                     glimpseHealth()
                 } else {
                     sendStats(shot)
+                    hudReader.read(shot.image, hudPlace(at: shot.name))
                     // A new number on the bar is believed once it has been read twice.
                     if driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead { watchPerkBar(in: shot.image) }
                     if statsLost.load(ordering: .relaxed) {
@@ -398,10 +403,14 @@ func runStats() -> Never {
                         // The export has just been written with this battle's levels, and its cash buys something.
                         // A sweep of STATS due within a fifth of its waves is made under the same pause.
                         buyDuringRun(state, why: "export", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
-                    } else if let state = driver.upgrades, upgradesDueByWaves(state) {
-                        // The preset asks for a visit every so many waves (`everyWaves`): a short battle
-                        // sees one export or none. The cash is looked at first, and the game paused
-                        // only when it buys something.
+                    } else if let state = driver.upgrades, upgradesDueByCash(state) {
+                        // The cash the top left shows buys some level of the preset (Cash.swift),
+                        // and three waves or more have been shown since the last visit.
+                        buyDuringRun(state, why: "cash", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
+                    } else if let state = driver.upgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
+                        // The preset asks for a visit every so many waves (`everyWaves`) and the cash
+                        // has not been read lately: it is looked at first, with the modal closed, and
+                        // the game paused only when it buys something.
                         buyDuringRun(state, why: "waves", ifAffordable: true, thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
                     } else if sweepIsDue() {
                         sweepDuringRun()
@@ -503,8 +512,10 @@ func runLoop() {
   sayClosingSummary()
 }
 
-/// When this process began.
-let runBegan = Date()
+/// When this process began: `launched`, set first thing in `runMain`. (It was a global of its
+/// own, `Date()` when first asked for: which was at the closing summary, so the run was taken to
+/// have lasted no time and the line saying how long the game stood paused was never printed.)
+var runBegan: Date { launched }
 
 /// What the dashboard was last told is coming, and when the folder and the disk were last
 /// measured. They belong to the capture thread.
@@ -592,7 +603,9 @@ func sayClosingSummary() {
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
     if let line = countRisesLine() { print(line) }
-    for line in timings.lines { print(line) }
+    // Every run keeps its timings; the summary prints them when asked (TOWER_TIMING).
+    if !outDir.isEmpty, !timings.all.isEmpty, !timings.write(to: timingsPath) { print(warning("the timings could not be written to \(timingsPath).")) }
+    if timings.shown { for line in timings.lines { print(line) } }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
             + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
@@ -604,6 +617,8 @@ func sayClosingSummary() {
 
 /// The whole run, start to finish. Under the dashboard this is what the capture thread does.
 func runAll() {
+    // This thread works the game: its reads go to the recogniser before the lanes' (`RecognitionGate`).
+    RecognitionPriority.mark(.driver)
     // First, before anything slow: a --stats run pauses the game the moment it can.
     if options.stats, !options.noSetup {
         pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
@@ -692,6 +707,12 @@ func checkCapture() {
 /// The program, start to finish: the option decides the mode.
 func runMain() -> Never {
     launched = Date()
+    // However the program ends, the learned drawings and kept pictures still being written are
+    // written first (a probe ends with exit(0) straight after keeping its pictures).
+    atexit {
+        finishSavingLearned()
+        pictureWriter.drain()
+    }
     options = parseOptions()
 
     if let folder = options.buildTemplates {
@@ -746,6 +767,11 @@ func runMain() -> Never {
 
     if let path = options.perksRead {
         readPerkPicture(path)
+        exit(0)
+    }
+
+    if let path = options.cashRead {
+        readCashPicture(path)
         exit(0)
     }
 
@@ -950,6 +976,11 @@ func runMain() -> Never {
 
     if options.clickProbe {
         probeClicks()
+        exit(0)
+    }
+
+    if options.scrollProbe {
+        probeScrolling()
         exit(0)
     }
 

@@ -92,7 +92,9 @@ own game and is kept out of git.
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
 | `utility.csv` | Under `--stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
+| `cash.csv` | Under `--stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
+| `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `stats-sections.jsonl` | Under `--stats` (unless `--stats-sweep 0`): one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
@@ -303,7 +305,9 @@ dashboard without any of it.
   completely, has not been wrong on the screenshots it was tested on. The pictures only fit the
   window size they were cut at.
 - `vote` asks the system text recogniser up to five ways and votes. About a second and a half.
-- `auto` matches first and falls back to the vote. Use this.
+- `auto` matches first and falls back to the vote. The default (it was `vote`): the recogniser
+  answers one request at a time, and a vote of every WAVE INFO screenshot held up the driver's
+  own reads (see "How long things take").
 
 Each tab has its own set of drawings: the Wave Info values, the title, and the STATS counts.
 They are kept apart because they are different drawings: the title is white and larger, and STATS
@@ -533,9 +537,9 @@ as the wave ended.
   `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.5,0.15`) times the
   drags; four more figures time the way there apart from the way back, a ninth is the wait
   between two drags, and a tenth, `0`, goes back to several drags that stay inside the list.
-  `TOWER_UTILITY_DEBUG=1` says where each visit landed and where the list came to rest after it, and `TOWER_TIMING=1`
-  adds to the closing lines how long each part of the capture took (`TOWER_TIMING=2`: each one
-  as it ends, on stderr).
+  `TOWER_UTILITY_DEBUG=1` says where each visit landed and where the list came to rest after it. How long each
+  part of the capture took is in `timings.json`; `TOWER_TIMING=1` adds it to the closing lines
+  (`TOWER_TIMING=2`: each one as it ends, on stderr).
 - A STATS screenshot taken with the list where the last complete reading left it (the same wave,
   no drag since, and half a second or more after the last one let go of the list) is read by glyph alone, with no request to the text recogniser, when the glyphs
   settle the title, all fourteen counts and the other sections' rows; any other is read as
@@ -544,9 +548,16 @@ as the wave ended.
 
 A sweep goes further: every ten waves it scrolls through the whole list, reads every
 section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on
-the list is read whether the catalog has its name or not, so one the game adds is picked up. A sweep is about a minute and a half of
-scrolling, so the game is paused for it (the modal is closed, the speed set to zero, and the
-same again to carry on): no wave goes by unread. Its length is in the line, as `seconds`. A
+the list is read whether the catalog has its name or not, so one the game adds is picked up. The
+game is paused for the pass down the list (the modal closed by its X, the speed set to zero, the
+modal opened by its tile), so that no wave goes by unread and the figures are all of one moment;
+but only while the list is filmed, about two and a half seconds. The game is then set going again, the
+frames are read on a lane of their own, the list is scrolled back to Total Enemies with the game
+running, and the sweep is written once its frames have been read: its line's `seconds` is the
+driver's time on it (from the pause to STATS again), and `pausedSeconds` the pause. (Until 2026-12-05 the game stood paused for all of it,
+the frames read and the list scrolled back: about 19 s a sweep.) A film whose frames do not cover
+the list is made again at the next wave (`statsSweep` with `dropped`); after two in a row the
+next five sweeps read the list page by page, paused, without filming it, as below. A
 sweep due within a fifth of its waves of a visit to the upgrade panel is made under that visit's
 pause. The waves are counted by the numbers the title shows, so waves skipped count as gone by,
 and from the first wave seen of each battle. `--stats-sweep 5` sweeps every five waves, and
@@ -566,20 +577,92 @@ or whenever the list is lost: dragged to at once, and the next look checks. A lo
 cannot place, with too few rows read or a part of the list the game has changed, goes the old way:
 one way to an end, and back.
 
-The pass down the list is filmed. The window's stream sends thirty frames a second, so from the
-top the list is dragged to its end at an even speed without a stop, a frame is kept every 0.15
+The pass down the list is filmed. The window's stream sends sixty frames a second, so from the
+top the list is dragged to its end at an even speed without a stop, a frame is kept every 0.09
 seconds (about a fifth of the list's height apart, so every row is on three frames or so), and the
 frames are read as they come, three at a time. The pass is taken only when every two frames in a
-row have labels in common and the last shows the list's end; otherwise it is read page by page
-from the top, as before, and the `statsSweep` line says why in `recordingDropped`. The line's
+row have labels in common and the last shows the list's end; otherwise (outside a run, as
+`--stats-survey`) it is read page by page from the top, as before, and the `statsSweep` line says
+why in `recordingDropped`. The line's
 `way` is `recorded` or `pages`, and `pages` how many screenshots were read. `TOWER_SWEEP=pages`
-reads page by page; `TOWER_SWEEP=speed,every` (default `1.5,0.15`: heights a second, seconds between
-frames) films it otherwise.
+reads page by page; `TOWER_SWEEP=speed,every` (default `2.5,0.09`: heights a second, seconds between
+frames; it was `1.5,0.15`) films it otherwise.
 
 `./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
 `survey-NN.png`, and prints the sections and rows it found, with how each figure was read.
 `./capture --learn-survey out/<run>` reads those kept screenshots again and learns from them,
 without the game.
+
+## The cash and the coins
+
+The battle screen writes the run's cash at its top left (`$ 1.17M`), and the coins under it
+(`10.26B`). Both stand above the Tier / Wave modal, so they are in sight on nearly every screenshot
+the tool takes, modal open (dimmed) or not. Each STATS screenshot goes to a lane of its own, which
+reads the two lines from their part of the picture (about 30 ms, against 170 to 260 for the whole
+window), only when that part has changed since its last read; the words of any look the tool makes
+for itself are taken too. A reading of the cash counts when it is near the last that did (within
+three times either way); one further off counts when the next reading agrees with it within a fifth
+(after a buy the cash falls and then rises at every reading). The coins only rise, and slowly: a
+rise of a tenth counts at once, anything else on three readings running within a hundredth of each
+other. A K read small (`$ 646.60k`) is a K; the coin drawn before the coins, read into the figure
+(`17.22B` for 7.22B), is left out, as is "Interest: $5.00K" written under the cash. An "interest" figure that floats up over the cash (`+$5.00K`) is not the
+cash, and stray marks read around a figure (`•$ 5.09M`, `>$ Z.32M`) are left out.
+
+Every reading is a line of `cash.csv`; each wave's row has the figures at its last reading and the
+coins gained since the row before (`cash`). The dashboard shows them on the THIS WAVE panel as
+they change, with `--upgrades` or without, and a replay shows each wave's. The upgrades go by them
+(see "Buying upgrades").
+
+```bash
+./capture --cash-read out/<run>/peek-<time>.png    # what a kept picture's top left reads as
+```
+
+## How long things take
+
+Every run writes `timings.json`: each part of the capture by name, how often, and how long. These
+were measured on the runs of 2026-12-04 and 2026-12-05 and on saved screenshots:
+
+| | Before 2026-12-05 | Now (live runs of 2026-12-05, T7) |
+|---|---|---|
+| A sweep of STATS | 18 to 22 s, all of it paused | paused 6.3 to 7.7 s (7.1 on average); about 11 s in all, the rest with the game running |
+| A visit to the upgrade panel | 15 to 50 s paused | 4.6 s paused on average (2 s for a level or two); visits come whenever the cash buys something |
+| Setting the speed | about a dozen recognised looks, 0.4 s after each click | 1.0 s |
+| Closing / opening the modal | 2 to 4 recognised looks each | 0.27 s / 0.39 s, by place |
+| The look at WAVE INFO each wave | 0.38 to 0.42 s | 0.27 s |
+| The health look each wave | 0.71 to 0.76 s | 0.50 s |
+| Reading WAVE INFO (`--reader`) | 1.3 s by vote | 0.02 s by the matcher |
+| The driver's wait for the recogniser | 220 to 290 ms behind a lane's read | 14 to 18 ms on average |
+| Reading the cash | only on the upgrade panel | every look, about 70 ms with its wait, off the driver |
+| A tap | pressed 0.08 s | 0.04 s |
+
+How it is done:
+
+- **One request at a time, the driver's first.** The system recogniser answers one request at a
+  time in a process, however many threads ask: two reads of the whole window together took twice
+  as long as one, and a read of a small strip made while a lane read the whole window waited 220
+  to 290 ms for it. Requests now take turns (`RecognitionGate`): the driver's (a look it acts on),
+  then the cash's, then the lanes'. `timings.json` has how long each waited
+  (`recogniser: waited, driver`, …).
+- **Waiting on the screen, not the clock.** The game draws about sixty frames a second and the
+  window's stream hands each one over (taken at sixty a second now, thirty before). After a click
+  the tool watches the frames for what the click was for: the battle screen behind the modal (its
+  health bar by glyph), the modal's title, the speed in its strip, a panel's heading that has
+  changed, a list that has stopped moving. Each quick move has a deadline, after which it goes the
+  careful way, by recognised looks, as before.
+- **Reading only what is needed.** Several parts of a picture are read as one request over the
+  part that holds them all; the cash's part is not read again while it has not changed. The
+  upgrade panel is read from its own part of the window.
+- **A setting learned right.** The speed's step was learned from the first click the set-up made,
+  which from x0.0 goes to x1.0: a step of 1.0 where it is 0.5, and every burst of clicks sent half
+  what it should. It is learned from a click between two speeds of x1.0 or more now.
+- **Off the driver's thread.** Pictures kept by the driver (a gem look, the perks, the heat) are
+  written on a thread of their own, and the drawings learned are saved without holding the lock
+  the driver's every look at the title waits on.
+
+`./capture --scroll-probe` (with the modal open on STATS) turns the scroll wheel over the list and
+says whether the game moved it: a list moved by the wheel would not coast on as a dragged one does.
+On 2026-12-05 the game did not take it (an iPad app's Unity lists on a Mac do not, unless the game's
+Touch Alternatives "Scroll Drag" is on), so the lists are dragged.
 
 ## Gems
 
@@ -722,16 +805,31 @@ taps is found again; if it still cannot, the burst is counted by the cash, the l
 (`note`) and a picture is kept (`upgrade-unread-….png`). Nothing is bought on a visit whose pause
 could not be read back: with the game running, cash and levels move under the count.
 
-**Every so many waves.** A battle on a high tier can be over before the game has written its
-export twice: the T14 pushes of 2026-12-04 lasted 3m56s and 5m18s, and were bought for once, at
-wave 28, and not at all. A preset with `"everyWaves": 5` also visits five waves after its last
-visit (or the battle's start), without waiting for an export. The levels are the last export's
-(or the workshop's, for a battle seen from its start) with what the tool has bought since, and a
-free level since then shows on its card's price, as above. There is no export to say the cash, so
-the modal is closed and the cash read off the battle screen first: when it buys nothing of the
-preset the modal is opened again at once, the game never paused, and `events.jsonl` has an
-`upgradeCheck` line (the cash, what the list waits for) instead of an `upgradeVisit`. A battle met
-part way is not bought for this way until an export of its own has been read.
+**When the cash buys something.** The cash is read on every look (see "The cash and the coins"),
+so the tool knows at any moment whether it buys some level of the preset, without closing the
+modal to look. When it does, and three waves or more have been shown since the last visit, the
+panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's `"everyWaves"` holds those
+visits that many waves apart instead, when it asks for more than three. A battle on a high tier
+can be over before the game has written its export twice (the T14 pushes of 2026-12-04 lasted 3m56s
+and 5m18s, and were bought for once, at wave 28, and not at all); this buys for it all the same.
+The levels are the last export's (or the workshop's, for a battle seen from its start) with what
+the tool has bought since, and a free level since then shows on its card's price, as above. A
+battle met part way is not bought for this way until an export of its own has been read. When the
+cash has not been read for ten seconds, a preset with `"everyWaves"` goes the old way: the modal
+closed and the cash read off the battle screen; when it buys nothing of the preset the modal is
+opened again at once, the game never paused, and `events.jsonl` has an `upgradeCheck` line.
+
+**A visit, quickly.** The modal is closed by its X and opened by the Tier / Wave tile where they
+were last found, and the speed is read from its own strip, each checked on the frames as they
+come (see "How long things take"). The panel is read from its own part of the window. A tap on a
+tab or the multiplier is followed by a watch for the heading to change, a burst by a watch for the
+card to stand still, and a drag of the list by a watch for it to stop; the cards showing say how
+far the one wanted is, and the list is moved that far at once. The cash before and after each
+buy is read off the looks the buying makes anyway. The buys are made tab by tab, in the order of
+the cards (the game is paused, so the cash pays for them in any order; `planOrder` on an
+`upgradeBought` line says where the buy stood in the preset), unless the taps a visit may send
+would not cover them all. A stat's info pop-up is read at its first buy in a battle, and again
+only when its card's price says nothing of its level or says fewer levels than are counted.
 
 ```bash
 ./capture --upgrades-plan                 # the levels the export gives, and what would be bought now

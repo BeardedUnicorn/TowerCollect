@@ -153,7 +153,15 @@ extension CaptureModel {
         if let share = pausedShare { waveFacts.append(span(String(format: "paused %.0f%% of the run", 100 * share), share > 0.2 ? "warn" : "muted")) }
 
         var last: DashFactLine
-        if upgrades.isEmpty {
+        // The cash and coins as the top left of the screen shows them, read on every look (Cash.swift).
+        var money: [DashSpan] = []
+        if let cash = hud.cashText { money.append(span(cash, "good")) }
+        if let coins = hud.coinsText { money.append(span("© " + coins, "accent")) }
+        if upgrades.isEmpty, !money.isEmpty {
+            var facts = money
+            if let free = next.freeGB { facts.append(span(String(format: "%.1f GB free", free), free < lowDiskGigabytes ? "bad" : "muted")) }
+            last = DashFactLine(label: "cash", facts: facts)
+        } else if upgrades.isEmpty {
             var facts: [DashSpan] = []
             if let free = next.freeGB { facts.append(span(String(format: "%.1f GB free", free), free < lowDiskGigabytes ? "bad" : nil)) }
             if let folder = next.folderMB { facts.append(span(String(format: "this run %.0f MB", folder), "muted")) }
@@ -162,7 +170,7 @@ extension CaptureModel {
             last = DashFactLine(label: "disk", facts: facts)
         } else {
             var facts: [DashSpan] = [span(upgrades.preset ?? "no preset", upgrades.preset == nil ? "warn" : nil)]
-            if let cash = upgrades.cash ?? next.exportCash { facts.append(span("$" + abbreviated(cash), "good")) }
+            if !money.isEmpty { facts += money } else if let cash = upgrades.cash ?? next.exportCash { facts.append(span("$" + abbreviated(cash), "good")) }
             if upgrades.levels > 0 { facts.append(span("+\(upgrades.levels) levels")) }
             if let waiting = upgrades.waiting { facts.append(span("next: " + waiting, "muted")) }
             last = DashFactLine(label: "buys", facts: facts)
@@ -522,7 +530,8 @@ extension CaptureModel {
         guard !tally.isEmpty else {
             return [.line(replaying ? "this run bought no upgrades" : "no upgrades are being bought: run with --stats --upgrades auto (see upgrade-presets.example.json)")]
         }
-        let cash = (tally.cash ?? next.exportCash).map { "cash $" + abbreviated($0) + ((tally.cash != nil ? tally.cashWave : nil).map { " at wave \($0)" } ?? "") }
+        let cash = hud.cashText.map { "cash \($0) now" }
+            ?? (tally.cash ?? next.exportCash).map { "cash $" + abbreviated($0) + ((tally.cash != nil ? tally.cashWave : nil).map { " at wave \($0)" } ?? "") }
         let head = [tally.preset.map { "preset \($0)" } ?? "no preset", tally.presetWhy, cash,
                     next.exportAt.map { "the game's next export " + until($0) }].compactMap { $0 }.joined(separator: " · ")
         let sums = "\(tally.visits) visit\(tally.visits == 1 ? "" : "s") · \(tally.levels) levels for $\(abbreviated(tally.cost))"

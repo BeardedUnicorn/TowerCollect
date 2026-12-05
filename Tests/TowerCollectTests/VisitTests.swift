@@ -1,0 +1,77 @@
+// A visit to the upgrade panel: when the cash may call one, the order its buys are made in, and
+// how far the list is moved for a card.
+
+import Foundation
+import Testing
+@testable import towercollect
+
+@Suite struct CashVisitTests {
+    @Test func visitsByTheCashAreAtLeastThreeWavesShownApart() {
+        #expect(cashVisitAllowed(shown: 40, lastVisitTrip: nil, everyWaves: nil))
+        #expect(!cashVisitAllowed(shown: 42, lastVisitTrip: 40, everyWaves: nil))
+        #expect(cashVisitAllowed(shown: 43, lastVisitTrip: 40, everyWaves: nil))
+        // A preset that asks for a visit every ten waves holds them ten apart.
+        #expect(!cashVisitAllowed(shown: 45, lastVisitTrip: 40, everyWaves: 10))
+        #expect(cashVisitAllowed(shown: 50, lastVisitTrip: 40, everyWaves: 10))
+        // A smaller everyWaves does not bring them nearer than three.
+        #expect(cashVisitGap(everyWaves: 1) == 3)
+    }
+}
+
+@Suite struct VisitOrderTests {
+    func buy(_ tab: UpgradeTab, _ index: Int, _ name: String, levels: Int = 10, aim: Int = 100) -> PlannedBuy {
+        PlannedBuy(key: UpgradeKey(tab: tab, index: index), name: name, levels: levels, cost: 1, fromLevel: 0, fromGained: 0, aim: aim)
+    }
+
+    @Test func theTabOnShowGoesFirstThenTheOthersEachInTheOrderOfItsCards() {
+        let plan = [buy(.attack, 4, "Range"), buy(.defense, 0, "Health"), buy(.attack, 0, "Damage"), buy(.utility, 2, "Interest"), buy(.defense, 3, "Defense %")]
+        let order = visitOrder(plan, startingOn: .defense, taps: 300).map(\.name)
+        #expect(order == ["Health", "Defense %", "Damage", "Range", "Interest"])
+    }
+
+    @Test func buysOfOneStatKeepTheirOrder() {
+        let plan = [buy(.defense, 0, "Health", aim: 100), buy(.attack, 0, "Damage"), buy(.defense, 0, "Health", aim: 200)]
+        let order = visitOrder(plan, startingOn: .attack, taps: 300)
+        #expect(order.map(\.name) == ["Damage", "Health", "Health"])
+        #expect(order.map(\.aim) == [100, 100, 200])
+    }
+
+    @Test func aPlanTheTapsWouldNotCoverKeepsThePresetsOrder() {
+        let plan = [buy(.utility, 2, "Interest", levels: 200), buy(.attack, 0, "Damage", levels: 200)]
+        #expect(visitOrder(plan, startingOn: .attack, taps: 300).map(\.name) == ["Interest", "Damage"])
+    }
+
+    @Test func theOrderSpendsWhatThePlanDoes() {
+        let plan = [buy(.attack, 4, "Range", levels: 7), buy(.defense, 0, "Health", levels: 11), buy(.attack, 0, "Damage", levels: 13)]
+        let order = visitOrder(plan, startingOn: .utility, taps: 300)
+        #expect(order.reduce(0) { $0 + $1.levels } == 31)
+        #expect(Set(order.map(\.name)) == Set(plan.map(\.name)))
+    }
+}
+
+@Suite struct UpgradeListTests {
+    // On a window 1284 × 1902: Damage and Attack Speed at 0.71 down, Critical Chance and Critical
+    // Factor at 0.82, Range and Damage / Meter at 0.92 (rows 0.105 apart).
+    let showing: [(index: Int, down: Double)] = [(0, 0.71), (1, 0.71), (2, 0.815), (3, 0.815), (4, 0.92), (5, 0.92)]
+
+    @Test func theListIsMovedByTheRowsBetweenTheCardAndTheMiddleOfThoseShowing() throws {
+        // Row 6 (cards 12, 13) is five rows below row 1, the middle of rows 0 to 2.
+        let distance = try #require(upgradeListDistance(to: 12, showing: showing))
+        #expect(abs(distance - 5 * 0.105) < 0.001)
+        let back = try #require(upgradeListDistance(to: 0, showing: [(8, 0.71), (10, 0.815), (12, 0.92)]))
+        #expect(back < 0)
+    }
+
+    @Test func oneRowShowingSaysNothingOfTheSpacing() {
+        #expect(upgradeListDistance(to: 12, showing: [(0, 0.71), (1, 0.71)]) == nil)
+    }
+}
+
+@Suite struct CashSurelyTests {
+    @Test func theCashIsTakenAtTheLeastTheScreenCouldMean() {
+        // "$3.85M" is anything from 3.85M to just under 3.86M: a price written the same may be more.
+        #expect(abs(cashSurely(3_850_000) - 3_840_000) < 1)
+        #expect(abs(cashSurely(129_700_000) - 129_690_000) < 1)
+        #expect(cashSurely(375) == 375)
+    }
+}

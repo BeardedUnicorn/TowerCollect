@@ -120,6 +120,9 @@ private let workEnded = DispatchSemaphore(value: 0)
 /// there; the main thread exits (`finishAfterDashboard`), which restores the screen and prints
 /// what was kept.
 func endProgram(_ code: Int32) -> Never {
+    // The learned drawings and kept pictures are written on threads of their own: waited for.
+    finishSavingLearned()
+    pictureWriter.drain()
     if outputView == .dashboard, !Thread.isMainThread {
         beginClosing()
         outputLock.lock()

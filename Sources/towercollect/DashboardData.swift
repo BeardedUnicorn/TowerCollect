@@ -181,7 +181,9 @@ extension CaptureModel {
             if upgrades.recent.count > 40 { upgrades.recent.removeFirst(upgrades.recent.count - 40) }
             if facts.flags["paused"] == true {
                 pauses.visits += 1
-                pauses.visitSeconds += seconds
+                // The part the game stood still for (`pausedSeconds`); a run made before that
+                // was recorded gives the whole visit.
+                pauses.visitSeconds += facts.numbers["pausedSeconds"] ?? seconds
             }
         case "upgradeCheck":
             // A look at the cash by the preset's everyWaves that found nothing to buy: no visit.
@@ -193,7 +195,7 @@ extension CaptureModel {
         case "statsSweep":
             if facts.flags["paused"] == true {
                 pauses.sweeps += 1
-                pauses.sweepSeconds += facts.numbers["seconds"] ?? 0
+                pauses.sweepSeconds += facts.numbers["pausedSeconds"] ?? facts.numbers["seconds"] ?? 0
             }
             if let skipped = facts.texts["wavesSkipped"] { gameSkipped = skipped }
         case "gemLook":

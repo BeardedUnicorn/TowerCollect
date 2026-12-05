@@ -53,6 +53,12 @@ struct WaveRecord: Sendable {
     /// Wave numbers the title was found past when the driver came back to it (from the upgrade
     /// panel, a sweep, a gem): skipped, or played unseen.
     var unseenBefore: Int? = nil
+    /// The cash and the coins at the wave's last reading of the top left (Cash.swift), as
+    /// written and as numbers. Nil where a run did not record them.
+    var cashText: String? = nil
+    var cash: Double? = nil
+    var coinsText: String? = nil
+    var coins: Double? = nil
 }
 
 /// One reading of the STATS tab's Total Enemies section.
@@ -329,6 +335,9 @@ final class CaptureModel {
     var pauses = PauseTally()
     /// What the driver will do next, as it last said.
     var next = NextDue()
+    /// The cash and the coins as the top left of the screen last showed them (Cash.swift). In a
+    /// replay, each wave's as its row has them.
+    var hud = LiveHud()
     var relaunches = 0
     /// The game's own count of the waves its Wave Skip card skipped, as the last sweep read it.
     var gameSkipped: String? = nil
@@ -420,6 +429,11 @@ final class CaptureModel {
 
     func record(_ wave: WaveRecord) {
         if status == .starting { status = .capturing }
+        // A replay has the cash and coins only from the rows; a capture has them as they are read.
+        if replaying, wave.cash != nil || wave.coins != nil {
+            hud = LiveHud(cash: wave.cash ?? hud.cash, cashText: wave.cashText ?? hud.cashText, coins: wave.coins ?? hud.coins,
+                          coinsText: wave.coinsText ?? hud.coinsText, cashAt: wave.at, wave: wave.wave)
+        }
         // A wave that is already there, a little way back, is being given again with its count:
         // it takes its place, and is not a new wave.
         // Unless a new battle is known to have begun. Its waves start at 1 again, and after a

@@ -50,6 +50,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
         // A run made since the rows said so has the field's absence mean none; one made before has no rows that say.
         if object["battle"] != nil { wave.skippedBefore = object["wavesSkippedBefore"] as? Int ?? 0 }
         wave.unseenBefore = object["wavesUnseenBefore"] as? Int
+        takeCash(object["cash"] as? [String: Any], into: &wave)
         if object["stale"] as? Bool == true { wave.stale = object["headerWave"] as? Int ?? waveNumber }
         wave.complete = object["complete"] as? Bool ?? false
         wave.reader = (object["reader"] as? String) == "match" ? "glyph" : "vote"

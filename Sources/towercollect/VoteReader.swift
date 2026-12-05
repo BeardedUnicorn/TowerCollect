@@ -162,27 +162,30 @@ final class Recogniser: @unchecked Sendable {
             if failure == nil { failedAt = nil } else if before == nil { failedAt = Date() }
             return before
         }
-        do {
-            if let limit = failsAfter, number > limit { throw RecogniserStopped() }
-            let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
-            if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
-            return words
-        } catch {
-            let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
-            // The failure seen is the system's own (the Neural Engine losing its compiled
-            // model), and once it starts it lasts for the life of the process. The same request
-            // on the CPU does not go that way: it is tried, and if it answers the CPU is used
-            // from then on. Slower, and the run keeps its readings.
-            if !(error is RecogniserStopped), !onCPU, let words = try? request(image, region, level, true) {
-                lock.lock()
-                self.onCPU = true
-                lock.unlock()
-                _ = settle(nil)
-                say(warning("text recognition failed (\(why)) and answers on the CPU: it is run there from now on, which is slower."))
+        // One request at a time, the driver's first (`RecognitionGate`).
+        return recognitionGate.run(RecognitionPriority.current) { () -> [Word]? in
+            do {
+                if let limit = failsAfter, number > limit { throw RecogniserStopped() }
+                let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
+                if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
                 return words
+            } catch {
+                let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
+                // The failure seen is the system's own (the Neural Engine losing its compiled
+                // model), and once it starts it lasts for the life of the process. The same request
+                // on the CPU does not go that way: it is tried, and if it answers the CPU is used
+                // from then on. Slower, and the run keeps its readings.
+                if !(error is RecogniserStopped), !onCPU, let words = try? request(image, region, level, true) {
+                    lock.lock()
+                    self.onCPU = true
+                    lock.unlock()
+                    _ = settle(nil)
+                    say(warning("text recognition failed (\(why)) and answers on the CPU: it is run there from now on, which is slower."))
+                    return words
+                }
+                if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
+                return nil
             }
-            if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
-            return nil
         }
     }
 
@@ -202,6 +205,72 @@ final class Recogniser: @unchecked Sendable {
 }
 struct RecogniserStopped: Error {}
 let recogniser = Recogniser()
+
+// MARK: - One request at a time, the driver's first
+
+/// Who is asking the recogniser. The system recogniser answers one request at a time in a
+/// process, however many threads ask at once: two reads of a whole window together took twice as
+/// long as one, and a read of a small strip made while a lane read a whole window waited 220 to
+/// 290 ms for it (measured 2026-12-05; on the CPU just the same). Asked by turns, the driver's
+/// read (a look it acts on) goes before the HUD's (cash and coins), and those before the lanes'
+/// (readings that can wait). A read under way is never cut short: the driver waits for one at
+/// the most.
+enum RecognitionPriority: Int, Sendable, CaseIterable {
+    case lane = 0, hud = 1, driver = 2
+
+    var name: String {
+        switch self {
+        case .lane: return "lane"
+        case .hud: return "hud"
+        case .driver: return "driver"
+        }
+    }
+
+    private static let key = "towercollect.recognitionPriority"
+
+    /// The priority of the thread asking: the one it was given (`mark`), else a lane's.
+    static var current: RecognitionPriority {
+        (Thread.current.threadDictionary[key] as? Int).flatMap(RecognitionPriority.init(rawValue:)) ?? .lane
+    }
+
+    /// Gives the calling thread its priority for the rest of its life.
+    static func mark(_ priority: RecognitionPriority) {
+        Thread.current.threadDictionary[key] = priority.rawValue
+    }
+}
+
+/// Lets one request to the recogniser through at a time: a waiting request of a higher priority
+/// goes first, and among the same priority any may. The time each waited is counted under
+/// "recogniser: waited, <priority>" (Timing.swift), which says whether the lanes still hold the
+/// driver up.
+final class RecognitionGate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var busy = false
+    private var waiting = [Int](repeating: 0, count: RecognitionPriority.allCases.count)
+
+    func run<T>(_ priority: RecognitionPriority, _ work: () throws -> T) rethrows -> T {
+        let began = DispatchTime.now().uptimeNanoseconds
+        condition.lock()
+        waiting[priority.rawValue] += 1
+        while busy || waiting[(priority.rawValue + 1)...].contains(where: { $0 > 0 }) { condition.wait() }
+        waiting[priority.rawValue] -= 1
+        busy = true
+        condition.unlock()
+        timings.add("recogniser: waited, \(priority.name)", Double(DispatchTime.now().uptimeNanoseconds - began) / 1e9)
+        defer {
+            condition.lock()
+            busy = false
+            condition.broadcast()
+            condition.unlock()
+        }
+        return try work()
+    }
+
+    /// Requests waiting now, by priority: for a test.
+    var waitingNow: [Int] { condition.withLock { waiting } }
+}
+
+let recognitionGate = RecognitionGate()
 
 /// When a capture gives up on a failing recogniser. The failure lasts for the life of the
 /// process and a new process has a recogniser that works, so a run that `./capture` started
@@ -247,6 +316,8 @@ func visionWords(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognit
 private func visionWordsUnpooled(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel, onCPU: Bool) throws -> [Word] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = level
+    // Pinned, so that a new system does not change the readings under the same code unawares.
+    request.revision = VNRecognizeTextRequestRevision3
     request.usesLanguageCorrection = false
     request.recognitionLanguages = ["en-US"]
     if let region = region { request.regionOfInterest = region }
@@ -273,6 +344,19 @@ func recognise(_ shot: Shot, as preparation: Preparation = preparations[0], regi
 /// The same for an image read once, in the first preparation.
 func recognise(_ image: CGImage, region: CGRect? = nil, level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
     recognise(Shot(image), region: region, level: level)
+}
+
+/// The words in some parts of a picture, read as one request over the smallest rectangle that holds
+/// them all, each word's box given back in the whole picture's fractions. One request is cheaper
+/// than one a part: the cash, the coins and the perk bar at the top of the window took 51 ms
+/// together, and 93 to 108 ms apart (2026-12-05).
+func recogniseParts(_ image: CGImage, _ regions: [CGRect], level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    let union = regions.reduce(CGRect.null) { $0.union($1) }.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    guard !union.isNull, !union.isEmpty else { return [] }
+    return recognise(image, region: union, level: level).map { word in
+        Word(text: word.text, box: CGRect(x: union.minX + word.box.minX * union.width, y: union.minY + word.box.minY * union.height,
+                                          width: word.box.width * union.width, height: word.box.height * union.height))
+    }
 }
 
 /// The height of one line of panel text. The median over every word read, because the box around

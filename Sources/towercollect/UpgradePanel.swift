@@ -218,6 +218,12 @@ final class UpgradeState: @unchecked Sendable {
     /// The wave of the last visit to the panel this battle, or of the last look at the cash that
     /// found nothing to buy: where the preset's `everyWaves` counts from.
     var lastVisitWave: Int? = nil
+    /// The driver's trip (`driver.tripsBegun`) at the last visit: visits by the cash are at least
+    /// `cashVisitGap` waves shown apart.
+    var lastVisitTrip: Int? = nil
+    /// The stats whose info pop-up has been read this battle: it is read again only when the
+    /// card's price is not one the table has near the counted level, or says fewer.
+    var infoRead: Set<UpgradeKey> = []
 
     /// Whether this battle's levels are known: it was seen from its start, or an export of it has
     /// been read.
@@ -277,6 +283,8 @@ final class UpgradeState: @unchecked Sendable {
         battleBegan = nil
         unavailable = []
         lastVisitWave = nil
+        lastVisitTrip = nil
+        infoRead = []
         choose(from: export)
     }
 
@@ -287,6 +295,8 @@ final class UpgradeState: @unchecked Sendable {
         battleBegan = date
         unavailable = []
         lastVisitWave = nil
+        lastVisitTrip = nil
+        infoRead = []
         choose(from: export)
     }
 
@@ -348,16 +358,37 @@ func startUpgrades(_ asked: String) -> UpgradeState {
 
 /// A look at the battle screen with the panel showing, or nil (the modal is open, a pop-up).
 func panelLook() -> (look: Look, panel: UpgradePanelView)? {
-    guard let seen = look() else { return nil }
+    let clock = TimedScope("upgrade: panel look"); defer { clock.end() }
+    // The panel's part of the window and the cash's, read: not the whole window (the battle above
+    // the panel and the bar have nothing it needs), about half the time.
+    guard let window = findWindow(owner: options.app), let image = picture(of: window) else { return nil }
+    clickWindow = window
+    let words = recogniseParts(image, [upgradePanelRegion]) + recogniseParts(image, [hudRegion])
+    let seen = Look(window: window, image: image, words: words)
+    if options.stats { hudReader.take(words: words, hudPlace(at: captureStamp().name)) }
     let panel = seen.upgradePanel
     return panel.headingDown == nil ? nil : (seen, panel)
 }
+
+/// The part of the window the upgrade panel is in, in the recogniser's fractions: its heading
+/// (0.64 down on a window 1284 × 1902), the cards and the tab icons under them.
+let upgradePanelRegion = CGRect(x: 0, y: 0, width: 1, height: 0.41)
+
+/// The strip of the panel's heading and multiplier, in the recogniser's fractions: what changes
+/// when its tab or its multiplier does.
+func panelHeadingRegion(_ panel: UpgradePanelView) -> CGRect {
+    let down = panel.headingDown ?? 0.64
+    return CGRect(x: 0, y: 1 - down - 0.03, width: 1, height: 0.06)
+}
+
+/// The part of the panel's list the cards scroll in, in the recogniser's fractions.
+let upgradeListRegion = CGRect(x: 0, y: 0.04, width: 1, height: 0.28)
 
 /// Closes the multiplier choices if they are open, by picking the one in use again. Gives the
 /// look after, with the heading back.
 func closeMultiplierChoices(_ now: (look: Look, panel: UpgradePanelView)) -> (look: Look, panel: UpgradePanelView)? {
     guard now.panel.choices != nil, let at = now.panel.multiplierAt else { return now }
-    tap(pointIn(now.look.window, fx: at.across, fy: at.down), wait: 0.35)
+    tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices closed", in: now.look.window)
     return panelLook()
 }
 
@@ -368,7 +399,7 @@ func showUpgradeTab(_ tab: UpgradeTab) -> (look: Look, panel: UpgradePanelView)?
         guard let seen = panelLook(), let now = closeMultiplierChoices(seen) else { pause(0.3); continue }
         if now.panel.tab == tab { return now.panel.multiplier == "x1" ? now : multiplierToX1() }
         if attempt == 3 { break }
-        tap(pointIn(now.look.window, fx: upgradeTabAcross[tab]!, fy: upgradeTabsDown), wait: 0.4)
+        tapUntilChanged(pointIn(now.look.window, fx: upgradeTabAcross[tab]!, fy: upgradeTabsDown), region: panelHeadingRegion(now.panel), label: "the panel's tab", in: now.look.window)
     }
     return nil
 }
@@ -378,20 +409,43 @@ func multiplierToX1() -> (look: Look, panel: UpgradePanelView)? {
     for _ in 0..<6 where !stopRequested {
         guard let now = panelLook() else { pause(0.3); continue }
         if let choices = now.panel.choices, let down = now.panel.headingDown {
-            tap(pointIn(now.look.window, fx: choices["x1"] ?? multiplierChoiceAcross["x1"]!, fy: down), wait: 0.4)
+            tapUntilChanged(pointIn(now.look.window, fx: choices["x1"] ?? multiplierChoiceAcross["x1"]!, fy: down), region: panelHeadingRegion(now.panel), label: "x1 picked", in: now.look.window)
             continue
         }
         if now.panel.multiplier == "x1" { return now }
         guard let at = now.panel.multiplierAt else { return nil }
-        tap(pointIn(now.look.window, fx: at.across, fy: at.down), wait: 0.4)
+        tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices opened", in: now.look.window)
     }
     return nil
 }
 
-/// Drags the list one row and a half: `down` brings later cards up.
-func scrollUpgradeList(_ window: GameWindow, down: Bool) {
-    let low = 0.92, high = 0.76
-    drag(from: pointIn(window, fx: listDragAcross, fy: down ? low : high), to: pointIn(window, fx: listDragAcross, fy: down ? high : low), settle: 0.35)
+/// Drags the list `by` of the window's height (a row and a half unless told: about 0.1 a row),
+/// 0.2 at the most: `down` brings later cards up. Both ends of the drag stay inside the list,
+/// which runs from under the panel's heading (0.67 down) to over the tab icons: a drag that began
+/// at 0.66, on the heading, moved nothing, and the list was taken to be at its end (2026-12-05,
+/// Health "not found" on the Defense tab). The drag eases out at its end so that the list keeps
+/// little of its speed, and the list is watched until it is still (it was a fixed 0.35 s).
+func scrollUpgradeList(_ window: GameWindow, down: Bool, by: Double = 0.16) {
+    let low = 0.92, high = low - min(0.2, max(0.04, by))
+    drag(from: pointIn(window, fx: listDragAcross, fy: down ? low : high), to: pointIn(window, fx: listDragAcross, fy: down ? high : low), settle: 0, slowing: true)
+    if waitUntilStill("the upgrade list", region: upgradeListRegion, frames: 2, deadline: 0.6, in: window) == nil { pause(0.05) }
+}
+
+/// How far the panel's list must move for the card at `target` (its place in the tab's order,
+/// two cards a row) to come into view, as a fraction of the window's height (positive: later
+/// cards come up), from the cards showing (each with its place and how far down it is). Nil when
+/// fewer than two rows show, so the rows' spacing is not known.
+func upgradeListDistance(to target: Int, showing: [(index: Int, down: Double)]) -> Double? {
+    let rows = Dictionary(grouping: showing, by: { $0.index / 2 }).mapValues { cards in cards.map(\.down).reduce(0, +) / Double(cards.count) }
+    let ordered = rows.sorted { $0.key < $1.key }
+    guard ordered.count >= 2, let first = ordered.first, let last = ordered.last, last.key > first.key else { return nil }
+    let pitch = (last.value - first.value) / Double(last.key - first.key)
+    guard pitch > 0.02 else { return nil }
+    let row = target / 2
+    // The middle of the rows showing is where the card is brought.
+    let middleRow = Double(first.key + last.key) / 2, middleDown = (first.value + last.value) / 2
+    let targetDown = middleDown + (Double(row) - middleRow) * pitch
+    return targetDown - middleDown
 }
 
 /// Brings an upgrade's card into view on its tab, scrolling towards it, and gives it. Nil when it
@@ -401,9 +455,11 @@ func scrollUpgradeList(_ window: GameWindow, down: Bool) {
 /// of them is known), the list is searched down and then up. A list that stops moving the way the
 /// card must be is at its end: the card is not there.
 func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
+    let clock = TimedScope("upgrade: find a card"); defer { clock.end() }
     guard var now = showUpgradeTab(info.key.tab) else { return nil }
     var down = true
     var ends: Set<Bool> = []
+    var lastJump: Bool? = nil, jumpsTurned = false
     for _ in 0..<16 where !stopRequested {
         let shown = now.panel.cards.compactMap { card in cardUpgrade(card, tab: info.key.tab, table: table).map { (card, $0) } }
         if let found = shown.first(where: { $0.1.key == info.key }) { return (now.look, found.0) }
@@ -416,7 +472,17 @@ func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: Up
             down.toggle()
         }
         let before = now.panel.cards.map(\.name)
-        scrollUpgradeList(now.look.window, down: down)
+        // The cards showing say how far the one wanted is: the list is moved that far at once. A
+        // stat not unlocked shows no card, so the places can be off by the cards missing: once a
+        // jump has gone past the card and the way turns, the list goes a row and a half at a time.
+        let showing = shown.map { (index: $0.1.key.index, down: $0.0.down) }
+        if sure, let jumped = lastJump, jumped != down { jumpsTurned = true }
+        if sure, !jumpsTurned, let distance = upgradeListDistance(to: info.key.index, showing: showing) {
+            scrollUpgradeList(now.look.window, down: distance > 0, by: abs(distance))
+            lastJump = distance > 0
+        } else {
+            scrollUpgradeList(now.look.window, down: down)
+        }
         guard let again = panelLook() else { return nil }
         now = again
         if now.panel.cards.map(\.name) == before { ends.insert(down) }
@@ -446,6 +512,7 @@ func cardAgain(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: U
 /// The cash on the panel, from a look made now: three tries. (It is read whether or not the
 /// panel's heading is.)
 func cashNow() -> Double? {
+    let clock = TimedScope("upgrade: cash by a whole look"); defer { clock.end() }
     for attempt in 0..<3 where !stopRequested {
         if attempt > 0 { pause(0.2) }
         if let cash = look()?.upgradePanel.cash { return cash }
@@ -471,6 +538,10 @@ struct BuyResult {
     /// The level the stat's info pop-up said, and the one its price said when that was another.
     var levelByInfo: Int? = nil
     var levelByPrice: Int? = nil
+    /// The cash on the panel at the buy's first look and its last. The game is paused, so one
+    /// buy's last is the next one's first: no look is made for the cash alone.
+    var cashBefore: Double? = nil
+    var cashAfter: Double? = nil
 }
 
 /// Buys what is still wanted of one planned buy at x1. Before any tap the stat's level is checked.
@@ -489,7 +560,9 @@ struct BuyResult {
 /// by (`BuyCount`). The game is paused, so nothing else moves either. A card that cannot be read
 /// after a burst is found again; if it still cannot, the burst is counted by the cash and a
 /// picture is kept. `taps` is what the visit has left.
-func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int, checkInfo: Bool = false) -> BuyResult {
+func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int, checkInfo: Bool = false, infoAllowed: Bool = true,
+               cashKnown: Double? = nil) -> BuyResult {
+    let clock = TimedScope("upgrade: one stat bought"); defer { clock.end() }
     guard let (first, firstCard) = findCard(info, table: state.table) else {
         state.unavailable.insert(info.key)
         return BuyResult(note: "its card was not found on the \(info.key.tab.rawValue) tab")
@@ -498,8 +571,14 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     // A price not read: the card once more, and with none still, nothing is bought blind.
     if card.price == nil, !card.maxed, let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
     var result = BuyResult(priceBefore: card.price, priceAfter: card.price)
+    result.cashBefore = seen.upgradePanel.cash
+    result.cashAfter = result.cashBefore
     if card.maxed { result.note = "the card shows Max"; return result }
-    if checkInfo {
+    // The info pop-up is read at a stat's first buy in the battle (`checkInfo`), and again only
+    // when the card's price says nothing of its level here (it is looked for from the counted
+    // level up: free levels show as more, and are taken from the price). Once a visit at the most
+    // (`infoAllowed`).
+    if infoAllowed, checkInfo || gainedOnCard(card, info, levels: state.levels) == nil {
         // The level by the stat's own info pop-up, taken into the levels as it is read.
         let (level, closed) = levelFromInfo(card, on: seen, info)
         guard closed else {
@@ -539,7 +618,11 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         result.note = "its \(result.levelByInfo == nil ? "card" : "info") says level \(levelNow): already at the \(buy.aim) this buy was for"
         return result
     }
-    var tally = BuyCount(info, start: state.levels.gained(info.key), cash: seen.upgradePanel.cash ?? cashNow())
+    // The cash the panel shows; else what the visit last saw of it (the game is paused, so it
+    // stands); and a look for it only when neither is known. (Not the live reading of the top left:
+    // a big drop by an earlier buy waits there for a second reading, and the count would be credited
+    // with levels the cash never paid for.)
+    var tally = BuyCount(info, start: state.levels.gained(info.key), cash: seen.upgradePanel.cash ?? cashKnown ?? cashNow())
     var misses = 0, burstSize = 1
     /// Takes a look's count into the levels and the result. Gives the levels newly counted.
     func counted(gained: Int?, cash: Double?) -> Int {
@@ -553,16 +636,21 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     }
     while tally.levels < wanted, taps > 0, !stopRequested, !card.maxed {
         let size = min(burstSize, wanted - tally.levels, taps)
+        let cardRegion = CGRect(x: max(0, card.across - 0.15), y: max(0, 1 - card.down - 0.05), width: 0.3, height: 0.1)
         burst(pointIn(seen.window, fx: card.across, fy: card.down), count: size)
         taps -= size
         tally.tapped(size)
-        pause(0.25)
+        // The card's price and level move as the taps buy, and stand still once the last has: that
+        // is watched for (a fixed 0.25 s before). The game is paused, so nothing else moves there.
+        _ = waitUntilStill("the card after a burst", region: cardRegion, frames: 3, deadline: 0.3, in: seen.window)
         guard let (after, again) = cardAgain(info, table: state.table) else {
             // The taps were sent, and what they bought shows in the cash.
             let file = "upgrade-unread-\(captureStamp().name).png"
-            if let shot = look() { writePNG(shot.image, to: "\(outDir)/\(file)") }
+            if let shot = look() { keepPicture(shot.image, to: "\(outDir)/\(file)") }
             let before = tally.levels
-            _ = counted(gained: nil, cash: cashNow())
+            let cash = cashNow()
+            if let cash = cash { result.cashAfter = cash }
+            _ = counted(gained: nil, cash: cash)
             result.note = "its card could not be read after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")"
                 + (tally.levels > before ? ": the last \(tally.levels - before) counted by the cash" : "") + " (\(file))"
             return result
@@ -572,6 +660,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         let got = counted(gained: now, cash: after.upgradePanel.cash)
         seen = after
         card = again
+        if let cash = after.upgradePanel.cash { result.cashAfter = cash }
         if got > 0 {
             misses = 0
             burstSize = 10
@@ -594,18 +683,36 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         say(warning("the upgrade panel was not found, or its multiplier would not go to x1: nothing bought."))
         return (0, 0, [])
     }
-    guard let cash = now.panel.cash ?? state.levels.export?.cash, let plan = state.plan(wave: wave, cash: cash), !plan.buys.isEmpty else { return (0, 0, []) }
+    // The cash the panel shows; else the top left's as last read (Cash.swift); the export's only
+    // when neither is known: it is minutes old, and a battle's cash moves (2026-12-05: a visit
+    // whose panel cash went unread planned 116 levels by the export's cash, with $0.5M on hand).
+    // Taken at the least the screen could mean (`cashSurely`).
+    guard let cash = now.panel.cash ?? liveCash(within: 5) ?? state.levels.export?.cash,
+          let plan = state.plan(wave: wave, cash: cashSurely(cash)), !plan.buys.isEmpty else { return (0, 0, []) }
     var taps = options.upgradeTaps, total = 0, cost = 0.0
     var lines: [[String: Any]] = []
-    // Each stat's info pop-up is read once a visit, at its first buy: later rungs go by the count.
-    var infoRead: Set<UpgradeKey> = []
-    for buy in plan.buys where !stopRequested && taps > 0 {
+    // Each stat's info pop-up is read once a visit at the most, and at its first buy in the
+    // battle (`UpgradeState.infoRead`): later ones go by the count and the card's price.
+    var infoTried: Set<UpgradeKey> = []
+    // The cash the panel showed last: the game is paused, so what one buy leaves is what the next has.
+    var cashKnown: Double? = now.panel.cash
+    let buys = visitOrder(plan.buys, startingOn: now.panel.tab, taps: taps)
+    for (place, buy) in buys.enumerated() where !stopRequested && taps > 0 {
         guard let info = state.table[buy.key] else { continue }
-        let cashBefore = cashNow()
-        let result = buyLevels(info, buy: buy, state: state, taps: &taps, checkInfo: !infoRead.contains(buy.key))
-        infoRead.insert(buy.key)
-        // The cash after, from a look made after: never the one from before the buy.
-        let cashAfter = cashNow()
+        // The cash left pays for no level of it: not looked for, and not tapped.
+        let gained = state.levels.gained(info.key)
+        if let cash = cashKnown, gained >= 0, gained < info.prices.count, shownCash(info.prices[gained]) > cash {
+            recordEvent("upgradeBought", ["stat": info.name, "planned": buy.levels, "levels": 0, "cost": 0.0, "level": state.levels.level(info.key),
+                                          "gained": gained, "taps": 0, "cashBefore": cash, "aim": buy.aim, "note": "the cash left does not pay for a level"])
+            continue
+        }
+        let result = buyLevels(info, buy: buy, state: state, taps: &taps, checkInfo: !state.infoRead.contains(buy.key),
+                               infoAllowed: !infoTried.contains(buy.key), cashKnown: cashKnown)
+        infoTried.insert(buy.key)
+        if result.levelByInfo != nil { state.infoRead.insert(buy.key) }
+        let cashBefore = result.cashBefore ?? cashKnown
+        let cashAfter = result.cashAfter ?? cashBefore
+        cashKnown = cashAfter
         var line: [String: Any] = ["stat": info.name, "planned": buy.levels, "levels": result.levels, "cost": result.cost,
                                    "level": state.levels.level(info.key), "gained": state.levels.gained(info.key), "taps": result.taps]
         if let before = cashBefore { line["cashBefore"] = before }
@@ -617,6 +724,8 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let by = result.countedBy { line["countedBy"] = by }
         if let note = result.note { line["note"] = note }
         line["aim"] = buy.aim
+        // Where the buy stood in the preset's order, when the visit made them in another (by tab).
+        if let index = plan.buys.firstIndex(of: buy), index != place { line["planOrder"] = index + 1 }
         if let level = result.levelBefore { line["levelBefore"] = level }
         if let level = result.levelByInfo { line["levelByInfo"] = level }
         if let level = result.levelByPrice { line["levelByPrice"] = level }
@@ -637,60 +746,87 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     return (total, cost, lines)
 }
 
-/// A visit to the panel during the run: the modal is closed and the game paused (as a sweep of
-/// STATS does), the plan bought, and the game set going again on STATS.
+/// A visit to the panel during the run: the modal closed and the game paused (`pauseForWork`),
+/// the plan bought, and the game set going again on STATS.
 ///
-/// `thenSweep`: a sweep of STATS is due as well, and is made under the same pause. The game is
-/// then left paused with the modal closed, which is where a sweep begins, and the sweep sets it
-/// going again. (They were two pauses, each with its own closing, pausing, speed and opening.)
+/// `thenSweep`: a sweep of STATS is due as well, and is made under the same pause: the game is
+/// left paused with the modal closed, which is where a sweep begins, and the sweep sets it going
+/// again. (They were two pauses, each with its own closing, pausing, speed and opening.)
 ///
-/// `ifAffordable`: no export has said what the cash is (a visit by the preset's `everyWaves`), so
-/// the cash is read off the battle screen once the modal is closed, and when it buys nothing of
-/// the preset the modal is opened again without pausing the game. A cash that cannot be read is
-/// looked for on the panel, as any visit does.
+/// `ifAffordable`: no reading of the cash is at hand (`liveCash`), so it is read off the battle
+/// screen once the modal is closed, and when it buys nothing of the preset the modal is opened
+/// again without pausing the game.
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false) {
+    let clock = TimedScope("upgrade visit"); defer { clock.end() }
     let began = AwakeClock()
     let wave = driver.wave ?? 0
-    let closed = closeModal()
-    takeGemsInSight(closed, during: "upgrade visit")
-    if ifAffordable, !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cash), plan.buys.isEmpty {
-        state.lastVisitWave = wave
-        state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
-        if !stopRequested { _ = showStats() }
-        nothingKnownSince = nil
-        recordEvent("upgradeCheck", ["why": why, "preset": state.preset?.name ?? "", "cash": cash, "waiting": state.waiting ?? "",
-                                     "seconds": (began.seconds() * 100).rounded() / 100])
-        return
+    var laps = Laps()
+    if ifAffordable {
+        let closed = closeModal()
+        takeGemsInSight(closed, during: "upgrade visit")
+        if !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cash), plan.buys.isEmpty {
+            state.lastVisitWave = wave
+            state.lastVisitTrip = driver.tripsBegun
+            state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
+            if !stopRequested { backToStats() }
+            nothingKnownSince = nil
+            recordEvent("upgradeCheck", ["why": why, "preset": state.preset?.name ?? "", "cash": cash, "waiting": state.waiting ?? "",
+                                         "seconds": (began.seconds() * 100).rounded() / 100])
+            return
+        }
     }
-    let pause: SpeedOutcome? = stopRequested ? nil : setSpeed(0, must: false)
-    let paused = pause?.isAt(0) ?? false
+    // How long the game stood still for the visit: from the clicks that pause it to the ones that
+    // set it going again (or to the hand-over to a sweep, which counts its own).
+    let paused = pauseForWork("upgrade visit")
+    laps.lap("upgrade visit: pause")
     state.lastVisitWave = wave
+    state.lastVisitTrip = driver.tripsBegun
     // Buying goes by a panel that stands still: with the game running, cash and free levels move
     // under the count (2026-12-03, 03:52: the cash fell by what fits no number of levels).
     var result: (levels: Int, cost: Double, lines: [[String: Any]]) = (0, 0, [])
-    if paused, !stopRequested {
+    if paused.paused, !stopRequested {
         result = buyPlanned(state, wave: wave)
-    } else if !stopRequested, pause != .battleOver {
+    } else if !stopRequested, paused.pause != .battleOver {
         print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
     }
-    let sweepNext = thenSweep && paused && !stopRequested
+    laps.lap("upgrade visit: buying")
+    let sweepNext = thenSweep && paused.paused && !stopRequested
+    var pausedSeconds = paused.since.seconds()
     if !sweepNext {
-        if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain {
-            let back = setSpeed(options.gameSpeed, must: false)
-            if let text = AfterPause.warning(for: back, after: "to buy upgrades") { print(timePrefix(stamp()) + warning(text)) }
-        }
-        if !stopRequested, pause != .battleOver { _ = showStats() }
+        let resumed = resumeAfterWork(paused, what: "to buy upgrades")
+        pausedSeconds = resumed.pausedSeconds
+        laps.lap("upgrade visit: unpause")
+        if !stopRequested, paused.pause != .battleOver, resumed.back != .battleOver { backToStats() }
+        laps.lap("upgrade visit: STATS again")
     }
     nothingKnownSince = nil
     // The game stood still for the visit: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
     // Seconds awake: a visit the Mac slept through is not that much longer (`SleepWatch`).
     let seconds = began.seconds()
-    if paused { driver.held(seconds) }
-    recordEvent("upgradeVisit", ["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
-                                 "seconds": (seconds * 100).rounded() / 100, "paused": paused, "stats": result.lines.count,
-                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? ""])
-    if sweepNext { sweepDuringRun(alreadyPaused: true) }
+    if paused.paused { driver.held(pausedSeconds) }
+    var held: [String: Any] = [:]
+    if paused.paused { held["pausedSeconds"] = (pausedSeconds * 100).rounded() / 100 }
+    recordEvent("upgradeVisit", held.merging(["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
+                                 "seconds": (seconds * 100).rounded() / 100, "paused": paused.paused, "stats": result.lines.count,
+                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? ""]) { first, _ in first })
+    if sweepNext { sweepDuringRun(handedOver: paused) }
+}
+
+/// The order a visit makes its buys in: the tab on show first, then the others, each in the order
+/// of its cards, so that the panel changes tab and scrolls as little as it can. The game is paused,
+/// so the cash the plan was made with pays for them in any order. When the taps a visit may send
+/// (`--upgrade-taps`) would not cover the plan, it is kept in the preset's order: the taps go to
+/// what the preset puts first. Buys of one stat keep their order (a lower aim first).
+func visitOrder(_ buys: [PlannedBuy], startingOn tab: UpgradeTab?, taps: Int) -> [PlannedBuy] {
+    guard buys.reduce(0, { $0 + $1.levels }) <= taps else { return buys }
+    func rank(_ key: UpgradeKey) -> Int {
+        let tabRank = key.tab == tab ? 0 : 1 + (UpgradeTab.allCases.firstIndex(of: key.tab) ?? 0)
+        return tabRank * 10_000 + key.index
+    }
+    return buys.enumerated().sorted { a, b in
+        rank(a.element.key) != rank(b.element.key) ? rank(a.element.key) < rank(b.element.key) : a.offset < b.offset
+    }.map { $0.element }
 }
 
 /// Whether the set-up's battle is a fresh one, bought for from the workshop levels: begun by
@@ -744,6 +880,35 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
     return !plan.buys.isEmpty
 }
 
+/// Whether to visit the panel now by the cash the top left shows (Cash.swift): read within the
+/// last two seconds, and buying some level of the preset now; and at least `cashVisitGap` waves
+/// shown since the last visit. The modal is not closed to find out: the cash stands above it.
+func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
+    guard recogniser.failure == nil, state.preset != nil, !state.presetIsStale(now: now), state.levelsKnown,
+          let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
+    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, everyWaves: state.preset?.everyWaves) else { return false }
+    return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
+}
+
+/// The least the cash can be, as the screen writes it: its last written digit cut off. The game
+/// cuts, not rounds, so "$3.85M" is 3.85M to 3.8599M, and a price written the same may be more
+/// than the cash (2026-12-05: a visit tapped "$3.85M" with "$3.85M" on hand, and it bought nothing).
+func cashSurely(_ shown: Double) -> Double {
+    guard shown >= 1000 else { return shown }
+    return shown - pow(1000, (log10(shown) / 3).rounded(.down)) / 100
+}
+
+/// Waves shown at the least between two visits made by the cash: three, or the preset's
+/// `everyWaves` when it asks for more.
+func cashVisitGap(everyWaves: Int?) -> Int { max(3, everyWaves ?? 0) }
+
+/// Whether a visit by the cash may be made with `shown` waves shown so far, the last visit made at
+/// `lastVisitTrip` (nil: none this battle).
+func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, everyWaves: Int?) -> Bool {
+    guard let last = lastVisitTrip else { return true }
+    return shown - last >= cashVisitGap(everyWaves: everyWaves)
+}
+
 /// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`). Not while the
 /// card preset the choice went by is too old to buy by.
 func upgradesDueByWaves(_ state: UpgradeState) -> Bool {
@@ -771,7 +936,7 @@ func probeUpgrades() {
     print("multiplier: \(x1.panel.multiplier ?? "?")   cash: \(x1.panel.cash.map { "$" + abbreviated($0) } ?? "not read")")
     for tab in UpgradeTab.allCases where !stopRequested {
         guard var now = showUpgradeTab(tab) else { print("\(tab.heading): the tab would not come up"); continue }
-        _ = writePNG(now.look.image, to: "\(outDir)/upgrades-\(tab.rawValue).png")
+        _ = keepPicture(now.look.image, to: "\(outDir)/upgrades-\(tab.rawValue).png")
         print(paint(tab.heading, .bold))
         var printed: Set<String> = []
         var lastNames = ""
@@ -871,4 +1036,8 @@ func readUpgradePicture(_ path: String) {
               + (card.maxed ? "Max" : (card.price.map { "$" + abbreviated($0) } ?? "?")) + (card.count.map { "  x\($0)" } ?? "")
               + (info == nil ? paint("   (no such upgrade)", .yellow) : String(format: "   at %.3f, %.3f", card.across, card.down)))
     }
+    // As a visit reads it (`panelLook`): the panel's part of the window and the cash's alone.
+    let parts = readUpgradePanel(recogniseParts(image, [upgradePanelRegion]) + recogniseParts(image, [hudRegion]))
+    print("as a visit reads it: tab \(parts.tab?.rawValue ?? "none"), heading \(parts.headingDown.map { String(format: "%.3f", $0) } ?? "not found"), multiplier \(parts.multiplier ?? "?"), "
+        + "\(parts.cards.count) cards (\(parts.cards.map(\.name).joined(separator: ", ")))")
 }

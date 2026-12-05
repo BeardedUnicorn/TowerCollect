@@ -164,8 +164,11 @@ enum StatsListMap {
 /// TOWER_SWEEP=speed,every for other figures.
 struct SweepRecording: Sendable, Equatable {
     var on = true
-    var speed = 1.5
-    var every = 0.15
+    /// 2.5 heights a second, a frame every 0.09 s: the frames as far apart on the list as at the
+    /// 1.5 and 0.15 used before, the film 2.6 s instead of 4.0 (every pass covered the list on the
+    /// live run of 2026-12-05).
+    var speed = 2.5
+    var every = 0.09
 
     init(_ text: String?) {
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }

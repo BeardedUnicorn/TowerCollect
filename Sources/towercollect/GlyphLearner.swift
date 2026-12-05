@@ -19,6 +19,7 @@
 
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// The three sets of drawings.
 enum GlyphSet: String, Codable, Sendable, CaseIterable {
@@ -458,10 +459,13 @@ func learnStats(_ pixels: Pixels, _ cells: [String: GlyphRun], _ reading: StatsR
 func learnMore(_ sweep: StatsSweep, run: String? = nil) -> (taught: Int, learned: Int) {
     guard learningEnabled else { return (0, 0) }
     if matcherAvailable { _ = glyphTemplates() }
-    learningLock.lock()
-    defer { learningLock.unlock() }
+    // The lessons are worked out from a copy of the drawings, outside the learning lock: a sweep's
+    // are read on a lane while the game runs, and the driver's every look at the title waits on
+    // that lock. Only the teaching holds it.
     let drawings = statsIndex
     let found = sweep.lessons { shapes, letters in contradicted(shapes, by: letters, in: drawings) }
+    learningLock.lock()
+    defer { learningLock.unlock() }
     var lessons = Lessons(tier: sweep.tier, wave: sweep.wave ?? 0)
     if let run = run { lessons.run = run }
     let before = learnedCount
@@ -544,22 +548,45 @@ func writeLearned(_ templates: GlyphTemplates, to path: String, keepingOld: Bool
 
 /// Writes the drawings learned so far beside the templates, while capturing. A learned file that
 /// could not be read whole is kept, under another name, the first time this writes.
+///
+/// Its callers hold the learning lock, and so did the writing: half a megabyte of JSON, while the
+/// driver's every look at the title (`titleKey`) waited on the same lock. Now what is to be
+/// written is taken under the lock, and written on a queue of its own; when several are queued,
+/// only the newest is written. `finishSavingLearned` waits for the last.
 func saveLearned() {
     guard learningPersists else { return }
-    var laps = Laps()
-    defer { laps.lap("saveLearned") }
     let pending = GlyphSet.allCases.flatMap { learning.learners[$0]!.pending($0) }
     learned.pending = pending.isEmpty ? nil : pending
-    do {
-        if let aside = try writeLearned(learned, to: learnedPath, keepingOld: learning.learnedFileSuspect != nil) {
-            print(warning("the learned drawings in \(learnedPath) were kept as \(aside): \(learning.learnedFileSuspect ?? "")."))
+    let snapshot = learned
+    let generation = learnedSaveGeneration.add(1, ordering: .relaxed).newValue
+    learnedSaves.async {
+        // A newer save is queued behind this one: it writes everything this would.
+        guard learnedSaveGeneration.load(ordering: .relaxed) == generation else { return }
+        var laps = Laps()
+        defer { laps.lap("saveLearned") }
+        let suspect = learningLock.withLock { learning.learnedFileSuspect }
+        do {
+            let aside = try writeLearned(snapshot, to: learnedPath, keepingOld: suspect != nil)
+            learningLock.withLock {
+                if let aside = aside { print(warning("the learned drawings in \(learnedPath) were kept as \(aside): \(suspect ?? "")."))}
+                learning.learnedFileSuspect = nil
+                learning.saveFailureSaid = false
+            }
+        } catch {
+            learningLock.withLock {
+                // Said once, not at every drawing: the run goes on with what it has learned in memory.
+                guard !learning.saveFailureSaid else { return }
+                learning.saveFailureSaid = true
+                print(warning("could not save the learned drawings to \(learnedPath): \(error.localizedDescription). They will be lost when this run ends."))
+            }
         }
-        learning.learnedFileSuspect = nil
-        learning.saveFailureSaid = false
-    } catch {
-        // Said once, not at every drawing: the run goes on with what it has learned in memory.
-        guard !learning.saveFailureSaid else { return }
-        learning.saveFailureSaid = true
-        print(warning("could not save the learned drawings to \(learnedPath): \(error.localizedDescription). They will be lost when this run ends."))
     }
 }
+
+/// The queue the learned drawings are written on, one save at a time, and the number of the
+/// newest save asked for.
+private let learnedSaves = DispatchQueue(label: "learned drawings", qos: .utility)
+private let learnedSaveGeneration = Atomic<Int>(0)
+
+/// Waits until every save of the learned drawings asked for has been written: before the program ends.
+func finishSavingLearned() { learnedSaves.sync {} }

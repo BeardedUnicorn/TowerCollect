@@ -41,6 +41,7 @@ struct Options: Sendable {
     var stats = false
     var statsProbe = false
     var clickProbe = false
+    var scrollProbe = false
     var foregroundClicks = false
     var noSetup = false
     var gameSpeed = 5.0
@@ -84,6 +85,7 @@ struct Options: Sendable {
     var roundStatsRead: String? = nil
     /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
     var healthRead: String? = nil
+    var cashRead: String? = nil
     var healthLearn: String? = nil
     /// --no-health-looks: the modal is not closed as each wave begins to read the health bar.
     var noHealthLooks = false
@@ -93,7 +95,7 @@ struct Options: Sendable {
 func fail(_ message: String) -> Never {
     reportFailure(message)
     // What has been screenshotted is still read and written. (Not from a lane: it cannot wait for itself.)
-    if capturing, !(Thread.current.name ?? "").hasSuffix("reader"), Thread.current.name != "writer" {
+    if capturing, !(Thread.current.name ?? "").hasSuffix("reader"), !(Thread.current.name ?? "").hasSuffix("writer") {
         capturing = false
         pipeline.drain()
     }
@@ -206,6 +208,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             options.everyWave = true
         case "--stats-probe": options.statsProbe = true
         case "--click-probe": options.clickProbe = true
+        case "--scroll-probe": options.scrollProbe = true
         case "--foreground-clicks": options.foregroundClicks = true
         case "--no-setup": options.noSetup = true
         case "--gems": options.gems = true
@@ -231,6 +234,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--heat-read": options.heatRead = try value(flag)
         case "--round-stats-read": options.roundStatsRead = try value(flag)
         case "--health-read": options.healthRead = try value(flag)
+        case "--cash-read": options.cashRead = try value(flag)
         case "--health-learn": options.healthLearn = try value(flag)
         case "--no-health-looks": options.noHealthLooks = true
         case "--battle-watch": options.battleWatch = true

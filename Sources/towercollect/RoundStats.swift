@@ -238,6 +238,7 @@ func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool, misrea
 /// the list and taps the X; nothing else. If the button opens something else, or the panel will
 /// not close, it is said and recorded, and not tried again this run.
 func readRoundStats(from first: Look, verbose: Bool = false) {
+    let clock = TimedScope("ROUND STATS read"); defer { clock.end() }
     guard let button = first.word(#"^MORE\s*STATS$"#) else { return }
     tap(first.point(button), wait: 0.8)
     guard !stopRequested, var now = look() else { return }
@@ -245,7 +246,7 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
     var files: [String] = []
     func keep(_ image: CGImage) {
         let file = "round-stats-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
-        if writePNG(image, to: "\(outDir)/\(file)") { files.append(file) }
+        if keepPicture(image, to: "\(outDir)/\(file)") { files.append(file) }
     }
     func labels(_ seen: Look) -> String { roundStatsRows(seen.words).map { $0.row.key }.joined(separator: "|") }
     func open(_ seen: Look) -> Bool { seen.popUp?.popUp.name == "Round Stats" }

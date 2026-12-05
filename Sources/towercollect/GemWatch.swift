@@ -171,6 +171,8 @@ func claimAdGems(from first: Look) -> (claimed: Int, clicks: Int, before: Int?, 
     let before = first.gemsShown
     while let claim = seen.claim, claimed < driver.gems.rules.adStackMost, clicks - claimed < 3, !stopRequested {
         let shown = seen.gemsShown
+        // (A fixed second: the button and the counter stand over the battle, whose rain and sparks
+        // move there too, so a change of their pixels does not tell the claim has been taken.)
         tap(seen.point(claim.word), wait: 1.0)
         clicks += 1
         guard let after = look() else { break }
@@ -208,15 +210,16 @@ private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, aft
 /// something else showed one (`GemWatch.sighted`). The look's screenshot is kept as
 /// peek-<time>.png: they are the only pictures a run has of the battle itself.
 func peekForGems() {
+    let clock = TimedScope("gem look"); defer { clock.end() }
     let began = Date()
     // What the health look saw. Taken here, or not at all: the next sighting asks again.
     let sighted = driver.gems.sighted
     driver.gems.clearSighting()
-    closeModal()
+    closeModalQuick()
     var over = false
     defer {
         // (Not when the battle has ended: there is no modal to open, and the loop ends the run.)
-        if !stopRequested, !over { _ = showStats() }
+        if !stopRequested, !over { backToStats() }
         nothingKnownSince = nil
     }
     /// A look that could not be made counts as one that found nothing, for whichever gem was
@@ -270,7 +273,7 @@ func takeGemsInSight(_ seen: Look?, during: String) {
 @discardableResult
 func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Bool, seenDuring: String?, began: Date) -> Look {
     let file = "peek-\(captureStamp().name).png"
-    let kept = writePNG(seen.image, to: "\(outDir)/\(file)")
+    let kept = keepPicture(seen.image, to: "\(outDir)/\(file)")
     var now = seen
     if let wave = driver.wave, floatingDue || (floatingSeen && driver.gems.floatingGemPossible(wave: wave)) {
         let result = tapFloatingGem()
@@ -279,7 +282,8 @@ func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Boo
         if let during = seenDuring { fields["seenDuring"] = during }
         var tapped = false
         if result.taps > 0 {
-            // The counter moves once the gem's animation is over.
+            // The counter moves once the gem's animation is over. (Not watched for by its pixels:
+            // the counter stands over the battle, whose rain and sparks move there too.)
             pause(1.2)
             if let after = look() {
                 let before = seen.gemsShown, shown = after.gemsShown

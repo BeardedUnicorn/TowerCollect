@@ -17,7 +17,10 @@ final class Settings: @unchecked Sendable {
     /// --no-sequence-checks.
     var sequenceChecksEnabled: Bool = true
     /// Which reader reads the panel: "vote", "match", or "auto" (match, then vote). Set with --reader.
-    var readerKind: String = "vote"
+    /// "auto" by default: the matcher reads WAVE INFO in about 0.02 s where the vote takes about
+    /// 1.3 s of the recogniser, which the driver's own reads then wait behind (`RecognitionGate`);
+    /// the vote still reads whatever the matcher cannot. ("vote" was the default.)
+    var readerKind: String = "auto"
     /// The options this run was started with. Set first thing, before anything reads them.
     var options: Options = Options()
     /// Whether the matcher learns from the vote. Off with --no-learning.
@@ -338,6 +341,12 @@ final class Driver: @unchecked Sendable {
     /// The wave the whole STATS list was last swept at (--stats-sweep), or the first wave seen of
     /// the run or of the battle. Nil until a wave is seen.
     var lastSweepWave: Int? = nil
+    /// A filmed sweep whose frames did not cover the list is made again at the next wave: the wave
+    /// it was made at. And how many in a row were dropped: after two, the next `pagedSweepsLeft`
+    /// sweeps read the list page by page, without filming it.
+    var sweepRetryAfterWave: Int? = nil
+    var sweepsDroppedInARow = 0
+    var pagedSweepsLeft = 0
     /// When the search for the Total Enemies section last failed during the run.
     var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.

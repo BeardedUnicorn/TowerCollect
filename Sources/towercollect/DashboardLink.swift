@@ -342,6 +342,8 @@ func runUnderDashboardProgram(_ binary: String, errorLog: String, _ work: @escap
     // The capture code ran on the main thread before, with its 8 MB stack: Vision and the
     // glyph matcher go deep.
     thread.stackSize = 64 << 20
+    // It works the game: its looks and clicks are what a wave waits on.
+    thread.qualityOfService = .userInitiated
     MainActor.assumeIsolated {
         let link = DashboardLink(binary: binary, errorLog: errorLog)
         dashboardLink = link

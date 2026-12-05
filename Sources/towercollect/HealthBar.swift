@@ -460,6 +460,7 @@ func tileMayBeClicked(after read: HealthRead) -> Bool { (panelAmount(read.curren
 
 /// The modal is on STATS with the wave's count and table in hand: close it, read the bar, open it again.
 func glimpseHealth() {
+    let clock = TimedScope("health look"); defer { clock.end() }
     guard !options.noHealthLooks, !healthLookWatch.off, !healthTemplates.isEmpty, !stopRequested,
           let closeAt = healthPlaces.close, let tileAt = healthPlaces.tile, let window = findWindow(owner: options.app) else { return }
     clickWindow = window
@@ -536,7 +537,7 @@ func glimpseHealth() {
         }
         if environment["TOWER_DRIVE_DEBUG"] != nil {
             let file = "health-miss-\(shot.name).png"
-            _ = writePNG(shot.image, to: "\(outDir)/\(file)")
+            _ = keepPicture(shot.image, to: "\(outDir)/\(file)")
             FileHandle.standardError.write("health look: no reading of the bar; the picture shows \(what) (kept as \(file))\n".data(using: .utf8)!)
         }
     }
@@ -579,7 +580,9 @@ func glimpseHealth() {
     }
     // --gems: a gem in those pictures is noted, and the loop's next look takes it. Looked for
     // once the tile has been clicked: the modal is not kept closed any longer for it.
-    if !barPictures.isEmpty {
+    if let last = barPictures.last {
+        // The cash and coins, at their full brightness with the modal out of the way.
+        hudReader.read(last, hudPlace(at: captureStamp().name))
         noteGemsInSight(barPictures)
         // And Demon Mode's button, while it is due (DemonMode.swift).
         noteDemonButtonInSight(barPictures)
