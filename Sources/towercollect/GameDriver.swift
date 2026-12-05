@@ -301,6 +301,8 @@ func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (
 func closePopUp(_ seen: Look) -> Bool {
     guard let open = seen.popUp, let close = seen.popUpClose else { return false }
     say(warning("the game's \(open.popUp.name) pop-up is open: closing it."))
+    // An upgrade's info says its level: read and logged before it goes.
+    if open.popUp.name == upgradeInfoPopUp, let read = UpgradeInfoRead(seen.words) { noteUpgradeInfo(seen, read, why: "found open") }
     tap(close, wait: 0.5)
     return true
 }

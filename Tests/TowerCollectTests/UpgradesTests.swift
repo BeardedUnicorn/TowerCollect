@@ -589,6 +589,9 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(damage.column == 0 && damage.value == "759.65K" && damage.price == 375 && damage.count == 12 && !damage.maxed)
         // A tap buys at the price's middle.
         #expect(abs(damage.across - 0.397) < 1e-6 && abs(damage.down - 0.740) < 1e-6)
+        // And one on the name opens its info: the middle of its name's lines.
+        #expect(abs(damage.nameAcross! - 0.195) < 1e-6 && abs(damage.nameDown! - 0.719) < 1e-6)
+        #expect(abs(panel.cards[1].nameAcross! - 0.5645) < 1e-6 && abs(panel.cards[1].nameDown! - 0.718) < 1e-6)
         #expect(panel.cards[1].maxed && panel.cards[1].price == nil && panel.cards[1].value == "27.87")
         #expect(panel.cards[3].price == 355 && panel.cards[3].count == 11 && panel.cards[3].value == "x32.96")
         // The third row's buttons are under the tab bar: not cards to tap.

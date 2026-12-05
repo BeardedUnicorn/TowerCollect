@@ -491,6 +491,12 @@ struct RunLevels: Sendable {
         if extra > 0 { seen[key, default: 0] += extra }
     }
 
+    /// The upgrade's own info pop-up said its level ("Current Level 2009"): that is the level from
+    /// here on, whatever was counted, above it or below.
+    mutating func shown(_ key: UpgradeKey, level: Int) {
+        seen[key] = level - (base[key] ?? 0) - boughtSince(key, baseAt)
+    }
+
     func boughtSince(_ key: UpgradeKey, _ date: Date) -> Int {
         purchases.filter { $0.key == key && $0.at > date }.reduce(0) { $0 + $1.levels }
     }
