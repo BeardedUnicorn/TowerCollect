@@ -151,6 +151,8 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         print(timePrefix(stamp()) + paint("⇩ export kept (\(copy.why.rawValue), battle \(copy.battle)): \(copy.file), written \(ageText(Double(copy.ageSeconds))) ago"
             + (copy.cardPreset.map { ", card preset \($0)" } ?? "") + ", \(copy.bytes / 1000) kB", .dim))
         recordEvent("exportSaved", copy.fields)
+        // Whether the card preset in use has Second Wind and Demon Mode (DemonMode.swift).
+        if let export = readGameExport("\(outDir)/\(copy.file)") { noteCardsInUse(export, ageSeconds: copy.ageSeconds) }
         // A rewrite of the battle under way lists the perks it has taken: the bar's count is
         // set beside it. (With --upgrades the export has been read already; this is then a no-op.)
         if copy.why == .rewrite, let export = readGameExport("\(outDir)/\(copy.file)"),

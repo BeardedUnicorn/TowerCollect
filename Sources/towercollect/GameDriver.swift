@@ -1044,6 +1044,8 @@ func restartBattle() -> Bool {
     }
     guard left, !stopRequested else { return false }
     driver.battles += 1
+    // Before the new battle's export is read: it says the new battle's cards.
+    driver.demon.newBattle()
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
     keepExport(.start)

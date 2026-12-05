@@ -46,6 +46,9 @@ struct UtilityReading: Sendable {
     var firstRowY: Double? = nil
     /// The recogniser gave no words at all.
     var unread = false
+    /// The Counts section's Second Wind and Demon Mode rows, which stand under Utility on the same
+    /// screenshot, read by the same rules: how many times each has fired this battle (DemonMode.swift).
+    var counts: [String: String] = [:]
 
     /// Every count read and none doubted.
     var complete: Bool { wave != nil && suspect.isEmpty && utilityNames.allSatisfy { texts[$0] != nil } }
@@ -117,6 +120,20 @@ func utilityRowsPlaced(_ words: [Word]) -> UtilityPlaces? {
     return UtilityPlaces(rows: rows, firstRowY: first, pitch: pitch, found: kept.count)
 }
 
+/// The Counts section's rows `countsNames` among a look's words: under Utility's last row
+/// (`below`, a fraction of the height from the top), by their names within two letters.
+func countsRowsPlaced(_ words: [Word], below: Double) -> [(row: StatsRow, label: Word)] {
+    var rows: [(row: StatsRow, label: Word)] = []
+    for placed in statsRowsPlaced(words) where Double(1 - placed.label.box.midY) > below {
+        let text = placed.row.label.trimmingCharacters(in: .whitespaces).lowercased()
+        let distances = countsNames.map { editDistance(text, $0.lowercased()) }
+        guard let best = distances.min(), best <= 2, distances.filter({ $0 == best }).count == 1, let index = distances.firstIndex(of: best),
+              !rows.contains(where: { $0.row.label == countsNames[index] }) else { continue }
+        rows.append((StatsRow(section: "Counts", label: countsNames[index], value: placed.row.value), placed.label))
+    }
+    return rows
+}
+
 /// A figure as a running count writes it, "131" or "1.09K", without spaces. Nil for anything else.
 func utilityCount(_ text: String?) -> String? {
     guard let text = text else { return nil }
@@ -165,11 +182,15 @@ func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading
         reading.texts = [:]
         reading.voteRows = []
         reading.suspect = []
-        let rows = readRows(places.rows, shot: shot, pixels: pixels, witness: true, cells: true)
-        for (read, placed) in zip(rows, places.rows) {
+        // Under Utility's last row, Counts: Second Wind and Demon Mode, read the same way.
+        let counts = countsRowsPlaced(words, below: places.firstRowY + (Double(utilityNames.count) - 0.5) * places.pitch)
+        reading.counts = [:]
+        let rows = readRows(places.rows + counts, shot: shot, pixels: pixels, witness: true, cells: true)
+        for (read, placed) in zip(rows, places.rows + counts) {
             let name = read.row.label
+            let isCount = read.row.section == "Counts"
             if read.by == .glyph, let count = utilityCount(read.row.value) {
-                reading.texts[name] = count
+                if isCount { reading.counts[name] = count } else { reading.texts[name] = count }
                 continue
             }
             var witnesses = read.saw.compactMap(utilityCount)
@@ -182,13 +203,15 @@ func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading
                 if let count = utilityCount(text.isEmpty ? nil : cleanFigure(text)) { witnesses.append(count) }
             }
             if let count = agreed() {
+                if isCount { reading.counts[name] = count; continue }
                 reading.texts[name] = count
                 reading.voteRows.append(name)
             } else if read.by == .zero {
                 // A lone ring, which the recogniser drops more often than it reads.
+                if isCount { reading.counts[name] = "0"; continue }
                 reading.texts[name] = "0"
                 reading.voteRows.append(name)
-            } else {
+            } else if !isCount {
                 reading.suspect.append("\(name): not read" + (witnesses.isEmpty ? "" : " (the recogniser gave \(witnesses.joined(separator: ", ")))"))
             }
         }
@@ -413,6 +436,12 @@ extension ReadPipeline {
         statsLane.async {
             var reading = timed("readUtility") { readUtility(job.image, title: job.title) }
             utilityState.feedback.withLock { $0 = UtilityFeedback(trip: job.trip, firstRowY: reading.firstRowY, found: reading.found) }
+            // Second Wind and Demon Mode, for the driver (DemonMode.swift).
+            if !reading.counts.isEmpty {
+                let sighting = CountsSighting(secondWind: reading.counts[secondWindName].flatMap { Int($0) }, demonMode: reading.counts[demonModeName].flatMap { Int($0) },
+                                              tier: reading.tier, wave: reading.wave)
+                countsSightings.withLock { $0.append(sighting) }
+            }
             utilityState.watch.check(&reading)
             let read = reading
             self.writer.async { utilityRead(read, name: job.name, crop: job.crop, image: job.image) }
@@ -570,6 +599,7 @@ func utilityFields(for reading: Reading, capturedAt: String) -> [String: Any] {
             fields["utility"] = held.reading.texts
             fields["utilityReader"] = held.reading.reader
         }
+        if !held.reading.counts.isEmpty { fields["counts"] = held.reading.counts }
         fields["utilityCapturedAt"] = held.at
         fields["utilityComplete"] = held.reading.complete
         if !held.reading.suspect.isEmpty { fields["utilitySuspect"] = held.reading.suspect }

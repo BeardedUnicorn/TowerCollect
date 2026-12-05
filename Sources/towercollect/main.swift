@@ -105,6 +105,12 @@
 //                          and go back to STATS. Each look is written to events.jsonl and its
 //                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
+//   --demon-on-second-wind With --stats: when Second Wind fires (its count in STATS rises, read
+//                          with Utility each wave), close the modal for a moment and tap Demon
+//                          Mode's button, once it shows enabled. Off for a battle whose card preset
+//                          has no Second Wind or no Demon Mode, by the game's export.
+//   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
+//                          folder, and whether it is enabled.
 //   --upgrades <preset|auto>
 //                          With --stats: buy in-run upgrades by a preset of upgrade-presets.json
 //                          ("auto": the one named like the card preset in use, or that lists it

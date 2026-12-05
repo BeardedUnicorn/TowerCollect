@@ -11,6 +11,8 @@ type from the STATS tab, and it can work the game while it records:
 - claim the ad gem and the floating gem (`--gems`);
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - record a tournament's heat, which it has in place of perks (`--perk-list`);
+- record each time Second Wind and Demon Mode fire, and tap Demon Mode when Second Wind does
+  (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
 A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
@@ -89,8 +91,8 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
-| `utility.csv` | Under `--stats`, one line per wave the Utility section was read for: `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
+| `utility.csv` | Under `--stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `stats-sections.jsonl` | Under `--stats` (unless `--stats-sweep 0`): one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
@@ -838,6 +840,53 @@ Multiply and More Bosses, each from wave 1. A tournament's GAME STATS box has no
 ```bash
 ./capture --heat-read out/<run>/heat-<time>.png   # what a kept picture of the modal shows, as the tool reads it
 ./capture --heat-read out/<run>                   # each picture of a run's folder that shows it
+```
+
+## Second Wind and Demon Mode
+
+Second Wind (a card) brings the tower back at half health, with a shield for 10 to 40 seconds,
+when a hit would end it. Demon Mode (a card) is turned on by hand, by its button on the battle
+screen: 300 times the damage and no damage taken for 180 to 300 seconds. Each fires once a battle,
+unless its lab makes it recharge (every 300 to 2,000 waves); in a tournament both stop after a limit.
+
+**When each fires.** The STATS tab counts both, in its Counts section, and the screenshot the tool
+takes of the Utility section once a wave has Counts under it: the two rows are read there by the
+same rules as Utility's (glyph by glyph, or two readings of the recogniser that agree), and
+written in the wave's row as `counts`. A sweep reads them too. Each time a count rises is a
+`secondWind` or `demonMode` line in `events.jsonl` and a line of the log ("💨 Second Wind fired at
+wave 1234 (1st this battle)"): `wave` is the reading that first showed it and `since` the one
+before, so it fired between them (one wave apart with a visit every wave). A count the battle's
+first reading already shows fired before the tool was watching (`beforeWatching`). A count read
+lower than the last is held back, as Utility's are, so a misread makes no rise. The closing lines
+list each battle's. This is always on under `--stats`: it reads nothing the visits did not already
+take.
+
+**Demon Mode when Second Wind fires** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
+Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
+Mode not. The modal is closed for a moment (the game is not paused: it is one tap), the button
+looked for, and tapped if it is enabled; then STATS again. The button is the square right of the
+Nuke's, with a demon's horns in it, and it is found by its frame's colour: a light pink in a
+magenta glow when it is enabled, a dull mauve when it is disabled. It is disabled when Demon Mode
+is spent or recharging, and in a tournament through its Intro Sprint (the run of 2026-12-04 21:42
+showed it so from wave 10 to 740, and enabled at 751). A disabled button is waited for: Demon Mode
+stays due, the look the tool makes each wave for the health bar checks the button too, and the
+first that shows it enabled has it tapped (with `--no-health-looks`, the modal is closed once a wave
+to look). A picture is kept before and after each tap (`demon-<time>.png`, `demon-after-<time>.png`);
+if the button still shows enabled it is tapped once more, and the `demonMode` line that follows,
+with `byTool`, confirms it. With no button on three looks running, that Second Wind is given up.
+
+The card preset in use decides whether it can work at all: the game's export says which cards are
+in use (`CardActive`), and `cards.json` (written by `./capture` from TheTowerSDK, with `names.ts`)
+which of them are Second Wind and Demon Mode. When a recent export (six minutes or less) says the
+card preset lacks either, it is off for the battle, and said once (`demonModeOff`). When it is not
+known, the screen decides: Second Wind cannot fire without its card, and without Demon Mode's there
+is no button.
+
+What the button looks like while Demon Mode runs has not been seen: anything that is neither of the
+two frames is not tapped.
+
+```bash
+./capture --find-demon out/<run>/peek-<time>.png   # where the button is in a kept picture, and whether it is enabled
 ```
 
 ## Round stats

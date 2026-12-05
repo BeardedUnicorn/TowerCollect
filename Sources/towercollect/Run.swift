@@ -275,6 +275,8 @@ func runStats() -> Never {
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
     if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
+    print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read with Utility each wave, and each time either fires is recorded with its wave"
+        + (options.demonOnSecondWind ? "; when Second Wind fires the modal is closed for a moment and Demon Mode's button tapped, once it is enabled" : ""))
     print("  " + paint("perks", .dim) + "      the bar above the modal is read each wave: a perk taken is recorded with its wave"
         + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
@@ -292,6 +294,7 @@ func runStats() -> Never {
             if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
             driver.tournament.newBattle()
+            driver.demon.newBattle()
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
@@ -305,6 +308,8 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
+        if options.stats { takeCounts() }
         reportCamera()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
@@ -366,6 +371,11 @@ func runStats() -> Never {
                         // before the nudge below, and the next visit's drag back learns by how much.)
                     } else if statsNudged() {
                         // The list had come to rest a row or so off Total Enemies: it has been dragged back.
+                    } else if options.demonOnSecondWind, failingSince == nil,
+                              driver.demon.wantsLook(wave: driver.wave, glimpses: !options.noHealthLooks && !healthLookWatch.off) {
+                        // Second Wind has fired: the modal is closed for a moment and Demon
+                        // Mode's button tapped if it is enabled (DemonMode.swift).
+                        useDemonMode()
                     } else if utilityVisitDue() {
                         // The wave's table is in hand and the wave is young: the list is dragged to
                         // the Utility section for one screenshot, and back (Utility.swift).
@@ -581,6 +591,7 @@ func sayClosingSummary() {
             + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
+    if let line = countRisesLine() { print(line) }
     for line in timings.lines { print(line) }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
@@ -700,6 +711,11 @@ func runMain() -> Never {
 
     if let folder = options.foldNames {
         foldNamesCommand(folder, dryRun: options.dryRun)
+        exit(0)
+    }
+
+    if let path = options.findDemon {
+        findDemonIn(path)
         exit(0)
     }
 

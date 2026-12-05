@@ -581,6 +581,8 @@ func glimpseHealth() {
     // once the tile has been clicked: the modal is not kept closed any longer for it.
     if !barPictures.isEmpty {
         noteGemsInSight(barPictures)
+        // And Demon Mode's button, while it is due (DemonMode.swift).
+        noteDemonButtonInSight(barPictures)
         laps.lap("health look: gems")
     }
     guard !back, !stopRequested else { return }

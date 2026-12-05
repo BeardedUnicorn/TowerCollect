@@ -220,6 +220,21 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         if fields["heat"] != nil { parts.append("heat: " + (changed.isEmpty ? "no change" : changed.joined(separator: "; "))) }
         if fields["overheat"] != nil { parts.append("overheat: " + rows("overheat", "wave").map { $0.replacingOccurrences(of: #" (\d+)$"#, with: " from wave $1", options: .regularExpression) }.joined(separator: "; ")) }
         return GameEvent(text: "🔥 " + (parts.isEmpty ? "the heat modal: nothing read" : parts.joined(separator: ". ")), wave: wave, kind: fields["closed"] as? Bool == false ? .warning : .game)
+    case "secondWind", "demonMode":
+        let count = fields["count"] as? Int ?? 1
+        let name = kind == "secondWind" ? "💨 Second Wind" : "😈 Demon Mode"
+        if fields["beforeWatching"] as? Bool == true { return GameEvent(text: "\(name) had fired before the tool was watching (\(count))", wave: wave) }
+        return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the tool" : ""), wave: wave)
+    case "demonModeTap":
+        guard fields["tapped"] as? Bool == true else { return GameEvent(text: "😈 no Demon Mode button on three looks: given up for this Second Wind", wave: wave, kind: .warning) }
+        return GameEvent(text: "😈 Demon Mode tapped" + ((fields["buttonAfter"] as? String).map { " (the button then showed \($0))" } ?? ""), wave: wave)
+    case "demonModeWaiting":
+        return GameEvent(text: "😈 Demon Mode is due; its button is disabled, and is tapped once enabled", wave: wave)
+    case "demonModeOff":
+        let missing = (fields["missing"] as? [String] ?? []).joined(separator: " and no ")
+        return GameEvent(text: "Demon Mode after Second Wind is off this battle: the card preset has no \(missing)", wave: wave)
+    case "demonModeUnconfirmed":
+        return GameEvent(text: "😈 Demon Mode was tapped, and STATS does not count it", wave: wave, kind: .warning)
     case "relaunched":
         let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)

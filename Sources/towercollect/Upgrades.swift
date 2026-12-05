@@ -271,6 +271,8 @@ struct GameExport: Sendable {
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
     var cardPresetNames: [String] = []
+    /// The cards in use, by their index in the save's card arrays (`CardActive`).
+    var cardsActive: [Bool] = []
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
     var exportedAt: String? = nil
     /// The perks picked this battle, in the order they were picked, each with its wave.
@@ -382,6 +384,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
     export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
+    if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
