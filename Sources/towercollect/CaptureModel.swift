@@ -167,7 +167,7 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         return GameEvent(text: text, wave: wave)
     case "upgradeInfo":
         let details = (fields["details"] as? [[String: String]] ?? []).compactMap { row in row["label"].map { $0 + (row["value"].map { " \($0)" } ?? "") } }
-        return GameEvent(text: "ⓘ " + ((fields["stat"] ?? fields["title"]) as? String ?? "an upgrade") + ": "
+        return GameEvent(text: "ⓘ " + ((fields["stat"] ?? fields["name"]) as? String ?? "an upgrade") + ": "
                          + ((fields["level"] as? Int).map { "level \($0)" } ?? "level not read") + ((fields["maxLevel"] as? Int).map { " of \($0)" } ?? "")
                          + (details.isEmpty ? "" : " (" + details.joined(separator: ", ") + ")"), wave: wave)
     case "adGems":
