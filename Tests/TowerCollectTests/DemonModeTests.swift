@@ -73,47 +73,90 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(!off.waitingForSecondWind && !countsVisitDue(since: 0, demonOnSecondWind: true, demon: off, trip: 10))
     }
 
-    @Test func aSecondWindSeenMakesDemonModeDueAndAnEnabledButtonIsTapped() {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+    private func bar(_ current: String, _ max: String) -> HealthRead { HealthRead(current: current, max: max, reader: "glyph", corroborated: false) }
+    /// A watch with Second Wind just seen.
+    private func armed() -> DemonWatch {
+        var watch = DemonWatch()
+        _ = watch.saw(sighting(0, 0, wave: 10))
+        _ = watch.saw(sighting(1, 0, wave: 11))
+        return watch
+    }
+
+    @Test func aSecondWindSeenArmsTheWatch() {
         var watch = DemonWatch()
         #expect(watch.saw(sighting(0, 0, wave: 20)).isEmpty)
-        #expect(!watch.wantsLook(wave: 20, glimpses: true))
+        #expect(!watch.armed)
         let rises = watch.saw(sighting(1, 0, wave: 21))
         #expect(rises.map(\.name) == ["Second Wind"])
         #expect(watch.due?.why == "second wind seen" && watch.due?.secondWind == 1)
-        // Nothing seen of the button yet: the driver looks for itself at once.
-        #expect(watch.wantsLook(wave: 21, glimpses: true))
-        #expect(watch.sawButton(.enabled, wave: 21) == nil)
-        #expect(watch.wantsLook(wave: 21, glimpses: true))
+        #expect(watch.armed && watch.watchDue(at: at))
         watch.tapped(after: .disabled)
-        #expect(watch.due == nil && !watch.wantsLook(wave: 21, glimpses: true))
+        #expect(watch.due == nil && !watch.armed)
     }
 
-    @Test func aDisabledButtonIsWaitedForAndTappedOnceEnabled() {
-        var watch = DemonWatch()
-        _ = watch.saw(sighting(0, 0, wave: 10))
-        _ = watch.saw(sighting(1, 0, wave: 11))
-        #expect(watch.sawButton(.disabled, wave: 11) == .waiting)
+    // Second Wind leaves the tower at half its health behind a shield: Demon Mode waits for the
+    // first reading under half once the shield is gone.
+    @Test func itIsTappedOnlyWithTheTowerUnderHalfItsHealth() {
+        var watch = armed()
+        #expect(watch.look(button: .enabled, health: bar("6.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        #expect(watch.look(button: .enabled, health: bar("5.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        // Overheal is above max, not under half.
+        #expect(watch.look(button: .enabled, health: bar("434.98B", "29.95B"), knownMax: "29.95B", healthReadable: true, at: at) == .hold)
+        #expect(watch.look(button: .enabled, health: bar("4.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .tap("health 49% (4.90B / 10.00B)"))
+    }
+
+    @Test func aDipWithAnotherMaxThanTheAgreedOneIsTakenOnASecondReading() {
+        var watch = armed()
+        // One reading: a misread max, or a max just raised. Held.
+        #expect(watch.look(button: .enabled, health: bar("4.00B", "12.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        // The same max again, still under half: believed.
+        #expect(watch.look(button: .enabled, health: bar("4.10B", "12.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .tap("health 34% (4.10B / 12.00B)"))
+        // With no agreed max yet, the same.
+        var fresh = armed()
+        #expect(fresh.look(button: .enabled, health: bar("1.00B", "3.00B"), knownMax: nil, healthReadable: true, at: at) == .hold)
+        #expect(fresh.look(button: .enabled, health: bar("1.00B", "3.00B"), knownMax: nil, healthReadable: true, at: at) == .tap("health 33% (1.00B / 3.00B)"))
+    }
+
+    @Test func aDisabledButtonIsWaitedForWhateverTheHealth() {
+        var watch = armed()
+        #expect(watch.look(button: .disabled, health: bar("1.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .waiting)
         // Said once.
-        #expect(watch.sawButton(.disabled, wave: 12) == nil)
-        // With a health look each wave, the driver waits for one to show it enabled.
-        #expect(!watch.wantsLook(wave: 12, glimpses: true))
-        // Without, it looks for itself once a wave.
-        #expect(watch.wantsLook(wave: 13, glimpses: false))
-        watch.lastLookWave = 13
-        #expect(!watch.wantsLook(wave: 13, glimpses: false))
-        #expect(watch.sawButton(.enabled, wave: 540) == nil)
-        #expect(watch.wantsLook(wave: 540, glimpses: true) && watch.due != nil)
+        #expect(watch.look(button: .disabled, health: bar("1.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        #expect(watch.look(button: .enabled, health: bar("1.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .tap("health 10% (1.00B / 10.00B)"))
     }
 
-    @Test func aSecondSecondWindMakesItDueAgain() {
-        var watch = DemonWatch()
-        _ = watch.saw(sighting(0, 0, wave: 10))
-        _ = watch.saw(sighting(1, 0, wave: 11))
+    @Test func noButtonForThreeSecondsGivesThatSecondWindUp() {
+        var watch = armed()
+        #expect(watch.look(button: nil, health: bar("1.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        #expect(watch.look(button: nil, health: nil, knownMax: nil, healthReadable: true, at: at.addingTimeInterval(2.9)) == .hold)
+        #expect(watch.look(button: nil, health: nil, knownMax: nil, healthReadable: true, at: at.addingTimeInterval(3)) == .gaveUp)
+        #expect(watch.due == nil && !watch.armed)
+        // A button seen in between starts the three seconds again.
+        var back = armed()
+        _ = back.look(button: nil, health: nil, knownMax: nil, healthReadable: true, at: at)
+        _ = back.look(button: .enabled, health: bar("9.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at.addingTimeInterval(2))
+        #expect(back.look(button: nil, health: nil, knownMax: nil, healthReadable: true, at: at.addingTimeInterval(4)) == .hold)
+    }
+
+    // Held for a health it cannot see, the battle could be lost with Demon Mode unused.
+    @Test func aBarThatCannotBeReadDoesNotHoldItBack() {
+        var none = armed()
+        #expect(none.look(button: .enabled, health: nil, knownMax: nil, healthReadable: false, at: at) == .tap("its button is enabled (the health bar cannot be read)"))
+        var unread = armed()
+        #expect(unread.look(button: .enabled, health: nil, knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+        #expect(unread.look(button: .enabled, health: nil, knownMax: "10.00B", healthReadable: true, at: at.addingTimeInterval(2)) == .hold)
+        #expect(unread.look(button: .enabled, health: nil, knownMax: "10.00B", healthReadable: true, at: at.addingTimeInterval(3)) == .tap("the health bar not read for 3 s"))
+    }
+
+    @Test func aSecondSecondWindArmsItAgain() {
+        var watch = armed()
         watch.tapped(after: nil)
         _ = watch.saw(sighting(1, 1, wave: 12))
         #expect(watch.due == nil)
+        watch.armedAt = at
         _ = watch.saw(sighting(2, 1, wave: 1400))
-        #expect(watch.due?.secondWind == 2 && watch.wantsLook(wave: 1400, glimpses: true))
+        #expect(watch.due?.secondWind == 2 && watch.armed && watch.armedAt == nil)
     }
 
     @Test func aSecondWindBeforeTheToolWasWatchingIsDueOnlyWithDemonModeUnused() {
@@ -125,24 +168,18 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(used.due == nil)
     }
 
-    @Test func noButtonOnThreeLooksGivesThatSecondWindUp() {
-        var watch = DemonWatch()
-        _ = watch.saw(sighting(0, 0, wave: 10))
-        _ = watch.saw(sighting(1, 0, wave: 11))
-        #expect(watch.sawButton(nil, wave: 11) == nil)
-        #expect(watch.sawButton(nil, wave: 12) == nil)
-        #expect(watch.sawButton(nil, wave: 13) == .gaveUp)
-        #expect(watch.due == nil)
+    @Test func atMostTwoTaps() {
+        var watch = armed()
+        watch.tapped(after: .enabled)
+        #expect(watch.due != nil && watch.armed)
+        watch.tapped(after: .enabled)
+        #expect(watch.due == nil && !watch.armed)
     }
 
-    @Test func atMostTwoTaps() {
-        var watch = DemonWatch()
-        _ = watch.saw(sighting(0, 0, wave: 10))
-        _ = watch.saw(sighting(1, 0, wave: 11))
-        watch.tapped(after: .enabled)
-        #expect(watch.due != nil && watch.wantsLook(wave: 11, glimpses: true))
-        watch.tapped(after: .enabled)
-        #expect(watch.due == nil)
+    @Test func theRunLoopHasTheScreenForAWhileAfterTheWatchLostTheBattle() {
+        var watch = armed()
+        watch.resumeAfter = at.addingTimeInterval(3)
+        #expect(watch.armed && !watch.watchDue(at: at) && watch.watchDue(at: at.addingTimeInterval(3)))
     }
 
     @Test func aCardPresetWithoutEitherCardTurnsItOff() {
@@ -158,7 +195,7 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(watch.isOff)
         _ = watch.saw(sighting(0, 0, wave: 10))
         _ = watch.saw(sighting(1, 0, wave: 11))
-        #expect(!watch.wantsLook(wave: 11, glimpses: true))
+        #expect(!watch.armed)
         // Not known (no catalog, no export): on, and the screen decides.
         #expect(cardInUse("Demon Mode", active: active, catalog: nil) == nil)
         #expect(!DemonWatch().isOff)

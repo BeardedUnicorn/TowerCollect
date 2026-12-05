@@ -230,6 +230,11 @@ final class UpgradeState: @unchecked Sendable {
     /// The stats whose info pop-up has been read this battle: it is read again only when the
     /// card's price is not one the table has near the counted level, or says fewer.
     var infoRead: Set<UpgradeKey> = []
+    /// Every lab's level by the newest export read (labs go with the account, not the battle):
+    /// the interest reserve goes by the Interest and Max Interest labs.
+    var researchLevels: [Int] = []
+    /// What has been said of the interest reserve, so each is said once.
+    var interestSaid: Set<String> = []
 
     /// Whether this battle's levels are known: it was seen from its start, or an export of it has
     /// been read.
@@ -250,6 +255,10 @@ final class UpgradeState: @unchecked Sendable {
     /// none, or from one reason for none to another. The first choice is said by whoever
     /// starts the upgrades.
     func choose(from export: GameExport?, announce: Bool = true) {
+        if let labs = export?.researchLevels, !labs.isEmpty { researchLevels = labs }
+        if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
+            sayOnce("enhancements", paint("upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
+        }
         let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset)
         cardPreset = export?.cardPreset
         presetExportAt = export?.writtenAt
@@ -330,7 +339,27 @@ final class UpgradeState: @unchecked Sendable {
     }
 
     func plan(wave: Int, cash: Double) -> UpgradePlan? {
-        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable) }
+        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable, interest: interestReserve()) }
+    }
+
+    /// The cash a wave's most interest needs, by the Interest / Wave level counted now and the labs
+    /// of the newest export. Nil when the table has no interest (written before it was added).
+    func interestReserve() -> InterestReserve? {
+        guard let interest = table.interest else {
+            sayOnce("no table", warning("upgrades: \(upgradeTablePath) was written before it said what interest needs, so no cash is held for it. ./capture writes it again."))
+            return nil
+        }
+        guard let info = table.named(interest.upgrade) else { return nil }
+        if researchLevels.isEmpty {
+            sayOnce("no labs", paint("upgrades: no export has given the labs' levels yet: the interest reserve counts them at 0", .dim))
+        }
+        return interest.reserve(level: levels.level(info.key), labs: researchLevels)
+    }
+
+    private func sayOnce(_ key: String, _ text: String) {
+        guard !interestSaid.contains(key) else { return }
+        interestSaid.insert(key)
+        say(text)
     }
 }
 
@@ -357,6 +386,7 @@ func startUpgrades(_ asked: String) -> UpgradeState {
     say(state.preset.map { paint("✓", .green) + " upgrades: preset \($0.name) (\(state.presetReason())), \($0.buy.count) entries" }
         ?? warning("--upgrades: no preset to buy by (\(state.presetReason())). Nothing is bought until there is one."))
     recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
+    if let interest = state.interestReserve() { say(paint("✓", .green) + " upgrades: " + interest.text + ", never spent") }
     return state
 }
 
@@ -506,13 +536,30 @@ func gainedOnCard(_ card: UpgradeCard, _ info: UpgradeInfo, levels: RunLevels) -
 /// The upgrade's card on a look made now, tried three times: by what the card is (its name
 /// read a letter or two wrong is still it, as `findCard` has it), and then by finding it again,
 /// which also brings the tab and the list back if they have moved.
+///
+/// When the panel's own read (`panelLook`, its part of the window) misses the card, the whole
+/// window is read once before anything else. A card the cash no longer pays for is greyed out,
+/// and the panel's read drops it where the whole window's gets it: after the last tap of a buy
+/// that spent the cash down ("Health 29.95B $561.43K" with $381.93K on hand). On the run of
+/// 2026-12-05 06:47 that happened at four buys, each counted by the cash after three more reads,
+/// a search for the card and two whole looks: about two seconds more of the game paused.
 func cardAgain(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
     for attempt in 0..<3 where !stopRequested {
         if attempt > 0 { pause(0.3) }
         guard let after = panelLook(), let tab = after.panel.tab else { continue }
         if let card = after.panel.cards.first(where: { cardUpgrade($0, tab: tab, table: table)?.key == info.key }) { return (after.look, card) }
+        if attempt == 0, let whole = cardInWholeLook(info, table: table, tab: tab) { return whole }
     }
     return stopRequested ? nil : findCard(info, table: table)
+}
+
+/// The upgrade's card among the words of a whole-window look made now (which reads a greyed-out
+/// card), on `tab` unless the look's own heading says another.
+func cardInWholeLook(_ info: UpgradeInfo, table: UpgradeTable, tab: UpgradeTab) -> (look: Look, card: UpgradeCard)? {
+    guard let whole = look() else { return nil }
+    let panel = whole.upgradePanel
+    let onTab = panel.tab ?? tab
+    return panel.cards.first(where: { cardUpgrade($0, tab: onTab, table: table)?.key == info.key }).map { (whole, $0) }
 }
 
 /// The cash on the panel, from a look made now: three tries. (It is read whether or not the
@@ -660,9 +707,11 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         guard let (after, again) = cardAgain(info, table: state.table) else {
             // The taps were sent, and what they bought shows in the cash.
             let file = "upgrade-unread-\(captureStamp().name).png"
-            if let shot = look() { keepPicture(shot.image, to: "\(outDir)/\(file)") }
+            let shot = look()
+            if let shot = shot { keepPicture(shot.image, to: "\(outDir)/\(file)") }
             let before = tally.levels
-            let cash = cashNow()
+            // The look just made has the cash on it; another is made only when it did not read.
+            let cash = shot?.upgradePanel.cash ?? cashNow()
             if let cash = cash { result.cashAfter = cash }
             _ = counted(gained: nil, cash: cash)
             result.note = "its card could not be read after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")"
@@ -770,7 +819,12 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 /// `ifAffordable`: no reading of the cash is at hand (`liveCash`), so it is read off the battle
 /// screen once the modal is closed, and when it buys nothing of the preset the modal is opened
 /// again without pausing the game.
-func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false) {
+///
+/// `returnTo`: where the visit ends. `.battle` is for the Demon Mode watch, which keeps the modal
+/// closed so that the health bar stays in sight: no STATS again, and no sweep after it.
+enum VisitEnd: Sendable { case stats, battle }
+
+func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
     let began = AwakeClock()
     let wave = driver.wave ?? 0
@@ -782,10 +836,10 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
             state.lastVisitWave = wave
             state.lastVisitTrip = driver.tripsBegun
             state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
-            if !stopRequested { backToStats() }
+            if !stopRequested, end == .stats { backToStats() }
             nothingKnownSince = nil
             recordEvent("upgradeCheck", ["why": why, "preset": state.preset?.name ?? "", "cash": cash, "waiting": state.waiting ?? "",
-                                         "seconds": (began.seconds() * 100).rounded() / 100])
+                                         "interestReserve": plan.interest?.cash ?? 0, "seconds": (began.seconds() * 100).rounded() / 100])
             return
         }
     }
@@ -804,13 +858,13 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
     }
     laps.lap("upgrade visit: buying")
-    let sweepNext = thenSweep && paused.paused && !stopRequested
+    let sweepNext = thenSweep && end == .stats && paused.paused && !stopRequested
     var pausedSeconds = paused.since.seconds()
     if !sweepNext {
         let resumed = resumeAfterWork(paused, what: "to buy upgrades")
         pausedSeconds = resumed.pausedSeconds
         laps.lap("upgrade visit: unpause")
-        if !stopRequested, paused.pause != .battleOver, resumed.back != .battleOver { backToStats() }
+        if !stopRequested, end == .stats, paused.pause != .battleOver, resumed.back != .battleOver { backToStats() }
         laps.lap("upgrade visit: STATS again")
     }
     nothingKnownSince = nil
@@ -823,7 +877,8 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     if paused.paused { held["pausedSeconds"] = (pausedSeconds * 100).rounded() / 100 }
     recordEvent("upgradeVisit", held.merging(["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
                                  "seconds": (seconds * 100).rounded() / 100, "paused": paused.paused, "stats": result.lines.count,
-                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? ""]) { first, _ in first })
+                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? "",
+                                 "interestReserve": state.interestReserve()?.cash ?? 0]) { first, _ in first })
     if sweepNext { sweepDuringRun(handedOver: paused) }
 }
 
@@ -905,6 +960,18 @@ func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
           let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
           let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
     guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every) else { return false }
+    return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
+}
+
+/// Whether the Demon Mode watch should visit the panel now (`watchForDemonMode`): as by the cash
+/// (`upgradesDueByCash`), but with the waves counted by the clock, since the watch sees no title:
+/// `cashVisitEvery` waves are taken as that many waves' length at the game's speed (`StallWatch`),
+/// counted from the watch's last visit.
+func upgradesDueInWatch(_ state: UpgradeState, now: Date = Date()) -> Bool {
+    guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(now: now), state.levelsKnown,
+          let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
+          let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
+    if let last = driver.demon.visitAt, now.timeIntervalSince(last) < Double(every) * StallWatch.waveSeconds / max(options.gameSpeed, 1) { return false }
     return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
 }
 
@@ -1032,7 +1099,13 @@ func showUpgradePlan(_ asked: String) {
               + padLeft(entry.to.map(String.init) ?? "max", 9) + (entry.fromWave.map { " from W\($0)" } ?? ""))
     }
     print("")
-    let plan = planPurchases(preset, table: table, levels: levels, wave: export.wave ?? 0, cash: export.cash ?? 0)
+    let interest = table.interest.flatMap { interest in table.named(interest.upgrade).map { interest.reserve(level: levels.level($0.key), labs: export.researchLevels) } }
+    let plan = planPurchases(preset, table: table, levels: levels, wave: export.wave ?? 0, cash: export.cash ?? 0, interest: interest)
+    print(interest.map { $0.text + (preset.keepCash > $0.cash ? " (keepCash $\(abbreviated(preset.keepCash)) is more, and is held instead)" : "") }
+          ?? paint("no cash held for interest: \(upgradeTablePath) was written before it said what interest needs", .yellow))
+    if !export.researchLevels.isEmpty, let interest = table.interest, export.researchLevels.count > max(interest.labIndex, interest.maxLabIndex) {
+        print(paint("  (Interest lab \(export.researchLevels[interest.labIndex]), Max Interest lab \(export.researchLevels[interest.maxLabIndex]))", .dim))
+    }
     if plan.buys.isEmpty { print("Nothing to buy now.") }
     for buy in plan.buys {
         print(paint("  buy \(buy.name) +\(buy.levels) (\(buy.fromLevel) → \(buy.fromLevel + buy.levels)) for $\(abbreviated(buy.cost))", .green))

@@ -108,9 +108,11 @@
 //                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
 //   --demon-on-second-wind With --stats: when Second Wind fires (its count in STATS rises, read
-//                          with Utility each wave), close the modal for a moment and tap Demon
-//                          Mode's button, once it shows enabled. Off for a battle whose card preset
-//                          has no Second Wind or no Demon Mode, by the game's export.
+//                          with Utility each wave), close the modal and read the tower's health
+//                          bar on every frame; tap Demon Mode's button once it is enabled and the
+//                          health is under half. STATS, WAVE INFO, Utility, sweeps, gems and perks
+//                          wait meanwhile; upgrades are still bought. Off for a battle whose card
+//                          preset has no Second Wind or no Demon Mode, by the game's export.
 //   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
 //                          folder, and whether it is enabled.
 //   --upgrades <preset|auto>

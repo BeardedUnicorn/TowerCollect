@@ -74,6 +74,12 @@ private func word(_ text: String, across: Double, down: Double, width: Double = 
         #expect(cashIn(words)?.value == 75_720_000)
         #expect(cashIn([word("Interest: $5.00K", across: 0.13, down: 0.079)]) == nil)
         #expect(coinsIn(words + [word("7.18B", across: 0.12, down: 0.105)])?.value == 7_180_000_000)
+        // Read as two words, or with "Interest:" lost, and the cash not read in that picture: the
+        // crop lane took "$5.00K" for the cash three times on the run of 2026-12-05 06:47.
+        #expect(cashIn([word("Interest:", across: 0.075, down: 0.079, width: 0.09), word("$5.00K", across: 0.18, down: 0.079, width: 0.07)]) == nil)
+        #expect(cashIn([word("$5.00K", across: 0.18, down: 0.079, width: 0.07)]) == nil)
+        #expect(cashIn([word("$ 75.72M", across: 0.11, down: 0.066), word("Interest:", across: 0.075, down: 0.079, width: 0.09),
+                        word("$5.00K", across: 0.18, down: 0.079, width: 0.07)])?.value == 75_720_000)
         // The interest's figure read on its own, a little low: the coins are the leftmost figure
         // on the line under the cash.
         let low = [word("$ 75.72M", across: 0.11, down: 0.066), word("5.00K", across: 0.19, down: 0.092), word("7.18B", across: 0.12, down: 0.105)]

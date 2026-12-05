@@ -296,6 +296,18 @@ func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Boo
                 let check = confirmed.map { $0 ? "the gem counter went \(before!) → \(shown!)" : "but the gem counter went \(before!) → \(shown!), not up by \(driver.gems.rules.floatingGems)" }
                     ?? "the gem counter could not be read to check it"
                 let how = seenDuring.map { " Seen during the \($0)." } ?? ""
+                // Missed: the pictures the taps were aimed from are kept, with where each aimed,
+                // so the next miss can be looked into (one was a Boss taken for the gem).
+                if !tapped, !result.aimed.isEmpty {
+                    let stamp = captureStamp().name
+                    var files: [String] = []
+                    for (index, aim) in result.aimed.enumerated() {
+                        let name = "gem-miss-\(stamp)-\(index + 1).png"
+                        if keepPicture(aim.image, to: "\(outDir)/\(name)") { files.append(name) }
+                    }
+                    fields["missFiles"] = files
+                    fields["aimedAt"] = result.aimed.map { ["x": ($0.block.x * 1000).rounded() / 1000, "y": ($0.block.y * 1000).rounded() / 1000, "glow": $0.block.glow] }
+                }
                 print(timePrefix(stamp()) + (tapped
                     ? paint("◆ floating gem tapped (+\(driver.gems.rules.floatingGems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
                     : warning("the floating gem was tapped \(result.taps) time\(result.taps == 1 ? "" : "s") and not taken: \(check).")))
@@ -366,8 +378,10 @@ func noteGemsInSight(_ pictures: [CGImage]) {
 /// whether, after a tap, a full second of pictures showed none. (Five pictures in a row was
 /// once enough, a fifth of a second: on 2026-12-02 a gem hidden that long by what passed over
 /// it was put down as taken after one tap that had missed, and it was still there a minute on.)
-func tapFloatingGem() -> (found: Bool, taps: Int, gone: Bool) {
+func tapFloatingGem() -> (found: Bool, taps: Int, gone: Bool, aimed: [(image: CGImage, block: GemBlock)]) {
     var found = false, taps = 0, missing = 0
+    /// The picture each tap was aimed from, and the block it found there.
+    var aimed: [(image: CGImage, block: GemBlock)] = []
     var unseenSince: Date? = nil
     var last: (block: GemBlock, at: Date)? = nil
     var limit = Date().addingTimeInterval(2.5)
@@ -377,7 +391,7 @@ func tapFloatingGem() -> (found: Bool, taps: Int, gone: Bool) {
         guard let block = findFloatingGem(pixels) else {
             // Something passing over it hides it for a picture or two.
             missing += 1
-            if let since = unseenSince { if taps > 0, Date().timeIntervalSince(since) >= 1 { return (found, taps, true) } } else { unseenSince = Date() }
+            if let since = unseenSince { if taps > 0, Date().timeIntervalSince(since) >= 1 { return (found, taps, true, aimed) } } else { unseenSince = Date() }
             pause(0.04)
             continue
         }
@@ -393,12 +407,13 @@ func tapFloatingGem() -> (found: Bool, taps: Int, gone: Bool) {
         let lead = 0.125 / at.timeIntervalSince(before.at)
         clickWindow = window
         tap(pointIn(window, fx: block.x + (block.x - before.block.x) * lead, fy: block.y + (block.y - before.block.y) * lead), wait: 0.35)
+        aimed.append((image, block))
         taps += 1
         last = nil
         unseenSince = nil
         limit = Date().addingTimeInterval(2.5)
     }
-    return (found, taps, false)
+    return (found, taps, false, aimed)
 }
 
 /// --battle-watch: a picture of the game every two seconds, with the words read from it, and no

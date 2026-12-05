@@ -702,3 +702,79 @@ extension SharedStateTests {
     }
 }
 }
+
+@Suite struct InterestReserveTests {
+    /// The interest block as in-run-upgrades.ts writes it: Interest / Wave's rates from the SDK's
+    /// table (a percent there), the Interest lab's +0.02 a level, and the Max Interest lab's caps.
+    private let interest: InterestTable = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../node_modules/@beardedunicorn/thetowersdk/dist/data/workshop/table.json")
+        let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: [String: [String: Any]]] ?? [:]
+        let rows = root["Interest / Wave"] ?? [:]
+        let rates = (0...99).compactMap { (rows[String($0)]?["value"] as? NSNumber).map { $0.doubleValue / 100 } }
+        return InterestTable(upgrade: "Interest / Wave", rates: rates, labIndex: 24, labStep: 0.02, maxLabIndex: 25,
+                             maxByLab: [50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 2500, 3500, 5000, 7500, 10000, 12500, 15000])
+    }()
+    /// Lab levels by research index, as the export's ResearchLevel has them.
+    private func labs(interest: Int, max: Int) -> [Int] {
+        var labs = [Int](repeating: 0, count: 30)
+        labs[24] = interest
+        labs[25] = max
+        return labs
+    }
+
+    // The live account of 2026-12-05: Interest / Wave 99, the Interest lab at 8, Max Interest at 11.
+    // Every wave it played paid $5,000, and "Interest: $5.00K" floated under the cash.
+    @Test func theCashThatEarnsTheMostInterest() {
+        #expect(interest.rates.count == 100)
+        let reserve = interest.reserve(level: 99, labs: labs(interest: 8, max: 11))
+        #expect(reserve.maxInterest == 5000)
+        #expect(abs(reserve.rate - 0.0594 * 1.16) < 1e-6)
+        #expect(abs(reserve.cash - 72_565) < 2)
+        #expect(reserve.text == "$72,565 held for max interest ($5,000 at 6.89%/wave)")
+    }
+
+    @Test func noRateNeedsNoCashAndLabsNotGivenCountAsNone() {
+        #expect(interest.reserve(level: 0, labs: labs(interest: 8, max: 11)).cash == 0)
+        // No export's labs yet: the $50 the game starts with, at the table's rate.
+        let bare = interest.reserve(level: 99, labs: [])
+        #expect(bare.maxInterest == 50)
+        #expect(abs(bare.cash - 50 / 0.0594) < 0.01)
+        // A level past the table's ends is taken at its ends.
+        #expect(interest.reserve(level: 500, labs: labs(interest: 0, max: 40)).maxInterest == 15_000)
+    }
+
+    @Test func theTableSaysWhatInterestNeedsOrNothing() throws {
+        let row: [String: Any] = ["tab": "utility", "index": 7, "name": "Interest / Wave", "stat": "Interest / Wave", "maxLevel": 99, "prices": [15, 21]]
+        let block: [String: Any] = ["upgrade": "Interest / Wave", "rates": [0, 0.5, 0.25], "lab": ["index": 24, "step": 0.5],
+                                    "maxLab": ["index": 25, "values": [50, 100]]]
+        let table = try parseUpgradeTable(JSONSerialization.data(withJSONObject: ["source": "sdk", "upgrades": [row], "interest": block]))
+        #expect(table.interest == InterestTable(upgrade: "Interest / Wave", rates: [0, 0.5, 0.25], labIndex: 24, labStep: 0.5, maxLabIndex: 25, maxByLab: [50, 100]))
+        // A table written before the block was added holds no cash for interest.
+        let old = try parseUpgradeTable(JSONSerialization.data(withJSONObject: ["source": "sdk", "upgrades": [row]]))
+        #expect(old.interest == nil)
+    }
+
+    @Test func theExportGivesTheLabsAndTheEnhancements() {
+        let read = parseGameExport(["ResearchLevel": [40, 52, 37], "EnhancementUtilityLevel": [0, 3]], path: "", writtenAt: Date())
+        #expect(read.researchLevels == [40, 52, 37])
+        #expect(read.utilityEnhancements == [0, 3])
+    }
+
+    @Test func buyingNeverTakesTheCashUnderTheReserve() {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: Date(timeIntervalSince1970: 1_000_000))
+        levels.adopt(export(), table: sdkTable)
+        let damage = sdkTable.named("Damage")!
+        let preset = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Damage"), name: "Damage", to: 848, fromWave: nil)])
+        let reserve = interest.reserve(level: 99, labs: labs(interest: 8, max: 11))
+        let enough = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: reserve.cash + damage.prices[42], interest: reserve)
+        #expect(enough.buys.map(\.levels) == [1])
+        #expect(enough.held == reserve.cash)
+        let short = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: reserve.cash + damage.prices[42] - 1, interest: reserve)
+        #expect(short.buys.isEmpty)
+        // The preset's keepCash, when it is more, is what is held: one amount serves both.
+        let keep = UpgradePreset(name: "Push", keepCash: 100_000, buy: preset.buy)
+        let kept = planPurchases(keep, table: sdkTable, levels: levels, wave: 334, cash: 100_000 + damage.prices[42], interest: reserve)
+        #expect(kept.held == 100_000)
+        #expect(kept.buys.map(\.levels) == [1])
+    }
+}

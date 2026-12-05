@@ -1,6 +1,6 @@
 // Second Wind and Demon Mode: each time either fires is recorded with its wave, read off the
-// STATS tab's Counts rows. And with --demon-on-second-wind, Demon Mode is tapped when Second
-// Wind fires.
+// STATS tab's Counts rows. And with --demon-on-second-wind, once Second Wind fires the modal is
+// closed, the tower's health watched, and Demon Mode tapped when the health falls under half.
 
 import CoreGraphics
 import Foundation
@@ -238,6 +238,24 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 }
 
 // MARK: - Deciding
+//
+// Second Wind brings the tower back at half its health. Demon Mode is not tapped then, but when the
+// tower falls under half its health again: from the Second Wind seen until the tap, the modal stays
+// closed and the bar is read on every frame the game draws, as the cash is on every picture
+// (`watchForDemonMode`). Health comes back quickly (lifesteal, recovery packages), so a dip may
+// show on a few frames only.
+
+/// What one picture of the watch comes to.
+enum DemonStep: Sendable, Equatable {
+    /// Nothing to do yet.
+    case hold
+    /// The button shows disabled: said once, and the watch goes on.
+    case waiting
+    /// No button for three seconds with the battle in sight: given up for this Second Wind.
+    case gaveUp
+    /// Tap it, for this reason ("health 43%").
+    case tap(String)
+}
 
 /// What the driver knows of the battle's Second Wind and Demon Mode, and whether to tap.
 struct DemonWatch: Sendable {
@@ -248,16 +266,22 @@ struct DemonWatch: Sendable {
     var offSaid = false
     /// Demon Mode is due: why, the wave it fell due at, and the Second Wind count that made it.
     var due: (why: String, wave: Int?, secondWind: Int)? = nil
-    /// What the last look at the button showed since it fell due (nil state: no button), and its wave.
-    var looked: (state: DemonButtonState?, wave: Int?)? = nil
     var taps = 0
-    /// Looks running that showed no button.
-    var missing = 0
-    var waitingSaid = false
     /// The tool tapped the button, and the Demon Mode count has not yet risen: readings since.
     var tapUnconfirmed: Int? = nil
-    /// The wave the driver last closed the modal to look at the button for itself.
-    var lastLookWave: Int? = nil
+    /// When the watch began for this Second Wind (nil: not yet, and not yet said).
+    var armedAt: Date? = nil
+    var waitingSaid = false
+    /// Since when the watch has seen no button, and no reading of the bar.
+    private(set) var buttonMissingSince: Date? = nil
+    private(set) var healthUnreadSince: Date? = nil
+    /// The max of the last reading under half that was not believed on its own (`look`).
+    private(set) var lastDip: String? = nil
+    /// The watch found something other than the battle (the box a battle ends on, a pop-up): the
+    /// run loop's own looks have the screen until then.
+    var resumeAfter: Date? = nil
+    /// When the watch last visited the upgrade panel.
+    var visitAt: Date? = nil
 
     var isOff: Bool { cards.map { !$0.secondWind || !$0.demonMode } ?? false }
 
@@ -266,6 +290,12 @@ struct DemonWatch: Sendable {
     /// short the waves are (`utilityVisitDue`): read only at the sweeps, a Second Wind was seen
     /// eleven waves after the one before it, and Demon Mode came half a minute late (2026-12-05).
     var waitingForSecondWind: Bool { !isOff && due == nil && taps == 0 && (counts.count(demonModeName) ?? 0) == 0 }
+
+    /// Demon Mode is due and has a tap left: the health is watched until it is tapped.
+    var armed: Bool { !isOff && due != nil && taps < 2 }
+
+    /// Whether the watch has the screen now: armed, and not handed back to the run loop's looks.
+    func watchDue(at now: Date) -> Bool { armed && (resumeAfter.map { now >= $0 } ?? true) }
 
     mutating func newBattle() { self = DemonWatch() }
 
@@ -282,41 +312,65 @@ struct DemonWatch: Sendable {
             } else if counts.count(demonModeName) == 0 {
                 due = ("second wind before the tool was watching", sighting.wave, rise.count)
             }
-            if due != nil { (looked, taps, missing, waitingSaid) = (nil, 0, 0, false) }
+            if due != nil {
+                taps = 0
+                (armedAt, waitingSaid, resumeAfter) = (nil, false, nil)
+                restartTimers()
+            }
         }
         return rises
     }
 
-    /// Whether to close the modal now and look at the button (tapping it if it is enabled):
-    /// Demon Mode is due, and the last look showed it enabled; or no look has shown it since it
-    /// fell due, or (with no look of the wave's own made for the health bar) the button was not
-    /// enabled, and the driver has not looked for itself in this wave yet.
-    func wantsLook(wave: Int?, glimpses: Bool) -> Bool {
-        guard !isOff, due != nil, taps < 2 else { return false }
-        if looked?.state == .enabled { return true }
-        return lastLookWave != wave && (looked == nil || !glimpses)
-    }
-
-    /// A look at the battle screen showed the button so, or showed none. Gives what to say: that
-    /// Demon Mode waits for its button, or that it is given up for this Second Wind.
-    mutating func sawButton(_ state: DemonButtonState?, wave: Int?) -> DemonNews? {
-        guard due != nil else { return nil }
-        looked = (state, wave)
-        switch state {
+    /// One picture of the watch: the button's state (nil: none found) and the bar's reading (nil:
+    /// not read). `knownMax` is the max the battle's readings agree on (`HealthTrack`), and
+    /// `healthReadable` whether the bar can be read at all (its drawings are there).
+    ///
+    /// Tapped when the button is enabled and the tower is under half its health: a reading whose
+    /// max is the agreed one, or (another max: one misread, or a max just raised) two readings
+    /// running with the same max. Exactly half, as Second Wind leaves it, is not under. With no
+    /// way to read the bar, or none read for three seconds, it is tapped once enabled, as before
+    /// the watch: held for a health it cannot see, the battle could be lost with it unused.
+    mutating func look(button: DemonButtonState?, health: HealthRead?, knownMax: String?, healthReadable: Bool, at now: Date) -> DemonStep {
+        guard due != nil else { return .hold }
+        switch button {
         case nil:
-            missing += 1
-            guard missing >= 3 else { return nil }
+            let since = buttonMissingSince ?? now
+            buttonMissingSince = since
+            guard now.timeIntervalSince(since) >= 3 else { return .hold }
             due = nil
             return .gaveUp
         case .disabled?:
-            missing = 0
-            guard !waitingSaid else { return nil }
+            buttonMissingSince = nil
+            guard !waitingSaid else { return .hold }
             waitingSaid = true
             return .waiting
         case .enabled?:
-            missing = 0
-            return nil
+            buttonMissingSince = nil
         }
+        guard healthReadable else { return .tap("its button is enabled (the health bar cannot be read)") }
+        guard let health = health, let current = panelAmount(health.current), let max = panelAmount(health.max), max > 0 else {
+            let since = healthUnreadSince ?? now
+            healthUnreadSince = since
+            return now.timeIntervalSince(since) >= 3 ? .tap("the health bar not read for 3 s") : .hold
+        }
+        healthUnreadSince = nil
+        let fraction = current / max
+        guard fraction < 0.5 else {
+            lastDip = nil
+            return .hold
+        }
+        guard health.max == knownMax || health.max == lastDip else {
+            lastDip = health.max
+            return .hold
+        }
+        return .tap("health \(Int((fraction * 100).rounded(.down)))% (\(health.current) / \(health.max))")
+    }
+
+    /// The game stood still (an upgrade visit): what was being timed starts again.
+    mutating func restartTimers() {
+        buttonMissingSince = nil
+        healthUnreadSince = nil
+        lastDip = nil
     }
 
     /// The button was tapped, and after the tap showed so. Done with this Second Wind unless it still shows enabled (at most two taps).
@@ -326,8 +380,6 @@ struct DemonWatch: Sendable {
         if after != .enabled || taps >= 2 { due = nil }
     }
 }
-
-enum DemonNews: Sendable, Equatable { case waiting, gaveUp }
 
 // MARK: - In the run
 
@@ -360,10 +412,6 @@ func takeCounts() {
             } else {
                 driver.demon.tapUnconfirmed = readings + 1
             }
-        }
-        if let due = driver.demon.due, options.demonOnSecondWind, driver.demon.isOff == false, driver.demon.looked == nil,
-           rises.contains(where: { $0.name == secondWindName }) {
-            print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is looked for now.", .bold, .magenta))
         }
     }
 }
@@ -419,75 +467,151 @@ func noteCardsInUse(_ export: GameExport, ageSeconds: Int) {
     }
 }
 
-/// Says what a look at the button made of Demon Mode's wait, and records it.
-private func tell(_ news: DemonNews, picture: CGImage?) {
+/// Says what the watch made of the button, and records it.
+private func tell(_ step: DemonStep, picture: CGImage?) {
     let file = "demon-\(captureStamp().name).png"
     let kept = picture.map { keepPicture($0, to: "\(outDir)/\(file)") } ?? false
     var fields: [String: Any] = ["wave": driver.wave ?? 0]
     if kept { fields["file"] = file }
-    switch news {
+    switch step {
     case .waiting:
         fields["button"] = "disabled"
         recordEvent("demonModeWaiting", fields)
-        print(timePrefix(stamp()) + paint("😈 Demon Mode is due, and its button is disabled: it is tapped as soon as a look shows it enabled.", .magenta))
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due, and its button is disabled: the watch goes on, and it is tapped once enabled with the tower under half its health.", .magenta))
     case .gaveUp:
         fields["found"] = false
         fields["tapped"] = false
         recordEvent("demonModeTap", fields)
-        print(timePrefix(stamp()) + warning("Demon Mode is due, and three looks showed no Demon Mode button: the card may not be in this card preset. Given up for this Second Wind" + (kept ? " (\(file))." : ".")))
+        print(timePrefix(stamp()) + warning("Demon Mode is due, and no Demon Mode button showed for three seconds: the card may not be in this card preset, or it was tapped by hand. Given up for this Second Wind" + (kept ? " (\(file))." : ".")))
+    case .hold, .tap:
+        break
     }
 }
 
-/// The per-wave look at the health bar has pictures of the battle with the modal out of the way:
-/// while Demon Mode is due, the button's state is noted from them, and the loop's next pass taps it.
-func noteDemonButtonInSight(_ pictures: [CGImage]) {
-    guard options.demonOnSecondWind, !driver.demon.isOff, driver.demon.due != nil, let last = pictures.last, let pixels = Pixels(last) else { return }
-    if let news = driver.demon.sawButton(findDemonButton(pixels)?.state, wave: driver.wave) { tell(news, picture: last) }
+/// How long one turn of the watch lasts before the run loop has its own (the export, the counts
+/// read, a stop or a pause asked for, the dashboard): a second. The modal stays closed between turns.
+let demonWatchTurn = 1.0
+
+/// Second Wind has fired (`DemonWatch.armed`): a turn of the watch. The modal is closed (and stays
+/// closed until Demon Mode is tapped), and the health bar and the button are read on every frame
+/// the stream hands over, about sixty a second (the bar spelled by its glyphs and the button found
+/// by its pixels take a few milliseconds; a frame that comes while one is being read is passed
+/// over for the newest, as the cash lane reads only its newest picture). The button is tapped when
+/// `DemonWatch.look` says. Every reading of the bar that differs from the last goes to health.csv,
+/// as every reading of the cash goes to cash.csv. Once a second the cash is read too, and the
+/// upgrade panel visited when it buys something (`upgradesDueInWatch`): the game is paused for that,
+/// so the health cannot fall meanwhile, and the visit ends on the battle screen. STATS, WAVE INFO,
+/// Utility, the sweeps, gems and perks wait: each would put the modal over the bar.
+func watchForDemonMode() {
+    let clock = TimedScope("Demon Mode watch"); defer { clock.end() }
+    guard options.demonOnSecondWind, !stopRequested, let due = driver.demon.due else { return }
+    let began = Date()
+    let first = closeModalQuick()
+    guard !stopRequested, let window = findWindow(owner: options.app) else { return }
+    clickWindow = window
+    let readable = !healthTemplates.isEmpty
+    if driver.demon.armedAt == nil {
+        driver.demon.armedAt = began
+        var fields: [String: Any] = ["why": due.why, "secondWind": due.secondWind]
+        if let wave = driver.wave { fields["wave"] = wave }
+        if let health = first.flatMap({ readHealth($0, words: [], mayVote: false) }) { fields["health"] = "\(health.current) / \(health.max)" }
+        recordEvent("demonModeArmed", fields)
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): the modal stays closed and the tower's health is watched; Demon Mode is tapped once it is under half.", .bold, .magenta)
+            + paint(" STATS, WAVE INFO, Utility, sweeps, gems and perks wait until then; upgrades are still bought.", .dim))
+        if !readable { print(timePrefix(stamp()) + warning("health-glyphs.json is missing, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
+    }
+    var notBattleSince: Date? = nil, written: String? = nil, cashReadAt = Date.distantPast, frame: Int? = nil
+    /// The next frame, or a tenth of a second when none comes (pictures not from the stream are each new).
+    func next() {
+        guard camera.lastWay == "memory" else { return }
+        _ = camera.waitForFrame(after: camera.frameNumber, timeout: 0.1)
+    }
+    while !stopRequested, Date().timeIntervalSince(began) < demonWatchTurn {
+        pollStop()
+        guard let image = picture(of: window), let pixels = Pixels(image) else { pause(0.02); continue }
+        // Each frame is read once.
+        if camera.lastWay == "memory" {
+            let number = camera.frameNumber
+            if number == frame { next(); continue }
+            frame = number
+        }
+        let now = Date()
+        let health = readable ? readHealth(image, words: [], mayVote: false) : nil
+        let button = findDemonButton(pixels)
+        // Neither the bar nor the button: not the bare battle. Two seconds of that (the box a battle
+        // ends on, a pop-up, the modal opened by hand) and the run loop's looks have the screen.
+        if health == nil, button == nil {
+            let since = notBattleSince ?? now
+            notBattleSince = since
+            if now.timeIntervalSince(since) >= 2 {
+                driver.demon.resumeAfter = now.addingTimeInterval(3)
+                return
+            }
+            next()
+            continue
+        }
+        notBattleSince = nil
+        if let health = health, "\(health.current)/\(health.max)" != written {
+            recordHealth(health)
+            written = "\(health.current)/\(health.max)"
+        }
+        switch driver.demon.look(button: button?.state, health: health, knownMax: healthTrack.accepted?.text, healthReadable: readable, at: now) {
+        case .tap(let reason):
+            guard let button = button else { break }
+            tapDemonMode(button, in: window, picture: image, reason: reason, health: health)
+            if driver.demon.due == nil, !stopRequested { backToStats() }
+            return
+        case .gaveUp:
+            tell(.gaveUp, picture: image)
+            if !stopRequested { backToStats() }
+            return
+        case .waiting:
+            tell(.waiting, picture: image)
+        case .hold:
+            break
+        }
+        if now.timeIntervalSince(cashReadAt) >= 1 {
+            cashReadAt = now
+            hudReader.read(image, hudPlace(at: captureStamp().name))
+            if let state = driver.upgrades, upgradesDueInWatch(state, now: now) {
+                driver.demon.visitAt = now
+                buyDuringRun(state, why: "cash", returnTo: .battle)
+                driver.demon.restartTimers()
+                return
+            }
+        }
+        next()
+    }
 }
 
-/// Demon Mode is due (`DemonWatch.wantsLook`): the modal is closed, the button looked for, and
-/// tapped if it is enabled; then STATS again. The game is not paused: it is one tap. A picture
-/// before the tap and one after are kept, and `demonModeTap` says what each showed.
-func useDemonMode() {
-    let clock = TimedScope("Demon Mode look"); defer { clock.end() }
+/// Taps the Demon Mode button the watch found enabled. A picture before the tap and one after
+/// are kept, and `demonModeTap` says what each showed, why it was tapped, and how long it waited.
+private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture image: CGImage, reason: String, health: HealthRead?) {
+    guard let due = driver.demon.due else { return }
     let wave = driver.wave
-    driver.demon.lastLookWave = wave
-    // The modal closed by its X, and the battle screen told by its pixels: the button is found by
-    // its pixels too, so no words are read for it.
-    let closed = closeModalQuick()
-    takeGemsInSight(picture: closed, during: "Demon Mode")
-    defer {
-        if !stopRequested { backToStats() }
-        nothingKnownSince = nil
-    }
-    guard !stopRequested, let image = closed, bareBattle(image), let window = clickWindow, let pixels = Pixels(image) else {
-        // Not the bare battle screen: nothing tapped, and no look again before the next wave.
-        driver.demon.looked = nil
-        return
-    }
-    let button = findDemonButton(pixels)
-    if let news = driver.demon.sawButton(button?.state, wave: wave) { tell(news, picture: image) }
-    guard let button = button, button.state == .enabled, let due = driver.demon.due else { return }
     let stampName = captureStamp().name
     let file = "demon-\(stampName).png", fileAfter = "demon-after-\(stampName).png"
     let kept = keepPicture(image, to: "\(outDir)/\(file)")
     tap(pointIn(window, fx: button.x, fy: button.y), wait: 0)
-    // The button changes once the tap is taken: watched for, 0.4 s at the most (a fixed 0.4 s and
-    // a whole-window read before).
+    // The button changes once the tap is taken: watched for, 0.4 s at the most.
     let after = waitUntil("Demon Mode's button after the tap", deadline: 0.4, in: window) { image in
         Pixels(image).flatMap(findDemonButton)?.state != .enabled
     } ?? picture(of: window)
     let afterButton = after.flatMap { Pixels($0) }.flatMap(findDemonButton)
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
+    let waited = driver.demon.armedAt.map { Date().timeIntervalSince($0) }
     driver.demon.tapped(after: afterButton?.state)
-    var fields: [String: Any] = ["why": due.why, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,
+    var fields: [String: Any] = ["why": due.why, "reason": reason, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,
                                  "buttonAfter": afterButton?.state.rawValue ?? "none", "taps": driver.demon.taps]
     if let wave = wave { fields["wave"] = wave }
     if let dueAt = due.wave, let wave = wave { fields["waitedWaves"] = wave - dueAt }
+    if let waited = waited { fields["waitedSeconds"] = (waited * 10).rounded() / 10 }
+    if let health = health { fields["health"] = "\(health.current) / \(health.max)" }
     if let count = driver.demon.counts.count(demonModeName) { fields["demonModeCount"] = count }
     if kept { fields["file"] = file }
     if keptAfter { fields["fileAfter"] = fileAfter }
     recordEvent("demonModeTap", fields)
-    print(timePrefix(stamp()) + paint("😈 Demon Mode tapped at wave \(wave.map(String.init) ?? "?") (\(due.why)): the button showed "
+    print(timePrefix(stamp()) + paint("😈 Demon Mode tapped at wave \(wave.map(String.init) ?? "?"), \(reason)"
+        + (waited.map { String(format: ", %.0fs after Second Wind was seen", $0) } ?? "") + ": the button showed "
         + (afterButton.map { $0.state.rawValue } ?? "no frame it knows") + " after the tap.", .bold, .magenta))
 }
