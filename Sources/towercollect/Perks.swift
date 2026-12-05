@@ -85,6 +85,17 @@ struct PerkText: Sendable, Equatable {
     }
 }
 
+/// A line the game's list writes for a perk once it is taken that is not the perk's name: perk
+/// 11, "Unlock a Random Ultimate Weapon", is listed as the weapon it gave, "Chrono Field
+/// unlocked" (the run of 2026-12-04, where the list showed eleven rows and ten were read).
+/// TheTowerSDK has one per weapon (listPerkUnlockTexts); perks.ts writes them into perks.json.
+struct PerkUnlock: Sendable, Equatable {
+    var text: String
+    var perkIndex: Int
+    /// The weapon's index in the SDK's ULTIMATE_WEAPON_IMPORT_CATALOG.
+    var ultimateWeaponIndex: Int
+}
+
 /// What a line of text was matched to.
 struct PerkMatch: Sendable, Equatable {
     /// The catalog's perk, or nil when the text is none of them.
@@ -93,6 +104,8 @@ struct PerkMatch: Sendable, Equatable {
     var raw: String
     /// Letters that had to change for the match.
     var distance: Int
+    /// The catalog's line the text was, when it was a weapon unlocked rather than a perk's name.
+    var unlock: PerkUnlock? = nil
 
     var name: String { perk?.name ?? raw }
     /// As it goes into an event: the catalog's name and index, and the text read when it says
@@ -103,6 +116,10 @@ struct PerkMatch: Sendable, Equatable {
             object["index"] = perk.index
             object["pool"] = perk.pool
             if raw != perk.name { object["raw"] = raw }
+            if let unlock = unlock {
+                object["unlock"] = unlock.text
+                object["ultimateWeapon"] = unlock.ultimateWeaponIndex
+            }
         } else {
             object["unmatched"] = true
         }
@@ -112,13 +129,26 @@ struct PerkMatch: Sendable, Equatable {
 
 struct PerkCatalog: Sendable {
     var perks: [Perk]
+    var unlocks: [PerkUnlock]
     var source: String
-    private var texts: [PerkText]
 
-    init(perks: [Perk], source: String = "") {
+    /// A text a read is compared with: a perk's name, or a line the list writes for it once taken.
+    private struct Candidate: Sendable {
+        var text: PerkText
+        var perk: Perk
+        var unlock: PerkUnlock?
+    }
+    private var candidates: [Candidate]
+
+    init(perks: [Perk], unlocks: [PerkUnlock] = [], source: String = "") {
         self.perks = perks
+        self.unlocks = unlocks
         self.source = source
-        texts = perks.map { PerkText($0.name) }
+        // An unlock line is only a perk when the catalog has the perk it is written for.
+        candidates = perks.map { Candidate(text: PerkText($0.name), perk: $0, unlock: nil) }
+            + unlocks.compactMap { unlock in
+                perks.first { $0.index == unlock.perkIndex }.map { Candidate(text: PerkText(unlock.text), perk: $0, unlock: unlock) }
+            }
     }
 
     /// Letters a misread may have wrong (a swapped pair counts as two): none in a short name (where one letter is another
@@ -128,34 +158,22 @@ struct PerkCatalog: Sendable {
     /// The perk the game numbers so.
     func perk(index: Int) -> Perk? { perks.first { $0.index == index } }
 
-    /// "Unlock a Random Ultimate Weapon" (perk 11), as the game's list writes it once taken: what
-    /// it unlocked, "Chrono Field unlocked" (the run of 2026-12-04, where the list showed eleven
-    /// rows and ten were read). Nil for any other text, or when the catalog has no perk 11. Not
-    /// "No Perks Unlocked", which the list says when it is empty.
-    private func unlockedWeapon(_ raw: String) -> PerkMatch? {
-        let words = raw.split(whereSeparator: \.isWhitespace)
-        guard words.count >= 2, let last = words.last, editDistance(PerkText(String(last)).letters, "unlocked") <= 1 else { return nil }
-        let weapon = PerkText(words.dropLast().joined(separator: " ")).letters
-        guard weapon.count >= 3, editDistance(weapon, "noperks") > 1, let unlock = perk(index: 11) else { return nil }
-        return PerkMatch(perk: unlock, raw: raw, distance: 0)
-    }
-
-    /// The perk a text names: the nearest by letters, when it is near enough, its numbers carry
-    /// the same signs, and no other perk is as near. Otherwise the text, unmatched.
+    /// The perk a text names: the nearest perk name or unlock line by letters, when it is near
+    /// enough, its numbers carry the same signs, and nothing else is as near. Otherwise the text,
+    /// unmatched.
     func match(_ text: String) -> PerkMatch {
         let raw = text.trimmingCharacters(in: .whitespaces)
-        if let unlock = unlockedWeapon(raw) { return unlock }
         let read = PerkText(raw)
-        var best: (index: Int, distance: Int)? = nil, tied = false
-        for (index, known) in texts.enumerated() where known.signsFit(read) {
-            let distance = editDistance(read.letters, known.letters)
-            guard distance <= Self.allowance(known.letters.count) else { continue }
+        var best: (candidate: Candidate, distance: Int)? = nil, tied = false
+        for candidate in candidates where candidate.text.signsFit(read) {
+            let distance = editDistance(read.letters, candidate.text.letters)
+            guard distance <= Self.allowance(candidate.text.letters.count) else { continue }
             if let now = best, distance >= now.distance { tied = tied || distance == now.distance; continue }
-            best = (index, distance)
+            best = (candidate, distance)
             tied = false
         }
         guard let found = best, !tied else { return PerkMatch(perk: nil, raw: raw, distance: 0) }
-        return PerkMatch(perk: perks[found.index], raw: raw, distance: found.distance)
+        return PerkMatch(perk: found.candidate.perk, raw: raw, distance: found.distance, unlock: found.candidate.unlock)
     }
 }
 
@@ -177,7 +195,14 @@ func parsePerkCatalog(_ data: Data) throws -> PerkCatalog {
         }
         return Perk(index: index, pool: pool, name: name, maxLevel: maxLevel)
     }
-    return PerkCatalog(perks: perks, source: root["source"] as? String ?? "")
+    // A catalog written before TheTowerSDK 3.9.0 has no unlock lines; ./capture writes it again.
+    let unlocks = try (root["unlocks"] as? [[String: Any]] ?? []).map { row -> PerkUnlock in
+        guard let text = row["text"] as? String, let perkIndex = row["perkIndex"] as? Int, let weapon = row["ultimateWeaponIndex"] as? Int else {
+            throw PerkError("the perk catalog has an unlock line it cannot read: \(row["text"] ?? "?")")
+        }
+        return PerkUnlock(text: text, perkIndex: perkIndex, ultimateWeaponIndex: weapon)
+    }
+    return PerkCatalog(perks: perks, unlocks: unlocks, source: root["source"] as? String ?? "")
 }
 
 func loadPerkCatalog(_ path: String = perkCatalogPath) throws -> PerkCatalog {
