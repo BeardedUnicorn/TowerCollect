@@ -46,9 +46,17 @@ struct PerkText: Sendable, Equatable {
     init(_ text: String) {
         // The recogniser gives Cyrillic for some of the game's letters ("Мах", "х37.60").
         let latin: [Character: Character] = ["х": "x", "×": "x", "а": "a", "е": "e", "о": "o", "с": "c", "р": "p", "м": "m", "т": "t", "н": "h", "к": "k", "в": "b", "–": "-", "—": "-", "−": "-"]
-        let plain = String(text.lowercased().map { latin[$0] ?? $0 })
+        var characters = Array(text.lowercased().map { latin[$0] ?? $0 })
+        // A 1 the recogniser read as a letter, after a sign and not part of a word, is the digit:
+        // "Orbs +I" was the list's top row on 2026-12-04, matched nothing, and the perk was
+        // booked 83 waves late, at the next read.
+        for at in characters.indices where "il|!".contains(characters[at]) {
+            var before = at - 1
+            while before >= 0, characters[before] == " " { before -= 1 }
+            guard before >= 0, "+-".contains(characters[before]) else { continue }
+            if at + 1 == characters.count || !characters[at + 1].isLetter { characters[at] = "1" }
+        }
         var letters = "", signs: [String] = []
-        let characters = Array(plain)
         var at = 0
         while at < characters.count {
             let character = characters[at]
