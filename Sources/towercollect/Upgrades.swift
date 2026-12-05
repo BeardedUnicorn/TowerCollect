@@ -85,12 +85,16 @@ func upgradeNameKey(_ text: String) -> String {
 struct UpgradeTable: Sendable {
     let upgrades: [UpgradeInfo]
     let source: String
+    /// What a wave's interest comes to (`InterestTable`). Nil from a table written before it was
+    /// added: then no cash is held for it.
+    let interest: InterestTable?
     private let byKey: [UpgradeKey: UpgradeInfo]
     private let byName: [String: UpgradeInfo]
 
-    init(upgrades: [UpgradeInfo], source: String = "") {
+    init(upgrades: [UpgradeInfo], source: String = "", interest: InterestTable? = nil) {
         self.upgrades = upgrades.sorted { $0.key < $1.key }
         self.source = source
+        self.interest = interest
         byKey = Dictionary(upgrades.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: UpgradeInfo] = [:]
         for info in upgrades {
@@ -127,7 +131,75 @@ func parseUpgradeTable(_ data: Data) throws -> UpgradeTable {
         }
         upgrades.append(UpgradeInfo(key: UpgradeKey(tab: tab, index: index), name: name, stat: stat, maxLevel: maxLevel, prices: prices.map(\.doubleValue)))
     }
-    return UpgradeTable(upgrades: upgrades, source: root["source"] as? String ?? "")
+    return UpgradeTable(upgrades: upgrades, source: root["source"] as? String ?? "", interest: (root["interest"] as? [String: Any]).flatMap(InterestTable.init))
+}
+
+// MARK: - Interest
+//
+// A wave pays interest on the cash held at its end, up to a cap: `rate` × the cash, and never more
+// than `max`. The rate is the Interest / Wave table's value at the stat's level times the Interest
+// lab's multiplier; the cap is the Max Interest lab's ($50 with none, $5,000 at level 11, $15,000
+// at 15). in-run-upgrades.ts writes both from TheTowerSDK and the wiki (it says why the cap is not
+// the SDK's), and the labs' levels are the export's `ResearchLevel`.
+//
+// The cash that earns the cap is max ÷ rate: $72.6K with Interest / Wave at 99, the Interest lab at
+// 8 and Max Interest at 11. Buying never takes the cash under it. The wave's own Cash / Wave lands
+// before interest is paid, which is left out, so a little more than needed is held. Interest perks,
+// module effects and vault upgrades raise the rate, and are left out too: they only lower what is
+// needed. The Cash enhancement raises the cap and is not counted (the account this was made on has
+// none; the wiki's pages disagree on how much it adds).
+
+struct InterestTable: Sendable, Equatable {
+    /// The upgrade the rate goes by ("Interest / Wave").
+    var upgrade: String
+    /// `rates[level]`: the table's rate at that level, as a fraction (0.0594 at 99).
+    var rates: [Double]
+    /// The Interest lab: its research index, and what each level adds to the multiplier.
+    var labIndex: Int
+    var labStep: Double
+    /// The Max Interest lab: its research index, and the cap at each of its levels from 0.
+    var maxLabIndex: Int
+    var maxByLab: [Double]
+
+    init(upgrade: String, rates: [Double], labIndex: Int, labStep: Double, maxLabIndex: Int, maxByLab: [Double]) {
+        self.upgrade = upgrade
+        self.rates = rates
+        self.labIndex = labIndex
+        self.labStep = labStep
+        self.maxLabIndex = maxLabIndex
+        self.maxByLab = maxByLab
+    }
+
+    /// The table's `interest` object, as in-run-upgrades.ts writes it.
+    init?(_ object: [String: Any]) {
+        guard let upgrade = object["upgrade"] as? String, let rates = object["rates"] as? [NSNumber], !rates.isEmpty,
+              let lab = object["lab"] as? [String: Any], let labIndex = lab["index"] as? Int, let labStep = (lab["step"] as? NSNumber)?.doubleValue,
+              let maxLab = object["maxLab"] as? [String: Any], let maxLabIndex = maxLab["index"] as? Int,
+              let values = maxLab["values"] as? [NSNumber], !values.isEmpty else { return nil }
+        self.init(upgrade: upgrade, rates: rates.map(\.doubleValue), labIndex: labIndex, labStep: labStep,
+                  maxLabIndex: maxLabIndex, maxByLab: values.map(\.doubleValue))
+    }
+
+    /// The cash that earns a wave's most interest, with the upgrade at `level` and the labs at
+    /// `labs` (the export's `ResearchLevel`; a lab it does not give counts as level 0).
+    func reserve(level: Int, labs: [Int]) -> InterestReserve {
+        func lab(_ index: Int) -> Int { index >= 0 && index < labs.count ? max(0, labs[index]) : 0 }
+        let rate = rates[min(max(0, level), rates.count - 1)] * (1 + labStep * Double(lab(labIndex)))
+        let most = maxByLab[min(lab(maxLabIndex), maxByLab.count - 1)]
+        return InterestReserve(cash: rate > 0 ? most / rate : 0, maxInterest: most, rate: rate)
+    }
+}
+
+/// The cash held so a wave pays its most interest, and the two figures it comes from.
+struct InterestReserve: Sendable, Equatable {
+    var cash: Double
+    var maxInterest: Double
+    var rate: Double
+
+    /// "$72.6K held for max interest ($5.00K at 6.89%/wave)".
+    var text: String {
+        "$\(abbreviated(cash)) held for max interest ($\(abbreviated(maxInterest)) at \(String(format: "%.2f", rate * 100))%/wave)"
+    }
 }
 
 func loadUpgradeTable(_ path: String = upgradeTablePath) throws -> UpgradeTable {
@@ -287,6 +359,12 @@ struct GameExport: Sendable {
     /// The game's build ("VersionNumber") and the version of its save data.
     var gameVersion: Int? = nil
     var dataVersion: Int? = nil
+    /// Every lab's level, by its research index (`ResearchLevel`): the Interest and Max Interest
+    /// labs are among them.
+    var researchLevels: [Int] = []
+    /// The utility tab's workshop enhancements (`EnhancementUtilityLevel`). The Cash one raises max
+    /// interest, which the interest reserve does not count.
+    var utilityEnhancements: [Int] = []
 
     /// What an export says of the battle under way, as the `gameExport` event records it: the
     /// record of what the game itself counted, to set beside what the tool read off the screen.
@@ -385,6 +463,8 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
+    if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
+    if let levels = field(root, "EnhancementUtilityLevel") as? [Any] { export.utilityEnhancements = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {
@@ -733,6 +813,10 @@ struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
     var cash: Double = 0
     var spent: Double = 0
+    /// Cash the plan does not spend: the preset's `keepCash` or the interest reserve, whichever is more.
+    var held: Double = 0
+    /// What a wave's most interest needs held, when the table says.
+    var interest: InterestReserve? = nil
     /// The entry the plan stopped at for want of cash, and what it still needs.
     var waitingFor: (name: String, levels: Int, cost: Double?)? = nil
     /// Entries passed over, and why: met, left to free upgrades, not yet their wave.
@@ -745,10 +829,15 @@ struct UpgradePlan: Sendable {
 ///
 /// An entry wants its target less the level, less the free levels the stat is expected to get
 /// within the preset's horizon, at the rate this battle has given it so far.
+///
+/// The cash a wave's most interest needs (`interest`) is never spent, nor the preset's `keepCash`:
+/// whichever is more is held, which serves both.
 func planPurchases(_ preset: UpgradePreset, table: UpgradeTable, levels: RunLevels, wave: Int, cash: Double,
-                   unavailable: Set<UpgradeKey> = []) -> UpgradePlan {
+                   unavailable: Set<UpgradeKey> = [], interest: InterestReserve? = nil) -> UpgradePlan {
     var plan = UpgradePlan(cash: cash)
-    var left = max(0, cash - preset.keepCash)
+    plan.interest = interest
+    plan.held = max(preset.keepCash, interest?.cash ?? 0)
+    var left = max(0, cash - plan.held)
     var planned: [UpgradeKey: Int] = [:]
     for entry in preset.buy {
         guard let info = table[entry.key] else { continue }

@@ -143,6 +143,20 @@ extension SharedStateTests {
         return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image, words: recognise(image))
     }
 
+    // The Health card greyed out by the last tap of a buy ($381.93K on hand, $561.43K the next
+    // level), on the run of 2026-12-05 06:47 (Tests/Fixtures/upgrade-panel-greyed-health.png).
+    // A visit's read of the panel's part of the window dropped it (three cards, not four); the
+    // whole window's read has it, price and all, and that is what the visit falls back to.
+    @Test func aGreyedOutCardIsReadFromTheWholeWindow() throws {
+        let seen = try kept("upgrade-panel-greyed-health.png")
+        let panel = seen.upgradePanel
+        #expect(panel.tab == .defense)
+        #expect(panel.cash == 381_930)
+        let health = try #require(panel.cards.first { $0.name == "Health" })
+        #expect(health.price == 561_430)
+        #expect(!health.maxed)
+    }
+
     @Test func theKeptHealthInfoIsRead() throws {
         let seen = try kept("upgrade-info-health.png")
         #expect(seen.screen == .battle(modal: .none, popUp: upgradeInfoPopUp))

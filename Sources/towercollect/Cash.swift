@@ -34,6 +34,10 @@ let hudRegion = CGRect(x: 0, y: 1 - 0.125, width: 0.35, height: 0.09)
 /// Where the coin drawn before the coins' figure ends, as a fraction of the width.
 let coinDrawingEnds = 0.055
 
+/// The furthest across the cash's "$" stands, as a fraction of the width: it is drawn at 0.027 to
+/// 0.043, and the "$" of "Interest: $5.00K" under it about 0.15 (`cashIn`).
+let cashSignAcrossAtMost = 0.09
+
 /// The line the cash is on, and the one the coins are on, as fractions of the height down.
 let cashLine = 0.035...0.085
 let coinsLine = 0.085...0.125
@@ -71,17 +75,27 @@ func hudFigure(_ text: String) -> String? {
 /// The cash a look's words show: the "$" word on the cash's line, at the left; or, when the "$"
 /// came back as a word of its own, the figure to its right. A word with a "+" before its "$" is
 /// the interest that floats up over the cash, not the cash.
+///
+/// "Interest: $5.00K", written under the cash when interest is paid, is not the cash either. As one
+/// word its letters before the "$" say so. Read as two ("Interest:" and "$5.00K"), or with the first
+/// lost, the "$5.00K" passed for the cash: three times on the run of 2026-12-05 06:47 (06:56:07,
+/// 07:00:27, 07:01:16), set aside only because it was far from the cash before. The cash's "$" is
+/// drawn at the window's left edge (0.027 to 0.043 across), the label's about 0.15 across: a "$"
+/// further right than `cashSignAcrossAtMost` is the label's. (Not "a word of letters before it on
+/// its line": the label's line is 0.013 under the cash's, and that took the cash for a label.)
 func cashIn(_ words: [Word]) -> (text: String, value: Double)? {
-    struct Spot { let text: String; let across: Double; let down: Double }
-    let spots = words.map { Spot(text: latin($0.text.trimmingCharacters(in: .whitespaces)), across: Double($0.box.midX), down: Double(1 - $0.box.midY)) }
+    struct Spot { let text: String; let across: Double; let down: Double; let left: Double; let width: Double }
+    let spots = words.map { Spot(text: latin($0.text.trimmingCharacters(in: .whitespaces)), across: Double($0.box.midX), down: Double(1 - $0.box.midY),
+                                 left: Double($0.box.minX), width: Double($0.box.width)) }
         .filter { cashLine.contains($0.down) && $0.across < 0.35 }
-    // A word with words before its "$" is a label's ("Interest: $5.00K", written under the cash
-    // when interest is paid), not the cash.
-    func isCash(_ text: String) -> Bool {
-        guard let sign = text.firstIndex(of: "$") else { return false }
-        return !text.contains("+") && !text[..<sign].contains(where: { $0.isLetter })
+    func isCash(_ spot: Spot) -> Bool {
+        let text = spot.text
+        guard let sign = text.firstIndex(of: "$"), !text.contains("+"), !text[..<sign].contains(where: { $0.isLetter }) else { return false }
+        // Where the "$" stands: its share of the word's characters along the word's box.
+        let place = spot.left + spot.width * Double(text.distance(from: text.startIndex, to: sign)) / Double(max(1, text.count))
+        return place <= cashSignAcrossAtMost
     }
-    for sign in spots.filter({ isCash($0.text) }).sorted(by: { $0.across < $1.across }) {
+    for sign in spots.filter(isCash).sorted(by: { $0.across < $1.across }) {
         let own = hudFigure(sign.text)
         let beside = spots.filter { $0.across > sign.across && abs($0.down - sign.down) < 0.02 && !$0.text.contains("+") && !$0.text.contains("$") }
             .min { $0.across < $1.across }.flatMap { hudFigure($0.text) }

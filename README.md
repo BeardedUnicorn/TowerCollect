@@ -11,8 +11,8 @@ type from the STATS tab, and it can work the game while it records:
 - claim the ad gem and the floating gem (`--gems`);
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - record a tournament's heat, which it has in place of perks (`--perk-list`);
-- record each time Second Wind and Demon Mode fire, and tap Demon Mode when Second Wind does
-  (`--demon-on-second-wind`);
+- record each time Second Wind and Demon Mode fire, and once Second Wind has, tap Demon Mode when
+  the tower's health falls under half (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
 A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
@@ -92,7 +92,7 @@ own game and is kept out of git.
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
 | `utility.csv` | Under `--stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeArmed` (Second Wind seen, the health watched from then), `demonModeTap` (each tap of the button, or the watch giving up, with how it showed before and after, the `reason`, the `health` read and `waitedSeconds`), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". |
 | `cash.csv` | Under `--stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
 | `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
@@ -608,7 +608,8 @@ three times either way); one further off counts when the next reading agrees wit
 (after a buy the cash falls and then rises at every reading). The coins only rise, and slowly: a
 rise of a tenth counts at once, anything else on three readings running within a hundredth of each
 other. A K read small (`$ 646.60k`) is a K; the coin drawn before the coins, read into the figure
-(`17.22B` for 7.22B), is left out, as is "Interest: $5.00K" written under the cash. An "interest" figure that floats up over the cash (`+$5.00K`) is not the
+(`17.22B` for 7.22B), is left out, as is "Interest: $5.00K" written under the cash, whether read as
+one word or two (its "$" stands about 0.15 across, the cash's at the left edge, under 0.09). An "interest" figure that floats up over the cash (`+$5.00K`) is not the
 cash, and stray marks read around a figure (`•$ 5.09M`, `>$ Z.32M`) are left out.
 
 Every reading is a line of `cash.csv`; each wave's row has the figures at its last reading and the
@@ -683,7 +684,12 @@ advert, which the tool does not know how to sit through.
 
 The floating gem (the block that circles the tower) is taken on the same look. It is found by
 its pixels: a square frame with a purple glow and a white gem inside, on the circle it travels
-round the tower. It moves, so it is found twice a moment apart and tapped where it will be when
+round the tower. A Boss walking in through that circle looked the same to it (a square frame,
+with white inside where a beam crossed it): every tap at a "gem" that missed in the runs of
+2026-12-04 and 05 was on a Boss wave. A Boss's thick magenta frame glows over 1,400 pixels in a
+window 1284 wide, the gem's thin one 370 to 680, so a frame that glows more than 1,100 is a Boss's,
+and so is any frame standing inside it. When a tap misses all the same, the pictures it was aimed
+from are kept (`gem-miss-<time>-<n>.png`, listed in the `floatingGem` line with where each aimed). It moves, so it is found twice a moment apart and tapped where it will be when
 the tap lands, up to three times; the gem counter rising by two is the check (`floatingGem` in
 `events.jsonl`). It is looked for from wave 10: at the first chance, since one may be waiting,
 and after a tap by the game's rule (thirty minutes and four hundred waves; eleven minutes for a
@@ -738,6 +744,18 @@ to take it to, or `max`, and if wanted the wave it waits for. On each visit the 
 in order, each as far as it wants. The first that the cash does not cover is bought as far as the
 cash goes, and the list stops there: what comes after waits until it is met. `keepCash` is never
 spent (Project Funding goes by the cash held).
+
+**Interest.** Enough cash is always held for a wave to pay its most interest: the cap (the Max
+Interest lab's: $50 with none, $5,000 at level 11, $15,000 at 15) over the rate (Interest / Wave's
+table value at its level, times 1 + 0.02 a level of the Interest lab). With Interest / Wave at 99,
+the Interest lab at 8 and Max Interest at 11 that is $72.6K. The labs' levels come from the export
+(`ResearchLevel`), the rates from TheTowerSDK and the caps from the wiki (in-run-upgrades.ts says
+why not the SDK's). Whichever is more of that and `keepCash` is held, which serves both, and no
+visit is made for cash that only covers it. `--upgrades-plan` says what is held; `upgradeVisit` and
+`upgradeCheck` lines have it as `interestReserve`. (On the runs of 2026-12-05 every played wave
+already paid the $5,000, since kills refill the cash before a wave ends: the reserve is insurance.)
+The Cash workshop enhancement, which raises the cap, is not counted; an account with utility
+enhancements is told so.
 
 **Levels.** The panel shows no levels, so they come from the game's own export, `tool_export.json`
 in its container under `~/Library/Containers` (or where `TOWER_TOOL_EXPORT` says). The game
@@ -1007,19 +1025,36 @@ second wave however short the waves are. The wave it leaves in may go without it
 Once Second Wind has fired and Demon Mode has been tapped (or its count is above 0), the visits go
 by the waves' length again.
 
-**Demon Mode when Second Wind fires** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
+**Demon Mode after Second Wind** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
-Mode not. The modal is closed for a moment (the game is not paused: it is one tap), the button
-looked for, and tapped if it is enabled; then STATS again. The button is the square right of the
-Nuke's, with a demon's horns in it, and it is found by its frame's colour: a light pink in a
-magenta glow when it is enabled, a dull mauve when it is disabled. It is disabled when Demon Mode
-is spent or recharging, and in a tournament through its Intro Sprint (the run of 2026-12-04 21:42
-showed it so from wave 10 to 740, and enabled at 751). A disabled button is waited for: Demon Mode
-stays due, the look the tool makes each wave for the health bar checks the button too, and the
-first that shows it enabled has it tapped (with `--no-health-looks`, the modal is closed once a wave
-to look). A picture is kept before and after each tap (`demon-<time>.png`, `demon-after-<time>.png`);
-if the button still shows enabled it is tapped once more, and the `demonMode` line that follows,
-with `byTool`, confirms it. With no button on three looks running, that Second Wind is given up.
+Mode not. It is not tapped then: Second Wind leaves the tower at half its health, and Demon Mode is
+kept for when the health falls under half again. From then until the tap the modal stays closed,
+so that the health bar is in sight, and the bar and the button are read on every frame the game
+draws (about sixty a second; health comes back fast, so a dip may show for a moment only). Every
+reading of the bar that changes goes to `health.csv`. The button is tapped when it is enabled and a
+reading shows the health under half: one whose max is the one the battle's readings agree on, or
+two running with the same max (a misread max, or one just raised). Exactly half is not under. If
+the bar cannot be read at all (no `health-glyphs.json`), or is not read for three seconds, the
+button is tapped as soon as it is enabled, as before: held for a health it cannot see, the battle
+could be lost with Demon Mode unused. Meanwhile STATS, WAVE INFO, Utility, the sweeps, gems and
+perks wait, since each would put the modal over the bar. Upgrades are still bought: the cash is read
+once a second, and a visit (by the cash, `--upgrade-every` waves apart at the game's speed) pauses
+the game, so the health cannot fall during it, and ends on the battle screen. The watch works a
+second at a time, so a stop, a pause and the game's export are still heard; `demonModeArmed` marks
+its start. After the tap the modal opens on STATS again and the run goes on as before.
+
+The button is the square right of the Nuke's, with a demon's horns in it, and it is found by its
+frame's colour: a light pink in a magenta glow when it is enabled, a dull mauve when it is
+disabled. It is disabled when Demon Mode is spent or recharging, and in a tournament through its
+Intro Sprint (the run of 2026-12-04 21:42 showed it so from wave 10 to 740, and enabled at 751). A
+disabled button is waited for (`demonModeWaiting`, once). A picture is kept before and after each
+tap (`demon-<time>.png`, `demon-after-<time>.png`), and `demonModeTap` says why it was tapped
+(`reason`, "health 43% (2.10B / 4.88B)"), the `health` read and how long it waited
+(`waitedSeconds`); if the button still shows enabled it is tapped once more, and the `demonMode`
+line that follows, with `byTool`, confirms it. With no button for three seconds while the battle
+is in sight (the card is not in the preset, or Demon Mode was tapped by hand), that Second Wind is
+given up. When neither the bar nor the button shows for two seconds (the battle has ended, a
+pop-up), the run's own looks have the screen for three seconds before the watch goes on.
 
 The card preset in use decides whether it can work at all: the game's export says which cards are
 in use (`CardActive`), and `cards.json` (written by `./capture` from TheTowerSDK, with `names.ts`)

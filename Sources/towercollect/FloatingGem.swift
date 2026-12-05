@@ -15,6 +15,14 @@ import Foundation
 // as tall, on that circle, hollow in the middle, with white inside (the gem). Enemies and their
 // shots are purple too, but small, or filled, or not on the circle. A wrong find costs one tap
 // on the battlefield, which does nothing; the gem counter says whether a tap took a gem.
+//
+// The Boss is the one enemy that passed: a square frame of the gem's size, drawn in a thick
+// magenta with frames inside it, which walks in through the gem's circle, and with a beam across
+// its middle has white inside it too. Every tap at a "gem" that missed in the runs of 2026-12-04
+// and 05 (8 of 21) was on a Boss wave, and every one that took a gem was not. Its outer frame is
+// told by how much glows: the gem's thin frame 369 to 672 pixels in a window 1284 wide, the
+// Boss's 1,671 to 2,482 (`gemGlowAtMost`). Its inner frames glow no more than the gem (531 to
+// 868), and are told by standing inside the outer one, at its middle.
 
 struct GemBlock: Sendable, Equatable {
     /// The middle of the block: across, and down from the top, as fractions of the window.
@@ -28,6 +36,10 @@ struct GemBlock: Sendable, Equatable {
 /// (the height is not used: the battle is laid out from the top by the width).
 let towerPlace = (x: 0.5, y: 0.409)
 let gemOrbit = 0.10...0.165
+/// The least and the most glow the gem's frame has, in a window 1284 pixels wide (both go with the
+/// area: the square of the width). Over the most, the frame is a Boss's (see above).
+let gemGlowAtLeast = 150.0
+let gemGlowAtMost = 1100.0
 
 /// The glow's purple: red and blue well above green. (Measured: 8c249e, ab10b7, 772f8e, 703287.)
 @inline(__always) private func isGlow(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Bool {
@@ -52,9 +64,12 @@ func findFloatingGem(_ pixels: Pixels) -> GemBlock? {
     }
     // Pieces of glow, joined across gaps of a pixel or two (the frame's line is thin).
     var seen = [Bool](repeating: false, count: w * h)
-    var best: GemBlock? = nil
+    var found: [(block: GemBlock, x: Double, y: Double)] = []
+    /// Bosses' outer frames, in the searched part's pixels: what stands inside one is the Boss's.
+    var bosses: [CGRect] = []
     var stack: [Int] = []
     let least = 0.045 * width, most = 0.085 * width
+    let area = (width / 1284) * (width / 1284)
     for start in 0..<(w * h) where glow[start] && !seen[start] {
         var members: [Int] = []
         seen[start] = true
@@ -72,7 +87,15 @@ func findFloatingGem(_ pixels: Pixels) -> GemBlock? {
             } }
         }
         let wide = Double(maxX - minX + 1), tall = Double(maxY - minY + 1)
-        guard members.count >= 150, wide >= least, wide <= most, tall >= least, tall <= most, wide / tall > 0.75, wide / tall < 1.33 else { continue }
+        let square = wide / tall > 0.75 && wide / tall < 1.33
+        // A Boss's outer frame: of the gem's size or more, glowing more than the gem ever does.
+        if Double(members.count) > gemGlowAtMost * area {
+            if square, wide >= least, tall >= least { bosses.append(CGRect(x: Double(minX), y: Double(minY), width: wide, height: tall)) }
+            continue
+        }
+        guard Double(members.count) >= gemGlowAtLeast * area, wide >= least, wide <= most, tall >= least, tall <= most, square else { continue }
+        // A Boss: its thick frame glows far more than the gem's.
+        guard Double(members.count) <= gemGlowAtMost * (width / 1284) * (width / 1284) else { continue }
         let mx = Double(minX + maxX) / 2, my = Double(minY + maxY) / 2
         let out = hypot(mx + Double(x0) - cx, my + Double(y0) - cy) / width
         guard gemOrbit.contains(out) else { continue }
@@ -87,11 +110,10 @@ func findFloatingGem(_ pixels: Pixels) -> GemBlock? {
             if pixels.data[i] > 215, pixels.data[i + 1] > 215, pixels.data[i + 2] > 215 { white += 1 }
         } }
         guard white >= 20 else { continue }
-        if members.count > best?.glow ?? 0 {
-            best = GemBlock(x: (mx + Double(x0)) / width, y: (my + Double(y0)) / Double(pixels.height), glow: members.count)
-        }
+        found.append((GemBlock(x: (mx + Double(x0)) / width, y: (my + Double(y0)) / Double(pixels.height), glow: members.count), mx, my))
     }
-    return best
+    // Not a frame inside a Boss's, and of those the one with the most glow.
+    return found.filter { piece in !bosses.contains { $0.contains(CGPoint(x: piece.x, y: piece.y)) } }.max { $0.block.glow < $1.block.glow }?.block
 }
 
 /// --find-gem: says where the floating gem is in a picture, or in each picture of a folder.

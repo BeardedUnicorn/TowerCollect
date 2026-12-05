@@ -296,7 +296,9 @@ private func block(_ context: CGContext, at point: CGPoint, turned: CGFloat, sid
     context.translateBy(x: point.x, y: point.y)
     context.rotate(by: turned)
     context.setStrokeColor(glow)
-    context.setLineWidth(4)
+    // As thin as the real frame's glow: 1.3 to 2.6 pixels in a window 1284 wide (a 4-pixel line
+    // here was a Boss's thickness, which the finder now passes over).
+    context.setLineWidth(1)
     context.stroke(CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
     context.setFillColor(white)
     context.fill(CGRect(x: -4, y: -4, width: 8, height: 8))

@@ -584,8 +584,6 @@ func glimpseHealth() {
         // The cash and coins, at their full brightness with the modal out of the way.
         hudReader.read(last, hudPlace(at: captureStamp().name))
         noteGemsInSight(barPictures)
-        // And Demon Mode's button, while it is due (DemonMode.swift).
-        noteDemonButtonInSight(barPictures)
         laps.lap("health look: gems")
     }
     guard !back, !stopRequested else { return }
