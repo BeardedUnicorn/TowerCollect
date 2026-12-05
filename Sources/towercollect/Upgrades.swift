@@ -273,8 +273,10 @@ struct GameExport: Sendable {
     var cardPresetNames: [String] = []
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
     var exportedAt: String? = nil
-    /// The perks picked this battle, as the game numbers them, in the order they were picked.
-    var perksPicked: [Int] = []
+    /// The perks picked this battle, in the order they were picked, each with its wave.
+    var perksPicked: [PerkPick] = []
+    /// The game's own count of them.
+    var perksPickedCount: Int? = nil
     /// The game's own count of the waves its Wave Skip card has skipped this battle.
     var wavesSkipped: Int? = nil
     /// Seconds of this battle by the clock, and by the game's (which runs at its speed).
@@ -287,7 +289,8 @@ struct GameExport: Sendable {
     /// What an export says of the battle under way, as the `gameExport` event records it: the
     /// record of what the game itself counted, to set beside what the tool read off the screen.
     var eventFields: [String: Any] {
-        var fields: [String: Any] = ["writtenAt": captureStampName(writtenAt), "perksPicked": perksPicked]
+        var fields: [String: Any] = ["writtenAt": captureStampName(writtenAt), "perksPicked": perksPicked.map(\.fields)]
+        if let count = perksPickedCount { fields["perksPickedCount"] = count }
         if let wave = wave { fields["wave"] = wave }
         if let tier = tier { fields["tier"] = tier }
         if let cash = cash { fields["cash"] = cash }
@@ -308,6 +311,39 @@ struct GameExport: Sendable {
     }
     func runLevel(_ key: UpgradeKey) -> Int? {
         levels[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil }
+    }
+}
+
+/// A perk the game took, as its export lists it: `{"Wave": 1350, "Perk": 10}`. One wave may have
+/// several: on the run of 2026-12-04 the game took twelve at wave 1350, when a third Perk Wave
+/// Requirement brought the waves a perk needs below what had already gone by.
+struct PerkPick: Sendable, Equatable {
+    /// The wave it was taken at, when the export says.
+    var wave: Int?
+    /// The perk, as the game numbers it (the index of TheTowerSDK's perk catalog).
+    var perk: Int
+
+    init(wave: Int?, perk: Int) {
+        self.wave = wave
+        self.perk = perk
+    }
+
+    /// An entry of the export's list. (A bare number, the perk alone, is taken too.)
+    init?(_ value: Any) {
+        if let entry = value as? [String: Any] {
+            guard let perk = number(field(entry, "Perk")) else { return nil }
+            self.init(wave: number(field(entry, "Wave")).map { Int($0) }, perk: Int(perk))
+        } else if let perk = number(value) {
+            self.init(wave: nil, perk: Int(perk))
+        } else {
+            return nil
+        }
+    }
+
+    var fields: [String: Any] {
+        var fields: [String: Any] = ["perk": perk]
+        if let wave = wave { fields["wave"] = wave }
+        return fields
     }
 }
 
@@ -339,7 +375,8 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
         if let locked = field(root, tab.lockedFromFreeField) as? [Any] { export.lockedFromFree[tab] = locked.map { flag($0) ?? false } }
         if let free = number(field(root, tab.freeThisRoundField)) { export.freeThisRound[tab] = Int(free) }
     }
-    if let picked = field(root, "PerksPicked") as? [Any] { export.perksPicked = picked.compactMap { number($0).map { Int($0) } } }
+    if let picked = field(root, "PerksPicked") as? [Any] { export.perksPicked = picked.compactMap(PerkPick.init) }
+    export.perksPickedCount = number(field(root, "PerksPickedCount")).map { Int($0) }
     export.wavesSkipped = number(field(root, "WavesSkippedThisRound")).map { Int($0) }
     export.realTime = number(field(root, "RealTimeThisRound"))
     export.gameplayTime = number(field(root, "GameplayTimeThisRound"))

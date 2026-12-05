@@ -125,10 +125,26 @@ struct PerkCatalog: Sendable {
     /// word), one in a middling one, a sixth of a long one.
     static func allowance(_ letters: Int) -> Int { letters < 6 ? 0 : (letters < 12 ? 1 : min(6, letters / 6)) }
 
+    /// The perk the game numbers so.
+    func perk(index: Int) -> Perk? { perks.first { $0.index == index } }
+
+    /// "Unlock a Random Ultimate Weapon" (perk 11), as the game's list writes it once taken: what
+    /// it unlocked, "Chrono Field unlocked" (the run of 2026-12-04, where the list showed eleven
+    /// rows and ten were read). Nil for any other text, or when the catalog has no perk 11. Not
+    /// "No Perks Unlocked", which the list says when it is empty.
+    private func unlockedWeapon(_ raw: String) -> PerkMatch? {
+        let words = raw.split(whereSeparator: \.isWhitespace)
+        guard words.count >= 2, let last = words.last, editDistance(PerkText(String(last)).letters, "unlocked") <= 1 else { return nil }
+        let weapon = PerkText(words.dropLast().joined(separator: " ")).letters
+        guard weapon.count >= 3, editDistance(weapon, "noperks") > 1, let unlock = perk(index: 11) else { return nil }
+        return PerkMatch(perk: unlock, raw: raw, distance: 0)
+    }
+
     /// The perk a text names: the nearest by letters, when it is near enough, its numbers carry
     /// the same signs, and no other perk is as near. Otherwise the text, unmatched.
     func match(_ text: String) -> PerkMatch {
         let raw = text.trimmingCharacters(in: .whitespaces)
+        if let unlock = unlockedWeapon(raw) { return unlock }
         let read = PerkText(raw)
         var best: (index: Int, distance: Int)? = nil, tied = false
         for (index, known) in texts.enumerated() where known.signsFit(read) {
@@ -319,6 +335,65 @@ struct PerkBarWatch: Sendable {
         taken += 1
         return PerkBarChange(wave: waiting.wave, before: known, next: bar.next, taken: taken, fromStart: fromStart)
     }
+}
+
+/// The game's export against the bar: the export lists every perk taken, with its wave, and
+/// the bar counts one each time its second number moves. One move can be many perks: on the
+/// run of 2026-12-04 the game took twelve at wave 1350, when a third Perk Wave Requirement
+/// brought the waves a perk needs below what had already gone by, and the bar counted one.
+struct PerkReconcile: Sendable, Equatable {
+    /// The bar's count, and the export's.
+    var barTaken: Int
+    var exportTaken: Int
+    /// The waves at which the export lists more than one perk, each with its perks in order.
+    var crowded: [(wave: Int, perks: [Int])]
+
+    static func == (a: PerkReconcile, b: PerkReconcile) -> Bool {
+        a.barTaken == b.barTaken && a.exportTaken == b.exportTaken
+            && a.crowded.map(\.wave) == b.crowded.map(\.wave) && a.crowded.map(\.perks) == b.crowded.map(\.perks)
+    }
+
+    func fields(_ catalog: PerkCatalog) -> [String: Any] {
+        ["taken": barTaken, "export": exportTaken,
+         "crowded": crowded.map { ["wave": $0.wave, "perks": $0.perks, "names": $0.perks.map { catalog.perk(index: $0)?.name ?? "perk \($0)" }] as [String: Any] }]
+    }
+
+    func text(_ catalog: PerkCatalog) -> String {
+        let waves = crowded.map { group -> String in
+            // Each perk once, in the order first taken, with how many times.
+            var order: [Int] = [], times: [Int: Int] = [:]
+            for perk in group.perks {
+                if times[perk] == nil { order.append(perk) }
+                times[perk, default: 0] += 1
+            }
+            let names = order.map { (catalog.perk(index: $0)?.name ?? "perk \($0)") + (times[$0]! > 1 ? " ×\(times[$0]!)" : "") }
+            return "\(group.perks.count) at wave \(group.wave) (" + names.joined(separator: ", ") + ")"
+        }
+        return "the export lists \(exportTaken) perks taken; the bar counted \(barTaken)" + (waves.isEmpty ? "" : ". " + waves.joined(separator: "; "))
+    }
+}
+
+/// What the export's picks say the bar missed, or nil when they say nothing new: the battle was
+/// not watched from its start (the bar's count is then not all of them), or the export lists no
+/// more than the bar has counted (it may be older than the bar's last read).
+func reconcilePerks(barTaken: Int, fromStart: Bool, picks: [PerkPick]) -> PerkReconcile? {
+    guard fromStart, picks.count > barTaken else { return nil }
+    var crowded: [(wave: Int, perks: [Int])] = []
+    for pick in picks {
+        guard let wave = pick.wave else { continue }
+        if let last = crowded.last, last.wave == wave { crowded[crowded.count - 1].perks.append(pick.perk) } else { crowded.append((wave, [pick.perk])) }
+    }
+    return PerkReconcile(barTaken: barTaken, exportTaken: picks.count, crowded: crowded.filter { $0.perks.count > 1 })
+}
+
+/// An export of the battle under way has been read: when it lists perks the bar did not count,
+/// that is said and recorded (`perksReconciled`), and the bar's count becomes the export's.
+func reconcilePerks(with export: GameExport) {
+    guard let found = reconcilePerks(barTaken: driver.perks.bar.taken, fromStart: driver.perks.bar.fromStart, picks: export.perksPicked) else { return }
+    let catalog = perkCatalog()
+    driver.perks.bar.taken = found.exportTaken
+    recordEvent("perksReconciled", found.fields(catalog))
+    print(timePrefix(stamp()) + paint("✦ " + found.text(catalog) + ".", .bold, .cyan))
 }
 
 // MARK: The list

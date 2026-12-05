@@ -57,7 +57,7 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
             let names = stats.foldedMore
             namesTally.withLock { $0.add(names) }
             object["statsMore"] = names.rows
-            for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged") { object[name] = value }
+            for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged", aside: "statsMoreAside") { object[name] = value }
         }
     }
     for (name, value) in more { object[name] = value }

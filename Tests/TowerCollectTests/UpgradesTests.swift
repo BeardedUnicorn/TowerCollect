@@ -89,7 +89,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         "UpgradeUtilityLevel": [149], "UpgradeWorkshopUtilityLevel": [149],
         "FreeAttackUpgradesThisRound": 49, "UpgradesLockedFreeUpgrades": [false, true],
         "PresetName": ["Push", "Farm", "Tournament"], "CurrentPreset": 1,
-        "PerksPicked": [10, 3, 27], "PerksPickedCount": 3, "WavesSkippedThisRound": 74, "RealTimeThisRound": 2610.44, "GameplayTimeThisRound": 13_052.21,
+        "PerksPicked": [["Wave": 193, "Perk": 10], ["Wave": 300, "Perk": 3], ["Wave": 300, "Perk": 27]], "PerksPickedCount": 3, "WavesSkippedThisRound": 74, "RealTimeThisRound": 2610.44, "GameplayTimeThisRound": 13_052.21,
         "VersionNumber": 1301, "DataVersion": 35,
     ], path: "tool_export.json", writtenAt: at)
 }
@@ -99,11 +99,15 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
     // could only be set against the game's at a sweep. The export has both, every five minutes.
     @Test func theExportSaysWhatTheGameCountedOfTheBattle() {
         let read = export()
-        #expect(read.perksPicked == [10, 3, 27])
+        #expect(read.perksPicked == [PerkPick(wave: 193, perk: 10), PerkPick(wave: 300, perk: 3), PerkPick(wave: 300, perk: 27)])
+        #expect(read.perksPickedCount == 3)
         #expect(read.wavesSkipped == 74)
         #expect(read.gameVersion == 1301 && read.dataVersion == 35)
         let fields = read.eventFields
-        #expect(fields["perksPicked"] as? [Int] == [10, 3, 27])
+        let picks = fields["perksPicked"] as? [[String: Any]]
+        #expect(picks?.compactMap { $0["perk"] as? Int } == [10, 3, 27])
+        #expect(picks?.compactMap { $0["wave"] as? Int } == [193, 300, 300])
+        #expect(fields["perksPickedCount"] as? Int == 3)
         #expect(fields["wavesSkipped"] as? Int == 74)
         #expect(fields["wave"] as? Int == 334 && fields["tier"] as? Int == 7)
         #expect(fields["cardPreset"] as? String == "Farm")
@@ -127,6 +131,14 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(read.workshopLevel(key("Health")) == 1500)
         // A stat past the end of the arrays is at 0.
         #expect(read.workshopLevel(UpgradeKey(tab: .defense, index: 9)) == 0)
+    }
+
+    // The run of 2026-12-04 recorded `perksPicked: []` in all 48 of its exports: the game writes
+    // each pick as {Wave, Perk}, and only bare numbers were read.
+    @Test func eachPickIsReadWithItsWave() {
+        let read = parseGameExport(["PerksPicked": [["Wave": 1350, "Perk": 10], ["Wave": 1350, "Perk": 0], ["wave": 1404, "perk": 24], 7, "x"]],
+                                   path: "", writtenAt: Date())
+        #expect(read.perksPicked == [PerkPick(wave: 1350, perk: 10), PerkPick(wave: 1350, perk: 0), PerkPick(wave: 1404, perk: 24), PerkPick(wave: nil, perk: 7)])
     }
 
     @Test func theSDKsSpellingIsReadToo() {

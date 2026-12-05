@@ -101,8 +101,11 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     /// When the system last sent anything, a frame or word that nothing has changed.
     private var heardAt = Date.distantPast
     private let frames = DispatchQueue(label: "window frames")
-    /// Stream captures that have failed in a row. After a few the slow way is used for good.
-    private var failures = 0
+    /// Stream captures that have failed in a row, and when the stream was given up on.
+    private var retry = StreamRetry()
+    /// What has changed in how pictures are taken, for the game's thread to record
+    /// (`cameraChanged`). Guarded by `lock`.
+    private var notes: [[String: Any]] = []
     /// How the last picture was taken, for the checks: "memory" or "file".
     private(set) var lastWay = ""
     /// Why the stream last gave no picture, for the checks.
@@ -135,16 +138,30 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         autoreleasepool { pictureUnpooled(of: window) }
     }
 
+    /// What has changed in how pictures are taken since this was last asked, oldest first.
+    func takeNotes() -> [[String: Any]] {
+        lock.withLock {
+            defer { notes = [] }
+            return notes
+        }
+    }
+
     private func pictureUnpooled(of window: GameWindow) -> CGImage? {
-        if failures < 3 {
+        let now = Date()
+        if retry.shouldTry(at: now) {
+            let gaveUpAt = retry.gaveUpAt
             if let image = fromStream(window) {
-                failures = 0
+                if retry.succeeded(), let since = gaveUpAt {
+                    lock.withLock { notes.append(["way": "stream", "after": Int(now.timeIntervalSince(since).rounded())]) }
+                }
                 lastWay = "memory"
                 return image
             }
-            failures += 1
+            if retry.failed(at: now) {
+                lock.withLock { notes.append(["way": "file", "why": why, "retryIn": Int(StreamRetry.coolDown)]) }
+            }
             if environment["TOWER_DRIVE_DEBUG"] != nil {
-                FileHandle.standardError.write("  camera: the stream gave no picture (\(why)); failure \(failures) of 3\n".data(using: .utf8)!)
+                FileHandle.standardError.write("  camera: the stream gave no picture (\(why)); failure \(retry.failures) of \(StreamRetry.patience)\n".data(using: .utf8)!)
             }
             stop()
         }
@@ -392,6 +409,58 @@ struct FrameKeeper: Sendable, Equatable {
 }
 
 let camera = WindowCamera()
+
+/// When the window's stream is given up on, and when it is tried again. Three pictures in a row
+/// that the stream did not give, and the screenshot command takes them; a minute later the
+/// stream is tried again, and a minute after that if it still fails.
+///
+/// It used to be given up on for good. On the run of 2026-12-04 one failure at 16:39 left the
+/// last 79 STATS sweeps of a four-hour battle without the stream to film them: they went page by
+/// page, about 44 s paused each against about 21 s, and three times as many waves went unseen.
+struct StreamRetry: Sendable, Equatable {
+    static let patience = 3
+    static let coolDown: TimeInterval = 60
+    private(set) var failures = 0
+    /// When the stream was last given up on; nil while it is in use.
+    private(set) var gaveUpAt: Date? = nil
+
+    /// Whether the next picture should be asked of the stream.
+    func shouldTry(at now: Date) -> Bool {
+        gaveUpAt.map { now.timeIntervalSince($0) >= Self.coolDown } ?? true
+    }
+
+    /// The stream gave no picture. True when that is it given up on; a try after the wait that
+    /// fails again only starts another wait.
+    mutating func failed(at now: Date) -> Bool {
+        failures += 1
+        if gaveUpAt != nil {
+            gaveUpAt = now
+            return false
+        }
+        guard failures >= Self.patience else { return false }
+        gaveUpAt = now
+        return true
+    }
+
+    /// The stream gave a picture. True when it had been given up on: it is back.
+    mutating func succeeded() -> Bool {
+        defer { failures = 0; gaveUpAt = nil }
+        return gaveUpAt != nil
+    }
+}
+
+/// Records what has changed in how the window's pictures are taken (`cameraChanged`) and says
+/// it. The game's thread calls this, once a look.
+func reportCamera() {
+    for note in camera.takeNotes() {
+        recordEvent("cameraChanged", note)
+        if note["way"] as? String == "file" {
+            print(timePrefix(stamp()) + warning("the window's stream gave no picture three times running (\(note["why"] as? String ?? "?")): pictures are taken by the screenshot command, and STATS is swept page by page. The stream is tried again in a minute."))
+        } else {
+            print(timePrefix(stamp()) + paint("✓ the window's stream is back after \(note["after"] as? Int ?? 0)s: pictures are taken from it again.", .dim))
+        }
+    }
+}
 /// The game window's picture, in memory.
 func picture(of window: GameWindow) -> CGImage? { timed("picture") { camera.picture(of: window) } }
 
