@@ -176,8 +176,8 @@ importers:
   .:
     dependencies:
       '@beardedunicorn/thetowersdk':
-        specifier: ^3.8.1
-        version: 3.8.1
+        specifier: ^3.9.0
+        version: 3.9.0
     devDependencies:
       tsx:
         specifier: ^4.23.15
@@ -185,8 +185,8 @@ importers:
 
 packages:
 
-  '@beardedunicorn/thetowersdk@3.8.1':
-    resolution: {integrity: sha512-jjAkjlCEUsj+T5wdwb/8LXqEXM7phrE2JjsTBDYO9m6sMCuU0KTZFtpAM6Vt9u0KjHAcBOrSQs4NJ26kg8+34g==}
+  '@beardedunicorn/thetowersdk@3.9.0':
+    resolution: {integrity: sha512-S5xXWvlLWsXxcSyqLJYo7vawa1LrtRLuzDQHk8VBGLolk8jHpQCq38KauKgbLXEQCv76ypSo9f6PyyWCSPsGMQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -366,7 +366,7 @@ packages:
 
 snapshots:
 
-  '@beardedunicorn/thetowersdk@3.8.1':
+  '@beardedunicorn/thetowersdk@3.9.0':
     dependencies:
       zod: 4.6.7
 

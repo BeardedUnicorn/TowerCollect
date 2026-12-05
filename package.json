@@ -13,7 +13,7 @@
     "perks": "tsx perks.ts"
   },
   "dependencies": {
-    "@beardedunicorn/thetowersdk": "^3.8.1"
+    "@beardedunicorn/thetowersdk": "^3.9.0"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

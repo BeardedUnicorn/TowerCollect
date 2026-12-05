@@ -12,15 +12,15 @@ private func words(_ given: [(String, Double, Double)], width: Double = 0.3) -> 
     given.map { Word(text: $0.0, box: CGRect(x: $0.1 - width / 2, y: $0.2 - 0.008, width: width, height: 0.016)) }
 }
 
-/// A part of the SDK's catalog (PERK_IMPORT_CATALOG of @beardedunicorn/thetowersdk 3.8.1), as perks.ts writes it.
+/// A part of the SDK's catalog (PERK_IMPORT_CATALOG of @beardedunicorn/thetowersdk 3.9.0), as perks.ts writes it.
 private let catalogJSON = #"""
-{"source":"@beardedunicorn/thetowersdk 3.8.1","perks":[
+{"source":"@beardedunicorn/thetowersdk 3.9.0","perks":[
 {"index":0,"pool":"standard","name":"x1.20 Max Health","maxLevel":5},
 {"index":1,"pool":"standard","name":"x1.15 Damage","maxLevel":5},
 {"index":2,"pool":"standard","name":"x1.75 Health Regen","maxLevel":5},
 {"index":3,"pool":"standard","name":"x1.15 All Coin Bonuses","maxLevel":5},
 {"index":7,"pool":"standard","name":"Orbs +1","maxLevel":2},
-{"index":9,"pool":"standard","name":"Defense Percent +4.00","maxLevel":5},
+{"index":9,"pool":"standard","name":"Defense Percent +4.00%","maxLevel":5},
 {"index":10,"pool":"standard","name":"Perk Wave Requirement -20.00%","maxLevel":3},
 {"index":12,"pool":"standard","name":"Increase Max Game Speed by +1.00","maxLevel":1},
 {"index":13,"pool":"standard","name":"x1.15 Cash Bonus","maxLevel":5},
@@ -35,7 +35,7 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
 
 @Suite struct PerkNameTests {
     @Test func theCatalogIsReadAsPerksTsWritesIt() throws {
-        #expect(catalog.perks.count == 14 && catalog.source == "@beardedunicorn/thetowersdk 3.8.1")
+        #expect(catalog.perks.count == 14 && catalog.source == "@beardedunicorn/thetowersdk 3.9.0")
         #expect(catalog.perks[12] == Perk(index: 41, pool: "trade_off", name: "x1.80 Coins, but Tower Max Health -70%", maxLevel: 1))
         #expect(throws: PerkError.self) { try parsePerkCatalog(Data(#"{"upgrades":[]}"#.utf8)) }
     }
