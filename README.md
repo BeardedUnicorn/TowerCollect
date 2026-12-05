@@ -689,9 +689,9 @@ with a row for each bonus ("Bonus from Death Wave ×1.96"). The Current Level is
 price is only near it, so at the first buy of each stat in a visit the tool opens its info, takes
 the level from it, and closes it (a tap outside it, above its top left: it has no X) before any tap
 on the price. Later rungs of the same stat in that visit go by the count. Each read is an
-`upgradeInfo` line: the `stat` (the table's name for the pop-up's `title`), the `level` and
+`upgradeInfo` line: the `stat` (the table's name for the pop-up's `name`), the `level` and
 `maxLevel`, the `wave` it was seen at, the `description`, the `details` rows as written
-(`label`, `value`), what opened it (`why`: "before buying", or "found open"), and `counted` when
+(`label`, `value`; a label on two lines is one, as "Damage absorbed this round (Berserker Card)"), what opened it (`why`: "before buying", or "found open"), and `counted` when
 the tool had counted the stat at another level. The first of each upgrade in a run is kept as
 `upgrade-info-<time>.png`. The `upgradeBought` line has `levelByInfo`, and `levelByPrice` when the
 card's price said another level (or none near it). If the pop-up does not open, or its name is

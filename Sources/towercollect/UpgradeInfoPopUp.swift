@@ -27,7 +27,8 @@ struct UpgradeInfoRead: Equatable, Sendable {
         var label: String
         var value: String
     }
-    /// The upgrade's name, as written at the top ("Health").
+    /// The upgrade's name, as written at the top ("Health"). (Recorded as `name`: an event's
+    /// `title` is the modal's, which every line has.)
     var title: String?
     /// What it does: "Maximum Tower Health."
     var description: String?
@@ -61,25 +62,28 @@ struct UpgradeInfoRead: Equatable, Sendable {
         let lines = words.filter { abs($0.box.midX - 0.5) < 0.12 && $0.box.midY > current.box.midY + 0.04 && $0.box.midY < top - 0.03 }
             .sorted { $0.box.midY > $1.box.midY }.map(text)
         description = lines.isEmpty ? nil : lines.joined(separator: " ")
-        // OTHER DETAILS: its rows run down from its heading, a label at the left and a figure at the
-        // right of each, a line apart. The cards behind the pop-up show through the dim around it,
-        // but none of their lines is a label with a figure inside the box's width: the rows end at
-        // the first line that is not one.
+        // OTHER DETAILS: a row for each figure at the right (0.70 across), its label at the left in
+        // a line or two, the figure level with their middle: "Damage absorbed this / round
+        // (Berserker Card)  14.49B", then "Bonus damage for / Berserker card (Maxed)  ×8.00" under
+        // Damage (2026-12-05). The cards behind the pop-up show through the dim around it, but
+        // their figures stand further right (0.78), and their words further than a line and a half
+        // from any of the box's figures: the rows end at a gap wider than one.
         if let heading = words.first(where: { firstMatch(#"^OTHER\s*DETAILS$"#, in: text($0)) != nil && $0.box.midY < current.box.midY }) {
-            let inBox = words.filter { $0.box.midY < heading.box.midY - 0.015 && $0.box.midX > 0.24 && $0.box.midX < 0.76 }
-                .sorted { $0.box.midY > $1.box.midY }
-            var rows: [[Word]] = []
-            for word in inBox {
-                if let last = rows.last?.first, abs(last.box.midY - word.box.midY) < 0.012 { rows[rows.count - 1].append(word) } else { rows.append([word]) }
+            let below = words.filter { $0.box.midY < heading.box.midY - 0.015 }
+            var figures: [Word] = []
+            for word in below.filter({ $0.box.midX >= 0.6 && $0.box.midX < 0.76 }).sorted(by: { $0.box.midY > $1.box.midY }) {
+                guard (figures.last ?? heading).box.midY - word.box.midY < 0.1 else { break }
+                figures.append(word)
             }
-            var above = heading.box.midY
-            for row in rows {
-                guard above - row[0].box.midY < 0.075 else { break }
-                let left = row.filter { $0.box.midX < 0.6 }.sorted { $0.box.minX < $1.box.minX }
-                let right = row.filter { $0.box.midX >= 0.6 }.sorted { $0.box.minX < $1.box.minX }
-                guard !left.isEmpty, !right.isEmpty else { break }
-                details.append(Detail(label: left.map(text).joined(separator: " "), value: right.map(text).joined(separator: " ")))
-                above = row[0].box.midY
+            var labels: [[Word]] = Array(repeating: [], count: figures.count)
+            for word in below where word.box.midX > 0.24 && word.box.midX < 0.6 {
+                let nearest = figures.indices.min { abs(figures[$0].box.midY - word.box.midY) < abs(figures[$1].box.midY - word.box.midY) }
+                if let row = nearest, abs(figures[row].box.midY - word.box.midY) <= 0.035 { labels[row].append(word) }
+            }
+            for (figure, label) in zip(figures, labels) where !label.isEmpty {
+                // Top line first, and left to right on a line.
+                let ordered = label.sorted { abs($0.box.midY - $1.box.midY) < 0.008 ? $0.box.minX < $1.box.minX : $0.box.midY > $1.box.midY }
+                details.append(Detail(label: ordered.map(text).joined(separator: " "), value: text(figure)))
             }
         }
     }
@@ -95,7 +99,7 @@ struct UpgradeInfoRead: Equatable, Sendable {
     /// What is recorded of it.
     var fields: [String: Any] {
         var fields: [String: Any] = [:]
-        if let title = title { fields["title"] = title }
+        if let title = title { fields["name"] = title }
         if let level = level { fields["level"] = level }
         if let maxLevel = maxLevel { fields["maxLevel"] = maxLevel }
         if let description = description { fields["description"] = description }

@@ -44,6 +44,16 @@ private let criticalChanceInfo = [
     ("3.72M", 0.396, 0.700), ("Damage", 0.195, 0.715), ("$20", 0.397, 0.736), ("Wave 30", 0.592, 0.568), ("Attack", 0.569, 0.703), ("Speed", 0.565, 0.726),
 ]
 
+// Damage's, at wave 550 (Tests/Fixtures/upgrade-info-damage.png): two rows of OTHER DETAILS, each
+// label on two lines and its figure level with their middle.
+private let damageInfo = [
+    ("46.31", 0.195, 0.550), ("ATTAС", 0.170, 0.638), ("Damas", 0.182, 0.716), ("Damage", 0.501, 0.238), ("Damage each Projectile deals", 0.501, 0.342),
+    ("to enemies.", 0.501, 0.365), ("Current Level", 0.437, 0.475), ("Max Level", 0.416, 0.510), ("1750", 0.628, 0.475), ("6000", 0.624, 0.510),
+    ("1.3ZB", 0.795, 0.549), ("54T", 0.803, 0.571), ("OTHER DETAILS", 0.500, 0.594), ("Damage absorbed this", 0.405, 0.643),
+    ("round (Berserker Card)", 0.409, 0.665), ("Bonus damage for", 0.380, 0.714), ("Berserker card (Maxed)", 0.414, 0.736),
+    ("14.49B", 0.696, 0.653), ("87", 0.802, 0.700), ("×8.00", 0.701, 0.724),
+]
+
 private let table = UpgradeTable(upgrades: [
     UpgradeInfo(key: UpgradeKey(tab: .attack, index: 0), name: "Damage", stat: "Damage", maxLevel: 6000, prices: [10, 20, 30]),
     UpgradeInfo(key: UpgradeKey(tab: .attack, index: 2), name: "Critical Chance", stat: "Critical Chance", maxLevel: 79, prices: [10, 20, 30]),
@@ -72,8 +82,15 @@ private let table = UpgradeTable(upgrades: [
         #expect(read.details == [UpgradeInfoRead.Detail(label: "Bonus from Death Wave", value: "x1.96")])
         #expect(read.text == "level 2009 of 6000 (Bonus from Death Wave x1.96)")
         let fields = read.fields
-        #expect(fields["level"] as? Int == 2009 && fields["maxLevel"] as? Int == 6000 && fields["title"] as? String == "Health")
+        #expect(fields["level"] as? Int == 2009 && fields["maxLevel"] as? Int == 6000 && fields["name"] as? String == "Health")
         #expect((fields["details"] as? [[String: String]]) == [["label": "Bonus from Death Wave", "value": "x1.96"]])
+    }
+
+    @Test func rowsOfTwoLinesAreEachOneRow() throws {
+        let read = try #require(UpgradeInfoRead(words(damageInfo)))
+        #expect(read.title == "Damage" && read.level == 1750 && read.maxLevel == 6000)
+        #expect(read.details == [UpgradeInfoRead.Detail(label: "Damage absorbed this round (Berserker Card)", value: "14.49B"),
+                                 UpgradeInfoRead.Detail(label: "Bonus damage for Berserker card (Maxed)", value: "x8.00")])
     }
 
     @Test func oneWithNoOtherDetailsHasNone() throws {
@@ -113,7 +130,7 @@ private let table = UpgradeTable(upgrades: [
         #expect(gameEvent("upgradeInfo", ["stat": "Health", "level": 2009, "maxLevel": 6000, "wave": 250,
                                          "details": [["label": "Bonus from Death Wave", "value": "x1.96"]]])?.text
                 == "ⓘ Health: level 2009 of 6000 (Bonus from Death Wave x1.96)")
-        #expect(gameEvent("upgradeInfo", ["title": "Critical Chance", "level": 79, "maxLevel": 79])?.text == "ⓘ Critical Chance: level 79 of 79")
+        #expect(gameEvent("upgradeInfo", ["name": "Critical Chance", "level": 79, "maxLevel": 79])?.text == "ⓘ Critical Chance: level 79 of 79")
     }
 }
 
@@ -132,6 +149,13 @@ extension SharedStateTests {
         let read = try #require(UpgradeInfoRead(seen.words))
         #expect(read.title == "Health" && read.level == 2009 && read.maxLevel == 6000)
         #expect(read.details == [UpgradeInfoRead.Detail(label: "Bonus from Death Wave", value: "x1.96")])
+    }
+
+    @Test func theKeptDamageInfoIsRead() throws {
+        let read = try #require(UpgradeInfoRead(try kept("upgrade-info-damage.png").words))
+        #expect(read.title == "Damage" && read.level == 1750 && read.maxLevel == 6000)
+        #expect(read.details == [UpgradeInfoRead.Detail(label: "Damage absorbed this round (Berserker Card)", value: "14.49B"),
+                                 UpgradeInfoRead.Detail(label: "Bonus damage for Berserker card (Maxed)", value: "x8.00")])
     }
 
     @Test func theKeptCriticalChanceInfoIsRead() throws {
