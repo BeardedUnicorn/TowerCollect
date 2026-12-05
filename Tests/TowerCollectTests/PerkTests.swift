@@ -450,20 +450,28 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
 /// are a player's own game and are not in the repository).
 @Suite struct SavedPerkBarTests {
     private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
-    private func bar(_ file: String) -> PerkBar? {
+    /// The bar a kept picture shows; nil when the picture is not there (a folder of runs need not
+    /// have every one: as the other suites of kept pictures, the test passes over it).
+    private func bar(_ file: String) -> PerkBar?? {
         guard let root = Self.root, let image = loadImage("\(root)/\(file)") else { return nil }
-        return perkBar(in: image)
+        return .some(perkBar(in: image))
     }
 
     @Test(.enabled(if: root != nil)) func theBarIsReadFromKeptPictures() {
-        // The bare battle screen; the modal on STATS with a notice over its title; the two numbers as two words.
-        #expect(bar("2026-12-02T17-50-39/peek-2026-12-02T21-42-26-684.png") == PerkBar(wave: 1981, next: 1984))
-        #expect(bar("2026-12-03T03-13-47/unknown-2026-12-03T04-47-16-176.png") == PerkBar(wave: 806, next: 858))
-        #expect(bar("2026-12-02T01-27-38/unknown-2026-12-02T02-13-26-879.png") == PerkBar(wave: 406, next: 450))
-        #expect(bar("2026-12-02T17-50-39/peek-2026-12-02T21-28-53-651.png") == PerkBar(wave: 1859, next: 1901))
-        // A boss wave's "Boss Stats" bar under it, which a wider read was thrown by.
-        #expect(bar("2026-12-03T03-13-47/peek-2026-12-03T03-51-25-375.png") == PerkBar(wave: 320, next: 450))
-        #expect(bar("2026-12-02T01-27-38/peek-2026-12-02T05-20-24-441.png") == PerkBar(wave: 2061, next: 2160))
+        let kept: [(file: String, bar: PerkBar)] = [
+            // The bare battle screen; the modal on STATS with a notice over its title; the two numbers as two words.
+            ("2026-12-02T17-50-39/peek-2026-12-02T21-42-26-684.png", PerkBar(wave: 1981, next: 1984)),
+            ("2026-12-03T03-13-47/unknown-2026-12-03T04-47-16-176.png", PerkBar(wave: 806, next: 858)),
+            ("2026-12-02T01-27-38/unknown-2026-12-02T02-13-26-879.png", PerkBar(wave: 406, next: 450)),
+            ("2026-12-02T17-50-39/peek-2026-12-02T21-28-53-651.png", PerkBar(wave: 1859, next: 1901)),
+            // A boss wave's "Boss Stats" bar under it, which a wider read was thrown by.
+            ("2026-12-03T03-13-47/peek-2026-12-03T03-51-25-375.png", PerkBar(wave: 320, next: 450)),
+            ("2026-12-02T01-27-38/peek-2026-12-02T05-20-24-441.png", PerkBar(wave: 2061, next: 2160)),
+        ]
+        for picture in kept {
+            guard let read = bar(picture.file) else { continue }
+            #expect(read == picture.bar, "\(picture.file)")
+        }
     }
 
     /// The list of perks as --perks-probe kept it on 2026-12-03, read as the driver reads it.

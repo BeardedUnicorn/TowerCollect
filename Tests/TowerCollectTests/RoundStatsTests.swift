@@ -114,16 +114,6 @@ private let roundStats: [(String, Double, Double)] = [
         #expect((sweep.object["Battle Report"] as? [String: String])?["Killed By"] == "Boss")
     }
 
-    /// The Damage screen of the battle of 2026-12-04 (T13 W121), when TOWER_FIXTURES_ROOT is the out folder that has it.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func aLetterReadAsADigitIsSpelledOrLeftUnread() throws {
-        guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"],
-              let image = loadImage("\(root)/2026-12-04T06-15-12/round-stats-2026-12-04T06-37-14-336-2.png") else { return }
-        let screen = roundStatsScreen(recognise(image), shot: Shot(image))
-        #expect(screen.rows.contains(StatsRow(section: "Damage", label: "Projectiles", value: "542.78q")))
-        let deathRay = try #require(screen.rows.firstIndex { $0.label == "Death Ray" })
-        #expect(screen.rows[deathRay].value == nil || screen.rows[deathRay].value == "32.96Q")
-        #expect(!screen.rows.contains { $0.value == "542.789" || $0.value == "32.960" })
-    }
 
     /// The user's picture of 2026-12-03, cut to the game's window, when TOWER_FIXTURES_ROOT has it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func thePanelIsReadFromAKeptPicture() {
@@ -214,4 +204,20 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(rows.map { $0.section } == ["Counts", "Counts", "Counts"])
         #expect(rows.map { $0.label } == ["Death Defy", "Hits Absorbed By Energy Shield", "Second Wind"])
     }
+}
+
+/// A kept picture read through the recogniser in use, which other tests replace: with the program's state.
+extension SharedStateTests {
+@Suite struct SavedRoundStatsTests {
+    /// The Damage screen of the battle of 2026-12-04 (T13 W121), when TOWER_FIXTURES_ROOT is the out folder that has it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"] != nil)) func aLetterReadAsADigitIsSpelledOrLeftUnread() throws {
+        guard let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"],
+              let image = loadImage("\(root)/2026-12-04T06-15-12/round-stats-2026-12-04T06-37-14-336-2.png") else { return }
+        let screen = roundStatsScreen(recognise(image), shot: Shot(image))
+        #expect(screen.rows.contains(StatsRow(section: "Damage", label: "Projectiles", value: "542.78q")))
+        let deathRay = try #require(screen.rows.firstIndex { $0.label == "Death Ray" })
+        #expect(screen.rows[deathRay].value == nil || screen.rows[deathRay].value == "32.96Q")
+        #expect(!screen.rows.contains { $0.value == "542.789" || $0.value == "32.960" })
+    }
+}
 }

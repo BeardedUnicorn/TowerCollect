@@ -166,6 +166,8 @@ private let overheatTabWords: [(String, Double, Double)] = [
 }
 
 /// Against the kept pictures of the runs of 2026-12-04, when TOWER_FIXTURES_ROOT names their folder.
+/// They go through the recogniser in use, which other tests replace: so with the program's state.
+extension SharedStateTests {
 @Suite struct SavedTournamentTests {
     private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
     private func saved(_ file: String) -> [Word]? {
@@ -197,4 +199,5 @@ private let overheatTabWords: [(String, Double, Double)] = [
         }
         if let words = saved("2026-12-04T08-11-27/peek-2026-12-04T08-15-03-870.png") { #expect(tournamentTier(in: words) == nil) }
     }
+}
 }
