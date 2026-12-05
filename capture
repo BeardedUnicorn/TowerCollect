@@ -42,6 +42,18 @@ if [ ! -f "$perks" ] || [ "$here/perks.ts" -nt "$perks" ] || [ "$here/node_modul
         || echo "capture: the perk catalog could not be written (node and pnpm install are needed); perks will be recorded as read, unnamed." >&2
 fi
 
+# The cards (which card preset has Second Wind and Demon Mode) and the battle conditions (the rows of
+# a tournament's heat) come from the SDK the same way, by names.ts. Without them, Demon Mode is
+# tapped by what the screen shows alone, and the heat is recorded as read.
+names_new=0
+for catalog in "$here/cards.json" "$here/battle-conditions.json"; do
+    if [ ! -f "$catalog" ] || [ "$here/names.ts" -nt "$catalog" ] || [ "$here/node_modules/.modules.yaml" -nt "$catalog" ]; then names_new=1; fi
+done
+if [ "$names_new" = 1 ]; then
+    node "$here/node_modules/tsx/dist/cli.mjs" "$here/names.ts" "$here" >&2 \
+        || echo "capture: the card and battle-condition catalogs could not be written (node and pnpm install are needed)." >&2
+fi
+
 # Awake for as long as this script lives. The tool is not run under caffeinate, so that the
 # status seen below is the tool's own.
 caffeinate -dim -w $$ &

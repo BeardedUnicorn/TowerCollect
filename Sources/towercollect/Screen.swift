@@ -12,24 +12,40 @@ import Foundation
 
 /// A pop-up of the game's that covers the battle screen and is closed by its X. The X is placed
 /// from the pop-up's title: `closeAcross` of the window's width from the window's left edge, and
-/// `closeUp` of its height above the title's middle. A new pop-up is a new row here.
+/// `closeUp` of its height above the title's middle. `titleAbove`, when given, is how high in the
+/// window (Vision's terms: the top is 1) the title stands at the least: a word that reads the
+/// same lower down is not the title. A new pop-up is a new row here.
 struct PopUp: Sendable, Equatable {
     var name: String
     var title: String
     var closeAcross: CGFloat
     var closeUp: CGFloat
+    var titleAbove: CGFloat? = nil
+
+    /// The pop-up's title among a look's words.
+    func title(in words: [Word]) -> Word? {
+        words.first { firstMatch(title, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && $0.box.midY >= (titleAbove ?? 0) }
+    }
 }
+
+/// The name of the pop-up a tournament's heat bar opens.
+let tournamentHeatPopUp = "Tournament Heat"
 
 let knownPopUps = [
     // Opened by a click on the coins figure beside the Tier / Wave tile.
     PopUp(name: "All Coins Bonuses", title: #"^All\s*Coins\s*Bonuses$"#, closeAcross: 0.779, closeUp: 0.101),
-    // Opened by a tap on the perk bar at the top of the battle screen. It is told by its
-    // "Selected Perks" heading, not its "Perks" title: the GAME STATS box has a PERKS button.
-    // (Heading 0.223 down, the X 0.794 across and 0.113 down: probe of 2026-12-03.)
     // Opened by the MORE STATS button of the GAME STATS box (title 0.166 down, the X 0.774
     // across on its line: the user's picture of 2026-12-03).
     PopUp(name: "Round Stats", title: #"^ROUND\s*STATS$"#, closeAcross: 0.774, closeUp: 0),
+    // Opened by a tap on the perk bar at the top of the battle screen. It is told by its
+    // "Selected Perks" heading, not its "Perks" title: the GAME STATS box has a PERKS button.
+    // (Heading 0.223 down, the X 0.794 across and 0.113 down: probe of 2026-12-03.)
     PopUp(name: "Perks", title: #"^Selected\s*Perks$"#, closeAcross: 0.794, closeUp: 0.110),
+    // Opened by a tap on the same bar in a tournament, where the bar is the heat's: "TOURNAMENT
+    // HEAT" on its Heat tab and "OVERHEAT" on its Overheat tab, 0.131 down, with its X 0.827
+    // across on the title's line (the runs of 2026-12-04 21:42 and 22:27). The tab under the
+    // title is "Overheat" too, 0.269 down: the title is only a word above 0.8.
+    PopUp(name: tournamentHeatPopUp, title: #"^(TOURNAMENT\s*HEAT|OVERHEAT)$"#, closeAcross: 0.827, closeUp: 0, titleAbove: 0.8),
 ]
 
 enum Modal: String, Sendable { case none, waveInfo, stats }
@@ -121,7 +137,9 @@ func retryButton(in words: [Word]) -> Word? {
 func gameStats(_ words: [Word]) -> [String: Any] {
     var said: [String: Any] = [:]
     if let m = found(#"^Wave\s*\d+$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let wave = Int(m[1]) { said["wave"] = wave }
-    if let m = found(#"^Tier\s*\d+$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let tier = Int(m[1]) { said["tier"] = tier }
+    if let m = found(#"^Tier\s*\d+\s*\+?$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let tier = Int(m[1]) { said["tier"] = tier }
+    // A tournament's league is written as a tier with a plus ("Tier 5+").
+    if let league = words.lazy.compactMap({ tournamentTier($0.text) }).first { said["tournament"] = league }
     if let killed = found(#"^Killed\s*By\b"#, in: words) { said["killedBy"] = killed.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^Killed\s*By\s*"#, with: "", options: [.regularExpression, .caseInsensitive]) }
     return said
 }
@@ -131,7 +149,7 @@ func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     if words.isEmpty, recogniserFailed { return .unreadable }
     let title = found(titlePattern, in: words)
     let modal: Modal = title == nil ? .none : (found(#"^Chance\b"#, in: words) != nil ? .waveInfo : .stats)
-    if let popUp = knownPopUps.first(where: { found($0.title, in: words) != nil }) { return .battle(modal: modal, popUp: popUp.name) }
+    if let popUp = knownPopUps.first(where: { $0.title(in: words) != nil }) { return .battle(modal: modal, popUp: popUp.name) }
     if title != nil { return .battle(modal: modal, popUp: nil) }
     // The box a battle ends on, as it was screenshotted on 2026-12-01: "GAME STATS" over
     // "Wave 80", "Tier 13", "Killed By Boss", and the RETRY and HOME buttons. It has to be told
@@ -155,7 +173,7 @@ extension Look {
     var screen: Screen { classify(words, recogniserFailed: recogniser.failure != nil) }
     /// A known pop-up that is open, with its title.
     var popUp: (popUp: PopUp, title: Word)? {
-        for popUp in knownPopUps { if let title = word(popUp.title) { return (popUp, title) } }
+        for popUp in knownPopUps { if let title = popUp.title(in: words) { return (popUp, title) } }
         return nil
     }
     /// Where the open pop-up's X is.

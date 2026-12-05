@@ -276,7 +276,8 @@ func runStats() -> Never {
     if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
     if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
     print("  " + paint("perks", .dim) + "      the bar above the modal is read each wave: a perk taken is recorded with its wave"
-        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)"))
+        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)")
+        + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
     func newWave(_ key: String, away: Double) {
         pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
@@ -287,6 +288,7 @@ func runStats() -> Never {
             driver.gems.newBattle()
             driver.upgrades?.newBattle()
             driver.perks.newBattle()
+            driver.tournament.newBattle()
         }
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
@@ -336,7 +338,7 @@ func runStats() -> Never {
                 } else {
                     sendStats(shot)
                     // A new number on the bar is believed once it has been read twice.
-                    if driver.perks.bar.wantsAnotherRead { watchPerkBar(in: shot.image) }
+                    if driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead { watchPerkBar(in: shot.image) }
                     if statsLost.load(ordering: .relaxed) {
                         // The reader found the list scrolled away from Total Enemies: find it again.
                         // (Not on every look when the search has just failed: see `switchTo`.)
@@ -375,8 +377,9 @@ func runStats() -> Never {
                         // The bar says New Perk (Auto Pick Perks is off): the game is paused and the
                         // choice opened for the player, who cannot get at it past the modal.
                         offerPerkChoice()
-                    } else if perkListDue() {
-                        // A perk was taken since the list was last read (--perk-list).
+                    } else if perkListDue() || heatReadDue() {
+                        // A perk was taken since the list was last read (--perk-list); in a
+                        // tournament, the heat has stepped up since it was last read.
                         readPerksDuringRun()
                     } else if let state = driver.upgrades, upgradesDue(state) {
                         // The export has just been written with this battle's levels, and its cash buys something.
@@ -412,7 +415,11 @@ func runStats() -> Never {
                     sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
                 }
                 if let why = findTheWayBack() {
-                    if options.autoRestart, driver.screenSeen == .battleEnded {
+                    if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
+                        // Another tournament battle takes a ticket: that is the player's to spend.
+                        print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
+                        ended = true
+                    } else if options.autoRestart, driver.screenSeen == .battleEnded {
                         print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
                         if restartBattle() {
                             lost = 0
@@ -710,6 +717,11 @@ func runMain() -> Never {
 
     if let path = options.roundStatsRead {
         readRoundStatsPicture(path)
+        exit(0)
+    }
+
+    if let path = options.heatRead {
+        readHeatPicture(path)
         exit(0)
     }
 

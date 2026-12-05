@@ -1,0 +1,200 @@
+// Tournaments: told by the tile, their heat bar followed, and their heat modal read. None of it
+// needs the game; the last suite reads kept pictures when TOWER_FIXTURES_ROOT names them.
+
+import CoreGraphics
+import Foundation
+import Testing
+@testable import towercollect
+
+/// Words given by their text and where their middle is (across, and UP from the bottom, as the
+/// recogniser gives them), each as wide as its letters.
+private func wordsUp(_ given: [(String, Double, Double)]) -> [Word] {
+    given.map { text, across, up in
+        let width = 0.018 * Double(text.count)
+        return Word(text: text, box: CGRect(x: across - width / 2, y: up - 0.01, width: width, height: 0.02))
+    }
+}
+
+private func look(_ words: [Word]) -> Look {
+    let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    return Look(window: GameWindow(id: 1, bounds: CGRect(x: 100, y: 50, width: 600, height: 900), pid: 1), image: context.makeImage()!, words: words)
+}
+
+private let catalog = BattleConditionCatalog(names: ["Knockback Resistance", "Tank's Ultimate", "More Bosses", "Skip Decay", "Skip Reduction - Multiply",
+                                                      "Skip Reduction - Subtract", "Orb Resistance", "Death Ray Resistance"])
+
+// The Heat tab as the run of 2026-12-04 21:42 kept it (perks-2026-12-04T22-13-37-088.png), as the recogniser read it.
+private let heatTabWords: [(String, Double, Double)] = [
+    ("The Tower", 0.183, 0.981), ("TOURNAMENT HEAT", 0.533, 0.869), ("- Increasing Heat -", 0.500, 0.806), ("Overheat", 0.673, 0.731),
+    ("Heat", 0.333, 0.731), ("752 / 800", 0.500, 0.670), ("Level 50", 0.780, 0.610), ("Knockback Resistance", 0.326, 0.609),
+    ("Knockback force applied to enemies is reduced to", 0.500, 0.580), ("50.0%", 0.214, 0.556), ("Level 80", 0.778, 0.503),
+    ("Tank's Ultimate", 0.280, 0.503), ("Tanks behave like bosses but stop moving once", 0.474, 0.474),
+    ("inside tower range (240s Duration / 300s Cooldown)", 0.508, 0.451),
+]
+// The Overheat tab as the run of 2026-12-04 22:27 kept it (perks-2026-12-04T22-27-40-985.png).
+private let overheatTabWords: [(String, Double, Double)] = [
+    ("The Tower", 0.184, 0.981), ("×", 0.827, 0.874), ("OVERHEAT", 0.534, 0.869), ("- Activate on Wave -", 0.500, 0.807), ("Overheat", 0.673, 0.731),
+    ("Heat", 0.333, 0.731), ("Wave 1", 0.785, 0.661), ("Skip Decay", 0.247, 0.658), ("Enemy health and attack level skip chances are", 0.485, 0.629),
+    ("reduced by 1.00% every 80 waves", 0.397, 0.605), ("Wave 1", 0.785, 0.554), ("Skip Reduction - Multiply", 0.346, 0.552),
+    ("Enemy health and attack level skip chances are", 0.484, 0.523), ("multiplied by x0.90", 0.300, 0.499), ("Wave 1", 0.784, 0.447),
+    ("More Bosses", 0.262, 0.445), ("Bosses spawn every 8 waves instead of 10", 0.453, 0.404),
+]
+
+@Suite struct TournamentTests {
+    @Test func theTileOfATournamentSaysItsLeagueAsATierWithAPlus() {
+        #expect(tournamentTier("Tier 5+") == "5+")
+        #expect(tournamentTier("Tier 5 +") == "5+")
+        // The trophy before it, read as a letter (the run of 2026-12-04 22:27).
+        #expect(tournamentTier("g Tier 5+") == "5+")
+        #expect(tournamentTier("Tier14+") == "14+")
+        #expect(tournamentTier("Tier 14") == nil)
+        #expect(tournamentTier("Tier 5 - Wave 753") == nil)
+        #expect(tournamentTier(in: wordsUp([("$7.89M", 0.11, 0.93), ("Tier 5+", 0.572, 0.453), ("Wave 751", 0.598, 0.432)])) == "5+")
+        #expect(tournamentTier(in: wordsUp([("Tier 14", 0.572, 0.453), ("Wave 34", 0.598, 0.432)])) == nil)
+    }
+
+    @Test func theHeatModalIsAKnownPopUpOnEitherTabWithItsXOnTheTitlesLine() throws {
+        for given in [heatTabWords, overheatTabWords] {
+            let seen = look(wordsUp(given))
+            #expect(seen.screen == .battle(modal: .none, popUp: tournamentHeatPopUp))
+            let close = try #require(seen.popUpClose)
+            #expect(abs(close.x - (100 + 600 * 0.827)) < 0.001)
+            #expect(abs(close.y - (50 + 900 * (1 - 0.869))) < 0.001)
+            // Its "Wave 1" rows are not the tile: the Overheat tab was once taken for the bare battle screen.
+            #expect(seen.tile == nil)
+        }
+        #expect(heatTab(in: wordsUp(heatTabWords)) == .heat)
+        #expect(heatTab(in: wordsUp(overheatTabWords)) == .overheat)
+    }
+
+    @Test func theOverheatTabLabelAloneIsNotTheTitle() {
+        // The tab under the title says "Overheat" too, lower down.
+        let words = wordsUp([("Overheat", 0.673, 0.731), ("Wave 64", 0.582, 0.432)])
+        #expect(heatTab(in: words) == nil)
+        #expect(classify(words) == .battle(modal: .none, popUp: nil))
+    }
+
+    @Test func theHeatTabIsReadRowByRow() throws {
+        let read = try #require(HeatTabRead(wordsUp(heatTabWords), catalog: catalog))
+        #expect(read.tab == .heat)
+        #expect(read.bar == PerkBar(wave: 752, next: 800))
+        #expect(read.rows.map(\.name) == ["Knockback Resistance", "Tank's Ultimate"])
+        #expect(read.rows.map(\.value) == [50, 80])
+        #expect(read.rows[0].text == "Knockback force applied to enemies is reduced to 50.0%")
+        #expect(read.rows[1].text == "Tanks behave like bosses but stop moving once inside tower range (240s Duration / 300s Cooldown)")
+        #expect(read.rows.allSatisfy { $0.matched })
+        #expect(!HeatTabRead.mayGoOn(wordsUp(heatTabWords)))
+    }
+
+    @Test func theOverheatTabIsReadWithTheWaveEachConditionStartsAt() throws {
+        let read = try #require(HeatTabRead(wordsUp(overheatTabWords), catalog: catalog))
+        #expect(read.tab == .overheat)
+        #expect(read.bar == nil)
+        #expect(read.rows.map(\.name) == ["Skip Decay", "Skip Reduction - Multiply", "More Bosses"])
+        #expect(read.rows.map(\.value) == [1, 1, 1])
+        #expect(read.rows[2].text == "Bosses spawn every 8 waves instead of 10")
+        let object = read.rows[0].object(.overheat)
+        #expect(object["wave"] as? Int == 1 && object["level"] == nil && object["raw"] == nil)
+    }
+
+    @Test func aMisreadNameIsFoldedOntoTheCatalogsAndOneWithNoFigureStillStartsARow() throws {
+        var given = heatTabWords
+        given[7] = ("Knockback Resistanse", 0.326, 0.609)
+        // "Level 80" not read: the name alone, being a condition's, starts its row.
+        given.removeAll { $0.0 == "Level 80" }
+        let read = try #require(HeatTabRead(wordsUp(given), catalog: catalog))
+        #expect(read.rows.map(\.name) == ["Knockback Resistance", "Tank's Ultimate"])
+        #expect(read.rows[0].raw == "Knockback Resistanse" && read.rows[0].object(.heat)["raw"] as? String == "Knockback Resistanse")
+        #expect(read.rows[1].value == nil)
+        // Without a catalog the rows are told by their figures, and kept as read.
+        let bare = try #require(HeatTabRead(wordsUp(heatTabWords), catalog: BattleConditionCatalog(names: [])))
+        #expect(bare.rows.map(\.name) == ["Knockback Resistance", "Tank's Ultimate"])
+        #expect(bare.rows.allSatisfy { !$0.matched })
+    }
+
+    @Test func aConditionNearTwoNamesIsNeither() {
+        #expect(catalog.match("Skip Reduction - Multiply") == "Skip Reduction - Multiply")
+        #expect(catalog.match("Tanks Ultimate") == "Tank's Ultimate")
+        #expect(catalog.match("Bosses spawn every 8 waves instead of 10") == nil)
+        #expect(catalog.match("50.0%") == nil)
+    }
+
+    @Test func whatAStepOfTheHeatChangedIsSaid() {
+        let before = [HeatRow(name: "Knockback Resistance", raw: "Knockback Resistance", matched: true, value: 50, text: ""),
+                      HeatRow(name: "Tank's Ultimate", raw: "Tank's Ultimate", matched: true, value: 80, text: "")]
+        var now = before
+        now[0].value = 55
+        now.append(HeatRow(name: "Orb Resistance", raw: "Orb Resistance", matched: true, value: 10, text: ""))
+        let changed = heatChanges(now, since: before)
+        #expect(changed.map(\.row.name) == ["Knockback Resistance", "Orb Resistance"])
+        #expect(changed.map(\.was) == [50, nil])
+        #expect(heatText(now, changed: changed, first: false) == "Knockback Resistance 50 → 55; Orb Resistance 10")
+        #expect(heatText(before, changed: heatChanges(before, since: []), first: true) == "Knockback Resistance 50; Tank's Ultimate 80")
+        #expect(heatText(before, changed: heatChanges(before, since: before), first: false) == "no change")
+        let fields = heatFields(heat: HeatTabRead(wordsUp(heatTabWords), tab: .heat, catalog: catalog), overheat: nil, changed: changed, wave: 800,
+                                files: ["heat-x.png"], closedBy: "the modal's X")
+        #expect(fields["tabs"] as? [String] == ["heat"])
+        #expect((fields["changed"] as? [[String: Any]])?.first?["was"] as? Int == 50)
+        #expect((fields["bar"] as? [String: Int])?["next"] == 800)
+        #expect(fields["closedBy"] as? String == "the modal's X" && fields["closed"] == nil)
+    }
+
+    @Test func theHeatBarStepsOnlyOnceANumberIsReadTwice() {
+        var watch = HeatBarWatch()
+        #expect(watch.saw(20) == nil)
+        #expect(watch.wantsAnotherRead)
+        // The battle's first settled number: no step before it.
+        let first = watch.saw(20)
+        #expect(first?.before == nil && first?.next == 20)
+        #expect(watch.saw(20) == nil && !watch.wantsAnotherRead)
+        #expect(watch.saw(50) == nil)
+        let step = watch.saw(50)
+        #expect(step?.before == 20 && step?.next == 50)
+        // One misread is nothing, and a lower number read twice puts a misread right with no step.
+        #expect(watch.saw(80) == nil && watch.saw(50) == nil)
+        #expect(watch.saw(30) == nil && watch.saw(30) == nil)
+        #expect(watch.next == 30)
+    }
+
+    @Test func aTournamentsBoxSaysItsLeague() {
+        let said = gameStats(wordsUp([("GAME STATS", 0.5, 0.76), ("Wave 755", 0.5, 0.71), ("Tier 5+", 0.5, 0.615), ("RETRY", 0.3, 0.3), ("HOME", 0.7, 0.3)]))
+        #expect(said["tier"] as? Int == 5)
+        #expect(said["tournament"] as? String == "5+")
+        #expect(gameStats(wordsUp([("GAME STATS", 0.5, 0.76), ("Tier 13", 0.5, 0.615), ("HOME", 0.7, 0.3)]))["tournament"] == nil)
+    }
+}
+
+/// Against the kept pictures of the runs of 2026-12-04, when TOWER_FIXTURES_ROOT names their folder.
+@Suite struct SavedTournamentTests {
+    private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
+    private func saved(_ file: String) -> [Word]? {
+        guard let root = Self.root, let image = loadImage("\(root)/\(file)") else { return nil }
+        return recognise(image)
+    }
+    private let catalog = (try? parseBattleConditions(FileManager.default.contents(atPath: battleConditionsPath) ?? Data())) ?? BattleConditionCatalog(names: [])
+
+    @Test(.enabled(if: root != nil)) func theKeptHeatTabIsRead() {
+        guard let words = saved("2026-12-04T21-42-17/perks-2026-12-04T22-13-37-088.png") else { return }
+        #expect(classify(words) == .battle(modal: .none, popUp: tournamentHeatPopUp))
+        let read = HeatTabRead(words, catalog: catalog)
+        #expect(read?.tab == .heat && read?.bar == PerkBar(wave: 752, next: 800))
+        #expect(read?.rows.map(\.name) == ["Knockback Resistance", "Tank's Ultimate"] && read?.rows.map(\.value) == [50, 80])
+    }
+
+    @Test(.enabled(if: root != nil)) func theKeptOverheatTabIsRead() {
+        guard let words = saved("2026-12-04T22-27-04/perks-2026-12-04T22-27-40-985.png") else { return }
+        #expect(classify(words) == .battle(modal: .none, popUp: tournamentHeatPopUp))
+        let read = HeatTabRead(words, catalog: catalog)
+        #expect(read?.tab == .overheat)
+        #expect(read?.rows.map(\.name) == ["Skip Decay", "Skip Reduction - Multiply", "More Bosses"] && read?.rows.map(\.value) == [1, 1, 1])
+    }
+
+    @Test(.enabled(if: root != nil)) func theTileOfAKeptTournamentSaysItIsOne() {
+        for file in ["2026-12-04T21-42-17/peek-2026-12-04T21-42-37-988.png", "2026-12-04T22-27-04/peek-2026-12-04T22-27-28-450.png"] {
+            guard let words = saved(file) else { continue }
+            #expect(tournamentTier(in: words) == "5+")
+        }
+        if let words = saved("2026-12-04T08-11-27/peek-2026-12-04T08-15-03-870.png") { #expect(tournamentTier(in: words) == nil) }
+    }
+}

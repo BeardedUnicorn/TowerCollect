@@ -82,6 +82,8 @@ func look() -> Look? {
     }
     // The tower's health bar is in sight only with the modal closed (HealthBar.swift).
     if options.stats { noteHealth(seen) }
+    // A tile that says "Tier 5+", or the heat modal: the battle is a tournament (Tournament.swift).
+    if options.stats { noteBattleKind(seen) }
     return seen
 }
 
@@ -1047,6 +1049,7 @@ func restartBattle() -> Bool {
     // The new battle's counts start again, and so do the things counted by the battle.
     driver.gems.newBattle()
     driver.perks.newBattle()
+    driver.tournament.newBattle()
     driver.waveSeenAt = Date()
     driver.stallChecks = 0
     statsLost.store(false, ordering: .relaxed)
@@ -1084,10 +1087,11 @@ func findTheWayBack() -> String? {
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
     case .battleEnded:
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
-        let said = gameStats(seen.words)
+        var said = gameStats(seen.words)
+        if said["tournament"] == nil, let league = driver.tournament.tier { said["tournament"] = league }
         recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
-        // The box's PERKS button lists every perk the battle took (--perk-list).
-        if options.perkList, !driver.perks.listGivenUp, recogniser.failure == nil { readPerksAtEnd(seen) }
+        // The box's PERKS button lists every perk the battle took (--perk-list). A tournament has none.
+        if options.perkList, !driver.perks.listGivenUp, !driver.tournament.isTournament, recogniser.failure == nil { readPerksAtEnd(seen) }
         // And MORE STATS opens ROUND STATS, the game's account of the whole battle.
         if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
         keepExport(.end)

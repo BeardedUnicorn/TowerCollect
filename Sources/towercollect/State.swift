@@ -327,6 +327,8 @@ final class Driver: @unchecked Sendable {
     var upgrades: UpgradeState? = nil
     /// The battle's perks: the bar that says when one was taken, and the list that names them.
     var perks = PerkWatch()
+    /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
+    var tournament = TournamentWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
     var roundStatsGivenUp = false
     /// The wave the whole STATS list was last swept at (--stats-sweep), or the first wave seen of

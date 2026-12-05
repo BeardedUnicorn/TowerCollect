@@ -78,6 +78,7 @@ struct Options: Sendable {
     var perkList = false
     var perksProbe = false
     var perksRead: String? = nil
+    var heatRead: String? = nil
     var roundStatsRead: String? = nil
     /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
     var healthRead: String? = nil
@@ -224,6 +225,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--perk-list": options.perkList = true
         case "--perks-probe": options.perksProbe = true
         case "--perks-read": options.perksRead = try value(flag)
+        case "--heat-read": options.heatRead = try value(flag)
         case "--round-stats-read": options.roundStatsRead = try value(flag)
         case "--health-read": options.healthRead = try value(flag)
         case "--health-learn": options.healthLearn = try value(flag)
