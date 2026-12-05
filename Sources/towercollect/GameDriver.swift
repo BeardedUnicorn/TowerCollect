@@ -838,7 +838,10 @@ func setUpForStats(again: Bool = false) {
     let opened = openModal()
     say(paint("✓", .green) + " modal open")
     // Say which wave the game was caught at, so a late start shows here and not later in the data.
+    // (Kept for the buying at the set-up, should the WAVE INFO screenshot not give the title.)
+    var seenWave: Int? = nil
     if let title = opened?.title, let m = firstMatch(#"Wave\s*(\d+)"#, in: title.text), let wave = Int(m[1]) {
+        seenWave = wave
         say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
             : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
     }
@@ -868,8 +871,9 @@ func setUpForStats(again: Bool = false) {
     } else if !again {
         pipeline.noWaveInfo(for: currentTrip)
     }
-    closeModal()
-    if let state = driver.upgrades { buyAtSetUp(state, again: again) }
+    let closed = closeModal()
+    if seenWave == nil, let tile = closed?.tile, let m = firstMatch(#"Wave\s*(\d+)"#, in: tile.text) { seenWave = Int(m[1]) }
+    if let state = driver.upgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
     setSpeed(options.gameSpeed)
     openModal()
     _ = showStats()

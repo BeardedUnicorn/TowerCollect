@@ -286,7 +286,10 @@ func runStats() -> Never {
         // A lower wave than the last is a new battle.
         if let before = before, let wave = driver.wave, wave < before {
             driver.gems.newBattle()
-            driver.upgrades?.newBattle()
+            // Seen from near its start, a battle is bought for from the workshop's levels. Met
+            // further in (or a title misread lower), it waits for an export of its own: bought by
+            // the workshop's levels it would be bought again for levels it has.
+            if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
             driver.tournament.newBattle()
         }

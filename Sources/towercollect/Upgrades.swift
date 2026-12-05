@@ -705,7 +705,20 @@ struct PlannedBuy: Sendable, Equatable {
     /// The stat's level and levels gained before the purchase.
     var fromLevel: Int
     var fromGained: Int
+    /// The level the entry aims at: its target, less the free levels the stat is expected to get
+    /// within the preset's horizon. A buy is never taken past it, whatever level the stat turns
+    /// out to be at when its card is read.
+    var aim: Int
 }
+
+/// How many of a planned buy's levels are still wanted once the card has said the stat's level:
+/// none past the entry's aim, and no more than were planned (the cash was planned for those).
+///
+/// The plan is made from the levels the tool believes, and a card can say otherwise: levels
+/// bought by hand, or by an earlier run of the tool, since the export the levels came from, and
+/// free ones. Each rung of a ladder is held to its own aim, so a stat named several times in a
+/// preset ("Health to 1850", then "to 1950") is not bought again for rungs it has passed.
+func levelsStillWanted(_ buy: PlannedBuy, levelNow: Int) -> Int { max(0, min(buy.levels, buy.aim - levelNow)) }
 
 struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
@@ -742,7 +755,7 @@ func planPurchases(_ preset: UpgradePreset, table: UpgradeTable, levels: RunLeve
         let gained = levels.gained(entry.key) + (planned[entry.key] ?? 0)
         let buy = info.affordable(gained: gained, cash: left, limit: want)
         if buy > 0, let cost = info.cost(gained: gained, levels: buy) {
-            plan.buys.append(PlannedBuy(key: entry.key, name: info.name, levels: buy, cost: cost, fromLevel: level, fromGained: gained))
+            plan.buys.append(PlannedBuy(key: entry.key, name: info.name, levels: buy, cost: cost, fromLevel: level, fromGained: gained, aim: target - free))
             planned[entry.key, default: 0] += buy
             left -= cost
             plan.spent += cost

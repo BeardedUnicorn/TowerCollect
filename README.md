@@ -667,6 +667,20 @@ TheTowerSDK's npm package: `./capture` writes `in-run-upgrades.json` from it wit
 `in-run-upgrades.ts` (`pnpm upgrades` does the same by hand), which needs node and this folder's
 packages (`pnpm install`). The table is written again after each `pnpm install`.
 
+**The level is checked before every buy.** The plan is made from the levels the tool believes: the
+export's, which can be five minutes old, with what the tool has bought since. Levels bought by hand,
+or by an earlier run of the tool (`./capture` starts it again after a crash, part way through the
+battle), are not in them. So before the first tap of each buy the stat's card is read, and its price
+says the level the stat is at. Each entry of the preset is held to its own level (its `to`, less the
+free levels expected within `freeHorizonWaves`): one the card shows at or past it is not bought
+(`upgradeBought` says `levelBefore`, the card's level, `aim`, and the note), and one part of the way
+there is bought only for the rest. That goes for every rung of a ladder ("Health to 1850", then "to
+1950"): until 2026-12-05 only the first buy of a stat in a visit was checked, and the rungs after it
+were bought in full from the level the plan had started from. A card whose price cannot be read, or
+is not a price the table has near the level, is not bought at all. A battle the set-up could not
+read the wave of is taken as met part way (it was taken as one at wave 1, bought for from the
+workshop's levels), and so is one whose title goes down to a wave past 10.
+
 **A visit.** When the export is rewritten with this battle's levels and its cash buys something of
 the preset, the modal is closed, the game paused (as for a sweep of STATS, so no wave goes by
 unread), the multiplier set to x1, and each upgrade's card found on its tab (the list is dragged
