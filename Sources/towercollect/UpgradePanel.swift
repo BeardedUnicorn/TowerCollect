@@ -291,6 +291,7 @@ final class UpgradeState: @unchecked Sendable {
     func keepExport(_ export: GameExport) {
         guard !outDir.isEmpty else { return }
         recordEvent("gameExport", export.eventFields)
+        reconcilePerks(with: export)
     }
 
     func plan(wave: Int, cash: Double) -> UpgradePlan? {

@@ -454,3 +454,65 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(perksListed(in: words, catalog: try #require(fullCatalog)).map { $0.match.perk?.index } == [14, 23, 7, 0, 5, 3, 41])
     }
 }
+
+/// The catalog with "Unlock a Random Ultimate Weapon" and the perks the run of 2026-12-04 took.
+private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
+    Perk(index: 6, pool: "standard", name: "Land Mine Damage x3.50", maxLevel: 5),
+    Perk(index: 11, pool: "standard", name: "Unlock a Random Ultimate Weapon", maxLevel: 1),
+    Perk(index: 26, pool: "ultimate_weapon", name: "Chrono Field Duration +5s", maxLevel: 1),
+])
+
+@Suite struct PerkUnlockTests {
+    // The run of 2026-12-04: the list showed "Chrono Field unlocked" among eleven rows, and ten
+    // were read (perks-2026-12-04T19-09-23-615-2.png). It is perk 11, written as what it unlocked.
+    @Test func aWeaponUnlockedIsPerk11() {
+        let match = catalogWithUnlock.match("Chrono Field unlocked")
+        #expect(match.perk?.index == 11)
+        #expect(match.object["raw"] as? String == "Chrono Field unlocked")
+        #expect(catalogWithUnlock.match("Death Wave unIocked").perk?.index == 11)
+        // Not the UW perk of the same weapon, and not a word alone.
+        #expect(catalogWithUnlock.match("Chrono Field Duration +5s").perk?.index == 26)
+        #expect(catalogWithUnlock.match("unlocked").perk == nil)
+        // What the list says when it is empty.
+        #expect(catalogWithUnlock.match("No Perks Unlocked").perk == nil)
+        #expect(catalogWithUnlock.match("No Perk Unlocked").perk == nil)
+        // Without perk 11 in the catalog it is nothing.
+        #expect(catalog.match("Chrono Field unlocked").perk == nil)
+    }
+
+    @Test func theListReadsTheUnlockRow() {
+        let listed = perksListed(in: words([("Selected Perks", 0.5, 0.78), ("Land Mine Damage x3.82", 0.5, 0.55),
+                                            ("Chrono Field unlocked", 0.5, 0.40), ("x1.25 Cash Bonus", 0.5, 0.25)]),
+                                 catalog: catalogWithUnlock)
+        #expect(listed.map { $0.match.perk?.index } == [6, 11, 13])
+    }
+}
+
+@Suite struct PerkReconcileTests {
+    /// The picks the export of 2026-12-04 19:00 listed, at wave 1438: twelve at wave 1350.
+    private let picks: [PerkPick] = [(193, 10), (300, 41), (450, 13), (600, 12), (750, 0), (900, 3), (1050, 9), (1200, 9),
+                                     (1350, 10), (1350, 11), (1350, 6), (1350, 10), (1350, 0), (1350, 0), (1350, 3), (1350, 3),
+                                     (1350, 3), (1350, 26), (1350, 3), (1350, 9), (1404, 24)].map { PerkPick(wave: $0.0, perk: $0.1) }
+
+    // The bar counted 10 by then: one for each time its second number moved.
+    @Test func theExportSaysWhatTheBarMissed() throws {
+        let found = try #require(reconcilePerks(barTaken: 10, fromStart: true, picks: picks))
+        #expect(found.barTaken == 10 && found.exportTaken == 21)
+        #expect(found.crowded.map(\.wave) == [1350])
+        #expect(found.crowded.first?.perks.count == 12)
+        let text = found.text(catalogWithUnlock)
+        #expect(text.hasPrefix("the export lists 21 perks taken; the bar counted 10. 12 at wave 1350 (Perk Wave Requirement -20.00% ×2, Unlock a Random Ultimate Weapon,"))
+        #expect(text.contains("x1.15 All Coin Bonuses ×4"))
+        let fields = found.fields(catalogWithUnlock)
+        #expect(fields["export"] as? Int == 21 && fields["taken"] as? Int == 10)
+        #expect((fields["crowded"] as? [[String: Any]])?.first?["wave"] as? Int == 1350)
+    }
+
+    @Test func nothingIsSaidWhenTheBarIsNotBehind() {
+        // The bar has counted them all, or more (the export is older than its last read).
+        #expect(reconcilePerks(barTaken: 21, fromStart: true, picks: picks) == nil)
+        #expect(reconcilePerks(barTaken: 22, fromStart: true, picks: picks) == nil)
+        // A battle met part way: the bar's count was never all of them.
+        #expect(reconcilePerks(barTaken: 1, fromStart: false, picks: picks) == nil)
+    }
+}

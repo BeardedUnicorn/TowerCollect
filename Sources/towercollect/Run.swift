@@ -300,6 +300,7 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        reportCamera()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
             restartForRecognition()
@@ -441,6 +442,7 @@ func runLoop() {
     waitWhilePaused()
     let started = Date()
     if !options.once { keepExportIfRewritten() }
+    reportCamera()
     // As in the --stats loop: what one look autoreleases is let go when the look is over.
     autoreleasepool {
     if let window = findWindow(owner: options.app) {

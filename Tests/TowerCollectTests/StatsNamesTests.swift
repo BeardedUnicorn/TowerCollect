@@ -121,12 +121,13 @@ import Testing
     }
 
     /// The whole Total Enemies section under a misread heading, beside the checked counts: the
-    /// copies that agree are dropped, and one that does not is kept as read and flagged.
+    /// copies that agree are dropped, and one that does not is set aside as read and flagged.
     @Test func aMisreadCopyOfTheCheckedCountsIsHeldAgainstThem() {
         let folded = foldStatsNames(["otal tnemie!/Basic": "54831", "otal tnemie!/Boss": "67", "otal tnemie!/Fast": "10472", "Total Enemies/Kanged": "7318"],
                                     counted: ["Basic": "54831", "Boss": "61", "Ranged": "7318"])
-        #expect(folded.rows == ["otal tnemie!/Boss": "67", "Total Enemies/Fast": "10472"])
+        #expect(folded.rows == ["Total Enemies/Fast": "10472"])
         #expect(folded.flagged == ["otal tnemie!/Boss"])
+        #expect(folded.aside == ["otal tnemie!/Boss": "67"])
         #expect(folded.renamed == ["otal tnemie!/Basic": "Total Enemies/Basic", "otal tnemie!/Fast": "Total Enemies/Fast", "Total Enemies/Kanged": "Total Enemies/Ranged"])
     }
 
@@ -144,7 +145,7 @@ import Testing
         ]
         let (sections, names) = foldStatsSections(sweep)
         #expect(sections == [
-            "Coins": ["Other Coin Bonuses": "1.56B", "otner com bonases": "T.<9D", "Coins Earned": "1.66B", "vampires": "140"],
+            "Coins": ["Other Coin Bonuses": "1.56B", "Coins Earned": "1.66B"],
             "Currencies": ["Gems": "51", "ICL": "FOr"],
             "Damage": ["Electrons": "0"],
             "Health Regenerated": ["Lifesteal": "0"],
@@ -152,6 +153,8 @@ import Testing
             "Counts": ["Nuke": "0"],
         ])
         #expect(names.flagged == ["Coins/otner com bonases", "Coins/vampires"])
+        #expect(names.aside == ["Coins/otner com bonases": "T.<9D", "Coins/vampires": "140"])
+        // Unmatched, but its section was not read whole: it stays among the rows.
         #expect(names.unmatched == ["Currencies/ICL"])
         #expect(names.badFigures == ["Coins/otner com bonases"])
         #expect(names.renamed == ["Currencies/uems": "Currencies/Gems", "Damage/tlectrons": "Damage/Electrons", "Health Regenerated/tlectrons": "Damage/Electrons",
@@ -210,6 +213,23 @@ import Testing
         #expect(folded[1] == #"{"tier":7}"#)
         let sweep = try String(contentsOfFile: "\(folder)/stats-sections.folded.jsonl", encoding: .utf8)
         #expect(sweep.contains(#""sectionsFlagged":["Currencies\/uems"]"#))
+        #expect(sweep.contains(#""sectionsAside":{"Currencies\/uems":"38"}"#))
+        #expect(!sweep.contains(#""sections":{"Currencies":{"Gems":"51","uems""#))
+    }
+
+    // The run of 2026-12-04: rows cut at a page's edge were read again under garbled names and
+    // stayed among the real ones. Under a heading whose every row was read, a name the catalog
+    // does not have is set aside; under one read in part it stays, as before.
+    @Test func aStrayUnderASectionReadWholeIsSetAside() throws {
+        let rows = StatsNames.rows(of: "Total Enemies")
+        var whole = Dictionary(uniqueKeysWithValues: rows.map { ("Total Enemies/\($0)", "1") })
+        whole["Total Enemies/opotlight"] = "886 [8.4%]"
+        let folded = foldStatsNames(whole)
+        #expect(folded.unmatched == ["Total Enemies/opotlight"])
+        #expect(folded.aside == ["Total Enemies/opotlight": "886 [8.4%]"])
+        #expect(folded.rows["Total Enemies/opotlight"] == nil && folded.rows.count == rows.count)
+        let part = foldStatsNames(["Total Enemies/Basic": "1", "Total Enemies/opotlight": "886 [8.4%]"])
+        #expect(part.rows["Total Enemies/opotlight"] == "886 [8.4%]" && part.aside.isEmpty)
     }
 
     @Test func theClosingLineCountsWhatWasFolded() {

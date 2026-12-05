@@ -419,3 +419,53 @@ extension SharedStateTests {
         #expect(!scaleChanged(from: 2, to: nil))
     }
 }
+
+@Suite struct StreamRetryTests {
+    // The run of 2026-12-04: one failure at 16:39 and the stream was never tried again; the last
+    // 79 STATS sweeps of the battle went page by page.
+    @Test func theStreamIsTriedAgainAfterAMinute() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var retry = StreamRetry()
+        #expect(retry.shouldTry(at: start))
+        // Two failures are borne; the third gives it up.
+        let r1 = retry.failed(at: start)
+        #expect(!r1)
+        let r2 = retry.failed(at: start)
+        #expect(!r2)
+        #expect(retry.shouldTry(at: start))
+        let r3 = retry.failed(at: start)
+        #expect(r3)
+        #expect(!retry.shouldTry(at: start.addingTimeInterval(59)))
+        #expect(retry.shouldTry(at: start.addingTimeInterval(60)))
+        // A try that fails again waits another minute, and is not a new giving up.
+        let r4 = retry.failed(at: start.addingTimeInterval(60))
+        #expect(!r4)
+        #expect(!retry.shouldTry(at: start.addingTimeInterval(119)))
+        #expect(retry.shouldTry(at: start.addingTimeInterval(120)))
+        // A picture: it is back, and three more failures are borne before it is given up again.
+        let r5 = retry.succeeded()
+        #expect(r5)
+        #expect(retry.failures == 0 && retry.gaveUpAt == nil)
+        let r6 = retry.succeeded()
+        #expect(!r6)
+        let r7 = retry.failed(at: start.addingTimeInterval(130))
+        #expect(!r7)
+        #expect(retry.shouldTry(at: start.addingTimeInterval(130)))
+    }
+
+    @Test func aFailureBetweenPicturesIsForgotten() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var retry = StreamRetry()
+        let r8 = retry.failed(at: start)
+        #expect(!r8)
+        let r9 = retry.failed(at: start)
+        #expect(!r9)
+        let r10 = retry.succeeded()
+        #expect(!r10)
+        let r11 = retry.failed(at: start)
+        #expect(!r11)
+        let r12 = retry.failed(at: start)
+        #expect(!r12)
+        #expect(retry.shouldTry(at: start))
+    }
+}

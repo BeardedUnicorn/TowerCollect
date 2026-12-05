@@ -667,7 +667,7 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
     let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
     namesTally.withLock { $0.add(named.names) }
-    let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged")) { first, _ in first }
+    let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
     append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": driver.battles].merging(fields) { first, _ in first },
                      at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
     if outputView == .dashboard {

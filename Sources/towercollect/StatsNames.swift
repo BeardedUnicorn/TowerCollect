@@ -163,10 +163,15 @@ enum StatsNames {
 //   Effect Active writes), or one section alone has such a row. Evidence that points two ways
 //   leaves the "?".
 // - when a misread name folds onto a name the reading also has, the figure under the real name
-//   is kept and the other dropped; if the two figures differ both are kept, the misread one
-//   under the name as read, and the key is flagged.
+//   is kept and the other dropped; if the two figures differ the misread one is set aside (in
+//   `aside`, under the name as read) and the key is flagged;
+// - a name that is no row of the catalog, under a heading whose every row was read, is a row of
+//   a neighbouring section cut at the screenshot's edge ("opotlight 886 [8.4%]" under Total
+//   Enemies): it is set aside too.
 // Figures are never changed. What was read is kept: `renamed` maps each key that was changed to
-// the key it became.
+// the key it became, and `aside` holds what was set apart from the rows. (Until 2026-12-04 a
+// misread copy stayed among the rows: a four-hour run's sweeps carried 91 of them, "Chain
+// Liohtnino 170K" beside "Chain Lightning 1.70K", "critical coin u" under Cash.)
 
 struct FoldedNames: Equatable, Sendable {
     /// The rows under their catalog keys; a row that matched nothing, under its key as read.
@@ -174,10 +179,14 @@ struct FoldedNames: Equatable, Sendable {
     /// Key as read to catalog key, for every key that was changed (and for one dropped as a
     /// duplicate of the same figure).
     var renamed: [String: String] = [:]
-    /// Keys as read that fold onto a key holding a different figure. Kept as read.
+    /// Keys as read that fold onto a key holding a different figure. Set aside, as read.
     var flagged: [String] = []
-    /// Keys whose name is no row of the catalog. Kept as read.
+    /// Keys whose name is no row of the catalog. Kept as read: among the rows, or set aside when
+    /// their section's every row was read.
     var unmatched: [String] = []
+    /// What was read and is not among the rows, by its key as read: the flagged copies, and the
+    /// unmatched names of a section read whole.
+    var aside: [String: String] = [:]
     /// Keys whose row is known but whose section is not ("?/…").
     var unplaced: [String] = []
     /// Keys whose heading or row was misspelt (not merely a "?" given its section) and folded.
@@ -279,13 +288,22 @@ func foldStatsNames(_ read: [String: String], counted: [String: String] = [:]) -
             if sameFigure(held, entry.value) {
                 folded.renamed[entry.key] = target
             } else {
-                folded.rows[entry.key] = entry.value
+                folded.aside[entry.key] = entry.value
                 folded.flagged.append(entry.key)
             }
         } else {
             folded.rows[target] = entry.value
             folded.renamed[entry.key] = target
         }
+    }
+    // A name that is none of the catalog's, under a heading whose every row is there already.
+    for key in folded.unmatched {
+        let name = statsKeyParts(key).section
+        guard let section = headings[name], let value = folded.rows[key] else { continue }
+        let rows = StatsNames.rows(of: section)
+        guard !rows.isEmpty, rows.allSatisfy({ folded.rows["\(section)/\($0)"] != nil }) else { continue }
+        folded.rows[key] = nil
+        folded.aside[key] = value
     }
     folded.unmatched.sort()
     return folded
@@ -316,6 +334,7 @@ struct NameTally: Sendable {
     var unmatched = 0
     var unplaced = 0
     var flagged = 0
+    var aside = 0
     var misread = 0
     var badFigures = 0
     /// "as read → catalog" and how often; names left as read, and how often.
@@ -327,16 +346,17 @@ struct NameTally: Sendable {
         unmatched += names.unmatched.count
         unplaced += names.unplaced.count
         flagged += names.flagged.count
+        aside += names.aside.count
         misread += names.misread.count
         badFigures += names.badFigures.count
         for (from, to) in names.renamed { renames["\(from) → \(to)", default: 0] += 1 }
-        for key in names.flagged { renames["\(key) → (kept: its figure differs from the real row's)", default: 0] += 1 }
+        for key in names.flagged { renames["\(key) → (set aside: its figure differs from the real row's)", default: 0] += 1 }
         for key in names.unmatched { leftAsRead[key, default: 0] += 1 }
         for key in names.unplaced { leftAsRead[key, default: 0] += 1 }
     }
 
     mutating func add(_ other: NameTally) {
-        folded += other.folded; unmatched += other.unmatched; unplaced += other.unplaced; flagged += other.flagged; misread += other.misread; badFigures += other.badFigures
+        folded += other.folded; unmatched += other.unmatched; unplaced += other.unplaced; flagged += other.flagged; aside += other.aside; misread += other.misread; badFigures += other.badFigures
         renames.merge(other.renames, uniquingKeysWith: +)
         leftAsRead.merge(other.leftAsRead, uniquingKeysWith: +)
     }
@@ -345,18 +365,20 @@ struct NameTally: Sendable {
     var line: String? {
         guard folded + unmatched + unplaced + flagged > 0 else { return nil }
         return "STATS names folded onto the game's own: \(folded). Left as read: \(unmatched) unmatched, \(unplaced) with no section"
-            + (flagged > 0 ? ", \(flagged) kept beside the real row (figures differ)." : ".")
+            + (flagged > 0 ? ", \(flagged) misread copies of a row read right (figures differ)" : "")
+            + (aside > 0 ? ". Set apart from the rows, as read: \(aside)." : ".")
     }
 }
 
 /// What was folded in the rows and sweeps this run wrote.
 let namesTally = Mutex(NameTally())
 
-/// The fields a line carries beside its rows when any name was changed or flagged.
-func nameFields(_ names: FoldedNames, raw: String, flagged: String) -> [String: Any] {
+/// The fields a line carries beside its rows when any name was changed, flagged or set aside.
+func nameFields(_ names: FoldedNames, raw: String, flagged: String, aside: String) -> [String: Any] {
     var fields: [String: Any] = [:]
     if !names.renamed.isEmpty { fields[raw] = names.renamed }
     if !names.flagged.isEmpty { fields[flagged] = names.flagged.sorted() }
+    if !names.aside.isEmpty { fields[aside] = names.aside }
     return fields
 }
 
@@ -373,11 +395,11 @@ func foldReadingLine(_ line: String, tally: inout NameTally) -> String? {
           let more = object["statsMore"] as? [String: String] else { return nil }
     let names = foldStatsNames(more, counted: object["stats"] as? [String: String] ?? [:])
     tally.add(names)
-    guard names.rows != more || !names.flagged.isEmpty else { return nil }
+    guard names.rows != more || !names.flagged.isEmpty || !names.aside.isEmpty else { return nil }
     object["statsMore"] = names.rows
     // A line folded before keeps what it already says was read.
     let earlier = object["statsMoreRaw"] as? [String: String] ?? [:]
-    for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged") { object[name] = value }
+    for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged", aside: "statsMoreAside") { object[name] = value }
     if !earlier.isEmpty { object["statsMoreRaw"] = earlier.merging(names.renamed) { first, _ in first } }
     return jsonText(object)
 }
@@ -388,10 +410,10 @@ func foldSweepLine(_ line: String, tally: inout NameTally) -> String? {
           let sections = object["sections"] as? [String: [String: String]] else { return nil }
     let (back, names) = foldStatsSections(sections)
     tally.add(names)
-    guard back != sections || !names.flagged.isEmpty else { return nil }
+    guard back != sections || !names.flagged.isEmpty || !names.aside.isEmpty else { return nil }
     object["sections"] = back
     let earlier = object["sectionsRaw"] as? [String: String] ?? [:]
-    for (name, value) in nameFields(names, raw: "sectionsRaw", flagged: "sectionsFlagged") { object[name] = value }
+    for (name, value) in nameFields(names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside") { object[name] = value }
     if !earlier.isEmpty { object["sectionsRaw"] = earlier.merging(names.renamed) { first, _ in first } }
     return jsonText(object)
 }
@@ -447,7 +469,7 @@ func foldNamesCommand(_ path: String, dryRun: Bool) {
         guard run.changed > 0 else { continue }
         runsChanged += 1
         print("\((folder as NSString).lastPathComponent)  \(run.changed) line\(run.changed == 1 ? "" : "s") changed: \(run.tally.folded) names folded, "
-            + "\(run.tally.flagged) kept beside the real row, \(run.tally.unmatched) unmatched, \(run.tally.unplaced) with no section"
+            + "\(run.tally.flagged) misread copies, \(run.tally.unmatched) unmatched, \(run.tally.unplaced) with no section, \(run.tally.aside) set aside"
             + (dryRun ? "" : run.written.isEmpty ? "" : "  → " + run.written.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")))
     }
     guard runs > 0 else { fail("no readings.jsonl or stats-sections.jsonl in \(path), or in the folders under it.") }
@@ -460,7 +482,7 @@ func foldNamesCommand(_ path: String, dryRun: Bool) {
     }
     print("")
     print("\(runs) run\(runs == 1 ? "" : "s"), \(lines) lines: \(changed) lines in \(runsChanged) run\(runsChanged == 1 ? "" : "s") \(dryRun ? "would change" : "changed").")
-    print("Names folded: \(all.folded). Kept beside the real row, figures differing: \(all.flagged). Unmatched: \(all.unmatched). With no section: \(all.unplaced).")
+    print("Names folded: \(all.folded). Misread copies of a row read right, figures differing: \(all.flagged). Unmatched: \(all.unmatched). With no section: \(all.unplaced). Set apart from the rows: \(all.aside).")
     print("Misread names whose figure is no form the list writes (reported, not mended): \(all.badFigures) of \(all.misread) misread names.")
     print(dryRun ? "A dry run: nothing was written." : "Written beside the originals as readings.folded.jsonl and stats-sections.folded.jsonl. The originals are as they were.")
 }
