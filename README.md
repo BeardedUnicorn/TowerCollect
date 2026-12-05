@@ -1141,7 +1141,10 @@ pnpm sdk-fixtures out/2026-12-04T15-08-03 out/2026-12-04T19-08-59 --sdk ../TheTo
 panel's tier, wave and skip counters, and the account in the export copies), and writes each
 disagreement to `out/<run>/sdk-check.jsonl` with a summary line per check. Every predicted figure
 is an SDK export's; the perk-wave check alone applies the SDK's stated rule, as it has no function
-for it. A run that may still be being written is left alone.
+for it. A run that may still be being written is left alone. A tournament is checked as its league,
+read from the game's export: TheTowerSDK has the Gold league's panel from 3.10.0, and gives any other
+its tier's. Its Boss row is compared only on a wave that follows the one before: the Intro Sprint
+shows a boss on every wave it shows.
 
 - Exact: `waveInfo` (spawn rate, chances, elites, bosses, fleets, every row's speed and mass, and
   Basic health and attack), `perkWaves` (each `perkBar`'s waves), `prices` (each `upgradeBought`
