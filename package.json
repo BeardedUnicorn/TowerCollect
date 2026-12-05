@@ -11,7 +11,8 @@
   "scripts": {
     "upgrades": "tsx in-run-upgrades.ts",
     "perks": "tsx perks.ts",
-    "names": "tsx names.ts"
+    "names": "tsx names.ts",
+    "sdk-fixtures": "tsx sdk-fixtures.ts"
   },
   "dependencies": {
     "@beardedunicorn/thetowersdk": "^3.9.0"
