@@ -192,6 +192,20 @@ extension SharedStateTests {
         #expect(read?.rows.map(\.name) == ["Skip Decay", "Skip Reduction - Multiply", "More Bosses"] && read?.rows.map(\.value) == [1, 1, 1])
     }
 
+    /// The box the tournament battle of 2026-12-05 02:07 ended on, kept with the tests.
+    @Test func theKeptTournamentEndBoxIsRead() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/tournament-stats.png").path
+        let image = try #require(loadImage(path))
+        let seen = Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image, words: recognise(image))
+        #expect(seen.screen == .battleEnded && endBox(seen.words) == .tournament)
+        #expect(seen.tile == nil && retryButton(in: seen.words) == nil)
+        let said = gameStats(seen.words)
+        #expect(said["wave"] as? Int == 771 && said["killedBy"] as? String == "Tank")
+        #expect(said["league"] as? String == "Gold" && said["rank"] as? Int == 6)
+        #expect(said["coinsEarned"] as? String == "2.98M" && said["adCoinsEarned"] as? String == "1.49M")
+        #expect(seen.word(#"^MORE\s*STATS$"#) != nil)
+    }
+
     @Test(.enabled(if: root != nil)) func theTileOfAKeptTournamentSaysItIsOne() {
         for file in ["2026-12-04T21-42-17/peek-2026-12-04T21-42-37-988.png", "2026-12-04T22-27-04/peek-2026-12-04T22-27-28-450.png"] {
             guard let words = saved(file) else { continue }

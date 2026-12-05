@@ -286,6 +286,8 @@ import Testing
     @Test func theEventsThatAreNewsAreSaid() {
         #expect(gameEvent("battleEnded", ["wave": 4321, "killedBy": "Boss", "by": "GAME STATS"])?.text == "the battle ended at wave 4321, killed by Boss")
         #expect(gameEvent("battleEnded", ["by": "main menu"])?.text == "the battle ended (main menu)")
+        #expect(gameEvent("battleEnded", ["wave": 771, "killedBy": "Tank", "by": "TOURNAMENT STATS", "league": "Gold", "rank": 6])?.text
+                == "the tournament battle ended at wave 771, killed by Tank (Gold League, rank 6)")
         let gems = gameEvent("adGems", ["claimed": 1, "gemsBefore": 697, "gemsAfter": 703, "title": "Tier7-Wave691"])
         #expect(gems?.text == "◆ +6 gems from the ad gems (703 now)")
         #expect(gems?.wave == 691)

@@ -59,6 +59,31 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         #expect(said["wave"] as? Int == 80 && said["tier"] as? Int == 13 && said["killedBy"] as? String == "Boss")
     }
 
+    // The box a tournament battle ended on, 2026-12-05 (Tests/Fixtures/tournament-stats.png), as
+    // the recogniser read it: the coin after each figure comes as "€" or "©".
+    private let tournamentStatsBox = [("$ 1.50M", 0.089, 0.068), ("771 / 800", 0.509, 0.064), ("TOURNAMENT STATS", 0.498, 0.225), ("Gold League", 0.5, 0.287),
+                                      ("Wave 771", 0.499, 0.331), ("Killed By Tank", 0.501, 0.377), ("currently at rank: 6", 0.499, 0.435), ("EXIT BATTLE", 0.912, 0.435),
+                                      ("More Stats", 0.498, 0.509), ("coins earned", 0.371, 0.634), ("2.98M €", 0.380, 0.671), ("ad coins earned", 0.626, 0.634),
+                                      ("1.49M ©", 0.640, 0.672), ("OK", 0.499, 0.780)]
+
+    @Test func aTournamentsEndBoxEndsTheBattleThoughItSaysWave() {
+        let seen = look(tournamentStatsBox)
+        #expect(endBox(seen.words) == .tournament && endBox(words(gameStatsBox)) == .game)
+        #expect(seen.screen == .battleEnded)
+        // On 2026-12-05 its "Wave 771" was taken for the tile and tapped for eight minutes.
+        #expect(seen.tile == nil)
+        // It has no RETRY: another tournament battle takes a ticket.
+        #expect(retryButton(in: seen.words) == nil)
+        let said = gameStats(seen.words)
+        #expect(said["wave"] as? Int == 771 && said["killedBy"] as? String == "Tank")
+        #expect(said["league"] as? String == "Gold" && said["rank"] as? Int == 6)
+        #expect(said["coinsEarned"] as? String == "2.98M" && said["adCoinsEarned"] as? String == "1.49M")
+        // GAME STATS says no league and no rank.
+        #expect(gameStats(words(gameStatsBox))["league"] == nil && gameStats(words(gameStatsBox))["rank"] == nil)
+        // The title alone, with neither OK nor More Stats, is not the box.
+        #expect(endBox(words([("TOURNAMENT STATS", 0.5, 0.225), ("Wave 771", 0.5, 0.331)])) == nil)
+    }
+
     @Test func theButtonsThatStartABattleAreFoundOnTheirOwnScreensOnly() {
         // The menu's button is the lower BATTLE, not its heading.
         let button = battleButton(in: words(mainMenu))

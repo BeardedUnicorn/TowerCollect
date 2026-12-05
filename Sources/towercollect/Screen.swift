@@ -53,7 +53,8 @@ enum Modal: String, Sendable { case none, waveInfo, stats }
 enum Screen: Equatable, Sendable {
     /// A battle: its screen, with the Tier / Wave modal open or not, and a known pop-up over it or not.
     case battle(modal: Modal, popUp: String?)
-    /// The battle is over: the GAME STATS box, with RETRY and HOME.
+    /// The battle is over: the GAME STATS box, with RETRY and HOME, or a tournament's TOURNAMENT
+    /// STATS box, with OK.
     case battleEnded
     /// The game's first screen, with the BATTLE button. A battle that was running has ended.
     case mainMenu
@@ -67,7 +68,7 @@ enum Screen: Equatable, Sendable {
         switch self {
         case .battle(let modal, let popUp):
             return popUp.map { "battle, \($0) pop-up" } ?? ["none": "battle", "waveInfo": "battle, WAVE INFO", "stats": "battle, STATS"][modal.rawValue]!
-        case .battleEnded: return "battle ended (GAME STATS)"
+        case .battleEnded: return "battle ended (GAME STATS / TOURNAMENT STATS)"
         case .mainMenu: return "main menu"
         case .unknown(let signature): return "unknown (\(signature))"
         case .unreadable: return "unreadable"
@@ -101,10 +102,24 @@ func speedWord(in words: [Word]) -> (value: Double, word: Word)? {
     return nil
 }
 
-/// Whether the words are of the box a battle ends on.
-func isGameStats(_ words: [Word]) -> Bool {
-    found(#"^GAME\s*STATS$"#, in: words) != nil && (found(#"^RETRY$"#, in: words) != nil || found(#"^HOME$"#, in: words) != nil)
+/// The box a battle ends on. A battle's is GAME STATS, with RETRY and HOME. A tournament's is
+/// TOURNAMENT STATS, with "Gold League", "Wave 771", "Killed By Tank", "currently at rank: 6",
+/// More Stats, the coins earned, and OK; it has no RETRY (the run of 2026-12-05 02:07). Not
+/// known as one, its "Wave 771" was taken for the tile and tapped for eight minutes.
+enum EndBox: String, Sendable {
+    case game = "GAME STATS"
+    case tournament = "TOURNAMENT STATS"
 }
+
+/// Which box a battle ends on the words are of, if any.
+func endBox(_ words: [Word]) -> EndBox? {
+    if found(#"^GAME\s*STATS$"#, in: words) != nil, found(#"^RETRY$"#, in: words) != nil || found(#"^HOME$"#, in: words) != nil { return .game }
+    if found(#"^TOURNAMENT\s*STATS$"#, in: words) != nil, found(#"^OK$"#, in: words) != nil || found(#"^MORE\s*STATS$"#, in: words) != nil { return .tournament }
+    return nil
+}
+
+/// Whether the words are of a box a battle ends on: GAME STATS, or a tournament's TOURNAMENT STATS.
+func isGameStats(_ words: [Word]) -> Bool { endBox(words) != nil }
 
 /// The main menu's BATTLE button. The menu's heading says "BATTLE" too, at the top left: the
 /// button is the one in the lower half (0.5 across and 0.815 down, screenshot of 2026-11-28).
@@ -133,7 +148,9 @@ func retryButton(in words: [Word]) -> Word? {
     isGameStats(words) ? found(#"^RETRY$"#, in: words) : nil
 }
 
-/// What the GAME STATS box says of the battle: its wave, its tier, and what ended it.
+/// What the box a battle ends on says of it: its wave, its tier, and what ended it; and on a
+/// tournament's, its league ("Gold"), the rank it holds, and the coins it earned, as written
+/// ("2.98M", and "1.49M" more by an ad).
 func gameStats(_ words: [Word]) -> [String: Any] {
     var said: [String: Any] = [:]
     if let m = found(#"^Wave\s*\d+$"#, in: words).flatMap({ firstMatch(#"(\d+)"#, in: $0.text) }), let wave = Int(m[1]) { said["wave"] = wave }
@@ -141,7 +158,25 @@ func gameStats(_ words: [Word]) -> [String: Any] {
     // A tournament's league is written as a tier with a plus ("Tier 5+").
     if let league = words.lazy.compactMap({ tournamentTier($0.text) }).first { said["tournament"] = league }
     if let killed = found(#"^Killed\s*By\b"#, in: words) { said["killedBy"] = killed.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^Killed\s*By\s*"#, with: "", options: [.regularExpression, .caseInsensitive]) }
+    if let m = words.lazy.compactMap({ firstMatch(#"^(\w+)\s*League$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }).first { said["league"] = m[1] }
+    if let m = words.lazy.compactMap({ firstMatch(#"\brank\s*:?\s*(\d+)\s*$"#, in: $0.text) }).first, let rank = Int(m[1]) { said["rank"] = rank }
+    if let coins = figureUnder(#"^coins\s*earned$"#, in: words) { said["coinsEarned"] = coins }
+    if let coins = figureUnder(#"^ad\s*coins\s*earned$"#, in: words) { said["adCoinsEarned"] = coins }
     return said
+}
+
+/// The figure written under a label of the end box: "2.98M" under "coins earned", where the coin
+/// after it is read as "©" or "€". The nearest word below the label (within a twelfth of the
+/// window down and a tenth across) that starts with a figure.
+private func figureUnder(_ label: String, in words: [Word]) -> String? {
+    guard let label = found(label, in: words) else { return nil }
+    let below = words.filter { $0.box.midY < label.box.midY && label.box.midY - $0.box.midY < 0.08 && abs($0.box.midX - label.box.midX) < 0.1 }
+    for word in below.sorted(by: { $0.box.midY > $1.box.midY }) {
+        if let m = firstMatch(#"^\$?\s*(\d[\d.,]*\s*[A-Za-z]?)"#, in: word.text.trimmingCharacters(in: .whitespaces)) {
+            return m[1].replacingOccurrences(of: " ", with: "")
+        }
+    }
+    return nil
 }
 
 /// What a screen's words say it is. `recogniserFailed` is for a look with no words at all.
@@ -154,7 +189,8 @@ func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     // The box a battle ends on, as it was screenshotted on 2026-12-01: "GAME STATS" over
     // "Wave 80", "Tier 13", "Killed By Boss", and the RETRY and HOME buttons. It has to be told
     // before the battle screen is: its "Wave 80" is written just as the tile's is, and it was
-    // taken for the tile, clicked, and the run never ended.
+    // taken for the tile, clicked, and the run never ended. A tournament's TOURNAMENT STATS box
+    // (2026-12-05) went the same way until it was known.
     if isGameStats(words) { return .battleEnded }
     // The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the
     // button), with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
