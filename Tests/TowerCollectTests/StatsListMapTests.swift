@@ -171,7 +171,7 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
     @Test func theRecordingIsAskedForByTheEnvironment() {
         #expect(SweepRecording(nil) == SweepRecording(""))
         let usual = SweepRecording(nil)
-        #expect(usual.on && usual.speed == 1.5 && usual.every == 0.15)
+        #expect(usual.on && usual.speed == 2.5 && usual.every == 0.09)
         #expect(!SweepRecording("pages").on)
         let given = SweepRecording("2,0.1")
         #expect(given.on && given.speed == 2 && given.every == 0.1)

@@ -422,7 +422,7 @@ func noteCardsInUse(_ export: GameExport, ageSeconds: Int) {
 /// Says what a look at the button made of Demon Mode's wait, and records it.
 private func tell(_ news: DemonNews, picture: CGImage?) {
     let file = "demon-\(captureStamp().name).png"
-    let kept = picture.map { writePNG($0, to: "\(outDir)/\(file)") } ?? false
+    let kept = picture.map { keepPicture($0, to: "\(outDir)/\(file)") } ?? false
     var fields: [String: Any] = ["wave": driver.wave ?? 0]
     if kept { fields["file"] = file }
     switch news {
@@ -449,29 +449,36 @@ func noteDemonButtonInSight(_ pictures: [CGImage]) {
 /// tapped if it is enabled; then STATS again. The game is not paused: it is one tap. A picture
 /// before the tap and one after are kept, and `demonModeTap` says what each showed.
 func useDemonMode() {
+    let clock = TimedScope("Demon Mode look"); defer { clock.end() }
     let wave = driver.wave
     driver.demon.lastLookWave = wave
-    let closed = closeModal()
-    takeGemsInSight(closed, during: "Demon Mode")
+    // The modal closed by its X, and the battle screen told by its pixels: the button is found by
+    // its pixels too, so no words are read for it.
+    let closed = closeModalQuick()
+    takeGemsInSight(picture: closed, during: "Demon Mode")
     defer {
-        if !stopRequested { _ = showStats() }
+        if !stopRequested { backToStats() }
         nothingKnownSince = nil
     }
-    guard !stopRequested, let seen = closed, seen.screen == .battle(modal: .none, popUp: nil), let pixels = Pixels(seen.image) else {
+    guard !stopRequested, let image = closed, bareBattle(image), let window = clickWindow, let pixels = Pixels(image) else {
         // Not the bare battle screen: nothing tapped, and no look again before the next wave.
         driver.demon.looked = nil
         return
     }
     let button = findDemonButton(pixels)
-    if let news = driver.demon.sawButton(button?.state, wave: wave) { tell(news, picture: seen.image) }
+    if let news = driver.demon.sawButton(button?.state, wave: wave) { tell(news, picture: image) }
     guard let button = button, button.state == .enabled, let due = driver.demon.due else { return }
     let stampName = captureStamp().name
     let file = "demon-\(stampName).png", fileAfter = "demon-after-\(stampName).png"
-    let kept = writePNG(seen.image, to: "\(outDir)/\(file)")
-    tap(pointIn(seen.window, fx: button.x, fy: button.y), wait: 0.4)
-    let after = look()
-    let afterButton = after.flatMap { Pixels($0.image) }.flatMap(findDemonButton)
-    let keptAfter = after.map { writePNG($0.image, to: "\(outDir)/\(fileAfter)") } ?? false
+    let kept = keepPicture(image, to: "\(outDir)/\(file)")
+    tap(pointIn(window, fx: button.x, fy: button.y), wait: 0)
+    // The button changes once the tap is taken: watched for, 0.4 s at the most (a fixed 0.4 s and
+    // a whole-window read before).
+    let after = waitUntil("Demon Mode's button after the tap", deadline: 0.4, in: window) { image in
+        Pixels(image).flatMap(findDemonButton)?.state != .enabled
+    } ?? picture(of: window)
+    let afterButton = after.flatMap { Pixels($0) }.flatMap(findDemonButton)
+    let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     driver.demon.tapped(after: afterButton?.state)
     var fields: [String: Any] = ["why": due.why, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,
                                  "buttonAfter": afterButton?.state.rawValue ?? "none", "taps": driver.demon.taps]

@@ -628,7 +628,7 @@ func watchPerkBar(in image: CGImage) {
     // The strip is kept: a kept STATS screenshot is cut to the modal, and the bar is above it.
     let file = "perk-bar-\(captureStamp().name).png"
     var fields = change.fields
-    if let strip = cropped(image, to: CGRect(x: 0, y: 0.9, width: 1, height: 0.1)), writePNG(strip, to: "\(outDir)/\(file)") { fields["file"] = file }
+    if let strip = cropped(image, to: CGRect(x: 0, y: 0.9, width: 1, height: 0.1)), keepPicture(strip, to: "\(outDir)/\(file)") { fields["file"] = file }
     recordEvent("perkBar", fields)
     print(timePrefix(stamp()) + paint("✦ " + change.text + ".", .bold, .cyan))
     if change.corrects == nil { driver.perks.listDue = true }
@@ -701,7 +701,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     var files: [String] = []
     func keep(_ image: CGImage) {
         let file = "perks-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
-        if writePNG(image, to: "\(outDir)/\(file)") { files.append(file) }
+        if keepPicture(image, to: "\(outDir)/\(file)") { files.append(file) }
     }
     func rows(_ look: Look) -> [PerkListed] { perksListed(in: look.words, catalog: catalog, ignoring: already) }
     func shown(_ look: Look) -> [String] { rows(look).map { $0.match.raw } }
@@ -725,7 +725,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         // perks on offer and nothing read. The panel is closed by its X, and the choice is
         // offered to the player in its own step (`offerPerkChoice`).
         driver.perks.choiceDue = true
-        if writePNG(seen.image, to: "\(outDir)/perk-choice-\(stampName).png") {}
+        if keepPicture(seen.image, to: "\(outDir)/perk-choice-\(stampName).png") {}
         for attempt in closeAttempts(seen) where !stopRequested {
             tap(attempt.point, wait: 0.6)
             if let after = look(), back(after) { return PerkListRead([], after: driver.perks.listed) }
@@ -812,23 +812,24 @@ func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, pop
 /// on STATS. If the list does not open with the game paused it is tried once with it running.
 /// In a tournament the bar opens the heat, which is read the same way (`readHeat`).
 func readPerksDuringRun() {
+    let clock = TimedScope("perk list read"); defer { clock.end() }
     let began = Date()
-    takeGemsInSight(closeModal(), during: "perk list")
+    takeGemsInSight(picture: closeModalQuick(), during: "perk list")
     var over = false
     var paused = false
     // How the pause came out: the speed is set again whenever one was tried and not undone since.
     var pause: SpeedOutcome? = nil
     defer {
         if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain,
-           let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "to read the perks") {
+           let said = AfterPause.warning(for: setSpeedQuick(options.gameSpeed), after: "to read the perks") {
             print(timePrefix(stamp()) + warning(said))
         }
-        if !stopRequested, !over { _ = showStats() }
+        if !stopRequested, !over { backToStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
         if paused { driver.held(Date().timeIntervalSince(began)) }
     }
-    if !stopRequested { pause = setSpeed(0, must: false) }
+    if !stopRequested { pause = setSpeedQuick(0) }
     paused = pause?.isAt(0) ?? false
     guard !stopRequested, let seen = look() else { driver.perks.listDue = false; return }
     let screen = seen.screen
@@ -850,7 +851,7 @@ func readPerksDuringRun() {
         return
     } else if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
         // With the game running: the speed is set again here, and not a second time after.
-        if setSpeed(options.gameSpeed, must: false).isAt(options.gameSpeed) { paused = false; pause = nil }
+        if setSpeedQuick(options.gameSpeed).isAt(options.gameSpeed) { paused = false; pause = nil }
         if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }
     }
     if let after = look() { sawScreen(after.screen, image: after.image) }
@@ -861,7 +862,7 @@ func readPerksDuringRun() {
     // speed control, so it is closed again for the speed to be set.
     if paused, !stopRequested, showStats() != nil, let shot = takeShot() {
         if case .stats(let key) = showing(shot.image), key == lastPanelKey { sendStats(shot) }
-        closeModal()
+        closeModalQuick()
     }
 }
 
@@ -873,6 +874,7 @@ func readPerksDuringRun() {
 /// and the modal opened on STATS. A perk is never tapped. Several perks can wait at once: the
 /// choice is opened again while the bar still says so.
 func offerPerkChoice() {
+    let clock = TimedScope("perk choice offered"); defer { clock.end() }
     let began = Date()
     takeGemsInSight(closeModal(), during: "perk choice")
     var over = false
@@ -929,7 +931,7 @@ func offerPerkChoice() {
         // The perks already selected, as the panel lists them under its heading now.
         let known = perksListed(in: opened.words, catalog: perkCatalog()).count
         let file = "perk-choice-\(stampName)" + (files.isEmpty ? "" : "-\(files.count + 1)") + ".png"
-        if writePNG(opened.image, to: "\(outDir)/\(file)") { files.append(file) }
+        if keepPicture(opened.image, to: "\(outDir)/\(file)") { files.append(file) }
         if !said {
             said = true
             print(timePrefix(stamp()) + paint("✦ A perk is waiting: the game is paused and the choice is open. Pick a perk in the game. The capture carries on when you have, or in \(Int(perkChoiceWait / 60)) minutes without one.", .bold, .yellow))

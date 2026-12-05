@@ -7,6 +7,7 @@ import Foundation
 import ImageIO
 import CoreMedia
 import ScreenCaptureKit
+import Synchronization
 import VideoToolbox
 import Vision
 
@@ -18,7 +19,25 @@ struct GameWindow: Sendable {
     let pid: pid_t
 }
 
+/// The window last found, and when. A look asked for it three times and a click twice, each a
+/// list of every window on screen (half a millisecond, now and then 80); a window found within
+/// `windowCacheSeconds` is taken as still where it was.
+private let windowFound = Mutex<(owner: String, window: GameWindow, at: UInt64)?>(nil)
+let windowCacheSeconds = 0.5
+
 func findWindow(owner: String) -> GameWindow? {
+    let now = DispatchTime.now().uptimeNanoseconds
+    // (Clicks with the real mouse go to the window's place on the screen: they ask every time.)
+    if clickMode == .background, let found = windowFound.withLock({ $0 }), found.owner == owner, Double(now - found.at) / 1e9 < windowCacheSeconds { return found.window }
+    let window = listWindow(owner: owner)
+    windowFound.withLock { $0 = window.map { (owner, $0, now) } }
+    return window
+}
+
+/// Forgets the window last found: the next `findWindow` lists the windows again.
+func forgetWindow() { windowFound.withLock { $0 = nil } }
+
+private func listWindow(owner: String) -> GameWindow? {
     var laps = Laps()
     defer { laps.lap("findWindow") }
     let listOptions: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
@@ -88,6 +107,10 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     private var streaming: (id: CGWindowID, width: Int, height: Int, scale: CGFloat, display: CGFloat?)? = nil
     private var newest: CVPixelBuffer? = nil
     private var newestAt = Date.distantPast
+    /// Complete frames so far, the newest's number. A waiter asks for a frame past a number.
+    private var frameCount = 0
+    /// Signalled on each complete frame, for those waiting on one (`waitForFrame`).
+    private let arrived = NSCondition()
     /// When the game was last clicked. A picture must be newer than this: after a background
     /// click the stream was seen to go silent, still holding the frame from before the click.
     private var clickedAt = Date.distantPast
@@ -131,6 +154,35 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
 
     func stopRecording() {
         lock.withLock { recording = nil }
+    }
+
+    /// The number of the newest complete frame (0 before the first).
+    var frameNumber: Int { lock.withLock { frameCount } }
+
+    /// Waits until a complete frame newer than `time` has come, woken by its arrival. False when
+    /// none came within `timeout`.
+    func waitForFrame(newerThan time: Date, timeout: Double) -> Bool {
+        let limit = Date().addingTimeInterval(timeout)
+        while true {
+            if lock.withLock({ newestAt > time }) { return true }
+            arrived.lock()
+            // (A frame that came between the check and here is caught by the check after the wait.)
+            let woken = arrived.wait(until: min(limit, Date().addingTimeInterval(0.05)))
+            arrived.unlock()
+            if !woken, Date() >= limit { return lock.withLock { newestAt > time } }
+        }
+    }
+
+    /// Waits until a complete frame after number `number` has come. False when none came within `timeout`.
+    func waitForFrame(after number: Int, timeout: Double) -> Bool {
+        let limit = Date().addingTimeInterval(timeout)
+        while true {
+            if lock.withLock({ frameCount > number }) { return true }
+            arrived.lock()
+            let woken = arrived.wait(until: min(limit, Date().addingTimeInterval(0.05)))
+            arrived.unlock()
+            if !woken, Date() >= limit { return lock.withLock { frameCount > number } }
+        }
     }
 
     func picture(of window: GameWindow) -> CGImage? {
@@ -199,19 +251,16 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             return nil
         }
         // After a click, wait a moment for a frame taken since. If none comes the stream has
-        // stalled: a new one starts with the window as it is now.
+        // stalled: a new one starts with the window as it is now. (The game draws about sixty
+        // frames a second, every one complete, whether it is running or not, so a frame comes
+        // within a sixtieth of a second: measured on 2026-12-05.) The wait is woken by the frame
+        // itself, not by polling.
         lock.lock()
         let since = clickedAt
         var fresh = newestAt > since
         lock.unlock()
         if !fresh {
-            let patience = Date().addingTimeInterval(0.3)
-            while !fresh && Date() < patience {
-                Thread.sleep(forTimeInterval: 0.01)
-                lock.lock()
-                fresh = newestAt > since
-                lock.unlock()
-            }
+            fresh = waitForFrame(newerThan: since, timeout: 0.3)
             if !fresh {
                 // (Not seen since pictures stopped holding the stream's buffers; kept as a guard.)
                 if environment["TOWER_DRIVE_DEBUG"] != nil { FileHandle.standardError.write("  camera: no frame since the click; a new stream\n".data(using: .utf8)!) }
@@ -285,7 +334,8 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
             configuration.scalesToFit = false
             configuration.pixelFormat = kCVPixelFormatType_32BGRA
             if let colours = colours { configuration.colorSpaceName = colours as CFString }
-            configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+            // The game draws about sixty frames a second: a frame is at most a sixtieth old.
+            configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
             configuration.queueDepth = 5
             let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
             guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)) != nil else { return nil }
@@ -344,15 +394,23 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         heardAt = Date()
         // Only a complete frame carries a picture; the rest say the window has not changed.
         var kept: (pixels: CVPixelBuffer, at: Date, deliver: @Sendable (CGImage, Date) -> Void)? = nil
+        var complete = false
         if status == .complete, let pixels = CMSampleBufferGetImageBuffer(buffer) {
             newest = pixels
             newestAt = Date()
+            frameCount += 1
+            complete = true
             if var held = recording, held.keeper.keep(at: newestAt) {
                 recording = held
                 kept = (pixels, newestAt, held.deliver)
             }
         }
         lock.unlock()
+        if complete {
+            arrived.lock()
+            arrived.broadcast()
+            arrived.unlock()
+        }
         // The copy is made while the stream still lends the buffer: before this returns.
         if let kept = kept, let image = copied(kept.pixels) { kept.deliver(image, kept.at) }
     }
@@ -462,7 +520,27 @@ func reportCamera() {
     }
 }
 /// The game window's picture, in memory.
-func picture(of window: GameWindow) -> CGImage? { timed("picture") { camera.picture(of: window) } }
+func picture(of window: GameWindow) -> CGImage? {
+    let image = timed("picture") { camera.picture(of: window) }
+    // The window may have gone or changed: it is looked for again next time.
+    if image == nil { forgetWindow() }
+    return image
+}
+
+/// Pictures kept by the thread that works the game (a gem look, the perks, the heat, the end of a
+/// battle) are written here, one at a time: a whole window's PNG took that thread tens of
+/// milliseconds each, at moments a wave was waiting on it. Drained before the run's last lines.
+let pictureWriter = Lane("picture writer")
+
+/// Keeps a picture as a PNG at `path`, written on `pictureWriter`. True: the file is on its way
+/// (one that could not be written is said when that is found).
+@discardableResult
+func keepPicture(_ image: CGImage, to path: String) -> Bool {
+    pictureWriter.async {
+        if !writePNG(image, to: path) { print(warning("could not write the picture \((path as NSString).lastPathComponent).")) }
+    }
+    return true
+}
 
 /// Writes a picture to a file as a PNG. Lossless, so it reads the same afterwards.
 @discardableResult
@@ -558,18 +636,22 @@ func screenMouse(_ type: CGEventType, at point: CGPoint) {
     CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
-func click(at point: CGPoint, press: Double = 0.08) {
+/// One click. The press is held 0.04 s: the game draws about sixty frames a second and takes a
+/// press it has seen on one of them (the speed's bursts press for 0.025 s); it was 0.08 s.
+/// `watch` looks at the order of the windows before and after (`watchWindowOrder`): a burst looks
+/// once, after its last click, and not twice for each of up to forty.
+func click(at point: CGPoint, press: Double = 0.04, watch: Bool = true) {
     // Each click makes several events, and the capture thread never ends to let them go.
-    autoreleasepool { clickUnpooled(at: point, press: press) }
+    autoreleasepool { clickUnpooled(at: point, press: press, watch: watch) }
 }
 
-private func clickUnpooled(at point: CGPoint, press: Double) {
+private func clickUnpooled(at point: CGPoint, press: Double, watch: Bool) {
     defer { camera.clicked() }
     if clickMode == .background, let window = clickWindow {
-        watchWindowOrder(after: "waiting")
+        if watch { watchWindowOrder(after: "waiting") }
         backgroundClick(window, at: point, press: press)
         lastClickAt = Date()
-        watchWindowOrder(after: "a click")
+        if watch { watchWindowOrder(after: "a click") }
         return
     }
     for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
@@ -580,8 +662,9 @@ private func clickUnpooled(at point: CGPoint, press: Double) {
 
 /// Several quick clicks on one spot, for a button that steps a value (the game's speed).
 func burst(_ point: CGPoint, count: Int) {
-    for _ in 0..<max(0, count) {
-        click(at: point, press: 0.025)
+    let clicks = max(0, count)
+    for index in 0..<clicks {
+        click(at: point, press: 0.025, watch: index == clicks - 1)
         Thread.sleep(forTimeInterval: 0.035)
     }
 }

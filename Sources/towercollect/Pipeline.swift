@@ -30,8 +30,13 @@ final class Lane: @unchecked Sendable {
     private var jobs: [@Sendable () -> Void] = []
     private var busy = false
 
-    init(_ name: String) {
-        let thread = Thread { [unowned self] in self.run() }
+    /// `priority` is the lane's turn at the recogniser (`RecognitionGate`): a lane's, unless it
+    /// reads what the driver acts on soon (the cash and coins).
+    init(_ name: String, priority: RecognitionPriority = .lane) {
+        let thread = Thread { [unowned self] in
+            RecognitionPriority.mark(priority)
+            self.run()
+        }
         thread.name = name
         // The readers ran on the capture thread before, with room to spare.
         thread.stackSize = 16 << 20
@@ -248,12 +253,16 @@ final class ReadPipeline: @unchecked Sendable {
         if left > 1 { print(paint("Reading the last \(left) screenshots…", .dim)) }
         waveLane.drain()
         statsLane.drain()
+        // The cash and coins of the last waves, before their rows are written.
+        hudReader.drain()
         writer.async {
             finishEveryTrip()
             flushHeld()
             writeReadyRows(force: true)
         }
         writer.drain()
+        // The pictures the driver kept are written too.
+        pictureWriter.drain()
     }
 
     // MARK: The Wave Info lane

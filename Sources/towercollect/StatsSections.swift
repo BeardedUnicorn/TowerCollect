@@ -4,6 +4,7 @@ import AppKit
 import Vision
 import CoreGraphics
 import Foundation
+import Synchronization
 
 // MARK: - The STATS tab's other sections
 //
@@ -438,11 +439,35 @@ struct StatsSweep: Sendable {
 /// its top and bottom), in screen points.
 func flingStatsList(_ list: (x: CGFloat, top: CGFloat, bottom: CGFloat), count: Int = 3) {
     for index in 0..<count where !stopRequested {
-        drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: index < count - 1 ? 0.1 : 0.8, steps: 4, step: 0.012, hold: 0)
+        drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: index < count - 1 ? 0.1 : 0, steps: 4, step: 0.012, hold: 0)
     }
+    // At rest against its top: watched for, where it was a fixed 0.8 s.
+    if waitUntilStill("the list after a fling", region: statsListRegion, frames: 3, deadline: 0.8) == nil { pause(0.1) }
+}
+
+/// What a pass down the list came to: read, filmed (its frames still being read), or nothing.
+enum SweepPass {
+    case read(StatsSweep)
+    case filmed(FilmedPass)
+    case none
 }
 
 func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
+    switch passDownStats(keep: keep, deferReading: false) {
+    case .read(let sweep): return sweep
+    case .filmed(let pass):
+        // Not asked for: read here.
+        if case .read(let sweep) = readFilmedPass(pass, keep: keep) { return sweep }
+        return nil
+    case .none: return nil
+    }
+}
+
+/// The pass down the list. With `deferReading` a pass that is filmed is given back as soon as the
+/// filming is done, its frames still being read: the caller can set the game going again before
+/// they are. A pass made page by page is read as it goes, as before.
+func passDownStats(keep: ((Look, Int) -> Void)? = nil, deferReading: Bool, film: Bool = true) -> SweepPass {
+    let clock = TimedScope("sweep: to the top and down the list"); defer { clock.end() }
     func statsLook() -> Look? {
         for _ in 0..<6 {
             guard !stopRequested, let seen = look() else { Thread.sleep(forTimeInterval: 0.3); continue }
@@ -496,19 +521,22 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
         }
         return seen
     }
-    guard var seen = toTop() else { return nil }
+    guard var seen = toTop() else { return .none }
     // Down through it filmed in one scroll, when that can be made and covers the list.
     var dropped: String? = nil
-    switch sweepRecorded(from: seen, pitch: pitch, keep: keep) {
-    case .read(let recorded):
-        return recorded
-    case .dropped(let why):
-        dropped = why
-        FileHandle.standardError.write("sweep: the recorded pass was dropped (\(why)); the list is read page by page\n".data(using: .utf8)!)
-        guard let top = toTop() else { return nil }
-        seen = top
-    case .notMade:
-        break
+    if film, let pass = filmPass(from: seen, pitch: pitch) {
+        if deferReading { return .filmed(pass) }
+        switch readFilmedPass(pass, keep: keep) {
+        case .read(let recorded):
+            return .read(recorded)
+        case .dropped(let why):
+            dropped = why
+            FileHandle.standardError.write("sweep: the recorded pass was dropped (\(why)); the list is read page by page\n".data(using: .utf8)!)
+            guard let top = toTop() else { return .none }
+            seen = top
+        case .notMade:
+            break
+        }
     }
     // Or a little over half a screen at a time, so every row is seen twice.
     var sweep = StatsSweep()
@@ -516,7 +544,7 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     var previous: Look? = nil
     var usual: [Double] = []
     for _ in 0..<60 {
-        guard let list = ends(seen) else { return sweep.pages > 0 ? sweep : nil }
+        guard let list = ends(seen) else { return sweep.pages > 0 ? .read(sweep) : .none }
         // Nothing moved: the page is the last one read.
         if let before = previous, labels(seen) == labels(before) { break }
         if let m = seen.title.flatMap({ firstMatch(#"Tier\s*(\d+)\s*[-–—]\s*Wave\s*(\d+)"#, in: $0.text) }) { (sweep.tier, sweep.wave) = (Int(m[1]), Int(m[2])) }
@@ -536,7 +564,7 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
         seen = next
     }
     sweep.settle()
-    return sweep
+    return .read(sweep)
 }
 
 /// How a recorded pass went.
@@ -561,7 +589,9 @@ final class FrameReader: @unchecked Sendable {
 
     init(witness: Bool) { self.witness = witness }
 
-    func add(_ image: CGImage) {
+    /// A frame to read. `words`, when the frame's words were read already (the look at the top
+    /// of the list), are not read again.
+    func add(_ image: CGImage, words known: [Word]? = nil) {
         let index = lock.withLock { () -> Int in
             defer { count += 1 }
             return count
@@ -573,7 +603,7 @@ final class FrameReader: @unchecked Sendable {
                 slots.signal()
                 group.leave()
             }
-            let words = recognise(image)
+            let words = known ?? recognise(image)
             let rows = readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: witness)
             lock.withLock { read[index] = (image, words, rows) }
         }
@@ -595,16 +625,38 @@ final class FrameReader: @unchecked Sendable {
 /// end (`StatsListMap.recordingGap`). The list is left at its end, as by the page-by-page pass.
 /// The first frame is the look at the top, at rest; the last, the list at rest at its end.
 func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?) -> RecordedPass {
+    switch filmPass(from: seen, pitch: pitch) {
+    case .none: return .notMade
+    case .some(let pass): return readFilmedPass(pass, keep: keep)
+    }
+}
+
+/// A pass down the list that has been filmed, its frames still being read (`FrameReader`).
+struct FilmedPass: @unchecked Sendable {
+    let reader: FrameReader
+    let pitch: Double
+    let window: GameWindow
+}
+
+/// The part of the window the STATS list scrolls in, in the recogniser's fractions: for telling
+/// when it has come to rest (`waitUntilStill`).
+let statsListRegion = CGRect(x: 0.15, y: 0.06, width: 0.7, height: 0.66)
+
+/// Films the pass down the list: the frames go to a `FrameReader` as they come, and are read
+/// there, three at a time; this does not wait for them. Nil when no film can be made (recording
+/// is off, the stream is not in use, or the map cannot place the look at the top).
+func filmPass(from seen: Look, pitch: Double?) -> FilmedPass? {
+    let clock = TimedScope("sweep: filmed"); defer { clock.end() }
     let setting = sweepRecording
-    guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return .notMade }
+    guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return nil }
     // Past the end by three tenths of the height: the list stops there.
     let distance = last + place.pitch / 2 - listFoot + 0.3
     let presses = StatsListMap.sweepPresses(distance: distance, speed: setting.speed)
-    guard !presses.isEmpty else { return .notMade }
+    guard !presses.isEmpty else { return nil }
     let reader = FrameReader(witness: learningEnabled)
-    // The top at rest is the first frame, read whole.
-    reader.add(seen.image)
-    guard camera.record(seen.window, every: setting.every, deliver: { image, _ in reader.add(image) }) else { return .notMade }
+    // The top at rest is the first frame, read whole; its words are in hand already.
+    reader.add(seen.image, words: seen.words)
+    guard camera.record(seen.window, every: setting.every, deliver: { image, _ in reader.add(image) }) else { return nil }
     let window = seen.window
     clickWindow = window
     let x = window.bounds.midX, from = window.bounds.minY + window.bounds.height * 0.9
@@ -612,11 +664,20 @@ func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?
         drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: from - window.bounds.height * press.distance), settle: 0, steps: press.steps, step: press.step, hold: 0)
     }
     // The list springs back from past its end: the page it comes to rest on is the last frame.
-    Thread.sleep(forTimeInterval: 0.4)
+    // (It was a fixed 0.4 s.)
+    let rest = waitUntilStill("the list at its end", region: statsListRegion, frames: 3, deadline: 0.6, in: window)
     camera.stopRecording()
-    if let rest = picture(of: window) { reader.add(rest) }
-    let frames = reader.all()
-    if let why = StatsListMap.recordingGap(frames.map { $0.words }, pitch: place.pitch) { return .dropped(why + ", \(frames.count) frames") }
+    if let rest = rest ?? picture(of: window) { reader.add(rest) }
+    return FilmedPass(reader: reader, pitch: place.pitch, window: window)
+}
+
+/// Reads a filmed pass, once every frame has been read: whether the frames cover the list, and
+/// what they show of it.
+func readFilmedPass(_ pass: FilmedPass, keep: ((Look, Int) -> Void)? = nil) -> RecordedPass {
+    let clock = TimedScope("sweep: the frames read"); defer { clock.end() }
+    let window = pass.window
+    let frames = pass.reader.all()
+    if let why = StatsListMap.recordingGap(frames.map { $0.words }, pitch: pass.pitch) { return .dropped(why + ", \(frames.count) frames") }
     var sweep = StatsSweep()
     sweep.way = "recorded"
     let misread = StatsListMap.headingsSeenOnce(frames.map { $0.words })
@@ -679,6 +740,8 @@ func sweptAt(title: Int?, swept: Int?, every: Int) -> Int? {
 /// whenever the title shows a wave lower than the one counted from.
 func sweepIsDue(ahead: Int = 0) -> Bool {
     guard let wave = driver.wave else { return false }
+    // A film that did not cover the list: made again once the wave has moved on.
+    if let dropped = driver.sweepRetryAfterWave, wave > dropped { return true }
     if driver.lastSweepWave.map({ $0 > wave }) ?? true {
         driver.lastSweepWave = wave
         driver.lastSweepTrip = driver.tripsBegun
@@ -690,59 +753,172 @@ func sweepIsDue(ahead: Int = 0) -> Bool {
 /// --stats-sweep, during a run: one pass through the list, written as a line of
 /// stats-sections.jsonl, and back to Total Enemies.
 ///
-/// A pass takes about a minute and a half of dragging (104 s on 2026-12-01), so the game is
-/// paused for it: no wave goes by unread, and the figures are all of one moment. The speed
-/// control is under the modal, so pausing is close, pause, open; and the same to carry on.
-func sweepDuringRun(alreadyPaused: Bool = false) {
+/// The game is paused for the pass, so that no wave goes by unread and the figures are all of
+/// one moment; but only for as long as the list is being filmed. The film's frames are read on a
+/// lane of their own (`sweepFinisher`) once the game is going again, and the sweep is recorded
+/// when they have been (`takeFinishedSweeps`). It was paused for all of it: the frames read, the
+/// list scrolled back to Total Enemies, about 19 s a sweep, against about 4 s of filming. A pass
+/// made page by page (no stream to film, or two films in a row that did not cover the list) is
+/// read as it goes, paused, as before.
+///
+/// `handedOver`: a visit to the upgrade panel has the game paused and the modal closed already.
+func sweepDuringRun(handedOver: PausedForWork? = nil) {
+    let clock = TimedScope("sweep"); defer { clock.end() }
     let began = AwakeClock()
-    // After a visit to the upgrade panel the modal is closed and the game paused already.
-    if !alreadyPaused { takeGemsInSight(closeModal(), during: "sweep") }
-    let pause: SpeedOutcome? = alreadyPaused ? .reached : (stopRequested ? nil : setSpeed(0, must: false))
-    let paused = pause?.isAt(0) ?? false
-    let sweep = stopRequested || pause == .battleOver ? nil : sweepStats()
-    // The list is at its end now: Total Enemies is back towards the top.
-    var found = !stopRequested && pause != .battleOver && showStats(back: true) != nil
-    // The speed is set again whenever a pause was tried, confirmed or not (`AfterPause`).
-    if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain {
-        closeModal()
-        let back = setSpeed(options.gameSpeed, must: false)
-        if let text = AfterPause.warning(for: back, after: "for a sweep of STATS") { print(timePrefix(stamp()) + warning(text)) }
-        if back == .battleOver {
-            // The battle ended as the sweep did: the loop's next look finds its GAME STATS box.
-            print(timePrefix(stamp()) + paint("the battle ended while the speed was being set after the sweep", .dim))
-            found = false
-        } else {
-            found = showStats() != nil
-        }
+    var laps = Laps()
+    let filmedAt = captureStamp().name, filmedTitle = lastPanelKey
+    // How long the game stood still for the sweep: from the clicks that pause it (or from the
+    // hand-over) to the ones that set it going again.
+    let paused = handedOver.map { PausedForWork(pause: $0.pause, closed: $0.closed, since: AwakeClock()) } ?? pauseForWork("sweep")
+    laps.lap("sweep: pause")
+    // After films that did not cover the list, a few sweeps go page by page, with no film.
+    let pageByPage = driver.pagedSweepsLeft > 0
+    if pageByPage { driver.pagedSweepsLeft -= 1 }
+    // The modal opened by its tile; failing that, the pass opens it the careful way (`statsLook`).
+    if !stopRequested, paused.pause != .battleOver, paused.paused { _ = openModalQuick() }
+    let pass: SweepPass = stopRequested || paused.pause == .battleOver ? .none : passDownStats(deferReading: !pageByPage, film: !pageByPage)
+    laps.lap("sweep: the pass")
+    let resumed = resumeAfterWork(paused, what: "for a sweep of STATS")
+    laps.lap("sweep: unpause")
+    // Back to Total Enemies with the game going: the list is at its end.
+    var found = false
+    if resumed.back == .battleOver {
+        // The battle ended as the sweep did: the loop's next look finds its GAME STATS box.
+        print(timePrefix(stamp()) + paint("the battle ended while the speed was being set after the sweep", .dim))
+    } else if !stopRequested, paused.pause != .battleOver {
+        _ = openModalQuick()
+        found = showStats(back: true) != nil
     }
+    laps.lap("sweep: back to Total Enemies")
     if found {
         statsLost.store(false, ordering: .relaxed)
         statsSearchFailedAt = nil
     }
     nothingKnownSince = nil
-    // The next sweep is counted from the wave this one was made at, by its own title.
-    let sweptWave = sweptAt(title: driver.wave, swept: sweep?.wave, every: options.statsSweep)
-    driver.lastSweepWave = sweptWave ?? driver.lastSweepWave
+    // The next sweep is counted from the wave this one was made at: the driver's title now, and
+    // the sweep's own once its frames have been read (`recordSweep`, `sweptAt`).
+    let sweptAt = driver.wave
+    driver.lastSweepWave = sweptAt ?? driver.lastSweepWave
     driver.lastSweepTrip = driver.tripsBegun
-    let sweptTier = sweep?.tier ?? titleTierWave(lastPanelKey).tier
-    let sweptKey = sweptWave.flatMap { wave in sweptTier.map { "Tier\($0)-Wave\(wave)" } } ?? lastPanelKey
+    driver.sweepRetryAfterWave = nil
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
-    if paused { driver.held(began.seconds()) }
-    guard let sweep = sweep, sweep.rowCount > 0 else {
+    let pausedSeconds = paused.paused ? resumed.pausedSeconds : nil
+    if let held = pausedSeconds { driver.held(held) }
+    // What the sweep is recorded with is taken now, as it was made: its frames may be read after
+    // the battle has moved on, or ended and another begun.
+    let made = SweepMade(at: filmedAt, title: filmedTitle, wave: sweptAt, began: began, seconds: began.seconds(), pausedSeconds: pausedSeconds, paused: paused.paused,
+                         backOnTotalEnemies: found, battle: driver.battles, wavesNotShown: driver.wavesNotShownThisBattle, wavesUnseen: driver.wavesUnseenThisBattle)
+    switch pass {
+    case .read(let sweep):
+        recordSweep(sweep, made, taught: paused.paused ? learnMore(sweep) : (taught: 0, learned: 0))
+    case .filmed(let film):
+        sweepFinisher.finish(film, made)
+    case .none:
+        print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
+    }
+}
+
+/// A sweep as it was made, for recording once its frames have been read.
+struct SweepMade: Sendable {
+    /// When it was filmed, and the title then.
+    var at: String
+    var title: String?
+    var wave: Int?
+    var began: AwakeClock
+    /// How long the driver spent on it: from the pause to STATS again (its frames read after).
+    var seconds: Double
+    var pausedSeconds: Double?
+    var paused: Bool
+    var backOnTotalEnemies: Bool
+    /// The battle it was made in, and the wave numbers gone by unseen in it so far.
+    var battle: Int
+    var wavesNotShown: Int
+    var wavesUnseen: Int
+}
+
+/// Reads filmed passes once the game is going again: waits for their frames, checks that they
+/// cover the list, puts the sweep together and learns from it (the frames were taken with the
+/// game paused). The driver takes each finished one on its next pass (`takeFinishedSweeps`):
+/// events are written from its thread.
+final class SweepFinisher: @unchecked Sendable {
+    private let lane = Lane("sweep reader")
+    private let finished = Mutex<[(made: SweepMade, outcome: RecordedPass, taught: (taught: Int, learned: Int))]>([])
+
+    func finish(_ pass: FilmedPass, _ made: SweepMade) {
+        lane.async { [self] in
+            let outcome = readFilmedPass(pass)
+            var taught = (taught: 0, learned: 0)
+            if case .read(let sweep) = outcome, made.paused { taught = learnMore(sweep) }
+            finished.withLock { $0.append((made, outcome, taught)) }
+        }
+    }
+
+    /// The sweeps whose frames have been read, oldest first.
+    func take() -> [(made: SweepMade, outcome: RecordedPass, taught: (taught: Int, learned: Int))] {
+        finished.withLock { all in
+            defer { all = [] }
+            return all
+        }
+    }
+
+    func drain() { lane.drain() }
+}
+
+let sweepFinisher = SweepFinisher()
+
+/// Records the sweeps whose frames have been read since the last pass of the loop. A film that
+/// did not cover the list is made again at the next wave; after two in a row the next sweep goes
+/// page by page. Called on the driver's thread.
+func takeFinishedSweeps() {
+    for done in sweepFinisher.take() {
+        switch done.outcome {
+        case .read(let sweep):
+            driver.sweepsDroppedInARow = 0
+            recordSweep(sweep, done.made, taught: done.taught)
+        case .dropped(let why):
+            driver.sweepsDroppedInARow += 1
+            driver.sweepRetryAfterWave = done.made.wave
+            let paged = driver.sweepsDroppedInARow >= 2
+            if paged {
+                driver.sweepsDroppedInARow = 0
+                driver.pagedSweepsLeft = 5
+            }
+            recordEvent("statsSweep", ["dropped": why, "paused": done.made.paused, "pausedSeconds": ((done.made.pausedSeconds ?? 0) * 100).rounded() / 100,
+                                       "seconds": (done.made.seconds * 100).rounded() / 100, "battle": done.made.battle],
+                        at: done.made.at, title: done.made.title)
+            print(timePrefix(stamp()) + warning("the filmed sweep did not cover the STATS list (\(why)): it is made again at the next wave"
+                + (paged ? "; that and the four after it page by page, not filmed." : ".")))
+        case .notMade:
+            break
+        }
+    }
+}
+
+/// Writes a sweep: its line of stats-sections.jsonl, its event, the dashboard's record of it, the
+/// counts it read, and a line of the log.
+func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, learned: Int)) {
+    guard sweep.rowCount > 0 else {
         print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
         return
     }
-    let seconds = began.seconds()
-    // Only a pass made with the game paused teaches: otherwise the figures move between screenshots.
-    let taught = paused ? learnMore(sweep) : (taught: 0, learned: 0)
+    let seconds = made.seconds
+    let paused = made.paused
+    // The wave the sweep was made at, by its own title (`sweptAt`): the next sweep is counted from
+    // it, when it is on from where the driver counted when the sweep was made, in the same battle.
+    let sweptWave = sweptAt(title: made.wave, swept: sweep.wave, every: options.statsSweep)
+    if let wave = sweptWave, made.battle == driver.battles, let counted = driver.lastSweepWave, wave > counted, made.wave == counted {
+        driver.lastSweepWave = wave
+    }
+    let sweptTier = sweep.tier ?? titleTierWave(made.title).tier
+    let sweptKey = sweptWave.flatMap { wave in sweptTier.map { "Tier\($0)-Wave\(wave)" } } ?? made.title
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
     // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
     let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
     namesTally.withLock { $0.add(named.names) }
     let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
-    append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": driver.battles].merging(fields) { first, _ in first },
-                     at: captureStamp().name, title: sweptKey), to: statsSectionsPath)
+    append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": made.battle].merging(fields) { first, _ in first },
+                     at: made.at, title: sweptKey), to: statsSectionsPath)
     if outputView == .dashboard {
         let record = SweepRecord(wave: titleWave(sweptKey), sections: named.sections)
         onMain { dashboardModel.record(record) }
@@ -752,27 +928,32 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     // The numbers the title was found past on coming back to it are given apart: the game's own
     // count lies between the tool's without them and with them. `sweepWave` is the wave the
     // sweep's own screenshots showed, which may be one on from the title the driver last saw.
-    // The tool's two counts are as of the title it last saw (`wavesCountedTo`), which may be behind
-    // `sweepWave`: the waves between are in neither yet.
-    var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle, "wavesUnseen": driver.wavesUnseenThisBattle]
-    if let wave = driver.wave { gaps["wavesCountedTo"] = wave }
+    // The tool's two counts are as of the title it saw when the sweep was made (`wavesCountedTo`),
+    // which may be behind `sweepWave`: the waves between are in neither yet.
+    var gaps: [String: Any] = ["wavesNotShown": made.wavesNotShown, "wavesUnseen": made.wavesUnseen, "battle": made.battle]
+    if let wave = made.wave { gaps["wavesCountedTo"] = wave }
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     // Second Wind and Demon Mode, as the Utility visits read them (DemonMode.swift).
     let counts = named.sections["Counts"] ?? [:]
     if counts[secondWindName] != nil || counts[demonModeName] != nil {
         let sighting = CountsSighting(secondWind: counts[secondWindName].flatMap { Int($0) }, demonMode: counts[demonModeName].flatMap { Int($0) },
-                                      tier: titleTierWave(lastPanelKey).tier, wave: sweep.wave ?? driver.wave)
+                                      tier: titleTierWave(made.title).tier, wave: sweep.wave ?? made.wave)
         countsSightings.withLock { $0.append(sighting) }
     }
     // How the pass went down the list, and over how many screenshots (frames, when filmed).
     var way: [String: Any] = ["way": sweep.way, "pages": sweep.pages]
     if let dropped = sweep.dropped { way["recordingDropped"] = dropped }
+    var held: [String: Any] = [:]
+    if paused { held["pausedSeconds"] = ((made.pausedSeconds ?? seconds) * 100).rounded() / 100 }
     recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
-                               "backOnTotalEnemies": found].merging(how) { first, _ in first }.merging(gaps) { first, _ in first }.merging(way) { first, _ in first })
-    print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s"
+                               "backOnTotalEnemies": made.backOnTotalEnemies].merging(held) { first, _ in first }.merging(how) { first, _ in first }
+                    .merging(gaps) { first, _ in first }.merging(way) { first, _ in first },
+                at: made.at, title: made.title)
+    let pausedText = made.pausedSeconds.map { String(format: " (the game paused %.1fs of it)", $0) } ?? ""
+    print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s\(pausedText)"
         + (sweep.way == "recorded" ? ", filmed in one scroll (\(sweep.pages) frames)" : ", page by page (\(sweep.pages) pages)")
-        + (paused ? " with the game paused." : ". The game could not be paused for it."), .dim))
+        + (paused ? "." : ". The game could not be paused for it."), .dim))
 }
 
 /// --stats-survey: one pass through the list, each screenshot kept, and the list of sections

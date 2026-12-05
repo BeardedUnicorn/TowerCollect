@@ -38,12 +38,12 @@
 //   --reread <dir>         Read every .png in a folder of earlier captures again and write
 //                          reread.csv and reread.jsonl beside them. No capture.
 //   --reader vote|match|auto
-//                          How the panel is read. "vote" (the default) asks the system text
-//                          recogniser several ways and votes. "match" compares each glyph with
-//                          stored pictures of the game's own characters (glyph-templates.json);
-//                          it is much faster in a compiled build but only fits the window size
-//                          the pictures were cut at. "auto" matches first and falls back to the
-//                          vote for any screenshot the matcher cannot read completely.
+//                          How the panel is read. "vote" asks the system text recogniser several
+//                          ways and votes. "match" compares each glyph with stored pictures of the
+//                          game's own characters (glyph-templates.json); it is much faster in a
+//                          compiled build but only fits the window size the pictures were cut at.
+//                          "auto" (the default) matches first and falls back to the vote for any
+//                          screenshot the matcher cannot read completely.
 //   --no-learning          Under --reader auto the matcher keeps any drawing it was unsure of once the
 //                          vote has given it the same character at two sightings, and writes
 //                          it to glyph-templates.learned.json for later runs. This turns that off.
@@ -83,6 +83,8 @@
 //                          makes the script hold off until it has been still for three seconds.
 //   --click-probe          Check that background clicks work here: opens the modal, changes tab,
 //                          drags the STATS list and closes the modal, and reports each.
+//   --scroll-probe         Check whether the game takes the scroll wheel: with the modal open on
+//                          STATS, turns it over the list and back, and says how far the list went.
 //   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if
 //                          a wave ends before both tabs have been read.
 //   --utility-every <n>    With --stats, the list is dragged to the Utility section once a wave for
@@ -119,10 +121,10 @@
 //                          rewritten and its cash buys something of the preset, the modal is
 //                          closed, the game paused, and the levels bought at the x1 multiplier.
 //                          Once at the set-up too, with the starting cash. And between exports:
-//                          each health look reads the cash at the top left, and when it buys the
-//                          preset's next level a visit is made (at most every --upgrade-every waves).
-//   --upgrade-every <n>    A visit by the cash the health looks read, at most every n waves
-//                          (default 5; a preset's "everyWaves" comes first; 0: only by the export).
+//                          the cash at the top left is read on every look, and when it buys some
+//                          level of the preset a visit is made (at most every --upgrade-every waves).
+//   --upgrade-every <n>    Visits by the cash at least n waves shown apart (default 3; a preset's
+//                          "everyWaves" when it asks for more; 0: only when the export is written).
 //   --upgrade-presets <path>  Another presets file than upgrade-presets.json.
 //   --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300).
 //   --upgrades-plan [preset]  Print the levels the game's export gives, its age, every card
@@ -156,6 +158,7 @@
 //                          for a run's folder, the whole list from its round-stats-*.png.
 //   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
+//   --cash-read <picture>  Print the cash and the coins a kept picture's top left shows, and how long the read took.
 //   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
 //   --stats-sweep <waves>  With --stats: every <waves> waves (10 unless given; 0 never), scroll through
 //                          the whole STATS list and write every section's rows to stats-sections.jsonl.

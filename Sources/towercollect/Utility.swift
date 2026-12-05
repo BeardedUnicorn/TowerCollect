@@ -863,6 +863,7 @@ func utilityReturnLost(now: Date = Date()) -> Bool {
 
 /// One visit: up to Utility, a screenshot for the lane, and back to Total Enemies, checked.
 func visitUtility() {
+    let clock = TimedScope("Utility visit"); defer { clock.end() }
     let state = utilityState
     let began = Date(), trip = currentTrip, key = lastPanelKey
     func debug(_ text: @autoclosure () -> String) { utilityDebug(text()) }

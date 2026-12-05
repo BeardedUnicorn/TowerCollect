@@ -70,6 +70,7 @@ struct Look: Sendable {
 }
 
 func look() -> Look? {
+    let clock = TimedScope("look (a whole window read)"); defer { clock.end() }
     guard let window = findWindow(owner: options.app), let image = picture(of: window) else { return nil }
     clickWindow = window
     let seen = Look(window: window, image: image, words: recognise(image))
@@ -82,6 +83,8 @@ func look() -> Look? {
     }
     // The tower's health bar is in sight only with the modal closed (HealthBar.swift).
     if options.stats { noteHealth(seen) }
+    // The cash and coins are among the words read (Cash.swift).
+    if options.stats { hudReader.take(words: seen.words, hudPlace(at: captureStamp().name)) }
     // A tile that says "Tier 5+", or the heat modal: the battle is a tournament (Tournament.swift).
     if options.stats { noteBattleKind(seen) }
     return seen
@@ -142,7 +145,9 @@ func pause(_ seconds: Double) {
     let end = Date().addingTimeInterval(seconds)
     repeat {
         pollStop()
-        Thread.sleep(forTimeInterval: 0.05)
+        // In steps of a twentieth at the most, and no longer than asked: a poll of 0.03 s once
+        // waited 0.05 s, a step whatever was asked.
+        Thread.sleep(forTimeInterval: max(0.001, min(0.05, end.timeIntervalSinceNow)))
     } while Date() < end && !stopRequested
 }
 
@@ -240,6 +245,11 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
 func stopNow(code: Int32 = 0) -> Never {
     beginClosing()
     print("")
+    // A sweep whose frames are still being read is finished and written.
+    if options.stats {
+        sweepFinisher.drain()
+        takeFinishedSweeps()
+    }
     // Everything screenshotted is read and written before the totals are said.
     pipeline.drain()
     sayClosingSummary()
@@ -366,6 +376,7 @@ func speedShown(_ seen: Look) -> (value: Double, word: Word)? {
 /// (a sweep of STATS pauses the game) the outcome is given and the run carries on.
 @discardableResult
 func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
+    let clock = TimedScope("setSpeed"); defer { clock.end() }
     var watch = SpeedWatch(), last: Double? = nil
     /// How many clicks the last look was followed by.
     var sent = 1
@@ -389,7 +400,11 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
             say(warning("x\(target) is not a speed the game offers: it goes from x\(min(before, speed.value)) to x\(max(before, speed.value)). Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)
         }
-        if let before = last, before != speed.value, speedStep == nil { speedStep = abs(speed.value - before) }
+        // The step of a click, from one that moved the speed between two speeds of x1.0 or more:
+        // from x0.0 a click goes to x1.0, which is no step. (Learned from that, it was 1.0 where the
+        // step is 0.5: every burst sent half the clicks it should, and a speed took several looks
+        // to reach. Seen on the live run of 2026-12-05.)
+        if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1 { speedStep = abs(speed.value - before) }
         if watch.saw(speed.value, last: last) {
             say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)
@@ -413,7 +428,8 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
 
 @discardableResult
 func openModal() -> Look? {
-    bring("open the Wave Info modal by clicking the Tier / Wave tile",
+    let clock = TimedScope("openModal"); defer { clock.end() }
+    return bring("open the Wave Info modal by clicking the Tier / Wave tile",
           missing: "--stats could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
           until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
@@ -426,7 +442,8 @@ func openModal() -> Look? {
 /// `takeGemsInSight`).
 @discardableResult
 func closeModal() -> Look? {
-    bring("close the modal", until: { !$0.modalOpen }) { seen in
+    let clock = TimedScope("closeModal"); defer { clock.end() }
+    return bring("close the modal", until: { !$0.modalOpen }) { seen in
         guard let title = seen.title else { return false }
         // The X is a third of the window to the right of the title's middle and sits a little
         // higher than the title's own middle line.
@@ -496,6 +513,7 @@ let listFoot = 0.958
 /// rest of the run (2026-12-01, 129 waves). `back` starts the search towards the top, for a
 /// caller that knows the list is past the section.
 func showStats(back startBack: Bool = false) -> Look? {
+    let clock = TimedScope("showStats"); defer { clock.end() }
     var same = 0, before = "", back = startBack, turned = false
     // Drags the map has sized. A map put wrong by rows the game has added could keep the list
     // going back and forth: after four, the old way finishes.
@@ -735,7 +753,7 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
             if case .waveInfo(let key) = showing(shot.image) { seen = "WAVE INFO \(key)" }
             let pixels = Pixels(shot.image)
             FileHandle.standardError.write("  the driver saw: \(seen); table found: \(pixels.flatMap(panelGlyphs) != nil) (\(matchFailure)); title key: \(pixels.flatMap { titleKey($0, shot.image) } ?? "none"); place \(place)\n".data(using: .utf8)!)
-            writePNG(shot.image, to: "\(outDir)/debug-\(stats ? "stats" : "waveinfo")-\(shot.name).png")
+            keepPicture(shot.image, to: "\(outDir)/debug-\(stats ? "stats" : "waveinfo")-\(shot.name).png")
         }
         return nil
     }
@@ -971,8 +989,9 @@ struct SleepWatch: Sendable {
 /// length, the modal closed, and the speed set to the one asked for if it reads anything else
 /// (a game that was paused when the Mac slept is still paused). Then back to STATS.
 func afterWake(slept seconds: Double) {
+    let clock = TimedScope("after a sleep"); defer { clock.end() }
     driver.held(seconds)
-    takeGemsInSight(closeModal(), during: "look after a wake")
+    takeGemsInSight(picture: closeModalQuick(), during: "look after a wake")
     let seen = stopRequested ? nil : look()
     let speed = seen.flatMap(speedShown)?.value
     var fields: [String: Any] = ["seconds": (seconds * 10).rounded() / 10]
@@ -985,7 +1004,7 @@ func afterWake(slept seconds: Double) {
         return
     }
     if speed != options.gameSpeed, !stopRequested {
-        let back = setSpeed(options.gameSpeed, must: false)
+        let back = setSpeedQuick(options.gameSpeed)
         fields["speedSet"] = back.isAt(options.gameSpeed)
         said += speed.map { "; the game was at x\($0)" } ?? "; the game's speed could not be read"
         said += back.isAt(options.gameSpeed) ? " and is set going again at x\(options.gameSpeed)." : " and could not be set to x\(options.gameSpeed). Set it by hand."
@@ -995,7 +1014,7 @@ func afterWake(slept seconds: Double) {
     recordEvent("slept", fields)
     print(timePrefix(stamp()) + warning(said))
     fflush(stdout)
-    if !stopRequested { _ = showStats() }
+    if !stopRequested { backToStats() }
     nothingKnownSince = nil
     driver.waveSeenAt = Date()
 }
@@ -1005,14 +1024,15 @@ func afterWake(slept seconds: Double) {
 /// `under` is the screenshot that showed the modal, kept when the battle had ended behind it:
 /// it is the picture the darker background can be learned from.
 func lookBehindModal(under image: CGImage) {
+    let clock = TimedScope("stall check"); defer { clock.end() }
     // (A gem is only taken from the battle screen: not when the battle has ended behind the modal.)
-    takeGemsInSight(closeModal(), during: "stall check")
+    takeGemsInSight(picture: closeModalQuick(), during: "stall check")
     guard !stopRequested, let seen = look() else { return }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)
     if screen == .battleEnded || screen == .mainMenu {
         let file = "ended-under-modal-\(captureStamp().name).png"
-        writePNG(image, to: "\(outDir)/\(file)")
+        keepPicture(image, to: "\(outDir)/\(file)")
         recordEvent("endedUnderModal", ["file": file, "afterSeconds": (Date().timeIntervalSince(driver.waveSeenAt) * 10).rounded() / 10])
         print(timePrefix(stamp()) + paint("The wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s: the battle had ended behind the modal.", .yellow))
         return
@@ -1025,7 +1045,7 @@ func lookBehindModal(under image: CGImage) {
     let speed = speedShown(seen)?.value
     if let speed = speed { fields["speedSeen"] = speed }
     if case .battle = screen, StallWatch.shouldSetSpeed(seen: speed, checks: driver.stallChecks) {
-        let back = setSpeed(options.gameSpeed, must: false)
+        let back = setSpeedQuick(options.gameSpeed)
         fields["speedSet"] = back.isAt(options.gameSpeed)
         print(timePrefix(stamp()) + warning("the wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s and the game "
             + (speed.map { "was at x\($0)" } ?? "showed no speed") + ": "
@@ -1033,7 +1053,7 @@ func lookBehindModal(under image: CGImage) {
     }
     driver.waveSeenAt = Date()
     recordEvent("stallCheck", fields)
-    _ = showStats()
+    backToStats()
     nothingKnownSince = nil
 }
 
@@ -1085,6 +1105,7 @@ func restartBattle() -> Bool {
 /// or for a full minute the screen has shown nothing the driver knows. That screenshot is kept
 /// as battle-ended.png.
 func findTheWayBack() -> String? {
+    let clock = TimedScope("findTheWayBack"); defer { clock.end() }
     guard let seen = look() else { return nil }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)
@@ -1114,7 +1135,7 @@ func findTheWayBack() -> String? {
                 if gameStats(again.words)["rank"] != nil { break }
             }
         }
-        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+        keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
         if box == .tournament, !driver.tournament.isTournament {
             // Not seen as one before its end (a run started late, its tile never read): it is one
             // all the same, so no perks are looked for and no RETRY is clicked.
@@ -1136,13 +1157,13 @@ func findTheWayBack() -> String? {
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
         driver.menuLooks += 1
         guard driver.menuLooks >= 2 else { return nil }
-        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+        keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
         recordEvent("battleEnded", ["by": "main menu"])
         keepExport(.end)
         return "the game is back at its main menu"
     case .unknown, .unreadable:
         if driver.nothingKnown(at: Date()) {
-            writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+            keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
             recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])
             keepExport(.end)
             return "no modal, tile or speed control for a minute"

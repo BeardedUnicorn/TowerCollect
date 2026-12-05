@@ -318,7 +318,7 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     func keep(_ seen: Look, _ tab: HeatTab) {
         let base = "\(tab.rawValue)-\(stampName)"
         let file = base + (files.contains { $0.hasPrefix(base) } ? "-\(files.filter { $0.hasPrefix(base) }.count + 1)" : "") + ".png"
-        if writePNG(seen.image, to: "\(outDir)/\(file)") { files.append(file) }
+        if keepPicture(seen.image, to: "\(outDir)/\(file)") { files.append(file) }
     }
     /// Reads the tab a look shows, dragging the list for rows past its end, and back.
     func readTab(_ seen: Look) -> HeatTabRead? {
@@ -400,6 +400,7 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
 /// --perk-list in a tournament: the game is paused and the modal closed (`seen` is the bare
 /// battle screen). The bar is tapped, which opens the heat, and the heat is read and closed.
 func readHeat(from seen: Look, back: (Look) -> Bool) {
+    let clock = TimedScope("heat read"); defer { clock.end() }
     tap(perkBarPoint(seen), wait: 0.7)
     guard !stopRequested, let opened = look() else { return }
     if opened.popUp?.popUp.name == tournamentHeatPopUp {
@@ -408,7 +409,7 @@ func readHeat(from seen: Look, back: (Look) -> Bool) {
     }
     // Something else: kept, closed if it is a pop-up the tool knows, and not tried again this run.
     let file = "heat-\(captureStamp().name).png"
-    let kept = writePNG(opened.image, to: "\(outDir)/\(file)")
+    let kept = keepPicture(opened.image, to: "\(outDir)/\(file)")
     if !back(opened), let close = opened.popUpClose { tap(close, wait: 0.6) }
     driver.tournament.heatGivenUp = true
     var fields: [String: Any] = ["screen": opened.screen.name, "opened": false]

@@ -139,7 +139,7 @@ func describe(_ reading: Reading) -> String {
 /// (One that arrives as a file already written, with no picture, is deleted here if it is not.)
 func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil, image: CGImage? = nil,
             statsAt: String? = nil, waveSeconds: Double? = nil, readerSeconds: Double? = nil, skippedBefore: Int? = nil, unseenBefore: Int? = nil,
-            health: WaveHealth? = nil, context: RowContext = RowContext(), stopped: Bool = false) {
+            health: WaveHealth? = nil, cash: [String: Any]? = nil, context: RowContext = RowContext(), stopped: Bool = false) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -190,6 +190,9 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if let speed = context.gameSpeed { about["gameSpeed"] = speed }
     // The tower's health, on the waves a look was made with the modal closed (HealthBar.swift).
     if let health = health { about["health"] = health.fields }
+    // The cash and the coins at the wave's last reading of the top left, and the coins gained
+    // since the row before (Cash.swift).
+    if let cash = cash { about["cash"] = cash }
     // The STATS tab's Utility section for this wave, when the driver visited it (Utility.swift).
     for (name, value) in utilityFields(for: reading, capturedAt: capturedAt) { about[name] = value }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
@@ -206,6 +209,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     wave.seconds = waveSeconds
     wave.skippedBefore = skippedBefore
     wave.unseenBefore = unseenBefore
+    takeCash(cash, into: &wave)
     emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings, disputed: disputedSoFar)
 }
 
@@ -353,8 +357,8 @@ func writeReadyRows(force: Bool = false) {
         }
         record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image,
                statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore,
-               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) }, context: first.context,
-               stopped: first.trip.map { stoppedTrips.contains($0) } ?? false)
+               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) }, cash: first.trip.flatMap { cashLog.take($0) },
+               context: first.context, stopped: first.trip.map { stoppedTrips.contains($0) } ?? false)
         // Written before its wave's count came (the wait ran out): the count is still on its
         // way through the STATS lane, and is written as a line of its own when it arrives.
         if stats == nil, !force, let trip = first.trip, !finishedTrips.contains(trip), let tier = first.reading.tier, let wave = first.reading.panelWave {

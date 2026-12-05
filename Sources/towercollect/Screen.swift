@@ -294,18 +294,21 @@ func eventLine(_ kind: String, _ fields: [String: Any], at: String, title: Strin
     return text
 }
 
-/// Writes an event. Only the thread that works the game calls this.
-func recordEvent(_ kind: String, _ fields: [String: Any] = [:]) {
+/// Writes an event. Only the thread that works the game calls this. `at` and `title` are for an
+/// event recorded a little after what it tells of (a sweep whose frames were read meanwhile):
+/// when and at which wave that was.
+func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = nil, title: String? = nil) {
     guard !outDir.isEmpty else { return }
     // Which battle of the run it happened in, where the event does not say.
     var fields = fields
     if fields["battle"] == nil { fields["battle"] = driver.battles }
-    append(eventLine(kind, fields, at: captureStamp().name, title: lastPanelKey), to: eventsPath)
+    let title = title ?? lastPanelKey
+    append(eventLine(kind, fields, at: at ?? captureStamp().name, title: title), to: eventsPath)
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)
     guard outputView == .dashboard else { return }
     var all = fields
-    if let title = lastPanelKey { all["title"] = title }
+    if let title = title { all["title"] = title }
     // Every event is counted (the upgrades bought, the pauses, the battles); the news is also said.
     let facts = EventFacts(kind: kind, fields: all, at: Date())
     onMain { dashboardModel.take(facts) }
@@ -327,7 +330,7 @@ func sawScreen(_ screen: Screen, image: CGImage? = nil) {
     if case .unknown(let signature) = screen, let image = image, !driver.unknownSaved.contains(signature), driver.unknownSaved.count < 20 {
         driver.unknownSaved.insert(signature)
         let file = "unknown-\(captureStamp().name).png"
-        if writePNG(image, to: "\(outDir)/\(file)") { fields["file"] = file }
+        if keepPicture(image, to: "\(outDir)/\(file)") { fields["file"] = file }
         print(timePrefix(stamp()) + warning("a screen the script does not know is showing. It clicks nothing there and waits. (Kept as \(file).)"))
     }
     recordEvent("screen", fields)
