@@ -685,6 +685,8 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
     }
 }
 
+// It reads through the recogniser in use, which other tests replace: it runs with them, one at a time.
+extension SharedStateTests {
 /// The cash a health look reads off the battle screen, against kept pictures when
 /// TOWER_FIXTURES_ROOT names the runs' folder.
 @Suite struct SavedCashTests {
@@ -698,4 +700,5 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
             if let image = loadImage("\(root)/\(file)") { #expect(cashOnBattleScreen(image) == cash, "\(file)") }
         }
     }
+}
 }

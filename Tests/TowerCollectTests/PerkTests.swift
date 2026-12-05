@@ -556,6 +556,8 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
     }
 }
 
+// It reads through the recogniser in use, which other tests replace: it runs with them, one at a time.
+extension SharedStateTests {
 /// The list as the run of 2026-12-04 19:08 kept it at wave 1652, when TOWER_FIXTURES_ROOT names the runs.
 @Suite struct SavedPerkListTests {
     private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
@@ -568,4 +570,5 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
         #expect(listed.first?.match.perk?.index == 7)
         #expect(listed.contains { $0.match.perk?.index == 0 } && listed.contains { $0.match.perk?.index == 10 })
     }
+}
 }
