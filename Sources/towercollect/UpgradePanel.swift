@@ -518,7 +518,15 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     // A price not read: the card once more, and with none still, nothing is bought blind.
     if card.price == nil, !card.maxed, let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
     var result = BuyResult(priceBefore: card.price, priceAfter: card.price)
-    if card.maxed { result.note = "the card shows Max"; return result }
+    /// A card that shows Max: the stat is at its highest level, whatever the count said. (It was
+    /// left as counted, and a stat bought to 198 of 200 by the run before was recorded at 136, and
+    /// planned for, on 2026-12-05.)
+    func maxed() -> BuyResult {
+        state.levels.shown(info.key, level: info.maxLevel)
+        result.note = "the card shows Max"
+        return result
+    }
+    if card.maxed { return maxed() }
     if checkInfo {
         // The level by the stat's own info pop-up, taken into the levels as it is read.
         let (level, closed) = levelFromInfo(card, on: seen, info)
@@ -531,7 +539,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
             if let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
             result.priceBefore = card.price
             result.priceAfter = card.price
-            if card.maxed { result.note = "the card shows Max"; return result }
+            if card.maxed { return maxed() }
         }
     }
     guard let price = card.price else {
