@@ -307,6 +307,8 @@ struct StatsSweep: Sendable {
     private var sightings: [String: Int] = [:]
     /// Each row as each screenshot showed it, and how its figure was last read.
     private var seen: [String: [ReadRow]] = [:]
+    /// The section the last screenshot's last row stood in.
+    private var lastPageEnded: String? = nil
     private(set) var readers: [String: FigureReader] = [:]
 
     /// How many figures were read each way.
@@ -357,8 +359,13 @@ struct StatsSweep: Sendable {
     }
 
     /// Adds a screenshot's rows. Screenshots overlap, so a row already held only has its figure
-    /// filled in; a row with no heading above it on this screenshot goes under the heading the
-    /// same label had on the one before, or else the last section met. A figure spelled by glyph
+    /// filled in. A row with no heading above it on this screenshot is of the section the list was
+    /// scrolled past the heading of: the one met just before the first heading the screenshot
+    /// shows, or, on a screenshot with no heading, the one the last screenshot ended in. (It went
+    /// under the last section that had a row of its label: Golden Tower is a row of Coins, Cash and
+    /// more, and Cash's figure was Coins' in 16 of 161 filmed sweeps on 2026-12-04, the moment
+    /// Coins' heading had gone above the frame and Cash's was on it.) Only with neither does the
+    /// label say where it goes, and then the last section met. A figure spelled by glyph
     /// stands: one the recogniser gave on a later screenshot does not take its place (a row the
     /// list's edge cut was read "LS" for 15 on the survey of 2026-12-04, after its glyphs had been
     /// spelled whole). Nor does a figure that is no form the list writes (`FigureFormat`) take the
@@ -369,9 +376,11 @@ struct StatsSweep: Sendable {
 
     mutating func add(_ rows: [ReadRow]) {
         pages += 1
+        let above = sectionAbove(firstHeading: rows.lazy.compactMap { $0.row.section }.first)
+        defer { lastPageEnded = rows.last.map { $0.row.section ?? above ?? lastPageEnded } ?? lastPageEnded }
         for read in rows {
             let row = read.row
-            let name = row.section ?? sections.last(where: { section in section.rows.contains { $0.label == row.label } })?.name ?? sections.last?.name ?? "?"
+            let name = row.section ?? headingless(row.label, above: above) ?? "?"
             let at = sections.firstIndex { $0.name == name } ?? { sections.append((name, [])); return sections.count - 1 }()
             let key = "\(name)/\(row.label)"
             sightings[key, default: 0] += 1
@@ -387,6 +396,25 @@ struct StatsSweep: Sendable {
                 sections[at].rows.append((row.label, row.value))
             }
         }
+    }
+    /// The section rows with no heading above them belong to, on a screenshot whose first heading
+    /// is `firstHeading` (nil: it shows none). See `add`.
+    private func sectionAbove(firstHeading: String?) -> String? {
+        guard let heading = firstHeading else { return lastPageEnded }
+        guard let at = sections.firstIndex(where: { $0.name == heading }) else { return sections.last?.name }
+        return at > 0 ? sections[at - 1].name : nil
+    }
+
+    /// Where a row with no heading above it goes, the section scrolled past being `above`: there,
+    /// when the list has such a row in it (`statsCatalog`); else in the last section met up to it
+    /// that has a row of its label, for a heading the recogniser missed on the screenshot (Orbs
+    /// above Total Enemies' rows, its heading unread, is still Killed With Effect Active's); else
+    /// in `above`, or the last section met.
+    private func headingless(_ label: String, above: String?) -> String? {
+        if let above = above, StatsListMap.places[.init(section: above, row: label)] != nil { return above }
+        let upTo = above.flatMap { name in sections.firstIndex { $0.name == name } } ?? sections.count - 1
+        if upTo >= 0, let known = sections[...upTo].last(where: { $0.rows.contains { $0.label == label } }) { return known.name }
+        return above ?? sections.last?.name
     }
     var rowCount: Int { sections.reduce(0) { $0 + $1.rows.count } }
     var object: [String: Any] {

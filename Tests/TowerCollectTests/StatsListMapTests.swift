@@ -113,6 +113,22 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
         #expect(!sweepDue(every: 0, wave: 500, since: 40) && !sweepDue(every: 10, wave: nil, since: 40) && !sweepDue(every: 10, wave: 60, since: nil))
     }
 
+    /// A row with no heading above it on its screenshot is of the section scrolled past: Coins'
+    /// Golden Tower, its heading gone above the frame, is not Cash's, whose heading is on it. (Cash's
+    /// figure was Coins' in 16 of 161 filmed sweeps on 2026-12-04.) A frame with no heading is of
+    /// the section the last one ended in.
+    @Test func aRowWithNoHeadingIsOfTheSectionScrolledPast() {
+        var sweep = StatsSweep()
+        sweep.add([StatsRow(section: "Coins", label: "Golden Tower", value: "15.80M"), StatsRow(section: "Coins", label: "Death Wave", value: "1.20M"),
+                   StatsRow(section: "Cash", label: "Golden Tower", value: "$635.65K")])
+        sweep.add([StatsRow(section: nil, label: "Golden Tower", value: "15.80M"), StatsRow(section: nil, label: "Death Wave", value: "1.20M"),
+                   StatsRow(section: "Cash", label: "Golden Tower", value: "$635.65K"), StatsRow(section: "Cash", label: "Interest", value: "$1.00K")])
+        sweep.add([StatsRow(section: nil, label: "Interest", value: "$1.00K"), StatsRow(section: nil, label: "Golden Tower", value: "$635.65K")])
+        let object = sweep.object as? [String: [String: String]]
+        #expect(object?["Coins"]?["Golden Tower"] == "15.80M" && object?["Cash"]?["Golden Tower"] == "$635.65K")
+        #expect(object?["Cash"]?["Interest"] == "$1.00K" && object?["Coins"]?["Interest"] == nil)
+    }
+
     /// A tournament's Intro Sprint goes ten wave numbers a wave: a sweep waits for half as many
     /// waves seen as numbers counted. A Wave Skip card's pace (eight waves to ten numbers) is not held up.
     @Test func aSprintDoesNotSweepEveryWave() {
