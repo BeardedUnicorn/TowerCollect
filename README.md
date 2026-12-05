@@ -87,19 +87,19 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export). |
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields. |
+| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export), and `sdkVersion`, the TheTowerSDK the catalogs it names things by were written from. |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). What the battle was: `tournament: true` in a tournament, with `heatBarWave` (the first number on the bar above the modal, which there is the heat's and not the wave: it is not held to the panel, and no row is called stale by it), and `gameSpeed`, the speed the game's control last showed. And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields; one with `"confirmedBy": "roundStats"` is a battle's last count that did not read completely and that the game's ROUND STATS gave the same Total Enemies for. A row whose wave was under way when the run stopped has `"statsAt": "stop"`: its count is part of the wave. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
 | `utility.csv` | Under `--stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeTap` (each look that tapped the button or gave up, with how it showed before and after), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". |
 | `cash.csv` | Under `--stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
 | `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `stats-sections.jsonl` | Under `--stats` (unless `--stats-sweep 0`): one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
-| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. In a tournament, `heat-<time>.png` and `overheat-<time>.png` are the two tabs of the heat modal as they were read. |
+| `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. In a tournament, `heat-<time>.png` and `overheat-<time>.png` are the two tabs of the heat modal as they were read. `failed-<time>.png` is the game's window when the run gave up (the set-up could not do a step it needs, say). |
 
 **The account a battle was played with.** The game writes its own export, `tool_export.json`: the
 cards and their presets, the workshop, the labs, every stat's in-run level. A capture copies it
@@ -560,8 +560,11 @@ the list is made again at the next wave (`statsSweep` with `dropped`); after two
 next five sweeps read the list page by page, paused, without filming it, as below. A
 sweep due within a fifth of its waves of a visit to the upgrade panel is made under that visit's
 pause. The waves are counted by the numbers the title shows, so waves skipped count as gone by,
-and from the first wave seen of each battle. `--stats-sweep 5` sweeps every five waves, and
-`--stats-sweep 0` never.
+and from the first wave seen of each battle; but at least half as many waves must have been seen
+as numbers counted. A tournament's Intro Sprint goes ten wave numbers a wave, and had a sweep on
+almost every wave (16 in 28 waves on 2026-12-05, 342 s paused against 87 s played). The next sweep
+is counted from the wave the sweep's own title showed: one made as the title turned from 370 to 380
+is not made again at 380. `--stats-sweep 5` sweeps every five waves, and `--stats-sweep 0` never.
 
 Where the list stands is known from one look. The catalog has the list's sections and rows in
 order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows
@@ -807,9 +810,12 @@ could not be read back: with the game running, cash and levels move under the co
 
 **When the cash buys something.** The cash is read on every look (see "The cash and the coins"),
 so the tool knows at any moment whether it buys some level of the preset, without closing the
-modal to look. When it does, and three waves or more have been shown since the last visit, the
-panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's `"everyWaves"` holds those
-visits that many waves apart instead, when it asks for more than three. A battle on a high tier
+modal to look. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
+since the last visit, the panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's
+`"everyWaves"` holds those visits that many waves apart instead, when it asks for more;
+`--upgrade-every 0` visits only when the export is written. (Until 2026-12-05 a battle was bought
+for only when the game wrote its export: on the farm of 2026-12-04 the next level was affordable two
+seconds after each visit, the median, and the cash then waited 36 waves, five minutes, for the next.) A battle on a high tier
 can be over before the game has written its export twice (the T14 pushes of 2026-12-04 lasted 3m56s
 and 5m18s, and were bought for once, at wave 28, and not at all); this buys for it all the same.
 The levels are the last export's (or the workshop's, for a battle seen from its start) with what
@@ -931,7 +937,9 @@ battle is a tournament. So does the heat modal itself, if it is ever showing. It
 recorded (`tournament`). From then on, in that battle:
 
 - the bar is followed as the heat's, by its second number: each step is a `heatBar` line. Its first
-  number is not always the wave (it read "2 / 20" at wave 10), so it is not held to the title.
+  number is not always the wave (it read "2 / 20" at wave 10, and ran nine behind the title in the
+  Intro Sprint), so it is not held to the title: each row keeps it as `heatBarWave`, and says
+  `tournament: true`.
 - nothing is done for perks: no `perkBar`, no list read, no choice offered, and no PERKS read at
   the end.
 - it ends on a TOURNAMENT STATS box, not GAME STATS: the league ("Gold League"), the wave, what
@@ -1097,7 +1105,9 @@ try what a run does when the recogniser stops.
   can make cells differ that the checks expect to match. `--no-cross-checks` turns those off;
   `--no-sequence-checks` is for a battle condition where a skip counter can fall.
 - **`stale` is `yes` in the CSV:** the panel's wave is behind the wave in the battle's header, so
-  the panel is not updating while open. Use `--reopen` (see `--where`).
+  the panel is not updating while open. Use `--reopen` (see `--where`). (Not in a tournament: the
+  bar there is the heat's, kept as `heatBarWave`, and no row is called stale by it. Every row of the
+  tournaments of 2026-12-05 was, by a bar nine behind the title.)
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
@@ -1158,6 +1168,8 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 | `perks.ts` | Writes the perk catalog from TheTowerSDK. |
+| `sdk-fixtures.ts` | Writes TheTowerSDK's Wave Info panel fixtures from runs (`pnpm sdk-fixtures`). |
+| `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
 
 ```bash
 pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
@@ -1196,6 +1208,44 @@ package, written as JSON by `./capture`: the in-run upgrade table (each upgrade'
 level and cash prices, `in-run-upgrades.ts`), the perks (`perks.ts`), and the cards and battle
 conditions (`names.ts`). So a value corrected in the SDK reaches the tool with the next `pnpm install`. In the other
 direction, the SDK's Wave Info test fixtures (tiers 1 to 12) were read with TowerCollect.
+
+`pnpm sdk-fixtures` writes those fixtures from runs, in the shape of the SDK's
+`fixtures/mechanics/wave-info-panel-t8-readings.fixtures.json`, two files a battle:
+
+- `wave-info-panel-[tournament-]t<tier>-readings.fixtures.json`: the panel at each wave read
+  (complete readings only), the waves the game showed that have no reading (`missingWaves`; the
+  ones its Wave Skip card skipped are neither), the account the battle was played with (read from
+  the export copies with the SDK), its perks, and for a tournament its heat;
+- `enemy-counts-t<tier>[-tournament].fixtures.json`: the STATS count of each enemy type as each
+  wave ended, and what the wave added.
+
+Runs that meet one battle part way (a capture started again) are joined into it. The battle with
+the most readings of each tier gets the plain name, the others a date; `--sdk` names the SDK's
+fixtures folder, so a name already there is dated too.
+
+```bash
+pnpm sdk-fixtures out/2026-12-04T15-08-03 out/2026-12-04T19-08-59 --sdk ../TheTowerSDK/fixtures/mechanics
+```
+
+`pnpm sdk-check` puts what a run recorded beside what the SDK predicts for the same inputs (the
+panel's tier, wave and skip counters, and the account in the export copies), and writes each
+disagreement to `out/<run>/sdk-check.jsonl` with a summary line per check. Every predicted figure
+is an SDK export's; the perk-wave check alone applies the SDK's stated rule, as it has no function
+for it. A run that may still be being written is left alone. A tournament is checked as its league,
+read from the game's export: TheTowerSDK has the Gold league's panel from 3.10.0, and gives any other
+its tier's. Its Boss row is compared only on a wave that follows the one before: the Intro Sprint
+shows a boss on every wave it shows.
+
+- Exact: `waveInfo` (spawn rate, chances, elites, bosses, fleets, every row's speed and mass, and
+  Basic health and attack), `perkWaves` (each `perkBar`'s waves), `prices` (each `upgradeBought`
+  against the in-run price table), `levelSkips` (the Utility skip counts against the SDK's
+  simulation), `gameCounters` (STATS and Utility against the counters in the game's own export).
+- Measured, with a 95% interval beside the SDK's figure: `rates` (free upgrades, recovery packages,
+  wave skips), `gameSpeed` (game seconds per real second, and wave length), `enemiesPerWave`.
+
+```bash
+pnpm sdk-check out/2026-12-04T15-08-03 out/2026-12-05T02-45-46
+```
 
 ## Privacy
 

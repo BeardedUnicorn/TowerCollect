@@ -301,7 +301,12 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
     }
     if !closed, let seen = look() { closed = isGameStats(seen.words) && !open(seen) }
     let misread = read.misread
-    recordEvent("roundStats", roundStatsFields(sweep, files: files, closed: closed, misread: misread))
+    let fields = roundStatsFields(sweep, files: files, closed: closed, misread: misread)
+    recordEvent("roundStats", fields)
+    // The game's own count of the battle's enemies may confirm the last count kept.
+    if let total = ((sweep.object["Total Enemies"] as? [String: String])?["Total Enemies"]).flatMap(panelAmount) {
+        pipeline.roundStatsTotal(total, wave: fields["wave"] as? Int)
+    }
     let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
     let said = ["Game Time", "Real Time", "Coins Earned", "Cells Earned"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
     print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)

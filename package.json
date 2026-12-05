@@ -11,10 +11,12 @@
   "scripts": {
     "upgrades": "tsx in-run-upgrades.ts",
     "perks": "tsx perks.ts",
-    "names": "tsx names.ts"
+    "names": "tsx names.ts",
+    "sdk-fixtures": "tsx sdk-fixtures.ts",
+    "sdk-check": "tsx sdk-check.ts"
   },
   "dependencies": {
-    "@beardedunicorn/thetowersdk": "^3.9.0"
+    "@beardedunicorn/thetowersdk": "^3.10.0"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

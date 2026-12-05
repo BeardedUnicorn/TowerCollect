@@ -684,3 +684,21 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--upgrade-presets", "p.json"]) }
     }
 }
+
+// It reads through the recogniser in use, which other tests replace: it runs with them, one at a time.
+extension SharedStateTests {
+/// The cash a health look reads off the battle screen, against kept pictures when
+/// TOWER_FIXTURES_ROOT names the runs' folder.
+@Suite struct SavedCashTests {
+    private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
+
+    @Test(.enabled(if: root != nil)) func theCashAtTheTopLeftIsRead() {
+        guard let root = Self.root else { return }
+        // The battle screen with the modal closed, as a health look sees it.
+        for (file, cash) in [("2026-12-04T22-27-04/peek-2026-12-04T22-27-28-450.png", 107_970.0), ("2026-12-04T08-21-07/peek-2026-12-04T08-24-38-504.png", 294_920),
+                             ("2026-12-04T08-21-07/peek-2026-12-04T08-22-31-054.png", 69_710)] {
+            if let image = loadImage("\(root)/\(file)") { #expect(cashOnBattleScreen(image) == cash, "\(file)") }
+        }
+    }
+}
+}

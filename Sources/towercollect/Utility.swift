@@ -725,7 +725,14 @@ func utilityVisitDue(now: Date = Date()) -> Bool {
     // How long the last wave was: the age the last trip had reached when this one began.
     let age = driver.tripSeconds(at: now)
     if state.watchedTrip != currentTrip {
-        if state.watchedTrip == currentTrip - 1 { state.lastWaveSeconds = state.watchedAge + options.interval }
+        if state.watchedTrip == currentTrip - 1 {
+            state.lastWaveSeconds = state.watchedAge + options.interval
+        } else if let last = driver.lastTripSeconds {
+            // The last wave went by unwatched here (waves of a second and a half, in a
+            // tournament's Intro Sprint): the driver timed it. Without this no wave was ever
+            // timed, and no visit made or declined, in the tournaments of 2026-12-05.
+            state.lastWaveSeconds = last
+        }
         state.watchedTrip = currentTrip
         state.watchedTrips += 1
     }
@@ -1035,7 +1042,7 @@ func searchForUtility() {
 /// What the Utility visits came to, for the closing lines. `ran` is how long the run lasted.
 func utilityAccount(ran: Double) -> [String] {
     let state = utilityState
-    guard state.visits > 0 || state.readings > 0 else { return [] }
+    guard state.visits > 0 || state.readings > 0 || state.declined > 0 else { return [] }
     var text = "Utility: \(state.readings) wave\(state.readings == 1 ? "" : "s") read, \(state.completeReadings) completely, in \(utilityCsvPath)."
     if state.visits > 0 {
         text += String(format: " A visit took %.1fs on average (%.0f%% of the run away from Total Enemies).", state.secondsInAll / Double(state.visits),

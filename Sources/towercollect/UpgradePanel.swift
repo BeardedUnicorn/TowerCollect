@@ -85,6 +85,12 @@ private func multiplierLabel(_ text: String) -> String? {
     return text.lowercased() == "max" ? "Max" : text.replacingOccurrences(of: " ", with: "").lowercased()
 }
 
+/// The cash the battle screen shows, read from its own part of a picture alone, as the cash's
+/// lane reads it (Cash.swift). Nil when it does not read.
+func cashOnBattleScreen(_ image: CGImage) -> Double? {
+    cashIn(recogniseParts(image, [hudRegion]))?.value
+}
+
 /// What words of the battle screen show of the upgrade panel. A screen with neither its heading
 /// nor the multiplier choices shows none of it (the modal is open, or a pop-up is over it).
 func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
@@ -219,7 +225,7 @@ final class UpgradeState: @unchecked Sendable {
     /// found nothing to buy: where the preset's `everyWaves` counts from.
     var lastVisitWave: Int? = nil
     /// The driver's trip (`driver.tripsBegun`) at the last visit: visits by the cash are at least
-    /// `cashVisitGap` waves shown apart.
+    /// `cashVisitEvery` waves shown apart.
     var lastVisitTrip: Int? = nil
     /// The stats whose info pop-up has been read this battle: it is read again only when the
     /// card's price is not one the table has near the counted level, or says fewer.
@@ -573,7 +579,15 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     var result = BuyResult(priceBefore: card.price, priceAfter: card.price)
     result.cashBefore = seen.upgradePanel.cash
     result.cashAfter = result.cashBefore
-    if card.maxed { result.note = "the card shows Max"; return result }
+    /// A card that shows Max: the stat is at its highest level, whatever the count said. (It was
+    /// left as counted, and a stat bought to 198 of 200 by the run before was recorded at 136, and
+    /// planned for, on 2026-12-05.)
+    func maxed() -> BuyResult {
+        state.levels.shown(info.key, level: info.maxLevel)
+        result.note = "the card shows Max"
+        return result
+    }
+    if card.maxed { return maxed() }
     // The info pop-up is read at a stat's first buy in the battle (`checkInfo`), and again only
     // when the card's price says nothing of its level here (it is looked for from the counted
     // level up: free levels show as more, and are taken from the price). Once a visit at the most
@@ -590,7 +604,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
             if let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
             result.priceBefore = card.price
             result.priceAfter = card.price
-            if card.maxed { result.note = "the card shows Max"; return result }
+            if card.maxed { return maxed() }
         }
     }
     guard let price = card.price else {
@@ -881,12 +895,16 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
 }
 
 /// Whether to visit the panel now by the cash the top left shows (Cash.swift): read within the
-/// last two seconds, and buying some level of the preset now; and at least `cashVisitGap` waves
+/// last two seconds, and buying some level of the preset now; and at least `cashVisitEvery` waves
 /// shown since the last visit. The modal is not closed to find out: the cash stands above it.
+/// (Until 2026-12-05 a battle was bought for only when the game wrote its export, every five
+/// minutes: on the farm of 2026-12-04 the next level was affordable two seconds after each visit,
+/// the median, and the cash waited 36 waves for the next.)
 func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
-    guard recogniser.failure == nil, state.preset != nil, !state.presetIsStale(now: now), state.levelsKnown,
+    guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(now: now), state.levelsKnown,
+          let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
           let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
-    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, everyWaves: state.preset?.everyWaves) else { return false }
+    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every) else { return false }
     return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
 }
 
@@ -898,19 +916,24 @@ func cashSurely(_ shown: Double) -> Double {
     return shown - pow(1000, (log10(shown) / 3).rounded(.down)) / 100
 }
 
-/// Waves shown at the least between two visits made by the cash: three, or the preset's
-/// `everyWaves` when it asks for more.
-func cashVisitGap(everyWaves: Int?) -> Int { max(3, everyWaves ?? 0) }
-
-/// Whether a visit by the cash may be made with `shown` waves shown so far, the last visit made at
-/// `lastVisitTrip` (nil: none this battle).
-func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, everyWaves: Int?) -> Bool {
-    guard let last = lastVisitTrip else { return true }
-    return shown - last >= cashVisitGap(everyWaves: everyWaves)
+/// Waves shown at the least between two visits made by the cash: --upgrade-every (3 unless said),
+/// or the preset's `everyWaves` when it asks for more. Nil when --upgrade-every is 0: visits are
+/// made only when the export is written.
+func cashVisitEvery(everyWaves: Int?, option: Int) -> Int? {
+    guard option > 0 else { return nil }
+    return max(option, everyWaves ?? 0)
 }
 
-/// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`). Not while the
-/// card preset the choice went by is too old to buy by.
+/// Whether a visit by the cash may be made with `shown` waves shown so far, the last visit made at
+/// `lastVisitTrip` (nil: none this battle), `every` waves shown apart at the least.
+func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, every: Int) -> Bool {
+    guard let last = lastVisitTrip else { return true }
+    return shown - last >= every
+}
+
+/// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`), when the cash
+/// has not been read lately (the run loop asks). Not while the card preset the choice went by is
+/// too old to buy by.
 func upgradesDueByWaves(_ state: UpgradeState) -> Bool {
     guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(),
           let wave = titleTierWave(lastPanelKey).wave else { return false }

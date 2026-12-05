@@ -308,6 +308,8 @@ struct StatsSweep: Sendable {
     private var sightings: [String: Int] = [:]
     /// Each row as each screenshot showed it, and how its figure was last read.
     private var seen: [String: [ReadRow]] = [:]
+    /// The section the last screenshot's last row stood in.
+    private var lastPageEnded: String? = nil
     private(set) var readers: [String: FigureReader] = [:]
 
     /// How many figures were read each way.
@@ -358,8 +360,13 @@ struct StatsSweep: Sendable {
     }
 
     /// Adds a screenshot's rows. Screenshots overlap, so a row already held only has its figure
-    /// filled in; a row with no heading above it on this screenshot goes under the heading the
-    /// same label had on the one before, or else the last section met. A figure spelled by glyph
+    /// filled in. A row with no heading above it on this screenshot is of the section the list was
+    /// scrolled past the heading of: the one met just before the first heading the screenshot
+    /// shows, or, on a screenshot with no heading, the one the last screenshot ended in. (It went
+    /// under the last section that had a row of its label: Golden Tower is a row of Coins, Cash and
+    /// more, and Cash's figure was Coins' in 16 of 161 filmed sweeps on 2026-12-04, the moment
+    /// Coins' heading had gone above the frame and Cash's was on it.) Only with neither does the
+    /// label say where it goes, and then the last section met. A figure spelled by glyph
     /// stands: one the recogniser gave on a later screenshot does not take its place (a row the
     /// list's edge cut was read "LS" for 15 on the survey of 2026-12-04, after its glyphs had been
     /// spelled whole). Nor does a figure that is no form the list writes (`FigureFormat`) take the
@@ -370,9 +377,11 @@ struct StatsSweep: Sendable {
 
     mutating func add(_ rows: [ReadRow]) {
         pages += 1
+        let above = sectionAbove(firstHeading: rows.lazy.compactMap { $0.row.section }.first)
+        defer { lastPageEnded = rows.last.map { $0.row.section ?? above ?? lastPageEnded } ?? lastPageEnded }
         for read in rows {
             let row = read.row
-            let name = row.section ?? sections.last(where: { section in section.rows.contains { $0.label == row.label } })?.name ?? sections.last?.name ?? "?"
+            let name = row.section ?? headingless(row.label, above: above) ?? "?"
             let at = sections.firstIndex { $0.name == name } ?? { sections.append((name, [])); return sections.count - 1 }()
             let key = "\(name)/\(row.label)"
             sightings[key, default: 0] += 1
@@ -388,6 +397,25 @@ struct StatsSweep: Sendable {
                 sections[at].rows.append((row.label, row.value))
             }
         }
+    }
+    /// The section rows with no heading above them belong to, on a screenshot whose first heading
+    /// is `firstHeading` (nil: it shows none). See `add`.
+    private func sectionAbove(firstHeading: String?) -> String? {
+        guard let heading = firstHeading else { return lastPageEnded }
+        guard let at = sections.firstIndex(where: { $0.name == heading }) else { return sections.last?.name }
+        return at > 0 ? sections[at - 1].name : nil
+    }
+
+    /// Where a row with no heading above it goes, the section scrolled past being `above`: there,
+    /// when the list has such a row in it (`statsCatalog`); else in the last section met up to it
+    /// that has a row of its label, for a heading the recogniser missed on the screenshot (Orbs
+    /// above Total Enemies' rows, its heading unread, is still Killed With Effect Active's); else
+    /// in `above`, or the last section met.
+    private func headingless(_ label: String, above: String?) -> String? {
+        if let above = above, StatsListMap.places[.init(section: above, row: label)] != nil { return above }
+        let upTo = above.flatMap { name in sections.firstIndex { $0.name == name } } ?? sections.count - 1
+        if upTo >= 0, let known = sections[...upTo].last(where: { $0.rows.contains { $0.label == label } }) { return known.name }
+        return above ?? sections.last?.name
     }
     var rowCount: Int { sections.reduce(0) { $0 + $1.rows.count } }
     var object: [String: Any] {
@@ -683,9 +711,28 @@ var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 /// of the last one (`since`), by the wave numbers the title shows, so that waves skipped count as
 /// gone by. `ahead` brings it so many waves early, for a sweep made under the pause of a visit to
 /// the upgrade panel; at least one wave goes by all the same.
-func sweepDue(every: Int, wave: Int?, since: Int?, ahead: Int = 0) -> Bool {
+///
+/// `trips` is how many waves the title has shown since (the driver's trips), when it is known: at
+/// least half as many must have been seen as the numbers counted. A Wave Skip card skips a wave
+/// in five or so and leaves the count as it was; a tournament's Intro Sprint, whose title goes
+/// ten at a time, would otherwise have a sweep on almost every wave (16 sweeps in 28 waves, 342 s
+/// paused against 87 s played, on 2026-12-05).
+func sweepDue(every: Int, wave: Int?, since: Int?, trips: Int? = nil, ahead: Int = 0) -> Bool {
     guard every > 0, let wave = wave, let since = since else { return false }
-    return wave - since >= max(1, every - ahead)
+    let need = max(1, every - ahead)
+    if let trips = trips, trips < (need + 1) / 2 { return false }
+    return wave - since >= need
+}
+
+/// The wave a sweep was made at: the one its own screenshots' title showed (`swept`), which may be
+/// on from the title the driver last saw (the wave turned while the game was being paused), when
+/// it is no lower than that and not far past it; else the driver's. (The driver's alone was taken,
+/// so a sweep at 370 that saw 380 was counted from 370 and made again at 380, with the same
+/// figures, on 2026-12-05.)
+func sweptAt(title: Int?, swept: Int?, every: Int) -> Int? {
+    guard let swept = swept else { return title }
+    guard let title = title else { return swept }
+    return swept >= title && swept - title <= 2 * max(every, 10) ? swept : title
 }
 
 /// Whether the run's sweep is due at the wave the driver is on (`sweepDue`), or within `ahead`
@@ -695,8 +742,12 @@ func sweepIsDue(ahead: Int = 0) -> Bool {
     guard let wave = driver.wave else { return false }
     // A film that did not cover the list: made again once the wave has moved on.
     if let dropped = driver.sweepRetryAfterWave, wave > dropped { return true }
-    if driver.lastSweepWave.map({ $0 > wave }) ?? true { driver.lastSweepWave = wave }
-    return sweepDue(every: options.statsSweep, wave: wave, since: driver.lastSweepWave, ahead: ahead)
+    if driver.lastSweepWave.map({ $0 > wave }) ?? true {
+        driver.lastSweepWave = wave
+        driver.lastSweepTrip = driver.tripsBegun
+    }
+    return sweepDue(every: options.statsSweep, wave: wave, since: driver.lastSweepWave,
+                    trips: driver.lastSweepTrip.map { driver.tripsBegun - $0 }, ahead: ahead)
 }
 
 /// --stats-sweep, during a run: one pass through the list, written as a line of
@@ -744,9 +795,11 @@ func sweepDuringRun(handedOver: PausedForWork? = nil) {
         statsSearchFailedAt = nil
     }
     nothingKnownSince = nil
-    // The next sweep is counted from the wave this one was made at.
+    // The next sweep is counted from the wave this one was made at: the driver's title now, and
+    // the sweep's own once its frames have been read (`recordSweep`, `sweptAt`).
     let sweptAt = driver.wave
     driver.lastSweepWave = sweptAt ?? driver.lastSweepWave
+    driver.lastSweepTrip = driver.tripsBegun
     driver.sweepRetryAfterWave = nil
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
@@ -851,15 +904,23 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     }
     let seconds = made.seconds
     let paused = made.paused
+    // The wave the sweep was made at, by its own title (`sweptAt`): the next sweep is counted from
+    // it, when it is on from where the driver counted when the sweep was made, in the same battle.
+    let sweptWave = sweptAt(title: made.wave, swept: sweep.wave, every: options.statsSweep)
+    if let wave = sweptWave, made.battle == driver.battles, let counted = driver.lastSweepWave, wave > counted, made.wave == counted {
+        driver.lastSweepWave = wave
+    }
+    let sweptTier = sweep.tier ?? titleTierWave(made.title).tier
+    let sweptKey = sweptWave.flatMap { wave in sweptTier.map { "Tier\($0)-Wave\(wave)" } } ?? made.title
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
     // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
     let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
     namesTally.withLock { $0.add(named.names) }
     let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
     append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": made.battle].merging(fields) { first, _ in first },
-                     at: made.at, title: made.title), to: statsSectionsPath)
+                     at: made.at, title: sweptKey), to: statsSectionsPath)
     if outputView == .dashboard {
-        let record = SweepRecord(wave: titleWave(made.title), sections: named.sections)
+        let record = SweepRecord(wave: titleWave(sweptKey), sections: named.sections)
         onMain { dashboardModel.record(record) }
     }
     // Wave numbers the title jumped over this battle, beside the game's own count of the waves
@@ -867,7 +928,10 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     // The numbers the title was found past on coming back to it are given apart: the game's own
     // count lies between the tool's without them and with them. `sweepWave` is the wave the
     // sweep's own screenshots showed, which may be one on from the title the driver last saw.
+    // The tool's two counts are as of the title it saw when the sweep was made (`wavesCountedTo`),
+    // which may be behind `sweepWave`: the waves between are in neither yet.
     var gaps: [String: Any] = ["wavesNotShown": made.wavesNotShown, "wavesUnseen": made.wavesUnseen, "battle": made.battle]
+    if let wave = made.wave { gaps["wavesCountedTo"] = wave }
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     // Second Wind and Demon Mode, as the Utility visits read them (DemonMode.swift).

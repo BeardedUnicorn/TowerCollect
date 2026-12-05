@@ -7,14 +7,17 @@ import Testing
 
 @Suite struct CashVisitTests {
     @Test func visitsByTheCashAreAtLeastThreeWavesShownApart() {
-        #expect(cashVisitAllowed(shown: 40, lastVisitTrip: nil, everyWaves: nil))
-        #expect(!cashVisitAllowed(shown: 42, lastVisitTrip: 40, everyWaves: nil))
-        #expect(cashVisitAllowed(shown: 43, lastVisitTrip: 40, everyWaves: nil))
-        // A preset that asks for a visit every ten waves holds them ten apart.
-        #expect(!cashVisitAllowed(shown: 45, lastVisitTrip: 40, everyWaves: 10))
-        #expect(cashVisitAllowed(shown: 50, lastVisitTrip: 40, everyWaves: 10))
-        // A smaller everyWaves does not bring them nearer than three.
-        #expect(cashVisitGap(everyWaves: 1) == 3)
+        let every = cashVisitEvery(everyWaves: nil, option: 3)
+        #expect(every == 3)
+        #expect(cashVisitAllowed(shown: 40, lastVisitTrip: nil, every: 3))
+        #expect(!cashVisitAllowed(shown: 42, lastVisitTrip: 40, every: 3))
+        #expect(cashVisitAllowed(shown: 43, lastVisitTrip: 40, every: 3))
+        // A preset that asks for a visit every ten waves holds them ten apart; a smaller
+        // everyWaves does not bring them nearer than --upgrade-every.
+        #expect(cashVisitEvery(everyWaves: 10, option: 3) == 10)
+        #expect(cashVisitEvery(everyWaves: 1, option: 3) == 3)
+        // --upgrade-every 0: no visits by the cash, only when the export is written.
+        #expect(cashVisitEvery(everyWaves: 10, option: 0) == nil)
     }
 }
 

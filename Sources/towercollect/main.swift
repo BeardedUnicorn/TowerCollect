@@ -120,7 +120,11 @@
 //                          comes from the export the game rewrites every five minutes; when it is
 //                          rewritten and its cash buys something of the preset, the modal is
 //                          closed, the game paused, and the levels bought at the x1 multiplier.
-//                          Once at the set-up too, with the starting cash.
+//                          Once at the set-up too, with the starting cash. And between exports:
+//                          the cash at the top left is read on every look, and when it buys some
+//                          level of the preset a visit is made (at most every --upgrade-every waves).
+//   --upgrade-every <n>    Visits by the cash at least n waves shown apart (default 3; a preset's
+//                          "everyWaves" when it asks for more; 0: only when the export is written).
 //   --upgrade-presets <path>  Another presets file than upgrade-presets.json.
 //   --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300).
 //   --upgrades-plan [preset]  Print the levels the game's export gives, its age, every card

@@ -532,6 +532,10 @@ struct Reading: Sendable {
     var tier: Int? = nil
     var panelWave: Int? = nil
     var headerWave: Int? = nil
+    /// In a tournament the bar above the modal is the heat's, not the battle's: its first number
+    /// is not the wave (it ran nine behind the title in the Intro Sprint of 2026-12-05, and every
+    /// row was called stale). It is moved here from `headerWave` (see `RowContext`).
+    var heatBarWave: Int? = nil
     var enemies: [String: [String]] = [:] // name -> the five column values, as written
     var activeEnemies: Int? = nil
     var spawnRate: Int? = nil
@@ -547,6 +551,12 @@ struct Reading: Sendable {
     var panelBox: CGRect? = nil
 
     var panelOpen: Bool { tier != nil && panelWave != nil }
+    /// In a tournament: the bar read as the header is the heat's, and no measure of the panel.
+    mutating func takeBarAsHeat() {
+        guard let bar = headerWave else { return }
+        heatBarWave = bar
+        headerWave = nil
+    }
     var stale: Bool {
         guard let panel = panelWave, let header = headerWave else { return false }
         return abs(header - panel) > 2
