@@ -126,6 +126,16 @@ struct WaveJob: Sendable {
     var unseenBefore: Int? = nil
     /// The battle of the run it was taken in (`driver.battles`): --auto-restart starts several.
     var battle: Int = 1
+    /// What the driver knew of the battle when it took the screenshot: a tournament, the speed.
+    var context = RowContext()
+}
+
+/// What a wave's row says of the battle it was read in, beyond what its panel shows, so that a
+/// row is read alone: whether the battle is a tournament, and the game speed the control last
+/// showed. Taken by the driver with the screenshot (`Driver.rowContext`).
+struct RowContext: Sendable {
+    var tournament = false
+    var gameSpeed: Double? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -253,6 +263,8 @@ final class ReadPipeline: @unchecked Sendable {
         let began = Date()
         var reading = timed("readPanel") { readPanel(image) }
         let readerSeconds = Date().timeIntervalSince(began)
+        // A tournament's bar is the heat's: its first number is no header to hold the panel to.
+        if job.context.tournament { reading.takeBarAsHeat() }
         if reading.panelOpen {
             rememberReading(reading)
         } else if case let (tier?, wave?) = titleTierWave(job.title) {
@@ -272,7 +284,7 @@ final class ReadPipeline: @unchecked Sendable {
         }
         let read = reading
         writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,
-                                         skippedBefore: job.skippedBefore, unseenBefore: job.unseenBefore) }
+                                         skippedBefore: job.skippedBefore, unseenBefore: job.unseenBefore, context: job.context) }
     }
 
     private func settle(_ trip: Int, _ wave: (tier: Int, wave: Int)?) {

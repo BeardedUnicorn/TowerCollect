@@ -139,7 +139,7 @@ func describe(_ reading: Reading) -> String {
 /// (One that arrives as a file already written, with no picture, is deleted here if it is not.)
 func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil, image: CGImage? = nil,
             statsAt: String? = nil, waveSeconds: Double? = nil, readerSeconds: Double? = nil, skippedBefore: Int? = nil, unseenBefore: Int? = nil,
-            health: WaveHealth? = nil) {
+            health: WaveHealth? = nil, context: RowContext = RowContext()) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -182,6 +182,10 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // while it was away.
     if let unseen = unseenBefore, unseen > 0 { about["wavesUnseenBefore"] = unseen }
     if let battle = battle { about["battle"] = battle }
+    // What the row is of: a tournament (whose bar is the heat's), and the speed the game ran at.
+    if context.tournament { about["tournament"] = true }
+    if let heat = reading.heatBarWave { about["heatBarWave"] = heat }
+    if let speed = context.gameSpeed { about["gameSpeed"] = speed }
     // The tower's health, on the waves a look was made with the modal closed (HealthBar.swift).
     if let health = health { about["health"] = health.fields }
     // The STATS tab's Utility section for this wave, when the driver visited it (Utility.swift).
@@ -260,6 +264,7 @@ struct Row: Sendable {
     /// Wave numbers the title jumped over to reach this wave (see `Driver.startNextTrip`).
     var skippedBefore: Int? = nil
     var unseenBefore: Int? = nil
+    var context = RowContext()
 }
 
 /// A row waits this long for its STATS reading, then is written without one.
@@ -273,7 +278,7 @@ func flushHeld() {
 /// One reading per wave: the first complete read of each wave is written, and every later look at
 /// the same wave is discarded. A wave that never reads completely is written as incomplete.
 func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, trip: Int? = nil, image: CGImage? = nil, readerSeconds: Double? = nil,
-                       skippedBefore: Int? = nil, unseenBefore: Int? = nil) {
+                       skippedBefore: Int? = nil, unseenBefore: Int? = nil, context: RowContext = RowContext()) {
     guard reading.panelOpen, let tier = reading.tier, let wave = reading.panelWave else {
         try? FileManager.default.removeItem(atPath: path)
         return
@@ -283,7 +288,7 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
         watchedWave = (tier, wave)
         watchedWaveWritten = false
     }
-    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image, readerSeconds: readerSeconds, skippedBefore: skippedBefore, unseenBefore: unseenBefore)
+    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image, readerSeconds: readerSeconds, skippedBefore: skippedBefore, unseenBefore: unseenBefore, context: context)
     if watchedWaveWritten {
         try? FileManager.default.removeItem(atPath: path)
     } else if reading.complete {
@@ -346,7 +351,7 @@ func writeReadyRows(force: Bool = false) {
         }
         record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image,
                statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore,
-               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) })
+               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) }, context: first.context)
         // Written before its wave's count came (the wait ran out): the count is still on its
         // way through the STATS lane, and is written as a line of its own when it arrives.
         if stats == nil, !force, let trip = first.trip, !finishedTrips.contains(trip), let tier = first.reading.tier, let wave = first.reading.panelWave {

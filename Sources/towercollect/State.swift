@@ -210,6 +210,9 @@ final class Driver: @unchecked Sendable {
     /// covers the speed control.
     /// How much one click on "+" or "-" changes the speed, once a click has shown it.
     var speedStep: Double? = nil
+    /// The game speed the control last showed, as `setSpeed` read it: each wave's row records it
+    /// as `gameSpeed`. nil until it has been read.
+    var speedSeen: Double? = nil
     /// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
     var currentTrip: Int = 0
     var lastPanelKey: String? = nil
@@ -331,6 +334,8 @@ final class Driver: @unchecked Sendable {
     var upgradeInfoKept: Set<String> = []
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
+    /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
+    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen) }
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
@@ -338,6 +343,8 @@ final class Driver: @unchecked Sendable {
     /// The wave the whole STATS list was last swept at (--stats-sweep), or the first wave seen of
     /// the run or of the battle. Nil until a wave is seen.
     var lastSweepWave: Int? = nil
+    /// `tripsBegun` when `lastSweepWave` was set: the waves seen since are counted too (`sweepDue`).
+    var lastSweepTrip: Int? = nil
     /// When the search for the Total Enemies section last failed during the run.
     var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.

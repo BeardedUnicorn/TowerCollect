@@ -622,9 +622,28 @@ var statsSectionsPath: String { "\(outDir)/stats-sections.jsonl" }
 /// of the last one (`since`), by the wave numbers the title shows, so that waves skipped count as
 /// gone by. `ahead` brings it so many waves early, for a sweep made under the pause of a visit to
 /// the upgrade panel; at least one wave goes by all the same.
-func sweepDue(every: Int, wave: Int?, since: Int?, ahead: Int = 0) -> Bool {
+///
+/// `trips` is how many waves the title has shown since (the driver's trips), when it is known: at
+/// least half as many must have been seen as the numbers counted. A Wave Skip card skips a wave
+/// in five or so and leaves the count as it was; a tournament's Intro Sprint, whose title goes
+/// ten at a time, would otherwise have a sweep on almost every wave (16 sweeps in 28 waves, 342 s
+/// paused against 87 s played, on 2026-12-05).
+func sweepDue(every: Int, wave: Int?, since: Int?, trips: Int? = nil, ahead: Int = 0) -> Bool {
     guard every > 0, let wave = wave, let since = since else { return false }
-    return wave - since >= max(1, every - ahead)
+    let need = max(1, every - ahead)
+    if let trips = trips, trips < (need + 1) / 2 { return false }
+    return wave - since >= need
+}
+
+/// The wave a sweep was made at: the one its own screenshots' title showed (`swept`), which may be
+/// on from the title the driver last saw (the wave turned while the game was being paused), when
+/// it is no lower than that and not far past it; else the driver's. (The driver's alone was taken,
+/// so a sweep at 370 that saw 380 was counted from 370 and made again at 380, with the same
+/// figures, on 2026-12-05.)
+func sweptAt(title: Int?, swept: Int?, every: Int) -> Int? {
+    guard let swept = swept else { return title }
+    guard let title = title else { return swept }
+    return swept >= title && swept - title <= 2 * max(every, 10) ? swept : title
 }
 
 /// Whether the run's sweep is due at the wave the driver is on (`sweepDue`), or within `ahead`
@@ -632,8 +651,12 @@ func sweepDue(every: Int, wave: Int?, since: Int?, ahead: Int = 0) -> Bool {
 /// whenever the title shows a wave lower than the one counted from.
 func sweepIsDue(ahead: Int = 0) -> Bool {
     guard let wave = driver.wave else { return false }
-    if driver.lastSweepWave.map({ $0 > wave }) ?? true { driver.lastSweepWave = wave }
-    return sweepDue(every: options.statsSweep, wave: wave, since: driver.lastSweepWave, ahead: ahead)
+    if driver.lastSweepWave.map({ $0 > wave }) ?? true {
+        driver.lastSweepWave = wave
+        driver.lastSweepTrip = driver.tripsBegun
+    }
+    return sweepDue(every: options.statsSweep, wave: wave, since: driver.lastSweepWave,
+                    trips: driver.lastSweepTrip.map { driver.tripsBegun - $0 }, ahead: ahead)
 }
 
 /// --stats-sweep, during a run: one pass through the list, written as a line of
@@ -669,8 +692,12 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
         statsSearchFailedAt = nil
     }
     nothingKnownSince = nil
-    // The next sweep is counted from the wave this one was made at.
-    driver.lastSweepWave = driver.wave ?? driver.lastSweepWave
+    // The next sweep is counted from the wave this one was made at, by its own title.
+    let sweptWave = sweptAt(title: driver.wave, swept: sweep?.wave, every: options.statsSweep)
+    driver.lastSweepWave = sweptWave ?? driver.lastSweepWave
+    driver.lastSweepTrip = driver.tripsBegun
+    let sweptTier = sweep?.tier ?? titleTierWave(lastPanelKey).tier
+    let sweptKey = sweptWave.flatMap { wave in sweptTier.map { "Tier\($0)-Wave\(wave)" } } ?? lastPanelKey
     // The game stood still for the sweep: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
     if paused { driver.held(began.seconds()) }
@@ -687,9 +714,9 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     namesTally.withLock { $0.add(named.names) }
     let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
     append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": driver.battles].merging(fields) { first, _ in first },
-                     at: captureStamp().name, title: lastPanelKey), to: statsSectionsPath)
+                     at: captureStamp().name, title: sweptKey), to: statsSectionsPath)
     if outputView == .dashboard {
-        let record = SweepRecord(wave: titleWave(lastPanelKey), sections: named.sections)
+        let record = SweepRecord(wave: titleWave(sweptKey), sections: named.sections)
         onMain { dashboardModel.record(record) }
     }
     // Wave numbers the title jumped over this battle, beside the game's own count of the waves
@@ -697,7 +724,10 @@ func sweepDuringRun(alreadyPaused: Bool = false) {
     // The numbers the title was found past on coming back to it are given apart: the game's own
     // count lies between the tool's without them and with them. `sweepWave` is the wave the
     // sweep's own screenshots showed, which may be one on from the title the driver last saw.
+    // The tool's two counts are as of the title it last saw (`wavesCountedTo`), which may be behind
+    // `sweepWave`: the waves between are in neither yet.
     var gaps: [String: Any] = ["wavesNotShown": driver.wavesNotShownThisBattle, "wavesUnseen": driver.wavesUnseenThisBattle]
+    if let wave = driver.wave { gaps["wavesCountedTo"] = wave }
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
     // Second Wind and Demon Mode, as the Utility visits read them (DemonMode.swift).
