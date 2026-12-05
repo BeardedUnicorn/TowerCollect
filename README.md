@@ -1079,6 +1079,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 | `perks.ts` | Writes the perk catalog from TheTowerSDK. |
 | `sdk-fixtures.ts` | Writes TheTowerSDK's Wave Info panel fixtures from runs (`pnpm sdk-fixtures`). |
+| `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
 
 ```bash
 pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
@@ -1134,6 +1135,23 @@ fixtures folder, so a name already there is dated too.
 
 ```bash
 pnpm sdk-fixtures out/2026-12-04T15-08-03 out/2026-12-04T19-08-59 --sdk ../TheTowerSDK/fixtures/mechanics
+```
+
+`pnpm sdk-check` puts what a run recorded beside what the SDK predicts for the same inputs (the
+panel's tier, wave and skip counters, and the account in the export copies), and writes each
+disagreement to `out/<run>/sdk-check.jsonl` with a summary line per check. Every predicted figure
+is an SDK export's; the perk-wave check alone applies the SDK's stated rule, as it has no function
+for it. A run that may still be being written is left alone.
+
+- Exact: `waveInfo` (spawn rate, chances, elites, bosses, fleets, every row's speed and mass, and
+  Basic health and attack), `perkWaves` (each `perkBar`'s waves), `prices` (each `upgradeBought`
+  against the in-run price table), `levelSkips` (the Utility skip counts against the SDK's
+  simulation), `gameCounters` (STATS and Utility against the counters in the game's own export).
+- Measured, with a 95% interval beside the SDK's figure: `rates` (free upgrades, recovery packages,
+  wave skips), `gameSpeed` (game seconds per real second, and wave length), `enemiesPerWave`.
+
+```bash
+pnpm sdk-check out/2026-12-04T15-08-03 out/2026-12-05T02-45-46
 ```
 
 ## Privacy
