@@ -159,9 +159,11 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     }
     switch kind {
     case "battleEnded":
-        var text = "the battle ended" + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
+        let by = fields["by"] as? String
+        var text = (by == "TOURNAMENT STATS" ? "the tournament battle ended" : "the battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
         if let killer = fields["killedBy"] as? String, !killer.isEmpty { text += ", killed by \(killer)" }
-        else if let by = fields["by"] as? String, by != "GAME STATS" { text += " (\(by))" }
+        else if let by = by, by != "GAME STATS", by != "TOURNAMENT STATS" { text += " (\(by))" }
+        if let league = fields["league"] as? String { text += " (\(league) League" + ((fields["rank"] as? Int).map { ", rank \($0)" } ?? "") + ")" }
         return GameEvent(text: text, wave: wave)
     case "adGems":
         let (gained, now) = gems()

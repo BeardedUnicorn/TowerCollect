@@ -1093,15 +1093,24 @@ func findTheWayBack() -> String? {
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
     case .battleEnded:
         writePNG(seen.image, to: "\(outDir)/\(endedFile())")
+        let box = endBox(seen.words) ?? .game
+        if box == .tournament, !driver.tournament.isTournament {
+            // Not seen as one before its end (a run started late, its tile never read): it is one
+            // all the same, so no perks are looked for and no RETRY is clicked.
+            driver.tournament.tier = titleTierWave(lastPanelKey).tier.map { "\($0)+" } ?? "+"
+            driver.tournament.by = "end box"
+        }
         var said = gameStats(seen.words)
         if said["tournament"] == nil, let league = driver.tournament.tier { said["tournament"] = league }
-        recordEvent("battleEnded", said.merging(["by": "GAME STATS"]) { first, _ in first })
+        recordEvent("battleEnded", said.merging(["by": box.rawValue]) { first, _ in first })
         // The box's PERKS button lists every perk the battle took (--perk-list). A tournament has none.
         if options.perkList, !driver.perks.listGivenUp, !driver.tournament.isTournament, recogniser.failure == nil { readPerksAtEnd(seen) }
-        // And MORE STATS opens ROUND STATS, the game's account of the whole battle.
+        // And MORE STATS opens ROUND STATS, the game's account of the whole battle. (A tournament's
+        // box has its More Stats too; if what it opens is not ROUND STATS, that is said once.)
         if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
         keepExport(.end)
-        return "the game shows GAME STATS" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
+        return "the game shows \(box.rawValue)" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
+            + ((said["league"] as? String).map { ", \($0) League" } ?? "") + ((said["rank"] as? Int).map { ", at rank \($0)" } ?? "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
         driver.menuLooks += 1
