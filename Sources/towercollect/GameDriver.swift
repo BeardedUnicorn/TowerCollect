@@ -1094,8 +1094,19 @@ func findTheWayBack() -> String? {
         nothingKnownSince = nil
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
     case .battleEnded:
-        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         let box = endBox(seen.words) ?? .game
+        var seen = seen
+        if box == .tournament, gameStats(seen.words)["rank"] == nil {
+            // The rank comes a moment after the box: "currently at rank: ..." first (2026-12-05,
+            // wave 741). Waited for, ten seconds at most: the battle is over, nothing is missed.
+            for _ in 0..<20 where !stopRequested {
+                pause(0.5)
+                guard let again = look(), endBox(again.words) == .tournament else { continue }
+                seen = again
+                if gameStats(again.words)["rank"] != nil { break }
+            }
+        }
+        writePNG(seen.image, to: "\(outDir)/\(endedFile())")
         if box == .tournament, !driver.tournament.isTournament {
             // Not seen as one before its end (a run started late, its tile never read): it is one
             // all the same, so no perks are looked for and no RETRY is clicked.

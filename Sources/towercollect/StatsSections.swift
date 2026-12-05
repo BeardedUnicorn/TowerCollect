@@ -404,6 +404,16 @@ struct StatsSweep: Sendable {
 /// with no look between the drags, and one look sees the top. An end is known by a drag that moved
 /// the list less than the others (`StatsListMap.atEnd`): the page it brought is the last, and no
 /// drag is made to find that nothing moves. Two looks with the same labels still end a pass.
+/// Swipes the STATS list down quickly `count` times, so it is flung towards its top: a quick swipe
+/// with no hold before the lift carries the list on after it, and the top stops it. Then waits
+/// for it to come to rest. `list` is where the list stands on the screen (its middle across, and
+/// its top and bottom), in screen points.
+func flingStatsList(_ list: (x: CGFloat, top: CGFloat, bottom: CGFloat), count: Int = 3) {
+    for index in 0..<count where !stopRequested {
+        drag(from: CGPoint(x: list.x, y: list.top), to: CGPoint(x: list.x, y: list.bottom), settle: index < count - 1 ? 0.1 : 0.8, steps: 4, step: 0.012, hold: 0)
+    }
+}
+
 func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     func statsLook() -> Look? {
         for _ in 0..<6 {
@@ -428,10 +438,18 @@ func sweepStats(keep: ((Look, Int) -> Void)? = nil) -> StatsSweep? {
     /// fraction of the height.
     func moved(_ before: Look, _ after: Look, down: Bool) -> Double? { listShift(from: before.words, to: after.words).map { down ? $0 : -$0 } }
 
-    /// To the top: at once by the map, past the top by two rows (the list stops at its end). A look
+    /// To the top: flung there by quick swipes (the list coasts on after each and stops at its top),
+    /// and one look to see it there. Short of it, by the map, past the top by two rows; and a look
     /// the map cannot place, or one the top is not on yet, goes down a list's height at a time.
+    /// (Those careful drags, made not to coast, were the only way until 2026-12-05: a section at a
+    /// time, with a look between.)
     func toTop() -> Look? {
-        guard var seen = statsLook(), ends(seen) != nil else { return nil }
+        guard var seen = statsLook(), let list = ends(seen) else { return nil }
+        if !(place(seen)?.topInView ?? false) {
+            flingStatsList(list)
+            guard let next = statsLook() else { return nil }
+            seen = next
+        }
         if let at = place(seen), !at.topInView, let top = statsListTop(seen) {
             dragList(by: top - at.origin + 2 * at.pitch, in: seen.window, listTop: top)
             guard let next = statsLook() else { return nil }

@@ -80,6 +80,8 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         #expect(said["coinsEarned"] as? String == "2.98M" && said["adCoinsEarned"] as? String == "1.49M")
         // GAME STATS says no league and no rank.
         #expect(gameStats(words(gameStatsBox))["league"] == nil && gameStats(words(gameStatsBox))["rank"] == nil)
+        // A rank not come yet ("currently at rank: ...", wave 741 of 2026-12-05) is no rank.
+        #expect(gameStats(words(tournamentStatsBox.map { $0.0 == "currently at rank: 6" ? ("currently at rank: ...", $0.1, $0.2) : $0 }))["rank"] == nil)
         // The title alone, with neither OK nor More Stats, is not the box.
         #expect(endBox(words([("TOURNAMENT STATS", 0.5, 0.225), ("Wave 771", 0.5, 0.331)])) == nil)
     }

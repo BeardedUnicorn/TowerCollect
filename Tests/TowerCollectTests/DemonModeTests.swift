@@ -46,6 +46,33 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
 }
 
 @Suite struct DemonWatchTests {
+    @Test func countsAreReadEverySecondWaveOnlyWhileASecondWindIsAwaited() {
+        var watch = DemonWatch()
+        // Nothing read yet, on: waiting. Every second trip, and only with --demon-on-second-wind.
+        #expect(watch.waitingForSecondWind)
+        #expect(countsVisitDue(since: 10, demonOnSecondWind: true, demon: watch, trip: 12))
+        #expect(!countsVisitDue(since: 11, demonOnSecondWind: true, demon: watch, trip: 12))
+        #expect(!countsVisitDue(since: 10, demonOnSecondWind: false, demon: watch, trip: 12))
+        _ = watch.saw(sighting(0, 0, wave: 20))
+        #expect(watch.waitingForSecondWind)
+        // Second Wind fires: Demon Mode is due, and the button looks take over.
+        _ = watch.saw(sighting(1, 0, wave: 22))
+        #expect(!watch.waitingForSecondWind)
+        // Tapped, and its count up: done waiting, the visits go back to the waves' length.
+        watch.tapped(after: nil)
+        #expect(!watch.waitingForSecondWind)
+        _ = watch.saw(sighting(1, 1, wave: 24))
+        #expect(!watch.waitingForSecondWind && !countsVisitDue(since: 10, demonOnSecondWind: true, demon: watch, trip: 30))
+        // Demon Mode used before the tool was watching: nothing to wait for.
+        var late = DemonWatch()
+        _ = late.saw(sighting(0, 1, wave: 500))
+        #expect(!late.waitingForSecondWind)
+        // A card preset without Demon Mode: off, and no visit for it.
+        var off = DemonWatch()
+        off.cards = (secondWind: true, demonMode: false)
+        #expect(!off.waitingForSecondWind && !countsVisitDue(since: 0, demonOnSecondWind: true, demon: off, trip: 10))
+    }
+
     @Test func aSecondWindSeenMakesDemonModeDueAndAnEnabledButtonIsTapped() {
         var watch = DemonWatch()
         #expect(watch.saw(sighting(0, 0, wave: 20)).isEmpty)
