@@ -60,6 +60,9 @@ struct UpgradeCard: Sendable, Equatable {
     /// The "xN" over the button on the Max multiplier.
     var count: Int?
     var maxed: Bool
+    /// The middle of its name: where a tap opens its info pop-up (UpgradeInfoPopUp.swift).
+    var nameAcross: Double? = nil
+    var nameDown: Double? = nil
 }
 
 struct UpgradePanelView: Sendable {
@@ -131,14 +134,17 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
                 .max { $0.down < $1.down }
             let isMax = end.text.lowercased() == "max"
             if isMax, over == nil { continue }
-            let lines = below.filter { cardNameSpan[column].contains($0.across) && $0.down > end.down - 0.06 && $0.down < end.down + 0.005 }
-                .sorted { $0.down < $1.down }.map(\.text)
+            let nameSpots = below.filter { cardNameSpan[column].contains($0.across) && $0.down > end.down - 0.06 && $0.down < end.down + 0.005 }
+                .sorted { $0.down < $1.down }
+            let lines = nameSpots.map(\.text)
             guard !lines.isEmpty else { continue }
             let count = below.first { $0.across > buttonX + 0.03 && $0.across < buttonX + 0.1 && $0.down < end.down - 0.03 && $0.down > end.down - 0.08 }
                 .flatMap { firstMatch(#"^x(\d+)$"#, in: $0.text) }.flatMap { Int($0[1]) }
             view.cards.append(UpgradeCard(name: lines.joined(separator: " ").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression),
                                           column: column, across: end.across, down: end.down, value: over?.text,
-                                          price: isMax ? nil : cashShown(end.text), count: count, maxed: isMax))
+                                          price: isMax ? nil : cashShown(end.text), count: count, maxed: isMax,
+                                          nameAcross: nameSpots.map(\.across).reduce(0, +) / Double(nameSpots.count),
+                                          nameDown: nameSpots.map(\.down).reduce(0, +) / Double(nameSpots.count)))
         }
     }
     // Row by row, left before right: the two of a row sit a hair apart, either way up.
@@ -462,13 +468,20 @@ struct BuyResult {
     var levelBefore: Int? = nil
     /// The card showed the stat at the buy's aim or past it: nothing was wanted.
     var alreadyThere = false
+    /// The level the stat's info pop-up said, and the one its price said when that was another.
+    var levelByInfo: Int? = nil
+    var levelByPrice: Int? = nil
 }
 
-/// Buys what is still wanted of one planned buy at x1. Before any tap the stat's level is checked
-/// on its card: the price says how many levels it has gained this battle, which takes in what was
-/// bought by hand or by an earlier run since the export, and free levels. Only the levels still
-/// short of the buy's aim are bought (`levelsStillWanted`); a card whose price cannot be read, or
-/// is no price the table has near the level, is not bought at all.
+/// Buys what is still wanted of one planned buy at x1. Before any tap the stat's level is checked.
+/// With `checkInfo` (the first buy of a stat in a visit) its card's info pop-up is opened by a tap
+/// on its name, and the level it says ("Current Level 2009") is the stat's: it is logged with the
+/// wave, and the pop-up closed before anything is bought. Otherwise, or when the pop-up does not
+/// say it, the card's price says how many levels the stat has gained this battle. Either way that
+/// takes in what was bought by hand or by an earlier run since the export, and free levels. Only
+/// the levels still short of the buy's aim are bought (`levelsStillWanted`); a card whose price
+/// cannot be read, or (with no level from its info) is no price the table has near the level, is
+/// not bought at all.
 ///
 /// Taps come in bursts (one first, then up to ten), and after each the card is read again: the
 /// levels bought are how far its price has moved on in the table from where the buy began (or
@@ -476,7 +489,7 @@ struct BuyResult {
 /// by (`BuyCount`). The game is paused, so nothing else moves either. A card that cannot be read
 /// after a burst is found again; if it still cannot, the burst is counted by the cash and a
 /// picture is kept. `taps` is what the visit has left.
-func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int) -> BuyResult {
+func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int, checkInfo: Bool = false) -> BuyResult {
     guard let (first, firstCard) = findCard(info, table: state.table) else {
         state.unavailable.insert(info.key)
         return BuyResult(note: "its card was not found on the \(info.key.tab.rawValue) tab")
@@ -486,22 +499,44 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     if card.price == nil, !card.maxed, let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
     var result = BuyResult(priceBefore: card.price, priceAfter: card.price)
     if card.maxed { result.note = "the card shows Max"; return result }
+    if checkInfo {
+        // The level by the stat's own info pop-up, taken into the levels as it is read.
+        let (level, closed) = levelFromInfo(card, on: seen, info)
+        guard closed else {
+            result.note = "its info pop-up would not close: nothing bought"
+            return result
+        }
+        if let level = level {
+            result.levelByInfo = level
+            if let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
+            result.priceBefore = card.price
+            result.priceAfter = card.price
+            if card.maxed { result.note = "the card shows Max"; return result }
+        }
+    }
     guard let price = card.price else {
-        result.note = "its price could not be read, so its level was not checked: nothing bought"
+        result.note = "its price could not be read, so " + (result.levelByInfo == nil ? "its level was not checked: " : "what it bought could not be counted: ") + "nothing bought"
         return result
     }
-    guard let shown = gainedOnCard(card, info, levels: state.levels) else {
-        result.note = "its price $\(abbreviated(price)) is not one the table has near level \(state.levels.level(info.key))"
-        return result
+    let shown = gainedOnCard(card, info, levels: state.levels)
+    if result.levelByInfo == nil {
+        guard let shown = shown else {
+            result.note = "its price $\(abbreviated(price)) is not one the table has near level \(state.levels.level(info.key))"
+            return result
+        }
+        // Levels the card shows beyond the count (free, or bought since the export): the level is the card's.
+        state.levels.saw(info.key, gained: shown)
+    } else if shown != state.levels.gained(info.key) {
+        // The price says another level than the info did (or none near it): the info's is the
+        // stat's, and the price's is kept beside it.
+        result.levelByPrice = shown.map { state.levels.workshopLevel(info.key) + $0 }
     }
-    // Levels the card shows beyond the count (free, or bought since the export): the level is the card's.
-    state.levels.saw(info.key, gained: shown)
     let levelNow = state.levels.level(info.key)
     result.levelBefore = levelNow
     let wanted = levelsStillWanted(buy, levelNow: levelNow)
     guard wanted > 0 else {
         result.alreadyThere = true
-        result.note = "its card says level \(levelNow): already at the \(buy.aim) this buy was for"
+        result.note = "its \(result.levelByInfo == nil ? "card" : "info") says level \(levelNow): already at the \(buy.aim) this buy was for"
         return result
     }
     var tally = BuyCount(info, start: state.levels.gained(info.key), cash: seen.upgradePanel.cash ?? cashNow())
@@ -562,10 +597,13 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     guard let cash = now.panel.cash ?? state.levels.export?.cash, let plan = state.plan(wave: wave, cash: cash), !plan.buys.isEmpty else { return (0, 0, []) }
     var taps = options.upgradeTaps, total = 0, cost = 0.0
     var lines: [[String: Any]] = []
+    // Each stat's info pop-up is read once a visit, at its first buy: later rungs go by the count.
+    var infoRead: Set<UpgradeKey> = []
     for buy in plan.buys where !stopRequested && taps > 0 {
         guard let info = state.table[buy.key] else { continue }
         let cashBefore = cashNow()
-        let result = buyLevels(info, buy: buy, state: state, taps: &taps)
+        let result = buyLevels(info, buy: buy, state: state, taps: &taps, checkInfo: !infoRead.contains(buy.key))
+        infoRead.insert(buy.key)
         // The cash after, from a look made after: never the one from before the buy.
         let cashAfter = cashNow()
         var line: [String: Any] = ["stat": info.name, "planned": buy.levels, "levels": result.levels, "cost": result.cost,
@@ -580,6 +618,8 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let note = result.note { line["note"] = note }
         line["aim"] = buy.aim
         if let level = result.levelBefore { line["levelBefore"] = level }
+        if let level = result.levelByInfo { line["levelByInfo"] = level }
+        if let level = result.levelByPrice { line["levelByPrice"] = level }
         lines.append(line)
         recordEvent("upgradeBought", line)
         total += result.levels

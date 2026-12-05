@@ -302,11 +302,13 @@ func heatFields(heat: HeatTabRead?, overheat: HeatTabRead?, changed: [(row: Heat
 /// How far the list is dragged for more rows, and from where.
 private let heatListDrag = (across: 0.5, from: 0.78, to: 0.45)
 
-/// The heat modal is open (`opened`): reads the tab it shows, the other when it is wanted (the
-/// Heat tab always, the Overheat tab when `overheatToo`), keeps a picture of each, leaves the
-/// modal on Heat (it opens where it was left), closes it by its X, and records what it read
-/// (`tournamentHeat`). `back` says a look shows the screen it was opened from. Nothing in it is
-/// tapped but its tabs and its X; never its (i). True when it closed.
+/// The heat modal is open (`opened`): reads the tab it shows when that is wanted (the Heat tab
+/// always, the Overheat tab when `overheatToo`), then the other when it is wanted, keeps a picture
+/// of each, closes it by its X, and records what it read (`tournamentHeat`). It is left on the tab
+/// read last, not switched back: it opens where it was left, and the next read starts from there
+/// (a third tap on a tab, back to Heat, was one more than any read needs). `back` says a look shows
+/// the screen it was opened from. Nothing in it is tapped but its tabs and its X; never its (i).
+/// True when it closed.
 @discardableResult
 func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> Bool {
     let catalog = battleConditions
@@ -355,13 +357,12 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     }
     var heat: HeatTabRead? = nil, overheat: HeatTabRead? = nil
     switch heatTab(in: now.words) {
-    case .overheat?: overheat = readTab(now)
+    case .overheat?: if overheatToo { overheat = readTab(now) }
     case .heat?: heat = readTab(now)
     case nil: break
     }
     if overheatToo, overheat == nil, !stopRequested, let seen = show(.overheat) { overheat = readTab(seen) }
-    // The Heat tab last, so the modal is left on it.
-    if heat == nil, !stopRequested, let seen = show(.heat) { heat = readTab(seen) } else if heatTab(in: now.words) != .heat, !stopRequested { _ = show(.heat) }
+    if heat == nil, !stopRequested, let seen = show(.heat) { heat = readTab(seen) }
     // Closed by its X, where the title says it is.
     var closedBy: String? = back(now) ? "it was not in the way" : nil
     for _ in 0..<3 where closedBy == nil && !stopRequested {

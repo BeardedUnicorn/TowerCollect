@@ -46,6 +46,11 @@ let knownPopUps = [
     // across on the title's line (the runs of 2026-12-04 21:42 and 22:27). The tab under the
     // title is "Overheat" too, 0.269 down: the title is only a word above 0.8.
     PopUp(name: tournamentHeatPopUp, title: #"^(TOURNAMENT\s*HEAT|OVERHEAT)$"#, closeAcross: 0.827, closeUp: 0, titleAbove: 0.8),
+    // Opened by a tap on an upgrade card's name (UpgradeInfoPopUp.swift). Its title is the
+    // upgrade's name, so it is told by its "Current Level" line (0.437 across, 0.475 down). It has
+    // no X: a tap outside it closes it, 0.296 across and 0.175 down, above its top left on the
+    // battlefield (2026-12-05).
+    PopUp(name: upgradeInfoPopUp, title: #"^Current\s*Level$"#, closeAcross: 0.296, closeUp: 0.30),
 ]
 
 enum Modal: String, Sendable { case none, waveInfo, stats }

@@ -327,6 +327,8 @@ final class Driver: @unchecked Sendable {
     var upgrades: UpgradeState? = nil
     /// The battle's perks: the bar that says when one was taken, and the list that names them.
     var perks = PerkWatch()
+    /// The upgrades whose info pop-up has been kept as a picture this run (by name).
+    var upgradeInfoKept: Set<String> = []
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).

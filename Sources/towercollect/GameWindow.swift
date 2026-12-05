@@ -724,7 +724,11 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             // No speed control. If the modal is open it is only hidden, and the set-up will close
             // the modal and pause. Otherwise no battle is showing yet: wait for one, so the script
             // can be launched first and the battle paused the moment it starts.
-            if recognise(image).contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
+            let words = recognise(image)
+            if words.contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
+            // So is it under a pop-up of the battle's (an upgrade's info, the perks, the heat): the
+            // set-up reads it, closes it and pauses. (Not ROUND STATS: that is over a battle's end.)
+            if knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { return }
             waiting = true
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
             fflush(stdout)
