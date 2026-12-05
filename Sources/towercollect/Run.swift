@@ -414,6 +414,11 @@ func runStats() -> Never {
                         // The export has just been written with this battle's levels, and its cash buys something.
                         // A sweep of STATS due within a fifth of its waves is made under the same pause.
                         buyDuringRun(state, why: "export", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
+                    } else if let state = driver.upgrades, upgradesDueByCash(state) {
+                        // The health look read the cash this wave, and it buys the preset's next level.
+                        // The cash is looked at again once the modal is closed, and the game paused only
+                        // when it still buys something.
+                        buyDuringRun(state, why: "cash", ifAffordable: true, thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
                     } else if let state = driver.upgrades, upgradesDueByWaves(state) {
                         // The preset asks for a visit every so many waves (`everyWaves`): a short battle
                         // sees one export or none. The cash is looked at first, and the game paused

@@ -85,6 +85,21 @@ private func multiplierLabel(_ text: String) -> String? {
     return text.lowercased() == "max" ? "Max" : text.replacingOccurrences(of: " ", with: "").lowercased()
 }
 
+/// The part of the battle screen the cash stands in ("$ 4.91M" at the top left), in the
+/// recogniser's fractions (up from the bottom).
+let cashPart = CGRect(x: 0, y: 0.88, width: 0.36, height: 0.09)
+
+/// The cash the battle screen shows, read from its own part of a picture alone: each health look
+/// sees it, the modal being closed then (`glimpseHealth`). Nil when it does not read.
+func cashOnBattleScreen(_ image: CGImage) -> Double? {
+    let words = recognise(image, region: cashPart).map { word in
+        // The recogniser gives a region's boxes in the region's own fractions.
+        Word(text: word.text, box: CGRect(x: cashPart.minX + word.box.minX * cashPart.width, y: cashPart.minY + word.box.minY * cashPart.height,
+                                          width: word.box.width * cashPart.width, height: word.box.height * cashPart.height))
+    }
+    return readUpgradePanel(words).cash
+}
+
 /// What words of the battle screen show of the upgrade panel. A screen with neither its heading
 /// nor the multiplier choices shows none of it (the modal is open, or a pop-up is over it).
 func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
@@ -218,6 +233,9 @@ final class UpgradeState: @unchecked Sendable {
     /// The wave of the last visit to the panel this battle, or of the last look at the cash that
     /// found nothing to buy: where the preset's `everyWaves` counts from.
     var lastVisitWave: Int? = nil
+    /// The cash the last health look read off the battle screen, and the wave it was read at
+    /// (`upgradesDueByCash`).
+    var cashSeen: (cash: Double, wave: Int)? = nil
 
     /// Whether this battle's levels are known: it was seen from its start, or an export of it has
     /// been read.
@@ -277,6 +295,7 @@ final class UpgradeState: @unchecked Sendable {
         battleBegan = nil
         unavailable = []
         lastVisitWave = nil
+        cashSeen = nil
         choose(from: export)
     }
 
@@ -287,6 +306,7 @@ final class UpgradeState: @unchecked Sendable {
         battleBegan = date
         unavailable = []
         lastVisitWave = nil
+        cashSeen = nil
         choose(from: export)
     }
 
@@ -745,11 +765,29 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
 }
 
 /// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`). Not while the
-/// card preset the choice went by is too old to buy by.
+/// card preset the choice went by is too old to buy by, nor when a health look has read the cash
+/// this wave: `upgradesDueByCash` has decided already, with the modal left open.
 func upgradesDueByWaves(_ state: UpgradeState) -> Bool {
     guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(),
-          let wave = titleTierWave(lastPanelKey).wave else { return false }
+          let wave = titleTierWave(lastPanelKey).wave, state.cashSeen?.wave != wave else { return false }
     return waveVisitDue(every: preset.everyWaves, wave: wave, lastVisitWave: state.lastVisitWave, levelsKnown: state.levelsKnown)
+}
+
+/// How many waves a visit by the cash waits after the last visit: the preset's `everyWaves`, or
+/// else --upgrade-every (5 unless said; 0: none).
+func cashVisitEvery(_ preset: UpgradePreset) -> Int { preset.everyWaves ?? options.upgradeEvery }
+
+/// Whether to visit the panel now by the cash a health look read this wave: it buys the next
+/// level the preset waits for, and `cashVisitEvery` waves have gone by since the last visit.
+/// Until 2026-12-05 a battle was bought for only when the game wrote its export, every five
+/// minutes: on the farm of 2026-12-04 the next level was affordable two seconds after each
+/// visit (the median), and the cash waited 36 waves for the next.
+func upgradesDueByCash(_ state: UpgradeState) -> Bool {
+    guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(),
+          let wave = titleTierWave(lastPanelKey).wave, let seen = state.cashSeen, seen.wave == wave,
+          waveVisitDue(every: cashVisitEvery(preset), wave: wave, lastVisitWave: state.lastVisitWave, levelsKnown: state.levelsKnown),
+          let plan = state.plan(wave: wave, cash: seen.cash) else { return false }
+    return !plan.buys.isEmpty
 }
 
 // MARK: - Probes
