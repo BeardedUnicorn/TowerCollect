@@ -526,11 +526,17 @@ function checkWaveInfo(run: Run): Tally[] {
   for (const battle of run.battles) {
     const tournament = battle.tournament
     let used = 0
+    let sprintBosses = 0
+    let lastWave: number | null = null
     for (const row of battle.rows) {
       if (!row.complete) continue
       if (row.stale && !tournament) continue
       used += 1
       const { tier, panelWave: wave } = row
+      // Whether the wave before was this battle's last row: in a tournament only such a row is
+      // surely past the Intro Sprint (below).
+      const followsLast = lastWave === wave - 1
+      lastWave = wave
       const where = { battle: battle.number, wave }
       const copy = nearestExport(battle, row.time)
       const account = copy?.account ?? null
@@ -543,6 +549,7 @@ function checkWaveInfo(run: Run): Tally[] {
           healthSkips: row.healthSkips,
           attackSkips: row.attackSkips,
           tournament,
+          league,
           waveAcceleratorLevel: account.waveAcceleratorLevel,
           waveAcceleratorMastery: account.waveAcceleratorMastery,
           enemyBalanceMastery: account.enemyBalanceMastery,
@@ -554,8 +561,9 @@ function checkWaveInfo(run: Run): Tally[] {
         }
       }
 
-      // The five ordinary chances, as one comparison a row.
-      const sdkChances = waveInfoSpawnChances(tier, wave)
+      // The five ordinary chances, as one comparison a row. A tournament's are its league's, where
+      // the SDK has read it (Gold, from 3.10.0), and its tier's otherwise.
+      const sdkChances = waveInfoSpawnChances(tier, wave, { tournament, league })
       const observedChances: Record<string, number | null> = {}
       let worst = 0
       let readable = true
@@ -587,6 +595,13 @@ function checkWaveInfo(run: Run): Tally[] {
           else if (isFleetEnemyType(type)) {
             const predicted = waveInfoSpawnChancePct(input)
             fleet.add(where, predicted === observedChance, observedChance - predicted, { enemy: type, observed: cell.chance, predicted })
+          }
+          else if (type === 'Boss' && tournament && !followsLast) {
+            // A tournament's Intro Sprint shows a boss on every wave it shows, nine skipped
+            // between (wave 1 among them); More Bosses' interval holds from the end of it. A row
+            // that does not follow the wave before may be one of the sprint's, so its Boss row is
+            // not compared.
+            sprintBosses += 1
           }
           else if (type === 'Boss' && (!tournament || league)) {
             const interval = computeWaveInfoBossWaveInterval({ tier, tournament, league })
@@ -636,6 +651,7 @@ function checkWaveInfo(run: Run): Tally[] {
       spawn.detail.push(`b${battle.number}${tournament ? ` (tournament, ${account.league ?? 'league unknown'})` : ''}: Wave Accelerator ${wa}; Enemy Balance mastery ${account.enemyBalanceMastery ?? 'none'}`)
     }
     if (tournament && !account?.league) boss.detail.push(`b${battle.number}: not compared, the tournament's league is not in an export`)
+    if (sprintBosses) boss.detail.push(`b${battle.number}: ${sprintBosses} row${sprintBosses === 1 ? '' : 's'} not following the wave before not compared (the Intro Sprint shows a boss on every wave it shows)`)
   }
   if (spawnPairs.size) spawn.detail.push(`SDK→game: ${[...spawnPairs].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} ×${n}`).join(', ')}`)
   if (speedOff.size) speed.detail.push(`off by type: ${[...speedOff].map(([k, n]) => `${k} ${n}`).join(', ')}`)
