@@ -732,7 +732,10 @@ met part way is read in full at once. Each read is a `perks` line with `active` 
 order and a kept picture of each screen read. The names are matched to TheTowerSDK's catalog
 (`perks.json`, written by `./capture` with `perks.ts`; `pnpm perks` does the same by hand): the
 nearest name by its letters, so a misread letter does not make a new perk, with the row as it was
-read kept as `raw`. Text that is no perk of the catalog is kept as read, with `"unmatched": true`.
+read kept as `raw`. "Unlock a Random Ultimate Weapon" is listed, once taken, as the weapon it gave
+("Chrono Field unlocked"): the catalog has those lines too, one per weapon, from TheTowerSDK's
+`listPerkUnlockTexts`, and such a row is perk 11 with the line as `unlock` and the weapon's index
+as `ultimateWeapon`. Text that is no perk of the catalog is kept as read, with `"unmatched": true`.
 The tool taps the bar or the button, drags the list and taps the X; never a perk, and never the
 panel's Auto Pick Perks box.
 

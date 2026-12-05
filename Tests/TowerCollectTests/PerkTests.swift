@@ -29,6 +29,10 @@ private let catalogJSON = #"""
 {"index":40,"pool":"trade_off","name":"x1.50 Tower Damage, but Bosses Have 8x Health","maxLevel":1},
 {"index":41,"pool":"trade_off","name":"x1.80 Coins, but Tower Max Health -70%","maxLevel":1},
 {"index":47,"pool":"trade_off","name":"Tower Health Regen x8.00, but Tower Max Health -60%","maxLevel":1}
+],"unlocks":[
+{"text":"Chain Lightning unlocked","perkIndex":11,"ultimateWeaponIndex":0},
+{"text":"Death Wave unlocked","perkIndex":11,"ultimateWeaponIndex":2},
+{"text":"Chrono Field unlocked","perkIndex":11,"ultimateWeaponIndex":3}
 ]}
 """#
 private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
@@ -38,6 +42,10 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         #expect(catalog.perks.count == 14 && catalog.source == "@beardedunicorn/thetowersdk 3.9.0")
         #expect(catalog.perks[12] == Perk(index: 41, pool: "trade_off", name: "x1.80 Coins, but Tower Max Health -70%", maxLevel: 1))
         #expect(throws: PerkError.self) { try parsePerkCatalog(Data(#"{"upgrades":[]}"#.utf8)) }
+        #expect(catalog.unlocks.count == 3 && catalog.unlocks[2] == PerkUnlock(text: "Chrono Field unlocked", perkIndex: 11, ultimateWeaponIndex: 3))
+        // One written before TheTowerSDK 3.9.0 has no unlock lines.
+        #expect(try parsePerkCatalog(Data(#"{"perks":[]}"#.utf8)).unlocks.isEmpty)
+        #expect(throws: PerkError.self) { try parsePerkCatalog(Data(#"{"perks":[],"unlocks":[{"text":"Spotlight unlocked"}]}"#.utf8)) }
     }
 
     @Test func anExactNameIsItsPerk() {
@@ -232,10 +240,22 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
     @Test(.enabled(if: fullCatalog != nil)) func theProbedListIsNamed() throws {
         let listed = perksListed(in: probedWords(), catalog: try #require(fullCatalog))
         #expect(listed.map { $0.match.perk?.index } == [14, 23, 7, 0, 5, 3, 41])
+        #expect(listed.allSatisfy { $0.match.unlock == nil })
         #expect(listed.map { $0.match.raw } == ["x1.25 Defense Absolute", "Extra set of inner mines", "Orbs +2", "x2.18 max health", "Interest x1.64",
                                                 "x1.74 all coins bonuses", "x1.82 coins, but tower max health -70.0%"])
         // The value a row shows is what the perk has come to.
         #expect(listed[3].values == ["2.18"] && listed[6].values == ["1.82", "70.0"])
+    }
+
+    /// Each weapon's line is perk 11 and that weapon, and none is near enough another perk to be it.
+    @Test(.enabled(if: fullCatalog != nil)) func everyUnlockLineOfTheSDKsIsItsWeapon() throws {
+        let full = try #require(fullCatalog)
+        #expect(full.unlocks.count == 9)
+        for unlock in full.unlocks {
+            let match = full.match(unlock.text)
+            #expect(match.perk?.index == 11 && match.unlock == unlock, "\(unlock.text)")
+        }
+        #expect(full.match("No Perks Unlocked").perk == nil)
     }
 
     @Test func thePerksOfAListAreNamedOnceEachInOrder() {
@@ -460,16 +480,24 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
     Perk(index: 6, pool: "standard", name: "Land Mine Damage x3.50", maxLevel: 5),
     Perk(index: 11, pool: "standard", name: "Unlock a Random Ultimate Weapon", maxLevel: 1),
     Perk(index: 26, pool: "ultimate_weapon", name: "Chrono Field Duration +5s", maxLevel: 1),
-])
+], unlocks: catalog.unlocks)
 
 @Suite struct PerkUnlockTests {
     // The run of 2026-12-04: the list showed "Chrono Field unlocked" among eleven rows, and ten
-    // were read (perks-2026-12-04T19-09-23-615-2.png). It is perk 11, written as what it unlocked.
+    // were read (perks-2026-12-04T19-09-23-615-2.png). It is perk 11, written as what it unlocked:
+    // a line of the SDK's (listPerkUnlockTexts), which perks.ts writes into the catalog.
     @Test func aWeaponUnlockedIsPerk11() {
         let match = catalogWithUnlock.match("Chrono Field unlocked")
-        #expect(match.perk?.index == 11)
+        #expect(match.perk?.index == 11 && match.distance == 0)
         #expect(match.object["raw"] as? String == "Chrono Field unlocked")
-        #expect(catalogWithUnlock.match("Death Wave unIocked").perk?.index == 11)
+        #expect(match.object["unlock"] as? String == "Chrono Field unlocked" && match.object["ultimateWeapon"] as? Int == 3)
+        // Matched by its letters, as a perk's name is.
+        let misread = catalogWithUnlock.match("Death Wave unIocked")
+        #expect(misread.perk?.index == 11 && misread.unlock?.ultimateWeaponIndex == 2 && misread.distance == 1)
+        // A weapon the catalog has no line for is not guessed at.
+        #expect(catalogWithUnlock.match("Spotlight unlocked").perk == nil)
+        // A perk's name is not an unlock.
+        #expect(catalogWithUnlock.match("x1.15 Damage").unlock == nil)
         // Not the UW perk of the same weapon, and not a word alone.
         #expect(catalogWithUnlock.match("Chrono Field Duration +5s").perk?.index == 26)
         #expect(catalogWithUnlock.match("unlocked").perk == nil)
