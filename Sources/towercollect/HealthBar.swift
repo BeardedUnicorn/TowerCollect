@@ -577,6 +577,13 @@ func glimpseHealth() {
     if environment["TOWER_DRIVE_DEBUG"] != nil {
         FileHandle.standardError.write(String(format: "health look: %@, %@ after %.2fs\n", read == nil ? "bar NOT read" : "bar read", back ? "back on STATS" : "NOT back by place", seconds).data(using: .utf8)!)
     }
+    // --upgrades: the cash at the top left, from the last picture of the bar, read once the tile
+    // has been clicked: the loop buys as soon as it covers the preset's next level (`upgradesDueByCash`).
+    if let state = driver.upgrades, state.preset != nil, cashVisitEvery(state.preset!) > 0, let image = barPictures.last,
+       let wave = titleTierWave(lastPanelKey).wave {
+        if let cash = cashOnBattleScreen(image) { state.cashSeen = (cash, wave) }
+        laps.lap("health look: cash")
+    }
     // --gems: a gem in those pictures is noted, and the loop's next look takes it. Looked for
     // once the tile has been clicked: the modal is not kept closed any longer for it.
     if !barPictures.isEmpty {

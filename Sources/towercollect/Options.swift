@@ -73,6 +73,9 @@ struct Options: Sendable {
     var upgradePresets: String? = nil
     /// Taps a visit to the upgrade panel may make, so the game is not held paused for long.
     var upgradeTaps = 300
+    /// A visit to the upgrade panel by the cash the health looks read, at most every this many
+    /// waves (a preset's `everyWaves` comes first). 0: none, only when the export is written.
+    var upgradeEvery = 5
     var upgradesProbe = false
     var upgradesPlan: String? = nil
     var upgradesRead: String? = nil
@@ -91,6 +94,16 @@ struct Options: Sendable {
 
 
 func fail(_ message: String) -> Never {
+    var message = message
+    // The game's window as it was when the run gave up, kept for whoever looks into why: the
+    // set-up of 2026-12-05 02:34 could not read the speed, and nothing showed what covered it.
+    // (Not from a lane, and only once the run has a folder: an option's error has neither.)
+    let lane = (Thread.current.name ?? "").hasSuffix("reader") || Thread.current.name == "writer"
+    if !lane, !outDir.isEmpty, FileManager.default.fileExists(atPath: outDir), let window = findWindow(owner: options.app),
+       let image = picture(of: window) {
+        let file = "failed-\(captureStamp().name).png"
+        if writePNG(image, to: "\(outDir)/\(file)") { message += " (The game's window as it was is kept as \(file).)" }
+    }
     reportFailure(message)
     // What has been screenshotted is still read and written. (Not from a lane: it cannot wait for itself.)
     if capturing, !(Thread.current.name ?? "").hasSuffix("reader"), Thread.current.name != "writer" {
@@ -217,6 +230,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             options.tier = v
         case "--upgrades": options.upgrades = try value(flag)
         case "--upgrade-presets": options.upgradePresets = try value(flag)
+        case "--upgrade-every":
+            guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--upgrade-every needs a whole number of waves, 0 or more") }
+            options.upgradeEvery = v
         case "--upgrade-taps":
             guard let v = Int(try value(flag)), v >= 1 else { throw OptionError("--upgrade-taps needs a whole number of taps, 1 or more") }
             options.upgradeTaps = v
@@ -276,6 +292,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         throw OptionError("\(flag) goes with --upgrades or --upgrades-plan")
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
+    if given.contains("--upgrade-every"), options.upgrades == nil { throw OptionError("--upgrade-every goes with --upgrades") }
     if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe { throw OptionError("--foreground-clicks goes with --stats") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }

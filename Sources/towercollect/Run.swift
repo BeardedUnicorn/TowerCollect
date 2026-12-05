@@ -66,6 +66,19 @@ func onBattery() -> Bool {
     return (source as String) == "Battery Power"
 }
 
+/// Which TheTowerSDK wrote the catalogs beside the tool ("@beardedunicorn/thetowersdk 3.9.0"):
+/// each says it as `source`. The small ones are tried first; nil when none is there.
+func sdkSource() -> String? {
+    for name in ["cards.json", "battle-conditions.json", "perks.json", "in-run-upgrades.json"] {
+        let path = "\(packageFolder?.path ?? ".")/\(name)"
+        guard let data = FileManager.default.contents(atPath: path),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let source = root["source"] as? String, !source.isEmpty else { continue }
+        return source
+    }
+    return nil
+}
+
 /// What the run was made with, written once as `run.json` beside its readings: whoever reads
 /// the files later has the options, the speed, the window's size and the tool's commit there.
 /// `schema` goes up when a field of readings.jsonl or events.jsonl changes its meaning.
@@ -92,6 +105,8 @@ func writeRunFile() {
     ]
     if options.stats { object["gameSpeed"] = options.gameSpeed }
     if let commit = toolCommit() { object["commit"] = commit }
+    // The TheTowerSDK the catalogs it names things by were written from.
+    if let source = sdkSource() { object["sdkVersion"] = source }
     // The game's build, by its own export (written every five minutes while it runs).
     if let export = findGameExport().flatMap(readGameExport) {
         if let version = export.gameVersion { object["gameVersion"] = version }
@@ -266,6 +281,7 @@ func runStats() -> Never {
     var ended = false
     driver.extraLooks = 0
     driver.lastSweepWave = nil
+    driver.lastSweepTrip = nil
     driver.waveSeenAt = Date()
     var outageSaid = false
     var sleepWatch = SleepWatch()
@@ -398,6 +414,11 @@ func runStats() -> Never {
                         // The export has just been written with this battle's levels, and its cash buys something.
                         // A sweep of STATS due within a fifth of its waves is made under the same pause.
                         buyDuringRun(state, why: "export", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
+                    } else if let state = driver.upgrades, upgradesDueByCash(state) {
+                        // The health look read the cash this wave, and it buys the preset's next level.
+                        // The cash is looked at again once the modal is closed, and the game paused only
+                        // when it still buys something.
+                        buyDuringRun(state, why: "cash", ifAffordable: true, thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
                     } else if let state = driver.upgrades, upgradesDueByWaves(state) {
                         // The preset asks for a visit every so many waves (`everyWaves`): a short battle
                         // sees one export or none. The cash is looked at first, and the game paused
@@ -417,7 +438,7 @@ func runStats() -> Never {
                 driver.titleSeenAt = started
                 if key != lastPanelKey { newWave(key, away: away) }
                 if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
+                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles, context: driver.rowContext))
                     driver.tableTaken = true
                 }
                 if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }

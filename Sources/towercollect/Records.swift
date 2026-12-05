@@ -139,7 +139,7 @@ func describe(_ reading: Reading) -> String {
 /// (One that arrives as a file already written, with no picture, is deleted here if it is not.)
 func record(_ reading: Reading, capturedAt: String, path: String, stats taken: StatsReading? = nil, visit: Double? = nil, image: CGImage? = nil,
             statsAt: String? = nil, waveSeconds: Double? = nil, readerSeconds: Double? = nil, skippedBefore: Int? = nil, unseenBefore: Int? = nil,
-            health: WaveHealth? = nil) {
+            health: WaveHealth? = nil, context: RowContext = RowContext(), stopped: Bool = false) {
     count += 1
     let changed = reading.panelOpen && reading.signature != lastSignature
     let sample = options.keepEvery > 0 && (count - 1) % options.keepEvery == 0
@@ -173,6 +173,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // When the count was taken and how long the wave lasted: the count is the last look before
     // the wave turned, so it is short of the wave's end by up to one look.
     if let statsAt = statsAt { about["statsCapturedAt"] = statsAt }
+    // The run ended while the wave was under way: its count is part of the wave, not its end.
+    if stopped, taken != nil { about["statsAt"] = "stop" }
     if let seconds = waveSeconds { about["waveSeconds"] = (seconds * 100).rounded() / 100 }
     if let seconds = readerSeconds { about["readerSeconds"] = (seconds * 1000).rounded() / 1000 }
     // Wave numbers the title jumped over to reach this wave: the game never showed them (its
@@ -182,6 +184,10 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // while it was away.
     if let unseen = unseenBefore, unseen > 0 { about["wavesUnseenBefore"] = unseen }
     if let battle = battle { about["battle"] = battle }
+    // What the row is of: a tournament (whose bar is the heat's), and the speed the game ran at.
+    if context.tournament { about["tournament"] = true }
+    if let heat = reading.heatBarWave { about["heatBarWave"] = heat }
+    if let speed = context.gameSpeed { about["gameSpeed"] = speed }
     // The tower's health, on the waves a look was made with the modal closed (HealthBar.swift).
     if let health = health { about["health"] = health.fields }
     // The STATS tab's Utility section for this wave, when the driver visited it (Utility.swift).
@@ -260,6 +266,7 @@ struct Row: Sendable {
     /// Wave numbers the title jumped over to reach this wave (see `Driver.startNextTrip`).
     var skippedBefore: Int? = nil
     var unseenBefore: Int? = nil
+    var context = RowContext()
 }
 
 /// A row waits this long for its STATS reading, then is written without one.
@@ -273,7 +280,7 @@ func flushHeld() {
 /// One reading per wave: the first complete read of each wave is written, and every later look at
 /// the same wave is discarded. A wave that never reads completely is written as incomplete.
 func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, trip: Int? = nil, image: CGImage? = nil, readerSeconds: Double? = nil,
-                       skippedBefore: Int? = nil, unseenBefore: Int? = nil) {
+                       skippedBefore: Int? = nil, unseenBefore: Int? = nil, context: RowContext = RowContext()) {
     guard reading.panelOpen, let tier = reading.tier, let wave = reading.panelWave else {
         try? FileManager.default.removeItem(atPath: path)
         return
@@ -283,7 +290,7 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
         watchedWave = (tier, wave)
         watchedWaveWritten = false
     }
-    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image, readerSeconds: readerSeconds, skippedBefore: skippedBefore, unseenBefore: unseenBefore)
+    let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image, readerSeconds: readerSeconds, skippedBefore: skippedBefore, unseenBefore: unseenBefore, context: context)
     if watchedWaveWritten {
         try? FileManager.default.removeItem(atPath: path)
     } else if reading.complete {
@@ -346,7 +353,8 @@ func writeReadyRows(force: Bool = false) {
         }
         record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image,
                statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore,
-               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) })
+               unseenBefore: first.unseenBefore, health: first.trip.flatMap { healthLog.take($0) }, context: first.context,
+               stopped: first.trip.map { stoppedTrips.contains($0) } ?? false)
         // Written before its wave's count came (the wait ran out): the count is still on its
         // way through the STATS lane, and is written as a line of its own when it arrives.
         if stats == nil, !force, let trip = first.trip, !finishedTrips.contains(trip), let tier = first.reading.tier, let wave = first.reading.panelWave {
@@ -361,9 +369,10 @@ func writeReadyRows(force: Bool = false) {
 /// the fields the row would have carried. (It was once dropped: on 2026-12-03 the STATS lane
 /// fell minutes behind on a Mac that had slowed, and 123 rows went without counts that stats.csv
 /// has.) It has no `panelWave`, so whoever reads the rows by that does not take it for one.
-func lateStatsLine(_ stats: StatsReading, battle: Int, tier: Int, wave: Int, statsAt: String, waveSeconds: Double?) -> String {
+func lateStatsLine(_ stats: StatsReading, battle: Int, tier: Int, wave: Int, statsAt: String, waveSeconds: Double?, confirmedBy: String? = nil) -> String {
     var object: [String: Any] = ["kind": "lateStats", "battle": battle, "tier": tier, "wave": wave, "stats": stats.texts,
                                  "statsReader": stats.fromLayout ? "layout" : stats.byGlyph ? "glyph" : "vote", "statsAt": "end", "statsCapturedAt": statsAt]
+    if let by = confirmedBy { object["confirmedBy"] = by }
     if !stats.more.isEmpty { object["statsMore"] = stats.more }
     if let seconds = waveSeconds { object["waveSeconds"] = (seconds * 100).rounded() / 100 }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) else { return "{}" }
@@ -408,9 +417,10 @@ func tripFinished(_ trip: Int, seconds: Double? = nil) {
             lastStatsWave = wave
         }
         append(statsCsvLine(kept.stats, capturedAt: kept.capturedAt, file: kept.name, battle: statsBattle), to: statsCsvPath)
+        // The screenshot's name begins with when it was taken, to the millisecond.
+        let at = kept.name.hasSuffix("-stats.png") ? String(kept.name.dropLast("-stats.png".count)) : kept.capturedAt
+        unconfirmedCount = kept.stats.complete ? nil : (kept.stats, at, seconds ?? tripSeconds[trip])
         if kept.stats.complete, let tier = kept.stats.tier, let wave = kept.stats.wave {
-            // The screenshot's name begins with when it was taken, to the millisecond.
-            let at = kept.name.hasSuffix("-stats.png") ? String(kept.name.dropLast("-stats.png".count)) : kept.capturedAt
             if let late = rowsWithoutStats[trip], late.tier == tier, late.wave == wave {
                 // Its row has gone out without it.
                 append(lateStatsLine(kept.stats, battle: late.battle, tier: tier, wave: wave, statsAt: at, waveSeconds: seconds ?? tripSeconds[trip]), to: jsonPath)
@@ -440,8 +450,23 @@ func tripLasted(_ trip: Int, seconds: Double) {
     tripSeconds[trip] = seconds
 }
 
+/// The battle has ended and its ROUND STATS says how many enemies it had (`total`, of the battle
+/// ending at `wave`). The last count kept, if it did not read completely and says the same of the
+/// same wave, was right: it is written for its row as a `lateStats` line with
+/// `"confirmedBy": "roundStats"`. (The last count of the battle of 2026-12-04 08:21, 176618, was
+/// what ROUND STATS said, and was left out of its row: the Scatters' splits it stood above its
+/// type rows by had grown on that last look, and a new gap waits for a second look.)
+func confirmLastCount(total: Double, wave: Int?) {
+    defer { unconfirmedCount = nil }
+    guard let count = unconfirmedCount, count.stats.value("Total Enemies") == total, let tier = count.stats.tier,
+          let counted = count.stats.wave, wave.map({ $0 == counted }) ?? true else { return }
+    append(lateStatsLine(count.stats, battle: max(1, battlesWritten), tier: tier, wave: counted, statsAt: count.at, waveSeconds: count.seconds,
+                         confirmedBy: "roundStats"), to: jsonPath)
+}
+
 /// The run is ending: every wave still under way is over.
 func finishEveryTrip() {
+    stoppedTrips.formUnion(tripStats.keys)
     for trip in tripStats.keys.sorted() { tripFinished(trip) }
 }
 

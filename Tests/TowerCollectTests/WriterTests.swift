@@ -24,6 +24,8 @@ extension SharedStateTests {
         tripSeconds = [:]
         rowsWithoutStats = [:]
         lateStatsSaid = false
+        unconfirmedCount = nil
+        stoppedTrips = []
         battlesWritten = 1
         lastRowWave = nil
         statsBattle = 1
@@ -136,6 +138,41 @@ extension SharedStateTests {
     func rows() -> [[String: Any]] {
         guard let text = try? String(contentsOfFile: jsonPath, encoding: .utf8) else { return [] }
         return text.split(whereSeparator: \.isNewline).map { (try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) ?? [:] }
+    }
+
+    /// The battle's last count did not read completely (its gap above the type rows was new), and
+    /// ROUND STATS says the same Total Enemies of the same wave: it is written for its row, marked so.
+    @Test func aLastCountRoundStatsSaysIsRightIsWritten() {
+        see(wave(1644), trip: 1)
+        var last = stats(1644, total: 176_618)
+        last.texts["Rays"] = nil
+        statsArrived(last, trip: 1, final: true)
+        #expect(written() == ["W1644"])
+        confirmLastCount(total: 176_617, wave: 1644)
+        #expect(rows().count == 1)
+        statsArrived(last, trip: 2, final: true)
+        confirmLastCount(total: 176_618, wave: 1643)
+        #expect(rows().count == 1)
+        statsArrived(last, trip: 3, final: true)
+        confirmLastCount(total: 176_618, wave: 1644)
+        let late = rows().last ?? [:]
+        #expect(late["kind"] as? String == "lateStats" && late["confirmedBy"] as? String == "roundStats" && late["wave"] as? Int == 1644)
+        #expect((late["stats"] as? [String: String])?["Total Enemies"] == "176618")
+        // Once only, and a complete count after it puts it by.
+        confirmLastCount(total: 176_618, wave: 1644)
+        #expect(rows().count == 2)
+    }
+
+    /// The run stops part way through a wave: its row says its count is not the wave's end.
+    @Test func aCountTakenAsTheRunStopsIsMarkedSo() {
+        see(wave(3), trip: 1)
+        statsArrived(stats(3, total: 42), trip: 1, final: true)
+        see(wave(4), trip: 2)
+        statsArrived(stats(4, total: 50), trip: 2, final: false)
+        finishEveryTrip()
+        flushHeld()
+        writeReadyRows(force: true)
+        #expect(rows().map { $0["statsAt"] as? String } == ["end", "stop"])
     }
 
     @Test func aCountTheBattleBeforeLeftBehindIsNotThisBattles() {

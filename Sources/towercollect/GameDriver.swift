@@ -380,6 +380,7 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
             if !must, [Screen.battleEnded, .mainMenu].contains(seen.screen) { return .battleOver }
             Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue
         }
+        driver.speedSeen = speed.value
         if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return .reached }
         if let before = last, (before - target) * (speed.value - target) < 0, sent == 1 {
             // One click took the speed from one side of the target to the other: the game has no
@@ -809,9 +810,15 @@ func visitWaveInfo() {
             // meant has gone unread.
             pipeline.noWaveInfo(for: currentTrip)
             pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
-            driver.startNextTrip(key)
+            // How long the title went unseen says whether a jump was watched (skipped) or not
+            // (unseen): a visit stalled by a capture outage took two minutes on 2026-12-04, and
+            // the four waves it missed were counted as two skipped and two gone with no word.
+            let now = Date()
+            let away = now.timeIntervalSince(driver.titleSeenAt)
+            driver.titleSeenAt = now
+            driver.startNextTrip(key, away: away)
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles, context: driver.rowContext))
         driver.tableTaken = true
     } else {
         pipeline.noWaveInfo(for: currentTrip)
@@ -867,7 +874,7 @@ func setUpForStats(again: Bool = false) {
             driver.tripBeganAt = Date()
             driver.tripHeld = 0
         }
-        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles))
+        pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles, context: driver.rowContext))
         driver.tableTaken = true
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {
@@ -1065,6 +1072,7 @@ func restartBattle() -> Bool {
     nothingKnownSince = nil
     // The new battle's waves are counted to its first sweep from its first wave seen.
     driver.lastSweepWave = nil
+    driver.lastSweepTrip = nil
     return true
 }
 

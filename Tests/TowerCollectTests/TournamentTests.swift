@@ -157,6 +157,18 @@ private let overheatTabWords: [(String, Double, Double)] = [
         #expect(watch.next == 30)
     }
 
+    /// In a tournament the bar above the modal is the heat's: read as the header it ran nine behind
+    /// the title in the Intro Sprint, and every row of 2026-12-05 was called stale.
+    @Test func aTournamentsBarIsNoHeaderToTheWave() {
+        var reading = Reading(tier: 5, panelWave: 250, headerWave: 241)
+        #expect(reading.stale)
+        reading.takeBarAsHeat()
+        #expect(!reading.stale && reading.headerWave == nil && reading.heatBarWave == 241)
+        var unread = Reading(tier: 5, panelWave: 250)
+        unread.takeBarAsHeat()
+        #expect(unread.heatBarWave == nil && !unread.stale)
+    }
+
     @Test func aTournamentsBoxSaysItsLeague() {
         let said = gameStats(wordsUp([("GAME STATS", 0.5, 0.76), ("Wave 755", 0.5, 0.71), ("Tier 5+", 0.5, 0.615), ("RETRY", 0.3, 0.3), ("HOME", 0.7, 0.3)]))
         #expect(said["tier"] as? Int == 5)
@@ -204,6 +216,15 @@ extension SharedStateTests {
         #expect(said["league"] as? String == "Gold" && said["rank"] as? Int == 6)
         #expect(said["coinsEarned"] as? String == "2.98M" && said["adCoinsEarned"] as? String == "1.49M")
         #expect(seen.word(#"^MORE\s*STATS$"#) != nil)
+    }
+
+    /// A Wave Info panel of the Intro Sprint (W250, its bar "241 / 250"), read as the lane reads it.
+    @Test(.enabled(if: root != nil)) func theKeptSprintPanelIsNotStale() {
+        guard let root = Self.root, let image = loadImage("\(root)/2026-12-05T02-45-46/2026-12-05T02-45-49-643.png") else { return }
+        var reading = readPanel(image)
+        #expect(reading.panelWave == 250 && reading.headerWave == 241 && reading.stale)
+        reading.takeBarAsHeat()
+        #expect(!reading.stale && reading.heatBarWave == 241)
     }
 
     @Test(.enabled(if: root != nil)) func theTileOfAKeptTournamentSaysItIsOne() {

@@ -501,5 +501,14 @@ extension SharedStateTests {
         #expect(lines[0].hasPrefix("Utility: 1 wave read, 1 completely") && lines[0].contains("A visit took 3.0s on average (0% of the run away from Total Enemies)."))
         #expect(lines[1].contains("1 visit ran over the end of the wave"))
     }
+
+    /// A run whose waves were all too short to leave says so: the tournaments of 2026-12-05 had no
+    /// Utility row and no closing line.
+    @Test func wavesTooShortAreAccountedForWithNoVisit() {
+        #expect(utilityAccount(ran: 600).isEmpty)
+        utilityState.declined = 28
+        let lines = utilityAccount(ran: 600)
+        #expect(lines.count == 2 && lines[0].hasPrefix("Utility: 0 waves read") && lines[1].contains("28 waves were too short to leave"))
+    }
 }
 }

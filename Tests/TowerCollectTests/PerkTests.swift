@@ -64,6 +64,9 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         #expect(catalog.match("Perk Wave Reqiurement -20.00%").perk?.index == 10)
         #expect(catalog.match("х1.20 Мах Health").perk?.index == 0)
         #expect(catalog.match("Golden Tovver Bonus x1.5").perk?.index == 24)
+        // A 1 read as a letter after its sign is the digit; a letter in a word is not.
+        #expect(catalog.match("Orbs +I").perk?.index == 7 && catalog.match("Orbs + l").perk?.index == 7)
+        #expect(catalog.match("x1.15 Damage").perk?.index == 1 && catalog.match("Orbs +Island").perk == nil)
         // What was read is kept beside the catalog's name.
         let match = catalog.match("x1.75 Halth Regen")
         #expect(match.perk?.index == 2 && match.distance == 1 && match.object["raw"] as? String == "x1.75 Halth Regen")
@@ -551,4 +554,21 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
         // A battle met part way: the bar's count was never all of them.
         #expect(reconcilePerks(barTaken: 1, fromStart: false, picks: picks) == nil)
     }
+}
+
+// It reads through the recogniser in use, which other tests replace: it runs with them, one at a time.
+extension SharedStateTests {
+/// The list as the run of 2026-12-04 19:08 kept it at wave 1652, when TOWER_FIXTURES_ROOT names the runs.
+@Suite struct SavedPerkListTests {
+    private static let root = ProcessInfo.processInfo.environment["TOWER_FIXTURES_ROOT"]
+
+    /// Its top row, "Orbs +1", the perk just taken, was read "Orbs +I" and named nothing: the perk
+    /// was booked at the next read, 83 waves on.
+    @Test(.enabled(if: root != nil)) func theTopOfTheListAt1652NamesTheOrb() throws {
+        guard let root = Self.root, let image = loadImage("\(root)/2026-12-04T19-08-59/perks-2026-12-04T19-34-37-248.png") else { return }
+        let listed = perksListed(in: recognise(image), catalog: catalog)
+        #expect(listed.first?.match.perk?.index == 7)
+        #expect(listed.contains { $0.match.perk?.index == 0 } && listed.contains { $0.match.perk?.index == 10 })
+    }
+}
 }
