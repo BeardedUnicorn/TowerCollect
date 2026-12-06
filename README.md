@@ -748,6 +748,18 @@ were measured on the runs of 2026-12-04 and 2026-12-05 and on saved screenshots:
 | Reading the cash | only on the upgrade panel | every look, about 70 ms with its wait, off the driver |
 | A tap | pressed 0.08 s | 0.04 s |
 
+Since the battle screen became home (the run of 2026-12-05 21:23, nine minutes at x5, T7):
+
+| | Staying on STATS | At home on the battle screen |
+|---|---|---|
+| STATS read | Total Enemies twice a second (247 ms each), Utility on a third of waves (3.2 s a visit), the whole list every ten waves | the whole list every wave, filmed with the game running: 2.7 s; the wave's cycle 5.7 s of an 8 s wave |
+| Rows with Utility and the survival sections | about one in three | every one |
+| An upgrade visit | 9.3 s, 5.1 s paused | 4.7 s, 4.2 s paused; a card found in 0.57 s (0.94 s) |
+| The upgrade panel at the set-up | 20.7 s, a fifth of the window at a time | 7.5 s, each tab filmed |
+| The perk list | 14.3 s, paused | 5.1 s, not paused |
+| An info pop-up | 1.4 s | 0.54 s |
+| Waves gone by unseen | — | none |
+
 How it is done:
 
 - **One request at a time, the driver's first.** The system recogniser answers one request at a
