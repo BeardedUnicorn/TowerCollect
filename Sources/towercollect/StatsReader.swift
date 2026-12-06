@@ -377,7 +377,9 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             let label = m[1].trimmingCharacters(in: .whitespaces)
             guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), read[name] == nil else { continue }
             let count = repairCount(m[2])
-            if panelAmount(count) != nil { read[name] = count }
+            // Only a form the tab writes: "26.75K" read as "2675K" (its point lost) was taken at
+            // wave 3077 on 2026-12-05, and every count after it looked to have fallen below it.
+            if panelAmount(count) != nil, isWrittenFigure(count) { read[name] = count }
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
         if let pitch = utilityState.home.withLock({ $0?.pitch }) { reading.rowsStand = statsRowsStand(statsLabels(words), pitch: pitch) }
@@ -405,7 +407,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
                 guard let text = recognise(shot, as: preparation, region: cell, level: level).first?.text else { continue }
                 let count = repairCount(text)
-                if panelAmount(count) != nil { reading.texts[name] = count; break }
+                if panelAmount(count) != nil, isWrittenFigure(count) { reading.texts[name] = count; break }
             }
         }
         let notFallen = statsNotFallen(&reading, look: look)

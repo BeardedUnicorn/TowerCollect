@@ -336,8 +336,13 @@ final class ReadPipeline: @unchecked Sendable {
     /// recogniser failing, "unread" not at all. Only the STATS lane touches it.
     private var statsWay = "read"
 
+    /// The trips whose count as their wave ended has been read completely: the second frame the
+    /// film takes of it (Home.swift) is then not read. Only the STATS lane touches it.
+    private var endsRead: Set<Int> = []
+
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
+        if job.endOfWave, endsRead.contains(job.trip) { return }
         guard let image = job.image ?? loadImage(job.path) else {
             try? FileManager.default.removeItem(atPath: job.path)
             return
@@ -349,6 +354,10 @@ final class ReadPipeline: @unchecked Sendable {
                                                   regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
         if job.endOfWave, let expected = expected { (read.tier, read.wave) = (expected.tier, expected.wave) }
         let stats = read
+        if job.endOfWave, stats.complete {
+            endsRead.insert(job.trip)
+            endsRead = endsRead.filter { $0 > job.trip - 50 }
+        }
         if !job.endOfWave { noteStatsOff(stats, moves: job.moves) }
         var homeY: Double? = nil
         defer { if !job.endOfWave { noteStatsRest(stats, homeY: homeY, moves: job.moves) } }

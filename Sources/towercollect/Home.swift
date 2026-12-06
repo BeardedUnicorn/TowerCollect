@@ -126,7 +126,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         if let region = tileRegion() {
             let signature = regionSignature(image, region: region)
             let changed = signature.flatMap { now in home.tileSignature.map { now.distance(to: $0) ?? 99 } } ?? 99
-            if (changed > 3 && now.timeIntervalSince(home.tileReadAt) >= 0.15) || now.timeIntervalSince(home.tileReadAt) >= 0.5 {
+            if (changed > 3 && now.timeIntervalSince(home.tileReadAt) >= 0.15) || now.timeIntervalSince(home.tileReadAt) >= 1 {
                 home.tileSignature = signature
                 home.tileReadAt = now
                 if let wave = timed("home: the tile read", { tileWave(image) }) {
@@ -144,16 +144,24 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         }
         // Once a wave, after the turn: the tower strip (with the coin multiplier) and the perk bar.
         if home.stripDue, health != nil {
+            // The tower strip and the coin multiplier beside it, one read once a wave: the
+            // multiplier was watched only on the whole looks of trips.
             home.stripDue = false
-            hudReader.readStrip(image, hudPlace(at: captureStamp().name))
+            let words = timed("home: the strip read") { recogniseParts(image, [towerStripAndMultiplierRegion]) }
+            let strip = towerStripIn(words)
+            if strip.damage != nil || strip.regen != nil {
+                let place = hudPlace(at: captureStamp().name)
+                stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at)
+            }
+            noteCoinMultiplier(words: words)
         }
         if home.barDue || driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead, health != nil, now.timeIntervalSince(home.barAt) >= 0.5 {
             home.barDue = false
             home.barAt = now
             watchPerkBar(in: image)
         }
-        // The cash and coins, twice a second (the lane passes over a picture that has not changed).
-        if now.timeIntervalSince(home.hudAt) >= 0.5 {
+        // The cash and coins, once a second (the lane passes over a picture that has not changed).
+        if now.timeIntervalSince(home.hudAt) >= 1 {
             home.hudAt = now
             hudReader.read(image, hudPlace(at: captureStamp().name))
         }

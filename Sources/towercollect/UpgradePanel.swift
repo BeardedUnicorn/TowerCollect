@@ -97,12 +97,10 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
     struct Spot { let text: String; let across: Double; let down: Double; let word: Word }
     let spots = words.map { Spot(text: latin($0.text.trimmingCharacters(in: .whitespaces)), across: Double($0.box.midX), down: Double(1 - $0.box.midY), word: $0) }
     var view = UpgradePanelView()
-    // The cash: "$ 4.91M" at the top left. Its "$" is drawn apart and in another colour, and now
-    // and then comes back as a word of its own: the figure is then the word to its right.
-    let top = spots.filter { $0.down < 0.1 && $0.across < 0.35 }
-    view.cash = top.filter { $0.text.hasPrefix("$") }.compactMap { sign in
-        cashShown(sign.text) ?? top.filter { $0.across > sign.across && abs($0.down - sign.down) < 0.02 }.min { $0.across < $1.across }.flatMap { cashShown($0.text) }
-    }.first
+    // The cash: "$ 4.91M" at the top left, read as the cash's lane reads it (`cashIn`): the "$" by
+    // where it stands, so that "Interest: $5.00K" under it is never taken for the cash. (The panel
+    // had a reader of its own without that, and the visits plan their buys from it.)
+    view.cash = cashIn(words)?.value
     let headingDown: Double
     if let heading = spots.first(where: { firstMatch(#"^(ATTACK|DEFENSE|UTILITY)\s*UPGRADES$"#, in: $0.text) != nil }) {
         headingDown = heading.down

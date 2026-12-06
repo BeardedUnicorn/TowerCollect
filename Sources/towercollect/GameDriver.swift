@@ -249,13 +249,17 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
 func stopNow(code: Int32 = 0) -> Never {
     beginClosing()
     print("")
+    // With a request hung in the recogniser the lanes waiting on it never finish: what is
+    // written stands, and the rest is let go.
+    let hung = recognitionGate.stuck
+    if hung { print(warning("text recognition has hung: the screenshots still waiting to be read are not.")) }
     // A sweep whose frames are still being read is finished and written.
-    if options.stats {
+    if options.stats, !hung {
         sweepFinisher.drain()
         takeFinishedSweeps()
     }
     // Everything screenshotted is read and written before the totals are said.
-    pipeline.drain()
+    if !hung { pipeline.drain() }
     sayClosingSummary()
     endProgram(code)
 }
