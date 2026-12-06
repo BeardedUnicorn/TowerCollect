@@ -909,6 +909,9 @@ func setUpForStats(again: Bool = false) {
     if let state = driver.upgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
     // Every card's value, the three tabs read through while the game is paused (TowerStats.swift).
     towerStatsPass()
+    // Health and Damage's info pop-ups, read while the game is paused (UpgradeInfoPopUp.swift).
+    driver.infoReadThisVisit = []
+    readScheduledInfo()
     setSpeed(options.gameSpeed)
     openModal()
     _ = showStats()
@@ -1086,6 +1089,7 @@ func restartBattle() -> Bool {
     driver.demon.newBattle()
     driver.coinMultiplier.newBattle()
     driver.towerStats.newBattle()
+    driver.healthInfoWave = nil
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
     keepExport(.start)

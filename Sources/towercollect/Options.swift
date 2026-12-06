@@ -79,6 +79,8 @@ struct Options: Sendable {
     /// 0: none, only when the export is written.
     var upgradeEvery = 3
     var upgradesProbe = false
+    /// --info-survey: every in-run upgrade's info pop-up read once (UpgradeInfoPopUp.swift).
+    var infoSurvey = false
     var upgradesPlan: String? = nil
     var upgradesRead: String? = nil
     /// --perk-list: also open the game's list of perks and read which they are.
@@ -245,6 +247,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             guard let v = Int(try value(flag)), v >= 1 else { throw OptionError("--upgrade-taps needs a whole number of taps, 1 or more") }
             options.upgradeTaps = v
         case "--upgrades-probe": options.upgradesProbe = true
+        case "--info-survey": options.infoSurvey = true
         case "--upgrades-plan":
             // The preset is optional: "auto" (the card preset's) when none is named.
             if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
@@ -304,7 +307,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
     if given.contains("--upgrade-every"), options.upgrades == nil { throw OptionError("--upgrade-every goes with --upgrades") }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe { throw OptionError("--foreground-clicks goes with --stats") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey { throw OptionError("--foreground-clicks goes with --stats") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }

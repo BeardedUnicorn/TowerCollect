@@ -15,6 +15,7 @@
 // control: the set-up could not see the speed under it and ended the run. It is now known
 // wherever the tool closes pop-ups, and read before it is closed.
 
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -132,7 +133,7 @@ func upgradeNamed(_ title: String, in table: UpgradeTable) -> UpgradeInfo? {
 /// is the upgrade's. `expected` is the upgrade whose card was tapped; `why` says what opened it.
 @discardableResult
 func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInfo? = nil, why: String) -> UpgradeInfo? {
-    let table = driver.upgrades?.table
+    let table = towerStatsTable()
     let named = read.title.flatMap { title in table.flatMap { upgradeNamed(title, in: $0) } }
     // The card tapped and the pop-up that opened must agree, or the level is not the stat's.
     let upgrade = expected.map { expected in named?.key == expected.key ? expected : nil } ?? named
@@ -155,6 +156,11 @@ func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInf
         state.levels.shown(upgrade.key, level: level)
     }
     recordEvent("upgradeInfo", fields)
+    // What the schedule goes by (`readScheduledInfo`).
+    if let upgrade = upgrade {
+        driver.infoReadThisVisit.insert(upgrade.name)
+        if upgrade.name == "Health" { driver.healthInfoWave = driver.wave }
+    }
     print(timePrefix(stamp()) + paint("ⓘ \(read.title ?? "an upgrade")" + (driver.wave.map { " at wave \($0)" } ?? "") + ": " + read.text, .cyan)
           + (fields["counted"].map { paint("  (counted \($0))", .dim) } ?? ""))
     return upgrade
@@ -175,8 +181,16 @@ func closeUpgradeInfo(_ seen: Look) -> Look? {
 
 /// Before buying: opens the card's info by a tap on its name, reads it, logs it, and closes it.
 /// The level it said, or nil (it did not open, or said none of this upgrade). `closed` is false
-/// when the pop-up would not close: nothing more is to be tapped then.
-func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo) -> (level: Int?, closed: Bool) {
+/// when the pop-up would not close: nothing more is to be tapped then. `why` says what opened it
+/// ("before buying", or "survey" for the schedule and --info-survey).
+func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: String = "before buying") -> (level: Int?, closed: Bool) {
+    let result = readInfo(card, on: seen, info, why: why)
+    return (result.read?.level, result.closed)
+}
+
+/// Opens a card's info, reads it, logs it, and closes it: what it said (nil when it did not open,
+/// or said none of this upgrade), and whether it closed.
+func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: String) -> (read: UpgradeInfoRead?, closed: Bool) {
     let clock = TimedScope("upgrade: info pop-up"); defer { clock.end() }
     guard let across = card.nameAcross, let down = card.nameDown else { return (nil, true) }
     tap(pointIn(seen.window, fx: across, fy: down), wait: 0.4)
@@ -187,7 +201,67 @@ func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo) -> (
         if now.popUp?.popUp.name == upgradeInfoPopUp { opened = now; break }
     }
     guard let shown = opened else { return (nil, true) }
-    var level: Int? = nil
-    if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: "before buying")?.key == info.key { level = read.level }
-    return (level, closeUpgradeInfo(shown) != nil)
+    var said: UpgradeInfoRead? = nil
+    if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: why)?.key == info.key { said = read }
+    return (said, closeUpgradeInfo(shown) != nil)
+}
+
+// MARK: - On a schedule
+
+/// Health's info is read again once this many waves have gone by since it was last read: its
+/// OTHER DETAILS has the Death Wave bonus, which grows through a battle.
+let healthInfoEveryWaves = 50
+
+/// Whether Health's info is due: never read this battle, or `healthInfoEveryWaves` waves ago.
+func healthInfoDue(lastRead: Int?, wave: Int?) -> Bool {
+    guard let last = lastRead else { return true }
+    guard let wave = wave else { return false }
+    return wave - last >= healthInfoEveryWaves || wave < last
+}
+
+/// The info pop-ups read on a schedule, inside a pause the tool makes anyway (a visit to the
+/// panel, the set-up): Health when it is due (`healthInfoDue`), and Damage once a visit, unless a
+/// buy has read them. Two at the most. Each is `upgradeInfo` with `why` "survey".
+func readScheduledInfo() {
+    guard options.stats, !stopRequested, let table = towerStatsTable() else { return }
+    var wanted: [String] = []
+    if healthInfoDue(lastRead: driver.healthInfoWave, wave: driver.wave), !driver.infoReadThisVisit.contains("Health") { wanted.append("Health") }
+    if !driver.infoReadThisVisit.contains("Damage") { wanted.append("Damage") }
+    for name in wanted.prefix(2) where !stopRequested {
+        guard let info = table.named(name), let found = findCard(info, table: table) else { continue }
+        if !readInfo(found.card, on: found.look, info, why: "survey").closed { break }
+    }
+}
+
+// MARK: - --info-survey
+
+/// --info-survey: pauses the battle on screen, opens every in-run upgrade's info pop-up tab by tab,
+/// records each (`upgradeInfo`, `why` "survey", every picture kept), and prints which have OTHER
+/// DETAILS rows and what they are. Then sets the speed back. Run once per game version: about a
+/// second and a half a pop-up, 70 to 90 seconds in all. Taps the tabs, the list, the cards'
+/// names and outside the pop-ups; never a price.
+func surveyInfo() {
+    guard AXIsProcessTrusted() else { fail("--info-survey clicks in the game, which needs Accessibility permission for the app this runs from.") }
+    clickMode = options.foregroundClicks ? .screen : .background
+    guard let table = towerStatsTable() else { fail("the in-run upgrade table (in-run-upgrades.json) is missing: run ./capture once, or pnpm upgrades.") }
+    if let seen = look(), seen.modalOpen { closeModal() }
+    let speedBefore = look()?.speed?.value
+    _ = setSpeed(0)
+    var details: [(name: String, labels: [String])] = []
+    var notFound: [String] = []
+    for tab in UpgradeTab.allCases where !stopRequested {
+        print(paint(tab.heading, .bold))
+        for info in table.tab(tab) where !stopRequested {
+            guard let found = findCard(info, table: table) else { notFound.append(info.name); continue }
+            let result = readInfo(found.card, on: found.look, info, why: "survey")
+            if let read = result.read, !read.details.isEmpty { details.append((info.name, read.details.map(\.label))) }
+            if !result.closed { print(warning("the pop-up would not close: the survey stops here.")); break }
+        }
+    }
+    _ = setSpeed(speedBefore ?? options.gameSpeed)
+    print("")
+    print(paint("Upgrades with OTHER DETAILS:", .bold) + (details.isEmpty ? " none" : ""))
+    for entry in details { print("  " + entry.name.padding(toLength: 24, withPad: " ", startingAt: 0) + entry.labels.joined(separator: "; ")) }
+    if !notFound.isEmpty { print("Not found on their tab (locked, or not read): " + notFound.joined(separator: ", ")) }
+    print("Recorded in \(eventsPath).")
 }

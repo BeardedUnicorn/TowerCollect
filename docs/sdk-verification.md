@@ -297,6 +297,8 @@ In order of what each settles for its cost:
 
 ### 2b. Upgrade info pop-ups on a schedule
 
+**Built.** A pop-up costs about 1.5 s, so the schedule is Health every 50 waves and Damage once a visit, inside pauses the tool makes anyway, and a one-off `./capture --info-survey` reads all 48 once per game version instead of every battle. See the README's "Buying upgrades".
+
 - **What it reads.**
   - Health every 50 waves, for the Death Wave curve.
   - Damage at each visit, for Project Funding and Berserker.

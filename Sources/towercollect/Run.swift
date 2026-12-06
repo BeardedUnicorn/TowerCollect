@@ -1011,6 +1011,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if options.infoSurvey {
+        surveyInfo()
+        exit(0)
+    }
+
     if options.perksProbe {
         probePerks()
         exit(0)

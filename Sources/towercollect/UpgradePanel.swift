@@ -839,6 +839,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let began = AwakeClock()
     let wave = driver.wave ?? 0
     var laps = Laps()
+    driver.infoReadThisVisit = []
     if ifAffordable {
         let closed = closeModal()
         takeGemsInSight(closed, during: "upgrade visit")
@@ -868,6 +869,12 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
     }
     laps.lap("upgrade visit: buying")
+    // Health and Damage's info, on their schedule, while the game is still paused (not from the
+    // Demon Mode watch: the pop-up would cover the health bar it watches).
+    if paused.paused, end == .stats, !stopRequested {
+        readScheduledInfo()
+        laps.lap("upgrade visit: info pop-ups")
+    }
     writeTowerStats(why: "visit")
     let sweepNext = thenSweep && end == .stats && paused.paused && !stopRequested
     var pausedSeconds = paused.since.seconds()

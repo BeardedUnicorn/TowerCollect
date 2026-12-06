@@ -136,6 +136,10 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --info-survey          Pause the battle on screen, open every in-run upgrade's info pop-up tab by
+//                          tab, record each (upgradeInfo, why "survey", every picture kept), print which
+//                          have OTHER DETAILS rows, and set the speed back. Once per game version:
+//                          70 to 90 seconds. Taps tabs, the list, card names; never a price.
 //   --perk-list            With --stats: after each perk the bar at the top of the battle screen shows
 //                          taken, close the modal, pause the game, tap the bar, read the game's
 //                          list of the battle's perks (dragging it to its end) and close it; and
