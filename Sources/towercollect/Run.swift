@@ -300,8 +300,20 @@ func runStats() -> Never {
     func newWave(_ key: String, away: Double) {
         let before = driver.wave
         driver.startNextTrip(key, away: away)
-        // A lower wave than the last is a new battle.
+        // A lower wave than the last is a new battle: one the tool did not start (RETRY clicked by
+        // hand, or by the game), else `restartBattle` counts it. It is counted as one, and its export
+        // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
         if let before = before, let wave = driver.wave, wave < before {
+            writeTowerStats(why: "battle end")
+            driver.battles += 1
+            pipeline.battleBegins()
+            driver.coinMultiplier.newBattle()
+            driver.towerStats.newBattle()
+            driver.upgradeMaps = [:]
+            driver.healthInfoWave = nil
+            print(timePrefix(stamp()) + paint("↻ a new battle, seen at wave \(wave): battle \(driver.battles) of this run.", .bold, .cyan))
+            recordEvent("battleStarted", ["by": "seen", "battle": driver.battles, "wave": wave])
+            keepExport(.start)
             driver.gems.newBattle()
             // Seen from near its start, a battle is bought for from the workshop's levels. Met
             // further in (or a title misread lower), it waits for an export of its own: bought by

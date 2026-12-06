@@ -54,6 +54,8 @@ struct HomeState {
     var hudAt = Date.distantPast, gemsAt = Date.distantPast, barAt = Date.distantPast
     /// A wave the tile was read as and the modal's title then said was not so: passed over.
     var tileMisread: Int? = nil
+    /// Since when the battle screen has not been seen (`NotBattleClock`).
+    var notBattle = NotBattleClock()
     /// The trip the bar was last written for (--no-health-trace writes it once a trip).
     var healthTrip: Int? = nil
     /// Each wave's work, for the speed governor; and whether the wave under way had work besides
@@ -67,6 +69,42 @@ struct HomeState {
 
 nonisolated(unsafe) var home = HomeState()
 
+
+/// Whether the battle screen has gone from home: the box a battle ends on, or a pop-up, over it.
+/// Kept across home's stretches, which are a second each: kept in a stretch alone, the two seconds
+/// it waits were never reached, and on the run of 2026-12-05 23:51 two battles' ends went unseen
+/// (the box over the bar and the tile; the second was left on its RETRY for three hours).
+struct NotBattleClock: Sendable, Equatable {
+    private(set) var since: Date? = nil
+    /// The last frame taken: a gap of more than 1.5 s since (a wave's cycle, a visit, the modal
+    /// opened) starts the clock again, so that what was seen before it is not counted with what
+    /// comes after.
+    private(set) var last: Date? = nil
+
+    /// One frame at home: the bar read alive, read at no health (`barRead` and not `alive`), or not
+    /// read; and whether the tile read on it, when it was read (nil: not looked at). With the bar's
+    /// drawings (`barKnown`) the bar says: a second at no health, two without it. Without them, the
+    /// tile: two seconds of not reading. True when the battle screen has gone.
+    mutating func frame(alive: Bool, barRead: Bool, barKnown: Bool, tileRead: Bool?, at now: Date) -> Bool {
+        if let last = last, now.timeIntervalSince(last) > 1.5 { since = nil }
+        last = now
+        if barKnown {
+            if alive {
+                since = nil
+                return false
+            }
+        } else {
+            guard let tileRead = tileRead else { return since.map { now.timeIntervalSince($0) >= 2 } ?? false }
+            if tileRead {
+                since = nil
+                return false
+            }
+        }
+        let start = since ?? now
+        since = start
+        return now.timeIntervalSince(start) >= (barKnown && barRead ? 1 : 2)
+    }
+}
 
 /// The Tier / Wave tile's part of the window, in the recogniser's fractions.
 func tileRegion() -> CGRect? {
@@ -91,7 +129,8 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     if let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
     if options.demonOnSecondWind, driver.demon.due != nil { armDemonWatch(first: nil) }
     let began = Date()
-    var frame: Int? = nil, notBattleSince: Date? = nil, seen = false
+    var frame: Int? = nil, seen = false
+    let barKnown = !healthTemplates.isEmpty
     while !stopRequested, Date().timeIntervalSince(began) < seconds {
         pollStop()
         // Each frame once, its number asked before its picture is copied.
@@ -100,21 +139,9 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         guard let image = picture(of: window) else { pause(0.02); continue }
         if camera.lastWay == "memory" { frame = number }
         let now = Date()
-        let health = healthTemplates.isEmpty ? nil : readHealth(image, words: [], mayVote: false)
-        // The bar at no health is a battle ending: the box it ends on comes up over the tile, and
-        // the bar can still be read under it (the run of 2026-12-05 22:20 sat at home on it for six
-        // minutes). A second of that and the end is looked for (`findTheWayBack`).
+        let health = barKnown ? readHealth(image, words: [], mayVote: false) : nil
         let alive = health.map(tileMayBeClicked(after:)) ?? false
-        if let health = health, !alive {
-            let since = notBattleSince ?? now
-            notBattleSince = since
-            if now.timeIntervalSince(since) >= 1 {
-                recordHealth(health)
-                return .lost
-            }
-        }
         if let health = health, alive {
-            notBattleSince = nil
             nothingKnownSince = nil
             if !seen {
                 seen = true
@@ -136,24 +163,29 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             return .turn
         }
         // The tile: read when its part of the picture has changed, or half a second on.
+        var tileRead: Bool? = nil
         if let region = tileRegion() {
             let signature = regionSignature(image, region: region)
             let changed = signature.flatMap { now in home.tileSignature.map { now.distance(to: $0) ?? 99 } } ?? 99
             if (changed > 3 && now.timeIntervalSince(home.tileReadAt) >= 0.15) || now.timeIntervalSince(home.tileReadAt) >= 1 {
                 home.tileSignature = signature
                 home.tileReadAt = now
-                if let wave = timed("home: the tile read", { tileWave(image) }) {
-                    notBattleSince = nil
+                let wave = timed("home: the tile read", { tileWave(image) })
+                tileRead = wave != nil
+                if let wave = wave {
                     nothingKnownSince = nil
                     driver.titleSeenAt = now
                     home.tileWave = wave
                     if wave != driver.wave, wave != home.tileMisread { return .turned }
-                } else if !alive {
-                    let since = notBattleSince ?? now
-                    notBattleSince = since
-                    if now.timeIntervalSince(since) >= 2 { return .lost }
                 }
             }
+        }
+        // The battle screen gone (the box a battle ends on, a pop-up over it): the end, or the way
+        // back, is looked for (`findTheWayBack`).
+        if home.notBattle.frame(alive: alive, barRead: health != nil, barKnown: barKnown, tileRead: tileRead, at: now) {
+            home.notBattle = NotBattleClock()
+            if let health = health { recordHealth(health) }
+            return .lost
         }
         // Once a wave, after the turn: the tower strip (with the coin multiplier) and the perk bar.
         if home.stripDue, alive {
