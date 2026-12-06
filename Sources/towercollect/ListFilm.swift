@@ -141,6 +141,8 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
         var image: CGImage?
         var words: [Word]
         var read: Read
+        /// When it was taken.
+        var at: Date
         var moving: Bool { tag == nil }
     }
 
@@ -166,8 +168,9 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
         self.reader = reader
     }
 
-    /// A frame to read, in the order taken.
-    func add(_ image: CGImage, words known: [Word]? = nil, tag: String? = nil) {
+    /// A frame to read, and when it was taken. Frames come from two threads (the stream's kept
+    /// frames, and the driver's at a stop), so they are put in the order taken, not the order given.
+    func add(_ image: CGImage, words known: [Word]? = nil, tag: String? = nil, at time: Date = Date()) {
         let index = lock.withLock { () -> Int in
             defer { count += 1 }
             return count
@@ -180,7 +183,7 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
                 group.leave()
             }
             let done = reader(image, known)
-            let frame = Frame(tag: tag, image: keepImages || (keepTagged && tag != nil) ? image : nil, words: done.words, read: done.read)
+            let frame = Frame(tag: tag, image: keepImages || (keepTagged && tag != nil) ? image : nil, words: done.words, read: done.read, at: time)
             lock.withLock { frames[index] = frame }
         }
     }
@@ -188,10 +191,11 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
     /// How many frames have been given so far.
     var given: Int { lock.withLock { count } }
 
-    /// Every frame, read, in the order taken: once all are.
+    /// Every frame, read, in the order taken: once all are. (A STATS film was dropped as not
+    /// covering the list now and then, two frames given out of turn about a stop.)
     func all() -> [Frame] {
         group.wait()
-        return lock.withLock { frames.sorted { $0.key < $1.key }.map { $0.value } }
+        return lock.withLock { frames.sorted { ($0.value.at, $0.key) < ($1.value.at, $1.key) }.map { $0.value } }
     }
 }
 
@@ -212,7 +216,7 @@ func filmWords(_ image: CGImage, regions: [CGRect]) -> [Word] {
 func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress], reader: FilmFrameReader<Read>, up: Bool = true,
                     from start: Double? = nil, endWait: Double = 0.6, onStop: ((String, CGImage) -> Void)? = nil) -> Bool {
     let clock = TimedScope("film: \(kind.name)"); defer { clock.end() }
-    guard !presses.isEmpty, camera.record(window, every: kind.every, deliver: { image, _ in reader.add(image) }) else { return false }
+    guard !presses.isEmpty, camera.record(window, every: kind.every, deliver: { image, at in reader.add(image, at: at) }) else { return false }
     clickWindow = window
     let x = window.bounds.minX + window.bounds.width * kind.across
     let from = window.bounds.minY + window.bounds.height * (start ?? kind.from)
