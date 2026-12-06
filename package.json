@@ -16,7 +16,7 @@
     "sdk-check": "tsx sdk-check.ts"
   },
   "dependencies": {
-    "@beardedunicorn/thetowersdk": "^3.10.0"
+    "@beardedunicorn/thetowersdk": "^4.0.0"
   },
   "devDependencies": {
     "tsx": "^4.23.15"
