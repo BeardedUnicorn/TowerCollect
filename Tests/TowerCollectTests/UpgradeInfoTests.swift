@@ -86,6 +86,18 @@ private let table = UpgradeTable(upgrades: [
         #expect((fields["details"] as? [[String: String]]) == [["label": "Bonus from Death Wave", "value": "x1.96"]])
     }
 
+    // 2026-12-06: "Bonus from Death Wave" written as "x5,47", "xб.16" and "xб.70".
+    @Test func aFigureWithALookalikeIsPutRightAndOneStillNoFigureIsSetApart() throws {
+        func detail(_ figure: String) throws -> UpgradeInfoRead {
+            try #require(UpgradeInfoRead(words(healthInfo.map { $0.0 == "×1.96" ? (figure, $0.1, $0.2) : $0 })))
+        }
+        #expect(try detail("x5,47").details == [UpgradeInfoRead.Detail(label: "Bonus from Death Wave", value: "x5.47")])
+        #expect(try detail("xб.16").details == [UpgradeInfoRead.Detail(label: "Bonus from Death Wave", value: "x6.16")])
+        let split = try detail("x5. .47")
+        #expect(split.details.isEmpty && split.misread == [UpgradeInfoRead.Detail(label: "Bonus from Death Wave", value: "x5. .47")])
+        #expect((split.fields["detailsMisread"] as? [[String: String]]) == [["label": "Bonus from Death Wave", "value": "x5. .47"]])
+    }
+
     @Test func rowsOfTwoLinesAreEachOneRow() throws {
         let read = try #require(UpgradeInfoRead(words(damageInfo)))
         #expect(read.title == "Damage" && read.level == 1750 && read.maxLevel == 6000)

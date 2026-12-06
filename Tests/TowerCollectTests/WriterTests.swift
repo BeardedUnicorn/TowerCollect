@@ -28,6 +28,7 @@ extension SharedStateTests {
         stoppedTrips = []
         battlesWritten = 1
         lastRowWave = nil
+        battlesApartSaid = nil
         statsBattle = 1
         lastStatsWave = nil
         rowsWritten = 0
@@ -56,8 +57,10 @@ extension SharedStateTests {
         return reading
     }
 
-    func see(_ reading: Reading, trip: Int?) {
-        recordOncePerWave(reading, capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w\(reading.panelWave!)-\(UUID().uuidString).png", trip: trip)
+    /// `battle`: the battle the driver counted when it took the screenshot.
+    func see(_ reading: Reading, trip: Int?, battle: Int? = nil) {
+        recordOncePerWave(reading, capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w\(reading.panelWave!)-\(UUID().uuidString).png", trip: trip,
+                          context: RowContext(battle: battle))
     }
 
     /// The rows written so far: each wave, whether it was complete, and its STATS total.
@@ -187,6 +190,26 @@ extension SharedStateTests {
         tripFinished(14)
         #expect(written() == ["W6", "W1", "W7"])
         #expect(rows().map { $0["battle"] as? Int } == [1, 2, 2])
+    }
+
+    // The run of 2026-12-05 23:51: a battle started outside the tool went on as battle 1 in every
+    // event, while its rows said 2. A row says the driver's battle beside its own where they differ.
+    @Test func aRowSaysTheDriversBattleWhereItIsNotItsOwn() {
+        for (trip, number) in [(1, 10), (2, 11), (3, 1), (4, 2)] {
+            see(wave(number), trip: trip, battle: 1)
+            tripFinished(trip)
+        }
+        #expect(rows().map { $0["battle"] as? Int } == [1, 1, 2, 2])
+        #expect(rows().map { $0["driverBattle"] as? Int } == [nil, nil, 1, 1])
+    }
+
+    @Test func aRowWhoseBattleTheDriverAlsoCountedSaysNoOther() {
+        for (trip, number, battle) in [(1, 10, 1), (2, 11, 1), (3, 1, 2)] {
+            see(wave(number), trip: trip, battle: battle)
+            tripFinished(trip)
+        }
+        #expect(rows().map { $0["battle"] as? Int } == [1, 1, 2])
+        #expect(rows().allSatisfy { $0["driverBattle"] == nil })
     }
 
     @Test func aRowSaysWhenItsCountWasTakenAndHowLongTheWaveWas() {

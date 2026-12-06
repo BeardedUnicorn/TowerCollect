@@ -35,8 +35,11 @@ struct UpgradeInfoRead: Equatable, Sendable {
     var description: String?
     var level: Int?
     var maxLevel: Int?
-    /// The OTHER DETAILS box's rows, as written: "Bonus from Death Wave", "x1.96".
+    /// The OTHER DETAILS box's rows, as written: "Bonus from Death Wave", "x1.96". A figure with a
+    /// lookalike is put right ("x5,47", "xб.16" on 2026-12-06 were x5.47 and x6.16); one that is
+    /// still no figure a card writes goes to `misread`, as read.
     var details: [Detail] = []
+    var misread: [Detail] = []
 
     /// The pop-up's words: nil when its "Current Level" is not among them.
     init?(_ words: [Word]) {
@@ -84,17 +87,19 @@ struct UpgradeInfoRead: Equatable, Sendable {
             for (figure, label) in zip(figures, labels) where !label.isEmpty {
                 // Top line first, and left to right on a line.
                 let ordered = label.sorted { abs($0.box.midY - $1.box.midY) < 0.008 ? $0.box.minX < $1.box.minX : $0.box.midY > $1.box.midY }
-                details.append(Detail(label: ordered.map(text).joined(separator: " "), value: text(figure)))
+                let row = Detail(label: ordered.map(text).joined(separator: " "), value: mendCardFigure(text(figure)))
+                if cardValue(row.value) != nil { details.append(row) } else { misread.append(Detail(label: row.label, value: text(figure))) }
             }
         }
     }
 
-    init(title: String?, description: String? = nil, level: Int?, maxLevel: Int?, details: [Detail] = []) {
+    init(title: String?, description: String? = nil, level: Int?, maxLevel: Int?, details: [Detail] = [], misread: [Detail] = []) {
         self.title = title
         self.description = description
         self.level = level
         self.maxLevel = maxLevel
         self.details = details
+        self.misread = misread
     }
 
     /// What is recorded of it.
@@ -105,6 +110,7 @@ struct UpgradeInfoRead: Equatable, Sendable {
         if let maxLevel = maxLevel { fields["maxLevel"] = maxLevel }
         if let description = description { fields["description"] = description }
         if !details.isEmpty { fields["details"] = details.map { ["label": $0.label, "value": $0.value] } }
+        if !misread.isEmpty { fields["detailsMisread"] = misread.map { ["label": $0.label, "value": $0.value] } }
         return fields
     }
 
@@ -241,9 +247,18 @@ func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: Stri
         guard let now = look() else { continue }
         if now.popUp?.popUp.name == upgradeInfoPopUp { opened = now; break }
     }
-    guard let shown = opened else { return (nil, true) }
+    guard var shown = opened else { return (nil, true) }
+    // A figure of OTHER DETAILS still no figure after its lookalikes are put right: one more look
+    // while the pop-up is up (the game is paused), taken if it reads them all.
+    if let read = UpgradeInfoRead(shown.words), !read.misread.isEmpty, !stopRequested, let again = look(),
+       again.popUp?.popUp.name == upgradeInfoPopUp, let reread = UpgradeInfoRead(again.words), reread.misread.isEmpty, reread.title == read.title {
+        shown = again
+    }
     var said: UpgradeInfoRead? = nil
-    if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: why)?.key == info.key { said = read }
+    if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: why)?.key == info.key {
+        said = read
+        noteInfoLevel(card, info, level: read.level, tab: seen.upgradePanel.tab)
+    }
     return (said, closeUpgradeInfo(shown, panelBefore: before.map { (heading, $0) }) != nil)
 }
 

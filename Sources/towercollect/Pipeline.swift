@@ -143,6 +143,9 @@ struct RowContext: Sendable {
     var gameSpeed: Double? = nil
     /// The coin multiplier the battle screen showed this battle (CoinBonuses.swift).
     var coinMultiplier: Double? = nil
+    /// The battle of the run as the driver counts it (`driver.battles`). A row counts its own, by
+    /// its panel's wave, and says the driver's beside it where the two differ (`rowBattle`).
+    var battle: Int? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
