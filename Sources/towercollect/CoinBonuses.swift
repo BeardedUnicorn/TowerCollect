@@ -163,6 +163,10 @@ func readCoinBonusesPicture(_ path: String) {
     guard let image = loadImage(path) else { fail("could not read \(path)") }
     let words = recognise(image)
     print("coin multiplier: " + (coinMultiplierIn(words).map { "\($0.text) = \($0.value)" } ?? "not in sight"))
+    let stripWords = recogniseParts(image, [towerStripRegion])
+    print("the panel beside the tile: " + stripWords.map { String(format: "\"%@\" (%.3f across, %.3f down)", $0.text, $0.box.midX, 1 - $0.box.midY) }.joined(separator: ", "))
+    let strip = towerStripIn(stripWords)
+    print("tower damage: " + (strip.damage.map { "\($0.text) = \($0.value)" } ?? "not in sight") + "   regeneration: " + (strip.regen.map { "\($0.text) = \($0.value)" } ?? "not in sight"))
     guard let read = CoinBonusesRead(words) else {
         print("All Coins Bonuses: not in this picture")
         return

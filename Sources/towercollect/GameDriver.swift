@@ -89,6 +89,8 @@ func look() -> Look? {
     if options.stats { noteBattleKind(seen) }
     // The coin multiplier beside the tile: taken, or watched for a change (CoinBonuses.swift).
     if options.stats { noteCoinMultiplier(seen) }
+    // The upgrade cards in sight: their values (TowerStats.swift).
+    if options.stats, !seen.modalOpen { noteTowerStats(seen.upgradePanel) }
     return seen
 }
 
@@ -905,6 +907,8 @@ func setUpForStats(again: Bool = false) {
     // The coin multiplier, and the All Coins Bonuses pop-up it opens, while the game is paused.
     readCoinBonusesAtSetUp(closed)
     if let state = driver.upgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
+    // Every card's value, the three tabs read through while the game is paused (TowerStats.swift).
+    towerStatsPass()
     setSpeed(options.gameSpeed)
     openModal()
     _ = showStats()
@@ -1076,10 +1080,12 @@ func restartBattle() -> Bool {
         tap(seen.point(retry), wait: 1.2)
     }
     guard left, !stopRequested else { return false }
+    writeTowerStats(why: "battle end")
     driver.battles += 1
     // Before the new battle's export is read: it says the new battle's cards.
     driver.demon.newBattle()
     driver.coinMultiplier.newBattle()
+    driver.towerStats.newBattle()
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
     keepExport(.start)

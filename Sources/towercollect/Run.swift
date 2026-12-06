@@ -608,6 +608,7 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Do
 
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
+    if options.stats { writeTowerStats(why: "stop") }
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }

@@ -90,6 +90,8 @@ struct Options: Sendable {
     /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
     var healthRead: String? = nil
     var cashRead: String? = nil
+    /// --no-tower-stats-pass: the three tabs of upgrade cards are not read through at a battle's set-up.
+    var noTowerStatsPass = false
     /// --coin-bonuses-read <picture>: the coin multiplier and All Coins Bonuses rows a picture shows.
     var coinBonusesRead: String? = nil
     var healthLearn: String? = nil
@@ -255,6 +257,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--health-read": options.healthRead = try value(flag)
         case "--cash-read": options.cashRead = try value(flag)
         case "--coin-bonuses-read": options.coinBonusesRead = try value(flag)
+        case "--no-tower-stats-pass": options.noTowerStatsPass = true
         case "--health-learn": options.healthLearn = try value(flag)
         case "--no-health-looks": options.noHealthLooks = true
         case "--battle-watch": options.battleWatch = true

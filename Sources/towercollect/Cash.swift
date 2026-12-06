@@ -157,6 +157,60 @@ func coinMultiplierIn(_ words: [Word]) -> (text: String, value: Double, word: Wo
     return nil
 }
 
+/// The first line of the panel beside the tile, left of the coin multiplier: the tower's damage
+/// after a sword ("7.63M", 0.17 to 0.24 across) and its health regeneration after a heart
+/// ("920/s", 0.28 to 0.37), both 0.548 down on the kept pictures (1284 × 1902). The same figures
+/// as the Damage and Health Regen cards, there to read on every look with the modal closed.
+let towerStripRegion = CGRect(x: 0.12, y: 1 - 0.565, width: 0.29, height: 0.035)
+
+/// The damage and the health regeneration the panel beside the tile shows. Each as written and
+/// as a number; the icons before them, read into a word, are left out (the last part is taken).
+func towerStripIn(_ words: [Word]) -> (damage: (text: String, value: Double)?, regen: (text: String, value: Double)?) {
+    var damage: (text: String, value: Double)? = nil
+    var regen: (text: String, value: Double)? = nil
+    for word in words.sorted(by: { $0.box.minX < $1.box.minX }) {
+        let across = Double(word.box.midX), down = Double(1 - word.box.midY)
+        guard (0.53...0.565).contains(down), (0.12...0.41).contains(across) else { continue }
+        for part in latin(word.text).split(separator: " ").reversed() {
+            // The edge of the heart or the coin drawn beside a figure comes back as a mark ("132.46M'").
+            let text = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "'’‘`\".,;:•|"))
+            if let m = firstMatch(#"^(\d+(?:\.\d+)?[KMBTqQsSOND]?)/s$"#, in: text, caseSensitive: true), let value = panelAmount(m[1]) {
+                if regen == nil { regen = (text, value) }
+                break
+            }
+            if across < 0.27, damage == nil, let value = panelAmount(text) { damage = (text, value); break }
+        }
+    }
+    return (damage, regen)
+}
+
+/// The damage and regeneration of each wave still to be written, by trip, as last read.
+final class StripLog: Sendable {
+    private let waves = Mutex<[Int: (damage: (text: String, value: Double)?, regen: (text: String, value: Double)?, at: String)]>([:])
+
+    func note(trip: Int, damage: (text: String, value: Double)?, regen: (text: String, value: Double)?, at: String) {
+        waves.withLock { all in
+            let before = all[trip]
+            all[trip] = (damage ?? before?.damage, regen ?? before?.regen, at)
+        }
+    }
+
+    /// A trip's figures, as the row's "towerStrip" field. Those of trips before it will never be asked for.
+    func take(_ trip: Int) -> [String: Any]? {
+        guard let wave = waves.withLock({ all -> (damage: (text: String, value: Double)?, regen: (text: String, value: Double)?, at: String)? in
+            let found = all.removeValue(forKey: trip)
+            for key in all.keys where key < trip { all[key] = nil }
+            return found
+        }) else { return nil }
+        var fields: [String: Any] = ["capturedAt": wave.at]
+        if let damage = wave.damage { fields["damage"] = damage.text; fields["damageValue"] = damage.value }
+        if let regen = wave.regen { fields["regen"] = regen.text; fields["regenValue"] = regen.value }
+        return fields
+    }
+}
+
+let stripLog = StripLog()
+
 // MARK: - Which readings count
 
 /// One reading of the two figures, as it came.
@@ -399,7 +453,21 @@ final class HudReader: @unchecked Sendable {
         lane.async { [self] in take(words, place, reader: "look") }
     }
 
+    /// A picture of the battle screen with the modal closed: the panel beside the tile is read
+    /// for the tower's damage and regeneration when the lane comes to it (`stripLog`).
+    func readStrip(_ image: CGImage, _ place: Where) {
+        guard !outDir.isEmpty else { return }
+        lane.async {
+            let words = timed("tower strip read") { recogniseParts(image, [towerStripRegion]) }
+            let strip = towerStripIn(words)
+            if strip.damage != nil || strip.regen != nil { stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at) }
+        }
+    }
+
     private func take(_ words: [Word], _ place: Where, reader: String) {
+        // The panel beside the tile, when the words are a whole window's with the modal closed.
+        let strip = towerStripIn(words)
+        if strip.damage != nil || strip.regen != nil { stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at) }
         if place.battle != lastBattle {
             lastBattle = place.battle
             track.newBattle()

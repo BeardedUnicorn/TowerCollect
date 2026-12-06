@@ -159,6 +159,9 @@
 //                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
 //                          for a run's folder, the whole list from its round-stats-*.png.
 //   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
+//   --no-tower-stats-pass  With --stats: do not read the three tabs of upgrade cards through at a
+//                          battle's set-up (about 15 to 20 seconds paused). The cards' values are
+//                          still taken from every look at the panel the tool makes anyway.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
 //   --cash-read <picture>  Print the cash and the coins a kept picture's top left shows, and how long the read took.
 //   --coin-bonuses-read <picture>

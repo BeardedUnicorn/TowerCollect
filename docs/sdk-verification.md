@@ -259,6 +259,8 @@ In order of what each settles for its cost:
 
 ### 2a. The tower's stats, from the upgrade cards (`towerStats`)
 
+**Built.** A full pass of the three tabs measured about 15–20 s paused, not 2–4 s, so it runs once a battle at the set-up; every other look at the panel is read for free. The damage and regeneration beside the tile go on every row (`towerStrip`). See the README's "The tower's stats".
+
 - **What it reads.** Every card's value, as the game writes it, with its in-run level.
   - On each upgrade visit, the cards the visit passes, which it has already parsed.
   - A full pass of the three tabs at the set-up, where the game is paused already.

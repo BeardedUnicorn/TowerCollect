@@ -353,6 +353,8 @@ final class Driver: @unchecked Sendable {
     var coinMultiplier = CoinMultiplierWatch()
     /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
     var coinBonusesGivenUp = false
+    /// The tower's stats as the upgrade cards have shown them this battle (TowerStats.swift).
+    var towerStats = TowerStatsLog()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.

@@ -1,0 +1,144 @@
+// The tower's stats as the upgrade cards show them, and its damage and regeneration on the panel
+// beside the tile.
+
+import CoreGraphics
+import Foundation
+import Testing
+@testable import towercollect
+
+/// Words as the recogniser gave them: text, the middle across and down, width, height.
+private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word] {
+    list.map { Word(text: $0.0, box: CGRect(x: $0.1 - $0.3 / 2, y: 1 - $0.2 - $0.4 / 2, width: $0.3, height: $0.4)) }
+}
+
+@Suite struct CardValueTests {
+    @Test func everyFormACardWritesIsRead() {
+        #expect(cardValue("759.65K") == CardValue(number: 759_650, unit: ""))
+        #expect(cardValue("83.03M") == CardValue(number: 83_030_000, unit: ""))
+        #expect(cardValue("27.87") == CardValue(number: 27.87, unit: ""))
+        #expect(cardValue("91.00%") == CardValue(number: 91, unit: "%"))
+        #expect(cardValue("101%") == CardValue(number: 101, unit: "%"))
+        #expect(cardValue("x32.96") == CardValue(number: 32.96, unit: "x"))
+        #expect(cardValue("×37.60") == CardValue(number: 37.60, unit: "x"))
+        // A Cyrillic Х comes back as a capital X.
+        #expect(cardValue("Х6.48") == CardValue(number: 6.48, unit: "x"))
+        // Metres and seconds are not suffixes: "m" is not a million, "s" not 1e21.
+        #expect(cardValue("69.50m") == CardValue(number: 69.5, unit: "m"))
+        #expect(cardValue("3.49K/sec") == CardValue(number: 3_490, unit: "/sec"))
+        #expect(cardValue("x1.0877 / m") == CardValue(number: 1.0877, unit: "x/m"))
+        #expect(cardValue("x1.1215/m") == CardValue(number: 1.1215, unit: "x/m"))
+    }
+
+    @Test func whatIsNoValueIsNot() {
+        #expect(cardValue("Max") == nil)
+        #expect(cardValue("") == nil)
+        #expect(cardValue("$95.38K") == nil)
+        #expect(cardValue("6.04k") == nil)
+    }
+}
+
+@Suite struct CardValueOnThePanelTests {
+    private func panel(_ value: [(String, Double, Double, Double, Double)]) -> UpgradePanelView {
+        readUpgradePanel(words([("ATTACK UPGRADES", 0.298, 0.639, 0.368, 0.022), ("Maх", 0.826, 0.639, 0.058, 0.016),
+                                ("Damage /", 0.590, 0.718, 0.137, 0.024), ("Meter", 0.559, 0.740, 0.096, 0.016), ("$ 355", 0.780, 0.745, 0.067, 0.019)] + value))
+    }
+
+    @Test func aValueReadAsTwoWordsIsJoined() {
+        let card = panel([("x1.0877", 0.760, 0.704, 0.09, 0.019), ("/ m", 0.83, 0.704, 0.05, 0.019)]).cards.first
+        #expect(card?.value == "x1.0877 / m")
+    }
+
+    @Test func theCountOverTheButtonIsNotTheValue() {
+        // On the Max multiplier "x8" stands over the button. With the value word lost, the card has
+        // no value: not "x8".
+        let card = panel([("x8", 0.845, 0.700, 0.026, 0.013)]).cards.first
+        #expect(card?.value == nil)
+        #expect(card?.count == 8)
+    }
+}
+
+@Suite struct TowerStatsLogTests {
+    private func stat(_ name: String, _ raw: String, level: Int? = nil) -> TowerStat {
+        TowerStat(stat: name, tab: .attack, raw: raw, value: cardValue(raw), maxed: false, level: level, wave: 10, at: "t")
+    }
+
+    @Test func aStatIsWrittenWhenItIsNewOrChanged() {
+        var log = TowerStatsLog()
+        log.take(stat("Damage", "7.63M"))
+        log.take(stat("Attack Speed", "27.87"))
+        #expect(Set(log.drain().keys) == ["Damage", "Attack Speed"])
+        log.take(stat("Damage", "7.63M"))
+        #expect(log.drain().isEmpty)
+        log.take(stat("Damage", "7.70M"))
+        log.take(stat("Attack Speed", "27.87", level: 3))
+        #expect(Set(log.drain().keys) == ["Damage", "Attack Speed"])
+    }
+
+    @Test func aPassWritesEveryCardItReadsChangedOrNot() {
+        var log = TowerStatsLog()
+        log.take(stat("Damage", "7.63M"))
+        _ = log.drain()
+        log.passing = true
+        log.take(stat("Damage", "7.63M"))
+        #expect(Set(log.drain().keys) == ["Damage"])
+    }
+
+    @Test func whatIsRecordedOfAStat() {
+        let fields = stat("Range", "69.50m", level: 40).fields
+        #expect(fields["value"] as? String == "69.50m")
+        #expect(fields["number"] as? Double == 69.5)
+        #expect(fields["unit"] as? String == "m")
+        #expect(fields["level"] as? Int == 40)
+        #expect(fields["tab"] as? String == "attack")
+    }
+}
+
+@Suite struct TowerStripTests {
+    @Test func theDamageAndRegenerationBesideTheTileAreRead() {
+        let strip = towerStripIn(words([("7.63M", 0.205, 0.548, 0.07, 0.02), ("920/s", 0.32, 0.548, 0.07, 0.02), ("x194.25", 0.45, 0.548, 0.08, 0.02)]))
+        #expect(strip.damage?.text == "7.63M" && strip.damage?.value == 7_630_000)
+        #expect(strip.regen?.text == "920/s" && strip.regen?.value == 920)
+    }
+
+    @Test func theIconsReadIntoTheFiguresAreLeftOut() {
+        // As the recogniser gave them on Tests/Fixtures/upgrade-panel-greyed-health.png.
+        let strip = towerStripIn(words([("132.46M'", 0.205, 0.549, 0.08, 0.02), ("3.49K/s C", 0.343, 0.549, 0.09, 0.02)]))
+        #expect(strip.damage?.text == "132.46M")
+        #expect(strip.regen?.text == "3.49K/s" && strip.regen?.value == 3_490)
+    }
+
+    @Test func figuresElsewhereAreNot() {
+        // The enemy's attack and health on the tile, and the health bar.
+        let strip = towerStripIn(words([("73.06M", 0.78, 0.548, 0.08, 0.02), ("126.08B / 11.54B", 0.30, 0.582, 0.2, 0.02)]))
+        #expect(strip.damage == nil && strip.regen == nil)
+    }
+}
+
+/// The kept pictures, through the recogniser in use (which other tests replace).
+extension SharedStateTests {
+@Suite struct SavedTowerStatsTests {
+    private func kept(_ name: String) throws -> CGImage {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
+        return try #require(loadImage(path))
+    }
+
+    // The attack tab paused at Tier 7 wave 1161, on the run of 2026-12-05 06:47
+    // (Tests/Fixtures/upgrade-panel-attack.png), read as a visit reads the panel.
+    @Test func theAttackTabsValuesAreReadAsAVisitReadsThem() throws {
+        let image = try kept("upgrade-panel-attack.png")
+        let panel = readUpgradePanel(recogniseParts(image, [upgradePanelRegion]) + recogniseParts(image, [hudRegion]))
+        #expect(panel.tab == .attack)
+        let values = Dictionary(panel.cards.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+        #expect(values["Attack Speed"] == "27.87")
+        #expect(values["Critical Chance"] == "91.00%")
+        #expect(values["Critical Factor"] == "x37.60")
+        #expect(values["Attack Speed"].flatMap(cardValue) == CardValue(number: 27.87, unit: ""))
+    }
+
+    @Test func theBattlePanelsDamageAndRegenerationAreRead() throws {
+        let strip = towerStripIn(recogniseParts(try kept("upgrade-panel-greyed-health.png"), [towerStripRegion]))
+        #expect(strip.damage?.text == "132.46M")
+        #expect(strip.regen?.text == "3.49K/s")
+    }
+}
+}
