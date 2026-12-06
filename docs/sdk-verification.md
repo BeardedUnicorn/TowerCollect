@@ -326,6 +326,8 @@ In order of what each settles for its cost:
 
 ### 2e. A health trace (`--health-trace`, experimental)
 
+**Built**, off by default. The window runs its own short frame loop from the pieces the Demon Mode watch uses, rather than a factored-out shared loop, so the tuned watch is untouched. See the README's "The health trace".
+
 - **What it reads.** For a window of K waves every M, the modal stays closed and the bar is read on every frame,
   by the watch Demon Mode already uses.
 - **What it writes.** `health-trace.csv`, one line per change. The rows of the window say STATS was not read.

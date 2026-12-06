@@ -61,6 +61,8 @@ struct Options: Sendable {
     /// On a Utility visit, the survival sections above it are read too, every so many waves: 1 is
     /// every visit, 0 never (Survival.swift).
     var survivalEvery = 1
+    /// --health-trace K,M: the health bar read on every frame for K waves every M (HealthTrace.swift).
+    var healthTrace: (waves: Int, every: Int)? = nil
     var findGem: String? = nil
     var findDemon: String? = nil
     var learnSurvey: String? = nil
@@ -279,6 +281,12 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--utility-every":
             guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }
             options.utilityEvery = v
+        case "--health-trace":
+            let parts = try value(flag).split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard parts.count == 2, let waves = parts[0], let every = parts[1], waves > 0, every > waves else {
+                throw OptionError("--health-trace needs two whole numbers of waves, K,M: K waves traced every M, with M above K (such as 3,50)")
+            }
+            options.healthTrace = (waves, every)
         case "--survival-every":
             guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--survival-every needs a whole number of waves: 1 for every visit, 0 for never") }
             options.survivalEvery = v
@@ -301,7 +309,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--survival-every", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--survival-every", "--health-trace", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.

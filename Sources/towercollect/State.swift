@@ -359,6 +359,8 @@ final class Driver: @unchecked Sendable {
     /// read in the visit under way (UpgradeInfoPopUp.swift, `readScheduledInfo`).
     var healthInfoWave: Int? = nil
     var infoReadThisVisit: Set<String> = []
+    /// The health trace's windows (--health-trace, HealthTrace.swift).
+    var healthTrace = HealthTraceWatch()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.

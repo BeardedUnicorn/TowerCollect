@@ -92,6 +92,10 @@
 //                          and back, about four seconds in which Total Enemies is not watched.
 //                          <n> makes that every n-th wave; 0 never. Counts go to utility.csv and
 //                          into each wave's row as "utility".
+//   --health-trace <k,m>   With --stats, an experiment: for k waves every m the modal is kept closed
+//                          and the tower's health bar read on every frame, each change written to
+//                          health-trace.csv with the wave the perk bar says. STATS is not read in
+//                          those waves, which have no rows. Needs health-glyphs.json. Off unless given.
 //   --survival-every <n>   With --stats, a Utility visit also drags on up to Damage Taken for a
 //                          second screenshot (Damage Taken, Bonus Health Gained, Health Regenerated,
 //                          Damage Blocked), about a second and a half more: every n-th visit (1 by

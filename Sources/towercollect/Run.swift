@@ -347,6 +347,10 @@ func runStats() -> Never {
             // Demon Mode is tapped, a turn at a time (DemonMode.swift).
             standingProblem = nil
             watchForDemonMode()
+        } else if healthTraceDue() {
+            // A window of the health trace: the bar read on every frame (HealthTrace.swift).
+            standingProblem = nil
+            traceHealth()
         } else if let shot = takeShot() {
             standingProblem = nil
             switch showing(shot.image) {
@@ -614,6 +618,8 @@ func sayClosingSummary() {
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     for line in utilityAccount(ran: Date().timeIntervalSince(launched)) { print(line) }
     if let line = survivalAccount() { print(line) }
+    if driver.healthTrace.active != nil { endHealthTrace(why: "stop") }
+    if let line = healthTraceAccount() { print(line) }
     if options.stats, healthLooks.read + healthLooks.unread > 0 {
         print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
             + ". In \(healthCsvPath)."
