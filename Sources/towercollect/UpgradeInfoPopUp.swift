@@ -167,8 +167,27 @@ func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInf
 }
 
 /// Closes an info pop-up by a tap outside it, and gives the look after: nil when it stays.
-func closeUpgradeInfo(_ seen: Look) -> Look? {
+///
+/// `panelBefore` is the panel's heading strip as it was before the pop-up opened (its part of the
+/// window and what it looked like). Given, the tap is followed by a watch of the frames for the
+/// strip to look as it did, which is the pop-up gone, with no look made: the look this gives back
+/// then has the picture and no words. Without it, or when the strip does not come back in time,
+/// each tap is followed by a fixed wait and a look of the whole window, as before (about half a
+/// second each, of a pause the game stands still for).
+func closeUpgradeInfo(_ seen: Look, panelBefore: (region: CGRect, signature: RegionSignature)? = nil) -> Look? {
     var now = seen
+    if let before = panelBefore, seen.popUp?.popUp.name == upgradeInfoPopUp, let close = seen.popUpClose {
+        tap(close, wait: 0)
+        let back = waitUntil("the info pop-up closed", deadline: 0.8, in: seen.window) { image in
+            guard let now = regionSignature(image, region: before.region) else { return false }
+            return (now.distance(to: before.signature) ?? 99) <= 3
+        }
+        if let image = back { return Look(window: seen.window, image: image, words: []) }
+        timings.add("upgrade: info pop-up closed, the careful way", 0)
+        // A look before any tap again: the X is a point on the panel, and a second tap there with
+        // the pop-up already gone would land on whatever card is under it.
+        if let after = look() { now = after }
+    }
     for _ in 0..<3 where !stopRequested {
         guard now.popUp?.popUp.name == upgradeInfoPopUp else { return now }
         guard let close = now.popUpClose else { return nil }
@@ -193,9 +212,14 @@ func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why:
 func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: String) -> (read: UpgradeInfoRead?, closed: Bool) {
     let clock = TimedScope("upgrade: info pop-up"); defer { clock.end() }
     guard let across = card.nameAcross, let down = card.nameDown else { return (nil, true) }
-    tap(pointIn(seen.window, fx: across, fy: down), wait: 0.4)
+    // The pop-up dims the whole panel (and its OTHER DETAILS box, when it has one, covers part of
+    // the heading): the heading strip changing and then holding still is the pop-up up. It was a
+    // fixed 0.4 s and up to three looks of the whole window.
+    let heading = panelHeadingRegion(seen.upgradePanel)
+    let before = picture(of: seen.window).flatMap { regionSignature($0, region: heading) }
+    tapUntilChanged(pointIn(seen.window, fx: across, fy: down), region: heading, label: "the info pop-up", deadline: 0.8, in: seen.window)
     var opened: Look? = nil
-    for attempt in 0..<3 where !stopRequested {
+    for attempt in 0..<2 where !stopRequested {
         if attempt > 0 { pause(0.25) }
         guard let now = look() else { continue }
         if now.popUp?.popUp.name == upgradeInfoPopUp { opened = now; break }
@@ -203,7 +227,7 @@ func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: Stri
     guard let shown = opened else { return (nil, true) }
     var said: UpgradeInfoRead? = nil
     if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: why)?.key == info.key { said = read }
-    return (said, closeUpgradeInfo(shown) != nil)
+    return (said, closeUpgradeInfo(shown, panelBefore: before.map { (heading, $0) }) != nil)
 }
 
 // MARK: - On a schedule
@@ -244,9 +268,8 @@ func surveyInfo() {
     guard AXIsProcessTrusted() else { fail("--info-survey clicks in the game, which needs Accessibility permission for the app this runs from.") }
     clickMode = options.foregroundClicks ? .screen : .background
     guard let table = towerStatsTable() else { fail("the in-run upgrade table (in-run-upgrades.json) is missing: run ./capture once, or pnpm upgrades.") }
-    if let seen = look(), seen.modalOpen { closeModal() }
-    let speedBefore = look()?.speed?.value
-    _ = setSpeed(0)
+    let paused = pauseForWork("info survey")
+    let speedBefore = paused.closed.flatMap { speedInStrip($0)?.value }
     var details: [(name: String, labels: [String])] = []
     var notFound: [String] = []
     for tab in UpgradeTab.allCases where !stopRequested {
@@ -258,7 +281,10 @@ func surveyInfo() {
             if !result.closed { print(warning("the pop-up would not close: the survey stops here.")); break }
         }
     }
-    _ = setSpeed(speedBefore ?? options.gameSpeed)
+    if !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain {
+        _ = closeModalQuick()
+        _ = setSpeedQuick(speedBefore ?? options.gameSpeed)
+    }
     print("")
     print(paint("Upgrades with OTHER DETAILS:", .bold) + (details.isEmpty ? " none" : ""))
     for entry in details { print("  " + entry.name.padding(toLength: 24, withPad: " ", startingAt: 0) + entry.labels.joined(separator: "; ")) }

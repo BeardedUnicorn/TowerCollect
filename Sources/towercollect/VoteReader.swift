@@ -359,6 +359,27 @@ func recogniseParts(_ image: CGImage, _ regions: [CGRect], level: VNRequestTextR
     }
 }
 
+/// The words in some parts of a shot, as one preparation shows it, each word's box given back in the
+/// whole picture's fractions. Unlike a read of a region of the whole (`recognise(_:as:region:)`),
+/// which prepares the whole picture and then reads a part of it, the smallest rectangle holding
+/// the parts is cut out first, and only that is prepared and read: a whole window prepared at
+/// twice its size took 71 ms before the recogniser began (2026-12-05), and the recogniser's own
+/// time grows with the picture it is shown and the words in it.
+func recogniseParts(_ shot: Shot, as preparation: Preparation, regions: [CGRect], level: VNRequestTextRecognitionLevel = .accurate) -> [Word] {
+    let union = regions.reduce(CGRect.null) { $0.union($1) }.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+    guard !union.isNull, !union.isEmpty else { return [] }
+    let width = CGFloat(shot.image.width), height = CGFloat(shot.image.height)
+    // In whole pixels, from the top: the part's own box in fractions is worked out from these.
+    let pixels = CGRect(x: union.minX * width, y: (1 - union.maxY) * height, width: union.width * width, height: union.height * height)
+        .integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+    guard !pixels.isEmpty, let part = shot.image.cropping(to: pixels) else { return recognise(shot, as: preparation, region: union, level: level) }
+    let box = CGRect(x: pixels.minX / width, y: 1 - pixels.maxY / height, width: pixels.width / width, height: pixels.height / height)
+    return recognise(Shot(part), as: preparation, level: level).map { word in
+        Word(text: word.text, box: CGRect(x: box.minX + word.box.minX * box.width, y: box.minY + word.box.minY * box.height,
+                                          width: word.box.width * box.width, height: word.box.height * box.height))
+    }
+}
+
 /// The height of one line of panel text. The median over every word read, because the box around
 /// any single word can come back a fifth taller than its neighbours'.
 func lineHeight(of words: [Word]) -> CGFloat {

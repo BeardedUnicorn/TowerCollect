@@ -160,7 +160,9 @@ func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading
     let shot = Shot(image)
     var anyWords = false
     for preparation in preparations.prefix(3) {
-        let words = recognise(shot, as: preparation)
+        // The list only, and its title while the wave is still to be read off it. Its cells, when
+        // asked again, are read from the whole picture (`shot`).
+        let words = recogniseParts(shot, as: preparation, regions: reading.wave == nil ? [statsReadRegion, statsTitleRegion] : [statsReadRegion])
         if words.isEmpty {
             if recogniser.failure != nil { break }
             continue

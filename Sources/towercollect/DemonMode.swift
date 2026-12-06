@@ -528,13 +528,12 @@ func watchForDemonMode() {
     }
     while !stopRequested, Date().timeIntervalSince(began) < demonWatchTurn {
         pollStop()
+        // Each frame is read once, and its number is asked before its picture is copied out of the
+        // stream (ten megabytes) and its pixels drawn, not after.
+        let number = camera.frameNumber
+        if camera.lastWay == "memory", number == frame { next(); continue }
         guard let image = picture(of: window), let pixels = Pixels(image) else { pause(0.02); continue }
-        // Each frame is read once.
-        if camera.lastWay == "memory" {
-            let number = camera.frameNumber
-            if number == frame { next(); continue }
-            frame = number
-        }
+        if camera.lastWay == "memory" { frame = number }
         let now = Date()
         let health = readable ? readHealth(image, words: [], mayVote: false) : nil
         let button = findDemonButton(pixels)

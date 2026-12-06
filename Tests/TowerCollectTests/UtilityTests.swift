@@ -426,6 +426,24 @@ extension SharedStateTests {
         #expect(readUtility(image, title: "Tier2-Wave3").wave == 3)
     }
 
+    /// The list and its title cut out before they are read, as the readers do: the same rows and
+    /// title as a read of the whole window, each where the whole read put it.
+    @Test func theListCutOutFirstReadsAsTheWholeWindowDoes() throws {
+        recogniser.replace()
+        let image = try #require(screenshot)
+        let whole = recognise(Shot(image), as: preparations[0])
+        let part = recogniseParts(Shot(image), as: preparations[0], regions: [statsReadRegion, statsTitleRegion])
+        for text in utilityNames + ["Tier 2 - Wave 2", "Utility", "Counts"] {
+            let inWhole = try #require(whole.first { $0.text == text }, "\(text) in the whole read")
+            let inPart = try #require(part.first { $0.text == text }, "\(text) in the cut-out read")
+            // Across, the recogniser's box for a word moves by a few pixels with the picture it is
+            // shown (the heading's by six); down, which is what places the rows, it holds.
+            #expect(abs(inWhole.box.midX - inPart.box.midX) < 0.008 && abs(inWhole.box.midY - inPart.box.midY) < 0.004, "\(text): \(inWhole.box) and \(inPart.box)")
+        }
+        // Nothing outside the parts is read.
+        #expect(part.allSatisfy { $0.box.minY >= statsReadRegion.minY - 0.001 && $0.box.maxY <= statsTitleRegion.maxY + 0.001 })
+    }
+
     @Test func aScreenshotWithoutTheSectionGivesNoCounts() throws {
         recogniser.replace { _, _, _, _ in rowWords("Projectiles Count", "44", y: 0.5) + rowWords("Land Mines Spawned", "15", y: 0.53) }
         defer { recogniser.replace() }
