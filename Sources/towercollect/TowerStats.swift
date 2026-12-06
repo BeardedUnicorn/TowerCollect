@@ -22,8 +22,23 @@ struct CardValue: Equatable, Sendable {
     var unit: String
 }
 
+/// A figure off an upgrade card or its info pop-up with the recogniser's lookalikes put right: a
+/// comma for the point, the Cyrillic б for 6 and З for 3, the baht sign for B, Z for 2, and an O
+/// where the figure begins for 0 (a lone "O" is the "0" of Damage absorbed; anywhere else an O is
+/// the suffix, 1e27). Whether it is then a figure is `cardValue`'s to say: "69. .50m", a figure
+/// the recogniser split at its point, is left as it is (mended by dropping the space it would be
+/// 6950 m).
+func mendCardFigure(_ text: String) -> String {
+    let swaps: [Character: Character] = [",": ".", "б": "6", "Б": "6", "З": "3", "з": "3", "฿": "B", "Z": "2"]
+    var mended = String(latin(text).trimmingCharacters(in: .whitespaces).map { swaps[$0] ?? $0 })
+    if let first = mended.firstIndex(where: { $0 != "x" && $0 != "X" }), "Oo".contains(mended[first]) {
+        mended.replaceSubrange(first...first, with: "0")
+    }
+    return mended
+}
+
 func cardValue(_ text: String) -> CardValue? {
-    var text = latin(text).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+    var text = mendCardFigure(text)
     var unit = ""
     if let first = text.first, "xX".contains(first) {
         unit = "x"
@@ -35,7 +50,7 @@ func cardValue(_ text: String) -> CardValue? {
     if unit == "x", let m = firstMatch(#"^(\d+(?:\.\d+)?)\s*/\s*m$"#, in: text, caseSensitive: true), let number = Double(m[1]) {
         return CardValue(number: number, unit: "x/m")
     }
-    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQSOND]?)\s*(%|m|/sec|/s|s)?$"#, in: text, caseSensitive: true),
+    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQSOND]?)\s*(%|m|/sec|/s|sec|s)?$"#, in: text, caseSensitive: true),
           let number = Double(m[1]), let scale = suffixes[m[2]] else { return nil }
     let after = m[3]
     if unit == "x" { return after.isEmpty ? CardValue(number: number * scale, unit: "x") : nil }
@@ -43,12 +58,22 @@ func cardValue(_ text: String) -> CardValue? {
     case "%": return CardValue(number: number * scale, unit: "%")
     case "m": return m[2].isEmpty ? CardValue(number: number, unit: "m") : nil
     case "/sec", "/s": return CardValue(number: number * scale, unit: "/sec")
-    case "s": return m[2].isEmpty ? CardValue(number: number, unit: "s") : nil
+    // Seconds: "5.55 sec" (Rapid Fire Duration).
+    case "s", "sec": return m[2].isEmpty ? CardValue(number: number, unit: "s") : nil
     default: return CardValue(number: number * scale, unit: "")
     }
 }
 
 /// One stat as a card last showed it this battle.
+///
+/// A card shows no level. `level` is one the screen gave with the value (`levelBy`): "max" (the
+/// card shows Max), "price" (its price at x1, which the levels gained this battle make), "info" (the
+/// info pop-up opened from the card, in the same pause). `counted` is the tool's own count of the
+/// stat's levels where it is not that (`RunLevels`: the export's or the workshop's, with the levels
+/// bought and seen since). It was once written as the level: it lags the free levels, starts a battle
+/// at the workshop's, and an export is minutes old (2026-12-06: Enemy Attack Level Skip at L4 while
+/// its value went from 0.40% to 0.55%, levels 7 to 10; Super Crit Chance at the workshop's L34 with
+/// level 35's 7.20%).
 struct TowerStat: Sendable {
     var stat: String
     var tab: UpgradeTab
@@ -56,6 +81,8 @@ struct TowerStat: Sendable {
     var value: CardValue?
     var maxed: Bool
     var level: Int?
+    var levelBy: String? = nil
+    var counted: Int? = nil
     var wave: Int?
     var at: String
 
@@ -64,6 +91,8 @@ struct TowerStat: Sendable {
         if let value = value { fields["number"] = value.number; fields["unit"] = value.unit }
         if maxed { fields["maxed"] = true }
         if let level = level { fields["level"] = level }
+        if let by = levelBy { fields["levelBy"] = by }
+        if let counted = counted { fields["counted"] = counted }
         if let wave = wave { fields["wave"] = wave }
         fields["at"] = at
         return fields
@@ -77,9 +106,11 @@ struct TowerStatsLog: Sendable {
     /// While a pass reads the tabs through, every card read is written, changed or not.
     var passing = false
 
-    /// A card read: kept when its value is new or changed (or a pass is reading).
+    /// A card read: kept when its value is new or changed, or the screen now gives its level (or a
+    /// pass is reading). A look that gives no level of a value known with one keeps that one, and
+    /// the tool's count alone moving is no change.
     mutating func take(_ stat: TowerStat) {
-        if let known = latest[stat.stat], known.raw == stat.raw, known.maxed == stat.maxed, known.level == stat.level {
+        if let known = latest[stat.stat], known.raw == stat.raw, known.maxed == stat.maxed, stat.level == nil || known.level == stat.level {
             if passing { fresh.insert(stat.stat) }
             return
         }
@@ -112,10 +143,47 @@ func noteTowerStats(_ panel: UpgradePanelView) {
     guard options.stats, let tab = panel.tab, let table = towerStatsTable() else { return }
     let at = captureStamp().name
     for card in panel.cards {
-        guard let raw = card.value, let info = cardUpgrade(card, tab: tab, table: table) else { continue }
-        let level = card.maxed ? info.maxLevel : driver.upgrades.map { $0.levels.level(info.key) }
-        driver.towerStats.take(TowerStat(stat: info.name, tab: tab, raw: raw, value: cardValue(raw), maxed: card.maxed, level: level, wave: driver.wave, at: at))
+        // A value that is no figure a card writes ("69. .50m", split at its point) is not taken: the
+        // next look reads it again. (It once replaced the good one in the log, and was written.)
+        guard let raw = card.value, let value = cardValue(raw), let info = cardUpgrade(card, tab: tab, table: table) else { continue }
+        let shown = cardLevel(card, info, multiplier: panel.multiplier, levels: driver.upgrades?.levels)
+        driver.towerStats.take(TowerStat(stat: info.name, tab: tab, raw: mendCardFigure(raw), value: value, maxed: card.maxed, level: shown?.level,
+                                         levelBy: shown?.by, counted: countedLevel(info, besides: shown?.level), wave: driver.wave, at: at))
     }
+}
+
+/// The stat's level as its card shows it: Max, or by its price at x1 (a price is what the levels
+/// gained this battle make it, from the workshop's level: Upgrades.swift). Nil when the card does
+/// not say: on another multiplier a price is several levels', a price is looked for from the
+/// levels counted up (levels only rise), and far into a battle neighbouring levels write the same
+/// price ("$1.31M" for Damage's 1,360th and 1,361st), so a price one of its neighbours writes too
+/// says no level.
+func cardLevel(_ card: UpgradeCard, _ info: UpgradeInfo, multiplier: String?, levels: RunLevels?) -> (level: Int, by: String)? {
+    if card.maxed { return (info.maxLevel, "max") }
+    guard multiplier == "x1", card.count == nil, let price = card.price, let levels = levels,
+          let gained = gainedShowing(price, info, from: levels.gained(info.key)) else { return nil }
+    let written = { (gained: Int) in info.prices.indices.contains(gained) ? shownCash(info.prices[gained]) : nil }
+    guard written(gained - 1) != price, written(gained + 1) != price else { return nil }
+    return (levels.workshopLevel(info.key) + gained, "price")
+}
+
+/// The tool's count of the stat's levels, where it is not the level the screen gave: only once
+/// the battle's levels are known (seen from its start, or an export of it read). Met part way, the
+/// count is the workshop's until then (Defense Absolute at L0 with 3.76K, 2026-12-05 23:51).
+func countedLevel(_ info: UpgradeInfo, besides level: Int?) -> Int? {
+    guard let state = driver.upgrades, state.levelsKnown else { return nil }
+    let counted = state.levels.level(info.key)
+    return counted == level ? nil : counted
+}
+
+/// The level an info pop-up said, with the value of the card it was opened from: both of one
+/// pause. (The pop-up's level was taken into the count after the card was noted, and the line
+/// written with the count before it: 537 records of the run of 2026-12-05 23:51 had a lower level
+/// than a pop-up read between the card and the line.)
+func noteInfoLevel(_ card: UpgradeCard, _ info: UpgradeInfo, level: Int?, tab: UpgradeTab?) {
+    guard options.stats, let level = level, let tab = tab, let raw = card.value, let value = cardValue(raw) else { return }
+    driver.towerStats.take(TowerStat(stat: info.name, tab: tab, raw: mendCardFigure(raw), value: value, maxed: card.maxed, level: level,
+                                     levelBy: "info", counted: countedLevel(info, besides: level), wave: driver.wave, at: captureStamp().name))
 }
 
 /// Writes the stats shown since the last line as one `towerStats` line. `why` says when: "visit",

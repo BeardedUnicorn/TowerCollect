@@ -42,6 +42,17 @@ private func key(_ name: String) -> UpgradeKey { sdkTable.named(name)!.key }
         #expect(cashShown("Max") == nil)
     }
 
+    // A price is whole dollars under 1,000, or three figures at most with two decimals and a suffix.
+    @Test func onlyTheFormsTheGameWritesAreAPrice() {
+        #expect(cashShown("$131.03K") == 131_030)
+        #expect(cashShown("$131") == 131)
+        #expect(cashShown("$1,31M") == 1.31e6)
+        #expect(cashShown("$131.03") == nil)
+        #expect(cashShown("$131K") == nil)
+        #expect(cashShown("$1310") == nil)
+        #expect(cashShown("$6.04k") == nil)
+    }
+
     @Test func pricesGoByTheLevelsGainedInTheRun() throws {
         // Wave 1 of the 2026-12-02 run, on the Max multiplier: Damage at Workshop 805 bought x12 for
         // $375, Critical Factor x11 for $355, Damage / Meter x8 for $335. All from row 0.
@@ -157,6 +168,48 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(!exportBelongs(written, battleBegan: at.addingTimeInterval(60), tier: 7, wave: 334))
         #expect(!exportBelongs(written, battleBegan: nil, tier: 8, wave: 334))
         #expect(!exportBelongs(written, battleBegan: nil, tier: 7, wave: 12))
+    }
+}
+
+// A card shows no level: the level of a towerStats record is one the screen gives with the value.
+@Suite struct CardLevelTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+    private var damage: UpgradeInfo { sdkTable.named("Damage")! }
+    private func card(price: Double?, count: Int? = nil, maxed: Bool = false) -> UpgradeCard {
+        UpgradeCard(name: "Damage", column: 0, across: 0.4, down: 0.74, value: "1.00M", price: price, count: count, maxed: maxed)
+    }
+    /// A level gained whose written price neither neighbour writes, from `from` up.
+    private func lone(from: Int) -> Int? {
+        let written = damage.prices.map(shownCash)
+        return (max(from, 1)..<(written.count - 1)).first { written[$0] != written[$0 - 1] && written[$0] != written[$0 + 1] }
+    }
+
+    @Test func aPriceAtX1SaysTheLevel() throws {
+        let levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        let gained = try #require(lone(from: 40))
+        let shown = cardLevel(card(price: shownCash(damage.prices[gained])), damage, multiplier: "x1", levels: levels)
+        #expect(shown?.level == 805 + gained && shown?.by == "price")
+    }
+
+    @Test func aPriceOnAnotherMultiplierOrWithACountSaysNone() throws {
+        let levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        let price = shownCash(damage.prices[try #require(lone(from: 40))])
+        #expect(cardLevel(card(price: price), damage, multiplier: "x10", levels: levels) == nil)
+        #expect(cardLevel(card(price: price, count: 12), damage, multiplier: "x1", levels: levels) == nil)
+        #expect(cardLevel(card(price: price), damage, multiplier: "x1", levels: nil) == nil)
+    }
+
+    @Test func aMaxCardIsAtTheHighestLevel() {
+        let shown = cardLevel(card(price: nil, maxed: true), damage, multiplier: "Max", levels: nil)
+        #expect(shown?.level == 6000 && shown?.by == "max")
+    }
+
+    @Test func aPriceANeighbourWritesTooSaysNone() throws {
+        let written = damage.prices.map(shownCash)
+        let tie = try #require((1..<written.count).first { written[$0] == written[$0 - 1] })
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        levels.saw(key("Damage"), gained: tie - 3)
+        #expect(cardLevel(card(price: written[tie]), damage, multiplier: "x1", levels: levels) == nil)
     }
 }
 
@@ -578,6 +631,15 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         ("Range", 0.182, 0.930, 0.090, 0.019), ("69.50m", 0.397, 0.916, 0.105, 0.021), ("ME", 0.386, 0.948, 0.032, 0.009),
         ("Damage /", 0.590, 0.918, 0.137, 0.024), ("Meter", 0.559, 0.940, 0.096, 0.016), ("×8", 0.845, 0.900, 0.026, 0.013), ("x1.0877 / m", 0.780, 0.915, 0.161, 0.019),
     ])
+
+    // 2026-12-05/06: seven buys recorded a price after of $131 to $912 for $131.03K to $912.xxK. The
+    // recogniser had split the figure at its point, and the "$" word was read alone.
+    @Test func aPriceSplitAtItsPointIsReadWhole() {
+        var split = waveOne.filter { $0.text != "$ 375" }
+        split += words([("$131", 0.381, 0.740, 0.045, 0.018), (".03K", 0.419, 0.740, 0.040, 0.018)])
+        let damage = readUpgradePanel(split).cards.first { $0.name == "Damage" }
+        #expect(damage?.price == 131_030)
+    }
 
     @Test func theCardsOfAKeptPictureAreRead() {
         let panel = readUpgradePanel(waveOne)

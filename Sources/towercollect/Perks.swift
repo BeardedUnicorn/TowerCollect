@@ -30,8 +30,8 @@ struct Perk: Sendable, Equatable {
     var maxLevel: Int
 }
 
-/// What a perk's text comes down to for comparing: its letters, and the sign each of its
-/// numbers carries.
+/// What a perk's text comes down to for comparing: its letters, the sign each of its numbers
+/// carries, and whether it opens with a number.
 ///
 /// The numbers themselves are left out. The game writes a perk with the value the player's
 /// labs give it ("x1.80 Coins" is the catalog's; a lab makes it more), so the same perk is not
@@ -42,6 +42,13 @@ struct PerkText: Sendable, Equatable {
     var letters: String
     /// For each number, in order: "x", "+", "-" or "" when it has none.
     var signs: [String]
+    /// Whether a number comes before the letters ("x1.15 Damage", not "Damage x3"). One letter
+    /// before it does not count: a row's icon is sometimes read as one ("c x1.82 coins, but tower
+    /// max health" for the coin's). A row whose top lines were cut off has lost its opening: the wrapped end of "Ranged Enemies Attack Distance
+    /// Reduced, but Ranged Enemies Damage x3", read alone as "damage x3", has the letters and the
+    /// sign of "x1.15 Damage" (2026-12-06, wave 1818: the Ranged perk was not named, and Damage
+    /// was recorded as taken again).
+    var opensWithNumber = false
 
     init(_ text: String) {
         // The recogniser gives Cyrillic for some of the game's letters ("Мах", "х37.60").
@@ -56,7 +63,7 @@ struct PerkText: Sendable, Equatable {
             guard before >= 0, "+-".contains(characters[before]) else { continue }
             if at + 1 == characters.count || !characters[at + 1].isLetter { characters[at] = "1" }
         }
-        var letters = "", signs: [String] = []
+        var letters = "", signs: [String] = [], opens = false
         var at = 0
         while at < characters.count {
             let character = characters[at]
@@ -74,6 +81,9 @@ struct PerkText: Sendable, Equatable {
                     sign = "x"
                     end += 1
                 }
+                // Nothing before the first number but its sign (and an icon read as a letter): the
+                // text opens with it.
+                if signs.isEmpty, letters.count <= 1 { opens = true }
                 signs.append(sign)
                 at = end
             } else {
@@ -83,6 +93,7 @@ struct PerkText: Sendable, Equatable {
         }
         self.letters = letters
         self.signs = signs
+        opensWithNumber = opens
     }
 
     /// Whether another text's numbers could be this one's: as many, and no sign that differs.
@@ -167,13 +178,13 @@ struct PerkCatalog: Sendable {
     func perk(index: Int) -> Perk? { perks.first { $0.index == index } }
 
     /// The perk a text names: the nearest perk name or unlock line by letters, when it is near
-    /// enough, its numbers carry the same signs, and nothing else is as near. Otherwise the text,
-    /// unmatched.
+    /// enough, its numbers carry the same signs, it opens as the name does (with a number or with
+    /// letters), and nothing else is as near. Otherwise the text, unmatched.
     func match(_ text: String) -> PerkMatch {
         let raw = text.trimmingCharacters(in: .whitespaces)
         let read = PerkText(raw)
         var best: (candidate: Candidate, distance: Int)? = nil, tied = false
-        for candidate in candidates where candidate.text.signsFit(read) {
+        for candidate in candidates where candidate.text.signsFit(read) && candidate.text.opensWithNumber == read.opensWithNumber {
             let distance = editDistance(read.letters, candidate.text.letters)
             guard distance <= Self.allowance(candidate.text.letters.count) else { continue }
             if let now = best, distance >= now.distance { tied = tied || distance == now.distance; continue }
@@ -685,7 +696,11 @@ private let perkListDrag = (across: 0.5, from: 0.80, to: 0.40)
 /// to 0.92 down, seven and a half at a time; a press starts low in the list and goes no higher
 /// than its top.
 let perkRecording = SweepRecording(environment["TOWER_PERK_FILM"], speed: 2.0, spacing: 0.5)
-let perkFilmKind = FilmKind(name: "the perk list", region: CGRect(x: 0.1, y: 0.07, width: 0.8, height: 0.64), across: 0.5, from: 0.88,
+/// The film of the perk list. Its region reaches up to just under the "Selected Perks" heading (0.767 up), not only to the
+/// top row's middle: a row of three lines at the top of the list has its first line higher, at
+/// 0.72 up, and was read without it (2026-12-06, wave 1818: "reduced, but ranged enemies" and
+/// "damage x3", and the Ranged trade-off perk was not named).
+let perkFilmKind = FilmKind(name: "the perk list", region: CGRect(x: 0.1, y: 0.07, width: 0.8, height: 0.68), across: 0.5, from: 0.88,
                             longest: 0.55, speed: perkRecording.speed, spacing: perkRecording.spacing, minShared: 2)
 /// A perk row's height, as a fraction of the window's.
 private let perkRowPitch = 0.09

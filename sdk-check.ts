@@ -5,12 +5,16 @@
  * The SDK models much of what the tool records (the Wave Info panel, when perks fall due, in-run
  * prices, enemy level skips, the spawn rate), and its knowledge oracle marks many of those models
  * unverified. A run is hours of the game's own figures, so it is a test of them. For each run
- * folder this writes `sdk-check.jsonl` there: one line for each comparison that disagreed, then
- * one `{"kind":"summary"}` line for each check. It prints a table per run: the check, how many
+ * folder this writes `sdk-check.jsonl` there (or `<run>.sdk-check.jsonl` in the `--out` folder):
+ * one line for each comparison that disagreed, then one `{"kind":"summary"}` line for each check. It prints a table per run: the check, how many
  * comparisons it made, how many agreed, the largest error, the first wave that disagreed, and a
  * word on what it found.
  *
- *   node node_modules/tsx/dist/cli.mjs sdk-check.ts out/<run> [out/<run> …]
+ *   node node_modules/tsx/dist/cli.mjs sdk-check.ts out/<run> [out/<run> …] [--out <folder>]
+ *
+ * A run whose events do not name every battle its readings have (TowerCollect before 9c73688,
+ * for a battle it did not start) has its events put in battles by time (run-battles.ts); the
+ * table says so, and the file's first line is `{"kind":"battles"}` with the sentence.
  *
  * Every predicted figure is an SDK export called with what the run recorded: the panel's tier,
  * wave and skip counters, and the account in the game's own export copied beside the run (cards,
@@ -29,7 +33,7 @@
  * touched in the last ten minutes) is left alone.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
@@ -83,6 +87,8 @@ import {
   readVaultFromSaveRoot,
   readWorkshopFromSaveRoot,
 } from '@beardedunicorn/thetowersdk/save'
+
+import { battlesSentence, eventBattles } from './run-battles.ts'
 
 const here = path.dirname(new URL(import.meta.url).pathname)
 
@@ -166,6 +172,8 @@ interface Run {
   /** The run's local clock, in minutes ahead of UTC. */
   offsetMinutes: number
   battles: Battle[]
+  /** Said when the events were put in battles by time (run-battles.ts). */
+  battlesNote?: string
 }
 
 /**
@@ -241,7 +249,13 @@ function loadRun(dir: string): Run {
     if (row && !row.stats) Object.assign(row, { stats: line.stats, statsCapturedAt: line.statsCapturedAt })
   }
 
-  const events = readJsonLines(path.join(dir, 'events.jsonl')).map(line => ({ ...line, time: localTime(String(line.at), offsetMinutes) }) as RunEvent)
+  // A run whose events do not name every battle its readings have: they are put in battles by time.
+  const written = readJsonLines(path.join(dir, 'events.jsonl'))
+  const { events: lines, starts } = eventBattles(rows, written)
+  const battlesNote = starts
+    ? battlesSentence(path.basename(dir), info.commit, [...new Set(written.map(line => line.battle as number))].sort((a, b) => a - b), starts)
+    : undefined
+  const events = lines.map(line => ({ ...line, time: localTime(String(line.at), offsetMinutes) }) as RunEvent)
 
   const battles = new Map<number, Battle>()
   for (const row of rows) {
@@ -286,7 +300,7 @@ function loadRun(dir: string): Run {
       battle.exports.push(copy)
     }
   }
-  return { dir, name: path.basename(dir), info, offsetMinutes, battles: [...battles.values()].sort((a, b) => a.number - b.number) }
+  return { dir, name: path.basename(dir), info, offsetMinutes, battles: [...battles.values()].sort((a, b) => a.number - b.number), battlesNote }
 }
 
 /** The usable copy nearest in time, or `null` when the battle has none. */
@@ -1338,15 +1352,23 @@ function printTable(run: Run, tallies: Tally[]): void {
   const widths = head.slice(0, 5).map((h, i) => Math.max(h.length, ...body.map(r => r[i]!.length)))
   const line = (cells: string[]) => cells.map((c, i) => i < 5 ? c.padEnd(widths[i]!) : c).join('  ')
   process.stdout.write(`\n${run.name}  (${run.battles.length} battle${run.battles.length === 1 ? '' : 's'}, ${run.battles.reduce((a, b) => a + b.rows.length, 0)} rows, ${run.battles.reduce((a, b) => a + b.exports.length, 0)} usable export copies)\n`)
+  if (run.battlesNote) process.stdout.write(`${run.battlesNote}\n`)
   process.stdout.write(`${line(head)}\n`)
   for (const row of body) process.stdout.write(`${line(row)}\n`)
 }
 
-const runDirs = process.argv.slice(2)
-if (!runDirs.length) {
-  process.stderr.write('usage: node node_modules/tsx/dist/cli.mjs sdk-check.ts <runDir> [<runDir>…]\n')
+const runDirs: string[] = []
+/** Where the files go: beside each run unless `--out` names a folder. */
+let outDir: string | undefined
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === '--out') outDir = process.argv[++i]
+  else runDirs.push(process.argv[i]!)
+}
+if (!runDirs.length || (process.argv.includes('--out') && !outDir)) {
+  process.stderr.write('usage: node node_modules/tsx/dist/cli.mjs sdk-check.ts <runDir> [<runDir>…] [--out <folder>]\n')
   process.exit(2)
 }
+if (outDir) mkdirSync(outDir, { recursive: true })
 
 let table: UpgradeTable | null = null
 for (const dir of runDirs) {
@@ -1382,6 +1404,7 @@ for (const dir of runDirs) {
   }
 
   const lines: string[] = []
+  if (run.battlesNote) lines.push(JSON.stringify({ kind: 'battles', note: run.battlesNote }))
   for (const tally of tallies) for (const line of tally.lines) lines.push(JSON.stringify(line))
   for (const tally of tallies) {
     lines.push(JSON.stringify(tally.skipped
@@ -1397,6 +1420,6 @@ for (const dir of runDirs) {
           detail: tally.detail,
         }))
   }
-  writeFileSync(path.join(dir, 'sdk-check.jsonl'), `${lines.join('\n')}\n`)
+  writeFileSync(outDir ? path.join(outDir, `${path.basename(path.resolve(dir))}.sdk-check.jsonl`) : path.join(dir, 'sdk-check.jsonl'), `${lines.join('\n')}\n`)
   printTable(run, tallies)
 }

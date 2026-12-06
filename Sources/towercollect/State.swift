@@ -155,6 +155,8 @@ final class Recording: @unchecked Sendable {
     /// how many rows have been written.
     var battlesWritten: Int = 1
     var lastRowWave: Int? = nil
+    /// The rows' battle and the driver's when they were last said to differ (`rowBattle`).
+    var battlesApartSaid: (row: Int, driver: Int)? = nil
     /// The same for the lines of stats.csv.
     var statsBattle: Int = 1
     var lastStatsWave: Int? = nil
@@ -352,7 +354,7 @@ final class Driver: @unchecked Sendable {
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
     /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
-    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value) }
+    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value, battle: battles) }
     /// The coin multiplier the battle screen shows, as read this battle (CoinBonuses.swift).
     var coinMultiplier = CoinMultiplierWatch()
     /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
@@ -434,6 +436,7 @@ var unconfirmedCount: (stats: StatsReading, at: String, seconds: Double?)? { get
 var stoppedTrips: Set<Int> { get { recording.stoppedTrips } set { recording.stoppedTrips = newValue } }
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
+var battlesApartSaid: (row: Int, driver: Int)? { get { recording.battlesApartSaid } set { recording.battlesApartSaid = newValue } }
 var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }
 var lastStatsWave: Int? { get { recording.lastStatsWave } set { recording.lastStatsWave = newValue } }
 var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }

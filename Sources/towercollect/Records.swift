@@ -163,6 +163,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
 
     let name = (path as NSString).lastPathComponent
     let battle = rowBattle(reading)
+    let driverBattle = battle.flatMap { battlesApart(row: $0, driver: context.battle, wave: reading.panelWave, at: capturedAt) }
     append(csvLine(reading, capturedAt: capturedAt, file: name, battle: battle), to: csvPath)
     // How the capture went for this wave: the delay from its screenshot to this row, the time the
     // driver spent on its visit to STATS, and the drawings learned so far. Hundredths are enough.
@@ -184,6 +185,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     // while it was away.
     if let unseen = unseenBefore, unseen > 0 { about["wavesUnseenBefore"] = unseen }
     if let battle = battle { about["battle"] = battle }
+    if let driverBattle = driverBattle { about["driverBattle"] = driverBattle }
     // What the row is of: a tournament (whose bar is the heat's), and the speed the game ran at.
     if context.tournament { about["tournament"] = true }
     if let heat = reading.heatBarWave { about["heatBarWave"] = heat }
@@ -225,6 +227,23 @@ func rowBattle(_ reading: Reading) -> Int? {
     lastRowWave = wave
     rowsWritten += 1
     return battlesWritten
+}
+
+/// The driver's battle where it is not the row's, said once each time they part. The two count a
+/// new battle each their own way: a row by a lower wave on the panel, the driver by a lower title
+/// (`newWave`) or the RETRY it clicked. Events, sweeps and export copies take the driver's. On
+/// 2026-12-06 they went apart for a whole battle: the driver did not yet count one it had not
+/// started, and every event of the second said battle 1.
+func battlesApart(row: Int, driver: Int?, wave: Int?, at: String) -> Int? {
+    guard let driver = driver, driver != row else {
+        battlesApartSaid = nil
+        return nil
+    }
+    if battlesApartSaid?.row != row || battlesApartSaid?.driver != driver {
+        battlesApartSaid = (row, driver)
+        print(timePrefix(at) + warning("the rows count battle \(row)\(wave.map { " from wave \($0)" } ?? "") and the driver battle \(driver): the events say the driver's, and each row says it beside its own (driverBattle)."))
+    }
+    return driver
 }
 
 /// A reading as the dashboard and the log take it: the chances as numbers, and the few other

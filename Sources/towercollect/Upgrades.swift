@@ -222,11 +222,18 @@ func shownCash(_ value: Double) -> Double {
     return ((value / unit) * 100 + 1e-7).rounded(.down) * unit / 100
 }
 
-/// The cash a word of the screen shows: "$ 129.90M", "$375", "$1.05B".
+/// The price a card's button shows: "$ 129.90M", "$375", "$1.05B". Only the forms the game writes
+/// are taken: whole dollars under 1,000, or three figures at most with two decimals and a suffix.
+/// A comma is the recogniser's point. "$131.03" is no price. "$131" with the ".03K" beside it lost
+/// is a form the game writes, so `readUpgradePanel` joins the words of the button's line, and
+/// `buyLevels` holds a price read after a buy to the one before (on 2026-12-05 and -06 seven buys
+/// recorded $131 to $912 for $131.03K to $912.xxK: Vision had split the figure at its point).
 func cashShown(_ text: String) -> Double? {
-    let bare = text.replacingOccurrences(of: "$", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
+    let bare = text.replacingOccurrences(of: "$", with: "").filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")
     guard !bare.isEmpty else { return nil }
-    return panelAmount(repairNumber(bare))
+    let repaired = repairNumber(bare)
+    guard firstMatch(#"^(0|[1-9]\d{0,2})(\.\d{2}[KMBTqQsSOND])?$"#, in: repaired, caseSensitive: true) != nil else { return nil }
+    return panelAmount(repaired)
 }
 
 /// The levels gained that make a stat's next level cost what its card shows at x1, looked for from

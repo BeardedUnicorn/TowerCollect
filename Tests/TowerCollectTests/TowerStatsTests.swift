@@ -35,6 +35,27 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(cardValue("$95.38K") == nil)
         #expect(cardValue("6.04k") == nil)
     }
+
+    // The recogniser's lookalikes in the runs of 2026-12-05 and -06.
+    @Test func aLookalikeIsPutRight() {
+        #expect(cardValue("78.11฿") == CardValue(number: 78.11 * 1e9, unit: ""))
+        #expect(cardValue("4.0ZT") == CardValue(number: 4.02 * 1e12, unit: ""))
+        #expect(cardValue("4З.86K/sec") == CardValue(number: 43_860, unit: "/sec"))
+        #expect(cardValue("xб.16") == CardValue(number: 6.16, unit: "x"))
+        #expect(cardValue("x5,47") == CardValue(number: 5.47, unit: "x"))
+        // A lone O is a zero ("Damage absorbed this round" at the battle's start); after a figure, the suffix.
+        #expect(cardValue("O") == CardValue(number: 0, unit: ""))
+        #expect(cardValue("1.10O") == CardValue(number: 1.10 * 1e27, unit: ""))
+        #expect(cardValue("5.55 sec") == CardValue(number: 5.55, unit: "s"))
+        #expect(mendCardFigure("78.11฿") == "78.11B")
+    }
+
+    // A figure split at its point is not mended: "69 50m" is not 6950 m.
+    @Test func aFigureSplitAtItsPointIsNoValue() {
+        #expect(cardValue("69 50m") == nil)
+        #expect(cardValue("69. .50m") == nil)
+        #expect(cardValue("999. .99M") == nil)
+    }
 }
 
 @Suite struct CardValueOnThePanelTests {
@@ -90,6 +111,29 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(fields["unit"] as? String == "m")
         #expect(fields["level"] as? Int == 40)
         #expect(fields["tab"] as? String == "attack")
+        #expect(fields["levelBy"] == nil && fields["counted"] == nil)
+        var priced = stat("Range", "69.50m", level: 40)
+        priced.levelBy = "price"
+        priced.counted = 38
+        #expect(priced.fields["levelBy"] as? String == "price" && priced.fields["counted"] as? Int == 38)
+    }
+
+    // 2026-12-05 23:51: Damage's 6.44M written at L1799 and again at L1808, the value the same,
+    // when only the tool's count had moved.
+    @Test func aLookThatGivesNoLevelKeepsTheOneKnownWithTheValue() {
+        var log = TowerStatsLog()
+        log.take(stat("Damage", "6.44M", level: 1808))
+        _ = log.drain()
+        log.take(stat("Damage", "6.44M"))
+        #expect(log.drain().isEmpty)
+        #expect(log.latest["Damage"]?.level == 1808)
+        var counted = stat("Damage", "6.44M", level: 1808)
+        counted.counted = 1799
+        log.take(counted)
+        #expect(log.drain().isEmpty)
+        // A level the screen gives that is another is a change.
+        log.take(stat("Damage", "6.44M", level: 1809))
+        #expect(Set(log.drain().keys) == ["Damage"])
     }
 }
 

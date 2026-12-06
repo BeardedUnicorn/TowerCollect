@@ -2,11 +2,11 @@
  * Writes TheTowerSDK's Wave Info panel fixtures from TowerCollect runs, two files per battle, in
  * the shape of the SDK's own `fixtures/mechanics/wave-info-panel-t8-readings.fixtures.json`:
  *
- * - `wave-info-panel-[tournament-]t<tier>-readings[-<date>].fixtures.json`: the panel as read at
+ * - `wave-info-panel-[tournament-]t<tier>-readings[-<time>].fixtures.json`: the panel as read at
  *   each wave (`readings`), the waves of the battle's range that have no reading and were not
  *   skipped by the game (`missingWaves`), the Mass column, the account the battle was played with
  *   (from the export copies, read with the SDK), its perks, and notes. A tournament also has `heat`.
- * - `enemy-counts-t<tier>[-tournament][-<date>].fixtures.json`: the STATS tab's running count of
+ * - `enemy-counts-t<tier>[-tournament][-<time>].fixtures.json`: the STATS tab's running count of
  *   each enemy type as each wave ended, and what the wave added.
  *
  * The SDK checks its wave formulas against panel fixtures read with TowerCollect, and has none for
@@ -18,7 +18,7 @@
  *   node node_modules/tsx/dist/cli.mjs sdk-fixtures.ts <run> [<run>…] [--out <folder>] [--sdk <folder>]
  *
  * `--out` defaults to `sdk-fixtures` beside the first run. `--sdk` is the SDK's
- * `fixtures/mechanics` folder: a name already there gets a date instead, and the mass is compared
+ * `fixtures/mechanics` folder: a name already there gets a time instead, and the mass is compared
  * with the Tier 8 fixture's. It is only read.
  *
  * Runs are taken in the order they were started. A run's first battle carries on the battle
@@ -26,7 +26,12 @@
  * "paused at wave N: waves 1 to N-1 of this battle were over", or nothing saw it start and its
  * first wave is past 1), and its first wave is not below the last one read before (a run stopped
  * as a wave began can share that wave with the next; the later row is kept). The battle with the
- * most readings of each tier and kind gets the plain name; the others are dated.
+ * most readings of each tier and kind gets the plain name; the others are named by when they were
+ * first met: the run's name, or for a later battle of a run its first reading's time.
+ *
+ * A run whose events do not name every battle its readings have (TowerCollect before 9c73688,
+ * for a battle it did not start) has its events put in battles by time (run-battles.ts), and the
+ * fixtures' provenance says so.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -34,6 +39,8 @@ import path from 'node:path'
 import { findLabResearchByDisplayName } from '@beardedunicorn/thetowersdk/data'
 import { waveInfoEnemyLabSlugForRow } from '@beardedunicorn/thetowersdk/mechanics'
 import { readCardsFromSaveRoot, readCurrentRunFromSaveRoot, readLabLevelsBySlugFromSaveRoot, readToolExportJson } from '@beardedunicorn/thetowersdk/save'
+
+import { battlesSentence, eventBattles } from './run-battles.ts'
 
 type Json = Record<string, any>
 
@@ -70,6 +77,8 @@ interface Run {
   log: string
   /** stats.csv's verdict on the count written with each wave, by `battle:wave`. */
   counts: Map<string, { complete: boolean, total: string }>
+  /** Said when the events were put in battles by time (run-battles.ts). */
+  battlesNote?: string
 }
 
 /** The rows of one battle in one run. */
@@ -148,14 +157,23 @@ function loadRun(dir: string): Run {
     }
   }
   const log = path.join(dir, 'capture.log')
+  const info = JSON.parse(readFileSync(path.join(dir, 'run.json'), 'utf8')) as Json
+  // A run whose events do not name every battle its readings have: they are put in battles by time.
+  const written = readLines(path.join(dir, 'events.jsonl'))
+  const { events, starts } = eventBattles(rows, written)
+  const battlesNote = starts
+    ? battlesSentence(path.basename(dir), info.commit, [...new Set(written.map(event => event.battle as number))].sort((a, b) => a - b), starts)
+    : undefined
+  if (battlesNote) process.stdout.write(`${battlesNote}\n`)
   return {
     dir,
     name: path.basename(dir),
-    info: JSON.parse(readFileSync(path.join(dir, 'run.json'), 'utf8')) as Json,
+    info,
     rows,
-    events: readLines(path.join(dir, 'events.jsonl')),
+    events,
     log: existsSync(log) ? readFileSync(log, 'utf8') : '',
     counts,
+    battlesNote,
   }
 }
 
@@ -345,8 +363,63 @@ function gapsOf(battle: Battle, kept: Map<number, Kept>, leftOut: { wave: number
   return { skipped, missing, why, unclear, gaps }
 }
 
+/** The trade-off perks of a battle's reads of its list of perks, each with the wave of the read that first lists it. */
+function tradeOffsFirstListed(reads: Json[]): Map<string, number> {
+  const firstSeen = new Map<string, number>()
+  for (const read of reads) {
+    for (const perk of [...(read.active ?? []), ...(read.new ?? [])] as Json[]) {
+      if (perk.pool !== 'trade_off' || !perk.perk) continue
+      firstSeen.set(perk.perk, Math.min(firstSeen.get(perk.perk) ?? Infinity, read.wave as number))
+    }
+  }
+  return firstSeen
+}
+
+/** How far apart two readings may be for a step between them to be looked for. */
+const STEP_WAVES = 3
+
+/**
+ * Steps in Basic health and Basic attack from one reading to the next: within a battle the two
+ * only rise, by at most half again from one wave to the next (the first waves, and wave 2081 of
+ * Tier 7, rise most), except where a trade-off perk scales them ("Enemies Have -50% Health",
+ * "Enemies Damage -50%", "Enemies Speed -40%, but Enemies Damage x2.5"). A perk that scales Boss
+ * as Basic leaves the Boss-to-Basic check as it was, so it is looked for here: between readings
+ * at most STEP_WAVES apart, a value below three quarters of the one before, or more than twice
+ * it. Each is told with the perks a read of the list between the two first shows; `reads` is null
+ * in a tournament, which has none.
+ */
+function panelSteps(kept: Kept[], reads: Json[] | null): string[] {
+  const firstListed = reads ? tradeOffsFirstListed(reads) : null
+  const steps: string[] = []
+  for (let i = 1; i < kept.length; i++) {
+    const before = kept[i - 1]!
+    const after = kept[i]!
+    if (after.wave - before.wave > STEP_WAVES) continue
+    for (const [label, key] of [['health', 'basicHealth'], ['attack', 'basicAttack']] as const) {
+      const from = panelValue(before.reading[key])
+      const to = panelValue(after.reading[key])
+      if (from == null || to == null || (to >= from * 0.75 && to <= from * 2)) continue
+      const between = range(before.wave + 1, after.wave - 1)
+      const gap = between.length ? ` (no reading of wave${between.length > 1 ? 's' : ''} ${spans(between)})` : ''
+      let perks = ''
+      if (firstListed && reads) {
+        const readsThere = reads.filter(read => (read.wave as number) > before.wave && (read.wave as number) <= after.wave)
+        const named = [...firstListed].filter(([, wave]) => wave > before.wave && wave <= after.wave).map(([perk]) => `"${perk}"`)
+        perks = named.length
+          ? `, where the list of perks first shows ${listed(named)}`
+          : readsThere.length
+            ? `; the list of perks read at wave ${listed(readsThere.map(read => String(read.wave)))} shows no trade-off perk it did not show before`
+            : '; the list of perks was not read between the two'
+      }
+      const how = to < from ? 'falls' : 'more than doubles'
+      steps.push(`Basic ${label} ${how} from ${before.reading[key]} at wave ${before.wave} to ${after.reading[key]} at wave ${after.wave}${gap}${perks}.`)
+    }
+  }
+  return steps
+}
+
 /** Facts the panel shows of trade-off perks, held to every reading. */
-function panelChecks(kept: Kept[]): { holds: boolean, text: string } {
+function panelChecks(kept: Kept[], reads: Json[] | null): { holds: boolean, text: string } {
   const failed: string[] = []
   const check = (label: string, ok: (k: Kept) => boolean | null) => {
     const bad = kept.filter(k => ok(k) === false)
@@ -359,10 +432,15 @@ function panelChecks(kept: Kept[]): { holds: boolean, text: string } {
   })
   check('Boss speed is not the Protector\'s', k => k.reading.bossSpeed === k.reading.protectorSpeed)
   check('Ranged attack is not Basic attack', k => k.row.enemies.Ranged!.attack === k.row.enemies.Basic!.attack)
-  if (!failed.length) {
-    return { holds: true, text: 'Boss health is 20 times Basic, Boss speed equals the Protector\'s and Ranged attack equals Basic attack at every reading.' }
+  const steps = panelSteps(kept, reads)
+  const ratios = 'Boss health is 20 times Basic, Boss speed equals the Protector\'s and Ranged attack equals Basic attack at every reading'
+  if (!failed.length && !steps.length) {
+    return {
+      holds: true,
+      text: `${ratios}, and between readings at most ${STEP_WAVES} waves apart Basic health and attack neither fall below three quarters of the reading before nor more than double it.`,
+    }
   }
-  return { holds: false, text: `${failed.join('; ')}.` }
+  return { holds: false, text: [failed.length ? `${failed.join('; ')}.` : '', ...steps, failed.length ? '' : `${ratios}.`].filter(Boolean).join(' ') }
 }
 
 // ---- The account, from the export copies
@@ -453,9 +531,12 @@ function accountOf(battle: Battle) {
 
 // ---- Perks and heat
 
+/** The battle's reads of its list of perks (`perks` events). */
+const perkReads = (battle: Battle) => battle.parts.flatMap(part => part.events.filter(event => event.kind === 'perks'))
+
 function perksNote(battle: Battle, checks: { holds: boolean, text: string }): string {
   if (battle.tournament) return `A tournament battle has no perks: the bar at the top of the screen is the heat's (see heat). ${checks.text}`
-  const reads = battle.parts.flatMap(part => part.events.filter(event => event.kind === 'perks'))
+  const reads = perkReads(battle)
   const panel = checks.holds ? `No trade-off perk shows in the panel: ${checks.text}` : checks.text
   if (!reads.length) return `TowerCollect did not read the battle's list of perks, so the perks taken and Auto Pick Perks are not known. ${panel}`
   const sentences: string[] = []
@@ -466,14 +547,7 @@ function perksNote(battle: Battle, checks: { holds: boolean, text: string }): st
   if (ticked === reads.length) sentences.push(`Auto Pick Perks was on for this battle: its box was ticked at each of the ${reads.length} reads of the battle's list of perks (${span}).`)
   else if (clear === reads.length) sentences.push(`Auto Pick Perks was off for this battle: its box was clear at each of the ${reads.length} reads of the battle's list of perks (${span}).`)
   else sentences.push(`The Auto Pick Perks box was ticked at ${ticked} of the ${reads.length} reads of the battle's list of perks and clear at ${clear} (${span}).`)
-  const firstSeen = new Map<string, number>()
-  for (const read of reads) {
-    for (const perk of [...(read.active ?? []), ...(read.new ?? [])] as Json[]) {
-      if (perk.pool !== 'trade_off' || !perk.perk) continue
-      firstSeen.set(perk.perk, Math.min(firstSeen.get(perk.perk) ?? Infinity, read.wave as number))
-    }
-  }
-  const offs = [...firstSeen].sort((a, b) => a[1] - b[1])
+  const offs = [...tradeOffsFirstListed(reads)].sort((a, b) => a[1] - b[1])
   if (!offs.length) sentences.push('No trade-off perk was taken.')
   else if (offs.length === 1) sentences.push(`One trade-off perk was taken: "${offs[0]![0]}", first in the list at wave ${offs[0]![1]}.`)
   else sentences.push(`Trade-off perks taken, each with the wave it was first in the list at: ${offs.map(([perk, wave]) => `"${perk}" (${wave})`).join(', ')}.`)
@@ -567,7 +641,7 @@ if (sdk) {
   if (existsSync(t8)) sdkMass = (JSON.parse(readFileSync(t8, 'utf8')) as Json).mass
 }
 
-interface Built { battle: Battle, panel: Json, counts: Json, first: number, last: number, readings: number, missing: number, leftOut: number, countRows: number, gains: number, date: string }
+interface Built { battle: Battle, panel: Json, counts: Json, first: number, last: number, readings: number, missing: number, leftOut: number, countRows: number, gains: number, met: string }
 
 function build(battle: Battle): Built {
   const { kept, leftOut, overlaps } = readingsOf(battle)
@@ -599,6 +673,7 @@ function build(battle: Battle): Built {
       ? `It ended at wave ${ended.wave}${ended.killedBy ? `, killed by ${ended.killedBy}` : ''}, per the game's ${ended.by} box.`
       : `The capture was stopped at wave ${battle.parts.at(-1)!.last}.`,
   ]
+  for (const note of new Set(battle.parts.map(part => part.run.battlesNote))) if (note) runSentences.push(note)
   if (builds.size !== 1 || [...builds][0] == null) runSentences.push('The runs do not record one game build.')
   const provenance = {
     source: `Screenshots of the game's Wave Info panel, read by TowerCollect (${listed(readers)}, each reading validated by format, chance total and repeated cells)`,
@@ -640,7 +715,7 @@ function build(battle: Battle): Built {
   }
 
   // Notes
-  const checks = panelChecks(kept)
+  const checks = panelChecks(kept, battle.tournament ? null : perkReads(battle))
   const elites = [...new Set(kept.map(k => k.reading.eliteEach as number))].sort((a, b) => a - b)
   const notes = [
     'Health and attack are the panel\'s text: a mantissa cut (not rounded) to two decimals, and a suffix from 1,000 up. A speed is rounded to two decimals.',
@@ -732,8 +807,19 @@ function build(battle: Battle): Built {
     leftOut: leftOut.length,
     countRows: counted.waves.length,
     gains: counted.waves.filter(w => w.gain).length,
-    date: provenance.capturedOn[0]!,
+    met: firstMet(battle),
   }
+}
+
+/**
+ * When the battle was first met, to the second: the run's name when it is the first battle of
+ * the run that first met it, else its first row's time (a later battle of a run, under
+ * --auto-restart, is not named by the run, nor by its date alone).
+ */
+function firstMet(battle: Battle): string {
+  const start = battle.parts[0]!
+  const runFirst = start.run.rows.find(row => typeof row.battle === 'number')?.battle
+  return start.battle === runFirst || runFirst == null ? start.run.name : start.rows[0]!.capturedAt.slice(0, 19)
 }
 
 // ---- Naming and writing
@@ -750,12 +836,8 @@ const nameFor = (b: Built, label: string | null) => {
 for (const kind of new Set(built.map(b => `${b.battle.tournament}:${b.battle.tier}`))) {
   const group = built.filter(b => `${b.battle.tournament}:${b.battle.tier}` === kind)
     .sort((a, b) => b.readings - a.readings || (b.last - b.first) - (a.last - a.first))
-  const labels = group.map((b, i) => i === 0 && !(sdk && existsSync(path.join(sdk, nameFor(b, null).panel))) ? null : b.date)
-  group.forEach((b, i) => {
-    // Two dated battles of one day are told apart by the run that first met them.
-    const shared = labels[i] != null && labels.filter(label => label === labels[i]).length > 1
-    names.set(b, nameFor(b, shared ? b.battle.parts[0]!.run.name : labels[i] ?? null))
-  })
+  // The others are named by when each was first met.
+  group.forEach((b, i) => names.set(b, nameFor(b, i === 0 && !(sdk && existsSync(path.join(sdk, nameFor(b, null).panel))) ? null : b.met)))
 }
 
 mkdirSync(out, { recursive: true })

@@ -150,9 +150,13 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
             guard !lines.isEmpty else { continue }
             let count = below.first { $0.across > buttonX + 0.03 && $0.across < buttonX + 0.1 && $0.down < end.down - 0.03 && $0.down > end.down - 0.08 }
                 .flatMap { firstMatch(#"^x(\d+)$"#, in: $0.text) }.flatMap { Int($0[1]) }
+            // The price: the "$" word and any words right of it on its line, in the button, as one
+            // figure. The recogniser can split "$131.03K" at its point into "$131" and ".03K".
+            let priceText = ([end] + below.filter { $0.across > end.across && abs($0.across - buttonX) < 0.08 && abs($0.down - end.down) < 0.01
+                && !$0.text.hasPrefix("$") && $0.text.lowercased() != "max" }.sorted { $0.across < $1.across }).map(\.text).joined()
             view.cards.append(UpgradeCard(name: lines.joined(separator: " ").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression),
                                           column: column, across: end.across, down: end.down, value: over?.text,
-                                          price: isMax ? nil : cashShown(end.text), count: count, maxed: isMax,
+                                          price: isMax ? nil : cashShown(priceText), count: count, maxed: isMax,
                                           nameAcross: nameSpots.map(\.across).reduce(0, +) / Double(nameSpots.count),
                                           nameDown: nameSpots.map(\.down).reduce(0, +) / Double(nameSpots.count)))
         }
@@ -602,6 +606,9 @@ struct BuyResult {
     var taps = 0
     var priceBefore: Double? = nil
     var priceAfter: Double? = nil
+    /// A price after a burst that was read twice lower than the one before it (levels only rise):
+    /// not taken, and recorded as such.
+    var priceAfterRefused: Double? = nil
     var countedBy: String? = nil
     /// The stat's level as its card showed it before the first tap.
     var levelBefore: Int? = nil
@@ -723,7 +730,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         // The card's price and level move as the taps buy, and stand still once the last has: that
         // is watched for (a fixed 0.25 s before). The game is paused, so nothing else moves there.
         _ = waitUntilStill("the card after a burst", region: cardRegion, frames: 3, deadline: 0.3, in: seen.window)
-        guard let (after, again) = cardAgain(info, table: state.table) else {
+        guard let (lookAfter, cardAfter) = cardAgain(info, table: state.table) else {
             // The taps were sent, and what they bought shows in the cash.
             let file = "upgrade-unread-\(captureStamp().name).png"
             let shot = look()
@@ -739,6 +746,21 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
                            : "its card could not be read after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")")
                 + (tally.levels > before ? ": the last \(tally.levels - before) counted by the cash" : "") + " (\(file))"
             return result
+        }
+        var (after, again) = (lookAfter, cardAfter)
+        // A price lower than the one before the burst (levels only rise) is misread: "$131" for
+        // $131.03K, Vision splitting the figure at its point (seven buys of 2026-12-05 and -06, each
+        // on a greyed card but one). The card is read once more; still so, the price is not taken.
+        // (One the table has no row for near the count is not: a third of buys are counted by the
+        // cash, and a read more for each would hold the game paused longer.)
+        let before = card.price ?? price
+        let misread = { (card: UpgradeCard) in !card.maxed && (card.price.map { $0 < before } ?? false) }
+        if misread(again), let (look, reread) = cardAgain(info, table: state.table) { (after, again) = (look, reread) }
+        if misread(again) {
+            result.priceAfterRefused = again.price
+            again.price = nil
+        } else {
+            result.priceAfterRefused = nil
         }
         result.priceAfter = again.price
         let now = again.maxed ? info.maxLevel - state.levels.workshopLevel(info.key) : gainedOnCard(again, info, levels: state.levels)
@@ -806,6 +828,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let before = cashBefore, let after = cashAfter { line["spent"] = before - after }
         if let price = result.priceBefore { line["priceBefore"] = price }
         if let price = result.priceAfter { line["priceAfter"] = price }
+        if let price = result.priceAfterRefused { line["priceAfterRefused"] = price }
         if let by = result.countedBy { line["countedBy"] = by }
         if let note = result.note { line["note"] = note }
         line["aim"] = buy.aim
