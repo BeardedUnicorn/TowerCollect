@@ -170,7 +170,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     var options = Options()
     var args = arguments
     func value(_ flag: String) throws -> String {
-        // Another option is not a value: "--out --stats" is an --out with none.
+        // Another option is not a value: "--out --gems" is an --out with none.
         guard let next = args.first, !next.hasPrefix("--") else { throw OptionError("\(flag) needs a value") }
         return args.removeFirst()
     }
@@ -181,10 +181,12 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         return fields.contains { $0 == nil } ? nil : fields.compactMap { $0 }
     }
     var given: Set<String> = []
-    // What the battle screen as home replaced (Home.swift, 2026-12-05), refused with what took its place.
+    // What the battle screen as home replaced (Home.swift, 2026-12-05), refused with what took its place;
+    // and --stats, which became the default that day (2026-12-06: the switch is gone, --no-stats stays).
     let gone = ["--utility-every": "Utility is read on every wave's film of STATS", "--survival-every": "the survival sections are read on every wave's film of STATS",
                 "--health-trace": "the health bar is read on every frame at home, and every change goes to health.csv (--no-health-trace: once a wave)",
-                "--stats-sweep": "the whole STATS list is filmed every wave", "--no-health-looks": "the health bar is read on every frame at home"]
+                "--stats-sweep": "the whole STATS list is filmed every wave", "--no-health-looks": "the health bar is read on every frame at home",
+                "--stats": "the tool drives the game and reads STATS unless told otherwise; --no-stats turns that off"]
     while !args.isEmpty {
         let flag = args.removeFirst()
         given.insert(flag)
@@ -226,9 +228,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--ocr-file": options.ocrFile = try value(flag)
         case "--where": options.whereMode = true
         case "--reread": options.reread = try value(flag)
-        case "--stats":
-            options.stats = true
-            options.everyWave = true
         case "--no-stats", "--no-perk-list", "--no-upgrades", "--no-gems", "--no-demon": break
         case "--no-health-trace": options.noHealthTrace = true
         case "--stats-probe": options.statsProbe = true
@@ -288,30 +287,27 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         }
     }
     // Everything is collected unless told otherwise (2026-12-05): a run with none of the one-off
-    // modes below is a --stats run with the perk list read, upgrades bought by the preset (auto),
-    // gems taken and Demon Mode tapped after Second Wind. Each has its --no- switch; --no-stats
-    // leaves the WAVE INFO-only run of before.
+    // modes below drives the game (`stats`), with the perk list read, upgrades bought by the preset
+    // (auto), gems taken and Demon Mode tapped after Second Wind. Each has its --no- switch;
+    // --no-stats leaves the WAVE INFO-only run, which clicks nothing.
     let oneOff: Set<String> = ["--once", "--replay", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--upgrades-plan", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
                                "--learn-survey", "--fold-names", "--dry-run"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
-        if !options.stats { (options.stats, options.everyWave) = (true, true) }
+        (options.stats, options.everyWave) = (true, true)
         if !given.contains("--no-perk-list") { options.perkList = true }
         if options.upgrades == nil, !given.contains("--no-upgrades") { (options.upgrades, options.upgradesByDefault) = ("auto", true) }
         if !given.contains("--no-gems") { options.gems = true }
         if !given.contains("--no-demon") { options.demonOnSecondWind = true }
     }
-    // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
-    // look is a screenshot of STATS, and the sooner a new wave is seen the sooner its WAVE INFO
-    // is screenshotted, so it looks twice a second.
     // An option that would do nothing as the command line stands is refused, not passed over.
-    if options.stats, options.once {
-        throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
-    }
+    // One that works the game does nothing where the game is not driven, and its refusal names
+    // what stopped the driving: --no-stats, or the first one-off mode given.
+    let notDriving = arguments.first { $0 == "--no-stats" || oneOff.contains($0) } ?? "--no-stats"
     for flag in ["--no-setup", "--speed", "--gems", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
-        throw OptionError("\(flag) goes with --stats")
+        throw OptionError("\(flag) does not go with \(notDriving)")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
     for flag in ["--auto-start", "--auto-restart"] where given.contains(flag) && options.noSetup {
@@ -322,13 +318,14 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
     if given.contains("--upgrade-every"), options.upgrades == nil { throw OptionError("--upgrade-every goes with --upgrades") }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey { throw OptionError("--foreground-clicks goes with --stats") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
-    // Under --stats a wave's count is the last look before the wave turned, so it is short of the
-    // wave's end by up to one look: at half a second that is 3% of an eight-second wave on
-    // average, where a second was 6%. A look is the stream's newest frame and costs little.
+    // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
+    // A driven run watches the battle screen on every frame (Home.swift); its interval, half a
+    // second, is only how long the wave may go unread before a jump in it counts as unseen
+    // (`WaveJump`).
     if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 0.5 : 2 }
     return options
 }

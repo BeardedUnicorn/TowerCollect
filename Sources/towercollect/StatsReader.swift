@@ -458,7 +458,7 @@ let statsByGlyph: StatsByGlyph = environment["TOWER_STATS_BY_GLYPH"] == "0" ? .n
 
 /// A STATS screenshot read with no request to the recogniser: for one taken with the list where
 /// the last complete reading left it (`layout`, of the same moment), which is most of them. The
-/// driver looks twice a second, and the recogniser took a sixth of a second and more over each
+/// driver looked twice a second while it stayed on STATS (until 2026-12-05), and the recogniser took a sixth of a second and more over each
 /// screenshot only to say again where the title and the labels are: the counts were read by
 /// glyph all along.
 ///

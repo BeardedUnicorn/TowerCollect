@@ -1,13 +1,16 @@
 // towercollect
 //
-// Screenshots the game's window, reads the Wave Info panel out of each screenshot (and, with
-// --stats, the STATS tab's Total Enemies), and writes what it read to a CSV and a JSONL file.
+// Works the game in its window and records every wave: it pauses and sets up each battle, watches
+// the battle screen (health, cash, gems), and at each new wave films the STATS list and
+// screenshots WAVE INFO. What it reads goes to CSV and JSONL files. With --no-stats it clicks
+// nothing and only reads the Wave Info panel you leave open.
 //
 // README.md, beside Package.swift, says how to run it, what it writes and how the dashboard
 // works. This file keeps the option list; the code is in the files beside it, by subject.
 //
-//   ./capture --stats --reader auto --save-all
-//   ./capture --every-wave --reader auto
+//   ./capture                                       everything, the usual run
+//   ./capture --save-all
+//   ./capture --no-stats --every-wave --reader auto
 //
 // Options:
 //   --plain                The scrolling log instead of the dashboard: one coloured line a wave.
@@ -23,7 +26,8 @@
 //                          (change with --interval) and writes a row the first time each wave
 //                          reads completely. A wave the Wave Skip card skips is never shown by
 //                          the game, so it cannot be recorded.
-//   --interval <seconds>   Time between captures (default 45; 2 with --every-wave; 0.5 with --stats).
+//   --interval <seconds>   Time between captures (default 0.5; under --no-stats 45, or 2 with
+//                          --every-wave).
 //   --out <dir>            Where to write (default out/<start time> beside Package.swift).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
@@ -33,7 +37,7 @@
 //                          --every-wave that is one screenshot for every wave, and --reread can
 //                          read any of them again later.
 //   --hours <n>            Stop after this many hours (default: run until Ctrl-C).
-//   --once                 One capture, then exit. Not with --stats, which runs until stopped.
+//   --once                 One capture of the Wave Info panel, then exit. Clicks nothing.
 //   --ocr-file <image>     Read one existing image, print what was parsed, and exit. No capture.
 //   --reread <dir>         Read every .png in a folder of earlier captures again and write
 //                          reread.csv and reread.jsonl beside them. No capture.
@@ -62,22 +66,28 @@
 //   --no-sequence-checks   Do not require the wave and the two skip counters to follow on from the
 //                          reading before. Use where a counter can fall (the Skip Decay battle
 //                          condition).
-//   --stats                Also record the STATS tab's Total Enemies each wave (a running count of
-//                          every enemy type). The script works the game itself: it pauses it,
-//                          opens the modal, scrolls STATS to Total Enemies, sets the game speed,
-//                          and then stays on STATS, screenshotting it twice a second. When the
-//                          title shows a new wave it goes to WAVE INFO for one screenshot and
-//                          comes straight back. Every STATS screenshot is read; the last one read
-//                          completely before the wave ends is the count written for that wave.
-//                          Implies --every-wave.
-//                          Its clicks go to the game in the background: the mouse is left alone
-//                          and the game window can sit behind other windows (not minimised).
-//                          Counts go to stats.csv and into each wave's row of readings.jsonl.
-//                          Stop it with q or Ctrl-C, or by holding Escape for a second in any app.
-//                          Launch it before starting a battle and it waits for the battle and
-//                          pauses it the moment it appears, so wave 1 is recorded; launched during
-//                          a battle, it pauses that battle within about two seconds.
-//   --foreground-clicks    With --stats: click with the real mouse instead, for a system where
+//
+// Unless --no-stats or a one-off mode (--once, --replay, a probe, a -read or -survey) is given, the
+// tool drives the game. Launched before a battle it waits for it and pauses it the moment it
+// appears, so wave 1 is recorded; launched during one, it pauses it within about two seconds. It
+// sets the battle up (WAVE INFO, the STATS list, the upgrade panel), sets the game speed, closes
+// the modal and stays on the battle screen: the health bar read on every frame, the cash and
+// coins, gems taken as they show, Demon Mode's button when it is due. At each new wave it opens
+// the modal by the Tier / Wave tile, films the whole STATS list with the game running,
+// screenshots WAVE INFO and closes it again, and a row is written for every wave. Its clicks go
+// to the game in the background: the mouse is left alone and the game window can sit behind
+// other windows (not minimised). Stop it with q or Ctrl-C, or by holding Escape for a second in
+// any app. README.md, "What the tool does to the game", has the whole of it.
+//   --no-stats             Do not drive the game: click nothing, and read the Wave Info panel as you
+//                          leave it open (add --every-wave for a row every wave). Options that work
+//                          the game (--speed, --gems, --upgrades, --auto-start and the like) are
+//                          refused with it.
+//   --no-perk-list         Do not read the game's list of perks after each perk.
+//   --no-upgrades          Do not buy in-run upgrades.
+//   --no-gems              Do not take the ad gem or floating gems.
+//   --no-demon             Do not tap Demon Mode after Second Wind.
+//   --no-health-trace      Write the tower's health bar once a wave, not at every change.
+//   --foreground-clicks    Click with the real mouse instead, for a system where
 //                          background clicks do not work. The game window must then be in front
 //                          and uncovered. Stop by holding Escape for a second; moving the mouse
 //                          makes the script hold off until it has been still for three seconds.
@@ -85,48 +95,35 @@
 //                          drags the STATS list and closes the modal, and reports each.
 //   --scroll-probe         Check whether the game takes the scroll wheel: with the modal open on
 //                          STATS, turns it over the list and back, and says how far the list went.
-//   --speed <n>            The game speed --stats sets after its set-up (default 5.0). Lower it if
-//                          a wave ends before both tabs have been read.
-//   --utility-every <n>    With --stats, the list is dragged to the Utility section once a wave for
-//                          one screenshot (recovery packages, free upgrades, enemy levels skipped)
-//                          and back, about four seconds in which Total Enemies is not watched.
-//                          <n> makes that every n-th wave; 0 never. Counts go to utility.csv and
-//                          into each wave's row as "utility".
-//   --health-trace <k,m>   With --stats, an experiment: for k waves every m the modal is kept closed
-//                          and the tower's health bar read on every frame, each change written to
-//                          health-trace.csv with the wave the perk bar says. STATS is not read in
-//                          those waves, which have no rows. Needs health-glyphs.json. Off unless given.
-//   --survival-every <n>   With --stats, a Utility visit also drags on up to Damage Taken for a
-//                          second screenshot (Damage Taken, Bonus Health Gained, Health Regenerated,
-//                          Damage Blocked), about a second and a half more: every n-th visit (1 by
-//                          default), 0 never. Left out of a wave too short for it. Figures go to
-//                          survival.csv and into each wave's row as "survival".
-//   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
-//                          modal must be open and STATS already scrolled to Total Enemies.
-//   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
-//   --auto-start           With --stats: if the game is at its main menu, click BATTLE to start one.
+//   --speed <n>            The game speed set after a battle's set-up (default 5.0). When waves keep
+//                          ending before their STATS film and WAVE INFO are done, the tool lowers
+//                          it a step by itself, never under x1.
+//   --no-setup             Skip the set-up at the start (the pause, the first reads of WAVE INFO,
+//                          STATS and the upgrade panel, the speed) and go straight to the battle screen.
+//   --stats-probe          Print what the driver can find on the screen as it is. Clicks nothing.
+//   --auto-start           If the game is at its main menu, click BATTLE to start one.
 //   --tier <n>             With --auto-start: on the main menu, pick Tier <n> with the Difficulty
 //                          panel's arrows before clicking BATTLE. A tier that will not come up
 //                          ends the run with no battle started.
-//   --auto-restart         With --stats: when a battle ends, click RETRY on its GAME STATS box,
+//   --auto-restart         When a battle ends, click RETRY on its GAME STATS box,
 //                          set the new battle up, and carry on recording in the same folder. The
 //                          run goes on until it is stopped, or for --hours.
-//   --gems                 With --stats: when an ad gem is due (ten minutes after the last claim),
-//                          close the modal for a moment, click the CLAIM button if it is there,
-//                          and go back to STATS. Each look is written to events.jsonl and its
-//                          screenshot kept as peek-<time>.png. The floating gem is tapped on the same look.
+//   --gems                 On by default (--no-gems: off). When an ad gem is due (ten minutes after
+//                          the last claim), click the CLAIM button on the battle screen if it is
+//                          there; the floating gem is tapped as it shows. Each look is written to
+//                          events.jsonl and its screenshot kept as peek-<time>.png.
 //   --find-gem <path>      Say where the floating gem is in a picture, or each picture of a folder.
-//   --demon-on-second-wind With --stats: when Second Wind fires (its count in STATS rises, read
-//                          with Utility each wave), close the modal and read the tower's health
-//                          bar on every frame; tap Demon Mode's button once it is enabled and the
-//                          health is under half. STATS, WAVE INFO, Utility, sweeps, gems and perks
-//                          wait meanwhile; upgrades are still bought. Off for a battle whose card
-//                          preset has no Second Wind or no Demon Mode, by the game's export.
+//   --demon-on-second-wind On by default (--no-demon: off). When Second Wind fires (its count in
+//                          STATS rises, read with Utility each wave), watch Demon Mode's button
+//                          from the battle screen and tap it once it is enabled and the health is
+//                          under half. Off for a battle whose card preset has no Second Wind or no
+//                          Demon Mode, by the game's export.
 //   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
 //                          folder, and whether it is enabled.
 //   --upgrades <preset|auto>
-//                          With --stats: buy in-run upgrades by a preset of upgrade-presets.json
-//                          ("auto": the one named like the card preset in use, or that lists it
+//                          On by default as auto (--no-upgrades: off). Buy in-run upgrades by a
+//                          preset of upgrade-presets.json ("auto": the one named like the card
+//                          preset in use, or that lists it
 //                          under "cardPresets"; a preset named here must be in the file). Each stat's level
 //                          comes from the export the game rewrites every five minutes; when it is
 //                          rewritten and its cash buys something of the preset, the modal is
@@ -149,9 +146,9 @@
 //                          tab, record each (upgradeInfo, why "survey", every picture kept), print which
 //                          have OTHER DETAILS rows, and set the speed back. Once per game version:
 //                          70 to 90 seconds. Taps tabs, the list, card names; never a price.
-//   --perk-list            With --stats: after each perk the bar at the top of the battle screen shows
-//                          taken, close the modal, pause the game, tap the bar, read the game's
-//                          list of the battle's perks (dragging it to its end) and close it; and
+//   --perk-list            On by default (--no-perk-list: off). After each perk the bar at the top of
+//                          the battle screen shows taken, tap the bar, read the game's list of the
+//                          battle's perks (filming it as it is dragged to its end) and close it; and
 //                          read it once more from the PERKS button when the battle ends. (Without
 //                          it a perk taken is still recorded, with its wave, from the bar alone:
 //                          no click.) In a tournament, which has no perks, the bar opens the
@@ -171,8 +168,7 @@
 //   --round-stats-read <picture|folder>
 //                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
 //                          for a run's folder, the whole list from its round-stats-*.png.
-//   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
-//   --no-tower-stats-pass  With --stats: do not read the three tabs of upgrade cards through at a
+//   --no-tower-stats-pass  Do not read the three tabs of upgrade cards through at a
 //                          battle's set-up (about 15 to 20 seconds paused). The cards' values are
 //                          still taken from every look at the panel the tool makes anyway.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
@@ -181,8 +177,6 @@
 //                          Print the coin multiplier a kept picture of the battle screen shows, and
 //                          the All Coins Bonuses rows when the picture is of that pop-up.
 //   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
-//   --stats-sweep <waves>  With --stats: every <waves> waves (10 unless given; 0 never), scroll through
-//                          the whole STATS list and write every section's rows to stats-sections.jsonl.
 //   --stats-survey         Scroll through the whole STATS list once, keep each screenshot, and
 //                          print every section and row. Scrolls the list and changes nothing else.
 //   --learn-survey <dir>   Read the screenshots a --stats-survey kept and learn the list's drawings
@@ -209,7 +203,7 @@
 //
 // Permissions (System Settings > Privacy & Security), for the app you run this from:
 //   Screen & System Audio Recording — always.
-//   Accessibility — only for --reopen and --stats.
+//   Accessibility — for --reopen, and whenever the tool drives the game (not under --no-stats).
 
 
 runMain()

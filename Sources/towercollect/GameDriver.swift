@@ -1,4 +1,4 @@
-// Working the game for --stats: looking, clicking, the set-up, and the two probes.
+// Driving the game (unless --no-stats): looking, clicking, the set-up, and the two probes.
 
 import AppKit
 import CoreGraphics
@@ -8,7 +8,7 @@ import ImageIO
 import Synchronization
 import Vision
 
-// MARK: - Driving the game for --stats
+// MARK: - Driving the game
 //
 // The modal's second tab, STATS, has a "Total Enemies" section: a running count of every enemy
 // type. Reading it each wave gives what the battle record only gives once, when the run ends. To
@@ -284,7 +284,7 @@ func say(_ text: String) {
 /// and a click made on what it seems to show (no modal, so "open the modal") would be made blind.
 func unreadable(_ seen: Look) -> String? {
     guard seen.words.isEmpty, let why = recogniser.failure else { return nil }
-    return "--stats could not read the screen: text recognition is failing (\(why))."
+    return "The tool could not read the screen: text recognition is failing (\(why))."
 }
 
 func giveUp(_ message: String) -> Look? {
@@ -309,7 +309,7 @@ func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (
         if act(seen) { clicked = true } else { Thread.sleep(forTimeInterval: 0.5) }
     }
     if !clicked, let missing = missing { return giveUp(missing) }
-    return giveUp("--stats could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
+    return giveUp("The tool could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
 }
 
 /// Closes a pop-up of the game's that the script knows (`knownPopUps`) when a look shows it, by
@@ -348,7 +348,7 @@ enum SpeedOutcome: Equatable, Sendable {
     }
 }
 
-/// What a visit to the upgrade panel or a sweep of STATS does about the speed once it is done,
+/// What a pause of the tool's (an upgrade visit, a perk choice) does about the speed once it is done,
 /// by how its pause came out. Whenever a pause was tried the speed is set again, also when the
 /// pause could not be confirmed: the clicks may have stopped the game all the same, and a game
 /// left at x0.0 stays there (2026-12-03: three minutes, then the night). Setting a speed the
@@ -381,7 +381,7 @@ func speedShown(_ seen: Look) -> (value: Double, word: Word)? {
 }
 
 /// `must` is for the set-up, where a speed that cannot be read ends the run. During the run
-/// (a sweep of STATS pauses the game) the outcome is given and the run carries on.
+/// (a perk choice pauses the game) the outcome is given and the run carries on.
 @discardableResult
 func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
     let clock = TimedScope("setSpeed"); defer { clock.end() }
@@ -431,14 +431,14 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
         }
     }
     guard must else { return .unread }
-    fail("--stats could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
+    fail("The tool could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
 
 @discardableResult
 func openModal() -> Look? {
     let clock = TimedScope("openModal"); defer { clock.end() }
     return bring("open the Wave Info modal by clicking the Tier / Wave tile",
-          missing: "--stats could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
+          missing: "The tool could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
           until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
         tap(seen.point(tile))
@@ -482,7 +482,7 @@ func listLabels(_ seen: Look) -> String {
 /// Drags the STATS list `distance` of the window's height (down is positive: the rows above come
 /// into view), `listTop` being where the list begins on the screen, as a fraction of the height.
 /// Under a third of the height is one careful drag inside the list. More is carried in long
-/// presses as a Utility visit's drags are (`utilityDrag`), past the list's edge and the window's,
+/// presses, past the list's edge and the window's,
 /// 1.2 heights at the most each, held before the lift so that the list does not coast on.
 func dragList(by distance: Double, in window: GameWindow, listTop: Double) {
     guard abs(distance) > 0.002 else { return }
@@ -495,7 +495,7 @@ func dragList(by distance: Double, in window: GameWindow, listTop: Double) {
         drag(from: point(from), to: point(from + distance), settle: 0.3)
         return
     }
-    // 16 steps of 15 ms, held 0.5 s before the lift, 0.3 s between: the drags Utility visits made.
+    // 16 steps of 15 ms, held 0.5 s before the lift, 0.3 s between: the drags the old loop's Utility visits made.
     let count = Int((abs(distance) / 1.2).rounded(.up)), each = distance / Double(count), timing = (steps: 16, step: 0.015, hold: 0.5)
     for _ in 0..<count where !stopRequested {
         let from = down ? top : bottom
@@ -578,7 +578,7 @@ func showStats(back startBack: Bool = false) -> Look? {
             same = 0
         }
     }
-    return giveUp("--stats could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
+    return giveUp("The tool could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
 }
 
 var statsCsvPath: String { "\(outDir)/stats.csv" }
@@ -602,13 +602,11 @@ func cropFile(_ path: String, to box: CGRect) {
     CGImageDestinationFinalize(destination)
 }
 
-// The order of a wave under --stats.
-//
-// The driver stays on STATS. Each look there is a screenshot of Total Enemies, and every one is
-// read; the last one read completely before the wave ends is the count written for that wave. The
-// modal's title is on both tabs, so the driver sees a new wave begin from STATS, by its pixels.
-// It then goes to WAVE INFO for one screenshot (the table does not change within a wave) and
-// comes straight back. The time on WAVE INFO is a click, a screenshot and a click.
+// The order of a wave where the tool drives the game is in Home.swift: at home on the battle
+// screen until the tile shows a new wave, then the modal opened by the tile, STATS filmed, WAVE
+// INFO screenshotted (the table does not change within a wave) and the modal closed. Until
+// 2026-12-05 the driver stayed on STATS, read Total Enemies on every look and went to WAVE INFO
+// and straight back as each wave began.
 
 
 /// The modal's title, "Tier 1 - Wave 50", as the recogniser returns it.
@@ -927,6 +925,9 @@ func setUpForStats(again: Bool = false) {
 /// worth, and twenty seconds at the least, the modal is closed for a look. If the battle is
 /// still on (the game is paused, or slower than asked) the modal is opened again and the next
 /// look waits twice as long, up to five minutes.
+///
+/// Not made since 2026-12-05: at home the modal is closed, and a battle's end is seen there
+/// (`NotBattleClock`, Home.swift). `waveSeconds` is still what `WaveJump` goes by.
 enum StallWatch {
     static let waveSeconds = 35.0
     static func limit(speed: Double, checks: Int) -> Double {

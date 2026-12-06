@@ -40,7 +40,7 @@ final class Settings: @unchecked Sendable {
 let settings = Settings()
 
 /// What the Wave Info reader remembers from one reading to the next. It belongs to whichever
-/// thread reads Wave Info screenshots: the Wave Info lane under --stats, the capture thread otherwise.
+/// thread reads Wave Info screenshots: the Wave Info lane where the tool drives the game, the capture thread otherwise.
 final class ReaderMemory: @unchecked Sendable {
     /// The last complete reading: Basic health for settleSuffixCase, and the wave and skip counters
     /// for settleBySequence.
@@ -115,8 +115,8 @@ final class Learning: @unchecked Sendable {
 }
 let learning = Learning()
 
-/// What is on its way to the files. It belongs to whoever records: the writer lane under
-/// --stats, the capture thread otherwise. Never both in one run.
+/// What is on its way to the files. It belongs to whoever records: the writer lane where
+/// the tool drives the game, the capture thread otherwise. Never both in one run.
 final class Recording: @unchecked Sendable {
     var lastSignature: String? = nil
     /// The last screenshot, if nothing has made it worth keeping yet: the next reading may (a step keeps the one before it too).
@@ -237,8 +237,8 @@ final class Driver: @unchecked Sendable {
     /// `away` is how long the driver had not seen the title when this look showed the new wave.
     func startNextTrip(_ key: String, away: Double = 0) {
         // A title that jumps a wave or more under the driver's eye: the game never showed the
-        // ones between (the Wave Skip card). A jump found on coming back to the title (from the
-        // upgrade panel, a sweep, a look for a gem) says less: the waves between were skipped or
+        // ones between (the Wave Skip card). A jump found after a while without reading the wave
+        // (an upgrade visit, a perk read, a wave's cycle that ran long) says less: the waves between were skipped or
         // were played while the driver was away, and it cannot tell which. They are counted
         // apart. (They were all counted as skipped, and the count ran ahead of the game's own:
         // 689 to its 680 on 2026-12-03.) A lower wave is a new battle.
@@ -272,7 +272,7 @@ final class Driver: @unchecked Sendable {
         tableTaken = false
     }
     /// When the trip under way began, and the seconds of it the game stood paused for the tool
-    /// (a sweep of STATS, a visit to the upgrade panel): a wave's length is what is left.
+    /// (a visit to the upgrade panel, a perk choice): a wave's length is what is left.
     var tripBeganAt: Date = Date()
     var tripHeld: Double = 0
     /// How long the trip before this one lasted, less the tool's pauses: the last wave's length,
@@ -323,7 +323,7 @@ final class Driver: @unchecked Sendable {
         return now.timeIntervalSince(since) >= 60
     }
     /// The capture is carrying on after a pause. The player may have used the game meanwhile
-    /// (and without --stats it ran on), so what it showed before says nothing now, and the
+    /// (and under --no-stats it ran on), so what it showed before says nothing now, and the
     /// minute starts again. (It once ran on through the pause: carrying on after more than a
     /// minute could end the run at the first look.)
     func pauseEnded() { nothingKnownSince = nil; waveSeenAt = Date() }

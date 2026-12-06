@@ -317,7 +317,7 @@ extension CaptureModel {
     }
 
     private func blocks(of view: DashView, _ show: DashShow) -> [DashBlock] {
-        let waiting = DashBlock.line(stats.isEmpty && view.needsStats ? "this view needs the enemy counts from the STATS tab: run with --stats" : "not enough readings yet")
+        let waiting = DashBlock.line(stats.isEmpty && view.needsStats ? "this view needs the enemy counts from the STATS tab: run without --no-stats" : "not enough readings yet")
         let complete = waves.filter { $0.complete }
         switch view {
         case .perWave:
@@ -397,7 +397,7 @@ extension CaptureModel {
             return gemsBlocks()
         case .battleStats:
             guard let sweep = latestSweep, !sweep.sections.isEmpty else {
-                return [.line(stats.isEmpty ? "this view needs the STATS tab: run with --stats"
+                return [.line(stats.isEmpty ? "this view needs the STATS tab: run without --no-stats"
                     : "no pass through the whole STATS list has been made in this battle yet (the capture makes one from time to time)")]
             }
             return [DashBlock(k: "sections", sections: sweep.sections.map { section in
@@ -420,7 +420,7 @@ extension CaptureModel {
     /// the panel gave it.
     private func hundredsBlocks() -> [DashBlock] {
         let rows = hundreds()
-        guard !rows.isEmpty else { return [.line("this view needs the enemy counts from the STATS tab: run with --stats")] }
+        guard !rows.isEmpty else { return [.line("this view needs the enemy counts from the STATS tab: run without --no-stats")] }
         let types = ordinaryTypes.filter { name in rows.contains { ($0.mix[name]?.seen ?? 0) > 0 || ($0.mix[name]?.panel ?? 0) > 0 } }
         let cols = [column(" waves", 12, right: false), column("counted", 8), column("rate", 7), column("added", 9), column("per rate", 10)]
             + types.map { column($0, 14, colour: typeColour($0)) }
@@ -496,7 +496,7 @@ extension CaptureModel {
     private func coinsBlocks() -> [DashBlock] {
         let keys = moreKeys
         guard !keys.isEmpty else {
-            return [.line(stats.isEmpty ? "this view needs the rows beside the enemy counts on the STATS tab: run with --stats"
+            return [.line(stats.isEmpty ? "this view needs the rows beside the enemy counts on the STATS tab: run without --no-stats"
                 : "this run kept no rows from the STATS tab's other sections (they are kept in runs made since this view was added)")]
         }
         let rows = keys.map { key in (key: key, now: moreNow(key)) }
@@ -528,7 +528,7 @@ extension CaptureModel {
     private func upgradesBlocks() -> [DashBlock] {
         let tally = upgrades
         guard !tally.isEmpty else {
-            return [.line(replaying ? "this run bought no upgrades" : "no upgrades are being bought: run with --stats --upgrades auto (see upgrade-presets.example.json)")]
+            return [.line(replaying ? "this run bought no upgrades" : "no upgrades bought yet (they are bought by upgrade-presets.json unless --no-upgrades or --no-stats is given; see upgrade-presets.example.json)")]
         }
         let cash = hud.cashText.map { "cash \($0) now" }
             ?? (tally.cash ?? next.exportCash).map { "cash $" + abbreviated($0) + ((tally.cash != nil ? tally.cashWave : nil).map { " at wave \($0)" } ?? "") }
@@ -559,7 +559,7 @@ extension CaptureModel {
     private func gemsBlocks() -> [DashBlock] {
         let gems = gemLog
         guard gems.looks > 0 || gems.floatingTaken > 0 || gems.floatingMisses > 0 else {
-            return [.line(replaying ? "this run made no looks for gems" : "no gems are being looked for: run with --stats --gems")]
+            return [.line(replaying ? "this run made no looks for gems" : "no gems looked for yet (they are taken unless --no-gems or --no-stats is given)")]
         }
         return [
             .line("◆ +\(gemsGained) gems this run" + (gemsNow.map { " (\($0) now)" } ?? "") + (next.adGemAt.map { " · the next look for the ad gem " + until($0) } ?? ""), "accent"),
@@ -576,7 +576,7 @@ extension CaptureModel {
     private func trendsBlocks(_ asked: Int) -> [DashBlock] {
         let sections = trendSections
         guard !sections.isEmpty else {
-            return [.line(stats.isEmpty ? "this view needs the STATS tab: run with --stats"
+            return [.line(stats.isEmpty ? "this view needs the STATS tab: run without --no-stats"
                 : "no pass through the whole STATS list has been made in this battle yet (one is made every 10 waves; --stats-sweep 5 makes it every 5, and 0 none)")]
         }
         let index = min(max(0, asked), sections.count - 1)
@@ -641,7 +641,7 @@ extension CaptureModel {
         case 2:
             let visits = waves.compactMap { wave in wave.visitSeconds.map { (wave: wave.wave, value: $0) } }
             guard visits.count >= 2 else {
-                return [.line("this run has no times for its visits to WAVE INFO (they are recorded under --stats, in runs made since this graph was added)")]
+                return [.line("this run has no times for its visits to WAVE INFO (they are recorded unless --no-stats is given, in runs made since this graph was added)")]
             }
             // Both are seconds. The visit is the only time STATS is not being watched.
             return [secondsChart("Seconds away from STATS on each wave's visit to WAVE INFO, against the seconds the wave took",

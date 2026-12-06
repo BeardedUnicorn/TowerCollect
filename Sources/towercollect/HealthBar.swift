@@ -13,10 +13,10 @@ import Vision
 // maximum (Recovery Packages heal past it, up to the Max Recovery cap), and the game writes it
 // just the same, so that is not a misread.
 //
-// The Tier / Wave modal covers the whole of that panel on both of its tabs. So under --stats,
-// where the tool stays on STATS, the bar is only there to read on the looks the tool makes with
-// the modal closed: a look for a gem, a visit to the upgrade panel, the set-up. Those are every
-// few minutes, not every wave. Nothing is clicked, closed or waited for on health's account.
+// The Tier / Wave modal covers the whole of that panel on both of its tabs. Where the tool drives
+// the game its home is the battle screen with the modal closed (Home.swift), so the bar is read
+// there on every frame, and on every other look made with the modal closed: a visit to the
+// upgrade panel, the set-up. Nothing is clicked, closed or waited for on health's account.
 //
 // It is read two ways, as the Wave Info panel is. By glyph: the bar's text is white, always in
 // the same typeface at the same size, so it is cut into glyphs and each compared with stored
@@ -369,7 +369,7 @@ nonisolated(unsafe) var healthLooks = (read: 0, unread: 0, seconds: 0.0)
 
 /// A look has been made. When it shows the battle screen with the modal closed, the health bar
 /// is read from the same screenshot and noted for the wave under way. Called on the capture
-/// thread, from `look()`, under --stats.
+/// thread, from `look()`, where the tool drives the game.
 func noteHealth(_ seen: Look) {
     healthPlaces.take(seen.words)
     guard !outDir.isEmpty, !seen.modalOpen else { return }

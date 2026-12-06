@@ -854,21 +854,16 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     return (total, cost, lines)
 }
 
-/// A visit to the panel during the run: the modal closed and the game paused (`pauseForWork`),
-/// the plan bought, and the game set going again on STATS.
-///
-/// `thenSweep`: a sweep of STATS is due as well, and is made under the same pause: the game is
-/// left paused with the modal closed, which is where a sweep begins, and the sweep sets it going
-/// again. (They were two pauses, each with its own closing, pausing, speed and opening.)
+/// A visit to the panel during the run, from home: the game paused (`pauseForWork`), the plan
+/// bought, and the game set going again.
 ///
 /// `ifAffordable`: no reading of the cash is at hand (`liveCash`), so it is read off the battle
-/// screen once the modal is closed, and when it buys nothing of the preset the modal is opened
-/// again without pausing the game.
+/// screen first, and when it buys nothing of the preset the game is never paused.
 ///
-/// `returnTo`: where the visit ends. `.battle` is for the Demon Mode watch, which keeps the modal
-/// closed so that the health bar stays in sight: no STATS again, and no sweep after it.
-/// Where a visit ends: on STATS, on the battle screen for the Demon Mode watch (no info pop-up
-/// over the bar it watches), or at home on the battle screen (Home.swift).
+/// `returnTo`: where the visit ends. Every visit is made from home and ends there (`.home`).
+/// Where a visit ends: at home on the battle screen (Home.swift). `.stats` and `.battle` are what
+/// the old loop used (back on STATS, and the battle screen for its Demon Mode watch); nothing asks
+/// for them now.
 enum VisitEnd: Sendable { case stats, battle, home }
 
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, returnTo end: VisitEnd = .stats) {

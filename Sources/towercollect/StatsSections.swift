@@ -212,10 +212,11 @@ func isLoneZero(_ pixels: Pixels, _ piece: Piece) -> Bool {
 /// recogniser shown just that cell. `witness` asks the recogniser about the cell as well whenever
 /// the glyphs did not settle it, so that there are two readings to hold against each other.
 ///
-/// `cells: false` leaves that last step out. The STATS lane reads a screenshot every look (twice a second),
-/// and a cell is a request to the recogniser of its own: eight rows of them a second is a load
-/// the recogniser was not under before, and it stopped answering fifteen minutes into the run
-/// of 2026-12-02. A sweep, which is one pass with the game paused, asks.
+/// `cells: false` leaves that last step out. While the tool stayed on STATS (until 2026-12-05) the
+/// STATS lane read a screenshot every look, twice a second, and a cell is a request to the
+/// recogniser of its own: eight rows of them a second is a load the recogniser was not under
+/// before, and it stopped answering fifteen minutes into the run of 2026-12-02. A sweep, which is
+/// one pass through the list, asks.
 func readRows(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels?, witness: Bool = false, cells: Bool = true) -> [ReadRow] {
     if matcherAvailable { _ = glyphTemplates() }
     let drawings = statsIndex
@@ -777,7 +778,7 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     if let wave = made.wave { gaps["wavesCountedTo"] = wave }
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
-    // Second Wind and Demon Mode, as the Utility visits read them (DemonMode.swift).
+    // Second Wind and Demon Mode, as each wave's film reads them (DemonMode.swift).
     let counts = named.sections["Counts"] ?? [:]
     if counts[secondWindName] != nil || counts[demonModeName] != nil {
         let sighting = CountsSighting(secondWind: counts[secondWindName].flatMap { Int($0) }, demonMode: counts[demonModeName].flatMap { Int($0) },

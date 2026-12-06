@@ -1,15 +1,17 @@
 // Reading, apart from driving.
 //
-// Under --stats one thread works the game: it screenshots, clicks between the two tabs, and
-// reads nothing. Every screenshot it wants read goes to one of two lanes here, and what they
+// Where the tool drives the game one thread works it: it screenshots and clicks, and reads only
+// what it acts on. Every screenshot it wants read goes to one of two lanes here, and what they
 // read goes to a third, which writes it:
 //
 //   driver ──► Wave Info lane ──┐
 //      └─────► STATS lane ──────┴──► writer ──► readings.csv, readings.jsonl, stats.csv, the log, the dashboard
 //
-// The driver stays on STATS and screenshots it on every look; each wave it makes one short visit
-// to WAVE INFO. So the STATS lane reads several screenshots a wave, every one of them, and the
-// writer keeps the last that read completely: the count as the wave ended.
+// Each wave, as it turns, the driver films STATS (Home.swift): the frames it holds on Total
+// Enemies, Utility and the survival sections go to the STATS lane, and the whole film to the sweep
+// lane (StatsSections.swift); then one screenshot of WAVE INFO goes to the Wave Info lane. The
+// writer keeps the Total Enemies frame that read completely: the count as the wave ended. (Until
+// 2026-12-05 the driver stayed on STATS and sent a screenshot of it on every look.)
 //
 // Each lane is one thread doing its jobs in the order they were given. The order matters: a
 // reading is checked against the one before it (the wave only goes up, a count never falls), and
@@ -396,5 +398,5 @@ final class ReadPipeline: @unchecked Sendable {
     }
 }
 
-/// The lanes this run reads on. Made when a --stats capture starts.
+/// The lanes this run reads on. Made when a capture that drives the game starts.
 let pipeline = ReadPipeline()

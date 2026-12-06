@@ -737,12 +737,12 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
 
 @Suite struct UpgradeOptionsTests {
     @Test func theUpgradeOptions() throws {
-        let run = try parseOptions(["--stats", "--upgrades", "auto", "--upgrade-taps", "50"])
+        let run = try parseOptions(["--upgrades", "auto", "--upgrade-taps", "50"])
         #expect(run.upgrades == "auto" && run.upgradeTaps == 50)
         #expect(try parseOptions(["--upgrades-plan"]).upgradesPlan == "auto")
         #expect(try parseOptions(["--upgrades-plan", "Farm", "--upgrade-presets", "p.json"]).upgradesPlan == "Farm")
-        #expect(throws: OptionError("--upgrades goes with --stats")) { try parseOptions(["--no-stats", "--upgrades", "auto"]) }
-        #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--stats", "--no-upgrades", "--upgrade-taps", "5"]) }
+        #expect(throws: OptionError("--upgrades does not go with --no-stats")) { try parseOptions(["--no-stats", "--upgrades", "auto"]) }
+        #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--no-upgrades", "--upgrade-taps", "5"]) }
         #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--no-upgrades", "--upgrade-presets", "p.json"]) }
         // On by default: by the preset the card preset names, and a run without presets goes on.
         let plain = try parseOptions([])

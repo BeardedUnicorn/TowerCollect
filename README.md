@@ -25,7 +25,8 @@ and of the game's files it only reads the export the game writes itself (for `--
 - macOS 15 or later, and a Swift 6.4 toolchain (Xcode or the command line tools).
 - The game running in a window on this Mac (the iOS app, on Apple silicon).
 - **Screen & System Audio Recording** permission for the terminal you run it from, always.
-- **Accessibility** permission as well for `--stats` and `--reopen`, which click in the game.
+- **Accessibility** permission as well, because the tool clicks in the game (not needed under
+  `--no-stats`, unless `--reopen` is given).
 - For the dashboard: Go 1.27 or later (`brew install go`). Without it a capture shows the plain log.
 - For `--upgrades` and for `swift test`: Node.js 22 or later, and pnpm.
 
@@ -46,8 +47,9 @@ pnpm install    # only for --upgrades and the tests
 ```
 
 That is the whole run: everything is collected and done unless told otherwise (since
-2026-12-05). It is the same as `./capture --stats --perk-list --upgrades auto --gems
---demon-on-second-wind` was. Each part has its switch:
+2026-12-05). It is what `./capture --stats --perk-list --upgrades auto --gems
+--demon-on-second-wind` was. Driving the game is the default, so `--stats` is refused since
+2026-12-06. Each part has its switch:
 
 | Switch | Leaves out |
 |---|---|
@@ -90,11 +92,11 @@ With `--no-stats` it clicks nothing. Open the Wave Info modal yourself and run:
 ./capture --no-stats --every-wave --reader auto
 ```
 
-Stop with `q` (or Ctrl-C). Under `--stats`, holding Escape for a second in any app also stops it.
+Stop with `q` (or Ctrl-C). When the tool drives the game, holding Escape for a second in any app also stops it.
 What has been screenshotted is read and written before it leaves. A `kill`, and the terminal
 closing, stop it the same way.
 
-The last lines a `--stats` run prints account for its waves: how many were written, how many wave
+When the tool has driven the game, the last lines it prints account for its waves: how many were written, how many wave
 numbers the game never showed (its Wave Skip card), how many it showed that have no row, and how
 long the tool held the game paused.
 
@@ -109,14 +111,14 @@ own game and is kept out of git.
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`: a wave lower than the row before's begins the next; where the driver counts another, the one events, sweeps and export copies say, the row has it as `driverBattle` and the log says so) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). What the battle was: `tournament: true` in a tournament, with `heatBarWave` (the first number on the bar above the modal, which there is the heat's and not the wave: it is not held to the panel, and no row is called stale by it), `gameSpeed`, the speed the game's control last showed, and `coinMultiplier`, the coin multiplier the battle screen showed at the battle's set-up (see "The coin multiplier and All Coins Bonuses"). The tower's damage and regeneration as the battle screen showed them on the wave's look with the modal closed: `towerStrip` (`damage`, `regen`, each with its value, and `capturedAt`; see "The tower's stats"). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields; one with `"confirmedBy": "roundStats"` is a battle's last count that did not read completely and that the game's ROUND STATS gave the same Total Enemies for. A row whose wave was under way when the run stopped has `"statsAt": "stop"`: its count is part of the wave. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
-| `utility.csv` | Under `--stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why), `utilitySkipsDiffer` (see "Utility, every wave"), `utilityVisitSeconds` (how long the list was away from Total Enemies for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
-| `survival.csv` | Under `--stats`, one line per wave the survival sections were read for (see "The survival rows, every wave"): Damage Taken (`Tower`, `Wall`), Bonus Health Gained (`From Death Wave`), Health Regenerated (`Lifesteal`, `Tower Health Regen`, `Wall Health Regen`, `Recovery Packages`) and Damage Blocked (its seven layers), running totals for the battle as written, each column named `Section.Row`, with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `survival` (keyed `Section/Row`), `survivalCapturedAt`, `survivalReader`, `survivalComplete` and `survivalSuspect`; a wave whose visit left the survival leg out for want of time has `survivalSkipped`. |
-| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), a sweep of STATS (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`, each figure with the recogniser's lookalikes put right ("x5,47" is x5.47, "xб.16" x6.16), a row whose figure is still none a card writes in `detailsMisread` as read, and `why` it was opened: "before buying", "found open", or "survey" for the schedule and `--info-survey`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeArmed` (Second Wind seen, the health watched from then), `demonModeTap` (each tap of the button, or the watch giving up, with how it showed before and after, the `reason`, the `health` read and `waitedSeconds`), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A pause of yours (`p` to `u` on the dashboard) is `playerPause`: its `seconds`, whether the game was `paused` (then `pausedSeconds` too) and whether its speed was set again (`speedSet`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". With `--health-trace`, `healthTrace` marks each window's start and end; `survivalOff` says the survival rows were given up. The tower's stats as the upgrade cards showed them: `towerStats` (`why`: "set-up", "visit", "export", "battle end" or "stop"; `stats`, each upgrade by name with its `value` as written, its `number` and `unit`, `level` with `levelBy`, `counted`, `maxed`, `tab`, `wave` and `at`; see "The tower's stats"). At each battle's set-up, `coinBonuses` has the All Coins Bonuses pop-up as it was read, and a coin multiplier that changes later in the battle is a `coinMultiplierChanged` line (see "The coin multiplier and All Coins Bonuses"). |
-| `cash.csv` | Under `--stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
+| `utility.csv` | Unless `--no-stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why) and `utilitySkipsDiffer` (see "Utility, every wave"). A run made before 2026-12-05, when Utility was a visit away from Total Enemies, also has `utilityVisitSeconds` (how long the list was away for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
+| `survival.csv` | Unless `--no-stats`, one line per wave the survival sections were read for (see "The survival rows, every wave"): Damage Taken (`Tower`, `Wall`), Bonus Health Gained (`From Death Wave`), Health Regenerated (`Lifesteal`, `Tower Health Regen`, `Wall Health Regen`, `Recovery Packages`) and Damage Blocked (its seven layers), running totals for the battle as written, each column named `Section.Row`, with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `survival` (keyed `Section/Row`), `survivalCapturedAt`, `survivalReader`, `survivalComplete` and `survivalSuspect`. (In a run made before 2026-12-05, a wave whose visit left the survival leg out for want of time has `survivalSkipped`.) |
+| `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), each wave's film of the whole STATS list (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it; until 2026-12-05), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`, each figure with the recogniser's lookalikes put right ("x5,47" is x5.47, "xб.16" x6.16), a row whose figure is still none a card writes in `detailsMisread` as read, and `why` it was opened: "before buying", "found open", or "survey" for the schedule and `--info-survey`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeArmed` (Second Wind seen, the health watched from then), `demonModeTap` (each tap of the button, or the watch giving up, with how it showed before and after, the `reason`, the `health` read and `waitedSeconds`), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A pause of yours (`p` to `u` on the dashboard) is `playerPause`: its `seconds`, whether the game was `paused` (then `pausedSeconds` too) and whether its speed was set again (`speedSet`). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". Until 2026-12-05, `--health-trace` marked each window's start and end with `healthTrace`, and `survivalOff` said the survival rows were given up. The tower's stats as the upgrade cards showed them: `towerStats` (`why`: "set-up", "visit", "export", "battle end" or "stop"; `stats`, each upgrade by name with its `value` as written, its `number` and `unit`, `level` with `levelBy`, `counted`, `maxed`, `tab`, `wave` and `at`; see "The tower's stats"). At each battle's set-up, `coinBonuses` has the All Coins Bonuses pop-up as it was read, and a coin multiplier that changes later in the battle is a `coinMultiplierChanged` line (see "The coin multiplier and All Coins Bonuses"). |
+| `cash.csv` | Unless `--no-stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
 | `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
-| `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
+| `health.csv` | Unless `--no-stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `health-trace.csv` (until 2026-12-05) | With `--health-trace K,M`: one line for each change of the tower's health bar while a window of the trace was open, read on every frame: `capturedAt`, the `wave` the perk bar said, `current` and `max` as the game wrote them and as numbers, and the `reader`. See "The health trace". |
-| `stats-sections.jsonl` | Under `--stats`: one line per wave's film of the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
+| `stats-sections.jsonl` | Unless `--no-stats`: one line per wave's film of the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. In a tournament, `heat-<time>.png` and `overheat-<time>.png` are the two tabs of the heat modal as they were read. `coin-bonuses-<time>.png` is the All Coins Bonuses pop-up as it was read at a battle's set-up. `failed-<time>.png` is the game's window when the run gave up (the set-up could not do a step it needs, say). |
@@ -142,8 +144,8 @@ A reading is `complete` only if every cell is well-formed and the panel agrees w
 ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
 the reading before. A STATS reading is complete only if its type rows add up to its total.
 
-**Which wave a count belongs to.** Under `--stats` the tool stays on the STATS tab, and the count
-written for a wave is the last one read before that wave ended. So wave 4's count includes wave
+**Which wave a count belongs to.** When the tool drives the game, the count written for a wave
+is the count at that wave's end (see "What the tool does to the game"). So wave 4's count includes wave
 4's enemies, and the difference from wave 3's count is what wave 4 added: the log writes
 `+29 in W4` on wave 4's line, and the dashboard lists +29 against wave 4, with wave 4's spawn rate.
 A row written this way carries `"statsAt": "end"`. Runs made before the tool worked this way read
@@ -153,24 +155,27 @@ wave before.
 A wave's row is written when the wave ends, since that is when its count is known. The dashboard
 shows the wave as soon as its WAVE INFO has been read.
 
-**How exact a count is.** The count is the last look before the title turned, so it is short of
-the wave's end by up to one look: half a second under `--stats` (it was a second), of a wave of
-seven to nine seconds at x5. `statsCapturedAt` and `waveSeconds` are in the row for anyone who
-wants to allow for it.
+**How exact a count is.** The count is read on the film made as the wave turns, so it holds the
+wave that ended and the first second or two of the next, of a wave of seven to nine seconds at x5.
+(Until 2026-12-05 it was the last look before the title turned, short of the wave's end by up to
+half a second.) `statsCapturedAt` and `waveSeconds` are in the row for anyone who wants to allow
+for it.
 
 **A wave number with no row.** With the Wave Skip card about one wave number in five never
 appears: the game goes from wave 3 to wave 5. Those are counted (`wavesSkippedBefore` on the next
-row). A jump the tool finds on coming back to the title (from the upgrade panel, a sweep of STATS,
-a look for a gem) is counted apart (`wavesUnseenBefore`): those waves were skipped, or were played
+row). A jump the tool finds after a while without reading the wave (an upgrade visit, a perk read,
+a wave's cycle that ran long) is counted apart (`wavesUnseenBefore`): those waves were skipped, or were played
 while it was away, and the title cannot say which. A gap between two rows beyond both counts is a
 wave the game did show and the tool did not record; the closing lines and the Capture view say how
 many there were.
 
-**A game that stands still.** The tool pauses the game for a visit to the upgrade panel and for a
-sweep of STATS, and sets its speed again afterwards whether or not it could read the pause back.
-When a wave stands for three waves' worth it looks behind the modal: a battle that has ended is
-taken up from there, and one that stands at x0.0 is set going again (`stallCheck`). A Mac that
-sleeps takes the game with it; when it wakes the sleep is recorded (`slept`), taken off the wave's
+**A game that stands still.** The tool pauses the game for a battle's set-up, a visit to the
+upgrade panel and a perk choice, and sets its speed again afterwards whether or not it could read
+the pause back. Until 2026-12-05, a wave that stood for three waves' worth made it look behind the
+modal and set a game standing at x0.0 going again (`stallCheck`). That check went with the old
+loop: at home a game paused in the game itself stays paused, and the dashboard's header says
+"stalled". A battle that ends is still seen at home (see "What the tool does to the game"). A Mac
+that sleeps takes the game with it; when it wakes the sleep is recorded (`slept`), taken off the wave's
 length, and the speed is looked at and set. A Mac on battery sleeps when the battery runs low:
 plug it in for a long run (the tool says so at the start).
 
@@ -182,18 +187,19 @@ For a run made before that (its counts are in `stats.csv` all the same),
 **The tower's health.** The battle screen writes the tower's health on a bar at the bottom left,
 as `49.77B / 3.04B`: current, then maximum. Current is often the larger (Recovery Packages heal
 past maximum), and is written as the game writes it. The Tier / Wave modal covers that bar on both
-of its tabs; the tool's home is the battle screen with the modal closed (see "What `--stats` does
+of its tabs; the tool's home is the battle screen with the modal closed (see "What the tool does
 to the game"), where the bar is read by its glyphs on every frame. Every change of it is written,
 and once each wave whatever it shows (`--no-health-trace`: once each wave only). The bar is also
 read on every other look made with the modal closed: a visit to the upgrade panel, the set-up.
 
 - Every such reading is a line of `health.csv`.
-- The row of a wave that had one carries `"health"`: `current` and `max` from the last look
-  before the wave's title turned, `min` (the lowest `current` among the wave's looks),
+- The row of a wave that had one carries `"health"`: `current` and `max` from the last reading
+  before the wave's title turned, `min` (the lowest `current` among the wave's readings),
   `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the
-  millisecond), `reader` (`glyph` or `vote`) and `looks` (how many looks the wave had). A wave
-  usually has the one look, as it begins: `min` is then `current`, and is no measure of how low
-  the wave took the tower.
+  millisecond), `reader` (`glyph` or `vote`) and `looks` (how many readings the wave had: one
+  for each change of the bar at home, and one at least). `min` is the lowest the bar was seen at
+  home, which misses the four or five seconds of the wave's cycle with the modal over it. Under
+  `--no-health-trace` a wave has one reading, and `min` is then `current`.
 - When maximum health has moved a hundredth or more from what it was at the last such event (or
   at the battle's first reading), `events.jsonl` gets
   `{"kind":"maxHealthChanged","wave":N,"from":"3.04B","to":"912.00M","ratio":0.3,"fromAt":"…"}`.
@@ -232,7 +238,8 @@ plain log.
   readers are behind the capture when they are.
 - **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,
   fleets and boss; speed, spawn rate, skips, active enemies) and three on the run:
-  - `next`: when the next sweep of STATS, look for the ad gem and export from the game fall due;
+  - `next`: when the next ad gem and export from the game fall due (every wave's STATS is filmed,
+    so no sweep is waited for);
   - `waves`: how many the battle has read, how many the game skipped (with its own count from
     the last sweep), how many it showed that were not read, and the share of the run the tool has
     held the game paused;
@@ -253,8 +260,9 @@ plain log.
   | `4` | Battle | every section of STATS as last read; a section between passes; the battles of the run |
   | `5` | Capture | six pages on how the reading went |
 
-  - **Coins:** the rows of STATS that are read with every count (the coin sources, and the orbs'
-    kills), each as written and with what it gained over the last fifty readings, beside the coins
+  - **Coins:** the rows of STATS that are read with every count (`statsMore`: where each wave's
+    film stops for Total Enemies, the rows of Killed With Effect Active above it, and now and then
+    Coins Earned below it), each as written and with what it gained over the last fifty readings, beside the coins
     earned per wave. The rows are whatever the run kept (`statsMore`): none is named in the code.
     A name the sweeps of the whole list do not have is a misreading and is left out. A figure the
     game abbreviates moves in steps of its last digit, so a wave's gain is no finer than that.
@@ -281,7 +289,7 @@ plain log.
   a battle's end and what ended it. LAST WAVES has, for each wave, the wave numbers skipped
   before it, what it added in all and by type, the coins it earned, its seconds and its spawn
   rate (the chances stand for hundreds of waves at a time, and are in THIS WAVE and the Wave Info
-  views; a capture without `--stats` has only the chances, and shows those). It marks a stale
+  views; a capture under `--no-stats` has only the chances, and shows those). It marks a stale
   panel. The log's wave lines write the chances when they change and every twenty-fifth line,
   and "chances as before" between. The footer counts the gems the run has gained.
 
@@ -301,7 +309,7 @@ charts, so a new view needs nothing new in the dashboard's program.
 | `,` `.` | Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. |
 | `l` | Log panel: everything, only votes and training, off. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
-| `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Without `--stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
+| `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
 | space, `e` | In a replay: pause, and jump to the end. |
 | `q`, Ctrl-C | Stop. Press again to leave at once. |
@@ -397,12 +405,12 @@ characters, or that the templates closely read as another character, is listed a
 learned file's drawings are written into `glyph-templates.json` as well; the learned file itself is
 not changed. Set `TOWER_TEMPLATES=<a copy>` to try it on a copy first.
 
-## What `--stats` does to the game
+## What the tool does to the game
 
-It pauses the game, screenshots WAVE INFO for the wave it is paused at, films the STATS list, reads
-the upgrade panel and the info pop-ups it has (see below), sets the speed (`--speed`, default 5.0),
-closes the modal, and from then on stays on the battle screen (since 2026-12-05; it stayed on STATS
-with the modal open before):
+Unless `--no-stats` or a one-off mode is given, the tool pauses the game, screenshots WAVE INFO for
+the wave it is paused at, films the STATS list, reads the upgrade panel and the info pop-ups it has
+(see below), sets the speed (`--speed`, default 5.0), closes the modal, and from then on stays on
+the battle screen (since 2026-12-05; it stayed on STATS with the modal open before):
 
 1. **Home is the battle screen**, watched frame by frame as the window's stream gives them:
    - the tower's health bar, read by its glyphs on every frame; every change goes to `health.csv`;
@@ -469,13 +477,14 @@ view apart (each row is on two of them), and a film whose frames do not overlap 
 
 ## More of STATS
 
-The STATS tab is one long list of sections. Total Enemies is the one the tool stays on, reads by
-glyph and checks (its rows add up). Whatever other rows share the screenshot are read as well and
-written with the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the tab
-wrote (`"1 [4.2%]"`). As the set-up leaves the list, those are the last row of "Killed With Effect
-Active" (Orbs) above Total Enemies and the first seven rows of "Coins" below it (Coins Earned,
-Coins / Kill, Other Coin Bonuses, Critical Coin, Golden Tower, Golden Combo, Death Wave). Their
-figures have no rule to be held to: they are what was read, unchecked.
+The STATS tab is one long list of sections. Total Enemies is the one each wave's count is read
+from, by glyph, and checked (its rows add up). Whatever other rows share its frame are read as well
+and written with the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the
+tab wrote (`"1 [4.2%]"`). Where each wave's film stops for Total Enemies, those are the rows of
+"Killed With Effect Active" above it (Orbs, Death Wave, Black Hole, the bots and the rest), and now
+and then Coins Earned below it. (While the tool stayed on STATS, until 2026-12-05, they were Orbs
+above Total Enemies and the first seven rows of "Coins" below it.) Their figures have no rule to be
+held to: they are what was read, unchecked. Every section's rows are in `stats-sections.jsonl`.
 
 ### Names
 
@@ -607,8 +616,8 @@ without the game.
 
 The battle screen writes the run's cash at its top left (`$ 1.17M`), and the coins under it
 (`10.26B`). Both stand above the Tier / Wave modal, so they are in sight on nearly every screenshot
-the tool takes, modal open (dimmed) or not. Each STATS screenshot goes to a lane of its own, which
-reads the two lines from their part of the picture (about 30 ms, against 170 to 260 for the whole
+the tool takes, modal open (dimmed) or not. A frame at home, once a second, goes to a lane of its
+own, which reads the two lines from their part of the picture (about 30 ms, against 170 to 260 for the whole
 window), only when that part has changed since its last read; the words of any look the tool makes
 for itself are taken too. A reading of the cash counts when it is near the last that did (within
 three times either way); one further off counts when the next reading agrees with it within a fifth
@@ -632,10 +641,10 @@ they change, with `--upgrades` or without, and a replay shows each wave's. The u
 
 Left of the Tier / Wave tile the battle screen writes the account's coin multiplier, after a coin
 ("x194.25"). It did not move through a whole battle of 2026-12-05, from wave 1 to 1564, through a
-coin perk taken and raised, so under `--stats` it is read at each battle's set-up, where the game
-is paused with the modal closed, and goes on every row of the battle as `coinMultiplier`. Every
-later look at the battle screen with nothing over it watches it: a different figure read twice
-running is a `coinMultiplierChanged` event (`from`, `to`, `wave`).
+coin perk taken and raised, so when the tool drives the game it is read at each battle's set-up, where the game
+is paused with the modal closed, and goes on every row of the battle as `coinMultiplier`. After
+that it is read once a wave at home, with the tower strip, and on every other look at the bare
+battle screen: a different figure read twice running is a `coinMultiplierChanged` event (`from`, `to`, `wave`).
 
 At the same set-up, once a battle, a click on the multiplier opens the game's All Coins Bonuses
 pop-up: a row for each thing that multiplies coins ("Disable ads x1.50", "Starter pack x2.00", a
@@ -655,7 +664,7 @@ kept, and it is not tried again that run. TheTowerSDK models the same rows
 Every run writes `timings.json`: each part of the capture by name, how often, and how long. These
 were measured on the runs of 2026-12-04 and 2026-12-05 and on saved screenshots:
 
-| | Before 2026-12-05 | Now (live runs of 2026-12-05, T7) |
+| | Before 2026-12-05 | Live runs of 2026-12-05, T7, still staying on STATS |
 |---|---|---|
 | A sweep of STATS | 18 to 22 s, all of it paused | paused 6.3 to 7.7 s (7.1 on average); about 11 s in all, the rest with the game running |
 | A visit to the upgrade panel | 15 to 50 s paused | 4.6 s paused on average (2 s for a level or two); visits come whenever the cash buys something |
@@ -711,19 +720,19 @@ Touch Alternatives "Scroll Drag" is on), so the lists are dragged.
 
 ## Gems
 
-`--gems` (with `--stats`) claims the ad gem. The modal covers the button, so the tool has to leave
-STATS to see it. It does so only when one is due by the game's own rule (a new one roughly every
-ten minutes of play, sixty a day): at the first chance after starting, then ten minutes after each
-claim. A look that finds no button is made again after one minute, then two, four, eight and ten.
-
-A look closes the modal, clicks `CLAIM` at the window's left edge if it is there (again while it
-stays, for gems stacked by the Vault's upgrade), and opens STATS again. The gem counter is read
-before and after: a claim it bears out is `"confirmed": true` in `events.jsonl`. Every look's
-screenshot is kept as `peek-<time>.png`. The button is only clicked during a battle: the same tile
+`--gems` (on unless `--no-gems` or `--no-stats`) claims the ad gem. Its `CLAIM` button stands at
+the window's left edge on the battle screen, which is the tool's home, so it is looked for there:
+once a second the button's strip is read (sixty claims a day is the game's limit, counted by the
+tool's own claims), and when it shows CLAIM a whole look is made and the button clicked (again
+while it stays, for gems stacked by the Vault's upgrade). The gem counter is read before and after:
+a claim it bears out is `"confirmed": true` on the `adGems` line in `events.jsonl`. The picture the
+claim was made from is kept as `peek-<time>.png`. (Until 2026-12-05 the tool stayed on STATS: it
+closed the modal to look only when a gem was due by the game's ten-minute rule, looked again after
+one minute, then two, four, eight and ten when none was there, and opened STATS again.) The button is only clicked during a battle: the same tile
 on the main menu is left alone. It assumes the No Ads purchase: a click claims at once. Without it a click starts an
 advert, which the tool does not know how to sit through.
 
-The floating gem (the block that circles the tower) is taken on the same look. It is found by
+The floating gem (the block that circles the tower) is looked for at home too. It is found by
 its pixels: a square frame with a purple glow and a white gem inside, on the circle it travels
 round the tower. A Boss walking in through that circle looked the same to it (a square frame,
 with white inside where a beam crossed it): every tap at a "gem" that missed in the runs of
@@ -734,7 +743,7 @@ from are kept (`gem-miss-<time>-<n>.png`, listed in the `floatingGem` line with 
 the tap lands, up to three times; the gem counter rising by two is the check (`floatingGem` in
 `events.jsonl`). It is looked for from wave 10: at the first chance, since one may be waiting,
 and after a tap by the game's rule (thirty minutes and four hundred waves; eleven minutes for a
-new battle's first). A look that finds none is made again as the ad gem's is.
+new battle's first). While one is due it is looked for once a second.
 
 `./capture --find-gem <picture or folder>` says where the detector finds the gem in kept
 pictures, and `./capture --battle-watch` takes a picture of the game every two seconds without
@@ -743,7 +752,7 @@ clicking. The detector's sizes are fractions of the window, measured at one wind
 
 ## Starting battles
 
-`--auto-start` (with `--stats`): if the game is at its main menu when the tool starts, it clicks
+`--auto-start` (not with `--no-stats`): if the game is at its main menu when the tool starts, it clicks
 the BATTLE button, and the battle is paused and set up as one started by hand is. The battle is
 the one the menu has selected, unless `--tier 11` names another: the tool then clicks the
 Difficulty panel's arrows until the menu shows that tier, and only then BATTLE. If the tier will
@@ -759,7 +768,7 @@ be done (the speed control cannot be found, say) the run ends with a message, as
 
 ## Buying upgrades
 
-`--upgrades auto` (with `--stats`) spends the battle's cash on in-run upgrades, by a preset in
+`--upgrades auto` (on unless `--no-upgrades` or `--no-stats`) spends the battle's cash on in-run upgrades, by a preset in
 `upgrade-presets.json` beside this file: a player's own, kept out of git.
 `upgrade-presets.example.json` shows the form. There is one preset per card preset, by its name,
 and `auto` takes the one named like the card preset in use (`--upgrades Farm` names one). A card
@@ -850,14 +859,13 @@ battle, over the speed control: the set-up could not see the speed under it and 
 run started with one over the battle goes on to the set-up, which reads it, closes it and pauses.
 
 **A visit.** When the export is rewritten with this battle's levels and its cash buys something of
-the preset, the modal is closed, the game paused (as for a sweep of STATS, so no wave goes by
-unread), the multiplier set to x1, and each upgrade's card found on its tab (the list is dragged
+the preset, the game is paused from home (so no wave goes by unread), the multiplier set to x1, and each upgrade's card found on its tab (the list is dragged
 in the margin left of the cards). Taps come in bursts, and after each the card is read again: the
 levels bought are how far its price has moved on. Far into a battle one more level does not move
 the price as it is written (two neighbouring levels are both "$1.31M"), so the cash is read too:
 what it fell by says how many levels a burst bought. At most `--upgrade-taps` (300) taps a visit, so
 the game is not held paused for long; what is left waits for the next. Then the game's speed is
-set again and the modal opened on STATS. A battle caught at its start, or begun by RETRY, also
+set again and the tool is back home on the battle screen. A battle caught at its start, or begun by RETRY, also
 buys once at the set-up with its starting cash. `events.jsonl` has an `upgradeVisit` line for each
 visit and an `upgradeBought` line for each upgrade, with the cash before and after and what it fell
 by (`spent`), the card's price before and after as the screen showed it (`priceBefore`,
@@ -871,8 +879,7 @@ taps is found again; if it still cannot, the burst is counted by the cash, the l
 could not be read back: with the game running, cash and levels move under the count.
 
 **When the cash buys something.** The cash is read on every look (see "The cash and the coins"),
-so the tool knows at any moment whether it buys some level of the preset, without closing the
-modal to look. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
+so the tool knows at any moment whether it buys some level of the preset. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
 since the last visit, the panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's
 `"everyWaves"` holds those visits that many waves apart instead, when it asks for more;
 `--upgrade-every 0` visits only when the export is written. (Until 2026-12-05 a battle was bought
@@ -883,13 +890,13 @@ and 5m18s, and were bought for once, at wave 28, and not at all); this buys for 
 The levels are the last export's (or the workshop's, for a battle seen from its start) with what
 the tool has bought since, and a free level since then shows on its card's price, as above. A
 battle met part way is not bought for this way until an export of its own has been read. When the
-cash has not been read for ten seconds, a preset with `"everyWaves"` goes the old way: the modal
-closed and the cash read off the battle screen; when it buys nothing of the preset the modal is
-opened again at once, the game never paused, and `events.jsonl` has an `upgradeCheck` line.
+cash has not been read for ten seconds, a preset with `"everyWaves"` reads it off the battle
+screen before pausing: when it buys nothing of the preset the game is never paused, and
+`events.jsonl` has an `upgradeCheck` line.
 
-**A visit, quickly.** The modal is closed by its X and opened by the Tier / Wave tile where they
-were last found, and the speed is read from its own strip, each checked on the frames as they
-come (see "How long things take"). The panel is read from its own part of the window. A tap on a
+**A visit, quickly.** A visit starts and ends at home, with the modal closed. The speed is read
+from its own strip and checked on the frames as they come (see "How long things take"), as the
+modal's X and the Tier / Wave tile are for each wave's cycle. The panel is read from its own part of the window. A tap on a
 tab or the multiplier is followed by a watch for the heading to change, a burst by a watch for the
 card to stand still, and a drag of the list by a watch for it to stop; the cards showing say how
 far the one wanted is, and the list is moved that far at once. The cash before and after each
@@ -899,12 +906,12 @@ the cards (the game is paused, so the cash pays for them in any order; `planOrde
 would not cover them all. A stat's info pop-up is read at its first buy in a battle, and again
 only when its card's price says nothing of its level or says fewer levels than are counted.
 
-**Info on a schedule.** Under `--stats`, two info pop-ups are also read on a schedule, inside the
+**Info on a schedule.** When the tool drives the game, two info pop-ups are also read on a schedule, inside the
 pauses the tool makes anyway (each visit to the panel, and a battle's set-up), as `upgradeInfo` with
 `why` "survey": Health when it has not been read this battle or fifty waves have gone by since (its
 OTHER DETAILS has the Death Wave bonus, which grows through a battle), and Damage once a visit (its
 rows have Berserker's, and Project Funding's where it is equipped), unless a buy has just read them.
-Not from the Demon Mode watch, whose health bar the pop-up would cover. Each is about a second and
+Each is about a second and
 a half.
 
 **Every upgrade's info, once.** `./capture --info-survey` pauses the battle on screen, opens every
@@ -925,8 +932,8 @@ list, the cards' names and outside the pop-ups; never a price.
 Each in-run upgrade card writes its stat's value above its price ("Damage 759.65K", "Critical
 Factor x37.60", "Attack Range 69.50m", "Health Regen 3.49K/sec", "Damage / Meter x1.1215 / m"):
 the stat as the game composes it from the workshop, the labs, the cards, the modules, the relics,
-the perks and the battle's levels. TheTowerSDK builds the same figures from those parts. Under
-`--stats` every look at the panel the tool makes anyway (each visit's, a peek for a gem) takes in
+the perks and the battle's levels. TheTowerSDK builds the same figures from those parts. When
+the tool drives the game, every look at the panel the tool makes anyway (each visit's, a gem taken) takes in
 the cards it shows, and the battle's stats are written as a `towerStats` line in `events.jsonl`:
 those shown since the last line, at the end of each visit to the upgrade panel (inside its pause),
 when a rewrite of the game's export is taken in, when a battle ends and when the run stops. Each
@@ -964,8 +971,9 @@ modal closed, and go on the wave's row as `towerStrip`.
 
 A battle earns a perk every so many waves, and with the Auto Pick Perks lab the game takes it
 itself, with no choice shown that a screenshot could catch. What the screen always shows is the
-bar at its top, "806 / 858": the wave, and the wave the next perk comes at. It can be read behind
-the modal, so under `--stats` the tool reads it once a wave (one small read, no click). When its
+bar at its top, "806 / 858": the wave, and the wave the next perk comes at. The tool reads it at
+home once a wave, after the turn (one small read, no click), and every half second while a new
+number waits to be read a second time. When its
 second number moves, a perk was taken: `events.jsonl` gets a `perkBar` line, the log a line, and
 the dashboard's EVENTS the same with the battle's count ("perk 7 taken"). A new number is believed
 once it has been read twice, and only on the wave the modal's title shows. A battle met part way
@@ -981,9 +989,8 @@ taken more than once is still one row, with the value it has come to ("x2.18 max
 The rows stand newest first: a perk taken, or taken again, goes to the top. The panel opens where
 it was last left.
 
-`--perk-list` (with `--stats`) reads it. After each perk the modal is closed and the game paused,
-the bar tapped, the list dragged to its top and read, the panel closed by its X, the speed set
-again and STATS opened. When the list has been read before in the battle, the top screen is
+`--perk-list` (on unless `--no-perk-list` or `--no-stats`) reads it. After each perk, from home and with the game running, the
+bar is tapped, the list filmed (see "Lists filmed") and the panel closed by its X. When the list has been read before in the battle, the top screen is
 enough: what it shows new or changed is the perk just taken (`new` in the `perks` line, with `was`
 for a value that changed). The first read of a battle, a read whose top screen shows nothing new,
 and the read from the PERKS button when the battle ends go through every screen. A battle the tool
@@ -1009,12 +1016,12 @@ being no green in it. Without `--perk-list` the panel is not opened, and `perkBa
 say who took the perk.
 
 **A perk that waits for the player.** With Auto Pick Perks off the game does not stop for a
-perk: the bar says "New Perk" until one is picked. A capture keeps the modal open and a wave is
-some eight seconds, so the player cannot get at the choice. Under `--stats`, when the bar says
-New Perk (`perkWaiting`), the tool closes the modal, pauses the game and taps the bar, which
+perk: the bar says "New Perk" until one is picked. A wave is some eight seconds at x5 and the
+modal opens for each wave's cycle, so the player can hardly get at the choice. Unless `--no-stats`, when the bar says
+New Perk (`perkWaiting`), the tool pauses the game from home and taps the bar, which
 opens the choice, and then waits, clicking nothing, until the bar shows its two numbers again or
 five minutes are up. After a pick it reads the game's list of perks (the `perks` line, with
-`"by": "player"`), sets the speed again and opens the modal on STATS; the `perkChoice` line has
+`"by": "player"`), sets the speed again and goes back home; the `perkChoice` line has
 `picked`, the seconds `waited` and a picture of the choice (`perk-choice-<time>.png`). With
 several perks waiting the choice is opened again while the bar still says so. If nobody picks,
 the choice is closed by its X, the capture carries on, and the choice is opened again ten
@@ -1023,8 +1030,8 @@ minutes later if the bar still says New Perk. A perk is never tapped. This was w
 is taken to be what closes the list.
 
 The panel is a pop-up the tool knows (see Screens), so one left open is closed like any other.
-`--perk-list` is asked for, and not on with `--stats`, because it pauses the game for a few
-seconds at every perk. It was run against the game on 2026-12-03 (a battle met part way: five
+`--perk-list` is on by default since 2026-12-05 (`--no-perk-list` turns it off). Until then it
+had to be asked for, because it paused the game for a few seconds at every perk. It was run against the game on 2026-12-03 (a battle met part way: five
 screens, 21 perks) and on 2026-12-04 (perks at waves 192, 300 and 450, each read from the top
 screen right after it was taken, and the list read again at GAME STATS). If the tap opens nothing that names
 a perk, or the panel will not close, the tool says so, keeps the picture, and does not open it
@@ -1049,7 +1056,7 @@ Bosses, Wave 1: Bosses spawn every 8 waves instead of 10").
 **Telling one.** The modal's title says "Tier 5 - Wave 753" in a tournament as in a battle of Tier
 5, but the Tier / Wave tile on the battle screen writes the league as a tier with a plus, "Tier 5+",
 behind a trophy. So a look at the battle screen with the modal closed (the set-up makes one before
-anything else, and the looks for gems, the upgrade visits and the perk reads make more) says the
+anything else, and a gem taken, the upgrade visits and the perk reads make more) says the
 battle is a tournament. So does the heat modal itself, if it is ever showing. It is said once and
 recorded (`tournament`). From then on, in that battle:
 
@@ -1069,8 +1076,8 @@ recorded (`tournament`). From then on, in that battle:
   and leaves the box for you to close with OK.
 
 **Reading the heat** (`--perk-list`, which reads what the bar opens). Once, as soon as the battle is
-known to be a tournament, the modal is closed and the game paused as for the list of perks, the
-bar tapped, both tabs read (the tab it opens on first, then the other by tapping its tab), and
+known to be a tournament, the bar is tapped from home, as for the list of perks (the game is not
+paused), both tabs read (the tab it opens on first, then the other by tapping its tab), and
 the modal closed by its X, left on the tab read last: it opens where it was left, and is not
 switched back. Then again at each step of the heat, the Heat tab only (Overheat does not change):
 a tap on Heat first if the modal opens on Overheat. Each read is a `tournamentHeat` line and a picture of each tab
@@ -1103,44 +1110,40 @@ when a hit would end it. Demon Mode (a card) is turned on by hand, by its button
 screen: 300 times the damage and no damage taken for 180 to 300 seconds. Each fires once a battle,
 unless its lab makes it recharge (every 300 to 2,000 waves); in a tournament both stop after a limit.
 
-**When each fires.** The STATS tab counts both, in its Counts section, and the screenshot the tool
-takes of the Utility section once a wave has Counts under it: the two rows are read there by the
+**When each fires.** The STATS tab counts both, in its Counts section, and the frame each wave's
+film holds on the Utility section has Counts under it: the two rows are read there by the
 same rules as Utility's (glyph by glyph, or two readings of the recogniser that agree), and
-written in the wave's row as `counts`. A sweep reads them too. Each time a count rises is a
+written in the wave's row as `counts`. Each time a count rises is a
 `secondWind` or `demonMode` line in `events.jsonl` and a line of the log ("💨 Second Wind fired at
 wave 1234 (1st this battle)"): `wave` is the reading that first showed it and `since` the one
-before, so it fired between them (one wave apart with a visit every wave). A count the battle's
+before, so it fired between them (one wave apart, since every wave's film reads them). A count the battle's
 first reading already shows fired before the tool was watching (`beforeWatching`). A count read
 lower than the last is held back, as Utility's are, so a misread makes no rise. The closing lines
-list each battle's. This is always on under `--stats`: it reads nothing the visits did not already
-take.
+list each battle's. This is always on when the tool drives the game: it reads nothing each wave's film does not
+already take.
 
-A wave too short to leave is not visited (see "Utility"), and then Counts is only read at the
-sweeps: in the tournament of 2026-12-05, with waves of a second and a half, Second Wind was seen
-eleven waves after the reading before it, and Demon Mode came half a minute after Second Wind. So
-with `--demon-on-second-wind`, while a Second Wind is awaited (the card preset has both cards, or
-is not known, Demon Mode is not due, and it has not been used this battle), the visit is made every
-second wave however short the waves are. The wave it leaves in may go without its Total Enemies.
-Once Second Wind has fired and Demon Mode has been tapped (or its count is above 0), the visits go
-by the waves' length again.
+Until 2026-12-05 Utility was a visit away from Total Enemies, left out of waves too short for it,
+and Counts was then only read at the ten-wave sweeps: in the tournament of 2026-12-05, with waves
+of a second and a half, Second Wind was seen eleven waves after the reading before it, and Demon
+Mode came half a minute after Second Wind. Every wave's film reads Counts now, so a rise is seen at
+the next wave's turn.
 
 **Demon Mode after Second Wind** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
 Mode not. It is not tapped then: Second Wind leaves the tower at half its health, and Demon Mode is
-kept for when the health falls under half again. From then until the tap the modal stays closed,
-so that the health bar is in sight, and the bar and the button are read on every frame the game
-draws (about sixty a second; health comes back fast, so a dip may show for a moment only). Every
+kept for when the health falls under half again. From then until the tap the bar and the button
+are read on every frame at home (the game draws about sixty a second; health comes back fast, so a
+dip may show for a moment only). Every
 reading of the bar that changes goes to `health.csv`. The button is tapped when it is enabled and a
 reading shows the health under half: one whose max is the one the battle's readings agree on, or
 two running with the same max (a misread max, or one just raised). Exactly half is not under. If
 the bar cannot be read at all (no `health-glyphs.json`), or is not read for three seconds, the
 button is tapped as soon as it is enabled, as before: held for a health it cannot see, the battle
-could be lost with Demon Mode unused. Meanwhile STATS, WAVE INFO, Utility, the sweeps, gems and
-perks wait, since each would put the modal over the bar. Upgrades are still bought: the cash is read
-once a second, and a visit (by the cash, `--upgrade-every` waves apart at the game's speed) pauses
-the game, so the health cannot fall during it, and ends on the battle screen. The watch works a
-second at a time, so a stop, a pause and the game's export are still heard; `demonModeArmed` marks
-its start. After the tap the modal opens on STATS again and the run goes on as before.
+could be lost with Demon Mode unused. Everything else goes on from home as before: each wave's
+cycle still opens the modal for its four or five seconds, when the bar is out of sight, and an
+upgrade visit pauses the game, so the health cannot fall during it. `demonModeArmed` marks the
+watch's start. (Until 2026-12-05, when the tool stayed on STATS, the modal was kept closed for the
+watch and STATS, WAVE INFO, Utility, the sweeps, gems and perks waited.)
 
 The button is the square right of the Nuke's, with a demon's horns in it, and it is found by its
 frame's colour: a light pink in a magenta glow when it is enabled, a dull mauve when it is
@@ -1176,7 +1179,7 @@ happens in between: regeneration through the cooldown between waves, a Vampire's
 shot, a recovery package's heal, what a rise in max health does to the current. TheTowerSDK's
 survival model assumes each of those.
 
-At home on the battle screen (see "What `--stats` does to the game") the bar is read on every
+At home on the battle screen (see "What the tool does to the game") the bar is read on every
 frame, and every change goes to `health.csv`: the trace is always on, but for the four or five
 seconds of each wave the modal is open for its film. `--no-health-trace` writes the bar once a
 wave instead. (Until 2026-12-05 it was an experiment, `--health-trace K,M`, that kept the modal
@@ -1184,7 +1187,7 @@ closed for K waves every M and left those waves without rows; the option is refu
 
 ## Round stats
 
-When a battle ends on its GAME STATS box, the tool (under `--stats`) taps MORE STATS, which opens
+When a battle ends on its GAME STATS box, the tool (unless `--no-stats`) taps MORE STATS, which opens
 ROUND STATS: the game's account of the whole battle, in the same kind of list as the STATS tab.
 The list is dragged to its top and read to its end, each screen kept as a picture, the panel
 closed by its X, and everything written as one `roundStats` line of `events.jsonl`. The battle is
@@ -1234,7 +1237,7 @@ on it. A minute of nothing known still ends the run, as before.
 ./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
 ```
 
-`--stats-probe` prints what `--stats` can find on the screen as it is, and clicks nothing. `--capture-check`
+`--stats-probe` prints what the driver can find on the screen as it is, and clicks nothing. `--capture-check`
 takes the window's picture both ways (from the stream, and by the screenshot command) and says
 whether they match and how long each takes; it clicks nothing either. Every
 option is listed in the header of `Sources/towercollect/main.swift`.
@@ -1299,7 +1302,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `GlyphLearner.swift` | What the matcher learns from the vote, and the learned file. |
 | `StatsReader.swift` | The STATS tab. |
 | `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
-| `GameDriver.swift` | Working the game for `--stats`. |
+| `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
@@ -1336,7 +1339,7 @@ blacked out. It is the only real screenshot of that section there is: sweeps kee
 the reading lanes to what the run recorded. They need a run's folder and an optimised build:
 
 ```bash
-TOWER_FIXTURES=$PWD/out/<a --stats --save-all run> swift test --no-parallel -c release -Xswiftc -enable-testing
+TOWER_FIXTURES=$PWD/out/<a --save-all run> swift test --no-parallel -c release -Xswiftc -enable-testing
 ```
 
 A third measures the stored drawings against every screenshot of every run: how many glyphs the

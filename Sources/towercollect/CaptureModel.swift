@@ -112,7 +112,7 @@ struct LogLine: Sendable, Identifiable {
 
 struct EventRecord: Sendable, Identifiable {
     /// `game` is something that happened in the game or to the run (a gem claimed, a battle
-    /// ended, a sweep of STATS), as events.jsonl has it.
+    /// ended, a film of STATS), as events.jsonl has it.
     enum Kind: Sendable { case change, warning, problem, note, game }
     var id: Int
     var wave: Int?
@@ -302,8 +302,8 @@ final class CaptureModel {
     var gameSpeed: Double? = nil
     var replaying = false
     var status = RunStatus.starting
-    /// Set by the capture thread once it has stood still for a pause (and paused the game, under
-    /// --stats); until then a pause asked for waits for the step under way to end.
+    /// Set by the capture thread once it has stood still for a pause (and paused the game, where
+    /// it drives it); until then a pause asked for waits for the step under way to end.
     var pauseTaken = false
     var startedAt = Date()
     var now = Date()
@@ -876,7 +876,7 @@ enum DashView: Int, CaseIterable {
         }
     }
 
-    /// Whether it is drawn from what the STATS tab shows, which only --stats reads.
+    /// Whether it is drawn from what the STATS tab shows, which --no-stats leaves unread.
     var needsStats: Bool { [.perWave, .perRate, .mix, .byType, .hundreds, .coins, .battleStats, .trends].contains(self) }
 
     /// The key that chooses it: its group's.

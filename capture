@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the capture tool if its sources have changed, then runs it with the Mac kept awake.
-#   ./capture --stats --reader auto --save-all
+#   ./capture --save-all
 # Run it from any folder; readings go to out/<start time> beside this script (or to --out).
 #
 # If the tool crashes it is started again with the same options, and carries on from the screen
@@ -34,7 +34,7 @@ if [ ! -f "$table" ] || [ "$here/in-run-upgrades.ts" -nt "$table" ] || [ "$here/
         || echo "capture: the in-run upgrade table could not be written (node and pnpm install are needed); --upgrades will not work." >&2
 fi
 
-# The perk catalog (the names --stats records perks by) comes from the SDK the same way, by perks.ts.
+# The perk catalog (the names a capture records perks by) comes from the SDK the same way, by perks.ts.
 # Without it the perks are still recorded, with the text as it was read and no catalog index.
 perks="$here/perks.json"
 if [ ! -f "$perks" ] || [ "$here/perks.ts" -nt "$perks" ] || [ "$here/node_modules/.modules.yaml" -nt "$perks" ]; then

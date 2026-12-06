@@ -228,7 +228,7 @@ import Testing
 
     @Test func aNewBattlesGraphsStartAfreshAndTheRunsCountsCarryOn() {
         let model = CaptureModel()
-        /// A battle as a --stats capture hands it over: each wave, then the count read as it ended.
+        /// A battle as a driven capture hands it over: each wave, then the count read as it ended.
         func battle(_ waves: ClosedRange<Int>) {
             for number in waves {
                 var stats = StatsRecord(wave: number, atEnd: true)

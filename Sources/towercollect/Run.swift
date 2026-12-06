@@ -23,10 +23,10 @@ var pauseRequested: Bool { pauseFlag.load(ordering: .relaxed) }
 func requestPause() { pauseFlag.store(true, ordering: .relaxed) }
 func requestResume() { pauseFlag.store(false, ordering: .relaxed) }
 
-/// Waits while the capture is paused. Under --stats the game is paused too, as for an upgrade
+/// Waits while the capture is paused. Where the tool drives the game it is paused too, as for an upgrade
 /// visit (`pauseForWork`): the modal closed, a gem in sight taken, the speed set to x0.0; and on
 /// carrying on it is set going again at its speed, and the loop goes on from the battle screen.
-/// Without --stats the tool never sets the speed (WAVE INFO covers the control), so only the
+/// Under --no-stats the tool never sets the speed (WAVE INFO covers the control), so only the
 /// script stands. A stop asked for meanwhile leaves the game as it is, paused.
 func waitWhilePaused() {
     guard pauseRequested, !stopRequested else { return }
@@ -34,7 +34,7 @@ func waitWhilePaused() {
     let held = window ? pauseForWork("your pause") : nil
     let said: String
     if !options.stats {
-        said = "paused: the script is not looking or clicking. The game runs on: without --stats the tool does not set its speed."
+        said = "paused: the script is not looking or clicking. The game runs on: under --no-stats the tool does not set its speed."
     } else if !window {
         said = "paused: the script is not looking or clicking. The game's window is not on screen, so the game was not paused."
     } else if held?.paused == true {
@@ -205,8 +205,14 @@ func captureStamp() -> (capturedAt: String, name: String) {
 var csvPath: String { "\(outDir)/readings.csv" }
 var jsonPath: String { "\(outDir)/readings.jsonl" }
 
+/// How the run looks at the game, in a few words: at the start, and on the dashboard.
+var lookNote: String {
+    options.stats ? "one reading per wave, the battle screen watched on every frame"
+        : options.everyWave ? "one reading per wave, looking every \(options.interval)s" : "capturing every \(Int(options.interval))s"
+}
+
 var modeNote: String {
-    (options.everyWave ? "one reading per wave, looking every \(options.interval)s" : "capturing every \(Int(options.interval))s")
+    lookNote
     + ", read by the " + ["vote": "text recogniser (five-way vote)", "match": "glyph matcher",
                           "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
 }
@@ -215,9 +221,7 @@ var modeNote: String {
 func announce() {
     print(paint("TowerCollect", .bold, .cyan))
     print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
-    print("  " + paint("mode", .dim) + "       " + (options.everyWave
-        ? "one reading per wave, looking every \(options.interval)s"
-        : "capturing every \(Int(options.interval))s"))
+    print("  " + paint("mode", .dim) + "       " + lookNote)
     print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
                                                        "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
         + (readerKind == "auto" && learningEnabled ? paint(" (and it learns from the vote)", .dim) : ""))
@@ -284,11 +288,11 @@ let captureFailedText = paint("✗ capture failed. Check Screen Recording permis
 
 func runStats() -> Never {
     guard AXIsProcessTrusted() else {
-        fail("--stats clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility).")
+        fail("The tool clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility). With --no-stats it clicks nothing, and reads WAVE INFO as you leave it open.")
     }
     clickMode = options.foregroundClicks ? .screen : .background
     if clickMode == .background, setWindowLocation == nil {
-        fail("--stats cannot click in the background on this system (a function it relies on is missing). Run it with --foreground-clicks instead.")
+        fail("The tool cannot click in the background on this system (a function it relies on is missing). Run it with --foreground-clicks instead.")
     }
     if clickMode == .background {
         print("  " + paint("clicks", .dim) + "     in the background: the mouse is left alone and the game can sit behind other windows (not minimised)")
@@ -441,7 +445,7 @@ func runLoop() {
     let started = Date()
     if !options.once { keepExportIfRewritten() }
     reportCamera()
-    // As in the --stats loop: what one look autoreleases is let go when the look is over.
+    // As in the driving loop: what one look autoreleases is let go when the look is over.
     autoreleasepool {
     if let window = findWindow(owner: options.app) {
         if let r = options.reopen {
@@ -514,7 +518,7 @@ func tellDashboardWhatIsNext(now: Date = Date()) {
     var next = nextTold
     // Every wave's STATS is filmed: no sweep is waited for.
     next.sweepWave = nil
-    // An ad gem the health look saw is taken on the loop's next look.
+    // An ad gem seen at home is taken at once: it is due now.
     next.adGemAt = options.gems ? (driver.gems.sighted?.ad == true ? now : driver.gems.adGemNext(after: now)) : nil
     if let state = driver.upgrades {
         // The game rewrites its export every five minutes.
@@ -590,7 +594,7 @@ func sayClosingSummary() {
 func runAll() {
     // This thread works the game: its reads go to the recogniser before the lanes' (`RecognitionGate`).
     RecognitionPriority.mark(.driver)
-    // First, before anything slow: a --stats run pauses the game the moment it can.
+    // First, before anything slow: a driven run pauses the game the moment it can.
     if options.stats, !options.noSetup {
         pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
         // Asked to stop while it was still waiting for a battle.
@@ -792,7 +796,7 @@ func runMain() -> Never {
         let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
         guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
         if !statsFiles.isEmpty {
-            // Screenshots of the STATS tab, kept by --stats.
+            // Screenshots of the STATS tab, kept by a driven run.
             let csv = "\(dir)/reread-stats.csv"
             try? FileManager.default.removeItem(atPath: csv)
             append(statsCsvHeader, to: csv)
