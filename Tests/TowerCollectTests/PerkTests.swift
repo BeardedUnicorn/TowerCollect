@@ -250,6 +250,34 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(listed[3].values == ["2.18"] && listed[6].values == ["1.82", "70.0"])
     }
 
+    /// The probed list as frames of a film: the rows moved up by a scroll between frames, each
+    /// frame showing what falls inside the list (0.29 to 0.93 down). Placed, matched by name across
+    /// frames, and put together top first, from a film down or a film up.
+    @Test(.enabled(if: fullCatalog != nil)) func aFilmedListIsPutTogetherInItsOrder() throws {
+        let full = try #require(fullCatalog)
+        let rows = probed.filter { $0.2 >= 0.29 }
+        // The rows `offset` higher, with what has gone above the list's top left out.
+        func frame(_ offset: Double) -> [Word] {
+            probedWords(rows.compactMap { row in
+                let y = row.2 - offset
+                return y >= 0.29 && y <= 0.93 ? (row.0, row.1, y) : nil
+            })
+        }
+        let frames = [0.0, 0.3, 0.34].map(frame)
+        let placed = frames.map { perksPlaced(in: $0, catalog: full) }
+        // Where each perk stands: the middle of its lines.
+        let first = try #require(placed.first?.first)
+        #expect(first.perk.match.raw == "x1.25 Defense Absolute" && abs(first.y - 0.297) < 0.002)
+        let anchors = placed.map { Dictionary($0.map { ($0.perk.match.name, $0.y) }, uniquingKeysWith: { a, _ in a }) }
+        #expect(FilmCover.gap(anchors, minShared: 2, endSeen: true) == nil)
+        let down = FilmCover.stitch(placed.map { (rows: $0.map(\.perk), moving: false) }, key: { $0.match.name })
+        #expect(down.map { $0.match.perk?.index } == [14, 23, 7, 0, 5, 3, 41])
+        // Filmed up from the end: the frames come in the other order, and are put back top first.
+        let takenGoingUp = Array(placed.reversed())
+        let up = FilmCover.stitch(takenGoingUp.reversed().map { (rows: $0.map(\.perk), moving: false) }, key: { $0.match.name })
+        #expect(up.map { $0.match.perk?.index } == down.map { $0.match.perk?.index })
+    }
+
     /// Each weapon's line is perk 11 and that weapon, and none is near enough another perk to be it.
     @Test(.enabled(if: fullCatalog != nil)) func everyUnlockLineOfTheSDKsIsItsWeapon() throws {
         let full = try #require(fullCatalog)

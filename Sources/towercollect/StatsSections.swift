@@ -524,7 +524,7 @@ func passDownStats(keep: ((Look, Int) -> Void)? = nil, deferReading: Bool, film:
     guard var seen = toTop() else { return .none }
     // Down through it filmed in one scroll, when that can be made and covers the list.
     var dropped: String? = nil
-    if film, let pass = filmPass(from: seen, pitch: pitch) {
+    if film, let pass = filmPass(from: seen, pitch: pitch, keepImages: keep != nil) {
         if deferReading { return .filmed(pass) }
         switch readFilmedPass(pass, keep: keep) {
         case .read(let recorded):
@@ -577,42 +577,14 @@ enum RecordedPass {
     case read(StatsSweep)
 }
 
-/// The frames of a recorded pass, each read as it comes, three at a time.
-final class FrameReader: @unchecked Sendable {
-    private let lock = NSLock()
-    private let queue = DispatchQueue(label: "sweep frames", attributes: .concurrent)
-    private let group = DispatchGroup()
-    private let slots = DispatchSemaphore(value: 3)
-    private let witness: Bool
-    private var count = 0
-    private var read: [Int: (image: CGImage, words: [Word], rows: [ReadRow])] = [:]
+/// The frames of a recorded pass of STATS, each read as it comes (`FilmFrameReader`): the list's
+/// part of the frame only (`statsReadRegion`), then its rows, figures spelled by glyph where they can be.
+typealias StatsFrameReader = FilmFrameReader<[ReadRow]>
 
-    init(witness: Bool) { self.witness = witness }
-
-    /// A frame to read. `words`, when the frame's words were read already (the look at the top
-    /// of the list), are not read again.
-    func add(_ image: CGImage, words known: [Word]? = nil) {
-        let index = lock.withLock { () -> Int in
-            defer { count += 1 }
-            return count
-        }
-        group.enter()
-        queue.async { [self] in
-            slots.wait()
-            defer {
-                slots.signal()
-                group.leave()
-            }
-            let words = known ?? recognise(image)
-            let rows = readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: witness)
-            lock.withLock { read[index] = (image, words, rows) }
-        }
-    }
-
-    /// Every frame, read, in the order taken: once all are.
-    func all() -> [(image: CGImage, words: [Word], rows: [ReadRow])] {
-        group.wait()
-        return lock.withLock { read.sorted { $0.key < $1.key }.map { $0.value } }
+func statsFrameReader(witness: Bool, keepImages: Bool) -> StatsFrameReader {
+    FilmFrameReader("sweep frames", keepImages: keepImages) { image, known in
+        let words = known ?? filmWords(image, regions: [statsReadRegion])
+        return (words, readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: witness))
     }
 }
 
@@ -631,9 +603,9 @@ func sweepRecorded(from seen: Look, pitch: Double?, keep: ((Look, Int) -> Void)?
     }
 }
 
-/// A pass down the list that has been filmed, its frames still being read (`FrameReader`).
+/// A pass down the list that has been filmed, its frames still being read (`StatsFrameReader`).
 struct FilmedPass: @unchecked Sendable {
-    let reader: FrameReader
+    let reader: StatsFrameReader
     let pitch: Double
     let window: GameWindow
 }
@@ -655,31 +627,29 @@ let statsTitleRegion = CGRect(x: 0.12, y: 0.80, width: 0.76, height: 0.08)
 /// Films the pass down the list: the frames go to a `FrameReader` as they come, and are read
 /// there, three at a time; this does not wait for them. Nil when no film can be made (recording
 /// is off, the stream is not in use, or the map cannot place the look at the top).
-func filmPass(from seen: Look, pitch: Double?) -> FilmedPass? {
+func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: [StatsListMap.Item] = []) -> FilmedPass? {
     let clock = TimedScope("sweep: filmed"); defer { clock.end() }
     let setting = sweepRecording
     guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return nil }
-    // Past the end by three tenths of the height: the list stops there.
+    // Past the end by three tenths of the height: the list stops there. The list moves as far as
+    // the press: a row at `y` stands where it is wanted (`statsStopAt`) once it has gone `y - there`.
     let distance = last + place.pitch / 2 - listFoot + 0.3
-    let presses = StatsListMap.sweepPresses(distance: distance, speed: setting.speed)
+    let stopsOnTheWay = stops.compactMap { item in place.y(of: item).map { (name: "\(item.section)/\(item.row ?? "")", at: $0 - statsStopAt) } }
+    let kind = setting.kind
+    let presses = StatsListMap.sweepPresses(distance: distance, speed: kind.speed, longest: kind.longest, stops: stopsOnTheWay)
     guard !presses.isEmpty else { return nil }
-    let reader = FrameReader(witness: learningEnabled)
+    let reader = statsFrameReader(witness: learningEnabled, keepImages: keepImages)
     // The top at rest is the first frame, read whole; its words are in hand already.
-    reader.add(seen.image, words: seen.words)
-    guard camera.record(seen.window, every: setting.every, deliver: { image, _ in reader.add(image) }) else { return nil }
-    let window = seen.window
-    clickWindow = window
-    let x = window.bounds.midX, from = window.bounds.minY + window.bounds.height * 0.9
-    for press in presses where !stopRequested {
-        drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: from - window.bounds.height * press.distance), settle: 0, steps: press.steps, step: press.step, hold: 0)
-    }
+    reader.add(seen.image, words: seen.words, tag: "top")
     // The list springs back from past its end: the page it comes to rest on is the last frame.
-    // (It was a fixed 0.4 s.)
-    let rest = waitUntilStill("the list at its end", region: statsListRegion, frames: 3, deadline: 0.6, in: window)
-    camera.stopRecording()
-    if let rest = rest ?? picture(of: window) { reader.add(rest) }
-    return FilmedPass(reader: reader, pitch: place.pitch, window: window)
+    guard filmList(kind, in: seen.window, presses: presses, reader: reader) else { return nil }
+    return FilmedPass(reader: reader, pitch: place.pitch, window: seen.window)
 }
+
+/// Where a stop of a film puts its row, as a fraction of the window's height from the top: high in
+/// the list's view, so that the section under it is in view whole (Total Enemies is 15.8 rows, the
+/// view 24).
+let statsStopAt = 0.2
 
 /// Reads a filmed pass, once every frame has been read: whether the frames cover the list, and
 /// what they show of it.
@@ -699,17 +669,18 @@ func readFilmedPass(_ pass: FilmedPass, keep: ((Look, Int) -> Void)? = nil) -> R
         // A frame taken while the list moved has a row cut by each of the list's edges, which the
         // recogniser reads as rows of their own ("Lana Mlnes", "uems"): its first and last rows
         // are left to the frames either side, where they stand whole. The first frame and the
-        // last show the list at rest, at its top and at its end, and are read whole.
-        let moving = index > 0 && index < frames.count - 1
+        // last show the list at rest, at its top and at its end, and the stops show it held
+        // still: those are read whole.
+        let moving = frame.moving && index > 0 && index < frames.count - 1
         // Rows under a heading that is a misreading go by the headings they had on the frames before.
-        let rows = (moving ? Array(frame.rows.dropFirst().dropLast()) : frame.rows).map { read -> ReadRow in
+        let rows = (moving ? Array(frame.read.dropFirst().dropLast()) : frame.read).map { read -> ReadRow in
             guard let section = read.row.section, misread.contains(section) else { return read }
             var row = read
             row.row.section = nil
             return row
         }
         sweep.add(rows)
-        keep?(Look(window: window, image: frame.image, words: frame.words), sweep.pages)
+        if let image = frame.image { keep?(Look(window: window, image: image, words: frame.words), sweep.pages) }
     }
     sweep.settle()
     return .read(sweep)
