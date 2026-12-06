@@ -171,8 +171,17 @@ final class DashboardLink {
                     model.status = .stopping
                 }
             case "pause":
-                // Pausing is for a capture; a replay has the space bar.
-                if !model.replaying, model.status == .capturing || model.status == .paused { model.status = togglePause() ? .paused : .capturing }
+                // Pausing is for a capture; a replay has the space bar. p pauses, u carries on:
+                // the capture thread pauses the game when it is done with its step (`waitWhilePaused`).
+                if !model.replaying, model.status == .capturing {
+                    requestPause()
+                    model.status = .paused
+                }
+            case "resume":
+                if !model.replaying, model.status == .paused {
+                    requestResume()
+                    model.status = .capturing
+                }
             case "replayPause":
                 if model.replaying { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) }
             case "replayEnd":

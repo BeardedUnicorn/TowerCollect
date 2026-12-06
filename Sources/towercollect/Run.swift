@@ -18,21 +18,58 @@ var stopRequested: Bool { stopFlag.load(ordering: .relaxed) }
 func requestStop() { stopFlag.store(true, ordering: .relaxed) }
 
 private let pauseFlag = Atomic<Bool>(false)
-/// Whether the capture is paused: no looking, no clicking, until it is asked again.
+/// Whether the capture is paused (the dashboard's p): no looking, no clicking, until u.
 var pauseRequested: Bool { pauseFlag.load(ordering: .relaxed) }
-@discardableResult func togglePause() -> Bool { pauseFlag.logicalXor(true, ordering: .relaxed).newValue }
+func requestPause() { pauseFlag.store(true, ordering: .relaxed) }
+func requestResume() { pauseFlag.store(false, ordering: .relaxed) }
 
-/// Waits while the capture is paused, so the player can use the game. The game is left as it
-/// is: on resuming, the loop finds the modal again as it would after anything else.
+/// Waits while the capture is paused. Under --stats the game is paused too, as for an upgrade
+/// visit (`pauseForWork`): the modal closed, a gem in sight taken, the speed set to x0.0; and on
+/// carrying on it is set going again at its speed, and the loop goes on from the battle screen.
+/// Without --stats the tool never sets the speed (WAVE INFO covers the control), so only the
+/// script stands. A stop asked for meanwhile leaves the game as it is, paused.
 func waitWhilePaused() {
     guard pauseRequested, !stopRequested else { return }
-    print(timePrefix(stamp()) + warning("paused: the script is not looking or clicking. Press p to carry on."))
+    let window = options.stats && findWindow(owner: options.app) != nil
+    let held = window ? pauseForWork("your pause") : nil
+    let said: String
+    if !options.stats {
+        said = "paused: the script is not looking or clicking. The game runs on: without --stats the tool does not set its speed."
+    } else if !window {
+        said = "paused: the script is not looking or clicking. The game's window is not on screen, so the game was not paused."
+    } else if held?.paused == true {
+        said = "paused: the game is at x0.0 and the script is not looking or clicking."
+    } else if held?.pause == .battleOver {
+        said = "paused: the script is not looking or clicking (the battle has ended)."
+    } else {
+        said = "paused: the script is not looking or clicking, but the game's speed could not be read: it may still be running."
+    }
+    if !stopRequested { print(timePrefix(stamp()) + warning(said + " Press u to carry on.")) }
+    onMain { dashboardModel.pauseTaken = true }
     while pauseRequested, !stopRequested {
         pollStop()
         Thread.sleep(forTimeInterval: 0.1)
     }
+    var carrying = "carrying on"
+    if let held = held {
+        if stopRequested {
+            if held.paused { carrying = "stopping with the game paused at x0.0: it is left that way." }
+        } else {
+            let resumed = resumeAfterWork(held, what: "while the script was paused")
+            // The wave stood still for the pause: its length leaves it out.
+            if held.paused { driver.stoodForPlayer(resumed.pausedSeconds) }
+            if let back = resumed.back, back.isAt(options.gameSpeed) { carrying += ": the game is at x\(options.gameSpeed)" }
+            // As for a sweep or a visit: `pausedSeconds` is the part of `seconds` the game stood still.
+            let seconds = (resumed.pausedSeconds * 100).rounded() / 100
+            var fields: [String: Any] = ["paused": held.paused, "seconds": seconds]
+            if held.paused { fields["pausedSeconds"] = seconds }
+            if let back = resumed.back { fields["speedSet"] = back.isAt(options.gameSpeed) }
+            recordEvent("playerPause", fields)
+        }
+    }
     driver.pauseEnded()
-    if !stopRequested { print(timePrefix(stamp()) + "carrying on") }
+    onMain { dashboardModel.pauseTaken = false }
+    if !stopRequested || held?.paused == true { print(timePrefix(stamp()) + carrying) }
 }
 
 /// A replay's controls: paused, and asked to jump to its end.

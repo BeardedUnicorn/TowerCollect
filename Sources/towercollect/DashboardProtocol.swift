@@ -9,7 +9,9 @@
 
 import Foundation
 
-let dashboardProtocolVersion = 1
+// 2: p only pauses (the game too, under --stats) and "resume" (u) carries on; p no longer toggles,
+// so a dashboard without u must not be paired with this tool.
+let dashboardProtocolVersion = 2
 
 /// A piece of text, the name of its colour (the dashboard's palette: "text", "muted", "rule",
 /// "accent", "good", "warn", "bad", "elite", "fleet", and the enemy types in lower case), and
@@ -303,7 +305,7 @@ struct DashLog: Codable, Sendable, Equatable {
 // MARK: - From the dashboard
 
 /// A line from the dashboard: "ready" with its protocol version and size, "cmd" with the name
-/// of what a key asked for ("stop", "pause", "replayPause", "replayEnd"), or "show".
+/// of what a key asked for ("stop", "pause", "resume", "replayPause", "replayEnd"), or "show".
 struct DashRequest: Codable, Sendable {
     var type: String
     var v: Int? = nil

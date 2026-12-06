@@ -104,14 +104,14 @@ func TestTheArrowsGoThroughEveryViewAndTheCapturesGraphs(t *testing.T) {
 func TestTheKeysThatAreTheCaptureToolsAreSentToIt(t *testing.T) {
 	model, said := told(t)
 	*said = nil
-	press(model, "p", "space", "e", "q")
+	press(model, "p", "u", "space", "e", "q")
 	names := []string{}
 	for _, request := range *said {
 		if request.Type == "cmd" {
 			names = append(names, request.Name)
 		}
 	}
-	if len(names) != 4 || names[0] != "pause" || names[1] != "replayPause" || names[2] != "replayEnd" || names[3] != "stop" {
+	if len(names) != 5 || names[0] != "pause" || names[1] != "resume" || names[2] != "replayPause" || names[3] != "replayEnd" || names[4] != "stop" {
 		t.Fatalf("%v", names)
 	}
 	// Any key puts the help away, and q still stops.

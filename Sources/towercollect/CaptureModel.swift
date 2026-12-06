@@ -302,6 +302,9 @@ final class CaptureModel {
     var gameSpeed: Double? = nil
     var replaying = false
     var status = RunStatus.starting
+    /// Set by the capture thread once it has stood still for a pause (and paused the game, under
+    /// --stats); until then a pause asked for waits for the step under way to end.
+    var pauseTaken = false
     var startedAt = Date()
     var now = Date()
     /// Set when the capture loop has ended; the dashboard closes when it sees this.

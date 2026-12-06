@@ -50,7 +50,7 @@ extension CaptureModel {
                 if quiet.level == 2 { return ("●", "stalled: no new wave for " + clock(quiet.seconds), "bad") }
                 if quiet.level == 1 { return ("●", "capturing · no new wave for " + clock(quiet.seconds), "warn") }
                 return ("●", "capturing", "good")
-            case .paused: return ("‖", "paused · p carries on", "warn")
+            case .paused: return ("‖", pauseTaken ? "paused · u carries on" : "pausing after this look… · u carries on", "warn")
             case .stopping:
                 return ("◐", readingBehind > 0 ? "stopping: reading the last \(readingBehind)…" : "stopping after this look…", "warn")
             case .stopped: return ("■", "stopped", "muted")

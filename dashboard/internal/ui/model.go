@@ -226,6 +226,8 @@ func (m *Model) key(key string) {
 		}
 	case "p":
 		m.Send(proto.Request{Type: "cmd", Name: "pause"})
+	case "u":
+		m.Send(proto.Request{Type: "cmd", Name: "resume"})
 	case "e":
 		m.Send(proto.Request{Type: "cmd", Name: "replayEnd"})
 	case "space", " ":
