@@ -821,8 +821,9 @@ func sendStats(_ shot: Screenshot) {
 }
 
 /// The wave has changed (or its WAVE INFO has to be looked at again): go to WAVE INFO for one
-/// screenshot and come straight back to STATS.
-func visitWaveInfo() {
+/// screenshot and come straight back to STATS. `count`: the STATS screenshot on the way back is
+/// sent as one of the wave's counts (not when the wave's film takes the count: Home.swift).
+func visitWaveInfo(count: Bool = true) {
     let left = Date(), trip = currentTrip
     pipeline.visitBegins(trip)
     defer { pipeline.visitEnds(trip, seconds: Date().timeIntervalSince(left)) }
@@ -845,7 +846,7 @@ func visitWaveInfo() {
     } else {
         pipeline.noWaveInfo(for: currentTrip)
     }
-    if let (shot, key) = timed("WAVE INFO visit: back", { switchTo(stats: true) }), key == lastPanelKey { sendStats(shot) }
+    if let (shot, key) = timed("WAVE INFO visit: back", { switchTo(stats: true) }), key == lastPanelKey, count { sendStats(shot) }
 }
 
 /// The user's set-up: pause, open the modal, find Total Enemies on STATS, screenshot WAVE INFO
@@ -912,10 +913,23 @@ func setUpForStats(again: Bool = false) {
     // Health and Damage's info pop-ups, read while the game is paused (UpgradeInfoPopUp.swift).
     driver.infoReadThisVisit = []
     readScheduledInfo()
-    setSpeed(options.gameSpeed)
-    openModal()
-    _ = showStats()
-    say(paint("✓", .green) + " modal open on STATS: WAVE INFO is visited as each wave begins")
+    if homeMode {
+        // Home is the battle screen (Home.swift). While the game is still paused, the STATS list is
+        // filmed once for this wave's Utility and survival, and left at its top for the next film.
+        if let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }), key == lastPanelKey {
+            filmStatsAtTurn(from: shot, ending: nil, paused: true)
+            if let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true) }
+        }
+        _ = closeModalQuick()
+        setSpeed(options.gameSpeed)
+        home = HomeState()
+        say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
+    } else {
+        setSpeed(options.gameSpeed)
+        openModal()
+        _ = showStats()
+        say(paint("✓", .green) + " modal open on STATS: WAVE INFO is visited as each wave begins")
+    }
     print("")
 }
 
@@ -1089,6 +1103,7 @@ func restartBattle() -> Bool {
     driver.demon.newBattle()
     driver.coinMultiplier.newBattle()
     driver.towerStats.newBattle()
+    driver.upgradeMaps = [:]
     driver.healthInfoWave = nil
     driver.healthTrace.lastStart = nil
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))

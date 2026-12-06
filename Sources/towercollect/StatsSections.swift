@@ -627,7 +627,8 @@ let statsTitleRegion = CGRect(x: 0.12, y: 0.80, width: 0.76, height: 0.08)
 /// Films the pass down the list: the frames go to a `FrameReader` as they come, and are read
 /// there, three at a time; this does not wait for them. Nil when no film can be made (recording
 /// is off, the stream is not in use, or the map cannot place the look at the top).
-func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: [StatsListMap.Item] = []) -> FilmedPass? {
+func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: [StatsListMap.Item] = [],
+              onStop: ((StatsListMap.Item, CGImage) -> Void)? = nil) -> FilmedPass? {
     let clock = TimedScope("sweep: filmed"); defer { clock.end() }
     let setting = sweepRecording
     guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return nil }
@@ -642,14 +643,15 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
     // The top at rest is the first frame, read whole; its words are in hand already.
     reader.add(seen.image, words: seen.words, tag: "top")
     // The list springs back from past its end: the page it comes to rest on is the last frame.
-    guard filmList(kind, in: seen.window, presses: presses, reader: reader) else { return nil }
+    let named = Dictionary(stops.map { ("\($0.section)/\($0.row ?? "")", $0) }, uniquingKeysWith: { a, _ in a })
+    guard filmList(kind, in: seen.window, presses: presses, reader: reader, onStop: { name, image in named[name].map { onStop?($0, image) } }) else { return nil }
     return FilmedPass(reader: reader, pitch: place.pitch, window: seen.window)
 }
 
-/// Where a stop of a film puts its row, as a fraction of the window's height from the top: high in
-/// the list's view, so that the section under it is in view whole (Total Enemies is 15.8 rows, the
-/// view 24).
-let statsStopAt = 0.2
+/// Where a stop of a film puts its row, as a fraction of the window's height from the top: at the
+/// top of the list's view (0.28 to 0.94 down), so that the section under it is in view whole
+/// (Total Enemies is 15.8 rows of 0.0277, the survival sections 21, Utility and Counts 20.6).
+let statsStopAt = 0.31
 
 /// Reads a filmed pass, once every frame has been read: whether the frames cover the list, and
 /// what they show of it.
@@ -932,6 +934,8 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
                     .merging(gaps) { first, _ in first }.merging(way) { first, _ in first },
                 at: made.at, title: made.title)
     let pausedText = made.pausedSeconds.map { String(format: " (the game paused %.1fs of it)", $0) } ?? ""
+    // At home every wave is filmed (Home.swift): said only when something is wrong.
+    if homeMode, !paused { return }
     print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s\(pausedText)"
         + (sweep.way == "recorded" ? ", filmed in one scroll (\(sweep.pages) frames)" : ", page by page (\(sweep.pages) pages)")
         + (paused ? "." : ". The game could not be paused for it."), .dim))

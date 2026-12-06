@@ -502,16 +502,12 @@ let demonWatchTurn = 1.0
 /// upgrade panel visited when it buys something (`upgradesDueInWatch`): the game is paused for that,
 /// so the health cannot fall meanwhile, and the visit ends on the battle screen. STATS, WAVE INFO,
 /// Utility, the sweeps, gems and perks wait: each would put the modal over the bar.
-func watchForDemonMode() {
-    let clock = TimedScope("Demon Mode watch"); defer { clock.end() }
-    guard options.demonOnSecondWind, !stopRequested, let due = driver.demon.due else { return }
-    let began = Date()
-    let first = closeModalQuick()
-    guard !stopRequested, let window = findWindow(owner: options.app) else { return }
-    clickWindow = window
+/// Records the watch's start, the first time Demon Mode is found due: the event and a line.
+func armDemonWatch(first: CGImage?) {
+    guard let due = driver.demon.due, driver.demon.armedAt == nil else { return }
     let readable = !healthTemplates.isEmpty
-    if driver.demon.armedAt == nil {
-        driver.demon.armedAt = began
+    do {
+        driver.demon.armedAt = Date()
         var fields: [String: Any] = ["why": due.why, "secondWind": due.secondWind]
         if let wave = driver.wave { fields["wave"] = wave }
         if let health = first.flatMap({ readHealth($0, words: [], mayVote: false) }) { fields["health"] = "\(health.current) / \(health.max)" }
@@ -520,6 +516,37 @@ func watchForDemonMode() {
             + paint(" STATS, WAVE INFO, Utility, sweeps, gems and perks wait until then; upgrades are still bought.", .dim))
         if !readable { print(timePrefix(stamp()) + warning("health-glyphs.json is missing, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
     }
+}
+
+/// One frame of the watch, with Demon Mode due: the button found by its pixels, and tapped when
+/// `DemonWatch.look` says. True when the watch is over for this Second Wind (tapped, or given up).
+func demonModeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window: GameWindow, at now: Date) -> Bool {
+    let button = findDemonButton(pixels)
+    switch driver.demon.look(button: button?.state, health: health, knownMax: healthTrack.accepted?.text, healthReadable: !healthTemplates.isEmpty, at: now) {
+    case .tap(let reason):
+        guard let button = button else { return false }
+        tapDemonMode(button, in: window, picture: image, reason: reason, health: health)
+        return driver.demon.due == nil
+    case .gaveUp:
+        tell(.gaveUp, picture: image)
+        return true
+    case .waiting:
+        tell(.waiting, picture: image)
+    case .hold:
+        break
+    }
+    return false
+}
+
+func watchForDemonMode() {
+    let clock = TimedScope("Demon Mode watch"); defer { clock.end() }
+    guard options.demonOnSecondWind, !stopRequested, driver.demon.due != nil else { return }
+    let began = Date()
+    let first = closeModalQuick()
+    guard !stopRequested, let window = findWindow(owner: options.app) else { return }
+    clickWindow = window
+    let readable = !healthTemplates.isEmpty
+    armDemonWatch(first: first)
     var notBattleSince: Date? = nil, written: String? = nil, cashReadAt = Date.distantPast, frame: Int? = nil
     /// The next frame, or a tenth of a second when none comes (pictures not from the stream are each new).
     func next() {

@@ -210,7 +210,7 @@ func filmWords(_ image: CGImage, regions: [CGRect]) -> [Word] {
 /// pictures are not coming from the stream: there is nothing to film.
 @discardableResult
 func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress], reader: FilmFrameReader<Read>, up: Bool = true,
-                    from start: Double? = nil, endWait: Double = 0.6) -> Bool {
+                    from start: Double? = nil, endWait: Double = 0.6, onStop: ((String, CGImage) -> Void)? = nil) -> Bool {
     let clock = TimedScope("film: \(kind.name)"); defer { clock.end() }
     guard !presses.isEmpty, camera.record(window, every: kind.every, deliver: { image, _ in reader.add(image) }) else { return false }
     clickWindow = window
@@ -220,7 +220,10 @@ func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress
         let to = from + (up ? -1 : 1) * window.bounds.height * press.distance
         // A stop: the press holds still a moment before its lift, and the list with it.
         drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: to), settle: 0, steps: press.steps, step: press.step, hold: press.stop == nil ? 0 : 0.1)
-        if let name = press.stop, let image = picture(of: window) { reader.add(image, tag: name) }
+        if let name = press.stop, let image = picture(of: window) {
+            reader.add(image, tag: name)
+            onStop?(name, image)
+        }
     }
     let rest = waitUntilStill("\(kind.name) at its end", region: kind.region, frames: 3, deadline: endWait, in: window)
     camera.stopRecording()

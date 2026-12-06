@@ -716,8 +716,11 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
         } else {
             reader.add(seen.image, words: seen.words, tag: fromEnd ? "end" : "top")
         }
-        // As far as the perks the bar has given could reach, and a little past: the list stops at its end.
-        let rows = Double(min(max(known + 2, 8), max(catalog.perks.count, 8)))
+        // As far as the perks known could reach, and a little past: the list stops at its end. With
+        // none known yet (the battle's first read), as far as the catalog's could (19 perks were
+        // listed at the first read of the run of 2026-12-05 20:49, and a film of eight fell short).
+        let most = max(catalog.perks.count, 34)
+        let rows = Double(known > 0 && attempt == 0 ? min(known + 3, most) : most)
         let distance = max(0.3, rows * perkRowPitch - kind.view + 0.3)
         let presses = FilmCover.presses(distance: distance, speed: kind.speed, longest: kind.longest)
         guard filmList(kind, in: window, presses: presses, reader: reader, up: !fromEnd, from: fromEnd ? 1 - Double(kind.region.maxY) + 0.06 : kind.from) else { return nil }
@@ -898,12 +901,12 @@ func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, pop
 /// paused for it: the film takes a second or two where screen by screen took ten to twenty, with
 /// the game paused (2026-12-05). In a tournament the bar opens the heat, which is read the same way
 /// (`readHeat`).
-func readPerksDuringRun() {
+func readPerksDuringRun(home: Bool = false) {
     let clock = TimedScope("perk list read"); defer { clock.end() }
     takeGemsInSight(picture: closeModalQuick(), during: "perk list")
     var over = false
     defer {
-        if !stopRequested, !over { backToStats() }
+        if !stopRequested, !over, !home { backToStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
     }
@@ -937,7 +940,7 @@ func readPerksDuringRun() {
 /// a pick the game's list of perks is read, which says what was picked, the speed is set again
 /// and the modal opened on STATS. A perk is never tapped. Several perks can wait at once: the
 /// choice is opened again while the bar still says so.
-func offerPerkChoice() {
+func offerPerkChoice(home: Bool = false) {
     let clock = TimedScope("perk choice offered"); defer { clock.end() }
     let began = Date()
     takeGemsInSight(closeModal(), during: "perk choice")
@@ -948,7 +951,7 @@ func offerPerkChoice() {
            let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "for a perk to be picked") {
             print(timePrefix(stamp()) + warning(said))
         }
-        if !stopRequested, !over { _ = showStats() }
+        if !stopRequested, !over, !home { _ = showStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
         driver.held(Date().timeIntervalSince(began))

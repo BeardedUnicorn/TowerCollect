@@ -1,0 +1,249 @@
+// The battle screen as home (2026-12-05).
+//
+// The driver used to stay on STATS with the modal open: Total Enemies read twice a second, the
+// list dragged to Utility and back as each wave began, the whole list swept every ten waves with
+// the game paused, the modal closed for a moment each wave to read the health bar behind it and
+// again whenever a gem was due. Now the modal stays closed, and each wave is read once:
+//
+//   - At home, the battle screen: the health bar read on every frame (every change goes to
+//     health.csv, so the bar's trace is always on), Demon Mode's button watched when it is due,
+//     the cash and coins twice a second, gems taken as they show, and the Tier / Wave tile watched
+//     for the wave to turn.
+//   - At the turn: the modal opened by the tile, the whole STATS list filmed from its top to its
+//     end with the game running (ListFilm.swift), stopping a moment on the survival sections, on
+//     Utility and on Total Enemies for a frame of each held still; WAVE INFO's screenshot; the
+//     list flung back to its top for the next wave; the modal closed.
+//   - Between turns, from home: an upgrade visit, a perk read or choice, a second WAVE INFO look.
+//
+// The film's stop frames go to the readers each section had (Total Enemies on the STATS lane,
+// Utility and the survival sections on theirs): rows, CSVs and the dashboard are as before. The
+// count Total Enemies shows just after the turn is the count the wave that ended came to (with
+// a second or two of the next), so it is put down as that wave's (`StatsJob.endOfWave`), as the
+// last look before the turn was. The whole list goes to stats-sections.jsonl every wave.
+
+import CoreGraphics
+import Foundation
+
+/// The STATS list's stops on each wave's film: each heading held at the top of the list's view
+/// for a frame of the section under it whole.
+let waveFilmStops = [StatsListMap.Item(section: "Damage Taken", row: nil), StatsListMap.Item(section: "Utility", row: nil),
+                     StatsListMap.Item(section: "Total Enemies", row: nil)]
+
+/// What a stretch at home came to.
+enum HomeOutcome: Equatable {
+    /// The tile shows another wave.
+    case turned
+    /// Neither the health bar nor the tile for two seconds: not the battle screen.
+    case lost
+    /// The time given is up.
+    case turn
+}
+
+/// What home keeps between its stretches.
+struct HomeState {
+    /// The tile's part of the window as last read, when, and the wave it said.
+    var tileSignature: RegionSignature? = nil
+    var tileReadAt = Date.distantPast
+    var tileWave: Int? = nil
+    /// The bar as last written.
+    var written: String? = nil
+    var hudAt = Date.distantPast, gemsAt = Date.distantPast, barAt = Date.distantPast
+    /// A wave the tile was read as and the modal's title then said was not so: passed over.
+    var tileMisread: Int? = nil
+    /// The tower strip and the perk bar are read once a wave, at home after the turn.
+    var stripDue = true, barDue = true
+}
+
+nonisolated(unsafe) var home = HomeState()
+
+/// Whether the battle screen is home (TOWER_HOME=stats keeps the modal open on STATS, as before).
+let homeMode = environment["TOWER_HOME"]?.lowercased() != "stats"
+
+/// The Tier / Wave tile's part of the window, in the recogniser's fractions.
+func tileRegion() -> CGRect? {
+    guard let tile = healthPlaces.tile else { return nil }
+    return CGRect(x: max(0, Double(tile.x) - 0.16), y: max(0, 1 - Double(tile.y) - 0.05), width: 0.32, height: 0.1)
+}
+
+/// The wave the tile shows ("Wave 2937"), read from its part of the picture. Nil when it does not read.
+func tileWave(_ image: CGImage) -> Int? {
+    guard let region = tileRegion() else { return nil }
+    let words = recognise(image, region: region)
+    return words.lazy.compactMap { firstMatch(#"^Wave\s*(\d+)$"#, in: $0.text.trimmingCharacters(in: .whitespaces)).flatMap { Int($0[1]) } }.first
+}
+
+/// A stretch at home, `seconds` at the most: the battle screen watched frame by frame until the
+/// wave turns, the screen is lost, or the time is up.
+func watchHome(for seconds: Double) -> HomeOutcome {
+    let clock = TimedScope("home"); defer { clock.end() }
+    guard let window = findWindow(owner: options.app) else { return .turn }
+    clickWindow = window
+    // A trip that ended on STATS, or the modal opened by hand: closed.
+    if let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
+    if options.demonOnSecondWind, driver.demon.due != nil { armDemonWatch(first: nil) }
+    let began = Date()
+    var frame: Int? = nil, notBattleSince: Date? = nil, seen = false
+    while !stopRequested, Date().timeIntervalSince(began) < seconds {
+        pollStop()
+        // Each frame once, its number asked before its picture is copied.
+        let number = camera.frameNumber
+        if camera.lastWay == "memory", number == frame { _ = camera.waitForFrame(after: number, timeout: 0.1); continue }
+        guard let image = picture(of: window) else { pause(0.02); continue }
+        if camera.lastWay == "memory" { frame = number }
+        let now = Date()
+        let health = healthTemplates.isEmpty ? nil : readHealth(image, words: [], mayVote: false)
+        if let health = health {
+            notBattleSince = nil
+            nothingKnownSince = nil
+            if !seen {
+                seen = true
+                sawScreen(.battle(modal: .none, popUp: nil))
+            }
+            let text = "\(health.current)/\(health.max)"
+            if text != home.written {
+                home.written = text
+                recordHealth(health)
+            }
+        }
+        // Demon Mode, when it is due: its button on every frame.
+        if options.demonOnSecondWind, driver.demon.due != nil, let pixels = Pixels(image),
+           demonModeFrame(image, pixels: pixels, health: health, in: window, at: now) {
+            return .turn
+        }
+        // The tile: read when its part of the picture has changed, or half a second on.
+        if let region = tileRegion() {
+            let signature = regionSignature(image, region: region)
+            let changed = signature.flatMap { now in home.tileSignature.map { now.distance(to: $0) ?? 99 } } ?? 99
+            if (changed > 3 && now.timeIntervalSince(home.tileReadAt) >= 0.15) || now.timeIntervalSince(home.tileReadAt) >= 0.5 {
+                home.tileSignature = signature
+                home.tileReadAt = now
+                if let wave = timed("home: the tile read", { tileWave(image) }) {
+                    notBattleSince = nil
+                    nothingKnownSince = nil
+                    driver.titleSeenAt = now
+                    home.tileWave = wave
+                    if wave != driver.wave, wave != home.tileMisread { return .turned }
+                } else if health == nil {
+                    let since = notBattleSince ?? now
+                    notBattleSince = since
+                    if now.timeIntervalSince(since) >= 2 { return .lost }
+                }
+            }
+        }
+        // Once a wave, after the turn: the tower strip (with the coin multiplier) and the perk bar.
+        if home.stripDue, health != nil {
+            home.stripDue = false
+            hudReader.readStrip(image, hudPlace(at: captureStamp().name))
+        }
+        if home.barDue || driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead, health != nil, now.timeIntervalSince(home.barAt) >= 0.5 {
+            home.barDue = false
+            home.barAt = now
+            watchPerkBar(in: image)
+        }
+        // The cash and coins, twice a second (the lane passes over a picture that has not changed).
+        if now.timeIntervalSince(home.hudAt) >= 0.5 {
+            home.hudAt = now
+            hudReader.read(image, hudPlace(at: captureStamp().name))
+        }
+        // Gems: looked for once a second, and taken at once.
+        if options.gems, now.timeIntervalSince(home.gemsAt) >= 1 {
+            home.gemsAt = now
+            noteGemsInSight([image])
+            if driver.gems.peekDue(at: now, wave: driver.wave) { _ = takeGemsInSight(picture: image, during: "home") }
+        }
+        _ = camera.waitForFrame(after: number, timeout: 0.1)
+    }
+    return .turn
+}
+
+/// The wave has turned: the modal opened by the tile (its title says the wave), the STATS list
+/// filmed, WAVE INFO screenshotted, the list flung back to its top, and the modal closed.
+/// `newWave` starts the trip; the trip that ended is finished once its count has been sent.
+func waveCycle(newWave: (String, Double) -> Void) {
+    let clock = TimedScope("wave: the cycle"); defer { clock.end() }
+    let turnedAt = Date()
+    guard let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }) else { return }
+    defer {
+        if !stopRequested { _ = closeModalQuick() }
+        home.stripDue = true
+        home.barDue = true
+    }
+    guard key != lastPanelKey else {
+        // The tile was misread: that reading is passed over until the tile says otherwise.
+        home.tileMisread = home.tileWave
+        timings.add("home: the tile misread", 0)
+        return
+    }
+    home.tileMisread = nil
+    // The trip that ended: its count is the film's, so it is finished after the film.
+    let ending = driver.tripsBegun > 0 ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
+    newWave(key, turnedAt.timeIntervalSince(driver.titleSeenAt))
+    driver.titleSeenAt = turnedAt
+    filmStatsAtTurn(from: shot, ending: ending)
+    visitWaveInfo(count: false)
+    // Back to the list's top for the next wave's film, while the modal is open.
+    if !stopRequested, let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true) }
+}
+
+/// The STATS list filmed from its top, with the modal open on it: the stop frames sent to their
+/// readers, the trip that ended (`ending`) finished after its count, and the whole list read on the
+/// sweep lane and written as a line of stats-sections.jsonl.
+func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)?, paused: Bool = false) {
+    let clock = TimedScope("wave: STATS filmed"); defer { clock.end() }
+    defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds) } }
+    guard let window = findWindow(owner: options.app) else { return }
+    var image = shot.image
+    var words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])
+    if !(StatsListMap.place(words)?.topInView ?? false), let top = flingList(sweepRecording.kind, in: window, towardsTop: true) ?? picture(of: window) {
+        image = top
+        words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])
+    }
+    let seen = Look(window: window, image: image, words: words)
+    let key = lastPanelKey, trip = currentTrip
+    let began = AwakeClock()
+    let filmedAt = captureStamp().name
+    let pass = filmPass(from: seen, pitch: nil, stops: waveFilmStops) { item, picture in
+        let (capturedAt, name) = captureStamp()
+        switch item.section {
+        case "Total Enemies":
+            guard let ending = ending else { return }
+            pipeline.read(StatsJob(path: "\(outDir)/\(name)-stats.png", capturedAt: capturedAt, name: "\(name)-stats.png", trip: ending.trip, crop: statsCropBox,
+                                   image: picture, moves: nil, endOfWave: true))
+        case "Utility":
+            pipeline.read(UtilityJob(capturedAt: capturedAt, name: "\(name)-utility.png", trip: trip, title: key, crop: statsCropBox, image: picture))
+        default:
+            pipeline.read(SurvivalJob(capturedAt: capturedAt, name: "\(name)-survival.png", trip: trip, title: key, crop: statsCropBox, image: picture))
+        }
+    }
+    guard let pass = pass else {
+        timings.add("wave: no film of STATS", 0)
+        return
+    }
+    let made = SweepMade(at: filmedAt, title: key, wave: driver.wave, began: began, seconds: began.seconds(), pausedSeconds: nil, paused: paused,
+                         backOnTotalEnemies: false, battle: driver.battles, wavesNotShown: driver.wavesNotShownThisBattle, wavesUnseen: driver.wavesUnseenThisBattle)
+    sweepFinisher.finish(pass, made)
+}
+
+/// What is due from home, one at a time, each starting and ending on the battle screen.
+func homeDuties() {
+    if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+        // The wave's WAVE INFO screenshot did not read completely: one more.
+        driver.extraLooks += 1
+        if openModalQuick() != nil {
+            visitWaveInfo(count: false)
+            _ = closeModalQuick()
+        }
+    } else if recogniser.failure != nil {
+        // Perks and upgrades are found and read by the recogniser: they wait for it.
+    } else if perkChoiceDue() {
+        offerPerkChoice(home: true)
+    } else if perkListDue() || heatReadDue() {
+        readPerksDuringRun(home: true)
+    } else if let state = driver.upgrades, upgradesDue(state) {
+        buyDuringRun(state, why: "export", returnTo: .home)
+    } else if let state = driver.upgrades, upgradesDueByCash(state) {
+        buyDuringRun(state, why: "cash", returnTo: .home)
+    } else if let state = driver.upgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
+        buyDuringRun(state, why: "waves", ifAffordable: true, returnTo: .home)
+    }
+}

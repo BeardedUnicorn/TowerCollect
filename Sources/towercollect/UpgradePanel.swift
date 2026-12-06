@@ -503,6 +503,14 @@ func upgradeListDistance(to target: Int, showing: [(index: Int, down: Double)]) 
 func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
     let clock = TimedScope("upgrade: find a card"); defer { clock.end() }
     guard var now = showUpgradeTab(info.key.tab) else { return nil }
+    // TOWER_UPGRADE_FILM=film: the tab filmed the first time a visit opens it (every card's stat,
+    // and a fresh map); otherwise by the map the set-up's film made (UpgradeFilm.swift).
+    if upgradeFinding == .film, !driver.upgradeTabsFilmed.contains(info.key.tab) {
+        driver.upgradeTabsFilmed.insert(info.key.tab)
+        if filmUpgradeTab(info.key.tab, from: now, table: table) != nil, let again = panelLook() { now = again }
+    }
+    if let shown = now.panel.cards.first(where: { cardUpgrade($0, tab: info.key.tab, table: table)?.key == info.key }) { return (now.look, shown) }
+    if let found = cardByMap(info, table: table, now: &now) { return found }
     var down = true
     var ends: Set<Bool> = []
     var lastJump: Bool? = nil, jumpsTurned = false
@@ -832,7 +840,9 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 ///
 /// `returnTo`: where the visit ends. `.battle` is for the Demon Mode watch, which keeps the modal
 /// closed so that the health bar stays in sight: no STATS again, and no sweep after it.
-enum VisitEnd: Sendable { case stats, battle }
+/// Where a visit ends: on STATS, on the battle screen for the Demon Mode watch (no info pop-up
+/// over the bar it watches), or at home on the battle screen (Home.swift).
+enum VisitEnd: Sendable { case stats, battle, home }
 
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
@@ -840,6 +850,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let wave = driver.wave ?? 0
     var laps = Laps()
     driver.infoReadThisVisit = []
+    driver.upgradeTabsFilmed = []
     if ifAffordable {
         let closed = closeModal()
         takeGemsInSight(closed, during: "upgrade visit")
@@ -871,7 +882,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     laps.lap("upgrade visit: buying")
     // Health and Damage's info, on their schedule, while the game is still paused (not from the
     // Demon Mode watch: the pop-up would cover the health bar it watches).
-    if paused.paused, end == .stats, !stopRequested {
+    if paused.paused, end != .battle, !stopRequested {
         readScheduledInfo()
         laps.lap("upgrade visit: info pop-ups")
     }
