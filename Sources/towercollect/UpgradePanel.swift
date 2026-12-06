@@ -733,7 +733,10 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
             let cash = shot?.upgradePanel.cash ?? cashNow()
             if let cash = cash { result.cashAfter = cash }
             _ = counted(gained: nil, cash: cash)
-            result.note = "its card could not be read after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")"
+            // A stop asked for meanwhile is why, not the card (2026-12-05 23:51: "could not be read
+            // after 92 taps", with the run stopped from the dashboard in the middle of the buy).
+            result.note = (stopRequested ? "the run was stopped after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")"
+                           : "its card could not be read after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")")
                 + (tally.levels > before ? ": the last \(tally.levels - before) counted by the cash" : "") + " (\(file))"
             return result
         }

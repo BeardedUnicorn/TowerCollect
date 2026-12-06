@@ -497,7 +497,7 @@ func dragList(by distance: Double, in window: GameWindow, listTop: Double) {
     }
     // 16 steps of 15 ms, held 0.5 s before the lift, 0.3 s between: the drags Utility visits made.
     let count = Int((abs(distance) / 1.2).rounded(.up)), each = distance / Double(count), timing = (steps: 16, step: 0.015, hold: 0.5)
-    for index in 0..<count where !stopRequested {
+    for _ in 0..<count where !stopRequested {
         let from = down ? top : bottom
         drag(from: point(from), to: point(from + each), settle: 0.3,
              steps: timing.steps, step: timing.step, hold: timing.hold, slowing: true)
