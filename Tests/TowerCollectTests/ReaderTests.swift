@@ -512,15 +512,18 @@ extension SharedStateTests {
         #expect(one.failure == nil)
     }
 
-    @Test func aScreenshotTheRecogniserCouldNotReadDoesNotSayTheListIsLost() {
+    @Test func aFailingRecogniserLeavesTheReadingToTheLayout() throws {
+        let words = Self.sectionWords()
+        statsLayout = try #require(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words))
         recogniser.replace { _, _, _, _ in throw Down() }
-        statsLayout = nil
-        defer { recogniser.replace() }
+        defer { recogniser.replace(); statsLayout = nil }
         let reading = readStats(Self.blank)
-        #expect(reading.unread)
-        #expect(!reading.fromLayout)
-        #expect(reading.texts.isEmpty)
-        #expect(!statsListLost(reading))
+        #expect(reading.fromLayout)
+        // A blank picture has no counts: unread.
+        #expect(reading.unread && !reading.complete)
+        // A layout from a screenshot of another size is not used.
+        statsLayout = StatsLayout(width: 1284, height: 1902, title: Array(words.prefix(5)), words: words)
+        #expect(!readStats(Self.blank).fromLayout)
     }
 
     /// A count whose point the recogniser lost ("2675K" for "26.75K") is no form the tab writes:
@@ -573,32 +576,6 @@ extension SharedStateTests {
         #expect(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words.filter { $0.text != "Saboteur" }) == nil)
     }
 
-    @Test func aFailingRecogniserLeavesTheReadingToTheLayout() throws {
-        let words = Self.sectionWords()
-        statsLayout = try #require(StatsLayout(width: 64, height: 64, title: Array(words.prefix(5)), words: words))
-        recogniser.replace { _, _, _, _ in throw Down() }
-        defer { recogniser.replace(); statsLayout = nil }
-        let reading = readStats(Self.blank)
-        #expect(reading.fromLayout)
-        // A blank picture has no counts: unread, which does not say the list is lost.
-        #expect(reading.unread && !reading.complete)
-        #expect(!statsListLost(reading))
-        // A layout from a screenshot of another size is not used.
-        statsLayout = StatsLayout(width: 1284, height: 1902, title: Array(words.prefix(5)), words: words)
-        #expect(!readStats(Self.blank).fromLayout)
-    }
-
-    @Test func wordsWithHardlyAnyRowsAmongThemSayTheListIsLost() {
-        recogniser.replace { _, _, _, _ in [Self.word] }
-        defer { recogniser.replace() }
-        let reading = readStats(Self.blank)
-        #expect(!reading.unread)
-        #expect(statsListLost(reading))
-        // Half the rows or more, and the list is where it should be: the reading is only incomplete.
-        var half = StatsReading()
-        for name in statNames.prefix(7) { half.texts[name] = "0" }
-        #expect(!statsListLost(half))
-    }
 }
 }
 

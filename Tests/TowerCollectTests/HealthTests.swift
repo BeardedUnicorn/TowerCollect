@@ -155,18 +155,6 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(tileMayBeClicked(after: read("8.46B", "3.01B")))
     }
 
-    @Test func threeLooksRunningThatGoWrongEndThemAndAGoodOneStartsTheCountAgain() {
-        var watch = HealthLookWatch()
-        // (read, back) of each look, and whether it was the one that ended them.
-        let looks: [(Bool, Bool)] = [(true, true), (false, false), (true, false), (true, true), (false, false), (false, false), (true, false)]
-        var ended: [Bool] = []
-        for (read, back) in looks.dropLast() { ended.append(watch.took(0.5, read: read, back: back)) }
-        #expect(ended == [false, false, false, false, false, false])
-        #expect(!watch.off)
-        let last = watch.took(0.9, read: true, back: false)
-        #expect(last)
-        #expect(watch.off && watch.made == 7)
-    }
 }
 
 @Suite struct WaveHealthTests {

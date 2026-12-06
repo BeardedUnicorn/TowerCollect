@@ -274,14 +274,11 @@ func runStats() -> Never {
     if !options.noSetup { setUpForStats() }
     // The account the battle is played with: the game's export, copied as it stands.
     keepExport(.start)
-    // From here this thread only drives. It stays on STATS and screenshots it on every look;
-    // when the title shows a new wave it visits WAVE INFO for one screenshot and comes back.
-    // Reading is the lanes' work (Pipeline.swift).
+    // From here this thread only drives. It stays on the battle screen, and when the wave turns
+    // films STATS and screenshots WAVE INFO (Home.swift). Reading is the lanes' work (Pipeline.swift).
     var lost = 0
     var ended = false
     driver.extraLooks = 0
-    driver.lastSweepWave = nil
-    driver.lastSweepTrip = nil
     driver.waveSeenAt = Date()
     var outageSaid = false
     var sleepWatch = SleepWatch()
@@ -289,16 +286,18 @@ func runStats() -> Never {
         say(warning("the Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
     }
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
-    if !options.noHealthLooks { print("  " + paint("health", .dim) + "     the modal is closed for a moment as each wave begins, to read the tower's health bar behind it (--no-health-looks: not)") }
-    if options.gems { print("  " + paint("gems", .dim) + "       the modal is closed for a moment when an ad gem or a floating gem is due, to take it") }
-    print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read with Utility each wave, and each time either fires is recorded with its wave"
-        + (options.demonOnSecondWind ? "; when Second Wind fires the modal is closed, the tower's health read on every frame, and Demon Mode tapped once it is under half" : ""))
-    print("  " + paint("perks", .dim) + "      the bar above the modal is read each wave: a perk taken is recorded with its wave"
-        + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)")
+    print("  " + paint("home", .dim) + "       the battle screen, with the modal closed: as each wave begins the modal is opened, STATS filmed and WAVE INFO screenshotted")
+    print("  " + paint("health", .dim) + "     the tower's health bar is read on every frame at home"
+        + (options.noHealthTrace ? " and written once a wave (--no-health-trace)" : ", and every change written"))
+    if options.gems { print("  " + paint("gems", .dim) + "       the ad gem and floating gems are taken from home as they show") }
+    print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read on each wave's film of STATS, and each time either fires is recorded with its wave"
+        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from home, and tapped once the tower is under half its health" : ""))
+    print("  " + paint("perks", .dim) + "      the bar is read each wave: a perk taken is recorded with its wave"
+        + (options.perkList ? "; the game's list of perks is filmed after each" : " (without --no-perk-list, which ones)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
-    if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
-    func newWave(_ key: String, away: Double, finish: Bool = true) {
-        if finish { pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds()) }
+    if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the cash buys a level of the preset (\(options.upgradeEvery) waves apart at least), the game is paused and they are bought at x1") }
+    /// A new wave's trip begins; the trip that ended is finished once the film has its count.
+    func newWave(_ key: String, away: Double) {
         let before = driver.wave
         driver.startNextTrip(key, away: away)
         // A lower wave than the last is a new battle.
@@ -317,7 +316,7 @@ func runStats() -> Never {
     /// battle that has ended is restarted or ends the run. True when the run ends.
     func lostTheScreen() -> Bool {
         if lost == 5 {
-            sayStanding(warning(homeMode ? "the battle screen is not showing. Waiting for it." : "the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
+            sayStanding(warning("the battle screen is not showing. Waiting for it."))
         }
         guard let why = findTheWayBack() else { return false }
         if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
@@ -365,13 +364,13 @@ func runStats() -> Never {
         autoreleasepool {
         if findWindow(owner: options.app) == nil {
             sayStanding(noWindowText())
-        } else if homeMode {
+        } else {
             // At home on the battle screen until the wave turns (Home.swift).
             standingProblem = nil
             switch watchHome(for: 1.0) {
             case .turned:
                 lost = 0
-                waveCycle { key, away in newWave(key, away: away, finish: false) }
+                waveCycle { key, away in newWave(key, away: away) }
             case .turn:
                 lost = 0
                 homeDuties()
@@ -379,125 +378,9 @@ func runStats() -> Never {
                 lost += 1
                 if lostTheScreen() { ended = true }
             }
-        } else if options.demonOnSecondWind, driver.demon.watchDue(at: started) {
-            // Second Wind has fired: the modal stays closed and the health bar is watched until
-            // Demon Mode is tapped, a turn at a time (DemonMode.swift).
-            standingProblem = nil
-            watchForDemonMode()
-        } else if healthTraceDue() {
-            // A window of the health trace: the bar read on every frame (HealthTrace.swift).
-            standingProblem = nil
-            traceHealth()
-        } else if let shot = takeShot() {
-            standingProblem = nil
-            switch showing(shot.image) {
-            case .stats(let key):
-                lost = 0
-                nothingKnownSince = nil
-                sawScreen(.battle(modal: .stats, popUp: nil))
-                // How long the title went unseen before this look (a visit, a sweep, a gem).
-                let away = started.timeIntervalSince(driver.titleSeenAt)
-                driver.titleSeenAt = started
-                if key != lastPanelKey {
-                    // A new wave. This screenshot is its first count; its table is on WAVE INFO.
-                    newWave(key, away: away)
-                    sendStats(shot)
-                    // The cash and coins stand above the modal: read on every look (Cash.swift).
-                    hudReader.read(shot.image, hudPlace(at: shot.name))
-                    // The bar above the modal says the wave the next perk comes at: one small read a wave.
-                    watchPerkBar(in: shot.image)
-                    visitWaveInfo()
-                    // The wave's first count and its table are in hand: the health bar, behind the modal.
-                    glimpseHealth()
-                } else {
-                    sendStats(shot)
-                    hudReader.read(shot.image, hudPlace(at: shot.name))
-                    // A new number on the bar is believed once it has been read twice.
-                    if driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead { watchPerkBar(in: shot.image) }
-                    if statsLost.load(ordering: .relaxed) {
-                        // The reader found the list scrolled away from Total Enemies: find it again.
-                        // (Not on every look when the search has just failed: see `switchTo`.)
-                        if statsSearchFailedAt.map({ Date().timeIntervalSince($0) >= 30 }) ?? true {
-                            if showStats() != nil {
-                                statsLost.store(false, ordering: .relaxed)
-                                statsSearchFailedAt = nil
-                            } else {
-                                statsSearchFailedAt = Date()
-                            }
-                        }
-                    } else if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
-                        // The reader could not read this wave's WAVE INFO screenshot completely.
-                        driver.extraLooks += 1
-                        visitWaveInfo()
-                    } else if StallWatch.due(since: driver.waveSeenAt, now: Date(), speed: options.gameSpeed, checks: driver.stallChecks) {
-                        // One wave for too long: the battle may be over behind the modal.
-                        lookBehindModal(under: shot.image)
-                    } else if utilityReturnLost() {
-                        // The last visit to Utility left the list off Total Enemies: it has been found
-                        // again. (A return that came to rest a row or more off is dragged back in it,
-                        // before the nudge below, and the next visit's drag back learns by how much.)
-                    } else if statsNudged() {
-                        // The list had come to rest a row or so off Total Enemies: it has been dragged back.
-                    } else if utilityVisitDue() {
-                        // The wave's table is in hand and the wave is young: the list is dragged to
-                        // the Utility section for one screenshot, and back (Utility.swift).
-                        visitUtility()
-                    } else if failingSince != nil {
-                        // Gems, upgrades and sweeps are found and read by the recogniser: they wait for it.
-                    } else if options.gems, driver.gems.peekDue(at: Date(), wave: driver.wave) {
-                        // A gem is due by the timer, or the health look saw one. The wave's table and
-                        // a count are in hand: the modal can be left for a moment.
-                        peekForGems()
-                    } else if perkChoiceDue() {
-                        // The bar says New Perk (Auto Pick Perks is off): the game is paused and the
-                        // choice opened for the player, who cannot get at it past the modal.
-                        offerPerkChoice()
-                    } else if perkListDue() || heatReadDue() {
-                        // A perk was taken since the list was last read (--perk-list); in a
-                        // tournament, the heat has stepped up since it was last read.
-                        readPerksDuringRun()
-                    } else if let state = driver.upgrades, upgradesDue(state) {
-                        // The export has just been written with this battle's levels, and its cash buys something.
-                        // A sweep of STATS due within a fifth of its waves is made under the same pause.
-                        buyDuringRun(state, why: "export", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
-                    } else if let state = driver.upgrades, upgradesDueByCash(state) {
-                        // The cash the top left shows buys some level of the preset (Cash.swift),
-                        // and --upgrade-every waves or more have been shown since the last visit.
-                        buyDuringRun(state, why: "cash", thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
-                    } else if let state = driver.upgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
-                        // The preset asks for a visit every so many waves (`everyWaves`) and the cash
-                        // has not been read lately: it is looked at first, with the modal closed, and
-                        // the game paused only when it buys something.
-                        buyDuringRun(state, why: "waves", ifAffordable: true, thenSweep: sweepIsDue(ahead: max(1, options.statsSweep / 5)))
-                    } else if sweepIsDue() {
-                        sweepDuringRun()
-                    }
-                }
-            case .waveInfo(let key):
-                // Not where the driver stays (a run started with --no-setup, or just found again):
-                // take what it shows if it is new, and go to STATS.
-                lost = 0
-                nothingKnownSince = nil
-                sawScreen(.battle(modal: .waveInfo, popUp: nil))
-                let away = started.timeIntervalSince(driver.titleSeenAt)
-                driver.titleSeenAt = started
-                if key != lastPanelKey { newWave(key, away: away) }
-                if driver.wantsTable(showing: key) {
-                    pipeline.read(WaveJob(path: shot.path, capturedAt: shot.capturedAt, trip: currentTrip, image: shot.image, title: key, skippedBefore: driver.tripSkippedBefore, unseenBefore: driver.tripUnseenBefore, battle: driver.battles, context: driver.rowContext))
-                    driver.tableTaken = true
-                }
-                if let (back, backKey) = switchTo(stats: true), backKey == lastPanelKey { sendStats(back) }
-            case .neither:
-                // The modal was closed, or something is in front of it.
-                lost += 1
-                if lostTheScreen() { ended = true }
-            }
-        } else {
-            sayStanding(captureFailedText)
         }
         }
         if ended { break }
-        while !stopRequested, Date().timeIntervalSince(started) < options.interval { pause(0.1) }
     }
     stopNow()
 }
@@ -580,7 +463,8 @@ func freeGigabytes(_ path: String) -> Double? {
 /// handed over. A disk nearly full is also said in the log, once, while there is time to act.
 func tellDashboardWhatIsNext(now: Date = Date()) {
     var next = nextTold
-    next.sweepWave = options.statsSweep > 0 ? driver.lastSweepWave.map { $0 + options.statsSweep } : nil
+    // Every wave's STATS is filmed: no sweep is waited for.
+    next.sweepWave = nil
     // An ad gem the health look saw is taken on the loop's next look.
     next.adGemAt = options.gems ? (driver.gems.sighted?.ad == true ? now : driver.gems.adGemNext(after: now)) : nil
     if let state = driver.upgrades {
@@ -633,14 +517,11 @@ func sayClosingSummary() {
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
-    for line in utilityAccount(ran: Date().timeIntervalSince(launched)) { print(line) }
+    for line in utilityAccount() { print(line) }
     if let line = survivalAccount() { print(line) }
-    if driver.healthTrace.active != nil { endHealthTrace(why: "stop") }
-    if let line = healthTraceAccount() { print(line) }
-    if options.stats, healthLooks.read + healthLooks.unread > 0 {
-        print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
-            + ". In \(healthCsvPath)."
-            + (healthLookWatch.made > 0 ? String(format: " Looks made for it as waves began: \(healthLookWatch.made), %.2fs each off STATS\(healthLookWatch.off ? ", then ended (see the log)" : "").", healthLookWatch.seconds / Double(healthLookWatch.made)) : ""))
+    if options.stats, healthWritten > 0 {
+        print("Tower health: \(healthWritten) reading\(healthWritten == 1 ? "" : "s") of the bar written ("
+            + (options.noHealthTrace ? "once a wave" : "every change at home, and once each wave") + "), in \(healthCsvPath).")
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
     if let line = countRisesLine() { print(line) }

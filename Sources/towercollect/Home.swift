@@ -67,8 +67,6 @@ struct HomeState {
 
 nonisolated(unsafe) var home = HomeState()
 
-/// Whether the battle screen is home (TOWER_HOME=stats keeps the modal open on STATS, as before).
-let homeMode = environment["TOWER_HOME"]?.lowercased() != "stats"
 
 /// The Tier / Wave tile's part of the window, in the recogniser's fractions.
 func tileRegion() -> CGRect? {

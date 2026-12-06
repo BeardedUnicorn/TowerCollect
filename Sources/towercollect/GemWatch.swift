@@ -205,50 +205,6 @@ private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, aft
         : warning("the ad gem's CLAIM button was clicked \(result.clicks) time\(result.clicks == 1 ? "" : "s") and stayed: \(check).")))
 }
 
-/// Closes the modal, looks at the battle screen for the ad gem's button, claims what is there,
-/// and goes back to STATS. Made when the timer says a gem is due, or when pictures taken for
-/// something else showed one (`GemWatch.sighted`). The look's screenshot is kept as
-/// peek-<time>.png: they are the only pictures a run has of the battle itself.
-func peekForGems() {
-    let clock = TimedScope("gem look"); defer { clock.end() }
-    let began = Date()
-    // What the health look saw. Taken here, or not at all: the next sighting asks again.
-    let sighted = driver.gems.sighted
-    driver.gems.clearSighting()
-    closeModalQuick()
-    var over = false
-    defer {
-        // (Not when the battle has ended: there is no modal to open, and the loop ends the run.)
-        if !stopRequested, !over { backToStats() }
-        nothingKnownSince = nil
-    }
-    /// A look that could not be made counts as one that found nothing, for whichever gem was
-    /// due: without that it stays due, and the modal would be closed again on every look. A gem
-    /// that was not due is left as it was. (It once was counted too: a look that met the box a
-    /// battle ended on put the floating gem down as missed, and the next battle looked for it
-    /// a minute on, nine minutes after the last was tapped, where the game's rule is eleven.)
-    let adDue = driver.gems.adGemDue(at: began)
-    let floatingDue = driver.wave.map { driver.gems.floatingGemDue(at: began, wave: $0) } ?? false
-    func nothingFound() {
-        if adDue { driver.gems.looked(at: Date(), claimed: 0) }
-        if floatingDue, let wave = driver.wave { driver.gems.floatingLooked(at: Date(), wave: wave, tapped: false) }
-    }
-    guard !stopRequested, let seen = look() else { nothingFound(); return }
-    let screen = seen.screen
-    sawScreen(screen, image: seen.image)
-    guard screen == .battle(modal: .none, popUp: nil) else {
-        // Not the bare battle screen: nothing is clicked.
-        over = screen == .battleEnded || screen == .mainMenu
-        nothingFound()
-        recordEvent("gemLook", ["where": "battle", "claimed": 0, "clicks": 0, "screen": screen.name])
-        return
-    }
-    // A peek made for what the health look saw, and for nothing the timer asked, says so.
-    let forSighting = sighted != nil && !adDue && !floatingDue
-    takeGems(from: seen, adDue: adDue, floatingDue: floatingDue, floatingSeen: sighted?.floating ?? false,
-             seenDuring: forSighting ? "health look" : nil, began: began)
-}
-
 /// --gems: the modal has been closed for something else (an upgrade visit, the perks, a sweep, a
 /// stall check, a wake), and `seen` is the look that found it closed. A gem it shows is taken
 /// now, due or not: the modal is out of the way already, and the visit opens it again after.

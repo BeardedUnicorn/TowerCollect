@@ -52,21 +52,6 @@ private func origin(headingAt rows: Double, pitch: Double = 0.0277) -> Double {
         #expect(survivalFigure(nil) == nil)
     }
 
-    @Test func theLegPutsDamageTakenTwoRowsUnderTheTop() {
-        // Utility's first row is put three rows under the top; Damage Taken's heading is 22.6 rows above it.
-        #expect(abs(SurvivalPlan.rowsFromUtility - 21.6) < 1e-9)
-    }
-
-    @Test func theLegIsTakenWhenDueAndTheWaveLeavesTimeForIt() {
-        // A wave 1.5 s old of an 8 s wave: a 1.9 s visit and a 1.6 s leg leave 1.2 s for the closing looks.
-        let fits = SurvivalPlan.takes(trip: 10, lastTrip: 9, every: 1, age: 1.5, lastWave: 8, utilityTrip: 1.9, leg: 1.6, speed: 5)
-        #expect(fits.due && fits.fits)
-        let short = SurvivalPlan.takes(trip: 10, lastTrip: 9, every: 1, age: 1.5, lastWave: 6, utilityTrip: 1.9, leg: 1.6, speed: 5)
-        #expect(short.due && !short.fits)
-        #expect(!SurvivalPlan.takes(trip: 10, lastTrip: 9, every: 2, age: 1.5, lastWave: 8, utilityTrip: 1.9, leg: 1.6, speed: 5).due)
-        #expect(!SurvivalPlan.takes(trip: 10, lastTrip: 0, every: 0, age: 1.5, lastWave: 8, utilityTrip: 1.9, leg: 1.6, speed: 5).due)
-    }
-
     @Test func everyRowIsPlacedOnALookWhereTheLegLands() {
         let words = page(origin: origin(headingAt: 2.0))
         let placed = survivalRowsPlaced(words)

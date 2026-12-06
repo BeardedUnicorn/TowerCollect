@@ -102,17 +102,6 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
         #expect(sweep.readers["Utility/Free Attack Upgrade"] == .glyph)
     }
 
-    /// A sweep every ten waves by the title's numbers: waves skipped count as gone by, an upgrade
-    /// visit takes one due within a fifth of them, and 0 is never.
-    @Test func aSweepFallsDueEverySoManyWaves() {
-        #expect(!sweepDue(every: 10, wave: 49, since: 40))
-        #expect(sweepDue(every: 10, wave: 50, since: 40))
-        #expect(sweepDue(every: 10, wave: 57, since: 40))
-        #expect(sweepDue(every: 10, wave: 48, since: 40, ahead: 2) && !sweepDue(every: 10, wave: 47, since: 40, ahead: 2))
-        #expect(!sweepDue(every: 1, wave: 40, since: 40, ahead: 1) && sweepDue(every: 1, wave: 41, since: 40, ahead: 1))
-        #expect(!sweepDue(every: 0, wave: 500, since: 40) && !sweepDue(every: 10, wave: nil, since: 40) && !sweepDue(every: 10, wave: 60, since: nil))
-    }
-
     /// A row with no heading above it on its screenshot is of the section scrolled past: Coins'
     /// Golden Tower, its heading gone above the frame, is not Cash's, whose heading is on it. (Cash's
     /// figure was Coins' in 16 of 161 filmed sweeps on 2026-12-04.) A frame with no heading is of
@@ -127,28 +116,6 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
         let object = sweep.object as? [String: [String: String]]
         #expect(object?["Coins"]?["Golden Tower"] == "15.80M" && object?["Cash"]?["Golden Tower"] == "$635.65K")
         #expect(object?["Cash"]?["Interest"] == "$1.00K" && object?["Coins"]?["Interest"] == nil)
-    }
-
-    /// A tournament's Intro Sprint goes ten wave numbers a wave: a sweep waits for half as many
-    /// waves seen as numbers counted. A Wave Skip card's pace (eight waves to ten numbers) is not held up.
-    @Test func aSprintDoesNotSweepEveryWave() {
-        #expect(!sweepDue(every: 10, wave: 210, since: 200, trips: 1))
-        #expect(!sweepDue(every: 10, wave: 240, since: 200, trips: 4))
-        #expect(sweepDue(every: 10, wave: 250, since: 200, trips: 5))
-        #expect(sweepDue(every: 10, wave: 50, since: 40, trips: 8))
-        #expect(!sweepDue(every: 10, wave: 49, since: 40, trips: 9))
-        #expect(sweepDue(every: 10, wave: 48, since: 40, trips: 4, ahead: 2) && !sweepDue(every: 10, wave: 48, since: 40, trips: 3, ahead: 2))
-    }
-
-    /// A sweep is counted from the wave its own title showed, when the wave turned under the pause:
-    /// one made as 370 turned to 380 is not made again at 380. A title that cannot be the wave is not taken.
-    @Test func aSweepIsCountedFromItsOwnWave() {
-        #expect(sweptAt(title: 370, swept: 380, every: 10) == 380)
-        #expect(sweptAt(title: 370, swept: 370, every: 10) == 370)
-        #expect(sweptAt(title: 370, swept: 360, every: 10) == 370)
-        #expect(sweptAt(title: 370, swept: 3800, every: 10) == 370)
-        #expect(sweptAt(title: nil, swept: 380, every: 10) == 380 && sweptAt(title: 370, swept: nil, every: 10) == 370)
-        #expect(sweepDue(every: 10, wave: 380, since: sweptAt(title: 370, swept: 380, every: 10)) == false)
     }
 
     @Test func aFrameIsKeptEverySoOften() {

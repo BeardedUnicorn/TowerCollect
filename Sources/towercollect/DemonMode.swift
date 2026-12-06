@@ -294,9 +294,6 @@ struct DemonWatch: Sendable {
     /// Demon Mode is due and has a tap left: the health is watched until it is tapped.
     var armed: Bool { !isOff && due != nil && taps < 2 }
 
-    /// Whether the watch has the screen now: armed, and not handed back to the run loop's looks.
-    func watchDue(at now: Date) -> Bool { armed && (resumeAfter.map { now >= $0 } ?? true) }
-
     mutating func newBattle() { self = DemonWatch() }
 
     /// The counts a screenshot read: the rises they make, in order. Each rise of Second Wind
@@ -488,9 +485,6 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
     }
 }
 
-/// How long one turn of the watch lasts before the run loop has its own (the export, the counts
-/// read, a stop or a pause asked for, the dashboard): a second. The modal stays closed between turns.
-let demonWatchTurn = 1.0
 
 /// Second Wind has fired (`DemonWatch.armed`): a turn of the watch. The modal is closed (and stays
 /// closed until Demon Mode is tapped), and the health bar and the button are read on every frame
@@ -536,78 +530,6 @@ func demonModeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in wi
         break
     }
     return false
-}
-
-func watchForDemonMode() {
-    let clock = TimedScope("Demon Mode watch"); defer { clock.end() }
-    guard options.demonOnSecondWind, !stopRequested, driver.demon.due != nil else { return }
-    let began = Date()
-    let first = closeModalQuick()
-    guard !stopRequested, let window = findWindow(owner: options.app) else { return }
-    clickWindow = window
-    let readable = !healthTemplates.isEmpty
-    armDemonWatch(first: first)
-    var notBattleSince: Date? = nil, written: String? = nil, cashReadAt = Date.distantPast, frame: Int? = nil
-    /// The next frame, or a tenth of a second when none comes (pictures not from the stream are each new).
-    func next() {
-        guard camera.lastWay == "memory" else { return }
-        _ = camera.waitForFrame(after: camera.frameNumber, timeout: 0.1)
-    }
-    while !stopRequested, Date().timeIntervalSince(began) < demonWatchTurn {
-        pollStop()
-        // Each frame is read once, and its number is asked before its picture is copied out of the
-        // stream (ten megabytes) and its pixels drawn, not after.
-        let number = camera.frameNumber
-        if camera.lastWay == "memory", number == frame { next(); continue }
-        guard let image = picture(of: window), let pixels = Pixels(image) else { pause(0.02); continue }
-        if camera.lastWay == "memory" { frame = number }
-        let now = Date()
-        let health = readable ? readHealth(image, words: [], mayVote: false) : nil
-        let button = findDemonButton(pixels)
-        // Neither the bar nor the button: not the bare battle. Two seconds of that (the box a battle
-        // ends on, a pop-up, the modal opened by hand) and the run loop's looks have the screen.
-        if health == nil, button == nil {
-            let since = notBattleSince ?? now
-            notBattleSince = since
-            if now.timeIntervalSince(since) >= 2 {
-                driver.demon.resumeAfter = now.addingTimeInterval(3)
-                return
-            }
-            next()
-            continue
-        }
-        notBattleSince = nil
-        if let health = health, "\(health.current)/\(health.max)" != written {
-            recordHealth(health)
-            written = "\(health.current)/\(health.max)"
-        }
-        switch driver.demon.look(button: button?.state, health: health, knownMax: healthTrack.accepted?.text, healthReadable: readable, at: now) {
-        case .tap(let reason):
-            guard let button = button else { break }
-            tapDemonMode(button, in: window, picture: image, reason: reason, health: health)
-            if driver.demon.due == nil, !stopRequested { backToStats() }
-            return
-        case .gaveUp:
-            tell(.gaveUp, picture: image)
-            if !stopRequested { backToStats() }
-            return
-        case .waiting:
-            tell(.waiting, picture: image)
-        case .hold:
-            break
-        }
-        if now.timeIntervalSince(cashReadAt) >= 1 {
-            cashReadAt = now
-            hudReader.read(image, hudPlace(at: captureStamp().name))
-            if let state = driver.upgrades, upgradesDueInWatch(state, now: now) {
-                driver.demon.visitAt = now
-                buyDuringRun(state, why: "cash", returnTo: .battle)
-                driver.demon.restartTimers()
-                return
-            }
-        }
-        next()
-    }
 }
 
 /// Taps the Demon Mode button the watch found enabled. A picture before the tap and one after

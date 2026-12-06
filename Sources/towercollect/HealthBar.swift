@@ -389,7 +389,11 @@ func noteHealth(_ seen: Look) {
 
 /// A reading goes through the checks and is written: to its wave, to health.csv, and as an
 /// event when it changes max health.
+/// The readings of the bar written this run, for the closing lines.
+nonisolated(unsafe) var healthWritten = 0
+
 func recordHealth(_ read: HealthRead) {
+    healthWritten += 1
     let wave = driver.wave
     let (sample, change) = healthTrack.take(read, wave: wave, at: captureStamp().name)
     healthLog.note(sample, trip: currentTrip)
@@ -431,175 +435,12 @@ struct HealthPlaces: Sendable, Equatable {
     }
 }
 
-/// How the looks have gone: three failures running and no more are made.
-struct HealthLookWatch: Sendable, Equatable {
-    private(set) var failures = 0
-    private(set) var off = false
-    private(set) var made = 0
-    private(set) var seconds = 0.0
-    static let patience = 3
-
-    /// A look was made. True when it is the failure that ends them.
-    mutating func took(_ seconds: Double, read: Bool, back: Bool) -> Bool {
-        made += 1
-        self.seconds += seconds
-        guard !read || !back else { failures = 0; return false }
-        failures += 1
-        guard failures >= HealthLookWatch.patience, !off else { return false }
-        off = true
-        return true
-    }
-}
 
 nonisolated(unsafe) var healthPlaces = HealthPlaces()
-nonisolated(unsafe) var healthLookWatch = HealthLookWatch()
 
 /// Whether the Tier / Wave tile may be clicked by its place after this reading of the bar: only
 /// with the tower alive.
 func tileMayBeClicked(after read: HealthRead) -> Bool { (panelAmount(read.current) ?? 0) > 0 }
-
-/// The modal is on STATS with the wave's count and table in hand: close it, read the bar, open it again.
-func glimpseHealth() {
-    let clock = TimedScope("health look"); defer { clock.end() }
-    guard !options.noHealthLooks, !healthLookWatch.off, !healthTemplates.isEmpty, !stopRequested,
-          let closeAt = healthPlaces.close, let tileAt = healthPlaces.tile, let window = findWindow(owner: options.app) else { return }
-    clickWindow = window
-    let began = Date()
-    var laps = Laps()
-    // Out: the X, and pictures until two running read the same.
-    var read: HealthRead? = nil, last: HealthRead? = nil
-    // The pictures the bar was read from: the battle with the modal out of the way (for a gem).
-    var barPictures: [CGImage] = []
-    var limit = Date().addingTimeInterval(0.7)
-    let closePoint = pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y))
-    tap(closePoint, wait: 0.05)
-    var clickedAgain = false
-    while Date() < limit, !stopRequested {
-        guard let image = picture(of: window) else { pause(0.03); continue }
-        if let now = readHealth(image, words: [], mayVote: false) {
-            // (The last three: a look whose readings keep differing takes a picture every 30 ms.)
-            barPictures = barPictures.suffix(2) + [image]
-            // (Current moves from one picture to the next; max is what has to hold.)
-            if now.max == last?.max { read = now; break }
-            // The first reading of the bar: the modal is out of the way, and the second reading
-            // is given its time. (The limit once ran out between the two: see below.)
-            if last == nil { limit = max(limit, Date().addingTimeInterval(0.5)) }
-            last = now
-        } else if !clickedAgain, Date().timeIntervalSince(began) > 0.35 {
-            // The click did not take: once more, and only with the modal still there to close.
-            clickedAgain = true
-            if case .neither = showing(image) {} else { tap(closePoint, wait: 0.05) }
-        }
-        pause(0.03)
-    }
-    laps.lap(read != nil ? "health look: out, bar read" : "health look: out, bar not read twice")
-    if var read = read {
-        read.seenTwice = true
-        healthLooks.read += 1
-        recordHealth(read)
-    }
-    // Back: the tile, only with the bar in sight, and pictures until the modal shows STATS.
-    // (And not with the tower at no health: the box a battle ends on is about to come up, with
-    // its PERKS button where the tile is. On 2026-12-03 the bar read "0 / 3.01B" and the tile was
-    // clicked a moment before the box showed.)
-    var back = false
-    // A bar read once is enough to know the modal is closed and the tower alive, though it is
-    // not written down as the health: without it the tile was not clicked, and the modal came
-    // back the slow way, by recognised looks, in 5 to 17 seconds. On the run of 2026-12-04 that
-    // was one wave in nine ("bar NOT read, NOT back by place"), and nearly every wave whose count
-    // stopped early or that went by unseen.
-    var alive = (read ?? last).map { tileMayBeClicked(after: $0) } ?? false
-    /// Whether the Tier / Wave tile is where it is kept, read from its own small part of a
-    /// picture: the battle screen with the modal closed. (The box a battle ends on has its
-    /// PERKS button there.)
-    func tileShows(_ image: CGImage) -> Bool {
-        let part = CGRect(x: max(0, tileAt.x - 0.16), y: max(0, 1 - tileAt.y - 0.05), width: 0.32, height: 0.1)
-        return recognise(image, region: part).contains { firstMatch(#"^(Tier|Wave)\s*\d+"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
-    }
-    if read == nil, last == nil, !stopRequested, let shot = takeShot() {
-        // No reading of the bar at all (one wave in nine on the runs of 2026-12-04, and nearly
-        // every wave whose count stopped early). What the picture shows decides the way back,
-        // each quicker than recognised looks, which took 5 to 17 seconds.
-        var what = "neither"
-        switch showing(shot.image) {
-        case .stats(let key):
-            // The modal never closed.
-            what = "STATS"
-            if key == lastPanelKey { sendStats(shot) }
-            back = true
-        case .waveInfo:
-            what = "WAVE INFO"
-            back = switchTo(stats: true) != nil
-        case .neither:
-            // The modal is closed and the bar did not read: the tile itself says the battle is on.
-            alive = tileShows(shot.image)
-            what = alive ? "the battle, its tile in place" : "neither, and no tile"
-        }
-        if environment["TOWER_DRIVE_DEBUG"] != nil {
-            let file = "health-miss-\(shot.name).png"
-            _ = keepPicture(shot.image, to: "\(outDir)/\(file)")
-            FileHandle.standardError.write("health look: no reading of the bar; the picture shows \(what) (kept as \(file))\n".data(using: .utf8)!)
-        }
-    }
-    laps.lap("health look: between")
-    if alive, !back, !stopRequested {
-        let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
-        tap(tile, wait: 0.05)
-        // Three seconds, with the tile clicked again every 0.4 while the bar still shows: on the
-        // run of 2026-12-04, with every part of the tool at work, the modal did not come back
-        // within 1.2 seconds in one wave of six, and the slow way back (recognised looks) took 5
-        // to 17 seconds each time: the wave's count stopped early and waves went by unseen.
-        limit = Date().addingTimeInterval(3.0)
-        var clicked = Date()
-        search: while Date() < limit, !stopRequested {
-            guard let shot = takeShot() else { pause(0.03); continue }
-            switch showing(shot.image) {
-            case .stats(let key):
-                if key == lastPanelKey { sendStats(shot) }
-                back = true
-                break search
-            case .waveInfo:
-                back = switchTo(stats: true) != nil
-                break search
-            case .neither:
-                // Still the battle, half a second on: the click did not take.
-                // (Only with the tower still alive on this picture, as for the first click.)
-                if Date().timeIntervalSince(clicked) > 0.4, readHealth(shot.image, words: [], mayVote: false).map({ tileMayBeClicked(after: $0) }) ?? tileShows(shot.image) {
-                    tap(tile, wait: 0.05)
-                    clicked = Date()
-                }
-            }
-            pause(0.03)
-        }
-    }
-    laps.lap(back ? "health look: back by place" : "health look: not back by place")
-    let seconds = Date().timeIntervalSince(began)
-    let ended = healthLookWatch.took(seconds, read: read != nil, back: back)
-    if environment["TOWER_DRIVE_DEBUG"] != nil {
-        FileHandle.standardError.write(String(format: "health look: %@, %@ after %.2fs\n", read == nil ? "bar NOT read" : "bar read", back ? "back on STATS" : "NOT back by place", seconds).data(using: .utf8)!)
-    }
-    // --gems: a gem in those pictures is noted, and the loop's next look takes it. Looked for
-    // once the tile has been clicked: the modal is not kept closed any longer for it.
-    if let last = barPictures.last {
-        // The cash and coins, at their full brightness with the modal out of the way, and the
-        // tower's damage and regeneration beside the tile (Cash.swift).
-        hudReader.read(last, hudPlace(at: captureStamp().name))
-        hudReader.readStrip(last, hudPlace(at: captureStamp().name))
-        noteGemsInSight(barPictures)
-        laps.lap("health look: gems")
-    }
-    guard !back, !stopRequested else { return }
-    // The slow way back, as after a look for a gem. (If the battle has ended there is no modal
-    // to open, and the loop finds that out on its next look.)
-    if let seen = look(), seen.screen == .battleEnded || seen.screen == .mainMenu { sawScreen(seen.screen, image: seen.image) } else { _ = showStats() }
-    laps.lap("health look: the slow way back")
-    nothingKnownSince = nil
-    if ended {
-        recordEvent("healthLooksOff", ["made": healthLookWatch.made, "why": read == nil ? "the bar was not read" : "the modal did not come back by its place"])
-        print(timePrefix(stamp()) + warning("three looks at the tower's health bar in a row did not go as they should (\(read == nil ? "the bar was not read" : "the modal did not come back by its place")). "
-            + "No more are made in this run; health is still read on the looks for gems and the upgrade visits."))
-    }
-}
 
 // MARK: - --health-read, --health-learn
 

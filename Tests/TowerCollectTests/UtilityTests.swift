@@ -153,120 +153,6 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(utilitySkipDifference(["Enemy Attack Levels Skipped": "1.09K"], attackSkips: 1120, healthSkips: nil) == ["attack": -30])
     }
 
-    /// A visit is begun only when the longest of the last three fits: the average of visits of
-    /// 3.5, 5.2 and 6.7 seconds is under five, and a visit of 6.7 does not fit where five does.
-    @Test func aVisitIsTakenToNeedWhatTheLongestOfTheLastThreeDid() {
-        let state = UtilityState()
-        #expect(state.expectedTrip == 2.0)
-        state.lastTrips = [5.2, 6.7, 4.4]
-        #expect(state.expectedTrip == 6.7)
-        #expect(!UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
-        state.lastTrips = [3.1, 3.3, 3.0]
-        #expect(state.expectedTrip == 3.3)
-        #expect(UtilityPlan.worthLeaving(age: 1.0, lastWave: 8.0, roundTrip: state.expectedTrip, speed: 5))
-        state.reset()
-        #expect(state.lastTrips.isEmpty && state.returnCheck == nil)
-    }
-
-    @Test func aVisitIsOnlyMadeWhenTheWaveLeavesTimeForIt() {
-        // An eight-second wave, just begun, and a visit of three seconds: time enough.
-        #expect(UtilityPlan.worthLeaving(age: 0.9, lastWave: 8.05, roundTrip: 3.2, speed: 5))
-        // The wave is already old, or the last one was short (a skipped wave, a faster game).
-        #expect(!UtilityPlan.worthLeaving(age: 4.0, lastWave: 8.05, roundTrip: 3.2, speed: 5))
-        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: 5.2, roundTrip: 3.2, speed: 5))
-        // With no wave timed yet it goes by the game's speed: 35 seconds of wave and cooldown.
-        #expect(UtilityPlan.worthLeaving(age: 0.9, lastWave: nil, roundTrip: 3.2, speed: 5))
-        #expect(!UtilityPlan.worthLeaving(age: 0.9, lastWave: nil, roundTrip: 3.2, speed: 7.5))
-    }
-
-    @Test func theDistanceIsCoveredInAsFewDragsAsTheListAllows() {
-        #expect(UtilityPlan.drags(1.31, longest: 0.668) == 2)
-        #expect(UtilityPlan.drags(1.34, longest: 0.668) == 3)
-        #expect(UtilityPlan.drags(0.668, longest: 0.668) == 1)
-        #expect(UtilityPlan.drags(0, longest: 0.668) == 0)
-    }
-
-    /// Each way is one drag unless the tenth figure says otherwise, and the way there is timed
-    /// apart from the way back only when its own four figures are given.
-    @Test func theDragsAreTimedAsTheEnvironmentAsks() {
-        let usual = UtilityDrag(nil)
-        // The way back is held half a second, so that the list does not coast on after the lift.
-        #expect(usual.oneDrag && usual.back == .init(steps: 16, step: 0.015, hold: 0.5, settle: 0.15) && usual.there.hold == 0.2 && usual.between == 0.3)
-        // The four figures there were before: the way there has them too, held 0.2 seconds at the most.
-        let four = UtilityDrag("10,0.02,0.25,0.1")
-        #expect(four.back == .init(steps: 10, step: 0.02, hold: 0.25, settle: 0.1) && four.there == .init(steps: 10, step: 0.02, hold: 0.2, settle: 0.1))
-        #expect(four.between == 0.3 && four.oneDrag)
-        let ten = UtilityDrag("16,0.015,0.3,0.15,8,0.01,0.05,0.1,0.2,0")
-        #expect(ten.there == .init(steps: 8, step: 0.01, hold: 0.05, settle: 0.1) && ten.between == 0.2 && !ten.oneDrag)
-        // Figures that make no drag are not taken.
-        #expect(UtilityDrag("1,0.015,0.3,0.15").back == usual.back && UtilityDrag("a,b").back == usual.back)
-    }
-
-    /// The return is judged by the first reading of the list at rest after the way back, complete
-    /// or not; the list of 2026-12-04 kept Total Enemies at 0.335 with rows 0.0277 apart.
-    @Test func aReturnIsJudgedWhereTheListCameToRest() throws {
-        let (homeY, pitch) = (0.335, 0.0277)
-        func verdict(_ rest: ListRest?, movesNow: Int = 7, waited: Double = 1) -> UtilityPlan.ReturnVerdict {
-            UtilityPlan.returnVerdict(rest: rest, homeY: homeY, pitch: pitch, moves: 7, movesNow: movesNow, waited: waited)
-        }
-        // Nothing at rest yet: the last rest was before the way back.
-        #expect(verdict(nil) == .wait)
-        #expect(verdict(ListRest(y: 0.2, complete: true, moves: 6)) == .wait)
-        func rested(_ rest: ListRest) -> (off: Double, correct: Bool)? {
-            guard case let .rested(off, correct) = verdict(rest) else { return nil }
-            return (off, correct)
-        }
-        // Coasted two and a half rows on, Total Enemies cut by the list's top: dragged back.
-        let cut = try #require(rested(ListRest(y: homeY - 2.5 * pitch, complete: false, moves: 7)))
-        #expect(abs(cut.off + 2.5 * pitch) < 1e-12 && cut.correct)
-        // Within a row: learned from, and left.
-        let near = try #require(rested(ListRest(y: homeY + 0.4 * pitch, complete: true, moves: 7)))
-        #expect(abs(near.off - 0.4 * pitch) < 1e-12 && !near.correct)
-        // Nowhere a drag back could leave it: not dragged.
-        let far = try #require(rested(ListRest(y: homeY + 0.35, complete: false, moves: 7)))
-        #expect(abs(far.off - 0.35) < 1e-12 && !far.correct)
-        // Dragged again since (a nudge, a sweep): nothing will say.
-        #expect(verdict(ListRest(y: homeY, complete: true, moves: 7), movesNow: 8) == .moved)
-        // Two readings at rest that say nothing: found the slow way. Time away from STATS (a
-        // gem looked for) is not counted against it, short of ten seconds with no reading at all.
-        #expect(verdict(ListRest(y: nil, complete: false, moves: 7, blind: 1), waited: 5) == .wait)
-        #expect(verdict(ListRest(y: nil, complete: false, moves: 7, blind: 2), waited: 1) == .lost)
-        #expect(verdict(nil, waited: 4.5) == .wait)
-        #expect(verdict(nil, waited: 10) == .lost)
-        #expect(verdict(ListRest(y: homeY, complete: true, moves: 6), waited: 10.5) == .lost)
-    }
-
-    /// A list a row off its place still shows thirteen of the section's labels, and half of
-    /// the first, which the recogniser reads all the same: where the rows stand is told by the
-    /// thirteen.
-    @Test func whereTheRowsStandIsToldByTheRowsUnderTheFirst() throws {
-        let pitch = 0.0277, home = 0.262
-        func labels(off: Double, from first: Int = 0) -> [(name: String, word: Word)] {
-            statNames.enumerated().filter { $0.offset >= first }.map { index, name in
-                (name, Word(text: name, box: CGRect(x: 0.18, y: 1 - (home + off + Double(index) * pitch) - 0.008, width: 0.2, height: 0.016)))
-            }
-        }
-        #expect(abs(try #require(statsRowsStand(labels(off: 0), pitch: pitch)) - home) < 1e-9)
-        #expect(abs(try #require(statsRowsStand(labels(off: -0.03), pitch: pitch)) - (home - 0.03)) < 1e-9)
-        // The first rows scrolled out of sight: the rest still say.
-        #expect(abs(try #require(statsRowsStand(labels(off: -0.1, from: 4), pitch: pitch)) - (home - 0.1)) < 1e-9)
-        // Too few rows to go by.
-        #expect(statsRowsStand(labels(off: 0, from: 9), pitch: pitch) == nil)
-    }
-
-    /// The list of 2026-12-04, come to rest with Total Enemies cut in two: its top at 0.262 of
-    /// the height, rows 0.0277 apart, and the row's middle at 0.2655.
-    @Test func aRowCutByTheListsTopIsBroughtAWholeRowUnderIt() throws {
-        let down = try #require(UtilityPlan.nudge(stands: 0.2655, listTop: 0.262, pitch: 0.0277))
-        #expect(abs(down - 0.0242) < 1e-4)
-        // A row that shows whole is left where it is, however the reading fell short.
-        #expect(UtilityPlan.nudge(stands: 0.262 + 0.6 * 0.0277, listTop: 0.262, pitch: 0.0277) == nil)
-        #expect(UtilityPlan.nudge(stands: 0.31, listTop: 0.262, pitch: 0.0277) == nil)
-        // Rows out of sight above the top: still one drag, up to three tenths of the height.
-        #expect(abs(try #require(UtilityPlan.nudge(stands: 0.1, listTop: 0.262, pitch: 0.0277)) - 0.1897) < 1e-4)
-        #expect(UtilityPlan.nudge(stands: -0.1, listTop: 0.262, pitch: 0.0277) == nil)
-    }
-
     @Test func howFarTheListMovedIsReadOffItsLabels() throws {
         func look(_ offset: Double) -> [Word] {
             var words = [Word(text: "Tier 6 - Wave 86", box: CGRect(x: 0.3, y: 0.82, width: 0.4, height: 0.03)), Word(text: "WAVE INFO", box: CGRect(x: 0.2, y: 0.77, width: 0.2, height: 0.02))]
@@ -281,30 +167,8 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
         #expect(listShift(from: look(0), to: [heading("Coins", y: 0.5)]) == nil)
     }
 
-    @Test func visitsThatRunOverWavesAreMadeLessOften() {
-        let state = UtilityState()
-        for _ in 0..<17 { #expect(!state.noted(overran: false)) }
-        #expect(!state.noted(overran: true))
-        #expect(!state.noted(overran: true))
-        #expect(state.noted(overran: true))
-        #expect(state.every == 2 && state.overruns == 3 && state.visits == 20)
-        // The count starts again at the new pace, and stops at every eighth wave.
-        for _ in 0..<3 { _ = state.noted(overran: true) }
-        for _ in 0..<3 { _ = state.noted(overran: true) }
-        #expect(state.every == 8)
-        for _ in 0..<3 { #expect(!state.noted(overran: true)) }
-        #expect(state.every == 8)
-        // Twenty visits running that kept within their wave, and they are made more often again.
-        for _ in 0..<19 { #expect(!state.noted(overran: false)) }
-        #expect(state.noted(overran: false))
-        #expect(state.every == 4)
-    }
 
-    @Test func theOptionSaysHowOftenOrNever() throws {
-        // Utility is read on every wave's film of STATS now (Home.swift): the option is refused.
-        #expect(try parseOptions(["--stats"]).utilityEvery == 1)
-        #expect((try? parseOptions(["--stats", "--utility-every", "4"])) == nil)
-    }
+
 
     @Test func aLineOfTheCsvHasTheSixCountsInTheListsOrder() {
         var read = reading(86, [46, 53, 59, 56, 0, 2])
@@ -365,46 +229,38 @@ extension SharedStateTests {
         loadImage(URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/stats-utility.png").path)
     }
 
-    /// Three incomplete readings of the list as it stands set the nudge off; readings across a drag
-    /// do not, and a screenshot of a list that may still be coasting counts for nothing. (The
-    /// count is the STATS lane's own: the test runs with the others that use the program's state.)
-    @Test func theNudgeCountsReadingsOfTheListAsItStands() throws {
-        var cut = StatsReading()
-        cut.rowsStand = 0.265
-        (statsOffLooks, statsOffMoves) = (0, nil)
-        statsOff.withLock { $0 = nil }
-        defer {
-            (statsOffLooks, statsOffMoves) = (0, nil)
-            statsOff.withLock { $0 = nil }
-        }
-        noteStatsOff(cut, moves: 3)
-        noteStatsOff(cut, moves: 3)
-        noteStatsOff(cut, moves: nil)
-        noteStatsOff(cut, moves: 4)
-        noteStatsOff(cut, moves: 4)
-        #expect(statsOff.withLock { $0 } == nil)
-        noteStatsOff(cut, moves: 4)
-        let off = try #require(statsOff.withLock { $0 })
-        #expect(off.stands == 0.265 && off.moves == 4)
+    @Test func aWavesRowCarriesItsUtilityCounts() {
+        recordOncePerWave(wave(86, attack: 0, health: 2), capturedAt: "2026-12-03T03-24-48", path: "\(outDir)/w86.png", trip: 1)
+        var read = reading(86, [46, 53, 59, 56, 0, 2])
+        read.voteRows = ["Recovery Packages"]
+        utilityRead(read, name: "2026-12-03T03-24-50-313-utility.png")
+        tripFinished(1, seconds: 8.05)
+        let row = rows().first ?? [:]
+        #expect(row["utility"] as? [String: String] == ["Recovery Packages": "46", "Free Attack Upgrade": "53", "Free Defense Upgrade": "59", "Free Utility Upgrade": "56",
+                                                         "Enemy Attack Levels Skipped": "0", "Enemy Health Levels Skipped": "2"])
+        #expect(row["utilityCapturedAt"] as? String == "2026-12-03T03-24-50-313")
+        #expect(row["utilityReader"] as? String == "vote")
+        #expect(row["utilityComplete"] as? Bool == true)
+        #expect(row["utilitySuspect"] == nil && row["utilitySkipsDiffer"] == nil)
+        // And a line of utility.csv.
+        let csv = (try? String(contentsOfFile: utilityCsvPath, encoding: .utf8))?.split(whereSeparator: \.isNewline).map(String.init) ?? []
+        #expect(csv == [utilityCsvHeader, "2026-12-03T03-24-50-313,,6,86,yes,46,53,59,56,0,2,vote,"])
     }
 
-    /// What the lane keeps of the list at rest: a reading that says where the row is, and how many
-    /// since the last drag said nothing; one that says nothing does not undo one that said.
-    @Test func theListAtRestIsKeptSinceTheLastDrag() throws {
-        utilityState.rest.withLock { $0 = nil }
-        defer { utilityState.rest.withLock { $0 = nil } }
-        var cut = StatsReading()
-        cut.rowsStand = 0.265
-        let blind = StatsReading()
-        noteStatsRest(blind, homeY: nil, moves: nil)
-        #expect(utilityState.rest.withLock { $0 } == nil)
-        noteStatsRest(blind, homeY: nil, moves: 5)
-        noteStatsRest(blind, homeY: nil, moves: 5)
-        #expect(utilityState.rest.withLock { $0 } == ListRest(y: nil, complete: false, moves: 5, blind: 2))
-        noteStatsRest(blind, homeY: nil, moves: 6)
-        noteStatsRest(cut, homeY: nil, moves: 6)
-        noteStatsRest(blind, homeY: nil, moves: 6)
-        #expect(utilityState.rest.withLock { $0 } == ListRest(y: 0.265, complete: false, moves: 6, blind: 2))
+    @Test func aRowSaysWhatWasDoubtedAndWhereTheSkipCountsDiffer() {
+        recordOncePerWave(wave(87, attack: 1, health: 2), capturedAt: "2026-12-03T03-24-56", path: "\(outDir)/w87.png", trip: 1)
+        var read = reading(87, [46, 54, 59, 56, 0, 3])
+        read.texts["Free Defense Upgrade"] = nil
+        read.suspect = ["Free Defense Upgrade: 39 after 59"]
+        utilityRead(read, name: "2026-12-03T03-24-58-100-utility.png")
+        tripFinished(1)
+        let row = rows().first ?? [:]
+        #expect((row["utility"] as? [String: String])?["Free Defense Upgrade"] == nil)
+        #expect((row["utility"] as? [String: String])?.count == 5)
+        #expect(row["utilityComplete"] as? Bool == false)
+        #expect(row["utilitySuspect"] as? [String] == ["Free Defense Upgrade: 39 after 59"])
+        #expect(row["utilitySkipsDiffer"] as? [String: Int] == ["attack": -1, "health": 1])
+        #expect(utilityState.differed == 1)
     }
 
     @Test func theSixRowsAreReadFromARealScreenshot() throws {
@@ -452,44 +308,6 @@ extension SharedStateTests {
         #expect(read.suspect == ["the Utility section was not in view"])
     }
 
-    @Test func aWavesRowCarriesItsUtilityCounts() {
-        recordOncePerWave(wave(86, attack: 0, health: 2), capturedAt: "2026-12-03T03-24-48", path: "\(outDir)/w86.png", trip: 1)
-        var read = reading(86, [46, 53, 59, 56, 0, 2])
-        read.voteRows = ["Recovery Packages"]
-        utilityRead(read, name: "2026-12-03T03-24-50-313-utility.png")
-        utilityVisited(tier: 6, wave: 86, seconds: 3.1234, overran: false)
-        tripFinished(1, seconds: 8.05)
-        let row = rows().first ?? [:]
-        #expect(row["utility"] as? [String: String] == ["Recovery Packages": "46", "Free Attack Upgrade": "53", "Free Defense Upgrade": "59", "Free Utility Upgrade": "56",
-                                                         "Enemy Attack Levels Skipped": "0", "Enemy Health Levels Skipped": "2"])
-        #expect(row["utilityCapturedAt"] as? String == "2026-12-03T03-24-50-313")
-        #expect(row["utilityReader"] as? String == "vote")
-        #expect(row["utilityComplete"] as? Bool == true)
-        #expect(row["utilityVisitSeconds"] as? Double == 3.12)
-        #expect(row["utilitySuspect"] == nil && row["utilitySkipsDiffer"] == nil && row["utilityOverran"] == nil)
-        // And a line of utility.csv.
-        let csv = (try? String(contentsOfFile: utilityCsvPath, encoding: .utf8))?.split(whereSeparator: \.isNewline).map(String.init) ?? []
-        #expect(csv == [utilityCsvHeader, "2026-12-03T03-24-50-313,,6,86,yes,46,53,59,56,0,2,vote,"])
-    }
-
-    @Test func aRowSaysWhatWasDoubtedAndWhereTheSkipCountsDiffer() {
-        recordOncePerWave(wave(87, attack: 1, health: 2), capturedAt: "2026-12-03T03-24-56", path: "\(outDir)/w87.png", trip: 1)
-        var read = reading(87, [46, 54, 59, 56, 0, 3])
-        read.texts["Free Defense Upgrade"] = nil
-        read.suspect = ["Free Defense Upgrade: 39 after 59"]
-        utilityRead(read, name: "2026-12-03T03-24-58-100-utility.png")
-        utilityVisited(tier: 6, wave: 87, seconds: 9.5, overran: true)
-        tripFinished(1)
-        let row = rows().first ?? [:]
-        #expect((row["utility"] as? [String: String])?["Free Defense Upgrade"] == nil)
-        #expect((row["utility"] as? [String: String])?.count == 5)
-        #expect(row["utilityComplete"] as? Bool == false)
-        #expect(row["utilitySuspect"] as? [String] == ["Free Defense Upgrade: 39 after 59"])
-        #expect(row["utilitySkipsDiffer"] as? [String: Int] == ["attack": -1, "health": 1])
-        #expect(row["utilityOverran"] as? Bool == true)
-        #expect(utilityState.differed == 1)
-    }
-
     @Test func aWaveThatWasNotVisitedHasNoUtilityFields() {
         recordOncePerWave(wave(86), capturedAt: "2026-12-03T03-24-48", path: "\(outDir)/w86.png", trip: 1)
         utilityRead(reading(86, [46, 53, 59, 56, 0, 0]), name: "2026-12-03T03-24-50-313-utility.png")
@@ -508,24 +326,5 @@ extension SharedStateTests {
         #expect(rows().first?["utility"] == nil)
     }
 
-    @Test func theRunsVisitsAreAccountedForAtItsEnd() {
-        #expect(utilityAccount(ran: 600).isEmpty)
-        utilityRead(reading(86, [46, 53, 59, 56, 0, 2]), name: "2026-12-03T03-24-50-313-utility.png")
-        _ = utilityState.noted(overran: true)
-        utilityState.secondsInAll = 3
-        let lines = utilityAccount(ran: 600)
-        #expect(lines.count == 2)
-        #expect(lines[0].hasPrefix("Utility: 1 wave read, 1 completely") && lines[0].contains("A visit took 3.0s on average (0% of the run away from Total Enemies)."))
-        #expect(lines[1].contains("1 visit ran over the end of the wave"))
-    }
-
-    /// A run whose waves were all too short to leave says so: the tournaments of 2026-12-05 had no
-    /// Utility row and no closing line.
-    @Test func wavesTooShortAreAccountedForWithNoVisit() {
-        #expect(utilityAccount(ran: 600).isEmpty)
-        utilityState.declined = 28
-        let lines = utilityAccount(ran: 600)
-        #expect(lines.count == 2 && lines[0].hasPrefix("Utility: 0 waves read") && lines[1].contains("28 waves were too short to leave"))
-    }
 }
 }

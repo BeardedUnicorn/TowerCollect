@@ -495,10 +495,11 @@ func dragList(by distance: Double, in window: GameWindow, listTop: Double) {
         drag(from: point(from), to: point(from + distance), settle: 0.3)
         return
     }
-    let count = Int((abs(distance) / 1.2).rounded(.up)), each = distance / Double(count), timing = utilityDrag.back
+    // 16 steps of 15 ms, held 0.5 s before the lift, 0.3 s between: the drags Utility visits made.
+    let count = Int((abs(distance) / 1.2).rounded(.up)), each = distance / Double(count), timing = (steps: 16, step: 0.015, hold: 0.5)
     for index in 0..<count where !stopRequested {
         let from = down ? top : bottom
-        drag(from: point(from), to: point(from + each), settle: index < count - 1 ? utilityDrag.between : 0.3,
+        drag(from: point(from), to: point(from + each), settle: 0.3,
              steps: timing.steps, step: timing.step, hold: timing.hold, slowing: true)
     }
 }
@@ -526,7 +527,7 @@ func showStats(back startBack: Bool = false) -> Look? {
     // Drags the map has sized. A map put wrong by rows the game has added could keep the list
     // going back and forth: after four, the old way finishes.
     var placed = 0
-    let pitch = utilityState.home.withLock { $0?.pitch }
+    let pitch: Double? = nil
     for _ in 0..<90 {
         pollStop()
         guard !stopRequested else { stopNow() }
@@ -765,29 +766,13 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
         }
         return nil
     }
-    // With the STATS list scrolled away, the tab coming up is not enough: the section has to be
-    // found again, which is the slow way's work.
-    let listLost = stats && statsLost.load(ordering: .relaxed)
-    if !listLost, let found = byPlace() { return found }
+    if let found = byPlace() { return found }
     guard !stopRequested else { return nil }
     if stats {
-        // A search that has just failed (the recogniser is down, something covers the list) is not
-        // made again on every wave: each one holds the driver off STATS for seconds.
-        let failedLately = statsSearchFailedAt.map { Date().timeIntervalSince($0) < 30 } ?? false
-        if !failedLately, showStats() != nil {
-            statsLost.store(false, ordering: .relaxed)
-            statsSearchFailedAt = nil
-        } else {
-            if !failedLately {
-                statsSearchFailedAt = Date()
-                print(timePrefix(stamp()) + warning("the Total Enemies section could not be found again" + (recogniser.failure.map { " (text recognition is failing: \($0))" } ?? "")
-                    + ". Going back to the STATS tab as it is; its screenshots are still kept."))
-            }
-            // The tab itself can still be brought up by its place. Without this the driver stayed
-            // on WAVE INFO for the rest of the run and no STATS screenshot was taken again.
-            guard listLost, let found = byPlace() else { return nil }
-            return found
-        }
+        // The tab by a look: where its list stands does not matter, each wave's film starts by
+        // flinging it to its top (Home.swift).
+        guard let seen = look(), let tab = seen.tab(stats: true) else { return nil }
+        tap(tab)
     } else {
         guard showWaveInfo() else { return nil }
     }
@@ -795,9 +780,6 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
     return arrived()
 }
 
-/// Set by the STATS reader when a screenshot showed too few of Total Enemies' rows: the list has
-/// been scrolled away, and the driver must find the section again.
-let statsLost = Atomic<Bool>(false)
 
 /// How long after a drag lets go of the STATS list it is taken to be at rest. A drag leaves the
 /// list a little of its speed, and it coasts on after the lift: on the live runs of 2026-12-04
@@ -919,23 +901,16 @@ func setUpForStats(again: Bool = false) {
     readScheduledInfo()
     // A battle starts at the speed asked for, whatever the last was slowed to (Home.swift).
     if let chosen = chosenGameSpeed { options.gameSpeed = chosen }
-    if homeMode {
-        // Home is the battle screen (Home.swift). While the game is still paused, the STATS list is
-        // filmed once for this wave's Utility and survival, and left at its top for the next film.
-        if let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }), key == lastPanelKey {
-            filmStatsAtTurn(from: shot, ending: nil, paused: true)
-            if let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings) }
-        }
-        _ = closeModalQuick()
-        setSpeed(options.gameSpeed)
-        home = HomeState()
-        say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
-    } else {
-        setSpeed(options.gameSpeed)
-        openModal()
-        _ = showStats()
-        say(paint("✓", .green) + " modal open on STATS: WAVE INFO is visited as each wave begins")
+    // Home is the battle screen (Home.swift). While the game is still paused, the STATS list is
+    // filmed once for this wave's Utility and survival, and left at its top for the next film.
+    if let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }), key == lastPanelKey {
+        filmStatsAtTurn(from: shot, ending: nil, paused: true)
+        if let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings) }
     }
+    _ = closeModalQuick()
+    setSpeed(options.gameSpeed)
+    home = HomeState()
+    say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
     print("")
 }
 
@@ -1050,44 +1025,6 @@ func afterWake(slept seconds: Double) {
     driver.waveSeenAt = Date()
 }
 
-/// The title has stood still too long: closes the modal and looks. When the battle has ended
-/// the modal is left closed, and the loop's next look ends the run or starts the next battle.
-/// `under` is the screenshot that showed the modal, kept when the battle had ended behind it:
-/// it is the picture the darker background can be learned from.
-func lookBehindModal(under image: CGImage) {
-    let clock = TimedScope("stall check"); defer { clock.end() }
-    // (A gem is only taken from the battle screen: not when the battle has ended behind the modal.)
-    takeGemsInSight(picture: closeModalQuick(), during: "stall check")
-    guard !stopRequested, let seen = look() else { return }
-    let screen = seen.screen
-    sawScreen(screen, image: seen.image)
-    if screen == .battleEnded || screen == .mainMenu {
-        let file = "ended-under-modal-\(captureStamp().name).png"
-        keepPicture(image, to: "\(outDir)/\(file)")
-        recordEvent("endedUnderModal", ["file": file, "afterSeconds": (Date().timeIntervalSince(driver.waveSeenAt) * 10).rounded() / 10])
-        print(timePrefix(stamp()) + paint("The wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s: the battle had ended behind the modal.", .yellow))
-        return
-    }
-    // Still a battle: back to STATS, and the next such look waits longer. A battle that stands
-    // paused is set going first: nothing else would (the tool's own pauses end before this
-    // look is made, and `p` holds the loop that makes it).
-    driver.stallChecks += 1
-    var fields: [String: Any] = ["screen": screen.name, "checks": driver.stallChecks]
-    let speed = speedShown(seen)?.value
-    if let speed = speed { fields["speedSeen"] = speed }
-    if case .battle = screen, StallWatch.shouldSetSpeed(seen: speed, checks: driver.stallChecks) {
-        let back = setSpeedQuick(options.gameSpeed)
-        fields["speedSet"] = back.isAt(options.gameSpeed)
-        print(timePrefix(stamp()) + warning("the wave had not changed for \(Int(Date().timeIntervalSince(driver.waveSeenAt)))s and the game "
-            + (speed.map { "was at x\($0)" } ?? "showed no speed") + ": "
-            + (back.isAt(options.gameSpeed) ? "it is set going again at x\(options.gameSpeed)." : "its speed could not be set. Set it by hand.")))
-    }
-    driver.waveSeenAt = Date()
-    recordEvent("stallCheck", fields)
-    backToStats()
-    nothingKnownSince = nil
-}
-
 /// The name the screen a battle ended on is kept under. With --auto-restart a run has several.
 func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp().name).png" : "battle-ended.png" }
 
@@ -1111,7 +1048,6 @@ func restartBattle() -> Bool {
     driver.towerStats.newBattle()
     driver.upgradeMaps = [:]
     driver.healthInfoWave = nil
-    driver.healthTrace.lastStart = nil
     print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
     recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
     keepExport(.start)
@@ -1124,12 +1060,9 @@ func restartBattle() -> Bool {
     driver.tournament.newBattle()
     driver.waveSeenAt = Date()
     driver.stallChecks = 0
-    statsLost.store(false, ordering: .relaxed)
     statsSearchFailedAt = nil
     nothingKnownSince = nil
     // The new battle's waves are counted to its first sweep from its first wave seen.
-    driver.lastSweepWave = nil
-    driver.lastSweepTrip = nil
     return true
 }
 
