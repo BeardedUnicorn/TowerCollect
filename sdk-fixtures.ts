@@ -247,6 +247,12 @@ function toReading(row: Row): Json | null {
     rangedSpeed: decimal(e.Ranged!.speed),
     protectorSpeed: decimal(e.Protector!.speed),
     bossSpeed: decimal(e.Boss!.speed),
+    vampireSpeed: decimal(e.Vampire!.speed),
+    scatterSpeed: decimal(e.Scatter!.speed),
+    raySpeed: decimal(e.Ray!.speed),
+    saboteurSpeed: decimal(e.Saboteur!.speed),
+    commanderSpeed: decimal(e.Commander!.speed),
+    overchargeSpeed: decimal(e.Overcharge!.speed),
     bossHealth: e.Boss!.health,
     activeEnemies: row.activeEnemies,
     spawnRate: row.spawnRate,
@@ -640,7 +646,7 @@ function build(battle: Battle): Built {
     'Health and attack are the panel\'s text: a mantissa cut (not rounded) to two decimals, and a suffix from 1,000 up. A speed is rounded to two decimals.',
     'attackSkips and healthSkips are the panel\'s Enemy Attack / Health Level Skip counters. The enemy level for a stat is the wave less that counter.',
     `eliteEach is the chance shown on each of the Vampire, Scatter and Ray rows, which agree at every reading kept. The values it took: ${elites.join(', ')}.`,
-    'The speed of Fast, Tank, Ranged, Protector and Boss is recorded beside Basic so the per-type ratios can be checked.',
+    'The speed of every row (Fast, Tank, Ranged, Protector, Boss, Vampire, Scatter, Ray, Saboteur, Commander, Overcharge) is recorded beside Basic so the per-type ratios can be checked.',
   ]
   if (varies.length) notes.push(`Each reading carries mass, the panel's Mass column for all twelve rows, because ${listed(varies.length === TYPES.length ? ['every row'] : varies)} changed from one reading to another (see mass).`)
   if (battle.tournament) {
