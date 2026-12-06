@@ -724,7 +724,7 @@ function build(battle: Battle): Built {
   return {
     battle,
     panel,
-    counts: { description: '', provenance, notes: countNotes, waves: counted.waves },
+    counts: { description: '', provenance: { ...provenance, source: 'Screenshots of the game\'s STATS tab (Total Enemies section), read by TowerCollect, each count kept only when its type rows add up to Total Enemies' }, notes: countNotes, waves: counted.waves },
     first,
     last,
     readings: kept.length,
