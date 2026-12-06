@@ -423,23 +423,23 @@ private let statsTab = [title, ("WAVE INFO", 0.30, 0.22), ("STATS", 0.70, 0.22),
 @Suite struct GemOptionTests {
 
     @Test func theNewOptionsAreTakenAndRefusedWhereTheyWouldDoNothing() throws {
-        #expect(try parseOptions(["--stats", "--gems"]).gems)
+        #expect(try parseOptions(["--gems"]).gems)
         #expect(try parseOptions(["--battle-watch"]).battleWatch)
         #expect(try parseOptions(["--stats-survey", "--foreground-clicks"]).statsSurvey)
         func refused(_ arguments: String...) -> String? {
             do { _ = try parseOptions(arguments); return nil } catch { return (error as? OptionError)?.message }
         }
-        #expect(refused("--no-stats", "--gems") == "--gems goes with --stats")
-        let starting = try parseOptions(["--stats", "--auto-start", "--auto-restart"])
+        #expect(refused("--no-stats", "--gems") == "--gems does not go with --no-stats")
+        let starting = try parseOptions(["--auto-start", "--auto-restart"])
         #expect(starting.autoStart && starting.autoRestart)
-        #expect(refused("--no-stats", "--auto-restart") == "--auto-restart goes with --stats")
-        #expect(try parseOptions(["--stats", "--auto-start", "--tier", "13"]).tier == 13)
-        #expect(refused("--stats", "--tier", "13") == "--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked")
-        #expect(refused("--stats", "--auto-start", "--tier", "0") == "--tier needs a tier number, 1 or more")
-        #expect(refused("--stats", "--no-setup", "--auto-start") == "--auto-start does not go with --no-setup: a battle the script starts has to be set up")
+        #expect(refused("--no-stats", "--auto-restart") == "--auto-restart does not go with --no-stats")
+        #expect(try parseOptions(["--auto-start", "--tier", "13"]).tier == 13)
+        #expect(refused("--tier", "13") == "--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked")
+        #expect(refused("--auto-start", "--tier", "0") == "--tier needs a tier number, 1 or more")
+        #expect(refused("--no-setup", "--auto-start") == "--auto-start does not go with --no-setup: a battle the script starts has to be set up")
         // Every wave's STATS is filmed: --stats-sweep is no more, and says so.
-        #expect(refused("--stats", "--stats-sweep", "5")?.hasPrefix("--stats-sweep is no more") == true)
-        #expect(refused("--no-stats", "--foreground-clicks") == "--foreground-clicks goes with --stats")
+        #expect(refused("--stats-sweep", "5")?.hasPrefix("--stats-sweep is no more") == true)
+        #expect(refused("--no-stats", "--foreground-clicks") == "--foreground-clicks does not go with --no-stats")
     }
 
     @Test func anEventIsOneSortedJSONLine() {

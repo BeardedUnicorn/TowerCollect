@@ -754,7 +754,7 @@ func pickTier(_ wanted: Int) {
     if !stopRequested { fail("--tier \(wanted) could not be picked on the main menu. No battle was started.") }
 }
 
-/// Pauses the game as the very first thing --stats does. Everything after it is slow (loading the
+/// Pauses the game as the very first thing a driven run does. Everything after it is slow (loading the
 /// readers, then the set-up), and until the game is paused waves go by unrecorded: early waves at
 /// x5.0 last only a few seconds. One screenshot, one read of the speed strip, then enough quick
 /// clicks on "-" to reach zero from the speed shown (clicks past zero do nothing). The set-up

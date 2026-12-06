@@ -9,8 +9,8 @@ import Foundation
 // over the box with the same kind of list as the STATS tab (a centred heading over rows of a
 // label and a figure), beginning with "Battle Report" (Game Time, Real Time, Tier, Wave, Killed
 // By, Coins Earned, Coins Per Hour, Cells Earned, Cells Per Hour), then "Records", "Damage" and
-// more below: it scrolls. The battle is over, so nothing is lost by reading it: under --stats
-// it is read once, top to end, when the battle ends, and written as a `roundStats` event.
+// more below: it scrolls. The battle is over, so nothing is lost by reading it: where the
+// tool drives the game it is read once, top to end, when the battle ends, and written as a `roundStats` event.
 //
 // Places are from the user's picture of 2026-12-03: the title 0.166 down the window, its X
 // 0.774 across on the same line, the panel from 0.174 to 0.828 across and down to 0.905, the

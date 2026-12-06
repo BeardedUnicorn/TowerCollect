@@ -1,8 +1,8 @@
-// A saved --stats run sent through the reading lanes again, as a driver would send it: each
+// A saved run (one that drove the game) sent through the reading lanes again, as a driver would send it: each
 // wave's Wave Info screenshot and its STATS screenshot, then word that the wave is over. What comes out of
 // the writer has to be the waves the run recorded, in order, each with the STATS count read for it.
 //
-// Runs only when TOWER_FIXTURES names the run's folder (one written with --stats --save-all), and
+// Runs only when TOWER_FIXTURES names the run's folder (one written with --save-all), and
 // wants an optimised build, where the matcher takes hundredths of a second, not seconds:
 //
 //   TOWER_FIXTURES=$PWD/out/2026-11-30T04-18-41 swift test -c release -Xswiftc -enable-testing
@@ -18,7 +18,7 @@ private let fixtures = ProcessInfo.processInfo.environment["TOWER_FIXTURES"]
 
 extension SharedStateTests {
 @Suite struct PipelineTests {
-    /// A fresh folder to write to, and the state a --stats run starts with.
+    /// A fresh folder to write to, and the state a driven run starts with.
     private func freshRun() throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-lanes-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -80,7 +80,7 @@ extension SharedStateTests {
         #expect(FileManager.default.fileExists(atPath: "\(folder)/one-stats.png"))
     }
 
-    @Test(.enabled(if: fixtures != nil, "set TOWER_FIXTURES to a --stats run's folder"))
+    @Test(.enabled(if: fixtures != nil, "set TOWER_FIXTURES to a driven run's folder"))
     func aSavedRunComesOutOfTheLanesAsItWasRecorded() throws {
         let source = try #require(fixtures)
         let names = try FileManager.default.contentsOfDirectory(atPath: source).filter { $0.hasSuffix(".png") && !$0.hasPrefix("look") }.sorted()

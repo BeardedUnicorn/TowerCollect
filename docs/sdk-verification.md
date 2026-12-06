@@ -347,7 +347,7 @@ In order of what each settles for its cost:
   - the coin multiplier, from any kept battle screen;
   - All Coins Bonuses, from the first live run's `coin-bonuses-<time>.png`, since none is kept yet.
 - `swift test` must pass.
-- One short live battle (`--stats --upgrades auto`) must write `towerStats`, `coinBonuses` and the survival rows,
+- One short live battle (a bare `./capture`) must write `towerStats`, `coinBonuses` and the survival rows,
   and must show in `timings.json` what each costs.
 
 ## 6. Battles worth recording

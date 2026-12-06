@@ -176,7 +176,7 @@ struct SweepRecording: Sendable, Equatable {
     }
 
     /// The STATS list, filmed this way: presses from 0.9 down the window, up to 1.2 heights each
-    /// (the reach Utility visits' drags showed).
+    /// (the reach the old loop's Utility visits showed).
     var kind: FilmKind {
         FilmKind(name: "STATS", region: statsListRegion, across: 0.5, from: 0.9, longest: 1.2, speed: speed, spacing: spacing, minShared: 3)
     }

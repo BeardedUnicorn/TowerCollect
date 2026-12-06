@@ -170,8 +170,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     let delay = shotDate(name).map { (Date().timeIntervalSince($0) * 100).rounded() / 100 }
     if let delay = delay { about["readSeconds"] = delay }
     if let visit = visit { about["tabVisitSeconds"] = (visit * 100).rounded() / 100 }
-    // When the count was taken and how long the wave lasted: the count is the last look before
-    // the wave turned, so it is short of the wave's end by up to one look.
+    // When the count was taken and how long the wave lasted: the count is read on the film made as
+    // the wave turns (Home.swift), so it holds the first second or two of the next wave.
     if let statsAt = statsAt { about["statsCapturedAt"] = statsAt }
     // The run ended while the wave was under way: its count is part of the wave, not its end.
     if stopped, taken != nil { about["statsAt"] = "stop" }
@@ -258,7 +258,7 @@ func statsRecord(_ stats: StatsReading) -> StatsRecord {
 // One reading per wave, written in order.
 //
 // The state below belongs to whoever records: the capture thread when it reads its own
-// screenshots, the writer lane (Pipeline.swift) under --stats. Never both in one run.
+// screenshots, the writer lane (Pipeline.swift) where the tool drives the game. Never both in one run.
 
 /// A reading on its way to the files. `trip` is the visit to STATS made for its wave: the row
 /// waits until that visit's reading has arrived, so the two are written together.

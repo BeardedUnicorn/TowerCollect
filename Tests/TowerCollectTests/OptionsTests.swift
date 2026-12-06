@@ -24,6 +24,8 @@ import Testing
         let replay = try parseOptions(["--replay", "runs/one"])
         #expect(!replay.stats && !replay.gems && replay.upgrades == nil)
         #expect(try parseOptions(["--once"]).once)
+        // --stats is the default, so the switch is gone and says so; --no-stats stays.
+        #expect(refused("--stats")?.hasPrefix("--stats is no more") == true)
     }
 
     /// What the battle screen as home replaced is refused, saying what took its place.
@@ -34,21 +36,21 @@ import Testing
         }
         #expect(try parseOptions(["--no-health-trace"]).noHealthTrace)
         #expect(try !parseOptions([]).noHealthTrace)
-        #expect(try parseOptions(["--stats", "--no-tower-stats-pass"]).noTowerStatsPass)
+        #expect(try parseOptions(["--no-tower-stats-pass"]).noTowerStatsPass)
         #expect(try parseOptions(["--info-survey"]).infoSurvey)
         #expect(try parseOptions(["--coin-bonuses-read", "a.png"]).coinBonusesRead == "a.png")
     }
 
     @Test func anOrdinaryCommandLineIsTaken() throws {
-        let options = try parseOptions(["--stats", "--out", "runs/one", "--hours", "1.5", "--speed", "5.0", "--keep-every", "10"])
+        let options = try parseOptions(["--out", "runs/one", "--hours", "1.5", "--speed", "5.0", "--keep-every", "10"])
         #expect(options.stats && options.everyWave)
         #expect(options.outDir == "runs/one")
         #expect(options.hours == 1.5)
         #expect(options.gameSpeed == 5)
         #expect(options.keepEvery == 10)
-        // Under --stats a look is every half second unless another interval is given.
+        // Where the game is driven a look is every half second unless another interval is given.
         #expect(options.interval == 0.5)
-        #expect(try parseOptions(["--stats", "--interval", "3"]).interval == 3)
+        #expect(try parseOptions(["--interval", "3"]).interval == 3)
     }
 
     @Test func aSizeOrAListIsTakenWhole() throws {
@@ -81,22 +83,24 @@ import Testing
     @Test func anOptionWithNoValueSaysSo() {
         #expect(refused("--out") == "--out needs a value")
         // The next option is not its value.
-        #expect(refused("--out", "--stats") == "--out needs a value")
+        #expect(refused("--out", "--gems") == "--out needs a value")
         #expect(refused("--no-such-option") == "unknown option: --no-such-option")
     }
 
-    /// These were once taken and did nothing: --once under --stats ran until it was stopped.
+    /// These were once taken and did nothing: --once with the game driven ran until it was stopped.
+    /// A refusal names what stopped the driving: --no-stats, or the one-off mode given.
     @Test func anOptionThatWouldDoNothingIsRefused() throws {
-        #expect(refused("--stats", "--once") != nil)
-        #expect(refused("--no-stats", "--speed", "5.0") == "--speed goes with --stats")
-        #expect(refused("--no-stats", "--no-setup") == "--no-setup goes with --stats")
-        #expect(refused("--no-stats", "--foreground-clicks") == "--foreground-clicks goes with --stats")
-        #expect(refused("--no-stats", "--demon-on-second-wind") == "--demon-on-second-wind goes with --stats")
-        #expect(try parseOptions(["--stats", "--demon-on-second-wind"]).demonOnSecondWind)
+        #expect(try !parseOptions(["--once"]).stats)
+        #expect(refused("--no-stats", "--speed", "5.0") == "--speed does not go with --no-stats")
+        #expect(refused("--no-stats", "--no-setup") == "--no-setup does not go with --no-stats")
+        #expect(refused("--no-stats", "--foreground-clicks") == "--foreground-clicks does not go with --no-stats")
+        #expect(refused("--no-stats", "--demon-on-second-wind") == "--demon-on-second-wind does not go with --no-stats")
+        #expect(try parseOptions(["--demon-on-second-wind"]).demonOnSecondWind)
+        #expect(refused("--replay", "runs/one", "--gems") == "--gems does not go with --replay")
         #expect(refused("--render", "120x34") == "--render goes with --replay")
         // Each is taken where it does something.
         #expect(try parseOptions(["--once"]).once)
-        let options = try parseOptions(["--stats", "--no-setup", "--foreground-clicks", "--speed", "1.5"])
+        let options = try parseOptions(["--no-setup", "--foreground-clicks", "--speed", "1.5"])
         #expect(options.noSetup && options.foregroundClicks && options.gameSpeed == 1.5)
     }
 }

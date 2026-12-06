@@ -2,16 +2,14 @@
 //
 // Damage Taken (Tower, Wall), Bonus Health Gained (From Death Wave), Health Regenerated
 // (Lifesteal, Tower Health Regen, Wall Health Regen, Recovery Packages) and Damage Blocked (seven
-// layers) are running totals for the battle. The sweeps give them every ten waves; TheTowerSDK's
-// survival model fits its hits to totals, and a wave's worth pins it far better than ten.
+// layers) are running totals for the battle. TheTowerSDK's survival model fits its hits to totals,
+// and a wave's worth pins it far better than the ten the old loop's sweeps gave.
 //
 // The four sections stand just above Utility in the list: 21.2 rows' height with their headings,
-// against the 25.6 one screenshot of the list shows. With Utility and Counts they are 39.8, so the
-// Utility visit takes a second picture: from Utility's view it drags on about 21.6 rows up the list
-// to put Damage Taken's heading two rows under the list's top, takes the picture, and drags back
-// to Utility's view, from where the visit's own way back to Total Enemies is unchanged. About a
-// second and a half more, on a visit of 1.9. The leg is left out of a wave too short for it
-// (`survivalSkipped` on the row), before the visit itself is.
+// against the 25.6 one screenshot of the list shows. Each wave's film of STATS stops with Damage
+// Taken's heading at the top of the list's view, and that frame is read for them (Home.swift).
+// (Until 2026-12-05 the Utility visit dragged on to them for a second picture, about a second and
+// a half more, and left them out of a wave too short for it: `survivalSkipped` on the row.)
 
 import CoreGraphics
 import Foundation

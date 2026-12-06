@@ -397,8 +397,8 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     return closedBy != nil
 }
 
-/// --perk-list in a tournament: the game is paused and the modal closed (`seen` is the bare
-/// battle screen). The bar is tapped, which opens the heat, and the heat is read and closed.
+/// --perk-list in a tournament, from home: `seen` is the bare battle screen, with the game
+/// running. The bar is tapped, which opens the heat, and the heat is read and closed.
 func readHeat(from seen: Look, back: (Look) -> Bool) {
     let clock = TimedScope("heat read"); defer { clock.end() }
     tap(perkBarPoint(seen), wait: 0.7)

@@ -9,22 +9,19 @@ import Vision
 // MARK: - Utility, wave by wave
 //
 // Utility is six running counts for the battle: recovery packages, the three free upgrades, and
-// the enemy attack and health levels skipped. A sweep of the whole list gives them every ten
-// minutes, about every 75 waves; what happens across one skipped wave or one boss wave needs them
-// every wave.
+// the enemy attack and health levels skipped. What happens across one skipped wave or one boss wave
+// needs them every wave (the old loop's sweep of the whole list gave them about every 75 waves).
+// Each wave's film of STATS stops with Utility's heading at the top of the list's view, Counts
+// under it, and that frame is read for them (Home.swift).
 //
-// The section is not on the screen the driver keeps. Measured on the screenshots of 2026-12-01
+// Why the film, and not a screenshot where Total Enemies is read. Measured on the screenshots of 2026-12-01
 // and the sweeps of 2026-12-03 (a window 1284 x 1902 pixels): the list shows 1350 pixels, a row
 // is 52.7 and a heading takes 95 more; between Utility's first row and the Total Enemies row lie
 // Utility's own six rows, Counts (9), Enemies Hit By (16), Killed With Effect Active (8) and four
 // headings: 46.2 rows, 2436 pixels, 1.8 times what the list shows. No one place shows both.
 //
-// So the driver goes there once a wave: right after the wave's WAVE INFO screenshot, while the
-// wave is young, it drags the list up to Utility, takes one screenshot, drags back, and checks by
-// a recognised look that the whole of Total Enemies is in view again before it carries on. The
-// game is not paused. The looks at Total Enemies that close the wave come after the visit; a wave
-// too short for that is not left (`UtilityPlan.worthLeaving`), and when visits still run over the
-// end of waves they are made every second wave, then every fourth (`UtilityState.noted`).
+// Until 2026-12-05, when the driver stayed on Total Enemies, it went to Utility once a wave: it
+// dragged the list up, took one screenshot and dragged back, and left out waves too short for it.
 
 /// The section's rows, in the order the list has them.
 let utilityNames = ["Recovery Packages", "Free Attack Upgrade", "Free Defense Upgrade", "Free Utility Upgrade",

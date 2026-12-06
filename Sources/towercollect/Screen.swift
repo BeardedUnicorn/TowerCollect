@@ -279,8 +279,8 @@ extension Look {
 
 // MARK: - Events
 //
-// What happened in a run that is not a wave's reading: the screen changed, a gem was claimed, a
-// sweep of STATS was made. One JSON object a line, in events.jsonl beside the readings.
+// What happened in a run that is not a wave's reading: the screen changed, a gem was claimed,
+// STATS was filmed. One JSON object a line, in events.jsonl beside the readings.
 
 var eventsPath: String { "\(outDir)/events.jsonl" }
 

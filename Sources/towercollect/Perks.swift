@@ -907,9 +907,9 @@ func perkBarPoint(_ seen: Look) -> CGPoint { pointIn(seen.window, fx: Double(per
 /// The battle screen with nothing over it.
 func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, popUp: nil) && seen.tile != nil }
 
-/// --perk-list, during the battle: the bar has moved, so the modal is closed, the bar tapped, the
-/// list filmed from one end to the other and closed, and the modal opened on STATS. The game is not
-/// paused for it: the film takes a second or two where screen by screen took ten to twenty, with
+/// --perk-list, during the battle: the bar has moved, so the bar is tapped from home, and the list
+/// filmed from one end to the other and closed. (`home: false`, which nothing asks for now, ends on
+/// STATS as the old loop did.) The game is not paused for it: the film takes a second or two where screen by screen took ten to twenty, with
 /// the game paused (2026-12-05). In a tournament the bar opens the heat, which is read the same way
 /// (`readHeat`).
 func readPerksDuringRun(home: Bool = false) {
@@ -944,12 +944,12 @@ func readPerksDuringRun(home: Bool = false) {
     }
 }
 
-/// The bar says "New Perk" (Auto Pick Perks is off): the capture keeps the modal open and a wave
-/// is some eight seconds, so the player cannot get at the choice. The modal is closed, the game
-/// paused, and the bar tapped, which opens the choice; then the tool waits, clicking nothing,
+/// The bar says "New Perk" (Auto Pick Perks is off): a wave is some eight seconds at x5 and the
+/// modal opens for each wave's cycle, so the player can hardly get at the choice. From home the
+/// game is paused and the bar tapped, which opens the choice; then the tool waits, clicking nothing,
 /// until the bar shows its two numbers again (a perk was picked) or five minutes are up. After
-/// a pick the game's list of perks is read, which says what was picked, the speed is set again
-/// and the modal opened on STATS. A perk is never tapped. Several perks can wait at once: the
+/// a pick the game's list of perks is read, which says what was picked, and the speed is set
+/// again (`home: false`, which nothing asks for now, opens STATS after). A perk is never tapped. Several perks can wait at once: the
 /// choice is opened again while the bar still says so.
 func offerPerkChoice(home: Bool = false) {
     let clock = TimedScope("perk choice offered"); defer { clock.end() }

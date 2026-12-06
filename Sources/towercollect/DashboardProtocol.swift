@@ -9,7 +9,7 @@
 
 import Foundation
 
-// 2: p only pauses (the game too, under --stats) and "resume" (u) carries on; p no longer toggles,
+// 2: p only pauses (the game too, unless --no-stats) and "resume" (u) carries on; p no longer toggles,
 // so a dashboard without u must not be paired with this tool.
 let dashboardProtocolVersion = 2
 

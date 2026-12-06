@@ -1,6 +1,6 @@
 // Second Wind and Demon Mode: each time either fires is recorded with its wave, read off the
-// STATS tab's Counts rows. And with --demon-on-second-wind, once Second Wind fires the modal is
-// closed, the tower's health watched, and Demon Mode tapped when the health falls under half.
+// STATS tab's Counts rows. And with --demon-on-second-wind, once Second Wind fires Demon Mode's
+// button is watched from home with the tower's health, and tapped when the health falls under half.
 
 import CoreGraphics
 import Foundation
@@ -15,12 +15,13 @@ import Synchronization
 // stop after a limit (TheTowerSDK's oracle, and the wiki's pages for both cards, 2026-12-04).
 //
 // The STATS tab counts both, in its Counts section ("Second Wind 0", "Demon Mode 0"), and the
-// screenshot the tool takes of the Utility section once a wave shows Counts too, under it: the
+// frame each wave's film of STATS holds on the Utility section shows Counts too, under it: the
 // counts come at no cost.
 
 // MARK: - The counts
 
-/// Counts read on one screenshot of the STATS tab: by a Utility visit (on the STATS lane) or a sweep.
+/// Counts read on one screenshot of the STATS tab: the frame a wave's film holds on Utility (on the
+/// STATS lane), or the film's read of the whole list (on the sweep lane).
 struct CountsSighting: Sendable, Equatable {
     var secondWind: Int?
     var demonMode: Int?
@@ -28,7 +29,7 @@ struct CountsSighting: Sendable, Equatable {
     var wave: Int?
 }
 
-/// From the STATS lane to the driver: the counts each Utility screenshot read, in order.
+/// From the reading lanes to the driver: the counts each Utility frame and film read, in order.
 let countsSightings = Mutex<[CountsSighting]>([])
 
 /// A count rose: Second Wind or Demon Mode fired.
@@ -240,9 +241,8 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // MARK: - Deciding
 //
 // Second Wind brings the tower back at half its health. Demon Mode is not tapped then, but when the
-// tower falls under half its health again: from the Second Wind seen until the tap, the modal stays
-// closed and the bar is read on every frame the game draws, as the cash is on every picture
-// (`watchForDemonMode`). Health comes back quickly (lifesteal, recovery packages), so a dip may
+// tower falls under half its health again: from the Second Wind seen until the tap, the bar and the
+// button are read on every frame at home (`demonModeFrame`, Home.swift). Health comes back quickly (lifesteal, recovery packages), so a dip may
 // show on a few frames only.
 
 /// What one picture of the watch comes to.
@@ -383,7 +383,8 @@ struct DemonWatch: Sendable {
 /// Every rise this run, for the closing lines: the battle, which, the count, and its wave.
 nonisolated(unsafe) var countRises: [(battle: Int, rise: CountRise)] = []
 
-/// The counts the STATS lane (a Utility visit) and the sweeps have read since the last look: each
+/// The counts the STATS lane (each wave's Utility frame) and the sweep lane (each wave's film) have
+/// read since the last look: each
 /// rise is recorded (`secondWind`, `demonMode`) with the wave it was seen at and the wave of the
 /// reading before, and a Second Wind makes Demon Mode due.
 func takeCounts() {
@@ -486,16 +487,13 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
 }
 
 
-/// Second Wind has fired (`DemonWatch.armed`): a turn of the watch. The modal is closed (and stays
-/// closed until Demon Mode is tapped), and the health bar and the button are read on every frame
-/// the stream hands over, about sixty a second (the bar spelled by its glyphs and the button found
-/// by its pixels take a few milliseconds; a frame that comes while one is being read is passed
-/// over for the newest, as the cash lane reads only its newest picture). The button is tapped when
-/// `DemonWatch.look` says. Every reading of the bar that differs from the last goes to health.csv,
-/// as every reading of the cash goes to cash.csv. Once a second the cash is read too, and the
-/// upgrade panel visited when it buys something (`upgradesDueInWatch`): the game is paused for that,
-/// so the health cannot fall meanwhile, and the visit ends on the battle screen. STATS, WAVE INFO,
-/// Utility, the sweeps, gems and perks wait: each would put the modal over the bar.
+/// Second Wind has fired (`DemonWatch.armed`): the watch. Home already reads the health bar on
+/// every frame the stream hands over (Home.swift); while Demon Mode is due it finds the button on
+/// each frame too (`demonModeFrame`), and taps it when `DemonWatch.look` says. Nothing else waits:
+/// each wave's cycle still opens the modal for its few seconds, when the bar is out of sight, and
+/// an upgrade visit pauses the game, so the health cannot fall meanwhile. (Until 2026-12-05, when
+/// the tool stayed on STATS, the modal was closed for the watch and STATS, WAVE INFO, Utility, the
+/// sweeps, gems and perks waited.)
 /// Records the watch's start, the first time Demon Mode is found due: the event and a line.
 func armDemonWatch(first: CGImage?) {
     guard let due = driver.demon.due, driver.demon.armedAt == nil else { return }
@@ -506,8 +504,8 @@ func armDemonWatch(first: CGImage?) {
         if let wave = driver.wave { fields["wave"] = wave }
         if let health = first.flatMap({ readHealth($0, words: [], mayVote: false) }) { fields["health"] = "\(health.current) / \(health.max)" }
         recordEvent("demonModeArmed", fields)
-        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): the modal stays closed and the tower's health is watched; Demon Mode is tapped once it is under half.", .bold, .magenta)
-            + paint(" STATS, WAVE INFO, Utility, sweeps, gems and perks wait until then; upgrades are still bought.", .dim))
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is watched from home with the tower's health, and tapped once the health is under half.", .bold, .magenta)
+            + paint(" Each wave's cycle still opens the modal for a few seconds; everything else goes on as before.", .dim))
         if !readable { print(timePrefix(stamp()) + warning("health-glyphs.json is missing, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
     }
 }

@@ -138,7 +138,7 @@ func help(s *State, width int) []string {
 		{",  .", "Battle stats: the page before and after. Values by type: another enemy. Between passes: another section"},
 		{"l", "the log panel: everything, only votes and training, off"},
 		{"↑ ↓ PgUp PgDn Home End", "scroll the log panel"},
-		{"p", "pause the capture and the game (x0.0) once the step under way ends; without --stats only the capture"},
+		{"p", "pause the capture and the game (x0.0) once the step under way ends; under --no-stats only the capture"},
 		{"u", "carry on: the game set going again at its speed, and the capture with it"},
 		{"space, e", "in a replay: pause, and jump to the end"},
 		{"q or Ctrl-C", "stop. What has been screenshotted is read and written first; again to leave at once"},
@@ -279,7 +279,7 @@ func totals(s *State, width, rows int, wide bool) []string {
 	t := &s.Panels.Totals
 	out := []string{rule("TOTAL ENEMIES", width, t.Note)}
 	if t.None {
-		return append(out, muted(" no STATS reading yet (run with --stats to count enemies as they are added)"))
+		return append(out, muted(" no STATS reading yet (--no-stats leaves the enemies uncounted)"))
 	}
 	out = append(out, boldInk(" "+fit(t.Total, 10, false)+" ", "text")+boldInk(fit(t.Gain, 22, false), "good")+muted(t.Ratio))
 	if rows <= totalsCompact {

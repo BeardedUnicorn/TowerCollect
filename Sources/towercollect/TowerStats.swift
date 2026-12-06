@@ -4,8 +4,8 @@
 // Factor x32.96", "Attack Range 69.50m", "Health Regen 3.49K/sec"): the stat as the game has
 // composed it from the workshop, the labs, the cards, the modules, the relics, the perks and the
 // battle's levels. TheTowerSDK builds the same figures from those parts, and nothing held the
-// game's own to them. So every look at the panel the tool makes anyway (a visit's, a peek for a
-// gem) is taken into a log of the battle's stats, written as one `towerStats` line at the end of
+// game's own to them. So every look at the panel the tool makes anyway (a visit's, a gem taken)
+// is taken into a log of the battle's stats, written as one `towerStats` line at the end of
 // each visit, when a rewrite of the game's export is taken in, and when the run stops. Once a
 // battle, at its set-up, where the game is paused already, the three tabs are read through from
 // top to bottom (`towerStatsPass`), so that the stats no visit reaches are on record too.

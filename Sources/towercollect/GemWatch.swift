@@ -205,9 +205,8 @@ private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, aft
         : warning("the ad gem's CLAIM button was clicked \(result.clicks) time\(result.clicks == 1 ? "" : "s") and stayed: \(check).")))
 }
 
-/// --gems: the modal has been closed for something else (an upgrade visit, the perks, a sweep, a
-/// stall check, a wake), and `seen` is the look that found it closed. A gem it shows is taken
-/// now, due or not: the modal is out of the way already, and the visit opens it again after.
+/// --gems: a look at the bare battle screen made for something else (home, a perk read, an upgrade
+/// visit, a wake), and `seen` is that look. A gem it shows is taken now, due or not.
 /// (The timer only says when to close the modal for a gem. It was all the driver went by, and a
 /// gem in plain sight at such a moment was left there until the timer came round.) Nothing is
 /// clicked when the look shows no gem, and the timer is left as it was.
@@ -221,11 +220,11 @@ func takeGemsInSight(_ seen: Look?, during: String) {
 
 /// Takes the gems a look of the bare battle screen offers.
 /// - The floating gem is searched for (`tapFloatingGem`) when it is due, or when it was seen:
-///   in this look, or by the health look. The timer hears of the search when the gem was due
+///   in this look, or in a frame at home. The timer hears of the search when the gem was due
 ///   or found; a search that was neither leaves it as it was, and what was seen is not acted on
 ///   again for a while (`GemWatch.floatingSightingMissed`).
 /// - The ad gem's button is clicked when the ad gem is due or the button shows.
-/// `seenDuring` is written with what is recorded when the gems were not what the modal was closed for.
+/// `seenDuring` is written with what is recorded: what the tool was doing when the gem was seen.
 @discardableResult
 func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Bool, seenDuring: String?, began: Date) -> Look {
     let file = "peek-\(captureStamp().name).png"
@@ -308,10 +307,10 @@ func claimInStrip(_ words: [Word]) -> Bool {
     words.contains { firstMatch(claimPattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
 }
 
-/// --gems: pictures of the battle screen with the modal out of the way, taken by the health look
-/// (which clicks only the X and the tile, and reads no words). A gem they show is noted
-/// (`GemWatch.sight`), and the loop's next look closes the modal to take it (`peekForGems`).
-/// Nothing is clicked here: the health look goes back to STATS by the tile as it always does.
+/// --gems: a frame of the battle screen at home, once a second (Home.swift). A gem it shows is
+/// noted (`GemWatch.sight`), which makes the gems due, and home takes it at once
+/// (`takeGemsInSight(picture:)`). Nothing is clicked here. Home hands over one picture, so the
+/// floating gem, which wants two, is left to `takeGemsInSight`, which wants one.
 /// - The ad gem's button: the words in its strip of the last picture.
 /// - The floating gem: by its pixels, in two of the pictures at least (one alone may be a
 ///   picture of something else purple).

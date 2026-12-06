@@ -7,7 +7,7 @@
 //
 //   - At home, the battle screen: the health bar read on every frame (every change goes to
 //     health.csv, so the bar's trace is always on), Demon Mode's button watched when it is due,
-//     the cash and coins twice a second, gems taken as they show, and the Tier / Wave tile watched
+//     the cash and coins once a second, gems taken as they show, and the Tier / Wave tile watched
 //     for the wave to turn.
 //   - At the turn: the modal opened by the tile, the whole STATS list filmed from its top to its
 //     end with the game running (ListFilm.swift), stopping a moment on the survival sections, on
