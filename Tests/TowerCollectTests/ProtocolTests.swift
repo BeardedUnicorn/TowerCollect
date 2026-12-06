@@ -72,6 +72,14 @@ import Testing
         #expect(status.footer.gems == "◆ +5 gems (705)")
     }
 
+    @Test func aPauseSaysWhetherItHasTakenAndThatUCarriesOn() {
+        let model = fixtureModel()
+        model.status = .paused
+        #expect(model.dashStatus().word == "pausing after this look… · u carries on")
+        model.pauseTaken = true
+        #expect(model.dashStatus().word == "paused · u carries on")
+    }
+
     @Test func aCaptureWithoutStatsOpensOnTheChances() {
         let model = CaptureModel()
         play(model, waves: 1...30, withStats: false)

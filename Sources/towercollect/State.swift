@@ -296,6 +296,9 @@ final class Driver: @unchecked Sendable {
         tripHeld += seconds
         heldInAll += seconds
     }
+    /// The game stood paused for the player (the dashboard's p, until u): the wave's length
+    /// leaves it out, and the tool's own pauses (`heldInAll`) do not count it.
+    func stoodForPlayer(_ seconds: Double) { tripHeld += seconds }
     /// How long the wave under way has been showing, with the game running.
     func tripSeconds(at now: Date = Date()) -> Double { max(0, now.timeIntervalSince(tripBeganAt) - tripHeld) }
     /// Whether a WAVE INFO screenshot has been sent to be read for the wave the driver is on.
@@ -317,9 +320,10 @@ final class Driver: @unchecked Sendable {
         nothingKnownSince = since
         return now.timeIntervalSince(since) >= 60
     }
-    /// The capture is carrying on after a pause. The player was using the game, so what it
-    /// showed before says nothing now, and the minute starts again. (It once ran on through the
-    /// pause: carrying on after more than a minute could end the run at the first look.)
+    /// The capture is carrying on after a pause. The player may have used the game meanwhile
+    /// (and without --stats it ran on), so what it showed before says nothing now, and the
+    /// minute starts again. (It once ran on through the pause: carrying on after more than a
+    /// minute could end the run at the first look.)
     func pauseEnded() { nothingKnownSince = nil; waveSeenAt = Date() }
     /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
     /// minute, not on every look.

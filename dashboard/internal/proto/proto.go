@@ -4,8 +4,8 @@
 // meaning.
 package proto
 
-// Version is the protocol version this dashboard speaks.
-const Version = 1
+// Version is the protocol version this dashboard speaks. 2: u sends "resume", and p only pauses.
+const Version = 2
 
 // Span is a piece of text, the name of its colour and whether it is bold.
 type Span struct {
