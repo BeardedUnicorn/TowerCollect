@@ -103,7 +103,19 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         if camera.lastWay == "memory" { frame = number }
         let now = Date()
         let health = healthTemplates.isEmpty ? nil : readHealth(image, words: [], mayVote: false)
-        if let health = health {
+        // The bar at no health is a battle ending: the box it ends on comes up over the tile, and
+        // the bar can still be read under it (the run of 2026-12-05 22:20 sat at home on it for six
+        // minutes). A second of that and the end is looked for (`findTheWayBack`).
+        let alive = health.map(tileMayBeClicked(after:)) ?? false
+        if let health = health, !alive {
+            let since = notBattleSince ?? now
+            notBattleSince = since
+            if now.timeIntervalSince(since) >= 1 {
+                recordHealth(health)
+                return .lost
+            }
+        }
+        if let health = health, alive {
             notBattleSince = nil
             nothingKnownSince = nil
             if !seen {
@@ -135,7 +147,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                     driver.titleSeenAt = now
                     home.tileWave = wave
                     if wave != driver.wave, wave != home.tileMisread { return .turned }
-                } else if health == nil {
+                } else if !alive {
                     let since = notBattleSince ?? now
                     notBattleSince = since
                     if now.timeIntervalSince(since) >= 2 { return .lost }
@@ -143,7 +155,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             }
         }
         // Once a wave, after the turn: the tower strip (with the coin multiplier) and the perk bar.
-        if home.stripDue, health != nil {
+        if home.stripDue, alive {
             // The tower strip and the coin multiplier beside it, one read once a wave: the
             // multiplier was watched only on the whole looks of trips.
             home.stripDue = false
@@ -155,7 +167,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             }
             noteCoinMultiplier(words: words)
         }
-        if home.barDue || driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead, health != nil, now.timeIntervalSince(home.barAt) >= 0.5 {
+        if home.barDue || driver.perks.bar.wantsAnotherRead || driver.tournament.heat.wantsAnotherRead, alive, now.timeIntervalSince(home.barAt) >= 0.5 {
             home.barDue = false
             home.barAt = now
             watchPerkBar(in: image)
@@ -277,14 +289,19 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)
             guard let ending = ending else { return }
             pipeline.read(StatsJob(path: "\(outDir)/\(name)-stats.png", capturedAt: capturedAt, name: "\(name)-stats.png", trip: ending.trip, crop: statsCropBox,
                                    image: frame, moves: nil, endOfWave: true))
-            // A second frame a moment on, the list still held there: a gap between Total Enemies
-            // and the type rows (a Scatter's splits) is taken once two looks show it, and the list
-            // was read twice a second before (11 of 33 counts were left incomplete on one look,
-            // on the run of 2026-12-05 21:01).
-            pause(0.12)
-            if let again = picture(of: window) {
-                let (at, second) = captureStamp()
-                pipeline.read(StatsJob(path: "\(outDir)/\(second)-stats.png", capturedAt: at, name: "\(second)-stats.png", trip: ending.trip, crop: statsCropBox,
+            // Two more frames, each about 40 ms on, the list still held there: a gap between Total
+            // Enemies and the type rows (a Scatter's splits) is taken once two looks show it (11 of
+            // 33 counts were left incomplete on one look, on the run of 2026-12-05 21:01). The gap
+            // rises about once a second in a long battle: with a second frame 0.12 s on it had moved
+            // between the two on 4 waves in 35 (21:33). Close together, two in a row nearly always
+            // agree; each is still a picture of its own. The lane reads them only until one is complete.
+            var last = camera.frameNumber
+            for _ in 0..<2 where !stopRequested {
+                let since = Date()
+                while Date().timeIntervalSince(since) < 0.04 { _ = camera.waitForFrame(after: last, timeout: 0.04); last = camera.frameNumber }
+                guard let again = picture(of: window) else { break }
+                let (at, next) = captureStamp()
+                pipeline.read(StatsJob(path: "\(outDir)/\(next)-stats.png", capturedAt: at, name: "\(next)-stats.png", trip: ending.trip, crop: statsCropBox,
                                        image: again, moves: nil, endOfWave: true))
             }
         case "Utility":

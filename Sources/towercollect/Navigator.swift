@@ -141,12 +141,17 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil, bare: Bool = fa
     // screen, by `closeModalQuick`: not read again.)
     guard (bare && given != nil) || tileInSight(image) else { return carefulSpeed(target, "the tile is not in sight beside the strip") }
     clickWindow = window
-    for _ in 0..<3 where !stopRequested {
+    for attempt in 0..<3 where !stopRequested {
         guard let shown = speedInStrip(image) else { return carefulSpeed(target, "the strip could not be read") }
         if abs(shown.value - target) < 0.001 { return .reached }
+        if attempt > 0 { timings.add("quick: set the speed, another burst", 0) }
         // The buttons sit either side of the number, a little under a tenth of the window away.
         let button = pointIn(window, fx: Double(shown.x) + (shown.value > target ? -0.075 : 0.075), fy: 1 - Double(shown.y))
-        burst(button, count: max(1, speedClicks(from: shown.value, to: target, step: step)))
+        // To x0.0, two clicks more than it takes: the speed goes no lower, and a click the game
+        // did not take no longer costs another burst (eight changes in eighteen took two, on the
+        // run of 2026-12-05 21:33).
+        let clicks = max(1, speedClicks(from: shown.value, to: target, step: step)) + (target == 0 ? 2 : 0)
+        burst(button, count: clicks)
         // The strip changes as the clicks are taken: its pixels are watched until they have moved
         // from before the burst and stood still two frames, and then it is read once. (It was read
         // on every frame until two readings agreed: a request each, most of a second a change.)
