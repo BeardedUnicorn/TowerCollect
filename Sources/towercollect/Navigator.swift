@@ -129,7 +129,7 @@ func openModalQuick() -> (shot: Screenshot, key: String)? {
 /// step of a click is not known yet, when the strip cannot be read or trusted, or when the speed
 /// asked for does not come.
 @discardableResult
-func setSpeedQuick(_ target: Double, from given: CGImage? = nil) -> SpeedOutcome {
+func setSpeedQuick(_ target: Double, from given: CGImage? = nil, bare: Bool = false) -> SpeedOutcome {
     let clock = TimedScope("quick: set the speed")
     defer { clock.end() }
     guard let window = findWindow(owner: options.app), let step = speedStep, step > 0, var image = given ?? picture(of: window) else {
@@ -137,8 +137,9 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil) -> SpeedOutcome
     }
     // The strip is trusted only with the Tier / Wave tile in sight beside it: All Coins Bonuses,
     // whose rows are multipliers written as the speed is ("x1.25"), covers both. The careful way
-    // closes such a pop-up first.
-    guard tileInSight(image) else { return carefulSpeed(target, "the tile is not in sight beside the strip") }
+    // closes such a pop-up first. (`bare`: the caller's picture was just found the bare battle
+    // screen, by `closeModalQuick`: not read again.)
+    guard (bare && given != nil) || tileInSight(image) else { return carefulSpeed(target, "the tile is not in sight beside the strip") }
     clickWindow = window
     for _ in 0..<3 where !stopRequested {
         guard let shown = speedInStrip(image) else { return carefulSpeed(target, "the strip could not be read") }
@@ -146,13 +147,16 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil) -> SpeedOutcome
         // The buttons sit either side of the number, a little under a tenth of the window away.
         let button = pointIn(window, fx: Double(shown.x) + (shown.value > target ? -0.075 : 0.075), fy: 1 - Double(shown.y))
         burst(button, count: max(1, speedClicks(from: shown.value, to: target, step: step)))
-        // The strip changes as the clicks are taken: it is read until two readings running agree
-        // and differ from before the burst, or show the speed asked for.
-        var last: Double? = nil
+        // The strip changes as the clicks are taken: its pixels are watched until they have moved
+        // from before the burst and stood still two frames, and then it is read once. (It was read
+        // on every frame until two readings agreed: a request each, most of a second a change.)
+        let before = regionSignature(image, region: speedStrip)
+        var moved = false, still = StillWatch(frames: 2, tolerance: 1.5)
         guard let settled = waitUntil("the speed after a burst", deadline: QuickTiming.speedDeadline, in: window, { picture in
-            guard let now = speedInStrip(picture)?.value else { return false }
-            defer { last = now }
-            return abs(now - target) < 0.001 || (now != shown.value && now == last)
+            guard let now = regionSignature(picture, region: speedStrip) else { return false }
+            if !moved { moved = before.flatMap { now.distance(to: $0) }.map { $0 > 2 } ?? true }
+            guard moved, still.saw(now), let read = speedInStrip(picture)?.value else { return false }
+            return abs(read - target) < 0.001 || read != shown.value
         }) else { return carefulSpeed(target, "the strip did not change after a burst") }
         image = settled
     }
@@ -185,7 +189,7 @@ func pauseForWork(_ what: String) -> PausedForWork {
     let since = AwakeClock()
     guard !stopRequested else { return PausedForWork(pause: nil, closed: closed, since: since) }
     // After a gem was taken the picture is old: the speed is read from a new one.
-    let pause = setSpeedQuick(0, from: gemsTaken ? nil : closed)
+    let pause = setSpeedQuick(0, from: gemsTaken ? nil : closed, bare: true)
     return PausedForWork(pause: pause, closed: closed, since: since)
 }
 
@@ -195,7 +199,7 @@ func pauseForWork(_ what: String) -> PausedForWork {
 func resumeAfterWork(_ paused: PausedForWork, what: String) -> (back: SpeedOutcome?, pausedSeconds: Double) {
     guard !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain else { return (nil, paused.since.seconds()) }
     let closed = closeModalQuick()
-    let back = setSpeedQuick(options.gameSpeed, from: closed)
+    let back = setSpeedQuick(options.gameSpeed, from: closed, bare: true)
     let seconds = paused.since.seconds()
     if let text = AfterPause.warning(for: back, after: what) { print(timePrefix(stamp()) + warning(text)) }
     return (back, seconds)

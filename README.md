@@ -42,8 +42,25 @@ pnpm install    # only for --upgrades and the tests
 ## Start
 
 ```bash
-./capture --stats --reader auto --save-all
+./capture
 ```
+
+That is the whole run: everything is collected and done unless told otherwise (since
+2026-12-05). It is the same as `./capture --stats --perk-list --upgrades auto --gems
+--demon-on-second-wind` was. Each part has its switch:
+
+| Switch | Leaves out |
+|---|---|
+| `--no-stats` | the whole of the driving below: the tool clicks nothing, and reads WAVE INFO as you leave it open |
+| `--no-perk-list` | reading the game's list of perks after each perk |
+| `--no-upgrades` | buying upgrades (without the presets or the in-run table it goes on without buying, and says so) |
+| `--no-gems` | taking the ad gem and floating gems |
+| `--no-demon` | tapping Demon Mode after Second Wind |
+| `--no-health-trace` | writing every change of the health bar (it is then written once a wave) |
+| `--no-tower-stats-pass` | filming the upgrade panel's three tabs at a battle's set-up |
+
+A one-off mode (`--replay`, `--perks-read`, `--stats-survey`, the probes and the like) does only
+what it says.
 
 `./capture` builds the tool and the dashboard's program when their sources have changed, then
 runs the tool with the Mac kept awake.
@@ -55,10 +72,11 @@ RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `r
 there. Three crashes inside ten minutes and it gives up. Running `.build/release/towercollect`
 by hand does not start it again.
 
-It does the same when the tool's text recognition has stopped working for a minute (see "When
-readings are incomplete"): the tool writes what it has and ends itself with status 75, and
-`./capture` starts it again, with `"reason": "recognition"` on the `relaunched` event. These
-starts count towards the same three in ten minutes.
+It does the same when the tool's text recognition has stopped working for a minute, or at once
+when a request to it has not come back for 15 seconds (see "When readings are incomplete"): the
+tool writes what it has and ends itself with status 75, and `./capture` starts it again, with
+`"reason": "recognition"` on the `relaunched` event. These starts count towards the same three in
+ten minutes.
 
 Start it before a battle, or during one:
 
@@ -66,10 +84,10 @@ Start it before a battle, or during one:
   game speed (`--speed`, default 5.0) and records from wave 1.
 - During: it pauses the battle within about two seconds and records from the wave it caught.
 
-Without `--stats` it clicks nothing. Open the Wave Info modal yourself and run:
+With `--no-stats` it clicks nothing. Open the Wave Info modal yourself and run:
 
 ```bash
-./capture --every-wave --reader auto
+./capture --no-stats --every-wave --reader auto
 ```
 
 Stop with `q` (or Ctrl-C). Under `--stats`, holding Escape for a second in any app also stops it.
@@ -378,20 +396,41 @@ not changed. Set `TOWER_TEMPLATES=<a copy>` to try it on a copy first.
 
 ## What `--stats` does to the game
 
-It pauses the game, opens the Wave Info modal, scrolls the STATS tab to Total Enemies, screenshots
-WAVE INFO for the wave it is paused at, sets the speed, and then stays on STATS:
+It pauses the game, screenshots WAVE INFO for the wave it is paused at, films the STATS list, reads
+the upgrade panel and the info pop-ups it has (see below), sets the speed (`--speed`, default 5.0),
+closes the modal, and from then on stays on the battle screen (since 2026-12-05; it stayed on STATS
+with the modal open before):
 
-1. Every look (twice a second; `--interval` changes it) is a screenshot of STATS. Each is read.
-2. The title is on both tabs. When it shows a new wave, the tool clicks WAVE INFO, screenshots the
-   table once, and clicks straight back to STATS. The table does not change within a wave, so one
-   screenshot is enough.
-3. When the next wave begins, the last STATS screenshot of the wave that read completely is the
-   count written for it, and the wave's row is written.
+1. **Home is the battle screen**, watched frame by frame as the window's stream gives them:
+   - the tower's health bar, read by its glyphs on every frame; every change goes to `health.csv`;
+   - Demon Mode's button, when it is due;
+   - the cash and coins once a second;
+   - gems, taken as they show;
+   - the tower strip and the coin multiplier, once a wave;
+   - the Tier / Wave tile, for the wave to turn.
+2. **When the wave turns**, the modal is opened by the tile (its title says the wave), and:
+   - the whole STATS list is filmed from its top to its end with the game running (see "Lists
+     filmed" below). The film stops a moment on the survival sections, on Utility and on Total
+     Enemies, and each of those frames goes to that section's reader;
+   - WAVE INFO is screenshotted;
+   - the list is flung back to its top for the next wave's film;
+   - the modal is closed.
+3. **Between turns, from home**: an upgrade visit when the cash buys something (the game is paused
+   for it), the perk list after a perk (filmed, not paused), a perk choice, a second WAVE INFO
+   look when the first did not read.
 
-The time away from STATS is a click, a screenshot and a click: about 0.4 seconds a wave, measured. The price of staying on STATS is
-that a wave's table is screenshotted a moment after the wave begins, not before: a wave shorter
-than that moment (a second or two) would lose its WAVE INFO row. The Capture view's third graph
-shows the time away against the wave's length.
+The count Total Enemies shows just after the turn is the count the wave that ended came to (with a
+second or two of the next), so it is written as that wave's, as the last look before the turn
+was. It is taken twice, a moment apart: the gap a Scatter's splits leave between Total Enemies and
+the type rows is believed once two looks show it. Utility, Counts and the survival sections go to
+the wave they were read in.
+
+A wave's cycle (open, film, WAVE INFO, fling, close) takes four to five seconds. When two of the
+last three waves with nothing else to do ended before their cycle did, the game is slowed a step
+from home, not paused: at most every three waves, never under x1, and the next battle starts at
+`--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
+
+`TOWER_HOME=stats` keeps the modal open on STATS, as before 2026-12-05, for comparison.
 
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system,
@@ -402,18 +441,30 @@ shows the time away against the wave's length.
   written the same way ("x190.91"), and a click beside it opens the game's All Coins Bonuses
   pop-up. If that pop-up is open, however it came to be, the tool closes it by its X and goes on.
 - The game's window is streamed into memory (ScreenCaptureKit), and a look is the stream's newest
-  frame, which costs nothing measurable. The screenshot command it replaced took about a second a
-  picture. A PNG is written only for a screenshot that is kept.
-- One thread drives the game and reads nothing. Screenshots are read on two other threads (Wave
-  Info, STATS) and written in wave order by a third, so a slow reading costs the game no time.
-- The tabs are told apart, and a new wave seen, from the screenshot's pixels. If the tabs cannot be
-  found that way, or the STATS list has been scrolled off Total Enemies, it falls back to
-  recognised looks and scrolls it back.
-- If the modal is closed or covered, it waits and clicks only when the modal or its tile is found
-  again. If the screen shows no modal, tile or speed control for a minute, it takes the battle to
-  have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
-- Lower `--speed` if waves go missing from `readings.jsonl`: they are ending before their WAVE INFO
-  can be screenshotted.
+  frame, which costs nothing measurable. A PNG is written only for a screenshot that is kept.
+- One thread drives the game. Screenshots and frames are read on other threads, one request to the
+  system's text recognition at a time, the driver's first; and written in wave order by another.
+- If the battle screen does not show (no health bar and no tile) for two seconds, it looks for the
+  way back. If the screen shows no modal, tile or speed control for a minute, it takes the battle
+  to have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
+
+### Lists filmed
+
+The STATS list, the perk list and the upgrade panel's three lists are read the same way
+(`ListFilm.swift`): dragged from one end to the other without a stop while the window's stream
+keeps a frame every so often, each frame read for the list's part of the window as it comes, and
+the frames put together by what two in a row both show. The frames are kept a little over half a
+view apart (each row is on two of them), and a film whose frames do not overlap is not taken.
+
+- **STATS**: 3.2 window heights a second, about 25 frames, three seconds (`TOWER_SWEEP=speed,spacing`
+  for other figures; `pages` page by page). Every wave's list goes to `stats-sections.jsonl`.
+- **Perks**: from the end the list was left at to the other, with the game running; the length is
+  the perks known and three more (the whole catalog's at a battle's first read). It took ten to
+  twenty seconds a screen at a time, paused.
+- **Upgrade panel**: at the set-up each tab is filmed, which reads every card's stat and maps
+  where each card stands; a visit then drags straight to a card by the map
+  (`TOWER_UPGRADE_FILM=search|map|film`: as before, by the map, or each tab filmed again on a
+  visit).
 
 ## More of STATS
 
@@ -478,6 +529,8 @@ with the game paused teaches. The drawings join the one STATS set; Total Enemies
 to its total, and a learned drawing that complete readings contradict twice is retired.
 
 ### Utility, every wave
+
+(Since 2026-12-05 these sections are read from each wave's film of STATS, stopped a moment on them: see "What `--stats` does to the game". What follows tells how the rows are read and checked; the visits it describes, and `--utility-every` and `--survival-every`, are the way of before, kept under `TOWER_HOME=stats`.)
 
 The Utility section's six rows (Recovery Packages, the three Free … Upgrade rows, Enemy Attack
 Levels Skipped, Enemy Health Levels Skipped) are read with every wave, not only on a sweep: what
@@ -549,6 +602,8 @@ as the wave ended.
   and says on stderr where they differ.
 
 ### The survival rows, every wave
+
+(Since 2026-12-05 these sections are read from each wave's film of STATS, stopped a moment on them: see "What `--stats` does to the game". What follows tells how the rows are read and checked; the visits it describes, and `--utility-every` and `--survival-every`, are the way of before, kept under `TOWER_HOME=stats`.)
 
 Above Utility in the list stand Damage Taken (Tower, Wall), Bonus Health Gained (From Death Wave),
 Health Regenerated (Lifesteal, Tower Health Regen, Wall Health Regen, Recovery Packages) and Damage
@@ -1174,17 +1229,13 @@ two frames is not tapped.
 One look a wave says where the tower's health stood as the wave began; it cannot show what
 happens in between: regeneration through the cooldown between waves, a Vampire's drain, a Ray's
 shot, a recovery package's heal, what a rise in max health does to the current. TheTowerSDK's
-survival model assumes each of those. `--health-trace K,M` is an experiment that watches them: for
-K waves every M (the first window as a battle's fourth wave begins, then every M waves, each at a
-wave's start) the modal is kept closed and the bar read on every frame the stream hands over, as
-the Demon Mode watch reads it, and every change goes to `health-trace.csv` with the wave the perk
-bar says (read about once a second; in a tournament, whose bar is the heat's, the column is empty
-and the window is timed by the clock). A `healthTrace` line in `events.jsonl` marks each window's
-start and end (`wave`, `startWave`, `lines`, `seconds`, and `why` it ended).
+survival model assumes each of those.
 
-STATS, WAVE INFO, Utility, the sweeps, gems and perks wait meanwhile, so the waves of a window have
-no rows; on the way back they are counted as unseen. It yields to the Demon Mode watch, and needs
-`health-glyphs.json`. Off unless given: `--health-trace 3,50` traces three waves in every fifty.
+At home on the battle screen (see "What `--stats` does to the game") the bar is read on every
+frame, and every change goes to `health.csv`: the trace is always on, but for the four or five
+seconds of each wave the modal is open for its film. `--no-health-trace` writes the bar once a
+wave instead. (Until 2026-12-05 it was an experiment, `--health-trace K,M`, that kept the modal
+closed for K waves every M and left those waves without rows; the option is refused now.)
 
 ## Round stats
 
