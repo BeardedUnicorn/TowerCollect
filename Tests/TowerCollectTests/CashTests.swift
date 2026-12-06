@@ -78,6 +78,11 @@ private func word(_ text: String, across: Double, down: Double, width: Double = 
         // crop lane took "$5.00K" for the cash three times on the run of 2026-12-05 06:47.
         #expect(cashIn([word("Interest:", across: 0.075, down: 0.079, width: 0.09), word("$5.00K", across: 0.18, down: 0.079, width: 0.07)]) == nil)
         #expect(cashIn([word("$5.00K", across: 0.18, down: 0.079, width: 0.07)]) == nil)
+        // The upgrade panel's cash is read the same way: its own reader took any "$" word in the
+        // top tenth of the window, and visits plan their buys from it.
+        let panel = readUpgradePanel([word("Interest:", across: 0.075, down: 0.079, width: 0.09), word("$5.00K", across: 0.18, down: 0.079, width: 0.07)])
+        #expect(panel.cash == nil)
+        #expect(readUpgradePanel(words).cash == 75_720_000)
         #expect(cashIn([word("$ 75.72M", across: 0.11, down: 0.066), word("Interest:", across: 0.075, down: 0.079, width: 0.09),
                         word("$5.00K", across: 0.18, down: 0.079, width: 0.07)])?.value == 75_720_000)
         // The interest's figure read on its own, a little low: the coins are the leftmost figure

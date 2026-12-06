@@ -9,20 +9,17 @@ import Testing
         do { _ = try parseOptions(arguments); return nil } catch { return (error as? OptionError)?.message }
     }
 
-    @Test func itIsOffUnlessGivenAndTakesTwoWaves() throws {
+    /// At home on the battle screen the bar is read on every frame: the windows of the trace are
+    /// no more, and --no-health-trace writes the bar once a wave.
+    @Test func theTraceIsAlwaysOnAtHome() throws {
         #expect(try parseOptions(["--stats"]).healthTrace == nil)
-        let trace = try #require(try parseOptions(["--stats", "--health-trace", "3,50"]).healthTrace)
-        #expect(trace.waves == 3 && trace.every == 50)
-        #expect(refused("--stats", "--health-trace", "3")?.contains("K,M") == true)
-        #expect(refused("--stats", "--health-trace", "50,3") != nil)
-        #expect(refused("--stats", "--health-trace", "0,50") != nil)
-        #expect(refused("--health-trace", "3,50") == "--health-trace goes with --stats")
+        #expect(refused("--stats", "--health-trace", "3,50")?.hasPrefix("--health-trace is no more") == true)
+        #expect(try parseOptions(["--no-health-trace"]).noHealthTrace)
+        #expect(try !parseOptions([]).noHealthTrace)
     }
 
     @Test func theOtherNewOptionsAreTaken() throws {
-        #expect(try parseOptions(["--stats"]).survivalEvery == 1)
-        #expect(try parseOptions(["--stats", "--survival-every", "4"]).survivalEvery == 4)
-        #expect(refused("--survival-every", "2") == "--survival-every goes with --stats")
+        #expect(refused("--stats", "--survival-every", "4")?.hasPrefix("--survival-every is no more") == true)
         #expect(try parseOptions(["--stats", "--no-tower-stats-pass"]).noTowerStatsPass)
         #expect(try parseOptions(["--info-survey"]).infoSurvey)
         #expect(try parseOptions(["--coin-bonuses-read", "a.png"]).coinBonusesRead == "a.png")

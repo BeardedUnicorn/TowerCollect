@@ -92,7 +92,14 @@ struct CoinMultiplierWatch: Sendable {
 /// A look the driver made: on the battle screen with nothing over it, the coin multiplier is
 /// taken; a change from the battle's is recorded (`coinMultiplierChanged`).
 func noteCoinMultiplier(_ seen: Look) {
-    guard seen.screen == .battle(modal: .none, popUp: nil), let read = coinMultiplierIn(seen.words) else { return }
+    guard seen.screen == .battle(modal: .none, popUp: nil) else { return }
+    noteCoinMultiplier(words: seen.words)
+}
+
+/// The same, from words read off a picture known to be the bare battle screen (at home, a frame
+/// whose health bar reads: Home.swift).
+func noteCoinMultiplier(words: [Word]) {
+    guard let read = coinMultiplierIn(words) else { return }
     if let change = driver.coinMultiplier.take(read.text, read.value) {
         var fields: [String: Any] = ["from": change.from, "to": change.to]
         if let wave = driver.wave { fields["wave"] = wave }
@@ -108,7 +115,7 @@ func noteCoinMultiplier(_ seen: Look) {
 func readCoinBonusesAtSetUp(_ closed: Look?) {
     guard options.stats, !driver.coinBonusesGivenUp, let closed = closed else { return }
     let clock = TimedScope("coin bonuses"); defer { clock.end() }
-    noteCoinMultiplier(closed)
+    // (The multiplier on this look was noted when it was made: `look`.)
     guard let multiplier = coinMultiplierIn(closed.words) else {
         say(warning("the coin multiplier was not read on the battle screen: All Coins Bonuses is not read this battle."))
         return

@@ -163,6 +163,10 @@ func coinMultiplierIn(_ words: [Word]) -> (text: String, value: Double, word: Wo
 /// as the Damage and Health Regen cards, there to read on every look with the modal closed.
 let towerStripRegion = CGRect(x: 0.12, y: 1 - 0.565, width: 0.29, height: 0.035)
 
+/// The strip and the coin multiplier right of it (0.40 to 0.50 across), on the same line: read
+/// together at home once a wave.
+let towerStripAndMultiplierRegion = CGRect(x: 0.12, y: 1 - 0.565, width: 0.39, height: 0.035)
+
 /// The damage and the health regeneration the panel beside the tile shows. Each as written and
 /// as a number; the icons before them, read into a word, are left out (the last part is taken).
 func towerStripIn(_ words: [Word]) -> (damage: (text: String, value: Double)?, regen: (text: String, value: Double)?) {

@@ -297,8 +297,8 @@ func runStats() -> Never {
         + (options.perkList ? "; the game's list of perks is opened and read after each" : " (--perk-list also reads which)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the game's export is written (every five minutes), the game is paused and the preset's upgrades bought at x1") }
-    func newWave(_ key: String, away: Double) {
-        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
+    func newWave(_ key: String, away: Double, finish: Bool = true) {
+        if finish { pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds()) }
         let before = driver.wave
         driver.startNextTrip(key, away: away)
         // A lower wave than the last is a new battle.
@@ -312,6 +312,29 @@ func runStats() -> Never {
             driver.tournament.newBattle()
             driver.demon.newBattle()
         }
+    }
+    /// Neither the modal nor the battle screen as it should be: the way back is looked for, and a
+    /// battle that has ended is restarted or ends the run. True when the run ends.
+    func lostTheScreen() -> Bool {
+        if lost == 5 {
+            sayStanding(warning(homeMode ? "the battle screen is not showing. Waiting for it." : "the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
+        }
+        guard let why = findTheWayBack() else { return false }
+        if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
+            // Another tournament battle takes a ticket: that is the player's to spend.
+            print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
+            return true
+        } else if options.autoRestart, driver.screenSeen == .battleEnded {
+            print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
+            if restartBattle() {
+                lost = 0
+                return false
+            }
+            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when RETRY was clicked. Stopping.", .bold, .yellow))
+            return true
+        }
+        print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+        return true
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         let playerPaused = pauseRequested
@@ -330,7 +353,7 @@ func runStats() -> Never {
         if options.stats { takeCounts() }
         reportCamera()
         let failingSince = recogniser.failingSince
-        if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript) {
+        if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck) {
             restartForRecognition()
         } else if let since = failingSince, started.timeIntervalSince(since) >= RecogniserOutage.patience, !outageSaid {
             outageSaid = true
@@ -342,6 +365,20 @@ func runStats() -> Never {
         autoreleasepool {
         if findWindow(owner: options.app) == nil {
             sayStanding(noWindowText())
+        } else if homeMode {
+            // At home on the battle screen until the wave turns (Home.swift).
+            standingProblem = nil
+            switch watchHome(for: 1.0) {
+            case .turned:
+                lost = 0
+                waveCycle { key, away in newWave(key, away: away, finish: false) }
+            case .turn:
+                lost = 0
+                homeDuties()
+            case .lost:
+                lost += 1
+                if lostTheScreen() { ended = true }
+            }
         } else if options.demonOnSecondWind, driver.demon.watchDue(at: started) {
             // Second Wind has fired: the modal stays closed and the health bar is watched until
             // Demon Mode is tapped, a turn at a time (DemonMode.swift).
@@ -453,27 +490,7 @@ func runStats() -> Never {
             case .neither:
                 // The modal was closed, or something is in front of it.
                 lost += 1
-                if lost == 5 {
-                    sayStanding(warning("the modal is not showing. Waiting for it, and clicking only when the modal or its tile is found."))
-                }
-                if let why = findTheWayBack() {
-                    if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
-                        // Another tournament battle takes a ticket: that is the player's to spend.
-                        print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
-                        ended = true
-                    } else if options.autoRestart, driver.screenSeen == .battleEnded {
-                        print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
-                        if restartBattle() {
-                            lost = 0
-                        } else {
-                            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when RETRY was clicked. Stopping.", .bold, .yellow))
-                            ended = true
-                        }
-                    } else {
-                        print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
-                        ended = true
-                    }
-                }
+                if lostTheScreen() { ended = true }
             }
         } else {
             sayStanding(captureFailedText)

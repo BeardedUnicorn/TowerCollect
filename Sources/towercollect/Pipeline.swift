@@ -159,6 +159,9 @@ struct StatsJob: Sendable {
     /// How many drags the driver had made when it took the screenshot (`StatsMoment`). Nil when
     /// the list may still have been coasting after the last drag (`listSettled`), and outside a capture.
     var moves: Int? = nil
+    /// Taken by the film just after the wave turned (Home.swift): the count as the trip's wave
+    /// ended. Its title shows the next wave; it is put down as the trip's own.
+    var endOfWave: Bool = false
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -333,8 +336,13 @@ final class ReadPipeline: @unchecked Sendable {
     /// recogniser failing, "unread" not at all. Only the STATS lane touches it.
     private var statsWay = "read"
 
+    /// The trips whose count as their wave ended has been read completely: the second frame the
+    /// film takes of it (Home.swift) is then not read. Only the STATS lane touches it.
+    private var endsRead: Set<Int> = []
+
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
+        if job.endOfWave, endsRead.contains(job.trip) { return }
         guard let image = job.image ?? loadImage(job.path) else {
             try? FileManager.default.removeItem(atPath: job.path)
             return
@@ -342,20 +350,27 @@ final class ReadPipeline: @unchecked Sendable {
         // The title is held to the wave the Wave Info lane read for this trip. The first STATS
         // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
         let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
-        let stats = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) }) }
-        noteStatsOff(stats, moves: job.moves)
+        var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) },
+                                                  regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
+        if job.endOfWave, let expected = expected { (read.tier, read.wave) = (expected.tier, expected.wave) }
+        let stats = read
+        if job.endOfWave, stats.complete {
+            endsRead.insert(job.trip)
+            endsRead = endsRead.filter { $0 > job.trip - 50 }
+        }
+        if !job.endOfWave { noteStatsOff(stats, moves: job.moves) }
         var homeY: Double? = nil
-        defer { noteStatsRest(stats, homeY: homeY, moves: job.moves) }
+        defer { if !job.endOfWave { noteStatsRest(stats, homeY: homeY, moves: job.moves) } }
         if stats.complete {
             lastStats = stats
-            if !stats.fromLayout { homeY = noteStatsHome() }
+            if !stats.fromLayout, !job.endOfWave { homeY = noteStatsHome() }
             // Said once for a wave and a set of rows: STATS is read on every look.
             let said = "\(stats.wave ?? 0) \(stats.voteRows)"
             if !stats.voteRows.isEmpty, said != lastVoteSaid {
                 lastVoteSaid = said
                 print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
             }
-        } else if statsListLost(stats) {
+        } else if !job.endOfWave, statsListLost(stats) {
             // Hardly any of the section's rows: the list is no longer scrolled to Total Enemies.
             statsLost.store(true, ordering: .relaxed)
         }

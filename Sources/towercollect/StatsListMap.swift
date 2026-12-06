@@ -122,11 +122,9 @@ enum StatsListMap {
     /// The presses that carry the list `distance` (a fraction of the height) at an even `speed`
     /// (heights a second) while it is filmed: as few as fit `longest` each (the reach a Utility
     /// visit's drags have shown), in steps of a sixtieth of a second.
-    static func sweepPresses(distance: Double, speed: Double, longest: Double = 1.2, step: Double = 1.0 / 60) -> [(distance: Double, steps: Int, step: Double)] {
-        guard distance > 0, speed > 0, longest > 0, step > 0 else { return [] }
-        let count = max(1, Int((distance / longest - 1e-9).rounded(.up))), each = distance / Double(count)
-        let steps = max(2, Int((each / speed / step).rounded()))
-        return Array(repeating: (each, steps, step), count: count)
+    static func sweepPresses(distance: Double, speed: Double, longest: Double = 1.2, step: Double = 1.0 / 60,
+                             stops: [(name: String, at: Double)] = []) -> [FilmPress] {
+        FilmCover.presses(distance: distance, speed: speed, longest: longest, step: step, stops: stops)
     }
 
     /// The headings on the frames of a recorded pass that the catalog does not have and that only
@@ -146,39 +144,41 @@ enum StatsListMap {
     /// the last shows the list's end, by the map or, where the map cannot place it, by the list
     /// standing still over the last two frames. Nil when they do; otherwise why not.
     static func recordingGap(_ frames: [[Word]], pitch: Double?) -> String? {
-        guard frames.count >= 2 else { return "\(frames.count) frame\(frames.count == 1 ? "" : "s")" }
-        var still = false
-        for index in 1..<frames.count {
-            guard let moved = listShift(from: frames[index - 1], to: frames[index]) else { return "nothing in common between frames \(index) and \(index + 1)" }
-            still = abs(moved) < 0.005
-        }
-        if let place = place(frames[frames.count - 1], pitch: pitch) {
-            return place.bottomInView || !place.endBelow(listFoot) ? nil : "the last frame is not at the list's end"
-        }
-        return still ? nil : "the last frame is not at the list's end"
+        let endSeen = frames.last.flatMap { place($0, pitch: pitch) }.map { $0.bottomInView || !$0.endBelow(listFoot) }
+        return FilmCover.gap(frames.map(statsAnchors), minShared: 3, endSeen: endSeen)
     }
 }
 
-/// How a sweep goes down the list: filmed in one scroll without a stop (`speed` heights a second,
-/// a frame kept every `every` seconds), or page by page. TOWER_SWEEP=pages asks for pages, and
-/// TOWER_SWEEP=speed,every for other figures.
+/// How a sweep goes down the list: filmed in one scroll without a stop (`speed` window heights a
+/// second, the frames kept `spacing` of the list's view apart), or page by page. TOWER_SWEEP=pages
+/// asks for pages, and TOWER_SWEEP=speed,spacing for other figures.
 struct SweepRecording: Sendable, Equatable {
     var on = true
-    /// 2.5 heights a second, a frame every 0.09 s: the frames as far apart on the list as at the
-    /// 1.5 and 0.15 used before, the film 2.6 s instead of 4.0 (every pass covered the list on the
-    /// live run of 2026-12-05).
-    var speed = 2.5
-    var every = 0.09
+    /// 2.5 heights a second, the film 2.6 s (every pass covered the list on the live run of
+    /// 2026-12-05, at a frame every 0.09 s). The frames were a third of the view apart, each row on
+    /// about four of them; 0.55 of the view keeps four or five rows of each in the next (`listShift`
+    /// wants three labels in common) and reads a third as many.
+    var speed = 3.2
+    var spacing = 0.55
 
-    init(_ text: String?) {
+    /// At home the list is filmed every wave with the game running, and the film is most of the
+    /// wave's cycle: 3.2 heights a second (from 2.5, 2026-12-05).
+    init(_ text: String?, speed: Double = 3.2, spacing: Double = 0.55) {
+        (self.speed, self.spacing) = (speed, spacing)
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }
         if text == "pages" {
             on = false
             return
         }
         let given = text.split(separator: ",").compactMap { Double($0) }
-        guard given.count == 2, given[0] > 0, given[0] < 10, given[1] > 0, given[1] < 2 else { return }
-        (speed, every) = (given[0], given[1])
+        guard given.count == 2, given[0] > 0, given[0] < 10, given[1] >= 0.1, given[1] <= 0.9 else { return }
+        (self.speed, self.spacing) = (given[0], given[1])
+    }
+
+    /// The STATS list, filmed this way: presses from 0.9 down the window, up to 1.2 heights each
+    /// (the reach Utility visits' drags showed).
+    var kind: FilmKind {
+        FilmKind(name: "STATS", region: statsListRegion, across: 0.5, from: 0.9, longest: 1.2, speed: speed, spacing: spacing, minShared: 3)
     }
 }
 
@@ -213,16 +213,18 @@ struct ListPlace: Sendable, Equatable {
 /// How far the list moved between two looks: the middle of what each label seen once in both
 /// moved by, as a fraction of the height (down is positive). Nil with fewer than three such.
 func listShift(from before: [Word], to after: [Word]) -> Double? {
-    func labels(_ words: [Word]) -> [String: Double] {
-        var seen: [String: [Double]] = [:]
-        for word in words where word.box.minX > 0.15 && word.box.minX < 0.5 && word.box.midY > 0.03 && firstMatch(#"[A-Za-z]{3}"#, in: word.text) != nil
-            && firstMatch(titlePattern, in: word.text.trimmingCharacters(in: .whitespaces)) == nil
-            && firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: word.text.trimmingCharacters(in: .whitespaces)) == nil {
-            seen[word.text.trimmingCharacters(in: .whitespaces), default: []].append(Double(1 - word.box.midY))
-        }
-        return seen.filter { $0.value.count == 1 }.mapValues { $0[0] }
+    FilmCover.shift(from: statsAnchors(before), to: statsAnchors(after), minShared: 3)
+}
+
+/// The STATS list's labels a look shows once each, with where each is (a fraction of the height
+/// from the top): the anchors two looks of the list are matched by. The title and the tabs are
+/// not the list's.
+func statsAnchors(_ words: [Word]) -> [String: Double] {
+    var seen: [String: [Double]] = [:]
+    for word in words where word.box.minX > 0.15 && word.box.minX < 0.5 && word.box.midY > 0.03 && firstMatch(#"[A-Za-z]{3}"#, in: word.text) != nil
+        && firstMatch(titlePattern, in: word.text.trimmingCharacters(in: .whitespaces)) == nil
+        && firstMatch(#"^(WAVE\s*INFO|[S5]TAT[S5])$"#, in: word.text.trimmingCharacters(in: .whitespaces)) == nil {
+        seen[word.text.trimmingCharacters(in: .whitespaces), default: []].append(Double(1 - word.box.midY))
     }
-    let a = labels(before), b = labels(after)
-    let moved = a.compactMap { name, y in b[name].map { $0 - y } }
-    return moved.count >= 3 ? middle(moved) : nil
+    return seen.filter { $0.value.count == 1 }.mapValues { $0[0] }
 }

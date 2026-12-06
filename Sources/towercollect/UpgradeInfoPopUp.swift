@@ -177,13 +177,29 @@ func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInf
 func closeUpgradeInfo(_ seen: Look, panelBefore: (region: CGRect, signature: RegionSignature)? = nil) -> Look? {
     var now = seen
     if let before = panelBefore, seen.popUp?.popUp.name == upgradeInfoPopUp, let close = seen.popUpClose {
+        // Closed is the strip gone from how it looked with the pop-up up, nearer how it looked
+        // before than that, and still for two frames. (It had to come back within 3 of how it
+        // looked before the pop-up opened, and six times in fifteen it did not, on the run of
+        // 2026-12-05 20:05: what it looked like then may have caught the list still settling.)
+        let open = regionSignature(seen.image, region: before.region)
+        var still = StillWatch(frames: 2)
+        var closest = 99.0, tappedAgain = false
+        let tappedAt = Date()
         tap(close, wait: 0)
-        let back = waitUntil("the info pop-up closed", deadline: 0.8, in: seen.window) { image in
+        let back = waitUntil("the info pop-up closed", deadline: 1.2, in: seen.window) { image in
             guard let now = regionSignature(image, region: before.region) else { return false }
-            return (now.distance(to: before.signature) ?? 99) <= 3
+            let toBefore = now.distance(to: before.signature) ?? 99, toOpen = open.flatMap { now.distance(to: $0) } ?? 99
+            closest = min(closest, toBefore)
+            // The tap not taken: the strip still as it was with the pop-up up, 0.4 s on.
+            if !tappedAgain, toOpen <= 1.5, Date().timeIntervalSince(tappedAt) > 0.4 {
+                tappedAgain = true
+                tap(close, wait: 0)
+            }
+            return still.saw(now) && toOpen > 3 && toBefore < toOpen
         }
         if let image = back { return Look(window: seen.window, image: image, words: []) }
         timings.add("upgrade: info pop-up closed, the careful way", 0)
+        FileHandle.standardError.write(String(format: "info pop-up: not seen closed on the frames (the strip came within %.1f of how it was)\n", closest).data(using: .utf8)!)
         // A look before any tap again: the X is a point on the panel, and a second tap there with
         // the pop-up already gone would land on whatever card is under it.
         if let after = look() { now = after }
@@ -215,7 +231,8 @@ func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: Stri
     // The pop-up dims the whole panel (and its OTHER DETAILS box, when it has one, covers part of
     // the heading): the heading strip changing and then holding still is the pop-up up. It was a
     // fixed 0.4 s and up to three looks of the whole window.
-    let heading = panelHeadingRegion(seen.upgradePanel)
+    // The heading's strip, less the window's edges.
+    let heading = panelHeadingRegion(seen.upgradePanel).insetBy(dx: 0.1, dy: 0)
     let before = picture(of: seen.window).flatMap { regionSignature($0, region: heading) }
     tapUntilChanged(pointIn(seen.window, fx: across, fy: down), region: heading, label: "the info pop-up", deadline: 0.8, in: seen.window)
     var opened: Look? = nil

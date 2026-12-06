@@ -140,6 +140,9 @@ func towerStatsPass() {
     defer { driver.towerStats.passing = false }
     for tab in UpgradeTab.allCases where !stopRequested {
         guard var now = showUpgradeTab(tab) else { continue }
+        // Filmed from its top to its end (UpgradeFilm.swift), which also maps where each card
+        // stands for the visits; read a fifth of the window at a time when it cannot be.
+        if upgradeFinding != .search, let table = towerStatsTable(), filmUpgradeTab(tab, from: now, table: table) != nil { continue }
         // The list from where it stands to its top, then down to its end: the names stop changing
         // at an end. (The first look of a tab can be part way down it.)
         for down in [false, true] {

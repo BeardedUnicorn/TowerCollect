@@ -679,9 +679,13 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(run.upgrades == "auto" && run.upgradeTaps == 50)
         #expect(try parseOptions(["--upgrades-plan"]).upgradesPlan == "auto")
         #expect(try parseOptions(["--upgrades-plan", "Farm", "--upgrade-presets", "p.json"]).upgradesPlan == "Farm")
-        #expect(throws: OptionError("--upgrades goes with --stats")) { try parseOptions(["--upgrades", "auto"]) }
-        #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--stats", "--upgrade-taps", "5"]) }
-        #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--upgrade-presets", "p.json"]) }
+        #expect(throws: OptionError("--upgrades goes with --stats")) { try parseOptions(["--no-stats", "--upgrades", "auto"]) }
+        #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--stats", "--no-upgrades", "--upgrade-taps", "5"]) }
+        #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--no-upgrades", "--upgrade-presets", "p.json"]) }
+        // On by default: by the preset the card preset names, and a run without presets goes on.
+        let plain = try parseOptions([])
+        #expect(plain.upgrades == "auto" && plain.upgradesByDefault)
+        #expect(try !parseOptions(["--upgrades", "auto"]).upgradesByDefault)
     }
 }
 

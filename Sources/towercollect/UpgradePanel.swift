@@ -97,12 +97,10 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
     struct Spot { let text: String; let across: Double; let down: Double; let word: Word }
     let spots = words.map { Spot(text: latin($0.text.trimmingCharacters(in: .whitespaces)), across: Double($0.box.midX), down: Double(1 - $0.box.midY), word: $0) }
     var view = UpgradePanelView()
-    // The cash: "$ 4.91M" at the top left. Its "$" is drawn apart and in another colour, and now
-    // and then comes back as a word of its own: the figure is then the word to its right.
-    let top = spots.filter { $0.down < 0.1 && $0.across < 0.35 }
-    view.cash = top.filter { $0.text.hasPrefix("$") }.compactMap { sign in
-        cashShown(sign.text) ?? top.filter { $0.across > sign.across && abs($0.down - sign.down) < 0.02 }.min { $0.across < $1.across }.flatMap { cashShown($0.text) }
-    }.first
+    // The cash: "$ 4.91M" at the top left, read as the cash's lane reads it (`cashIn`): the "$" by
+    // where it stands, so that "Interest: $5.00K" under it is never taken for the cash. (The panel
+    // had a reader of its own without that, and the visits plan their buys from it.)
+    view.cash = cashIn(words)?.value
     let headingDown: Double
     if let heading = spots.first(where: { firstMatch(#"^(ATTACK|DEFENSE|UTILITY)\s*UPGRADES$"#, in: $0.text) != nil }) {
         headingDown = heading.down
@@ -378,13 +376,16 @@ func titleTierWave(_ key: String?) -> (tier: Int?, wave: Int?) {
 }
 
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.
-func startUpgrades(_ asked: String) -> UpgradeState {
+func startUpgrades(_ asked: String) -> UpgradeState? {
     let table: UpgradeTable, presets: [String: UpgradePreset]
     do {
         table = try loadUpgradeTable()
         presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
     } catch {
-        fail("--upgrades: \(error)")
+        // On by default and not asked for: the run goes on without buying.
+        guard options.upgradesByDefault else { fail("--upgrades: \(error)") }
+        say(warning("upgrades: \(error). Nothing is bought this run (--no-upgrades says so without this line)."))
+        return nil
     }
     let path = findGameExport()
     if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
@@ -503,6 +504,14 @@ func upgradeListDistance(to target: Int, showing: [(index: Int, down: Double)]) 
 func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
     let clock = TimedScope("upgrade: find a card"); defer { clock.end() }
     guard var now = showUpgradeTab(info.key.tab) else { return nil }
+    // TOWER_UPGRADE_FILM=film: the tab filmed the first time a visit opens it (every card's stat,
+    // and a fresh map); otherwise by the map the set-up's film made (UpgradeFilm.swift).
+    if upgradeFinding == .film, !driver.upgradeTabsFilmed.contains(info.key.tab) {
+        driver.upgradeTabsFilmed.insert(info.key.tab)
+        if filmUpgradeTab(info.key.tab, from: now, table: table) != nil, let again = panelLook() { now = again }
+    }
+    if let shown = now.panel.cards.first(where: { cardUpgrade($0, tab: info.key.tab, table: table)?.key == info.key }) { return (now.look, shown) }
+    if let found = cardByMap(info, table: table, now: &now) { return found }
     var down = true
     var ends: Set<Bool> = []
     var lastJump: Bool? = nil, jumpsTurned = false
@@ -832,7 +841,9 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 ///
 /// `returnTo`: where the visit ends. `.battle` is for the Demon Mode watch, which keeps the modal
 /// closed so that the health bar stays in sight: no STATS again, and no sweep after it.
-enum VisitEnd: Sendable { case stats, battle }
+/// Where a visit ends: on STATS, on the battle screen for the Demon Mode watch (no info pop-up
+/// over the bar it watches), or at home on the battle screen (Home.swift).
+enum VisitEnd: Sendable { case stats, battle, home }
 
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
@@ -840,6 +851,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let wave = driver.wave ?? 0
     var laps = Laps()
     driver.infoReadThisVisit = []
+    driver.upgradeTabsFilmed = []
     if ifAffordable {
         let closed = closeModal()
         takeGemsInSight(closed, during: "upgrade visit")
@@ -871,7 +883,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     laps.lap("upgrade visit: buying")
     // Health and Damage's info, on their schedule, while the game is still paused (not from the
     // Demon Mode watch: the pop-up would cover the health bar it watches).
-    if paused.paused, end == .stats, !stopRequested {
+    if paused.paused, end != .battle, !stopRequested {
         readScheduledInfo()
         laps.lap("upgrade visit: info pop-ups")
     }

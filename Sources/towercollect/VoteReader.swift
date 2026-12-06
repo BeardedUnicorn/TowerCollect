@@ -162,8 +162,9 @@ final class Recogniser: @unchecked Sendable {
             if failure == nil { failedAt = nil } else if before == nil { failedAt = Date() }
             return before
         }
-        // One request at a time, the driver's first (`RecognitionGate`).
-        return recognitionGate.run(RecognitionPriority.current) { () -> [Word]? in
+        // One request at a time, the driver's first (`RecognitionGate`). A request that has hung
+        // holding it is a failure like any other, and lasts while it hangs.
+        let outcome = recognitionGate.run(RecognitionPriority.current) { () -> [Word]? in
             do {
                 if let limit = failsAfter, number > limit { throw RecogniserStopped() }
                 let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
@@ -187,6 +188,12 @@ final class Recogniser: @unchecked Sendable {
                 return nil
             }
         }
+        guard let answered = outcome else {
+            let why = String(format: "a request has not come back for %.0f s", recognitionGate.stuckAfter)
+            if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
+            return nil
+        }
+        return answered
     }
 
     /// Puts another recogniser in place of the system's, for a test, and forgets what went before.
@@ -246,20 +253,46 @@ enum RecognitionPriority: Int, Sendable, CaseIterable {
 final class RecognitionGate: @unchecked Sendable {
     private let condition = NSCondition()
     private var busy = false
+    private var busySince: UInt64 = 0
+    private var hung = false
     private var waiting = [Int](repeating: 0, count: RecognitionPriority.allCases.count)
+    /// How long one request may hold the recogniser before it is taken to have hung inside the
+    /// system's text recognition. On 2026-12-05 21:14 one request of a film's frame never came
+    /// back, and every request after it, the driver's among them, waited on it for good: the run
+    /// stood still until it was stopped by hand.
+    let stuckAfter: Double
 
-    func run<T>(_ priority: RecognitionPriority, _ work: () throws -> T) rethrows -> T {
+    init(stuckAfter: Double = 15) { self.stuckAfter = stuckAfter }
+
+    /// Whether the request under way has held the recogniser past `stuckAfter`.
+    var stuck: Bool { condition.withLock { hung } }
+
+    /// Runs `work` when its turn comes; nil, without running it, when the request under way has
+    /// hung (`stuck`): the caller takes the recogniser for failed.
+    func run<T>(_ priority: RecognitionPriority, _ work: () throws -> T) rethrows -> T? {
         let began = DispatchTime.now().uptimeNanoseconds
         condition.lock()
         waiting[priority.rawValue] += 1
-        while busy || waiting[(priority.rawValue + 1)...].contains(where: { $0 > 0 }) { condition.wait() }
+        while busy || waiting[(priority.rawValue + 1)...].contains(where: { $0 > 0 }) {
+            if busy, Double(DispatchTime.now().uptimeNanoseconds - busySince) / 1e9 > stuckAfter { hung = true }
+            if hung {
+                waiting[priority.rawValue] -= 1
+                condition.broadcast()
+                condition.unlock()
+                return nil
+            }
+            condition.wait(until: Date().addingTimeInterval(min(1, stuckAfter)))
+        }
         waiting[priority.rawValue] -= 1
         busy = true
+        busySince = DispatchTime.now().uptimeNanoseconds
         condition.unlock()
         timings.add("recogniser: waited, \(priority.name)", Double(DispatchTime.now().uptimeNanoseconds - began) / 1e9)
         defer {
             condition.lock()
             busy = false
+            // A request that comes back at last frees the recogniser again.
+            hung = false
             condition.broadcast()
             condition.unlock()
         }
@@ -284,9 +317,10 @@ enum RecogniserOutage {
     /// Whether `./capture` started this process: it says how many times it has started it again.
     static var underScript: Bool { environment["TOWER_CAPTURE_RELAUNCH"] != nil }
 
-    static func restartDue(failingSince: Date?, now: Date, underScript: Bool) -> Bool {
+    static func restartDue(failingSince: Date?, now: Date, underScript: Bool, stuck: Bool = false) -> Bool {
         guard underScript, let since = failingSince else { return false }
-        return now.timeIntervalSince(since) >= patience
+        // A request that hangs holds the recogniser until the process ends: no use waiting a minute.
+        return stuck || now.timeIntervalSince(since) >= patience
     }
 }
 

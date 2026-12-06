@@ -359,6 +359,10 @@ final class Driver: @unchecked Sendable {
     /// read in the visit under way (UpgradeInfoPopUp.swift, `readScheduledInfo`).
     var healthInfoWave: Int? = nil
     var infoReadThisVisit: Set<String> = []
+    /// Where each tab's cards stand in its list, as the last film of it saw (UpgradeFilm.swift),
+    /// and the tabs filmed in the visit under way.
+    var upgradeMaps: [UpgradeTab: UpgradeListMap] = [:]
+    var upgradeTabsFilmed: Set<UpgradeTab> = []
     /// The health trace's windows (--health-trace, HealthTrace.swift).
     var healthTrace = HealthTraceWatch()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).

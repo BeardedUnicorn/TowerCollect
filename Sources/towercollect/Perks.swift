@@ -458,6 +458,12 @@ func allMatches(_ pattern: String, in text: String) -> [String] {
 /// A long perk is written over two or three lines, and each line is a word of its own to the
 /// recogniser: lines that stand one under another are also tried joined, the longest join first.
 func perksListed(in given: [Word], catalog: PerkCatalog, ignoring known: Set<String> = []) -> [PerkListed] {
+    perksPlaced(in: given, catalog: catalog, ignoring: known).map(\.perk)
+}
+
+/// The same, each perk with where its row stands: the middle of its lines, as a fraction of the
+/// window's height from the top. What frames of a filmed list are matched by (`FilmCover`).
+func perksPlaced(in given: [Word], catalog: PerkCatalog, ignoring known: Set<String> = []) -> [(perk: PerkListed, y: Double)] {
     // Only what stands under the "Selected Perks" heading, when the panel shows it. With a perk
     // to choose, the perks on offer stand above it ("Choose a New Perk"): they are not taken.
     let heading = given.first { firstMatch(#"^Selected\s*Perks$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
@@ -469,7 +475,7 @@ func perksListed(in given: [Word], catalog: PerkCatalog, ignoring known: Set<Str
         let gap = upper.box.minY - lower.box.maxY
         return gap > -height * 0.5 && gap < height * 1.2 && lower.box.minX < upper.box.maxX && upper.box.minX < lower.box.maxX
     }
-    var found: [PerkListed] = []
+    var found: [(perk: PerkListed, y: Double)] = []
     var used = Set<Int>()
     for start in lines.indices where !used.contains(start) && PerkText(lines[start].text).letters.count >= 3 {
         // The lines under this one, each following the last.
@@ -483,7 +489,8 @@ func perksListed(in given: [Word], catalog: PerkCatalog, ignoring known: Set<Str
             let match = catalog.match(text)
             guard match.perk != nil, !known.contains(text) else { continue }
             used.formUnion(part)
-            if !found.contains(where: { $0.match.perk == match.perk }) { found.append(PerkListed(match: match)) }
+            let y = 1 - part.map { Double(lines[$0].box.midY) }.reduce(0, +) / Double(part.count)
+            if !found.contains(where: { $0.perk.match.perk == match.perk }) { found.append((PerkListed(match: match), y)) }
             break
         }
     }
@@ -571,6 +578,9 @@ struct PerkWatch: Sendable {
     var choiceNotBefore: Date? = nil
     /// Set when the choice would not close: it is not opened again this run.
     var choiceGivenUp = false
+    /// Which end of the list the last film left it at (the panel opens where it was left): the
+    /// next is filmed from there. Nil when not known.
+    var leftAtEnd: Bool? = nil
 
     mutating func newBattle() {
         bar.newBattle()
@@ -579,6 +589,7 @@ struct PerkWatch: Sendable {
         choiceDue = false
         choiceSaid = false
         choiceNotBefore = nil
+        leftAtEnd = nil
     }
 }
 
@@ -669,6 +680,72 @@ private func closeAttempts(_ seen: Look) -> [(name: String, point: CGPoint)] {
 /// under its heading, which is a little over half of the rows it shows.
 private let perkListDrag = (across: 0.5, from: 0.80, to: 0.40)
 
+/// How the perk list is filmed: TOWER_PERK_FILM=pages reads it screen by screen as before, and
+/// TOWER_PERK_FILM=speed,spacing sets the film. Its rows are 0.09 of the window apart, from 0.30
+/// to 0.92 down, seven and a half at a time; a press starts low in the list and goes no higher
+/// than its top.
+let perkRecording = SweepRecording(environment["TOWER_PERK_FILM"], speed: 2.0, spacing: 0.5)
+let perkFilmKind = FilmKind(name: "the perk list", region: CGRect(x: 0.1, y: 0.07, width: 0.8, height: 0.64), across: 0.5, from: 0.88,
+                            longest: 0.55, speed: perkRecording.speed, spacing: perkRecording.spacing, minShared: 2)
+/// A perk row's height, as a fraction of the window's.
+private let perkRowPitch = 0.09
+
+/// The perk list read by film (ListFilm.swift): from the end it was left at, to the other, with
+/// a frame kept every half view, each read for its perks and where they stand. The panel opens
+/// where it was last left, so the list is flung to its top first only when that is not known.
+/// Nil when no film could be made, or its frames do not cover the list: the list is then read
+/// screen by screen. `known` is how many perks the list had at its last read: a film that finds
+/// fewer did not start at an end (the list was moved by hand), and the list is filmed again from
+/// its top.
+private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring already: Set<String>, known: Int)
+    -> (listed: [PerkListed], frames: Int, kept: [CGImage])? {
+    guard perkRecording.on else { return nil }
+    let clock = TimedScope("perk list: filmed"); defer { clock.end() }
+    let window = seen.window, kind = perkFilmKind
+    for attempt in 0..<2 where !stopRequested {
+        var fromEnd = driver.perks.leftAtEnd == true
+        let reader = FilmFrameReader<[(perk: PerkListed, y: Double)]>("perk frames", keepTagged: true) { image, words in
+            let read = words ?? filmWords(image, regions: [kind.region])
+            return (read, perksPlaced(in: read, catalog: catalog, ignoring: already))
+        }
+        if driver.perks.leftAtEnd == nil || attempt > 0 {
+            // Where the list stands is not known: to its top first.
+            fromEnd = false
+            guard let top = flingList(kind, in: window, towardsTop: true) ?? picture(of: window) else { return nil }
+            reader.add(top, tag: "top")
+        } else {
+            reader.add(seen.image, words: seen.words, tag: fromEnd ? "end" : "top")
+        }
+        // As far as the perks known could reach, and a little past: the list stops at its end. With
+        // none known yet (the battle's first read), as far as the catalog's could (19 perks were
+        // listed at the first read of the run of 2026-12-05 20:49, and a film of eight fell short).
+        let most = max(catalog.perks.count, 34)
+        let rows = Double(known > 0 && attempt == 0 ? min(known + 3, most) : most)
+        let distance = max(0.3, rows * perkRowPitch - kind.view + 0.3)
+        let presses = FilmCover.presses(distance: distance, speed: kind.speed, longest: kind.longest)
+        guard filmList(kind, in: window, presses: presses, reader: reader, up: !fromEnd, from: fromEnd ? 1 - Double(kind.region.maxY) + 0.06 : kind.from) else { return nil }
+        let frames = reader.all()
+        // The frames in the list's own order, top first: a film from the end went up it.
+        let ordered = fromEnd ? Array(frames.reversed()) : frames
+        driver.perks.leftAtEnd = !fromEnd
+        // The presses go past the list's length (the perks known and three more, or the whole
+        // catalog's), so the film is at the end: the list is pulled past it and springs back, and
+        // never stands still over the last frames (dropped for that on the run of 2026-12-05 21:01).
+        // What is checked is that no row went by between two frames.
+        if let why = FilmCover.gap(frames.map { Dictionary($0.read.map { ($0.perk.match.name, $0.y) }, uniquingKeysWith: { a, _ in a }) },
+                                   minShared: frames.count > 2 ? 2 : 1, endSeen: true) {
+            timings.add("perk list: film dropped", 0)
+            FileHandle.standardError.write("perks: the film did not cover the list (\(why), \(frames.count) frames)\n".data(using: .utf8)!)
+            if attempt == 0 { continue }
+            return nil
+        }
+        let listed = FilmCover.stitch(ordered.map { (rows: $0.read.map(\.perk), moving: $0.moving) }, key: { $0.match.name })
+        if listed.count < known, attempt == 0 { continue }
+        return (listed, frames.count, ordered.compactMap(\.image))
+    }
+    return nil
+}
+
 /// Opens the game's list of the battle's perks with one tap at `opener`, reads it, keeps a
 /// picture of each screen read, and closes it. `back` says a look shows the screen the tap was
 /// made from.
@@ -737,9 +814,16 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     let panelOpened = seen.popUp?.popUp.name == "Perks"
     let autoPick = autoPickPerks(in: seen.words, image: seen.image)
     var listed: [PerkListed] = []
+    var filmed = false
     if rows(seen).isEmpty {
         keep(seen.image)
         tell(seen)
+    } else if !verbose, let film = filmPerkList(from: seen, catalog: catalog, ignoring: already, known: driver.perks.listed.count) {
+        // Filmed from one end to the other: every perk, in a scroll or two.
+        filmed = true
+        listed = film.listed
+        pages = film.frames
+        for image in film.kept { keep(image) }
     } else {
         // To the top of the list, from wherever it was left.
         for _ in 0..<12 { guard let higher = move(now, toTop: true) else { break }; now = higher }
@@ -762,8 +846,18 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
             for _ in 0..<12 { guard let higher = move(now, toTop: true) else { break }; now = higher }
         }
     }
-    // Back to where it was opened from.
-    var closedBy: String? = back(now) ? "it was not in the way" : nil
+    // Back to where it was opened from. After a film the panel's X is where the first look found
+    // it, and the panel gone is watched for on the frames: no look.
+    var closedBy: String? = !filmed && back(now) ? "it was not in the way" : nil
+    if filmed, let attempt = closeAttempts(seen).first, !stopRequested {
+        tap(attempt.point, wait: 0)
+        if waitUntil("the perk list closed", deadline: 1.0, in: seen.window, { bareBattle($0) }) != nil {
+            closedBy = attempt.name
+        } else {
+            timings.add("perk list: closed the careful way", 0)
+            if let after = look() { now = after; if back(after) { closedBy = attempt.name } }
+        }
+    }
     for _ in 0..<2 where closedBy == nil {
         for attempt in closeAttempts(now) where closedBy == nil && !stopRequested {
             tap(attempt.point, wait: 0.6)
@@ -806,31 +900,20 @@ func perkBarPoint(_ seen: Look) -> CGPoint { pointIn(seen.window, fx: Double(per
 /// The battle screen with nothing over it.
 func bareBattle(_ seen: Look) -> Bool { seen.screen == .battle(modal: .none, popUp: nil) && seen.tile != nil }
 
-/// --perk-list, during the battle: the bar has moved, so the modal is closed, the game paused
-/// (as for a visit to the upgrade panel: the list is several screens, and no wave should go by
-/// unread), the bar tapped, the list read and closed, the speed set again and the modal opened
-/// on STATS. If the list does not open with the game paused it is tried once with it running.
-/// In a tournament the bar opens the heat, which is read the same way (`readHeat`).
-func readPerksDuringRun() {
+/// --perk-list, during the battle: the bar has moved, so the modal is closed, the bar tapped, the
+/// list filmed from one end to the other and closed, and the modal opened on STATS. The game is not
+/// paused for it: the film takes a second or two where screen by screen took ten to twenty, with
+/// the game paused (2026-12-05). In a tournament the bar opens the heat, which is read the same way
+/// (`readHeat`).
+func readPerksDuringRun(home: Bool = false) {
     let clock = TimedScope("perk list read"); defer { clock.end() }
-    let began = Date()
     takeGemsInSight(picture: closeModalQuick(), during: "perk list")
     var over = false
-    var paused = false
-    // How the pause came out: the speed is set again whenever one was tried and not undone since.
-    var pause: SpeedOutcome? = nil
     defer {
-        if !stopRequested, AfterPause.step(pause: pause) == .setSpeedAgain,
-           let said = AfterPause.warning(for: setSpeedQuick(options.gameSpeed), after: "to read the perks") {
-            print(timePrefix(stamp()) + warning(said))
-        }
-        if !stopRequested, !over { backToStats() }
+        if !stopRequested, !over, !home { backToStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
-        if paused { driver.held(Date().timeIntervalSince(began)) }
     }
-    if !stopRequested { pause = setSpeedQuick(0) }
-    paused = pause?.isAt(0) ?? false
     guard !stopRequested, let seen = look() else { driver.perks.listDue = false; return }
     let screen = seen.screen
     sawScreen(screen, image: seen.image)
@@ -849,20 +932,8 @@ func readPerksDuringRun() {
         // A perk waiting: a tap on the bar would open the choice, not the list. The choice goes first.
         driver.perks.choiceDue = true
         return
-    } else if readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", finalTry: !paused, back: bareBattle) == nil, paused, !driver.perks.listGivenUp, !stopRequested {
-        // With the game running: the speed is set again here, and not a second time after.
-        if setSpeedQuick(options.gameSpeed).isAt(options.gameSpeed) { paused = false; pause = nil }
-        if !paused, let again = look(), bareBattle(again) { readPerkList(from: again, opener: perkBarPoint(again), where: "battle", back: bareBattle) }
-    }
-    if let after = look() { sawScreen(after.screen, image: after.image) }
-    // The game ran on for a few seconds between the last look at STATS and the pause, with the
-    // modal closed: what was destroyed then was once counted to the next wave (wave 193 of
-    // 2026-12-04 was written with +34 and wave 194 with +221, where a wave had about 100). While
-    // the game still stands, STATS is shown once for this wave's count. The modal covers the
-    // speed control, so it is closed again for the speed to be set.
-    if paused, !stopRequested, showStats() != nil, let shot = takeShot() {
-        if case .stats(let key) = showing(shot.image), key == lastPanelKey { sendStats(shot) }
-        closeModalQuick()
+    } else {
+        readPerkList(from: seen, opener: perkBarPoint(seen), where: "battle", back: bareBattle)
     }
 }
 
@@ -873,7 +944,7 @@ func readPerksDuringRun() {
 /// a pick the game's list of perks is read, which says what was picked, the speed is set again
 /// and the modal opened on STATS. A perk is never tapped. Several perks can wait at once: the
 /// choice is opened again while the bar still says so.
-func offerPerkChoice() {
+func offerPerkChoice(home: Bool = false) {
     let clock = TimedScope("perk choice offered"); defer { clock.end() }
     let began = Date()
     takeGemsInSight(closeModal(), during: "perk choice")
@@ -884,7 +955,7 @@ func offerPerkChoice() {
            let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "for a perk to be picked") {
             print(timePrefix(stamp()) + warning(said))
         }
-        if !stopRequested, !over { _ = showStats() }
+        if !stopRequested, !over, !home { _ = showStats() }
         nothingKnownSince = nil
         driver.waveSeenAt = Date()
         driver.held(Date().timeIntervalSince(began))

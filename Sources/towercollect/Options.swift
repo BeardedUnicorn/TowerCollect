@@ -104,6 +104,11 @@ struct Options: Sendable {
     var healthLearn: String? = nil
     /// --no-health-looks: the modal is not closed as each wave begins to read the health bar.
     var noHealthLooks = false
+    /// --upgrades was not asked for: it is on by default, and a run without the presets or the
+    /// in-run table carries on without it.
+    var upgradesByDefault = false
+    /// --no-health-trace: at home the bar is still read on every frame, and written once a wave.
+    var noHealthTrace = false
 }
 
 
@@ -231,6 +236,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--stats":
             options.stats = true
             options.everyWave = true
+        case "--no-stats", "--no-perk-list", "--no-upgrades", "--no-gems", "--no-demon": break
+        case "--no-health-trace": options.noHealthTrace = true
         case "--stats-probe": options.statsProbe = true
         case "--click-probe": options.clickProbe = true
         case "--scroll-probe": options.scrollProbe = true
@@ -300,6 +307,30 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             }
             options.reopen = parts
         default: throw OptionError("unknown option: \(flag)")
+        }
+    }
+    // Everything is collected unless told otherwise (2026-12-05): a run with none of the one-off
+    // modes below is a --stats run with the perk list read, upgrades bought by the preset (auto),
+    // gems taken and Demon Mode tapped after Second Wind. Each has its --no- switch; --no-stats
+    // leaves the WAVE INFO-only run of before.
+    let oneOff: Set<String> = ["--once", "--replay", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
+                               "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
+                               "--info-survey", "--upgrades-plan", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
+                               "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
+                               "--learn-survey", "--fold-names", "--dry-run"]
+    if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
+        if !options.stats { (options.stats, options.everyWave) = (true, true) }
+        if !given.contains("--no-perk-list") { options.perkList = true }
+        if options.upgrades == nil, !given.contains("--no-upgrades") { (options.upgrades, options.upgradesByDefault) = ("auto", true) }
+        if !given.contains("--no-gems") { options.gems = true }
+        if !given.contains("--no-demon") { options.demonOnSecondWind = true }
+    }
+    // What the battle screen as home has replaced (Home.swift); TOWER_HOME=stats keeps the old way.
+    if homeMode {
+        let gone = ["--utility-every": "Utility is read on every wave's film of STATS", "--survival-every": "the survival sections are read on every wave's film of STATS",
+                    "--health-trace": "the health bar is read on every frame at home, and every change goes to health.csv (--no-health-trace: once a wave)"]
+        for (flag, instead) in gone.sorted(by: { $0.key < $1.key }) where given.contains(flag) {
+            throw OptionError("\(flag) is no more: \(instead). (TOWER_HOME=stats keeps the modal open on STATS, as before.)")
         }
     }
     // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a

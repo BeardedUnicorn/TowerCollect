@@ -523,6 +523,25 @@ extension SharedStateTests {
         #expect(!statsListLost(reading))
     }
 
+    /// A count whose point the recogniser lost ("2675K" for "26.75K") is no form the tab writes:
+    /// not taken. Taken, it stood as the last count and every later one seemed to have fallen.
+    @Test func aCountInNoFormTheTabWritesIsNotTaken() {
+        var words = [Word(text: "Tier 7 - Wave 3077", box: CGRect(x: 0.3, y: 0.83, width: 0.4, height: 0.03))]
+        for (index, name) in statNames.enumerated() {
+            let y = 0.7 - Double(index) * 0.03
+            words.append(Word(text: name, box: CGRect(x: 0.18, y: y, width: 0.2, height: 0.02)))
+            words.append(Word(text: name == "Summoned Enemies" ? "2675K" : "1", box: CGRect(x: 0.75, y: y, width: 0.08, height: 0.02)))
+        }
+        let shown = words
+        recogniser.replace { _, _, _, _ in shown }
+        statsLayout = nil
+        defer { recogniser.replace() }
+        let reading = readStats(Self.blank)
+        #expect(reading.texts["Basic"] == "1")
+        #expect(reading.texts["Summoned Enemies"] != "2675K")
+        #expect(!reading.complete)
+    }
+
     @Test func anOutageIsTimedFromItsFirstFailure() {
         let one = Recogniser { _, _, _, _ in throw Down() }
         #expect(one.failingSince == nil)

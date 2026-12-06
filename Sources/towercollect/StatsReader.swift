@@ -311,7 +311,7 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 /// `moment` is when the driver took the screenshot. With the list where the last complete
 /// reading left it (the same trip, no drag since), the recogniser is not asked at all when the
 /// glyphs settle everything: see `readStatsByGlyph`.
-func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil, moment: StatsMoment? = nil) -> StatsReading {
+func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil, moment: StatsMoment? = nil, regions: [CGRect]? = nil) -> StatsReading {
     var best = StatsReading()
     var anyWords = false
     var more: [String: String] = [:]
@@ -337,7 +337,9 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     }
     for preparation in preparations {
         var reading = StatsReading()
-        let words = recognise(shot, as: preparation)
+        // `regions`: the parts of a whole window that hold the title and the list, cut out before
+        // each preparation (a film's frame, Home.swift); else the whole picture (a kept, cropped one).
+        let words = regions.map { recogniseParts(shot, as: preparation, regions: $0) } ?? recognise(shot, as: preparation)
         if words.isEmpty, recogniser.failure != nil {
             // The recogniser is failing, and will for every preparation alike. The counts are
             // read by glyph from where the rows last were, when that is known.
@@ -375,7 +377,9 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             let label = m[1].trimmingCharacters(in: .whitespaces)
             guard let name = statNames.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }), read[name] == nil else { continue }
             let count = repairCount(m[2])
-            if panelAmount(count) != nil { read[name] = count }
+            // Only a form the tab writes: "26.75K" read as "2675K" (its point lost) was taken at
+            // wave 3077 on 2026-12-05, and every count after it looked to have fallen below it.
+            if panelAmount(count) != nil, isWrittenFigure(count) { read[name] = count }
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
         if let pitch = utilityState.home.withLock({ $0?.pitch }) { reading.rowsStand = statsRowsStand(statsLabels(words), pitch: pitch) }
@@ -403,7 +407,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
                 guard let text = recognise(shot, as: preparation, region: cell, level: level).first?.text else { continue }
                 let count = repairCount(text)
-                if panelAmount(count) != nil { reading.texts[name] = count; break }
+                if panelAmount(count) != nil, isWrittenFigure(count) { reading.texts[name] = count; break }
             }
         }
         let notFallen = statsNotFallen(&reading, look: look)

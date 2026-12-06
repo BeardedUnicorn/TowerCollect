@@ -17,7 +17,7 @@ import Testing
         // One request under way, holding the recogniser.
         done.enter()
         Thread.detachNewThread {
-            gate.run(.lane) {
+            _ = gate.run(.lane) {
                 holding.signal()
                 letGo.wait()
             }
@@ -28,7 +28,7 @@ import Testing
         for (priority, name) in [(RecognitionPriority.lane, "lane"), (.driver, "driver")] {
             done.enter()
             Thread.detachNewThread {
-                gate.run(priority) { order.set(next.add(1, ordering: .relaxed).oldValue, name) }
+                _ = gate.run(priority) { order.set(next.add(1, ordering: .relaxed).oldValue, name) }
                 done.leave()
             }
             while gate.waitingNow[priority.rawValue] == 0 { Thread.sleep(forTimeInterval: 0.001) }
@@ -36,6 +36,34 @@ import Testing
         letGo.signal()
         done.wait()
         #expect(order.values.compactMap { $0 } == ["driver", "lane"])
+    }
+
+    /// A request that never comes back (one did, inside the system's recogniser, on 2026-12-05)
+    /// does not hold every other one for good: past the limit they are sent back as failed, and
+    /// the gate is free again once it comes back at last.
+    @Test func aRequestThatHangsSendsTheOthersBackFailed() {
+        let gate = RecognitionGate(stuckAfter: 0.2)
+        let holding = DispatchSemaphore(value: 0), letGo = DispatchSemaphore(value: 0), released = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            _ = gate.run(.lane) {
+                holding.signal()
+                letGo.wait()
+            }
+            released.signal()
+        }
+        holding.wait()
+        let began = Date()
+        let answer: Int? = gate.run(.driver) { 1 }
+        #expect(answer == nil)
+        #expect(gate.stuck)
+        #expect(Date().timeIntervalSince(began) < 2)
+        letGo.signal()
+        released.wait()
+        #expect(!gate.stuck)
+        #expect(gate.run(.driver) { 2 } == 2)
+        // Under ./capture a hung request restarts the run at once, not after a minute.
+        #expect(RecogniserOutage.restartDue(failingSince: Date(), now: Date(), underScript: true, stuck: true))
+        #expect(!RecogniserOutage.restartDue(failingSince: Date(), now: Date(), underScript: true))
     }
 
     @Test func aThreadIsALaneUntilItIsMarked() {
