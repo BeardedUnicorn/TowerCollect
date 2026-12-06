@@ -348,7 +348,19 @@ final class Driver: @unchecked Sendable {
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
     /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
-    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen) }
+    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value) }
+    /// The coin multiplier the battle screen shows, as read this battle (CoinBonuses.swift).
+    var coinMultiplier = CoinMultiplierWatch()
+    /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
+    var coinBonusesGivenUp = false
+    /// The tower's stats as the upgrade cards have shown them this battle (TowerStats.swift).
+    var towerStats = TowerStatsLog()
+    /// The wave Health's info pop-up was last read at this battle, and the upgrades whose info was
+    /// read in the visit under way (UpgradeInfoPopUp.swift, `readScheduledInfo`).
+    var healthInfoWave: Int? = nil
+    var infoReadThisVisit: Set<String> = []
+    /// The health trace's windows (--health-trace, HealthTrace.swift).
+    var healthTrace = HealthTraceWatch()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.

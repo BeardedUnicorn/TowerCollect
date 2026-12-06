@@ -259,6 +259,8 @@ In order of what each settles for its cost:
 
 ### 2a. The tower's stats, from the upgrade cards (`towerStats`)
 
+**Built.** A full pass of the three tabs measured about 15–20 s paused, not 2–4 s, so it runs once a battle at the set-up; every other look at the panel is read for free. The damage and regeneration beside the tile go on every row (`towerStrip`). See the README's "The tower's stats".
+
 - **What it reads.** Every card's value, as the game writes it, with its in-run level.
   - On each upgrade visit, the cards the visit passes, which it has already parsed.
   - A full pass of the three tabs at the set-up, where the game is paused already.
@@ -278,6 +280,8 @@ In order of what each settles for its cost:
 
 ### 2c. The coin multiplier and All Coins Bonuses (`coinBonuses`)
 
+**Built.** The multiplier did not move through a whole battle, so it is read once at each battle's set-up (and watched for a change), not on every look. See the README's "The coin multiplier and All Coins Bonuses".
+
 - **What it reads.**
   - The "xN" left of the Tier / Wave tile, on every look made with the modal closed.
   - Once a battle at the set-up, a tap on the multiplier opens All Coins Bonuses. Every row is read, and the
@@ -293,6 +297,8 @@ In order of what each settles for its cost:
 
 ### 2b. Upgrade info pop-ups on a schedule
 
+**Built.** A pop-up costs about 1.5 s, so the schedule is Health every 50 waves and Damage once a visit, inside pauses the tool makes anyway, and a one-off `./capture --info-survey` reads all 48 once per game version instead of every battle. See the README's "Buying upgrades".
+
 - **What it reads.**
   - Health every 50 waves, for the Death Wave curve.
   - Damage at each visit, for Project Funding and Berserker.
@@ -306,6 +312,8 @@ In order of what each settles for its cost:
 
 ### 2d. Damage and healing rows every wave (`--survival-every N`)
 
+**Built**, every wave as the user chose: the leg is taken after the Utility picture and returns to Utility's view, so the visit's tuned way back is unchanged, and it is left out of a wave too short for it before the visit is. See the README's "The survival rows, every wave".
+
 - **What it reads.** Damage Taken, Bonus Health Gained, Health Regenerated and Damage Blocked, beside Utility.
   - Those four sections and Utility with Counts are more than one screenshot holds.
   - So the visit either takes a second screenshot after a short drag, or alternates the two views wave by wave.
@@ -317,6 +325,8 @@ In order of what each settles for its cost:
   (check 5).
 
 ### 2e. A health trace (`--health-trace`, experimental)
+
+**Built**, off by default. The window runs its own short frame loop from the pieces the Demon Mode watch uses, rather than a factored-out shared loop, so the tuned watch is untouched. See the README's "The health trace".
 
 - **What it reads.** For a window of K waves every M, the modal stays closed and the bar is read on every frame,
   by the watch Demon Mode already uses.

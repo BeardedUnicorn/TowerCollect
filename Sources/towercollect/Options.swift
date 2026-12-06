@@ -58,6 +58,11 @@ struct Options: Sendable {
     var statsSweep = 10
     /// Under --stats the Utility section is visited every so many waves: 1 is every wave, 0 never.
     var utilityEvery = 1
+    /// On a Utility visit, the survival sections above it are read too, every so many waves: 1 is
+    /// every visit, 0 never (Survival.swift).
+    var survivalEvery = 1
+    /// --health-trace K,M: the health bar read on every frame for K waves every M (HealthTrace.swift).
+    var healthTrace: (waves: Int, every: Int)? = nil
     var findGem: String? = nil
     var findDemon: String? = nil
     var learnSurvey: String? = nil
@@ -79,6 +84,8 @@ struct Options: Sendable {
     /// 0: none, only when the export is written.
     var upgradeEvery = 3
     var upgradesProbe = false
+    /// --info-survey: every in-run upgrade's info pop-up read once (UpgradeInfoPopUp.swift).
+    var infoSurvey = false
     var upgradesPlan: String? = nil
     var upgradesRead: String? = nil
     /// --perk-list: also open the game's list of perks and read which they are.
@@ -90,6 +97,10 @@ struct Options: Sendable {
     /// --health-read <picture>, --health-learn <folder of runs>: see HealthBar.swift.
     var healthRead: String? = nil
     var cashRead: String? = nil
+    /// --no-tower-stats-pass: the three tabs of upgrade cards are not read through at a battle's set-up.
+    var noTowerStatsPass = false
+    /// --coin-bonuses-read <picture>: the coin multiplier and All Coins Bonuses rows a picture shows.
+    var coinBonusesRead: String? = nil
     var healthLearn: String? = nil
     /// --no-health-looks: the modal is not closed as each wave begins to read the health bar.
     var noHealthLooks = false
@@ -241,6 +252,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             guard let v = Int(try value(flag)), v >= 1 else { throw OptionError("--upgrade-taps needs a whole number of taps, 1 or more") }
             options.upgradeTaps = v
         case "--upgrades-probe": options.upgradesProbe = true
+        case "--info-survey": options.infoSurvey = true
         case "--upgrades-plan":
             // The preset is optional: "auto" (the card preset's) when none is named.
             if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
@@ -252,6 +264,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--round-stats-read": options.roundStatsRead = try value(flag)
         case "--health-read": options.healthRead = try value(flag)
         case "--cash-read": options.cashRead = try value(flag)
+        case "--coin-bonuses-read": options.coinBonusesRead = try value(flag)
+        case "--no-tower-stats-pass": options.noTowerStatsPass = true
         case "--health-learn": options.healthLearn = try value(flag)
         case "--no-health-looks": options.noHealthLooks = true
         case "--battle-watch": options.battleWatch = true
@@ -267,6 +281,15 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--utility-every":
             guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }
             options.utilityEvery = v
+        case "--health-trace":
+            let parts = try value(flag).split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard parts.count == 2, let waves = parts[0], let every = parts[1], waves > 0, every > waves else {
+                throw OptionError("--health-trace needs two whole numbers of waves, K,M: K waves traced every M, with M above K (such as 3,50)")
+            }
+            options.healthTrace = (waves, every)
+        case "--survival-every":
+            guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--survival-every needs a whole number of waves: 1 for every visit, 0 for never") }
+            options.survivalEvery = v
         case "--speed":
             // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
             guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
@@ -286,7 +309,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--survival-every", "--health-trace", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
@@ -298,7 +321,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
     if given.contains("--upgrade-every"), options.upgrades == nil { throw OptionError("--upgrade-every goes with --upgrades") }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe { throw OptionError("--foreground-clicks goes with --stats") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey { throw OptionError("--foreground-clicks goes with --stats") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }

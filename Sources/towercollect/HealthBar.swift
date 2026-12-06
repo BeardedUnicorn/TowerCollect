@@ -581,8 +581,10 @@ func glimpseHealth() {
     // --gems: a gem in those pictures is noted, and the loop's next look takes it. Looked for
     // once the tile has been clicked: the modal is not kept closed any longer for it.
     if let last = barPictures.last {
-        // The cash and coins, at their full brightness with the modal out of the way.
+        // The cash and coins, at their full brightness with the modal out of the way, and the
+        // tower's damage and regeneration beside the tile (Cash.swift).
         hudReader.read(last, hudPlace(at: captureStamp().name))
+        hudReader.readStrip(last, hudPlace(at: captureStamp().name))
         noteGemsInSight(barPictures)
         laps.lap("health look: gems")
     }

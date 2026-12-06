@@ -136,8 +136,14 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
             && $0.down > headingDown + cardBelowHeading && $0.down < cardsEndDown }
         for end in ends {
             // "Max" is also the multiplier's label: only one under a value is a card's.
-            let over = below.filter { abs($0.across - buttonX) < 0.08 && $0.down < end.down - 0.015 && $0.down > end.down - 0.06 && !$0.text.hasPrefix("$") }
-                .max { $0.down < $1.down }
+            // The value: the lowest line over the price, its words joined ("x1.0877" "/ m"). Never
+            // the "xN" the Max multiplier writes over the button: a value has decimals.
+            let overWords = below.filter { abs($0.across - buttonX) < 0.08 && $0.down < end.down - 0.015 && $0.down > end.down - 0.06 && !$0.text.hasPrefix("$")
+                && firstMatch(#"^[xX]\d+$"#, in: $0.text) == nil }
+            let lowest = overWords.max { $0.down < $1.down }
+            let over = lowest.map { low in
+                (text: overWords.filter { abs($0.down - low.down) < 0.01 }.sorted { $0.across < $1.across }.map(\.text).joined(separator: " "), down: low.down)
+            }
             let isMax = end.text.lowercased() == "max"
             if isMax, over == nil { continue }
             let nameSpots = below.filter { cardNameSpan[column].contains($0.across) && $0.down > end.down - 0.06 && $0.down < end.down + 0.005 }
@@ -326,6 +332,8 @@ final class UpgradeState: @unchecked Sendable {
         guard exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave) else { return false }
         levels.adopt(export, table: table)
         keepExport(export)
+        // The stats the cards showed since the last line, before levels move on.
+        writeTowerStats(why: "export")
         return true
     }
 
@@ -403,6 +411,8 @@ func panelLook() -> (look: Look, panel: UpgradePanelView)? {
     let seen = Look(window: window, image: image, words: words)
     if options.stats { hudReader.take(words: words, hudPlace(at: captureStamp().name)) }
     let panel = seen.upgradePanel
+    // Every card's value goes into the battle's stats (TowerStats.swift).
+    noteTowerStats(panel)
     return panel.headingDown == nil ? nil : (seen, panel)
 }
 
@@ -829,6 +839,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let began = AwakeClock()
     let wave = driver.wave ?? 0
     var laps = Laps()
+    driver.infoReadThisVisit = []
     if ifAffordable {
         let closed = closeModal()
         takeGemsInSight(closed, during: "upgrade visit")
@@ -858,6 +869,13 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
     }
     laps.lap("upgrade visit: buying")
+    // Health and Damage's info, on their schedule, while the game is still paused (not from the
+    // Demon Mode watch: the pop-up would cover the health bar it watches).
+    if paused.paused, end == .stats, !stopRequested {
+        readScheduledInfo()
+        laps.lap("upgrade visit: info pop-ups")
+    }
+    writeTowerStats(why: "visit")
     let sweepNext = thenSweep && end == .stats && paused.paused && !stopRequested
     var pausedSeconds = paused.since.seconds()
     if !sweepNext {

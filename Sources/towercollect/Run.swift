@@ -347,6 +347,10 @@ func runStats() -> Never {
             // Demon Mode is tapped, a turn at a time (DemonMode.swift).
             standingProblem = nil
             watchForDemonMode()
+        } else if healthTraceDue() {
+            // A window of the health trace: the bar read on every frame (HealthTrace.swift).
+            standingProblem = nil
+            traceHealth()
         } else if let shot = takeShot() {
             standingProblem = nil
             switch showing(shot.image) {
@@ -608,10 +612,14 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Do
 
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
+    if options.stats { writeTowerStats(why: "stop") }
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     for line in utilityAccount(ran: Date().timeIntervalSince(launched)) { print(line) }
+    if let line = survivalAccount() { print(line) }
+    if driver.healthTrace.active != nil { endHealthTrace(why: "stop") }
+    if let line = healthTraceAccount() { print(line) }
     if options.stats, healthLooks.read + healthLooks.unread > 0 {
         print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
             + ". In \(healthCsvPath)."
@@ -788,6 +796,11 @@ func runMain() -> Never {
 
     if let path = options.cashRead {
         readCashPicture(path)
+        exit(0)
+    }
+
+    if let path = options.coinBonusesRead {
+        readCoinBonusesPicture(path)
         exit(0)
     }
 
@@ -1002,6 +1015,11 @@ func runMain() -> Never {
 
     if options.upgradesProbe {
         probeUpgrades()
+        exit(0)
+    }
+
+    if options.infoSurvey {
+        surveyInfo()
         exit(0)
     }
 

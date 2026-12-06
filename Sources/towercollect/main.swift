@@ -92,6 +92,15 @@
 //                          and back, about four seconds in which Total Enemies is not watched.
 //                          <n> makes that every n-th wave; 0 never. Counts go to utility.csv and
 //                          into each wave's row as "utility".
+//   --health-trace <k,m>   With --stats, an experiment: for k waves every m the modal is kept closed
+//                          and the tower's health bar read on every frame, each change written to
+//                          health-trace.csv with the wave the perk bar says. STATS is not read in
+//                          those waves, which have no rows. Needs health-glyphs.json. Off unless given.
+//   --survival-every <n>   With --stats, a Utility visit also drags on up to Damage Taken for a
+//                          second screenshot (Damage Taken, Bonus Health Gained, Health Regenerated,
+//                          Damage Blocked), about a second and a half more: every n-th visit (1 by
+//                          default), 0 never. Left out of a wave too short for it. Figures go to
+//                          survival.csv and into each wave's row as "survival".
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
 //                          modal must be open and STATS already scrolled to Total Enemies.
 //   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
@@ -136,6 +145,10 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --info-survey          Pause the battle on screen, open every in-run upgrade's info pop-up tab by
+//                          tab, record each (upgradeInfo, why "survey", every picture kept), print which
+//                          have OTHER DETAILS rows, and set the speed back. Once per game version:
+//                          70 to 90 seconds. Taps tabs, the list, card names; never a price.
 //   --perk-list            With --stats: after each perk the bar at the top of the battle screen shows
 //                          taken, close the modal, pause the game, tap the bar, read the game's
 //                          list of the battle's perks (dragging it to its end) and close it; and
@@ -159,8 +172,14 @@
 //                          Print the ROUND STATS rows a kept picture shows, as the driver reads them;
 //                          for a run's folder, the whole list from its round-stats-*.png.
 //   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
+//   --no-tower-stats-pass  With --stats: do not read the three tabs of upgrade cards through at a
+//                          battle's set-up (about 15 to 20 seconds paused). The cards' values are
+//                          still taken from every look at the panel the tool makes anyway.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
 //   --cash-read <picture>  Print the cash and the coins a kept picture's top left shows, and how long the read took.
+//   --coin-bonuses-read <picture>
+//                          Print the coin multiplier a kept picture of the battle screen shows, and
+//                          the All Coins Bonuses rows when the picture is of that pop-up.
 //   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
 //   --stats-sweep <waves>  With --stats: every <waves> waves (10 unless given; 0 never), scroll through
 //                          the whole STATS list and write every section's rows to stats-sections.jsonl.

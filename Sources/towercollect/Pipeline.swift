@@ -141,6 +141,8 @@ struct WaveJob: Sendable {
 struct RowContext: Sendable {
     var tournament = false
     var gameSpeed: Double? = nil
+    /// The coin multiplier the battle screen showed this battle (CoinBonuses.swift).
+    var coinMultiplier: Double? = nil
 }
 
 /// A screenshot of the STATS tab for the STATS lane.

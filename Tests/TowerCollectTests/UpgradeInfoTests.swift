@@ -182,3 +182,40 @@ extension SharedStateTests {
     }
 }
 }
+
+@Suite struct ScheduledInfoTests {
+    @Test func healthIsReadOnceABattleAndThenEveryFiftyWaves() {
+        #expect(healthInfoEveryWaves == 50)
+        #expect(healthInfoDue(lastRead: nil, wave: 1))
+        #expect(healthInfoDue(lastRead: nil, wave: nil))
+        #expect(!healthInfoDue(lastRead: 200, wave: 249))
+        #expect(healthInfoDue(lastRead: 200, wave: 250))
+        #expect(!healthInfoDue(lastRead: 200, wave: nil))
+        // A wave below the last read is another battle's count: read it again.
+        #expect(healthInfoDue(lastRead: 900, wave: 12))
+    }
+}
+
+extension SharedStateTests {
+@Suite struct ScheduledInfoEventTests {
+    // What opened a pop-up is recorded with it: "survey" for the schedule and --info-survey.
+    @Test func aPopUpReadOnTheScheduleSaysSo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let before = outDir
+        outDir = folder
+        defer { outDir = before }
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/upgrade-info-health.png").path
+        let image = try #require(loadImage(path))
+        let seen = Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image, words: recognise(image))
+        let read = try #require(UpgradeInfoRead(seen.words))
+        noteUpgradeInfo(seen, read, why: "survey")
+        let lines = try String(contentsOfFile: "\(folder)/events.jsonl", encoding: .utf8).split(separator: "\n")
+        let event = try #require(JSONSerialization.jsonObject(with: Data(lines.last!.utf8)) as? [String: Any])
+        #expect(event["kind"] as? String == "upgradeInfo")
+        #expect(event["why"] as? String == "survey")
+        #expect(event["level"] as? Int == 2009)
+        #expect((event["details"] as? [[String: String]])?.first?["value"] == "x1.96")
+    }
+}
+}
