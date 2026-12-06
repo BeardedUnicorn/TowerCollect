@@ -791,6 +791,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.coinBonusesRead {
+        readCoinBonusesPicture(path)
+        exit(0)
+    }
+
     if let path = options.healthRead {
         readHealthPicture(path)
         exit(0)

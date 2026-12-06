@@ -278,6 +278,8 @@ In order of what each settles for its cost:
 
 ### 2c. The coin multiplier and All Coins Bonuses (`coinBonuses`)
 
+**Built.** The multiplier did not move through a whole battle, so it is read once at each battle's set-up (and watched for a change), not on every look. See the README's "The coin multiplier and All Coins Bonuses".
+
 - **What it reads.**
   - The "xN" left of the Tier / Wave tile, on every look made with the modal closed.
   - Once a battle at the set-up, a tap on the multiplier opens All Coins Bonuses. Every row is read, and the

@@ -161,6 +161,9 @@
 //   --no-health-looks      With --stats: do not close the modal as each wave begins to read the tower's health bar.
 //   --health-read <picture>  Print the tower's health bar a kept picture of the battle screen shows, by each reader.
 //   --cash-read <picture>  Print the cash and the coins a kept picture's top left shows, and how long the read took.
+//   --coin-bonuses-read <picture>
+//                          Print the coin multiplier a kept picture of the battle screen shows, and
+//                          the All Coins Bonuses rows when the picture is of that pop-up.
 //   --health-learn <folder>  Make health-glyphs.json (the drawings the bar is read by) from the peek-*.png under a folder of runs.
 //   --stats-sweep <waves>  With --stats: every <waves> waves (10 unless given; 0 never), scroll through
 //                          the whole STATS list and write every section's rows to stats-sections.jsonl.

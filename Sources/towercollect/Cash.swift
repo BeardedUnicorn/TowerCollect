@@ -131,6 +131,32 @@ func coinsIn(_ words: [Word]) -> (text: String, value: Double)? {
     return nil
 }
 
+/// Where the coin multiplier is written: on the battle screen, left of the Tier / Wave tile, after
+/// a coin drawn at 0.396 across ("x194.25", the account's All Coins Bonuses total). Its ink is 0.42
+/// to 0.485 across and 0.541 to 0.556 down on the kept pictures (1284 × 1902). The speed "x5.0"
+/// stands right of the tile (0.70 across, 0.505 down), the cards' "x34.35" and the panel's "x1"
+/// lower (0.64 down and below), the main menu's "x180.80" higher (0.475 down): none is in the box.
+let coinMultiplierAcross = 0.40...0.50
+let coinMultiplierDown = 0.53...0.565
+
+/// The coin multiplier a look's words show, with its word (a click on it opens All Coins Bonuses):
+/// the x-figure in its box on a battle screen with nothing over it. The coin drawn before it now
+/// and then comes back as a letter of the word ("@ x194.25"): the last part is taken. Nil when the
+/// modal or a pop-up is over it.
+func coinMultiplierIn(_ words: [Word]) -> (text: String, value: Double, word: Word)? {
+    for word in words {
+        let across = Double(word.box.midX), down = Double(1 - word.box.midY)
+        guard coinMultiplierAcross.contains(across), coinMultiplierDown.contains(down) else { continue }
+        for part in latin(word.text).split(separator: " ").reversed() {
+            let text = String(part)
+            // Two decimals, as the game writes it: "x5.0" is the speed's form, not this one.
+            guard firstMatch(#"^[xX]\d+[.,]\d{2}$"#, in: text) != nil, let value = speedValue(of: text) else { continue }
+            return ("x" + String(text.dropFirst()).replacingOccurrences(of: ",", with: "."), value, word)
+        }
+    }
+    return nil
+}
+
 // MARK: - Which readings count
 
 /// One reading of the two figures, as it came.

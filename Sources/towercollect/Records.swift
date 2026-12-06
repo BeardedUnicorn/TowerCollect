@@ -188,6 +188,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if context.tournament { about["tournament"] = true }
     if let heat = reading.heatBarWave { about["heatBarWave"] = heat }
     if let speed = context.gameSpeed { about["gameSpeed"] = speed }
+    if let multiplier = context.coinMultiplier { about["coinMultiplier"] = multiplier }
     // The tower's health, on the waves a look was made with the modal closed (HealthBar.swift).
     if let health = health { about["health"] = health.fields }
     // The cash and the coins at the wave's last reading of the top left, and the coins gained

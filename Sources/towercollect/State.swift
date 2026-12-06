@@ -348,7 +348,11 @@ final class Driver: @unchecked Sendable {
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
     /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
-    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen) }
+    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value) }
+    /// The coin multiplier the battle screen shows, as read this battle (CoinBonuses.swift).
+    var coinMultiplier = CoinMultiplierWatch()
+    /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
+    var coinBonusesGivenUp = false
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
