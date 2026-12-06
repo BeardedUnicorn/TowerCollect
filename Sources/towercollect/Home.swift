@@ -123,7 +123,10 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                 sawScreen(.battle(modal: .none, popUp: nil))
             }
             let text = "\(health.current)/\(health.max)"
-            if text != home.written, !options.noHealthTrace || home.healthTrip != currentTrip {
+            // Once each wave whatever it shows (a bar at its top can stand still for a wave: 19 of 46
+            // rows went without health on the run of 2026-12-05 22:45), and every change but with
+            // --no-health-trace.
+            if home.healthTrip != currentTrip || (text != home.written && !options.noHealthTrace) {
                 home.written = text
                 home.healthTrip = currentTrip
                 recordHealth(health)

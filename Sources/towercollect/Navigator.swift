@@ -142,8 +142,15 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil, bare: Bool = fa
     guard (bare && given != nil) || tileInSight(image) else { return carefulSpeed(target, "the tile is not in sight beside the strip") }
     clickWindow = window
     for attempt in 0..<3 where !stopRequested {
-        guard let shown = speedInStrip(image) else { return carefulSpeed(target, "the strip could not be read") }
-        if abs(shown.value - target) < 0.001 { return .reached }
+        // The first burst goes by the speed the strip last read, where it read it, when that was
+        // in the last half minute and the speed is what the tool set it to: the read after the
+        // burst checks it, and a speed set by hand meanwhile costs one more burst. (A read of the
+        // strip before every burst was a tenth of each change.)
+        let known = attempt == 0 ? speedStripSeen.flatMap { $0.at.timeIntervalSinceNow > -30 && abs($0.value - (driver.speedSeen ?? -1)) < 0.001
+                                                             && abs($0.value - target) >= 0.001 ? $0 : nil } : nil
+        guard let shown = known.map({ (value: $0.value, x: $0.x, y: $0.y) }) ?? speedInStrip(image) else { return carefulSpeed(target, "the strip could not be read") }
+        if known != nil { timings.add("quick: set the speed, by the strip last read", 0) }
+        if abs(shown.value - target) < 0.001 { driver.speedSeen = target; return .reached }
         if attempt > 0 { timings.add("quick: set the speed, another burst", 0) }
         // The buttons sit either side of the number, a little under a tenth of the window away.
         let button = pointIn(window, fx: Double(shown.x) + (shown.value > target ? -0.075 : 0.075), fy: 1 - Double(shown.y))
@@ -151,23 +158,36 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil, bare: Bool = fa
         // did not take no longer costs another burst (eight changes in eighteen took two, on the
         // run of 2026-12-05 21:33).
         let clicks = max(1, speedClicks(from: shown.value, to: target, step: step)) + (target == 0 ? 2 : 0)
-        burst(button, count: clicks)
+        burst(button, count: clicks, quick: target == 0)
         // The strip changes as the clicks are taken: its pixels are watched until they have moved
         // from before the burst and stood still two frames, and then it is read once. (It was read
         // on every frame until two readings agreed: a request each, most of a second a change.)
-        let before = regionSignature(image, region: speedStrip)
-        var moved = false, still = StillWatch(frames: 2, tolerance: 1.5)
+        // The figure's own part of the strip: the strip runs across the battle, which never stands
+        // still, and a wait on it read the figure part way through the clicks (a second burst on
+        // eight changes in twenty-two, 2026-12-05 22:55). Still for three frames, longer than the
+        // clicks are apart; and a figure short of the one asked for is believed on two reads.
+        let figure = CGRect(x: Double(shown.x) - 0.07, y: Double(shown.y) - 0.022, width: 0.14, height: 0.044).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let before = regionSignature(image, region: figure)
+        var moved = false, still = StillWatch(frames: 3, tolerance: 1.5), reached = false, lastRead: Double? = nil
         guard let settled = waitUntil("the speed after a burst", deadline: QuickTiming.speedDeadline, in: window, { picture in
-            guard let now = regionSignature(picture, region: speedStrip) else { return false }
+            guard let now = regionSignature(picture, region: figure) else { return false }
             if !moved { moved = before.flatMap { now.distance(to: $0) }.map { $0 > 2 } ?? true }
-            guard moved, still.saw(now), let read = speedInStrip(picture)?.value else { return false }
-            return abs(read - target) < 0.001 || read != shown.value
+            guard moved, still.saw(now), let read = speedInStrip(picture) else { return false }
+            speedStripSeen = (read.value, read.x, read.y, Date())
+            reached = abs(read.value - target) < 0.001
+            defer { lastRead = read.value }
+            return reached || (read.value != shown.value && read.value == lastRead)
         }) else { return carefulSpeed(target, "the strip did not change after a burst") }
+        // That read says it: not read again.
+        if reached { driver.speedSeen = target; return .reached }
         image = settled
     }
-    if let shown = speedInStrip(image), abs(shown.value - target) < 0.001 { return .reached }
+    if let shown = speedInStrip(image), abs(shown.value - target) < 0.001 { driver.speedSeen = target; return .reached }
     return carefulSpeed(target, "three bursts did not bring the strip to x\(target)")
 }
+
+/// The speed the strip last read, where its figure stood, and when (`setSpeedQuick`).
+nonisolated(unsafe) var speedStripSeen: (value: Double, x: CGFloat, y: CGFloat, at: Date)? = nil
 
 private func carefulSpeed(_ target: Double, _ why: String) -> SpeedOutcome {
     timings.add("quick: set the speed, the careful way", 0)

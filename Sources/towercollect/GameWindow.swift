@@ -664,17 +664,21 @@ private func clickUnpooled(at point: CGPoint, press: Double, watch: Bool) {
 /// background the clicks go in one session: the notices and the corner click before the first
 /// press and after the last, not around each of them (nine clicks take the speed from x5.0 to
 /// x0.0, and a change of speed was most of a second).
-func burst(_ point: CGPoint, count: Int) {
+func burst(_ point: CGPoint, count: Int, quick: Bool = false) {
     let clicks = max(0, count)
     guard clicks > 0 else { return }
     if clickMode == .background, let window = clickWindow {
+        // `quick`: each press and each gap only a little longer than a frame (the game draws sixty a
+        // second), 45 ms a click: now and then the game misses one, so only where a click more
+        // does no harm (down to x0.0, which it goes no lower than). Otherwise 60 ms a click.
+        let (press, gap) = quick ? (0.02, 0.025) : (0.025, 0.035)
         autoreleasepool {
             backgroundBegin(window, at: point)
             for index in 0..<clicks {
                 backgroundMouse(.leftMouseDown, at: point, command: true, located: true, window)
-                Thread.sleep(forTimeInterval: 0.025)
+                Thread.sleep(forTimeInterval: press)
                 backgroundMouse(.leftMouseUp, at: point, command: true, located: true, window)
-                if index < clicks - 1 { Thread.sleep(forTimeInterval: 0.035) }
+                if index < clicks - 1 { Thread.sleep(forTimeInterval: gap) }
             }
             backgroundEnd(window)
         }

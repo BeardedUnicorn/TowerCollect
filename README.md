@@ -739,7 +739,7 @@ were measured on the runs of 2026-12-04 and 2026-12-05 and on saved screenshots:
 |---|---|---|
 | A sweep of STATS | 18 to 22 s, all of it paused | paused 6.3 to 7.7 s (7.1 on average); about 11 s in all, the rest with the game running |
 | A visit to the upgrade panel | 15 to 50 s paused | 4.6 s paused on average (2 s for a level or two); visits come whenever the cash buys something |
-| Setting the speed | about a dozen recognised looks, 0.4 s after each click | 1.0 s |
+| Setting the speed | about a dozen recognised looks, 0.4 s after each click | 0.77 s: most of it the clicks themselves (x5.0 to x0.0 is nine, each held and let go over a frame or more) |
 | Closing / opening the modal | 2 to 4 recognised looks each | 0.27 s / 0.39 s, by place |
 | The look at WAVE INFO each wave | 0.38 to 0.42 s | 0.27 s |
 | The health look each wave | 0.71 to 0.76 s | 0.50 s |

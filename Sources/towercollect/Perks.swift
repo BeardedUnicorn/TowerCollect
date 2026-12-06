@@ -708,6 +708,13 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
             let read = words ?? filmWords(image, regions: [kind.region])
             return (read, perksPlaced(in: read, catalog: catalog, ignoring: already))
         }
+        // A list the view holds whole (a battle's first few perks) does not scroll: dragging it only
+        // pulls it past its ends, and two frames of that had nothing in common (2026-12-05 23:00).
+        // Its rows end well above the panel's foot on the look made as it opened.
+        let opened = perksPlaced(in: seen.words, catalog: catalog, ignoring: already)
+        if attempt == 0, !opened.isEmpty, opened.count <= 6, (opened.map(\.y).max() ?? 1) < 0.80 {
+            return (opened.map(\.perk), 1, [seen.image])
+        }
         if driver.perks.leftAtEnd == nil || attempt > 0 {
             // Where the list stands is not known: to its top first.
             fromEnd = false
