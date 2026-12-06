@@ -28,6 +28,7 @@ private let catalogJSON = #"""
 {"index":24,"pool":"ultimate_weapon","name":"Golden Tower Bonus x1.5","maxLevel":1},
 {"index":40,"pool":"trade_off","name":"x1.50 Tower Damage, but Bosses Have 8x Health","maxLevel":1},
 {"index":41,"pool":"trade_off","name":"x1.80 Coins, but Tower Max Health -70%","maxLevel":1},
+{"index":44,"pool":"trade_off","name":"Ranged Enemies Attack Distance Reduced, but Tower Ranged Enemies Damage x3","maxLevel":1},
 {"index":47,"pool":"trade_off","name":"Tower Health Regen x8.00, but Tower Max Health -60%","maxLevel":1}
 ],"unlocks":[
 {"text":"Chain Lightning unlocked","perkIndex":11,"ultimateWeaponIndex":0},
@@ -39,7 +40,7 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
 
 @Suite struct PerkNameTests {
     @Test func theCatalogIsReadAsPerksTsWritesIt() throws {
-        #expect(catalog.perks.count == 14 && catalog.source == "@beardedunicorn/thetowersdk 3.9.0")
+        #expect(catalog.perks.count == 15 && catalog.source == "@beardedunicorn/thetowersdk 3.9.0")
         #expect(catalog.perks[12] == Perk(index: 41, pool: "trade_off", name: "x1.80 Coins, but Tower Max Health -70%", maxLevel: 1))
         #expect(throws: PerkError.self) { try parsePerkCatalog(Data(#"{"upgrades":[]}"#.utf8)) }
         #expect(catalog.unlocks.count == 3 && catalog.unlocks[2] == PerkUnlock(text: "Chrono Field unlocked", perkIndex: 11, ultimateWeaponIndex: 3))
@@ -303,6 +304,28 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
     @Test func aTradeOffCutToItsFirstLineIsStillNamed() {
         let cut = probedWords([("x1.82 coins, but tower max health", 0.549, 0.9)])
         #expect(perksListed(in: cut, catalog: catalog).first?.match.perk?.index == 41)
+    }
+
+    // 2026-12-06, wave 1818: a frame of the filmed list began with the second and third lines of
+    // the Ranged trade-off, and "damage x3" alone has the letters and the sign of "x1.15 Damage".
+    // The Ranged perk was not named, and Damage was recorded as taken again.
+    @Test func theWrappedEndOfATradeOffIsNoPerkOfItsOwn() {
+        #expect(!PerkText("damage x3").opensWithNumber && PerkText("x1.15 Damage").opensWithNumber)
+        #expect(catalog.match("damage x3").perk == nil)
+        #expect(catalog.match("x1.25 Damage").perk?.index == 1)
+        // A row's icon read as a letter before its number: still its perk.
+        #expect(PerkText("c x1.82 coins, but tower max health").opensWithNumber)
+        #expect(catalog.match("c x1.82 coins, but tower max health -70.0%").perk?.index == 41)
+        let cut = probedWords([("reduced, but ranged enemies", 0.509, 0.304), ("damage x3", 0.385, 0.329), ("x1.74 max health", 0.432, 0.392)])
+        #expect(perksListed(in: cut, catalog: catalog).map { $0.match.perk?.index } == [0])
+        let whole = probedWords([("Ranged enemies attack distance", 0.529, 0.280)]) + cut
+        #expect(perksListed(in: whole, catalog: catalog).map { $0.match.perk?.index } == [44, 0])
+    }
+
+    // The film reads the list up to just under its "Selected Perks" heading (0.767 up): a row of
+    // three lines at the top of the list has its first line at 0.72 up.
+    @Test func theFilmReadsTheTopRowWhole() {
+        #expect(perkFilmKind.region.maxY > 0.73 && perkFilmKind.region.maxY < 0.767)
     }
 
     @Test func whatTheScreenAlreadySaidIsNotTheLists() {
