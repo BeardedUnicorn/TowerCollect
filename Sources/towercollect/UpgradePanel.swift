@@ -378,13 +378,16 @@ func titleTierWave(_ key: String?) -> (tier: Int?, wave: Int?) {
 }
 
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.
-func startUpgrades(_ asked: String) -> UpgradeState {
+func startUpgrades(_ asked: String) -> UpgradeState? {
     let table: UpgradeTable, presets: [String: UpgradePreset]
     do {
         table = try loadUpgradeTable()
         presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
     } catch {
-        fail("--upgrades: \(error)")
+        // On by default and not asked for: the run goes on without buying.
+        guard options.upgradesByDefault else { fail("--upgrades: \(error)") }
+        say(warning("upgrades: \(error). Nothing is bought this run (--no-upgrades says so without this line)."))
+        return nil
     }
     let path = findGameExport()
     if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }

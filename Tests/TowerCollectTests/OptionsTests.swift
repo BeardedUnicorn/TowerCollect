@@ -10,6 +10,22 @@ import Testing
         do { _ = try parseOptions(arguments); return nil } catch { return (error as? OptionError)?.message }
     }
 
+    /// Everything is collected unless told otherwise: a bare command line is the whole run, each
+    /// part has its --no- switch, and a one-off mode is left as it was.
+    @Test func everythingIsOnByDefault() throws {
+        let bare = try parseOptions([])
+        #expect(bare.stats && bare.everyWave && bare.perkList && bare.upgrades == "auto" && bare.gems && bare.demonOnSecondWind)
+        #expect(try !parseOptions(["--no-perk-list"]).perkList)
+        #expect(try parseOptions(["--no-upgrades"]).upgrades == nil)
+        #expect(try !parseOptions(["--no-gems"]).gems)
+        #expect(try !parseOptions(["--no-demon"]).demonOnSecondWind)
+        let passive = try parseOptions(["--no-stats"])
+        #expect(!passive.stats && !passive.perkList && passive.upgrades == nil && !passive.gems)
+        let replay = try parseOptions(["--replay", "runs/one"])
+        #expect(!replay.stats && !replay.gems && replay.upgrades == nil)
+        #expect(try parseOptions(["--once"]).once)
+    }
+
     @Test func anOrdinaryCommandLineIsTaken() throws {
         let options = try parseOptions(["--stats", "--out", "runs/one", "--hours", "1.5", "--speed", "5.0", "--keep-every", "10"])
         #expect(options.stats && options.everyWave)
@@ -59,10 +75,10 @@ import Testing
     /// These were once taken and did nothing: --once under --stats ran until it was stopped.
     @Test func anOptionThatWouldDoNothingIsRefused() throws {
         #expect(refused("--stats", "--once") != nil)
-        #expect(refused("--speed", "5.0") == "--speed goes with --stats")
-        #expect(refused("--no-setup") == "--no-setup goes with --stats")
-        #expect(refused("--foreground-clicks") == "--foreground-clicks goes with --stats")
-        #expect(refused("--demon-on-second-wind") == "--demon-on-second-wind goes with --stats")
+        #expect(refused("--no-stats", "--speed", "5.0") == "--speed goes with --stats")
+        #expect(refused("--no-stats", "--no-setup") == "--no-setup goes with --stats")
+        #expect(refused("--no-stats", "--foreground-clicks") == "--foreground-clicks goes with --stats")
+        #expect(refused("--no-stats", "--demon-on-second-wind") == "--demon-on-second-wind goes with --stats")
         #expect(try parseOptions(["--stats", "--demon-on-second-wind"]).demonOnSecondWind)
         #expect(refused("--render", "120x34") == "--render goes with --replay")
         // Each is taken where it does something.

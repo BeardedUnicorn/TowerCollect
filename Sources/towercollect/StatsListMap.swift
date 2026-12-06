@@ -158,10 +158,12 @@ struct SweepRecording: Sendable, Equatable {
     /// 2026-12-05, at a frame every 0.09 s). The frames were a third of the view apart, each row on
     /// about four of them; 0.55 of the view keeps four or five rows of each in the next (`listShift`
     /// wants three labels in common) and reads a third as many.
-    var speed = 2.5
+    var speed = 3.2
     var spacing = 0.55
 
-    init(_ text: String?, speed: Double = 2.5, spacing: Double = 0.55) {
+    /// At home the list is filmed every wave with the game running, and the film is most of the
+    /// wave's cycle: 3.2 heights a second (from 2.5, 2026-12-05).
+    init(_ text: String?, speed: Double = 3.2, spacing: Double = 0.55) {
         (self.speed, self.spacing) = (speed, spacing)
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }
         if text == "pages" {

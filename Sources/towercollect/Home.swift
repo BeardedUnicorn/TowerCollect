@@ -29,6 +29,10 @@ import Foundation
 let waveFilmStops = [StatsListMap.Item(section: "Damage Taken", row: nil), StatsListMap.Item(section: "Utility", row: nil),
                      StatsListMap.Item(section: "Total Enemies", row: nil)]
 
+/// Swipes that fling the STATS list from its end to its top: three left it short of the top
+/// every time (4.7 window heights of list), and the next film flung it again.
+let statsFlings = 6
+
 /// What a stretch at home came to.
 enum HomeOutcome: Equatable {
     /// The tile shows another wave.
@@ -50,6 +54,13 @@ struct HomeState {
     var hudAt = Date.distantPast, gemsAt = Date.distantPast, barAt = Date.distantPast
     /// A wave the tile was read as and the modal's title then said was not so: passed over.
     var tileMisread: Int? = nil
+    /// The trip the bar was last written for (--no-health-trace writes it once a trip).
+    var healthTrip: Int? = nil
+    /// Each wave's work, for the speed governor; and whether the wave under way had work besides
+    /// its cycle (a visit, a perk read): such a wave says nothing of whether the cycle fits.
+    var work: [WaveWork] = []
+    var extraThisWave = false
+    var wavesSinceSpeedChange = 0
     /// The tower strip and the perk bar are read once a wave, at home after the turn.
     var stripDue = true, barDue = true
 }
@@ -100,8 +111,9 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                 sawScreen(.battle(modal: .none, popUp: nil))
             }
             let text = "\(health.current)/\(health.max)"
-            if text != home.written {
+            if text != home.written, !options.noHealthTrace || home.healthTrip != currentTrip {
                 home.written = text
+                home.healthTrip = currentTrip
                 recordHealth(health)
             }
         }
@@ -164,7 +176,7 @@ func waveCycle(newWave: (String, Double) -> Void) {
     let turnedAt = Date()
     guard let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }) else { return }
     defer {
-        if !stopRequested { _ = closeModalQuick() }
+        if !stopRequested, let window = findWindow(owner: options.app), let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
         home.stripDue = true
         home.barDue = true
     }
@@ -182,7 +194,55 @@ func waveCycle(newWave: (String, Double) -> Void) {
     filmStatsAtTurn(from: shot, ending: ending)
     visitWaveInfo(count: false)
     // Back to the list's top for the next wave's film, while the modal is open.
-    if !stopRequested, let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true) }
+    if !stopRequested, let window = findWindow(owner: options.app) {
+        flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings)
+        // Whether the cycle fitted the wave: the tile, once the modal is closed, already on another.
+        let after = closeModalQuick().flatMap(tileWave)
+        home.work = (home.work + [WaveWork(overran: after.map { $0 > (driver.wave ?? $0) } ?? false, extra: home.extraThisWave)]).suffix(6)
+        home.extraThisWave = false
+        home.wavesSinceSpeedChange += 1
+    }
+}
+
+/// One wave's work, as the speed governor counts it.
+struct WaveWork: Sendable, Equatable {
+    /// The next wave had begun before the cycle was done.
+    var overran: Bool
+    /// The wave had other work besides its cycle (a visit, a perk read).
+    var extra: Bool
+}
+
+/// When to slow the game so that each wave's cycle fits in it, rather than pausing (the user's
+/// choice, 2026-12-05): two of the last three waves with nothing but their cycle overran. One
+/// step down at a time, never under `floor`, three waves at least between steps, never up within
+/// a battle (the set-up puts back the speed asked for). The new speed, or nil to leave it.
+enum SpeedGovernor {
+    static func decide(recent: [WaveWork], current: Double, step: Double, floor: Double = 1, sinceChange: Int) -> Double? {
+        guard step > 0, sinceChange >= 3, current - step >= floor - 1e-9 else { return nil }
+        let plain = recent.filter { !$0.extra }.suffix(3)
+        guard plain.count >= 2, plain.filter(\.overran).count >= 2 else { return nil }
+        return current - step
+    }
+}
+
+/// The speed asked for (--speed): put back at each battle's set-up.
+nonisolated(unsafe) var chosenGameSpeed: Double? = nil
+
+/// The game slowed a step, from home (the modal closed), for its waves to hold their cycles.
+func lowerGameSpeed(to speed: Double) {
+    let from = options.gameSpeed
+    let outcome = setSpeedQuick(speed)
+    guard outcome.isAt(speed) else {
+        print(timePrefix(stamp()) + warning(String(format: "the game could not be slowed to x%.1f for each wave's STATS film to fit.", speed)))
+        home.wavesSinceSpeedChange = 0
+        return
+    }
+    if chosenGameSpeed == nil { chosenGameSpeed = from }
+    options.gameSpeed = speed
+    home.wavesSinceSpeedChange = 0
+    home.work = []
+    recordEvent("gameSpeedLowered", ["from": from, "to": speed, "wave": driver.wave ?? 0, "why": "the wave's STATS film overran two of the last three waves"])
+    print(timePrefix(stamp()) + paint(String(format: "⏬ game speed x%.1f → x%.1f: each wave's STATS film did not fit in the wave (two of the last three)", from, speed), .bold, .yellow))
 }
 
 /// The STATS list filmed from its top, with the modal open on it: the stop frames sent to their
@@ -194,7 +254,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)
     guard let window = findWindow(owner: options.app) else { return }
     var image = shot.image
     var words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])
-    if !(StatsListMap.place(words)?.topInView ?? false), let top = flingList(sweepRecording.kind, in: window, towardsTop: true) ?? picture(of: window) {
+    if !(StatsListMap.place(words)?.topInView ?? false), let top = flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings) ?? picture(of: window) {
         image = top
         words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])
     }
@@ -202,17 +262,27 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)
     let key = lastPanelKey, trip = currentTrip
     let began = AwakeClock()
     let filmedAt = captureStamp().name
-    let pass = filmPass(from: seen, pitch: nil, stops: waveFilmStops) { item, picture in
+    let pass = filmPass(from: seen, pitch: nil, stops: waveFilmStops) { item, frame in
         let (capturedAt, name) = captureStamp()
         switch item.section {
         case "Total Enemies":
             guard let ending = ending else { return }
             pipeline.read(StatsJob(path: "\(outDir)/\(name)-stats.png", capturedAt: capturedAt, name: "\(name)-stats.png", trip: ending.trip, crop: statsCropBox,
-                                   image: picture, moves: nil, endOfWave: true))
+                                   image: frame, moves: nil, endOfWave: true))
+            // A second frame a moment on, the list still held there: a gap between Total Enemies
+            // and the type rows (a Scatter's splits) is taken once two looks show it, and the list
+            // was read twice a second before (11 of 33 counts were left incomplete on one look,
+            // on the run of 2026-12-05 21:01).
+            pause(0.12)
+            if let again = picture(of: window) {
+                let (at, second) = captureStamp()
+                pipeline.read(StatsJob(path: "\(outDir)/\(second)-stats.png", capturedAt: at, name: "\(second)-stats.png", trip: ending.trip, crop: statsCropBox,
+                                       image: again, moves: nil, endOfWave: true))
+            }
         case "Utility":
-            pipeline.read(UtilityJob(capturedAt: capturedAt, name: "\(name)-utility.png", trip: trip, title: key, crop: statsCropBox, image: picture))
+            pipeline.read(UtilityJob(capturedAt: capturedAt, name: "\(name)-utility.png", trip: trip, title: key, crop: statsCropBox, image: frame))
         default:
-            pipeline.read(SurvivalJob(capturedAt: capturedAt, name: "\(name)-survival.png", trip: trip, title: key, crop: statsCropBox, image: picture))
+            pipeline.read(SurvivalJob(capturedAt: capturedAt, name: "\(name)-survival.png", trip: trip, title: key, crop: statsCropBox, image: frame))
         }
     }
     guard let pass = pass else {
@@ -226,7 +296,12 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)
 
 /// What is due from home, one at a time, each starting and ending on the battle screen.
 func homeDuties() {
-    if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+    let trip = currentTrip
+    var didDuty = true
+    defer { if currentTrip == trip, didDuty { home.extraThisWave = true } }
+    if let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {
+        lowerGameSpeed(to: speed)
+    } else if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
         // The wave's WAVE INFO screenshot did not read completely: one more.
         driver.extraLooks += 1
         if openModalQuick() != nil {
@@ -245,5 +320,7 @@ func homeDuties() {
         buyDuringRun(state, why: "cash", returnTo: .home)
     } else if let state = driver.upgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
         buyDuringRun(state, why: "waves", ifAffordable: true, returnTo: .home)
+    } else {
+        didDuty = false
     }
 }

@@ -301,11 +301,9 @@ private func reading(_ wave: Int, _ counts: [Int], tier: Int = 6) -> UtilityRead
     }
 
     @Test func theOptionSaysHowOftenOrNever() throws {
+        // Utility is read on every wave's film of STATS now (Home.swift): the option is refused.
         #expect(try parseOptions(["--stats"]).utilityEvery == 1)
-        #expect(try parseOptions(["--stats", "--utility-every", "4"]).utilityEvery == 4)
-        #expect(try parseOptions(["--stats", "--utility-every", "0"]).utilityEvery == 0)
-        #expect((try? parseOptions(["--utility-every", "2"])) == nil)
-        #expect((try? parseOptions(["--stats", "--utility-every", "often"])) == nil)
+        #expect((try? parseOptions(["--stats", "--utility-every", "4"])) == nil)
     }
 
     @Test func aLineOfTheCsvHasTheSixCountsInTheListsOrder() {

@@ -345,7 +345,8 @@ final class ReadPipeline: @unchecked Sendable {
         // The title is held to the wave the Wave Info lane read for this trip. The first STATS
         // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
         let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
-        var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) }) }
+        var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) },
+                                                  regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
         if job.endOfWave, let expected = expected { (read.tier, read.wave) = (expected.tier, expected.wave) }
         let stats = read
         if !job.endOfWave { noteStatsOff(stats, moves: job.moves) }

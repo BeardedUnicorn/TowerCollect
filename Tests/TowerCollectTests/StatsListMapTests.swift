@@ -171,9 +171,9 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
     @Test func theRecordingIsAskedForByTheEnvironment() {
         #expect(SweepRecording(nil) == SweepRecording(""))
         let usual = SweepRecording(nil)
-        #expect(usual.on && usual.speed == 2.5 && usual.spacing == 0.55)
-        // Frames 0.55 of the 0.66 view apart at 2.5 heights a second: one every 0.145 s.
-        #expect(abs(usual.kind.every - 0.55 * 0.66 / 2.5) < 1e-9)
+        #expect(usual.on && usual.speed == 3.2 && usual.spacing == 0.55)
+        // Frames 0.55 of the 0.66 view apart at 3.2 heights a second: one every 0.113 s.
+        #expect(abs(usual.kind.every - 0.55 * 0.66 / 3.2) < 1e-9)
         #expect(!SweepRecording("pages").on)
         let given = SweepRecording("2,0.4")
         #expect(given.on && given.speed == 2 && given.spacing == 0.4)

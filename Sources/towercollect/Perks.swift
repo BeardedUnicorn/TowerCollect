@@ -728,8 +728,12 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
         // The frames in the list's own order, top first: a film from the end went up it.
         let ordered = fromEnd ? Array(frames.reversed()) : frames
         driver.perks.leftAtEnd = !fromEnd
+        // The presses go past the list's length (the perks known and three more, or the whole
+        // catalog's), so the film is at the end: the list is pulled past it and springs back, and
+        // never stands still over the last frames (dropped for that on the run of 2026-12-05 21:01).
+        // What is checked is that no row went by between two frames.
         if let why = FilmCover.gap(frames.map { Dictionary($0.read.map { ($0.perk.match.name, $0.y) }, uniquingKeysWith: { a, _ in a }) },
-                                   minShared: frames.count > 2 ? 2 : 1, endSeen: nil) {
+                                   minShared: frames.count > 2 ? 2 : 1, endSeen: true) {
             timings.add("perk list: film dropped", 0)
             FileHandle.standardError.write("perks: the film did not cover the list (\(why), \(frames.count) frames)\n".data(using: .utf8)!)
             if attempt == 0 { continue }

@@ -470,10 +470,10 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
 
     @Test func thePerkOptionsAreTaken() throws {
         #expect(try parseOptions(["--stats", "--perk-list"]).perkList)
-        #expect(try !parseOptions(["--stats"]).perkList)
+        #expect(try !parseOptions(["--stats", "--no-perk-list"]).perkList)
         #expect(try parseOptions(["--perks-probe"]).perksProbe)
         #expect(try parseOptions(["--perks-read", "a.png"]).perksRead == "a.png")
-        #expect(throws: OptionError("--perk-list goes with --stats")) { try parseOptions(["--perk-list"]) }
+        #expect(throws: OptionError("--perk-list goes with --stats")) { try parseOptions(["--no-stats", "--perk-list"]) }
     }
 }
 
