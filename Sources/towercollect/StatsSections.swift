@@ -642,6 +642,16 @@ struct FilmedPass: @unchecked Sendable {
 /// when it has come to rest (`waitUntilStill`).
 let statsListRegion = CGRect(x: 0.15, y: 0.06, width: 0.7, height: 0.66)
 
+/// What the survival and Utility readers read of a STATS picture: the modal's list with its
+/// headings, down to its foot and up to the tab bar (`statsListRegion` cuts a row at each end), and
+/// on a ROUND STATS page its first rows, which stand higher (to 0.78). The words outside it, the
+/// battle behind the modal, the cash and the title, are left unread.
+let statsReadRegion = CGRect(x: 0.12, y: 0.015, width: 0.76, height: 0.79)
+
+/// The modal's title ("Tier 2 - Wave 2", at 0.82 to 0.85 down from the top in the kept pictures),
+/// read with `statsReadRegion` when the wave is to be read off it.
+let statsTitleRegion = CGRect(x: 0.12, y: 0.80, width: 0.76, height: 0.08)
+
 /// Films the pass down the list: the frames go to a `FrameReader` as they come, and are read
 /// there, three at a time; this does not wait for them. Nil when no film can be made (recording
 /// is off, the stream is not in use, or the map cannot place the look at the top).

@@ -82,12 +82,12 @@ func traceHealth() {
     while !stopRequested, Date().timeIntervalSince(began) < 1 {
         pollStop()
         guard var active = driver.healthTrace.active else { return }
+        // Each frame is read once, and its number is asked before its picture is copied out of the
+        // stream (ten megabytes), not after.
+        let number = camera.frameNumber
+        if camera.lastWay == "memory", number == frame { _ = camera.waitForFrame(after: number, timeout: 0.1); continue }
         guard let image = picture(of: window) else { pause(0.02); continue }
-        if camera.lastWay == "memory" {
-            let number = camera.frameNumber
-            if number == frame { _ = camera.waitForFrame(after: number, timeout: 0.1); continue }
-            frame = number
-        }
+        if camera.lastWay == "memory" { frame = number }
         let now = Date()
         // The wave, by the perk bar, about once a second: a small read of its line.
         if now.timeIntervalSince(barReadAt) >= 1 {

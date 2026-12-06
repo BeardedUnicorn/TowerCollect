@@ -92,7 +92,8 @@ func readSurvival(_ image: CGImage, title given: String? = nil) -> SurvivalReadi
     let shot = Shot(image)
     var anyWords = false
     for preparation in preparations.prefix(2) {
-        let words = recognise(shot, as: preparation)
+        // The list only: its cells, when asked again, are read from the whole picture (`shot`).
+        let words = recogniseParts(shot, as: preparation, regions: [statsReadRegion])
         if words.isEmpty {
             if recogniser.failure != nil { break }
             continue
