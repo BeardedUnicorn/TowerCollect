@@ -54,15 +54,6 @@ struct Options: Sendable {
     var demonOnSecondWind = false
     var battleWatch = false
     var statsSurvey = false
-    /// Under --stats the whole STATS list is swept every so many waves: 10 unless said, 0 never.
-    var statsSweep = 10
-    /// Under --stats the Utility section is visited every so many waves: 1 is every wave, 0 never.
-    var utilityEvery = 1
-    /// On a Utility visit, the survival sections above it are read too, every so many waves: 1 is
-    /// every visit, 0 never (Survival.swift).
-    var survivalEvery = 1
-    /// --health-trace K,M: the health bar read on every frame for K waves every M (HealthTrace.swift).
-    var healthTrace: (waves: Int, every: Int)? = nil
     var findGem: String? = nil
     var findDemon: String? = nil
     var learnSurvey: String? = nil
@@ -102,8 +93,6 @@ struct Options: Sendable {
     /// --coin-bonuses-read <picture>: the coin multiplier and All Coins Bonuses rows a picture shows.
     var coinBonusesRead: String? = nil
     var healthLearn: String? = nil
-    /// --no-health-looks: the modal is not closed as each wave begins to read the health bar.
-    var noHealthLooks = false
     /// --upgrades was not asked for: it is on by default, and a run without the presets or the
     /// in-run table carries on without it.
     var upgradesByDefault = false
@@ -192,6 +181,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         return fields.contains { $0 == nil } ? nil : fields.compactMap { $0 }
     }
     var given: Set<String> = []
+    // What the battle screen as home replaced (Home.swift, 2026-12-05), refused with what took its place.
+    let gone = ["--utility-every": "Utility is read on every wave's film of STATS", "--survival-every": "the survival sections are read on every wave's film of STATS",
+                "--health-trace": "the health bar is read on every frame at home, and every change goes to health.csv (--no-health-trace: once a wave)",
+                "--stats-sweep": "the whole STATS list is filmed every wave", "--no-health-looks": "the health bar is read on every frame at home"]
     while !args.isEmpty {
         let flag = args.removeFirst()
         given.insert(flag)
@@ -274,7 +267,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--coin-bonuses-read": options.coinBonusesRead = try value(flag)
         case "--no-tower-stats-pass": options.noTowerStatsPass = true
         case "--health-learn": options.healthLearn = try value(flag)
-        case "--no-health-looks": options.noHealthLooks = true
         case "--battle-watch": options.battleWatch = true
         case "--find-gem": options.findGem = try value(flag)
         case "--find-demon": options.findDemon = try value(flag)
@@ -282,21 +274,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--fold-names": options.foldNames = try value(flag)
         case "--dry-run": options.dryRun = true
         case "--stats-survey": options.statsSurvey = true
-        case "--stats-sweep":
-            guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--stats-sweep needs a number of waves (0 for none)") }
-            options.statsSweep = v
-        case "--utility-every":
-            guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }
-            options.utilityEvery = v
-        case "--health-trace":
-            let parts = try value(flag).split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
-            guard parts.count == 2, let waves = parts[0], let every = parts[1], waves > 0, every > waves else {
-                throw OptionError("--health-trace needs two whole numbers of waves, K,M: K waves traced every M, with M above K (such as 3,50)")
-            }
-            options.healthTrace = (waves, every)
-        case "--survival-every":
-            guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--survival-every needs a whole number of waves: 1 for every visit, 0 for never") }
-            options.survivalEvery = v
         case "--speed":
             // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
             guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
@@ -306,6 +283,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 throw OptionError("--reopen needs four fractions between 0 and 1: closeX,closeY,openX,openY")
             }
             options.reopen = parts
+        case let flag where gone[flag] != nil: throw OptionError("\(flag) is no more: \(gone[flag]!).")
         default: throw OptionError("unknown option: \(flag)")
         }
     }
@@ -325,14 +303,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         if !given.contains("--no-gems") { options.gems = true }
         if !given.contains("--no-demon") { options.demonOnSecondWind = true }
     }
-    // What the battle screen as home has replaced (Home.swift); TOWER_HOME=stats keeps the old way.
-    if homeMode {
-        let gone = ["--utility-every": "Utility is read on every wave's film of STATS", "--survival-every": "the survival sections are read on every wave's film of STATS",
-                    "--health-trace": "the health bar is read on every frame at home, and every change goes to health.csv (--no-health-trace: once a wave)"]
-        for (flag, instead) in gone.sorted(by: { $0.key < $1.key }) where given.contains(flag) {
-            throw OptionError("\(flag) is no more: \(instead). (TOWER_HOME=stats keeps the modal open on STATS, as before.)")
-        }
-    }
     // Looking every two seconds catches every wave at the game's fastest speed. Under --stats a
     // look is a screenshot of STATS, and the sooner a new wave is seen the sooner its WAVE INFO
     // is screenshotted, so it looks twice a second.
@@ -340,7 +310,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--survival-every", "--health-trace", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.

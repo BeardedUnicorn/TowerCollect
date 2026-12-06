@@ -363,23 +363,10 @@ final class Driver: @unchecked Sendable {
     /// and the tabs filmed in the visit under way.
     var upgradeMaps: [UpgradeTab: UpgradeListMap] = [:]
     var upgradeTabsFilmed: Set<UpgradeTab> = []
-    /// The health trace's windows (--health-trace, HealthTrace.swift).
-    var healthTrace = HealthTraceWatch()
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
     var roundStatsGivenUp = false
-    /// The wave the whole STATS list was last swept at (--stats-sweep), or the first wave seen of
-    /// the run or of the battle. Nil until a wave is seen.
-    var lastSweepWave: Int? = nil
-    /// `tripsBegun` when `lastSweepWave` was set: the waves seen since are counted too (`sweepDue`).
-    var lastSweepTrip: Int? = nil
-    /// A filmed sweep whose frames did not cover the list is made again at the next wave: the wave
-    /// it was made at. And how many in a row were dropped: after two, the next `pagedSweepsLeft`
-    /// sweeps read the list page by page, without filming it.
-    var sweepRetryAfterWave: Int? = nil
-    var sweepsDroppedInARow = 0
-    var pagedSweepsLeft = 0
     /// When the search for the Total Enemies section last failed during the run.
     var statsSearchFailedAt: Date? = nil
     /// Set once a capture has somewhere to write, so a failure knows there may be readings to save.

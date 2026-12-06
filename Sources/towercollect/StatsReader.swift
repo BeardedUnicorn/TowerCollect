@@ -40,10 +40,6 @@ struct StatsReading: Sendable {
     /// Read with the recogniser failing: by glyph alone, from where the rows last were
     /// (`StatsLayout`). Such a reading has no `more`.
     var fromLayout: Bool = false
-    /// Where the Total Enemies row stands going by the labels of the rows under it, as a fraction
-    /// of the height from the top: for a reading that is not complete, which may be so because
-    /// the list has come to rest a row from its place (`statsRowsStand`).
-    var rowsStand: Double? = nil
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
 
@@ -246,18 +242,6 @@ func statsTitle(byGlyph spelled: (tier: Int, wave: Int)?, read: (tier: Int, wave
     return title
 }
 
-/// Where the Total Enemies row stands, going by the rows under it: each label's middle less its
-/// place in the section, `pitch` apart; the middle of what they say, as a fraction of the height
-/// from the top. The first row is left out: it is the one a list a row off its place cuts in
-/// two, and the recogniser still reads the half. Nil with fewer than six labels.
-func statsRowsStand(_ labels: [(name: String, word: Word)], pitch: Double) -> Double? {
-    let stands = labels.compactMap { name, word -> Double? in
-        guard let index = statNames.firstIndex(of: name), index > 0 else { return nil }
-        return Double(1 - word.box.midY) - Double(index) * pitch
-    }
-    return stands.count >= 6 ? middle(stands) : nil
-}
-
 /// Each row's label among the words, by the row's name. The section's heading says
 /// "Total Enemies" too; the row is the one further left.
 func statsLabels(_ words: [Word]) -> [(name: String, word: Word)] {
@@ -382,7 +366,6 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             if panelAmount(count) != nil, isWrittenFigure(count) { read[name] = count }
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
-        if let pitch = utilityState.home.withLock({ $0?.pitch }) { reading.rowsStand = statsRowsStand(statsLabels(words), pitch: pitch) }
         var glyphRows: Set<String> = []
         for name in statNames {
             // By glyph, when every glyph of the count is a known drawing.
@@ -559,13 +542,6 @@ func readStatsByLayout(_ pixels: Pixels, _ layout: StatsLayout, expecting expect
 func betterAttempt(_ new: StatsReading, than best: StatsReading) -> Bool {
     if (new.wave != nil) != (best.wave != nil) { return new.wave != nil }
     return new.texts.count > best.texts.count
-}
-
-/// Whether a reading shows the list scrolled away from Total Enemies: words were read, and
-/// hardly any of the section's rows were among them. A screenshot the recogniser could not read
-/// shows no rows either, and says nothing about where the list is.
-func statsListLost(_ stats: StatsReading) -> Bool {
-    !stats.complete && !stats.unread && stats.texts.count < statNames.count / 2
 }
 
 /// --build-stats-templates: rebuilds the STATS set of the templates file from a folder's STATS

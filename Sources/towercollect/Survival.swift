@@ -169,61 +169,23 @@ func survivalCsvLine(_ reading: SurvivalReading, capturedAt: String, file: Strin
 }
 
 /// What the lane made of a visit's survival picture, for the driver to steer the next leg by.
-struct SurvivalFeedback: Sendable {
-    var trip: Int
-    var headingY: Double?
-    var found: Int
-}
-
-/// Everything the survival leg keeps. As `UtilityState`, each part belongs to one thread.
+/// What the survival readings keep. As `UtilityState`, each part belongs to one thread.
 final class SurvivalState: @unchecked Sendable {
-    // From the STATS lane to the driver.
-    let feedback = Mutex<SurvivalFeedback?>(nil)
     // The STATS lane's.
     var watch = SurvivalWatch()
     // The writer's.
     var byWave: [String: (reading: SurvivalReading, at: String, taken: Date?)] = [:]
     var skipped: [String: String] = [:]
     var readings = 0, completeReadings = 0, keptIncomplete = 0
-    // The driver's.
-    /// From Utility's view up to the survival view, as a fraction of the height: what the leg drags.
-    var gap: Double? = nil
-    var pending: (trip: Int, target: Double)? = nil
-    var lastTrip = -1_000
-    /// A leg's seconds, as the last ones went.
-    var legSeconds = 1.6
-    var legs = 0, skippedLegs = 0, emptyRunning = 0, secondsInAll = 0.0
-    var off = false
 
     func reset() {
-        feedback.withLock { $0 = nil }
         watch = SurvivalWatch()
         (byWave, skipped) = ([:], [:])
         (readings, completeReadings, keptIncomplete) = (0, 0, 0)
-        (gap, pending, lastTrip, legSeconds) = (nil, nil, -1_000, 1.6)
-        (legs, skippedLegs, emptyRunning, secondsInAll, off) = (0, 0, 0, 0, false)
     }
 }
 let survivalState = SurvivalState()
 
-/// From Utility's first row (where a visit puts it, `UtilityPlan.targetRows` under the list's top)
-/// to Damage Taken's heading two rows under the top: 22.6 rows up the list, less the one row between.
-enum SurvivalPlan {
-    static let targetRows = 2.0
-    static var rowsFromUtility: Double {
-        let up = -(StatsListMap.rows(from: .init(section: "Utility", row: "Recovery Packages"), to: .init(section: "Damage Taken", row: nil)) ?? -22.6)
-        return up - (UtilityPlan.targetRows - targetRows)
-    }
-
-    /// Whether this wave's visit takes the survival leg: due by `every` waves (trips), and the wave
-    /// leaves time for the visit with the leg and the closing looks after it.
-    static func takes(trip: Int, lastTrip: Int, every: Int, age: Double, lastWave: Double?, utilityTrip: Double, leg: Double, speed: Double) -> (due: Bool, fits: Bool) {
-        let due = every > 0 && trip - lastTrip >= every
-        return (due, UtilityPlan.worthLeaving(age: age, lastWave: lastWave, roundTrip: utilityTrip + leg, speed: speed))
-    }
-}
-
-/// A screenshot of the STATS tab scrolled to the survival sections, for the STATS lane.
 struct SurvivalJob: Sendable {
     var capturedAt: String
     var name: String
@@ -238,7 +200,6 @@ extension ReadPipeline {
     func read(_ job: SurvivalJob) {
         statsLane.async {
             var reading = timed("readSurvival") { readSurvival(job.image, title: job.title) }
-            survivalState.feedback.withLock { $0 = SurvivalFeedback(trip: job.trip, headingY: reading.headingY, found: reading.found) }
             survivalState.watch.check(&reading)
             let read = reading
             self.writer.async { survivalRead(read, name: job.name, crop: job.crop, image: job.image) }
@@ -291,12 +252,9 @@ func survivalFields(for reading: Reading, capturedAt: String) -> [String: Any] {
     return fields
 }
 
-/// The closing line: how many waves had their survival rows, and what the leg cost.
+/// The closing line: how many waves had their survival rows (read on each wave's film of STATS).
 func survivalAccount() -> String? {
     let state = survivalState
-    guard options.stats, options.survivalEvery > 0, state.legs + state.skippedLegs > 0 else { return nil }
+    guard options.stats, state.readings > 0 else { return nil }
     return "Survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked): read on \(state.readings) waves, \(state.completeReadings) complete, in \(survivalCsvPath)."
-        + (state.legs > 0 ? String(format: " The leg took %.2fs a visit.", state.secondsInAll / Double(state.legs)) : "")
-        + (state.skippedLegs > 0 ? " Left out of \(state.skippedLegs) wave\(state.skippedLegs == 1 ? "" : "s") too short for it." : "")
-        + (state.off ? " " + warning("The leg was given up (see the log).") : "")
 }

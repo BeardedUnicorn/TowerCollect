@@ -4,10 +4,10 @@ Records what The Tower shows during a battle, wave by wave, from screenshots of 
 
 TowerCollect watches a battle in The Tower – Idle Tower Defense and writes down, wave by wave, what
 the game's own Wave Info modal shows: every enemy's spawn chance, health, attack, speed and mass,
-the spawn rate and the skip counters. With `--stats` it also keeps the running count of every enemy
-type from the STATS tab, and it can work the game while it records:
+the spawn rate and the skip counters. It also keeps the running count of every enemy type from the
+STATS tab, and it works the game while it records (all of it on unless a `--no-…` switch says not):
 
-- read the whole STATS list every ten waves (`--stats-sweep`);
+- film the whole STATS list every wave, Utility and the survival sections with it;
 - claim the ad gem and the floating gem (`--gems`);
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - record a tournament's heat, which it has in place of perks (`--perk-list`);
@@ -115,8 +115,8 @@ own game and is kept out of git.
 | `cash.csv` | Under `--stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
 | `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
 | `health.csv` | Under `--stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
-| `health-trace.csv` | With `--health-trace K,M`: one line for each change of the tower's health bar while a window of the trace was open, read on every frame: `capturedAt`, the `wave` the perk bar said, `current` and `max` as the game wrote them and as numbers, and the `reader`. See "The health trace". |
-| `stats-sections.jsonl` | Under `--stats` (unless `--stats-sweep 0`): one line per pass through the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
+| `health-trace.csv` (until 2026-12-05) | With `--health-trace K,M`: one line for each change of the tower's health bar while a window of the trace was open, read on every frame: `capturedAt`, the `wave` the perk bar said, `current` and `max` as the game wrote them and as numbers, and the `reader`. See "The health trace". |
+| `stats-sections.jsonl` | Under `--stats`: one line per wave's film of the whole STATS list, every section's rows as text, under the game's own names (see "Names"); `sectionsRaw` and `sectionsFlagged` when a name was changed. |
 | `exports/` | Copies of the game's own export (`tool_export.json`), so the run carries the account it was played with. See below. |
 | `capture.log` | Every line the tool said, without colour. |
 | `*.png` | Screenshots. With `--save-all`, one per wave cut down to the panel, and the STATS screenshot each wave's count was read from. An incomplete reading's screenshot is always kept. `round-stats-<time>.png` (and `-2`, `-3`, …) are the screens of ROUND STATS at a battle's end. `perk-bar-<time>.png` is the top of the window as it was when a perk was seen taken, and `perks-<time>.png` the list of perks as it was read. In a tournament, `heat-<time>.png` and `overheat-<time>.png` are the two tabs of the heat modal as they were read. `coin-bonuses-<time>.png` is the All Coins Bonuses pop-up as it was read at a battle's set-up. `failed-<time>.png` is the game's window when the run gave up (the set-up could not do a step it needs, say). |
@@ -182,18 +182,12 @@ For a run made before that (its counts are in `stats.csv` all the same),
 **The tower's health.** The battle screen writes the tower's health on a bar at the bottom left,
 as `49.77B / 3.04B`: current, then maximum. Current is often the larger (Recovery Packages heal
 past maximum), and is written as the game writes it. The Tier / Wave modal covers that bar on both
-of its tabs, so under `--stats` the tool closes the modal for a moment as each wave begins, once
-its first count and its WAVE INFO are in hand: a click on the X, pictures until the bar reads
-(twice running, with the same maximum), a click on the Tier / Wave tile, pictures until STATS is
-back. Nothing is recognised on the way and the game is not paused. The count written for a wave
-is its last before the title turned, so it is not touched; what is given up is the looks at STATS
-for that moment at the wave's start. The run's closing lines say how long the looks took.
-`--no-health-looks` leaves them out. Three in a row that do not go as they should (the bar not
-read, or the modal not back by its place) end them for the run, with a `healthLooksOff` event.
-The bar is also read on every other look made with the modal closed: a look for a gem, a visit
-to the upgrade panel, the set-up.
+of its tabs; the tool's home is the battle screen with the modal closed (see "What `--stats` does
+to the game"), where the bar is read by its glyphs on every frame. Every change of it is written,
+and once each wave whatever it shows (`--no-health-trace`: once each wave only). The bar is also
+read on every other look made with the modal closed: a visit to the upgrade panel, the set-up.
 
-- Every such look is a line of `health.csv`.
+- Every such reading is a line of `health.csv`.
 - The row of a wave that had one carries `"health"`: `current` and `max` from the last look
   before the wave's title turned, `min` (the lowest `current` among the wave's looks),
   `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the
@@ -430,8 +424,6 @@ last three waves with nothing else to do ended before their cycle did, the game 
 from home, not paused: at most every three waves, never under x1, and the next battle starts at
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
 
-`TOWER_HOME=stats` keeps the modal open on STATS, as before 2026-12-05, for comparison.
-
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system,
   and says whether any part of a click moves the game's window among the others;
@@ -530,21 +522,12 @@ to its total, and a learned drawing that complete readings contradict twice is r
 
 ### Utility, every wave
 
-(Since 2026-12-05 these sections are read from each wave's film of STATS, stopped a moment on them: see "What `--stats` does to the game". What follows tells how the rows are read and checked; the visits it describes, and `--utility-every` and `--survival-every`, are the way of before, kept under `TOWER_HOME=stats`.)
-
 The Utility section's six rows (Recovery Packages, the three Free … Upgrade rows, Enemy Attack
-Levels Skipped, Enemy Health Levels Skipped) are read with every wave, not only on a sweep: what
-happens across one skipped wave or one boss wave cannot be seen every 75 waves.
-
-Utility is not on the screen the tool keeps. Between its first row and the Total Enemies row lie
-39 rows and four headings (Utility, Counts, Enemies Hit By, Killed With Effect Active): 46 rows'
-height, 1.8 times what the list shows, measured on the kept screenshots. So once a wave, right
-after the wave's WAVE INFO screenshot, the tool drags the list up to Utility (one drag, carried past the list's edge), takes one
-screenshot and drags back. The STATS reader's first reading of the list at rest says where the
-return left it; a list that comes to rest a row or more off is dragged back by what the row labels
-say, and one that is lost is found the slow way. The game is not paused. The counts are
-those two to three seconds into the wave (`utilityCapturedAt` says when), where `stats` is the count
-as the wave ended.
+Levels Skipped, Enemy Health Levels Skipped) are read with every wave: what happens across one
+skipped wave or one boss wave cannot be seen every 75 waves. Each wave's film of STATS stops a
+moment with Utility's heading at the top of the list's view, Counts under it, and that frame is
+read for them. The counts are those of the wave's first seconds (`utilityCapturedAt` says when),
+where `stats` is the count as the wave ended.
 
 - **Reading.** The six labels are found by the text recogniser and held to the six names (a
   label's place among the others counts too: Health Regenerated has a "Recovery Packages" of its
@@ -559,61 +542,18 @@ as the wave ended.
   shows as `attackSkips` and `healthSkips`: where they differ for a wave, the row has
   `utilitySkipsDiffer` (`{"attack": 1}` is Utility one ahead), and a difference that stands for
   five waves is said in the log. Nothing is hidden or put right.
-- **Cost.** A visit is two drags and two pictures: 1.7 seconds in which Total Enemies is not
-  watched, measured on 2026-12-04 at x5, where a wave is about eight (it was four drags and 3.6
-  seconds until then), and about 1.9 since the way back is held longer (`utilityVisitSeconds` in
-  each row; the closing lines give the average and the share of the run). The looks that close
-  the wave come after it. A wave too short to leave 1.2 seconds for them is not visited (going
-  by the last wave's length; nor is the part wave after a set-up), and a visit the wave turned
-  during is marked `utilityOverran`: that row's `stats` is the last look before the visit. When
-  three of twenty visits overrun, visits are made every second wave, then every fourth, up to
-  every eighth; twenty running that do not overrun bring them back (`utilityEvery` in
-  `events.jsonl`).
-- **The drags.** Each covers most of its way at once and the rest ever more slowly, and is held
-  before the lift, so the list is still when it is let go: drags at an even pace left it
-  coasting, and it came to rest two rows from where the next look had seen it. A short move
-  goes first, because the list does not follow a drag's first move. The list keeps some of a
-  drag's speed until it has been held still a while, and coasts on with what is left at the
-  lift: held 0.3 seconds, the way back coasted about two rows and now and then cut Total Enemies
-  in two, so it is held half a second.
-- **The return.** The picture taken on the way back only says the list is on STATS: it is taken
-  0.15 seconds after the lift, when the list may still be moving. A STATS screenshot is taken to
-  show the list at rest half a second after a drag lets go of it, and the first such reading after
-  the return, complete or not (a row cut by the list's top is placed by the rows under it), says
-  where the row came to rest. What the drags back fall short or go past by is learned from it, and
-  a row or more off is dragged back at once. After two readings of the list at rest that say
-  nothing of where the row is (or ten seconds with none: time away from STATS, as for a gem, does
-  not count) the section is found again the slow way.
-- **Steering.** Where Utility's first row landed is read off each visit's screenshot and corrects
-  the next visit's drags; so does where Total Enemies came to rest. Two visits running that show
-  nothing of Utility start a search with recognised looks (`utilityFound` or `utilityNotFound` in
-  `events.jsonl`); after three failed searches the visits stop for the run.
-- `--utility-every 4` visits every fourth wave; `--utility-every 0` never does.
-  `TOWER_UTILITY_DRAG=steps,secondsAStep,hold,settle` (default `16,0.015,0.5,0.15`) times the
-  drags; four more figures time the way there apart from the way back, a ninth is the wait
-  between two drags, and a tenth, `0`, goes back to several drags that stay inside the list.
-  `TOWER_UTILITY_DEBUG=1` says where each visit landed and where the list came to rest after it. How long each
-  part of the capture took is in `timings.json`; `TOWER_TIMING=1` adds it to the closing lines
-  (`TOWER_TIMING=2`: each one as it ends, on stderr).
-- A STATS screenshot taken with the list where the last complete reading left it (the same wave,
-  no drag since, and half a second or more after the last one let go of the list) is read by glyph alone, with no request to the text recogniser, when the glyphs
-  settle the title, all fourteen counts and the other sections' rows; any other is read as
-  before. `TOWER_STATS_BY_GLYPH=0` has the recogniser read every one; `=check` reads both ways
-  and says on stderr where they differ.
+- With `--save-all` each frame is kept as `<time>-utility.png`; an incomplete one always is. How
+  long each part of the capture took is in `timings.json`; `TOWER_TIMING=1` adds it to the closing
+  lines (`TOWER_TIMING=2`: each one as it ends, on stderr).
 
 ### The survival rows, every wave
-
-(Since 2026-12-05 these sections are read from each wave's film of STATS, stopped a moment on them: see "What `--stats` does to the game". What follows tells how the rows are read and checked; the visits it describes, and `--utility-every` and `--survival-every`, are the way of before, kept under `TOWER_HOME=stats`.)
 
 Above Utility in the list stand Damage Taken (Tower, Wall), Bonus Health Gained (From Death Wave),
 Health Regenerated (Lifesteal, Tower Health Regen, Wall Health Regen, Recovery Packages) and Damage
 Blocked (seven layers): what the tower took, and what kept it up, as running totals for the battle.
-The sweeps give them every ten waves; TheTowerSDK's survival model fits its hits to totals, and a
-wave's worth pins it far better than ten. So a Utility visit, after its picture of Utility, drags
-on about 21.6 rows up the list to put Damage Taken's heading two rows under the list's top, takes a
-second picture, and drags back to Utility's view; the visit's own way back to Total Enemies is then
-unchanged. The four sections are 21.2 rows with their headings, inside the 25.6 a picture of the
-list shows; with Utility and Counts they would not fit one.
+TheTowerSDK's survival model fits its hits to totals, and a wave's worth pins it far better than
+ten. Each wave's film stops a moment with Damage Taken's heading at the top of the list's view: the
+four sections are 21.2 rows with their headings, inside the 25.6 the view shows.
 
 - **Reading.** The rows are found by their names within their section (Recovery Packages, Flame
   Bot and Chrono Field are rows of other sections too; rows above the first heading in view are the
@@ -622,61 +562,32 @@ list shows; with Utility and Counts they would not fit one.
   agreeing, or a lone ring for "0". A form these rows write is a count, a total ("48.60B") or
   Bonus Health's "0.00". A total never falls within a battle: one below the last is left out and
   named in `survivalSuspect`, as Utility's are.
-- **Steering.** Where Damage Taken's heading landed corrects the next leg's drag, as Utility's
-  first row does the visit's.
-- **Cost.** About a second and a half more on a visit of 1.9 (two drags with the hold of the way
-  back, and a picture). The leg is made on a wave that leaves time for the visit with it and the
-  closing looks; on a shorter wave it is left out before the visit is (the row says
-  `survivalSkipped`). The visit's own timing is kept without the leg. Timings: `Utility visit:
-  survival drags`, `…: the survival picture`, `…: survival drags back`, and `readSurvival`.
-- `--survival-every 2` takes the leg every second visit; `--survival-every 0` never. Five pictures
-  running that show none of the sections end the leg for the run (`survivalOff` in `events.jsonl`).
-  With `--save-all` each picture is kept as `<time>-survival.png`; an incomplete one always is.
+- With `--save-all` each frame is kept as `<time>-survival.png`; an incomplete one always is.
 
-A sweep goes further: every ten waves it scrolls through the whole list, reads every
-section, writes one line to `stats-sections.jsonl`, and scrolls back to Total Enemies. Every row on
-the list is read whether the catalog has its name or not, so one the game adds is picked up. The
-game is paused for the pass down the list (the modal closed by its X, the speed set to zero, the
-modal opened by its tile), so that no wave goes by unread and the figures are all of one moment;
-but only while the list is filmed, about two and a half seconds. The game is then set going again, the
-frames are read on a lane of their own, the list is scrolled back to Total Enemies with the game
-running, and the sweep is written once its frames have been read: its line's `seconds` is the
-driver's time on it (from the pause to STATS again), and `pausedSeconds` the pause. (Until 2026-12-05 the game stood paused for all of it,
-the frames read and the list scrolled back: about 19 s a sweep.) A film whose frames do not cover
-the list is made again at the next wave (`statsSweep` with `dropped`); after two in a row the
-next five sweeps read the list page by page, paused, without filming it, as below. A
-sweep due within a fifth of its waves of a visit to the upgrade panel is made under that visit's
-pause. The waves are counted by the numbers the title shows, so waves skipped count as gone by,
-and from the first wave seen of each battle; but at least half as many waves must have been seen
-as numbers counted. A tournament's Intro Sprint goes ten wave numbers a wave, and had a sweep on
-almost every wave (16 in 28 waves on 2026-12-05, 342 s paused against 87 s played). The next sweep
-is counted from the wave the sweep's own title showed: one made as the title turned from 370 to 380
-is not made again at 380. `--stats-sweep 5` sweeps every five waves, and `--stats-sweep 0` never.
+### The whole list, every wave
+
+Each wave's film reads every section of the list, and writes one line to `stats-sections.jsonl`.
+Every row on the list is read whether the catalog has its name or not, so one the game adds is
+picked up. The frames are read on a lane of their own, and the line is written once they have
+been: its `seconds` is the film's time, and `paused` is false but for the set-up's, made with the
+game paused. A film whose frames do not cover the list is dropped (`statsSweep` with `dropped`),
+and the next wave's is made as usual.
 
 Where the list stands is known from one look. The catalog has the list's sections and rows in
 order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows
 and headings a look reads say which part of the list is in view, how far any other row is, and
-whether an end is in view. A sweep goes to the list's top by three quick swipes down it, with no
-hold before the lift, so the list coasts on after each and its top stops it; one look sees the top.
-Short of it, it is dragged the rest of the way by where the look places it (until 2026-12-05 that
-was the only way, a list's height a drag, each drag made not to coast). Going down, each drag is measured by how far the labels moved:
-one that moved the list under seven tenths of the others met the end, and the page it brought is
-the last (before, a drag that moved nothing was made to find the end, and another whenever the
-look after it caught the list springing back). Total Enemies is found the same way, after a sweep
-or whenever the list is lost: dragged to at once, and the next look checks. A look the catalog
-cannot place, with too few rows read or a part of the list the game has changed, goes the old way:
-one way to an end, and back.
+whether an end is in view. The film knows from it how far the list is to be dragged, and where to
+stop for the survival sections, Utility and Total Enemies. After the film the list is flung back
+to its top by six quick swipes up, with no hold before the lift, so it coasts on after each and
+its top stops it.
 
-The pass down the list is filmed. The window's stream sends sixty frames a second, so from the
-top the list is dragged to its end at an even speed without a stop, a frame is kept every 0.09
-seconds (about a fifth of the list's height apart, so every row is on three frames or so), and the
-frames are read as they come, three at a time. The pass is taken only when every two frames in a
-row have labels in common and the last shows the list's end; otherwise (outside a run, as
-`--stats-survey`) it is read page by page from the top, as before, and the `statsSweep` line says
-why in `recordingDropped`. The line's
-`way` is `recorded` or `pages`, and `pages` how many screenshots were read. `TOWER_SWEEP=pages`
-reads page by page; `TOWER_SWEEP=speed,every` (default `2.5,0.09`: heights a second, seconds between
-frames; it was `1.5,0.15`) films it otherwise.
+The window's stream sends sixty frames a second, so the list is dragged from its top to its end at
+an even speed without a stop but at those three stops, and a frame is kept every so often (a
+little over half the list's view apart, so every row is on two frames), each read for the list's
+part of the window as it comes. The film is taken only when every two frames in a row have labels
+in common and the last shows the list's end. `TOWER_SWEEP=speed,spacing` (default `3.2,0.55`:
+window heights a second, and how far apart the frames are as a part of the view) films it
+otherwise; `TOWER_SWEEP=pages` reads `--stats-survey`'s pass page by page.
 
 `./capture --stats-survey` makes one such pass on its own, keeps each screenshot as
 `survey-NN.png`, and prints the sections and rows it found, with how each figure was read.
@@ -1326,9 +1237,9 @@ try what a run does when the recogniser stops.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
 - **Utility missing or `utilityComplete` false for a stretch:** look at the kept `-utility.png`
-  files and the `suspect` column of `utility.csv`. "not in view" means the drags did not land on
-  the section (the next visits correct themselves, or a search is made); many `utilityOverran`
-  rows mean waves are too short for the visit at this speed: use `--utility-every` or a lower `--speed`.
+  files and the `suspect` column of `utility.csv`. "not in view" means the film's stop did not put
+  the section in view (a row the game has added above it moves it); a film dropped now and then
+  leaves its wave without one.
 - **`✗ text recognition is failing`:** the system's text recogniser stopped answering, and it does
   not come back for as long as the process lives. Seen on 2026-11-30, 2026-12-01 and 2026-12-02.
   On the last two, a Debug build of the tool (a `--ocr-file` or a probe, run from another
@@ -1372,8 +1283,10 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
 | `RoundStats.swift` | ROUND STATS at a battle's end. |
 | `CoinBonuses.swift` | The coin multiplier beside the tile, and the All Coins Bonuses pop-up read at the set-up. |
-| `HealthTrace.swift` | `--health-trace`: the health bar read on every frame for a window of waves. |
-| `Survival.swift` | The survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked), read on a leg of the Utility visit. |
+| `Home.swift` | The battle screen as home: the watch of each frame, each wave's cycle (STATS filmed, WAVE INFO), what is done from home, the speed governor. |
+| `ListFilm.swift` | A list filmed as it is dragged: the presses, the frames read as they come, whether they cover it, its rows put together. |
+| `UpgradeFilm.swift` | The upgrade panel's lists filmed: where each card stands, and a card found by that map. |
+| `Survival.swift` | The survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked), read from each wave's film of STATS. |
 | `TowerStats.swift` | The tower's stats as the upgrade cards show them: each card's value, the log of the battle's, and the pass of the three tabs at the set-up. |
 | `Perks.swift` | Perks: the catalog and its matcher, the bar that says when one was taken, the list that names them. |
 | `Pipeline.swift` | The reading lanes and what they hand to the writer. |

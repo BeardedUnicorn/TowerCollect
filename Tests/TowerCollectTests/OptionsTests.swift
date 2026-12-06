@@ -26,6 +26,19 @@ import Testing
         #expect(try parseOptions(["--once"]).once)
     }
 
+    /// What the battle screen as home replaced is refused, saying what took its place.
+    @Test func theOptionsOfStayingOnStatsAreRefused() throws {
+        for flag in [["--utility-every", "4"], ["--survival-every", "4"], ["--health-trace", "3,50"], ["--stats-sweep", "5"], ["--no-health-looks"]] {
+            let message: String? = { do { _ = try parseOptions(flag); return nil } catch { return (error as? OptionError)?.message } }()
+            #expect(message?.hasPrefix("\(flag[0]) is no more") == true, "\(flag[0])")
+        }
+        #expect(try parseOptions(["--no-health-trace"]).noHealthTrace)
+        #expect(try !parseOptions([]).noHealthTrace)
+        #expect(try parseOptions(["--stats", "--no-tower-stats-pass"]).noTowerStatsPass)
+        #expect(try parseOptions(["--info-survey"]).infoSurvey)
+        #expect(try parseOptions(["--coin-bonuses-read", "a.png"]).coinBonusesRead == "a.png")
+    }
+
     @Test func anOrdinaryCommandLineIsTaken() throws {
         let options = try parseOptions(["--stats", "--out", "runs/one", "--hours", "1.5", "--speed", "5.0", "--keep-every", "10"])
         #expect(options.stats && options.everyWave)

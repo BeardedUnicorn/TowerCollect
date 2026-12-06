@@ -457,17 +457,6 @@ final class HudReader: @unchecked Sendable {
         lane.async { [self] in take(words, place, reader: "look") }
     }
 
-    /// A picture of the battle screen with the modal closed: the panel beside the tile is read
-    /// for the tower's damage and regeneration when the lane comes to it (`stripLog`).
-    func readStrip(_ image: CGImage, _ place: Where) {
-        guard !outDir.isEmpty else { return }
-        lane.async {
-            let words = timed("tower strip read") { recogniseParts(image, [towerStripRegion]) }
-            let strip = towerStripIn(words)
-            if strip.damage != nil || strip.regen != nil { stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at) }
-        }
-    }
-
     private func take(_ words: [Word], _ place: Where, reader: String) {
         // The panel beside the tile, when the words are a whole window's with the modal closed.
         let strip = towerStripIn(words)

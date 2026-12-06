@@ -358,21 +358,14 @@ final class ReadPipeline: @unchecked Sendable {
             endsRead.insert(job.trip)
             endsRead = endsRead.filter { $0 > job.trip - 50 }
         }
-        if !job.endOfWave { noteStatsOff(stats, moves: job.moves) }
-        var homeY: Double? = nil
-        defer { if !job.endOfWave { noteStatsRest(stats, homeY: homeY, moves: job.moves) } }
         if stats.complete {
             lastStats = stats
-            if !stats.fromLayout, !job.endOfWave { homeY = noteStatsHome() }
             // Said once for a wave and a set of rows: STATS is read on every look.
             let said = "\(stats.wave ?? 0) \(stats.voteRows)"
             if !stats.voteRows.isEmpty, said != lastVoteSaid {
                 lastVoteSaid = said
                 print(paint("          · W\(stats.wave ?? 0) STATS read by vote: \(stats.voteRows.joined(separator: ", "))  (\(statNames.count - stats.voteRows.count) of \(statNames.count) rows by glyph)", .yellow))
             }
-        } else if !job.endOfWave, statsListLost(stats) {
-            // Hardly any of the section's rows: the list is no longer scrolled to Total Enemies.
-            statsLost.store(true, ordering: .relaxed)
         }
         // Said when it starts and when it ends. The screenshots are still taken and kept, so
         // the waves in between can be read again afterwards (--reread). A reading by layout that

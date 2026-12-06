@@ -845,7 +845,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
 /// over the bar it watches), or at home on the battle screen (Home.swift).
 enum VisitEnd: Sendable { case stats, battle, home }
 
-func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, thenSweep: Bool = false, returnTo end: VisitEnd = .stats) {
+func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
     let began = AwakeClock()
     let wave = driver.wave ?? 0
@@ -888,15 +888,11 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         laps.lap("upgrade visit: info pop-ups")
     }
     writeTowerStats(why: "visit")
-    let sweepNext = thenSweep && end == .stats && paused.paused && !stopRequested
-    var pausedSeconds = paused.since.seconds()
-    if !sweepNext {
-        let resumed = resumeAfterWork(paused, what: "to buy upgrades")
-        pausedSeconds = resumed.pausedSeconds
-        laps.lap("upgrade visit: unpause")
-        if !stopRequested, end == .stats, paused.pause != .battleOver, resumed.back != .battleOver { backToStats() }
-        laps.lap("upgrade visit: STATS again")
-    }
+    let resumed = resumeAfterWork(paused, what: "to buy upgrades")
+    let pausedSeconds = resumed.pausedSeconds
+    laps.lap("upgrade visit: unpause")
+    if !stopRequested, end == .stats, paused.pause != .battleOver, resumed.back != .battleOver { backToStats() }
+    laps.lap("upgrade visit: STATS again")
     nothingKnownSince = nil
     // The game stood still for the visit: the wave has not been standing all that time.
     driver.waveSeenAt = Date()
@@ -907,9 +903,8 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     if paused.paused { held["pausedSeconds"] = (pausedSeconds * 100).rounded() / 100 }
     recordEvent("upgradeVisit", held.merging(["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
                                  "seconds": (seconds * 100).rounded() / 100, "paused": paused.paused, "stats": result.lines.count,
-                                 "cardPreset": state.cardPreset ?? "", "sweepFollows": sweepNext, "waiting": state.waiting ?? "",
+                                 "cardPreset": state.cardPreset ?? "", "waiting": state.waiting ?? "",
                                  "interestReserve": state.interestReserve()?.cash ?? 0]) { first, _ in first })
-    if sweepNext { sweepDuringRun(handedOver: paused) }
 }
 
 /// The order a visit makes its buys in: the tab on show first, then the others, each in the order
@@ -990,18 +985,6 @@ func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
           let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
           let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
     guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every) else { return false }
-    return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
-}
-
-/// Whether the Demon Mode watch should visit the panel now (`watchForDemonMode`): as by the cash
-/// (`upgradesDueByCash`), but with the waves counted by the clock, since the watch sees no title:
-/// `cashVisitEvery` waves are taken as that many waves' length at the game's speed (`StallWatch`),
-/// counted from the watch's last visit.
-func upgradesDueInWatch(_ state: UpgradeState, now: Date = Date()) -> Bool {
-    guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(now: now), state.levelsKnown,
-          let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
-          let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
-    if let last = driver.demon.visitAt, now.timeIntervalSince(last) < Double(every) * StallWatch.waveSeconds / max(options.gameSpeed, 1) { return false }
     return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
 }
 
