@@ -613,6 +613,7 @@ func sayClosingSummary() {
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     for line in utilityAccount(ran: Date().timeIntervalSince(launched)) { print(line) }
+    if let line = survivalAccount() { print(line) }
     if options.stats, healthLooks.read + healthLooks.unread > 0 {
         print("Tower health: read on \(healthLooks.read) looks with the modal closed" + (healthLooks.unread > 0 ? ", unread on \(healthLooks.unread)" : "")
             + ". In \(healthCsvPath)."

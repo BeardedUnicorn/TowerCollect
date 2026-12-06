@@ -198,6 +198,8 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if let strip = strip { about["towerStrip"] = strip }
     // The STATS tab's Utility section for this wave, when the driver visited it (Utility.swift).
     for (name, value) in utilityFields(for: reading, capturedAt: capturedAt) { about[name] = value }
+    // Damage Taken, Bonus Health Gained, Health Regenerated and Damage Blocked (Survival.swift).
+    for (name, value) in survivalFields(for: reading, capturedAt: capturedAt) { about[name] = value }
     append(jsonLine(reading, capturedAt: capturedAt, file: name, stats: taken, more: about), to: jsonPath)
     guard reading.panelOpen else {
         print(timePrefix(capturedAt) + describe(reading))

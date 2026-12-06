@@ -312,6 +312,8 @@ In order of what each settles for its cost:
 
 ### 2d. Damage and healing rows every wave (`--survival-every N`)
 
+**Built**, every wave as the user chose: the leg is taken after the Utility picture and returns to Utility's view, so the visit's tuned way back is unchanged, and it is left out of a wave too short for it before the visit is. See the README's "The survival rows, every wave".
+
 - **What it reads.** Damage Taken, Bonus Health Gained, Health Regenerated and Damage Blocked, beside Utility.
   - Those four sections and Utility with Counts are more than one screenshot holds.
   - So the visit either takes a second screenshot after a short drag, or alternates the two views wave by wave.

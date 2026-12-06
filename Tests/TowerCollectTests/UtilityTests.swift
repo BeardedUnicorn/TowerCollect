@@ -344,6 +344,7 @@ extension SharedStateTests {
         previousUnkept = nil
         count = 0
         utilityState.reset()
+        survivalState.reset()
     }
 
     func wave(_ number: Int, attack: Int = 0, health: Int = 0) -> Reading {

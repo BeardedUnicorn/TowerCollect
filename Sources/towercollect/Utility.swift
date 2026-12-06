@@ -189,30 +189,19 @@ func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading
         for (read, placed) in zip(rows, places.rows + counts) {
             let name = read.row.label
             let isCount = read.row.section == "Counts"
-            if read.by == .glyph, let count = utilityCount(read.row.value) {
+            switch settleRowFigure(read, label: placed.label, shot: shot, accept: utilityCount) {
+            case .glyph(let count):
                 if isCount { reading.counts[name] = count } else { reading.texts[name] = count }
-                continue
-            }
-            var witnesses = read.saw.compactMap(utilityCount)
-            func agreed() -> String? { Dictionary(grouping: witnesses, by: { $0 }).first { $0.value.count >= 2 }?.key }
-            if agreed() == nil {
-                // The row's cell, shown without the inversion the first reading had.
-                let tall = placed.label.box.height
-                let cell = CGRect(x: 0.55, y: placed.label.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-                let text = recognise(shot, as: preparations[2], region: cell).map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-                if let count = utilityCount(text.isEmpty ? nil : cleanFigure(text)) { witnesses.append(count) }
-            }
-            if let count = agreed() {
+            case .vote(let count):
                 if isCount { reading.counts[name] = count; continue }
                 reading.texts[name] = count
                 reading.voteRows.append(name)
-            } else if read.by == .zero {
-                // A lone ring, which the recogniser drops more often than it reads.
+            case .zero:
                 if isCount { reading.counts[name] = "0"; continue }
                 reading.texts[name] = "0"
                 reading.voteRows.append(name)
-            } else if !isCount {
-                reading.suspect.append("\(name): not read" + (witnesses.isEmpty ? "" : " (the recogniser gave \(witnesses.joined(separator: ", ")))"))
+            case .unread(let witnesses):
+                if !isCount { reading.suspect.append("\(name): not read" + (witnesses.isEmpty ? "" : " (the recogniser gave \(witnesses.joined(separator: ", ")))")) }
             }
         }
         for name in utilityNames where !places.rows.contains(where: { $0.row.label == name }) { reading.suspect.append("\(name): not in view") }
@@ -221,6 +210,33 @@ func readUtility(_ image: CGImage, title given: String? = nil) -> UtilityReading
     reading.unread = !anyWords
     if reading.texts.isEmpty, reading.suspect.isEmpty { reading.suspect.append(anyWords ? "the Utility section was not in view" : "text recognition gave nothing") }
     return reading
+}
+
+/// How a row's figure was settled: spelled from the drawings, agreed by two of the recogniser's
+/// readings, a lone ring taken as "0", or not at all (with what the recogniser gave).
+enum RowFigure: Equatable, Sendable {
+    case glyph(String), vote(String), zero, unread(witnesses: [String])
+}
+
+/// A row's figure as the Utility and survival readers take it. Spelled from the STATS drawings,
+/// it stands when it is a form `accept` takes. Otherwise it is the recogniser's only when two of its
+/// readings agree: the whole screenshot, the row's cell alone, and the cell shown without the
+/// inversion the first reading had (asked here when the first two did not agree). A lone ring is
+/// "0", which the recogniser drops more often than it reads. One reading is not enough: the
+/// recogniser drops a lone digit and takes one digit for another, and these rows have no sum.
+func settleRowFigure(_ read: ReadRow, label: Word, shot: Shot, accept: (String?) -> String?) -> RowFigure {
+    if read.by == .glyph, let figure = accept(read.row.value) { return .glyph(figure) }
+    var witnesses = read.saw.compactMap { accept($0) }
+    func agreed() -> String? { Dictionary(grouping: witnesses, by: { $0 }).first { $0.value.count >= 2 }?.key }
+    if agreed() == nil {
+        let tall = label.box.height
+        let cell = CGRect(x: 0.55, y: label.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let text = recognise(shot, as: preparations[2], region: cell).map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if let figure = accept(text.isEmpty ? nil : cleanFigure(text)) { witnesses.append(figure) }
+    }
+    if let figure = agreed() { return .vote(figure) }
+    if read.by == .zero { return .zero }
+    return .unread(witnesses: witnesses)
 }
 
 // MARK: - The checks
@@ -890,6 +906,28 @@ func visitUtility() {
         searchForUtility()
         return
     }
+    // The survival leg's last picture corrects this one's drag (Survival.swift).
+    let legState = survivalState
+    if let pending = legState.pending, let answer = legState.feedback.withLock({ $0 }), answer.trip == pending.trip {
+        legState.pending = nil
+        if let landed = answer.headingY, answer.found >= 3, let gap = legState.gap {
+            legState.gap = gap + 0.5 * (pending.target - landed)
+            debug("the survival picture of trip \(pending.trip) landed \(String(format: "%+.2f", (landed - pending.target) / home.pitch)) rows from its place (\(answer.found) rows found)")
+        }
+        legState.emptyRunning = answer.found == 0 ? legState.emptyRunning + 1 : 0
+        if legState.emptyRunning >= 5, !legState.off {
+            legState.off = true
+            recordEvent("survivalOff", ["why": "five survival pictures running showed none of the sections"])
+            print(timePrefix(stamp()) + warning("five survival pictures running showed none of Damage Taken, Health Regenerated or Damage Blocked: the survival rows are not read again this run."))
+        }
+    }
+    let legPlan = SurvivalPlan.takes(trip: trip, lastTrip: legState.lastTrip, every: options.survivalEvery, age: driver.tripSeconds(at: began),
+                                     lastWave: state.lastWaveSeconds, utilityTrip: state.expectedTrip, leg: legState.legSeconds, speed: options.gameSpeed)
+    let takeLeg = !legState.off && legPlan.due && legPlan.fits
+    if !legState.off, legPlan.due, !legPlan.fits, case let (tier?, wave?) = titleTierWave(key) {
+        legState.skippedLegs += 1
+        pipeline.writer.async { survivalSkipped(tier: tier, wave: wave, why: "the wave was too short for it") }
+    }
     let titleY = Double(place.line.lowerBound + place.line.upperBound) / 2 / Double(place.height)
     // Drags stay inside the list: from just under the tabs to just above its foot.
     let top = titleY + 0.108, bottom = 0.958, listTop = titleY + 0.095
@@ -930,7 +968,9 @@ func visitUtility() {
     // Total Enemies (`utilityReturnLost`, which gives it a second and a half), while nothing
     // waits on these six counts.
     var taken: UtilityJob? = nil
+    var survivalTaken: SurvivalJob? = nil
     defer { if let job = taken { pipeline.read(job) } }
+    defer { if let job = survivalTaken { pipeline.read(job) } }
     if !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
         onStats = true
         taken = UtilityJob(capturedAt: shot.capturedAt, name: "\(shot.name)-utility.png", trip: trip, title: shown, crop: statsCropBox, image: shot.image)
@@ -939,6 +979,30 @@ func visitUtility() {
     }
     guard !stopRequested else { return }
     laps.lap("Utility visit: the picture there")
+    // The survival leg: on up the list to Damage Taken, a picture, and back to Utility's view, from
+    // where the way back to Total Enemies is the visit's own (Survival.swift).
+    var legSeconds = 0.0
+    if takeLeg, onStats, !stopRequested {
+        let legBegan = Date()
+        let legGap = legState.gap ?? SurvivalPlan.rowsFromUtility * home.pitch
+        legState.gap = legGap
+        legState.lastTrip = trip
+        scroll(legGap, down: true)
+        laps.lap("Utility visit: survival drags")
+        if !stopRequested, let shot = takeShot(), case .stats(let shown) = showing(shot.image) {
+            survivalTaken = SurvivalJob(capturedAt: shot.capturedAt, name: "\(shot.name)-survival.png", trip: trip, title: shown, crop: statsCropBox, image: shot.image)
+            legState.pending = (trip, listTop + SurvivalPlan.targetRows * home.pitch)
+            if shown != key { overran = true }
+        }
+        laps.lap("Utility visit: the survival picture")
+        if !stopRequested { scroll(legGap, down: false) }
+        laps.lap("Utility visit: survival drags back")
+        legSeconds = Date().timeIntervalSince(legBegan)
+        legState.legs += 1
+        legState.secondsInAll += legSeconds
+        legState.legSeconds += 0.3 * (min(legSeconds, 6) - legState.legSeconds)
+    }
+    guard !stopRequested else { return }
     if onStats { scroll(max(0, distance + state.backBias + (home.y - homeY)), down: false) }
     laps.lap("Utility visit: drags back")
     // Back on STATS? A picture says, by the title's glyphs: no recognised look, which took a
@@ -955,6 +1019,10 @@ func visitUtility() {
     if let job = taken {
         pipeline.read(job)
         taken = nil
+    }
+    if let job = survivalTaken {
+        pipeline.read(job)
+        survivalTaken = nil
     }
     laps.lap("Utility visit: the picture back")
     if !back {
@@ -975,8 +1043,10 @@ func visitUtility() {
     state.returnedAt = back ? Date() : nil
     let seconds = Date().timeIntervalSince(began)
     debug("trip \(trip): \(String(format: "%.2f", seconds))s" + (back ? "" : ", Total Enemies searched for") + (overran ? ", the wave turned meanwhile" : ""))
-    state.roundTrip += 0.3 * (min(seconds, 12) - state.roundTrip)
-    state.lastTrips = Array((state.lastTrips + [min(seconds, 12)]).suffix(3))
+    // What the visit takes without the survival leg, which is judged apart (`SurvivalPlan.takes`).
+    let utilitySeconds = max(0, seconds - legSeconds)
+    state.roundTrip += 0.3 * (min(utilitySeconds, 12) - state.roundTrip)
+    state.lastTrips = Array((state.lastTrips + [min(utilitySeconds, 12)]).suffix(3))
     state.secondsInAll += seconds
     let ranOver = overran
     if case let (tier?, wave?) = titleTierWave(key) { pipeline.writer.async { utilityVisited(tier: tier, wave: wave, seconds: seconds, overran: ranOver) } }

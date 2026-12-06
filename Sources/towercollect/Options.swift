@@ -58,6 +58,9 @@ struct Options: Sendable {
     var statsSweep = 10
     /// Under --stats the Utility section is visited every so many waves: 1 is every wave, 0 never.
     var utilityEvery = 1
+    /// On a Utility visit, the survival sections above it are read too, every so many waves: 1 is
+    /// every visit, 0 never (Survival.swift).
+    var survivalEvery = 1
     var findGem: String? = nil
     var findDemon: String? = nil
     var learnSurvey: String? = nil
@@ -276,6 +279,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--utility-every":
             guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--utility-every needs a whole number of waves: 1 for every wave, 0 for never") }
             options.utilityEvery = v
+        case "--survival-every":
+            guard let v = Int(try value(flag)), v >= 0, v <= 1000 else { throw OptionError("--survival-every needs a whole number of waves: 1 for every visit, 0 for never") }
+            options.survivalEvery = v
         case "--speed":
             // (No game speed is anywhere near a hundred; "inf" is a number to Double.)
             guard let v = Double(try value(flag)), v.isFinite, v > 0, v <= 100 else { throw OptionError("--speed needs a game speed above 0, such as 5.0") }
@@ -295,7 +301,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.stats, options.once {
         throw OptionError("--once does not go with --stats: a --stats run goes on until it is stopped, or for --hours")
     }
-    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--stats-sweep", "--utility-every", "--survival-every", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) goes with --stats")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.

@@ -92,6 +92,11 @@
 //                          and back, about four seconds in which Total Enemies is not watched.
 //                          <n> makes that every n-th wave; 0 never. Counts go to utility.csv and
 //                          into each wave's row as "utility".
+//   --survival-every <n>   With --stats, a Utility visit also drags on up to Damage Taken for a
+//                          second screenshot (Damage Taken, Bonus Health Gained, Health Regenerated,
+//                          Damage Blocked), about a second and a half more: every n-th visit (1 by
+//                          default), 0 never. Left out of a wave too short for it. Figures go to
+//                          survival.csv and into each wave's row as "survival".
 //   --no-setup             With --stats: skip the set-up and start switching tabs at once. The
 //                          modal must be open and STATS already scrolled to Total Enemies.
 //   --stats-probe          Print what --stats can find on the screen as it is. Clicks nothing.
