@@ -21,6 +21,16 @@
  *   options: [<run>…] --sdk-repo <folder> [--apply] [--update] [--out <folder>]
  *            [--sweep-every <waves>] [--min-waves <waves>]
  *
+ * TheTowerSDK is public, so a file is handed over trimmed: its description, provenance and notes,
+ * a `trimmed` summary (how many rows, which waves), and of its rows only the fields the SDK's
+ * tests declared they read, in the manifest's `keep`:
+ *
+ *   "keep": { "game-clock": ["gameplayTime", "realTime"], "upgrade-info": ["stat", "details"] }
+ *
+ * `wave` is always kept with a field; a kind `keep` does not name hands over no rows. A dotted
+ * path keeps one part of a row (`sections.Damage`). The full files stay in the staging folder on
+ * this machine. A file already in the SDK that one of its tests names is left as it is.
+ *
  * `--min-waves` leaves out a battle whose panel readings span fewer waves (default 10, so a battle
  * the capture met for a wave or two is not handed off).
  */
@@ -29,7 +39,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { MANIFEST } from './sdk-fixture-kinds.ts'
+import { EXTRA_ROW_ARRAYS, MANIFEST } from './sdk-fixture-kinds.ts'
 
 type Json = Record<string, any>
 
@@ -105,7 +115,68 @@ function testsNaming(file: string): string[] {
   return found
 }
 
-type Status = 'new' | 'same' | 'differs'
+// ---- Trimming
+
+const manifestFile = path.join(fixtures, MANIFEST)
+const ABOUT = 'The fixtures TowerCollect handed to this folder (its sdk-handoff.ts), by battle. key names the battle across handoffs (its first capture run, and battle number); tag is the suffix of its file names (null for the plain name). keep names, by kind, the row fields this package\'s tests read: a handoff writes only those (with wave), so a file holds a summary and no more of the player\'s runs than a test needs. tests/mechanics/towercollect-fixtures.test.ts checks every file listed.'
+const read: Json = existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, 'utf8')) as Json : {}
+const manifest: Json = { about: ABOUT, keep: read.keep ?? {}, battles: read.battles ?? [] }
+const keep = (manifest.keep ?? {}) as Record<string, string[]>
+
+/** The array of rows of each kind. */
+const ROWS: Record<string, string> = { 'wave-info-panel': 'readings', 'enemy-counts': 'waves', ...EXTRA_ROW_ARRAYS }
+
+/** Copies `from`'s value at a dotted path into `to`, where it has one. */
+function pick(from: Json, to: Json, dotted: string) {
+  const keys = dotted.split('.')
+  let source: any = from
+  for (const key of keys) {
+    if (source == null || typeof source !== 'object' || !(key in source)) return
+    source = source[key]
+  }
+  let target = to
+  for (const key of keys.slice(0, -1)) target = (target[key] ??= {}) as Json
+  target[keys.at(-1)!] = source
+}
+
+/** The fixture as handed over: its summary, and of its rows only the fields `keep` names. */
+function trim(fixture: Json, kind: string): Json {
+  const rows = (fixture[ROWS[kind]!] ?? []) as Json[]
+  const fields = keep[kind] ?? []
+  const waves = rows.map(row => row.wave).filter((wave): wave is number => typeof wave === 'number')
+  const out: Json = {
+    description: fixture.description,
+    provenance: fixture.provenance,
+    notes: fixture.notes,
+    trimmed: {
+      note: `Handed over by TowerCollect's sdk-handoff with only the row fields this package's tests read (the manifest's keep for ${kind}${fields.length ? `: ${fields.join(', ')}` : ': none, so no rows'}). The full file stays with the runs.`,
+      rows: rows.length,
+      waves: waves.length ? [Math.min(...waves), Math.max(...waves)] : null,
+      kept: fields,
+    },
+  }
+  if (fields.length) {
+    out[ROWS[kind]!] = rows.map((row) => {
+      const kept: Json = {}
+      for (const dotted of ['wave', ...fields]) pick(row, kept, dotted)
+      return kept
+    })
+  }
+  return out
+}
+
+/** Two-space JSON with each row on a line of its own, as the SDK's fixtures are. */
+function serialize(fixture: Json, rowsKey: string): string {
+  const lines = Object.entries(fixture).map(([key, value]) => key === rowsKey && Array.isArray(value)
+    ? `  ${JSON.stringify(key)}: [\n${value.map(row => `    ${JSON.stringify(row)}`).join(',\n')}\n  ]`
+    : `  ${JSON.stringify(key)}: ${JSON.stringify(value, null, 2).replace(/\n/g, '\n  ')}`)
+  return `{\n${lines.join(',\n')}\n}\n`
+}
+
+const handing = path.join(staging, 'trimmed')
+mkdirSync(handing, { recursive: true })
+
+type Status = 'new' | 'same' | 'differs' | 'tested'
 interface Planned { battle: Json, kind: string, file: string, status: Status }
 
 const planned: Planned[] = []
@@ -114,9 +185,13 @@ for (const battle of handoff.battles as Json[]) {
   if (battle.waves[1] - battle.waves[0] + 1 < minWaves) { skipped.push(battle); continue }
   for (const [kind, file] of Object.entries(battle.files as Record<string, string>)) {
     const target = path.join(fixtures, file)
+    writeFileSync(path.join(handing, file), serialize(trim(JSON.parse(readFileSync(path.join(staging, file), 'utf8')) as Json, kind), ROWS[kind]!))
+    // A file a test reads is kept whole: trimming it is the test's owner's call.
     const status: Status = !existsSync(target)
       ? 'new'
-      : readFileSync(target).equals(readFileSync(path.join(staging, file))) ? 'same' : 'differs'
+      : readFileSync(target).equals(readFileSync(path.join(handing, file)))
+        ? 'same'
+        : testsNaming(file).length ? 'tested' : 'differs'
     planned.push({ battle, kind, file, status })
   }
 }
@@ -127,10 +202,10 @@ for (const battle of handoff.battles as Json[]) {
   const mine = planned.filter(p => p.battle === battle)
   if (!mine.length) continue
   const count = (status: Status) => mine.filter(p => p.status === status).length
-  lines.push(`\n${label(battle)}: ${count('new')} new, ${count('differs')} differ, ${count('same')} the same`)
+  lines.push(`\n${label(battle)}: ${count('new')} new, ${count('differs')} differ, ${count('same')} the same${count('tested') ? `, ${count('tested')} read by tests and left as they are` : ''}`)
   for (const p of mine.filter(p => p.status !== 'same')) {
-    const tests = p.status === 'differs' ? testsNaming(p.file) : []
-    lines.push(`  ${p.status === 'new' ? '+' : '~'} ${p.file}${tests.length ? `  (read by ${tests.join(', ')})` : ''}`)
+    const tests = p.status === 'tested' ? testsNaming(p.file) : []
+    lines.push(`  ${p.status === 'new' ? '+' : p.status === 'tested' ? '=' : '~'} ${p.file}${tests.length ? `  (read by ${tests.join(', ')})` : ''}`)
   }
 }
 if (skipped.length) lines.push(`\nLeft out by --min-waves ${minWaves}: ${skipped.map(label).join('; ')}`)
@@ -144,15 +219,7 @@ if (!apply) {
   process.stdout.write(`\nNothing written. --apply adds ${planned.filter(p => p.status === 'new').length} new files${differ ? `; --apply --update also replaces ${differ} that differ` : ''}.\n`)
   process.exit(0)
 }
-for (const p of copying) copyFileSync(path.join(staging, p.file), path.join(fixtures, p.file))
-
-const manifestFile = path.join(fixtures, MANIFEST)
-const manifest: Json = existsSync(manifestFile)
-  ? JSON.parse(readFileSync(manifestFile, 'utf8')) as Json
-  : {
-      about: 'The fixtures TowerCollect handed to this folder (its sdk-handoff.ts), by battle. key names the battle across handoffs (its first capture run, and battle number); tag is the suffix of its file names (null for the plain name). tests/mechanics/towercollect-fixtures.test.ts checks every file listed.',
-      battles: [],
-    }
+for (const p of copying) copyFileSync(path.join(handing, p.file), path.join(fixtures, p.file))
 const now = new Date().toISOString()
 for (const battle of handoff.battles as Json[]) {
   // Every file of the battle now in the SDK, including one that differs and was kept as it was.
