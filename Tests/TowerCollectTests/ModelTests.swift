@@ -318,6 +318,56 @@ import Testing
         #expect(model.sweepCount == 0)
     }
 
+    @Test func aBattlesFiguresComeFromRoundStatsThenThePassesThenTheRows() {
+        let model = CaptureModel()
+        play(model, waves: 1...30)
+        var reading = StatsRecord(wave: 31)
+        reading.counts = ["Total Enemies": 1200]
+        reading.more = ["Coins/Coins Earned": "1.00M"]
+        model.record(reading)
+        #expect(model.battles[0].coins == "1.00M" && model.battles[0].figuresFrom == .rows)
+        model.record(SweepRecord(wave: 30, sections: ["Battle Report": ["Coins Earned": "2.00M", "Cells Earned": "40", "Real Time": "10m 0s", "Game Time": "40m 0s", "Coins Per Hour": "3.00M"]]))
+        #expect(model.battles[0].coins == "2.00M" && model.battles[0].cells == "40" && model.battles[0].figuresFrom == .sweep)
+        // A row read after the pass does not take its place, and nor does a pass after ROUND STATS.
+        model.record(reading)
+        #expect(model.battles[0].coins == "2.00M")
+        model.take(EventFacts(kind: "roundStats", fields: ["rows": 145, "sections": ["Battle Report": ["Coins Earned": "2.50M", "Cells Earned": "50", "Real Time": "12m 30s"]]]))
+        model.record(SweepRecord(wave: 30, sections: ["Battle Report": ["Coins Earned": "2.00M"]]))
+        let battle = model.battles[0]
+        #expect(battle.coins == "2.50M" && battle.cells == "50" && battle.figuresFrom == .roundStats)
+        // What ROUND STATS did not say stays as the pass had it.
+        #expect(battle.coinsPerHourGame == "3.00M" && battle.gameTime == "40m 0s")
+        #expect(battle.ranSeconds == 750 && battle.coinsPerHour == 12_000_000 && battle.ranWaves == 30)
+    }
+
+    @Test func aTimeOfTheBattleReportIsReadInSeconds() {
+        #expect(gameDuration("4h 24m 53s") == 15893)
+        #expect(gameDuration("20m 46s") == 1246)
+        #expect(gameDuration("1d 2h 3m 4s") == 93784)
+        #expect(gameDuration("") == nil && gameDuration("soon") == nil && gameDuration("12") == nil)
+    }
+
+    @Test func theRunsTotalsSayHowManyBattlesTheyAreOf() {
+        let model = CaptureModel()
+        play(model, waves: 1...30)
+        model.take(EventFacts(kind: "roundStats", fields: ["sections": ["Battle Report": ["Coins Earned": "2.00M", "Cells Earned": "10", "Real Time": "10m 0s"]]]))
+        model.take(EventFacts(kind: "battleEnded", fields: ["wave": 31, "killedBy": "Boss"]))
+        model.battleBegins()
+        play(model, waves: 1...60)
+        model.take(EventFacts(kind: "roundStats", fields: ["sections": ["Battle Report": ["Coins Earned": "6.00M", "Cells Earned": "30", "Real Time": "20m 0s"]]]))
+        model.battleBegins()
+        play(model, waves: 1...12)
+        let totals = model.totals
+        #expect(totals.battles == 3 && totals.tiers == [1])
+        #expect(totals.wavesRead == 102 && totals.wavesReached == 31 + 60 + 12)
+        #expect(totals.coins == 8_000_000 && totals.coinsBattles == 2 && totals.cells == 40)
+        // Per hour over the battles that have the figure: 8.00M in thirty minutes.
+        #expect(totals.coinsPerHour == 16_000_000 && totals.cellsPerHour == 80)
+        #expect(totals.bestWave?.battle == 2 && totals.bestCoins?.battle == 2 && totals.bestCoinsPerHour?.battle == 2)
+        #expect(totals.covered("8.00M", totals.coinsBattles) == "8.00M (2 of 3 battles)")
+        #expect(totals.covered("102", 3) == "102")
+    }
+
     @Test func aCaptureThatSeesNoNewWaveGoesQuietThenStalls() {
         let model = CaptureModel()
         play(model, waves: 1...20, withStats: false)

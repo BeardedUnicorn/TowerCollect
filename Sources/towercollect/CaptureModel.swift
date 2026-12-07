@@ -675,6 +675,7 @@ final class CaptureModel {
         }
         sweeps.append(sweep)
         learnRows(of: sweep)
+        noteBattle(sweep)
     }
 
     /// Something that happened in the game, for the events panel and the gem count.

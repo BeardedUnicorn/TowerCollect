@@ -16,9 +16,13 @@ struct EventFacts: Sendable {
     var numbers: [String: Double] = [:]
     var texts: [String: String] = [:]
     var flags: [String: Bool] = [:]
+    /// The Battle Report rows of an event that carries the STATS list (ROUND STATS, read when a
+    /// battle ends): the game's own account of the battle.
+    var report: [String: String] = [:]
 
     init(kind: String, fields: [String: Any], at: Date? = nil) {
         self.kind = kind
+        report = (fields["sections"] as? [String: [String: String]])?["Battle Report"] ?? [:]
         self.at = at ?? (fields["at"] as? String).flatMap { shotDate($0) ?? stampDate($0) }
         wave = fields["wave"] as? Int ?? titleWave(fields["title"] as? String)
         for (name, value) in fields {
@@ -53,8 +57,163 @@ struct BattleSummary: Sendable, Identifiable {
     var gems = 0
     var upgradeLevels = 0
     var upgradeCost = 0.0
+    /// The game's own account of the battle (its Battle Report), as written: the cells, its
+    /// per-hour figures (of game time), and how long the battle has run by the game's clock and
+    /// by the wall's. `coins` above is of the same account when `figuresFrom` says so.
+    var cells: String? = nil
+    var coinsPerHourGame: String? = nil
+    var cellsPerHourGame: String? = nil
+    var gameTime: String? = nil
+    var realTime: String? = nil
+    /// Where those figures and the coins were last taken from. A better source is never
+    /// overwritten by a worse one.
+    var figuresFrom: FiguresFrom? = nil
 
     var seconds: Double { max(0, lastAt.timeIntervalSince(began)) }
+
+    /// The Battle Report's rows are taken. ROUND STATS is the last word: nothing read after it
+    /// takes its place. Before it the newest reading stands, and since a battle's coins only
+    /// rise, a row read beside a count is newer than a pass when its coins are no fewer.
+    mutating func take(report: [String: String], from source: FiguresFrom) {
+        guard source == .roundStats || figuresFrom != .roundStats else { return }
+        if source == .rows, let have = coinsAmount, let given = report["Coins Earned"].flatMap(figureAmount), given < have { return }
+        func said(_ name: String) -> String? { report[name].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
+        guard said("Coins Earned") != nil || said("Cells Earned") != nil || said("Real Time") != nil else { return }
+        coins = said("Coins Earned") ?? coins
+        cells = said("Cells Earned") ?? cells
+        coinsPerHourGame = said("Coins Per Hour") ?? coinsPerHourGame
+        cellsPerHourGame = said("Cells Per Hour") ?? cellsPerHourGame
+        gameTime = said("Game Time") ?? gameTime
+        realTime = said("Real Time") ?? realTime
+        figuresFrom = max(figuresFrom ?? .rows, source)
+    }
+
+    /// The wave the battle got to: where it ended, or the last wave read.
+    var waveReached: Int { max(endedAt ?? 0, lastWave) }
+    var coinsAmount: Double? { coins.flatMap(figureAmount) }
+    var cellsAmount: Double? { cells.flatMap(figureAmount) }
+    var enemiesAmount: Double? { enemies.flatMap { figureAmount($0.replacingOccurrences(of: ",", with: "")) } }
+    /// How long the battle ran: by the game's own Real Time when it gave one (which counts the
+    /// part before the tool joined it, as its coins do), else from the first row to the last.
+    var ranSeconds: Double { realTime.flatMap(gameDuration) ?? seconds }
+    /// The waves that time was spent on: all the battle reached by the game's clock, and only
+    /// the ones between the first row and the last by the wall's.
+    var ranWaves: Int { realTime.flatMap(gameDuration) != nil ? waveReached : max(0, lastWave - firstWave) }
+    /// Coins and cells an hour of real time. Under a minute gives no rate.
+    var coinsPerHour: Double? { ranSeconds >= 60 ? coinsAmount.map { $0 / ranSeconds * 3600 } : nil }
+    var cellsPerHour: Double? { ranSeconds >= 60 ? cellsAmount.map { $0 / ranSeconds * 3600 } : nil }
+}
+
+/// Where a battle's coins, cells and times came from, the least sure first: the Coins Earned row
+/// read beside a wave's count, a pass through the whole STATS list, and ROUND STATS, the game's
+/// account when the battle has ended.
+enum FiguresFrom: Int, Sendable, Comparable, Codable {
+    case rows, sweep, roundStats
+    static func < (a: FiguresFrom, b: FiguresFrom) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// A time as the Battle Report writes one ("4h 24m 53s", "20m 46s", "1d 2h 3m 4s"), in seconds.
+func gameDuration(_ text: String) -> Double? {
+    var seconds = 0.0, parts = 0
+    for part in text.split(separator: " ") {
+        guard let unit = part.last, let amount = Double(part.dropLast()) else { return nil }
+        switch unit {
+        case "d": seconds += amount * 86400
+        case "h": seconds += amount * 3600
+        case "m": seconds += amount * 60
+        case "s": seconds += amount
+        default: return nil
+        }
+        parts += 1
+    }
+    return parts > 0 ? seconds : nil
+}
+
+// MARK: - A run's totals
+
+/// A run in figures, from its battles: what the Run totals view and the list of every run say.
+/// Coins and cells are had only for the battles whose figures were read, so each total says how
+/// many battles it is of.
+struct RunTotals: Sendable {
+    var battles = 0
+    var tiers: [Int] = []
+    /// Rows written, waves the battles got to (summed), and wave numbers the game never showed.
+    var wavesRead = 0
+    var wavesReached = 0
+    var skipped = 0
+    var seconds = 0.0
+    var coins = 0.0
+    var coinsBattles = 0
+    var cells = 0.0
+    var cellsBattles = 0
+    var gems = 0
+    var upgradeLevels = 0
+    var upgradeCost = 0.0
+    var enemies = 0.0
+    var enemiesBattles = 0
+    /// Per hour of real time, over the battles that have the figure.
+    var coinsPerHour: Double? = nil
+    var cellsPerHour: Double? = nil
+    var wavesPerHour: Double? = nil
+    /// The best battle by each measure: its number in the run and the figure.
+    var bestWave: (battle: Int, value: Double)? = nil
+    var bestCoins: (battle: Int, value: Double)? = nil
+    var bestCoinsPerHour: (battle: Int, value: Double)? = nil
+    var bestCells: (battle: Int, value: Double)? = nil
+    var longest: (battle: Int, value: Double)? = nil
+    var bestEnemies: (battle: Int, value: Double)? = nil
+
+    init(of list: [BattleSummary]) {
+        battles = list.count
+        var coinSeconds = 0.0, cellSeconds = 0.0, waveSeconds = 0.0, timedWaves = 0
+        func better(_ best: inout (battle: Int, value: Double)?, _ battle: Int, _ value: Double?) {
+            guard let value = value, value > (best?.value ?? -.infinity) else { return }
+            best = (battle, value)
+        }
+        for battle in list {
+            if !tiers.contains(battle.tier) { tiers.append(battle.tier) }
+            wavesRead += battle.rows
+            wavesReached += battle.waveReached
+            skipped += battle.skipped
+            seconds += battle.ranSeconds
+            gems += battle.gems
+            upgradeLevels += battle.upgradeLevels
+            upgradeCost += battle.upgradeCost
+            if let amount = battle.coinsAmount {
+                coins += amount
+                coinsBattles += 1
+                coinSeconds += battle.ranSeconds
+            }
+            if let amount = battle.cellsAmount {
+                cells += amount
+                cellsBattles += 1
+                cellSeconds += battle.ranSeconds
+            }
+            if let amount = battle.enemiesAmount {
+                enemies += amount
+                enemiesBattles += 1
+            }
+            if battle.ranWaves > 0, battle.ranSeconds >= 60 {
+                timedWaves += battle.ranWaves
+                waveSeconds += battle.ranSeconds
+            }
+            better(&bestWave, battle.id, Double(battle.waveReached))
+            better(&bestCoins, battle.id, battle.coinsAmount)
+            better(&bestCoinsPerHour, battle.id, battle.coinsPerHour)
+            better(&bestCells, battle.id, battle.cellsAmount)
+            better(&longest, battle.id, battle.ranSeconds)
+            better(&bestEnemies, battle.id, battle.enemiesAmount)
+        }
+        if coinSeconds >= 60 { coinsPerHour = coins / coinSeconds * 3600 }
+        if cellSeconds >= 60 { cellsPerHour = cells / cellSeconds * 3600 }
+        if waveSeconds >= 60 { wavesPerHour = Double(timedWaves) / waveSeconds * 3600 }
+    }
+
+    /// A total with how many of the run's battles it is of, when that is not all of them:
+    /// "1.20B (4 of 5 battles)".
+    func covered(_ text: String, _ have: Int) -> String {
+        have == battles || battles < 2 ? text : "\(text) (\(have) of \(battles) battles)"
+    }
 }
 
 // MARK: - Upgrades
@@ -221,6 +380,10 @@ extension CaptureModel {
             guard !battles.isEmpty else { return }
             battles[battles.count - 1].endedAt = facts.int("wave") ?? battles[battles.count - 1].lastWave
             battles[battles.count - 1].endedBy = facts.texts["killedBy"].flatMap { $0.isEmpty ? nil : $0 } ?? facts.texts["by"]
+        case "roundStats":
+            // The game's account of the battle that has just ended: the last word on its coins.
+            guard !battles.isEmpty else { return }
+            battles[battles.count - 1].take(report: facts.report, from: .roundStats)
         case "relaunched":
             relaunches = max(relaunches, facts.int("count") ?? 0)
         default:
@@ -255,8 +418,19 @@ extension CaptureModel {
     func noteBattle(_ reading: StatsRecord) {
         guard !battles.isEmpty, reading.complete else { return }
         if let total = reading.shown("Total Enemies") { battles[battles.count - 1].enemies = total }
-        if let coins = reading.more.first(where: { $0.key.hasSuffix("/Coins Earned") })?.value { battles[battles.count - 1].coins = coins }
+        if let coins = reading.more.first(where: { $0.key.hasSuffix("/Coins Earned") })?.value {
+            battles[battles.count - 1].take(report: ["Coins Earned": coins], from: .rows)
+        }
     }
+
+    /// A pass through the whole list has been recorded: the battle takes its Battle Report.
+    func noteBattle(_ sweep: SweepRecord) {
+        guard !battles.isEmpty, let rows = sweep.sections.first(where: { $0.name == "Battle Report" })?.rows else { return }
+        battles[battles.count - 1].take(report: Dictionary(rows.map { ($0.label, $0.value) }) { first, _ in first }, from: .sweep)
+    }
+
+    /// The run so far in figures.
+    var totals: RunTotals { RunTotals(of: battles) }
 
     // MARK: Rates
 
