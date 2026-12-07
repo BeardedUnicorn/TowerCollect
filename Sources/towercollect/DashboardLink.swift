@@ -53,6 +53,8 @@ final class DashboardLink {
     var dirty = true
     private var lastFlush = Date.distantPast
     private var show = DashShow()
+    /// The battle of the run being shown, when it is not the one in hand (1 is the first).
+    private var shownBattle: Int? = nil
     /// The last line sent of each kind: a frame that has not changed is not sent again.
     private var sent: [String: Data] = [:]
     private var loggedTo = -1
@@ -186,6 +188,19 @@ final class DashboardLink {
                 if model.replaying { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) }
             case "replayEnd":
                 if model.replaying { replayToEnd.store(true, ordering: .relaxed) }
+            // Another battle of the run: every view is of it until the keys say otherwise.
+            case "battleBefore":
+                let now = shownBattle ?? model.battles.count
+                if now > 1 { shownBattle = now - 1 }
+            case "battleAfter":
+                if let now = shownBattle { shownBattle = now + 1 >= model.battles.count ? nil : now + 1 }
+            case "open":
+                // The row picked in the Battles view: the newest battle is the first row.
+                guard let asked = request.show, DashView(rawValue: asked.view) == .battles, !model.battles.isEmpty else { break }
+                let id = model.battles.count - min(max(0, asked.pick), model.battles.count - 1)
+                shownBattle = id == model.battles.count ? nil : id
+            case "home":
+                shownBattle = nil
             default:
                 break
             }
@@ -221,10 +236,14 @@ final class DashboardLink {
                 send(dashboardLine(DashLog(lines: Array(lines[start..<min(lines.count, start + 500)]))))
             }
         }
-        sendChanged("status", dashboardLine(model.dashStatus()))
-        sendChanged("panels", dashboardLine(model.dashPanels()))
-        sendChanged("view", dashboardLine(model.dashView(show)))
-        if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { sendChanged("detail", dashboardLine(detail)) }
+        // Everything is of the battle being shown: the one in hand, or an earlier one opened.
+        if let battle = shownBattle, battle >= model.battles.count { shownBattle = nil }
+        model.withBattle(shownBattle) {
+            sendChanged("status", dashboardLine(model.dashStatus(scope: shownBattle.map { "#\($0)" } ?? "")))
+            sendChanged("panels", dashboardLine(model.dashPanels()))
+            sendChanged("view", dashboardLine(model.dashView(show)))
+            if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { sendChanged("detail", dashboardLine(detail)) }
+        }
         // The work has ended: the screen is left once the dashboard has been told the last of it.
         if model.finished { finish() }
     }

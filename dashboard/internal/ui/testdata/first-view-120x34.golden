@@ -1,5 +1,5 @@
  runs  play320 ●                                                                                                        
- Tier 1 · Wave 320   ● capturing   x5.0   8.0 s/wave   450 waves/h   0:42:44                                out/play320 
+ Tier 1 · Wave 320   ● capturing   x5.0   8.0 s/wave   450 waves/h   battle 2   0:42:44                     out/play320 
 ─ THIS WAVE ───────────────────────────────────────────── ─ TOTAL ENEMIES ──────────────────────────────────────────────
  Basic 70%    Fast 10%    Tank 12%    Ranged 8%            12,760     +40 in wave 319       2.50 per rate unit (run 3.15
  elites 3%    fleets 0%    boss —                          Basic       8,932   70.0%    +28  ████████████████████████   
@@ -8,7 +8,7 @@
  waves  320 read · paused 1% of the run                    Ranged        957    7.5%     +3  ████████████████████████   
  buys   Farm · $2.49M · +34 levels · next: Damage, 132 mo  Boss 0                                                       
                                                            coins 544.82M (446.51M/h) · cells 240 (197/h) · game time 4h 
-─  1 Enemies   2 Wave Info  3 Economy  4 Battle  5 Capture  │  Per wave  Per rate  By type  Mix  By 100                 
+─  1 Enemies   2 Wave Info  3 Economy  4 Battle  5 Capture  6 Run  │  Wave  Rate  Type  Mix  100s                       
  Enemies added per wave (STATS: Total Enemies, one wave to the next)                                                    
  ━━ enemies added                                                                                                       
       41┤                                                                                                               
@@ -31,4 +31,4 @@
  ● W200 ◆ +5 gems from the ad gems (705 now)                 317         +40   +28    +4    +5    +3   16  glyph/glyph  
  ● W151 rate 12→13                                           316         +40   +28    +4    +5    +3   16  glyph/glyph  
  ● W101 rate 11→12                                           315         +40   +28    +4    +5    +3   16  glyph/glyph  
- 320 waves · 0 incomplete · wave info 320 glyph 0 vote · stats 320 glyph 0 vote      ? keys · ← → view · l log · q stop 
+ battle 2 · 320 waves (332 in the run) · 0 incomplete · ◆ +5 gems (705)              ? keys · ← → view · l log · q stop 

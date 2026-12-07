@@ -390,17 +390,31 @@ final class CaptureModel {
     // What the run has done beside reading waves (DashboardData.swift).
     /// Every battle of the run, the one in hand last.
     var battles: [BattleSummary] = []
-    var upgrades = UpgradeTally()
-    var gemLog = GemTally()
-    var pauses = PauseTally()
+    /// What the run has bought, gained and paused for, and the same for each battle of it (in
+    /// step with `series`). The figures below are the run's, as they have always been, unless an
+    /// earlier battle is being shown: then they are that battle's own.
+    var runTallies = Tallies()
+    var battleTallies: [Tallies] = [Tallies()]
+    private var shownTallies: Tallies { showsBattleInHand ? runTallies : battleTallies[min(shownIndex, battleTallies.count - 1)] }
+    var upgrades: UpgradeTally {
+        get { shownTallies.upgrades }
+        set { runTallies.upgrades = newValue }
+    }
+    var gemLog: GemTally { shownTallies.gemLog }
+    var pauses: PauseTally { shownTallies.pauses }
     /// What the driver will do next, as it last said.
     var next = NextDue()
     /// The cash and the coins as the top left of the screen last showed them (Cash.swift). In a
     /// replay, each wave's as its row has them.
     var hud = LiveHud()
+    /// The cash and coins of the battle being shown: an earlier battle's are its last row's.
+    var shownHud: LiveHud {
+        guard !showsBattleInHand, let wave = waves.last else { return hud }
+        return LiveHud(cash: wave.cash, cashText: wave.cashText, coins: wave.coins, coinsText: wave.coinsText, cashAt: wave.at, wave: wave.wave)
+    }
     var relaunches = 0
     /// The game's own count of the waves its Wave Skip card skipped, as the last sweep read it.
-    var gameSkipped: String? = nil
+    var gameSkipped: String? { shownTallies.gameSkipped }
     /// The rows the run's sweeps have had ("Section/Label"), and how many sweeps there have been.
     var knownRows: [String: Int] = [:]
     var sweepsInRun = 0
@@ -446,6 +460,8 @@ final class CaptureModel {
 
     /// The names whose value changed in the newest wave, so the panel can light them up.
     var changedNow: Set<String> = []
+    /// The same, for the panel: nothing has just changed in a battle that is over.
+    var litNow: Set<String> { showsBattleInHand ? changedNow : [] }
 
     private var nextEvent = 0
 
@@ -550,6 +566,7 @@ final class CaptureModel {
             // The battle before keeps its series (a few of its passes), to be looked at again.
             settleBattleInHand()
             series.append(BattleSeries())
+            battleTallies.append(Tallies())
             addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
@@ -806,7 +823,7 @@ final class CaptureModel {
     /// How long it is since a new wave was read, against how long waves have been taking:
     /// level 1 past three wave-lengths, level 2 (stalled) past ten.
     var quiet: (seconds: Double, level: Int) {
-        guard !replaying, status == .capturing, let last = lastWaveAt else { return (0, 0) }
+        guard !replaying, showsBattleInHand, status == .capturing, let last = lastWaveAt else { return (0, 0) }
         let seconds = now.timeIntervalSince(last), pace = max(recentPace ?? 10, 3)
         return (seconds, seconds > 10 * pace ? 2 : seconds > max(3 * pace, 15) ? 1 : 0)
     }
@@ -948,6 +965,8 @@ enum DashView: Int, CaseIterable {
     case coins, upgrades, gems
     case battleStats, trends, battles
     case capture
+    // The run as a whole (added after the rest, so the numbers the others had stay theirs).
+    case runTotals, versus
 
     /// Its name on a wide terminal, a middling one and a narrow one.
     var names: (long: String, mid: String, short: String) {
@@ -966,8 +985,10 @@ enum DashView: Int, CaseIterable {
         case .gems: return ("Gems", "Gems", "Gems")
         case .battleStats: return ("Battle stats", "Stats", "Stats")
         case .trends: return ("Between passes", "Passes", "Pass")
-        case .battles: return ("Battles of the run", "Battles", "Runs")
+        case .battles: return ("Battles of the run", "Battles", "Btls")
         case .capture: return ("Capture", "Capture", "Capt")
+        case .runTotals: return ("Run totals", "Totals", "Total")
+        case .versus: return ("Battle by battle", "By battle", "Vs")
         }
     }
 
@@ -978,8 +999,9 @@ enum DashView: Int, CaseIterable {
         case .perWave, .perRate, .byType, .mix, .hundreds: return .enemies
         case .chances, .rareChances, .waveInfo, .skips: return .waveInfo
         case .coins, .upgrades, .gems: return .economy
-        case .battleStats, .trends, .battles: return .battle
+        case .battleStats, .trends: return .battle
         case .capture: return .capture
+        case .runTotals, .battles, .versus: return .run
         }
     }
 
@@ -990,14 +1012,24 @@ enum DashView: Int, CaseIterable {
     var key: Character { group.key }
 
     /// How many graphs it has of its own, which the left and right arrows go through.
-    var inner: Int { self == .capture ? captureViewNames.count : 1 }
+    var inner: Int { innerNames?.count ?? 1 }
     /// The names of its own graphs, where it has several.
-    var innerNames: [String]? { self == .capture ? captureViewNames : nil }
+    var innerNames: [String]? { self == .capture ? captureViewNames : self == .versus ? versusViewNames : nil }
+    /// What the , and . keys step through in it, when anything: "pick" is a row, which Enter opens.
+    var steps: String? {
+        switch self {
+        case .battleStats: return "page"
+        case .waveInfo: return "type"
+        case .trends: return "section"
+        case .battles: return "pick"
+        default: return nil
+        }
+    }
 }
 
 /// The groups the views are in. A group's key shows its first view, and pressed again its next.
 enum DashGroup: Int, CaseIterable {
-    case enemies, waveInfo, economy, battle, capture
+    case enemies, waveInfo, economy, battle, capture, run
 
     var names: (long: String, short: String) {
         switch self {
@@ -1006,14 +1038,19 @@ enum DashGroup: Int, CaseIterable {
         case .economy: return ("Economy", "Econ")
         case .battle: return ("Battle", "Battle")
         case .capture: return ("Capture", "Capt")
+        case .run: return ("Run", "Run")
         }
     }
 
-    /// The key that chooses it: 1 to 5.
+    /// The key that chooses it: 1 to 6.
     var key: Character { Character(String(rawValue + 1)) }
 
-    var views: [DashView] { DashView.allCases.filter { $0.group == self } }
+    /// Its views in the order of the tabs: the run's are in an order of their own.
+    var views: [DashView] { self == .run ? [.runTotals, .battles, .versus] : DashView.allCases.filter { $0.group == self } }
 }
+
+/// The Battle by battle view's graphs: one figure of each battle of the run.
+let versusViewNames = ["coins an hour", "waves reached", "minutes in battle", "enemies"]
 
 /// The Capture view's graphs, about how the reading went.
 let captureViewNames = ["how each wave was read", "seconds per wave", "time away at WAVE INFO", "read delay", "learning", "waves, pauses and disk"]

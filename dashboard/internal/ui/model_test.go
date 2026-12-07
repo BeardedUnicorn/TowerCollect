@@ -85,11 +85,12 @@ func TestAGroupsKeyShowsItsFirstViewAndThenItsNext(t *testing.T) {
 func TestTheArrowsGoThroughEveryViewAndTheCapturesGraphs(t *testing.T) {
 	model, _ := told(t)
 	press(model, "left")
-	if model.U.View(&model.S) != 15 || model.U.Capture != 5 {
+	// The last view is the run's battle by battle, which has four graphs of its own.
+	if model.U.View(&model.S) != 17 || model.U.Capture != 3 {
 		t.Fatalf("left of the first view is %d/%d", model.U.View(&model.S), model.U.Capture)
 	}
 	press(model, "left")
-	if model.U.View(&model.S) != 15 || model.U.Capture != 4 {
+	if model.U.View(&model.S) != 17 || model.U.Capture != 2 {
 		t.Fatalf("%d/%d", model.U.View(&model.S), model.U.Capture)
 	}
 	press(model, "right", "right")

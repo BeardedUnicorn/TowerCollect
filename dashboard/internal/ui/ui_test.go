@@ -113,8 +113,10 @@ func TestTheViewsSayWhatTheyAreOf(t *testing.T) {
 		11: {"+5 gems this run"},
 		12: {"The whole STATS list as written, at wave 320: pass 2", "Battle Report", "Damage Dealt"},
 		13: {"section 1 of 3", "Coins Earned", "544.82M"},
-		14: {"battle", "1–320"},
+		14: {"battle 2 of 2 is shown", "1–320", "1–12", "at wave 13, Boss", "▸"},
 		15: {"1 of 6", "How each wave was read"},
+		16: {"the run so far", "battle by battle", "546.02M", "coins an hour", "1 ended"},
+		17: {"Coins an hour of real time, battle by battle", "best: battle 2", "battle 1 ", " battle 2", "1 of 4: coins an hour"},
 	}
 	fixture(t, 150, 44, func(s *State, u *UI) {
 		if u.Capture != 0 {

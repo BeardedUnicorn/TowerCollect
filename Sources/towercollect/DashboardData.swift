@@ -298,11 +298,18 @@ struct NextDue: Sendable, Equatable {
     var relaunches = 0
 }
 
-// MARK: - The model's part
+// MARK: - What is counted from the events
 
-extension CaptureModel {
-    /// An event of the run, counted. (What the EVENTS panel says of it is `record(_: GameEvent)`.)
-    func take(_ facts: EventFacts) {
+/// The upgrades bought, the gems gained and the time the game was held paused, counted from the
+/// events: once for the whole run and once for each battle of it.
+struct Tallies: Sendable {
+    var upgrades = UpgradeTally()
+    var gemLog = GemTally()
+    var pauses = PauseTally()
+    /// The game's own count of the waves its Wave Skip card skipped, as the last sweep read it.
+    var gameSkipped: String? = nil
+
+    mutating func take(_ facts: EventFacts) {
         switch facts.kind {
         case "upgradePreset":
             upgrades.preset = facts.texts["to"].flatMap { $0.isEmpty ? nil : $0 }
@@ -311,10 +318,13 @@ extension CaptureModel {
         case "upgradeBought":
             guard let stat = facts.texts["stat"] else { return }
             let levels = facts.int("levels") ?? 0, cost = facts.numbers["cost"] ?? 0
-            let index = upgrades.rows.firstIndex { $0.stat == stat } ?? {
+            let index: Int
+            if let found = upgrades.rows.firstIndex(where: { $0.stat == stat }) {
+                index = found
+            } else {
                 upgrades.rows.append(UpgradeRow(stat: stat))
-                return upgrades.rows.count - 1
-            }()
+                index = upgrades.rows.count - 1
+            }
             upgrades.rows[index].levels += levels
             upgrades.rows[index].cost += cost
             if let level = facts.int("level") { upgrades.rows[index].level = level }
@@ -325,10 +335,6 @@ extension CaptureModel {
             if let cash = facts.numbers["cashAfter"] {
                 upgrades.cash = cash
                 upgrades.cashWave = facts.wave
-            }
-            if !battles.isEmpty {
-                battles[battles.count - 1].upgradeLevels += levels
-                battles[battles.count - 1].upgradeCost += cost
             }
         case "upgradeVisit":
             upgrades.visits += 1
@@ -361,7 +367,7 @@ extension CaptureModel {
             gemLog.looks += 1
         case "adGems":
             gemLog.looks += 1
-            let gained = gemsGained(facts)
+            let gained = Tallies.gemsGained(facts)
             if (facts.int("claimed") ?? 0) > 0 || gained > 0 {
                 gemLog.adClaims += max(1, facts.int("claimed") ?? 1)
                 gemLog.adGems += gained
@@ -371,11 +377,44 @@ extension CaptureModel {
             if facts.flags["found"] == false {
                 gemLog.floatingMisses += 1
             } else {
-                let gained = gemsGained(facts)
+                let gained = Tallies.gemsGained(facts)
                 gemLog.floatingTaken += 1
                 gemLog.floatingGems += gained
                 noteGems(gained, facts, "floating gem")
             }
+        default:
+            break
+        }
+    }
+
+    static func gemsGained(_ facts: EventFacts) -> Int {
+        guard let before = facts.int("gemsBefore"), let after = facts.int("gemsAfter") else { return 0 }
+        return max(0, after - before)
+    }
+
+    private mutating func noteGems(_ gained: Int, _ facts: EventFacts, _ what: String) {
+        gemLog.recent.append((facts.wave, facts.at, (gained > 0 ? "+\(gained) " : "") + what + (facts.int("gemsAfter").map { " (\($0) now)" } ?? "")))
+        if gemLog.recent.count > 40 { gemLog.recent.removeFirst(gemLog.recent.count - 40) }
+    }
+}
+
+// MARK: - The model's part
+
+extension CaptureModel {
+    /// An event of the run, counted. (What the EVENTS panel says of it is `record(_: GameEvent)`.)
+    func take(_ facts: EventFacts) {
+        precondition(lens == nil, "nothing is counted while an earlier battle is being shown")
+        // The run's own count, and the battle in hand's.
+        runTallies.take(facts)
+        battleTallies[battleTallies.count - 1].take(facts)
+        switch facts.kind {
+        case "upgradeBought":
+            guard facts.texts["stat"] != nil, !battles.isEmpty else { return }
+            battles[battles.count - 1].upgradeLevels += facts.int("levels") ?? 0
+            battles[battles.count - 1].upgradeCost += facts.numbers["cost"] ?? 0
+        case "adGems", "floatingGem":
+            let gained = Tallies.gemsGained(facts)
+            if gained > 0, facts.flags["found"] != false, !battles.isEmpty { battles[battles.count - 1].gems += gained }
         case "battleEnded":
             guard !battles.isEmpty else { return }
             battles[battles.count - 1].endedAt = facts.int("wave") ?? battles[battles.count - 1].lastWave
@@ -389,17 +428,6 @@ extension CaptureModel {
         default:
             break
         }
-    }
-
-    private func gemsGained(_ facts: EventFacts) -> Int {
-        guard let before = facts.int("gemsBefore"), let after = facts.int("gemsAfter") else { return 0 }
-        return max(0, after - before)
-    }
-
-    private func noteGems(_ gained: Int, _ facts: EventFacts, _ what: String) {
-        gemLog.recent.append((facts.wave, facts.at, (gained > 0 ? "+\(gained) " : "") + what + (facts.int("gemsAfter").map { " (\($0) now)" } ?? "")))
-        if gemLog.recent.count > 40 { gemLog.recent.removeFirst(gemLog.recent.count - 40) }
-        if gained > 0, !battles.isEmpty { battles[battles.count - 1].gems += gained }
     }
 
     /// A wave has been recorded (or given again with its count): the battle it is of takes it.
