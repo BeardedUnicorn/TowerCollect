@@ -428,6 +428,7 @@ extension CaptureModel {
         // The run's own count, and the battle in hand's.
         runTallies.take(facts)
         battleTallies[battleTallies.count - 1].take(facts)
+        if facts.kind == "battleStarted", waves.isEmpty { sawBattleStart = true }
         if !battles.isEmpty { battles[battles.count - 1].take(facts) }
         if facts.kind == "relaunched" { relaunches = max(relaunches, facts.int("count") ?? 0) }
     }

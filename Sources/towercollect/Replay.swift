@@ -174,13 +174,33 @@ extension CaptureModel {
             case .seam(let tier, let wave, let startSeen):
                 // The same rule the folders were joined by: a battle not ended, met part way
                 // at a wave no lower, is the one in hand; anything else is the next battle.
-                let next = BattleSummary(id: 0, tier: tier, firstWave: wave, lastWave: wave, began: now, lastAt: now)
-                if !(battles.last?.carriesOn(into: next, startSeen: startSeen) ?? false) { battleBegins() }
+                joinSeam(tier: tier, wave: wave, startSeen: startSeen)
                 addEvent("the tool was started again: the run's next folder", wave: wave, kind: .note)
             }
         }
         step.before.forEach(apply)
         record(step.wave, stats: step.stats)
         step.after.forEach(apply)
+    }
+
+    /// A folder of the run ends and its next begins with a wave of `tier` at `wave`. By the
+    /// rule the folders were joined by, a battle not ended and met part way at a wave no lower
+    /// is the one in hand carried on; anything else is the run's next battle.
+    func joinSeam(tier: Int, wave: Int, startSeen: Bool) {
+        let next = BattleSummary(id: 0, tier: tier, firstWave: wave, lastWave: wave, began: now, lastAt: now)
+        if let before = battles.last, !before.carriesOn(into: next, startSeen: startSeen) { battleBegins() }
+    }
+
+    /// The run's earlier folders, played in before a capture's first wave: the dashboard of a
+    /// tool started again shows the run whole. The capture is not a replay, and is not said to
+    /// have begun until its own first wave.
+    func preload(_ steps: [ReplayStep]) {
+        let was = (replaying: replaying, status: status)
+        replaying = true
+        for step in steps { replay(step) }
+        replaying = was.replaying
+        status = was.status
+        if let first = steps.first { startedAt = min(startedAt, first.wave.at) }
+        if !steps.isEmpty { addEvent("this start of the tool carries on a run: its \(battles.count == 1 ? "battle" : "\(battles.count) battles") so far read back from the folders before", kind: .note) }
     }
 }

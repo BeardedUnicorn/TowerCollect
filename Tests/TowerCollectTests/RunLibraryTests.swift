@@ -144,8 +144,9 @@ final class MadeUpRuns {
         let runs = MadeUpRuns()
         let first = runs.folder(at: 36000, waves: Array(1...20))
         let second = runs.folder(at: 39000, waves: Array(25...30), run: ["continues": first, "relaunch": ["count": 1, "reason": "crash"]])
-        // Said in an event, where the tool only knew at its first wave.
-        let third = runs.folder(at: 42000, waves: Array(31...33), events: [runs.event(42001, "continues", #""folder":"\#(second)""#)])
+        // Said in a file of its own, where the tool only knew at its first wave.
+        let third = runs.folder(at: 42000, waves: Array(31...33))
+        try? second.write(toFile: "\(runs.root)/\(third)/continues", atomically: true, encoding: .utf8)
         #expect(stitchRuns(runs.digests()).map { $0.folders } == [[first, second, third]])
     }
 
@@ -340,6 +341,63 @@ final class MadeUpRuns {
         #expect(status.state == "capturing" && status.scope == "2026-12-02T10-00-00")
         live.status = .paused
         #expect(other.dashStatus(live: live).state == "paused" && other.dashStatus(live: live).word == "another run · r returns")
+    }
+
+    @Test func aCaptureStartedAgainHasTheRunsEarlierFoldersPlayedInBeforeItsFirstWave() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20), events: [runs.event(36050, "adGems", #""claimed":1,"gemsBefore":10,"gemsAfter":13"#)])
+        let model = CaptureModel()
+        model.startedAt = Date()
+        var asked: [Int] = []
+        model.beforeFirstWave = { wave in
+            asked.append(wave.wave)
+            model.preload(replaySteps(folders: ["\(runs.root)/\(first)"]))
+            model.joinSeam(tier: wave.tier, wave: wave.wave, startSeen: model.sawBattleStart)
+        }
+        // A pass and a count that come before the capture's first wave wait for it.
+        model.record(SweepRecord(wave: 21, sections: ["Battle Report": ["Coins Earned": "21.50M"]]))
+        var reading = StatsRecord(wave: 21)
+        reading.counts = ["Total Enemies": 840]
+        model.record(reading)
+        #expect(model.sweeps.isEmpty && model.stats.isEmpty && model.status == .starting)
+        var wave = WaveRecord(tier: 7, wave: 21)
+        wave.at = (stampDate(MadeUpRuns.stamp(36300)) ?? Date())
+        model.record(wave)
+        // The battle the tool met part way is the last folder's, carried on: one battle, whole.
+        #expect(asked == [21] && model.beforeFirstWave == nil)
+        #expect(model.battles.map { "\($0.firstWave)–\($0.lastWave)" } == ["1–21"] && model.waves.count == 21)
+        #expect(model.battles[0].gems == 3 && model.battles[0].coins == "21.50M" && model.battles[0].figuresFrom == .sweep)
+        #expect(model.stats.last?.wave == 21 && model.sweeps.count == 1, "\(model.stats.map { $0.wave }) \(model.sweeps.count) \(model.sweepCount)")
+        // The capture is a capture still, said to have begun at its own first wave, and the
+        // run's clock is from the first folder's start.
+        #expect(!model.replaying && model.status == .capturing)
+        #expect(model.startedAt == stampDate(MadeUpRuns.stamp(36010)))
+        model.record(WaveRecord(tier: 7, wave: 22))
+        #expect(asked == [21] && model.waves.count == 22)
+        // A battle the tool saw begin is the run's next.
+        let other = CaptureModel()
+        other.take(EventFacts(kind: "battleStarted", fields: ["by": "RETRY"]))
+        other.beforeFirstWave = { wave in
+            other.preload(replaySteps(folders: ["\(runs.root)/\(first)"]))
+            other.joinSeam(tier: wave.tier, wave: wave.wave, startSeen: other.sawBattleStart)
+        }
+        other.record(WaveRecord(tier: 7, wave: 30))
+        #expect(other.battles.map { "\($0.firstWave)–\($0.lastWave)" } == ["1–20", "30–30"])
+    }
+
+    @Test func aStartAfterACrashNamesTheFolderItCarriesOn() throws {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        let live = "\(runs.root)/\(MadeUpRuns.stamp(36210))"
+        // The folder before was written to a moment ago: it is the run this start was in.
+        #expect(folderCarriedOn(by: live) == first)
+        // One last written to long before is another sitting's.
+        #expect(folderCarriedOn(by: live, now: Date().addingTimeInterval(runRelaunchGapSeconds + 60)) == nil)
+        #expect(folderCarriedOn(by: "\(runs.root)/\(MadeUpRuns.stamp(100))") == nil)
+        // What the folder then says of itself is how the library joins it.
+        let library = RunLibrary(root: runs.root, live: MadeUpRuns.stamp(36210), liveContinues: first, liveRelaunch: 1, cacheFolder: nil)
+        library.readNow()
+        #expect(library.liveRun?.folders == [first, MadeUpRuns.stamp(36210)])
     }
 
     @Test func aRunsNameIsItsStartWithoutTheYear() {

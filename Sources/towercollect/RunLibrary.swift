@@ -241,7 +241,10 @@ func digestFolder(_ path: String) -> FolderDigest? {
     guard let started = (run?["startedAt"] as? String).flatMap({ iso.date(from: $0) }) ?? stampDate(name) else { return nil }
     var digest = FolderDigest(name: name, started: started, app: run?["app"] as? String, lastAt: started)
     if let relaunch = run?["relaunch"] as? [String: Any], let count = relaunch["count"] as? Int { digest.relaunch = count }
+    // Which folder it carries on: said when it was started (after a crash), or when its first
+    // wave showed it (started again by hand, in the file `continues`).
     digest.continues = run?["continues"] as? String
+        ?? (try? String(contentsOfFile: "\(path)/continues", encoding: .utf8)).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
 
     // The rows: each battle's waves, its last count and its coins.
     var battles: [BattleSummary] = []
@@ -296,14 +299,13 @@ func digestFolder(_ path: String) -> FolderDigest? {
     for (index, coins) in rowCoins { battles[index].take(report: ["Coins Earned": coins], from: .rows) }
 
     // The events: how each battle ended, the game's account of it, its gems and upgrades.
-    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "\"continues\""]
-    for object in jsonLines("\(path)/events.jsonl", having: counted.map { $0.hasPrefix("\"") ? "\"kind\":\($0)" : "\"kind\":\"\($0)\"" }) {
+    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought"]
+    for object in jsonLines("\(path)/events.jsonl", having: counted.map { "\"kind\":\"\($0)\"" }) {
         guard let kind = object["kind"] as? String else { continue }
         let facts = EventFacts(kind: kind, fields: object)
         if let at = facts.at { digest.lastAt = max(digest.lastAt, at) }
         switch kind {
         case "relaunched": digest.relaunch = max(digest.relaunch, facts.int("count") ?? 0)
-        case "continues": digest.continues = facts.texts["folder"] ?? digest.continues
         case "battleStarted":
             if let at = facts.at, let first = battles.first, at <= first.began { digest.startSeen = true }
             if battles.isEmpty { digest.startSeen = true }
@@ -331,7 +333,7 @@ private struct DigestCache: Codable {
 
 /// A folder's files as a line of sizes and dates: when it changes, the folder is read again.
 private func fingerprint(_ path: String) -> String {
-    ["run.json", "readings.jsonl", "events.jsonl", "stats-sections.jsonl"].map { file -> String in
+    ["run.json", "readings.jsonl", "events.jsonl", "stats-sections.jsonl", "continues"].map { file -> String in
         let attributes = try? FileManager.default.attributesOfItem(atPath: "\(path)/\(file)")
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
         let date = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
@@ -391,7 +393,10 @@ final class RunLibrary {
     private let cachePath: String?
 
     /// `cacheFolder` is where the digests are kept from one start to the next; nil keeps none.
-    init(root: String, live: String? = nil, cacheFolder: String? = NSHomeDirectory() + "/Library/Caches/towercollect") {
+    /// `liveContinues` and `liveRelaunch` are what the folder being captured said of itself when
+    /// it began (run.json): the folder it carries on, and how many starts after a crash there have been.
+    init(root: String, live: String? = nil, liveContinues: String? = nil, liveRelaunch: Int = 0,
+         cacheFolder: String? = NSHomeDirectory() + "/Library/Caches/towercollect") {
         self.root = (root as NSString).standardizingPath
         self.live = live
         if let folder = cacheFolder {
@@ -402,7 +407,7 @@ final class RunLibrary {
         }
         if let live = live {
             // The folder being captured is in the list from the start, before any is read.
-            digests = [FolderDigest(name: live, started: stampDate(live) ?? Date(), lastAt: Date())]
+            digests = [FolderDigest(name: live, started: stampDate(live) ?? Date(), relaunch: liveRelaunch, continues: liveContinues, lastAt: Date())]
             restitch()
         }
     }
@@ -569,11 +574,68 @@ final class RunLibrary {
 }
 
 /// Starts the library of the runs beside `folder` (a run's own folder) and has it read them.
-/// `live` is whether that folder is being captured now.
+/// `live` is whether that folder is being captured now. A capture that carries on the run
+/// before it has that run's earlier folders played into the dashboard's model: at once when the
+/// folder says so (it was started again after a crash), and at its first wave when that wave
+/// shows it (it was started again by hand, in the middle of a battle).
 @MainActor func openRunLibrary(beside folder: String, live: Bool) {
-    let path = (folder as NSString).standardizingPath
-    let library = RunLibrary(root: (path as NSString).deletingLastPathComponent, live: live ? (path as NSString).lastPathComponent : nil)
+    let path = (folder as NSString).standardizingPath, name = (path as NSString).lastPathComponent
+    let said = live ? FileManager.default.contents(atPath: "\(path)/run.json").flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } : nil
+    let library = RunLibrary(root: (path as NSString).deletingLastPathComponent, live: live ? name : nil, liveContinues: said?["continues"] as? String,
+                             liveRelaunch: (said?["relaunch"] as? [String: Any])?["count"] as? Int ?? 0)
     library.changed = { dashboardLink?.dirty = true }
     runLibrary = library
-    library.refresh()
+    guard live else { return library.refresh() }
+    if said?["continues"] != nil {
+        library.readNow()
+        if let run = library.liveRun, run.folders.count > 1 {
+            dashboardModel.preload(replaySteps(folders: run.folders.filter { $0 != name }.map { "\(library.root)/\($0)" }))
+            library.liveJoins = true
+        }
+    } else {
+        library.refresh()
+    }
+    dashboardModel.beforeFirstWave = { wave in carryOnTheRunBefore(with: wave) }
+}
+
+/// A capture's first wave, before it is recorded. A folder not yet known to carry a run on
+/// does so when its first wave is the last run's last battle met again (`carriesOn`, within
+/// half an hour): the folder then says so in a file of its own, `continues`, and the run's
+/// earlier folders are played into the model. Either way the wave carries the battle in hand
+/// on or begins the run's next.
+@MainActor func carryOnTheRunBefore(with wave: WaveRecord) {
+    guard let library = runLibrary, let live = library.live else { return }
+    let model = dashboardModel
+    if library.liveJoins == nil {
+        // The folders must have been read to tell; they are read here if they are still being read.
+        if library.reading { library.readNow() }
+        let next = BattleSummary(id: 0, tier: wave.tier, firstWave: wave.wave, lastWave: wave.wave, began: wave.at, lastAt: wave.at)
+        if let earlier = library.runs.last(where: { !$0.live }), let before = earlier.battles.last, let last = earlier.folders.last,
+           before.carriesOn(into: next, startSeen: model.sawBattleStart),
+           wave.at.timeIntervalSince(before.lastAt) > 0, wave.at.timeIntervalSince(before.lastAt) <= runJoinGapSeconds {
+            try? last.write(toFile: "\(library.root)/\(live)/continues", atomically: true, encoding: .utf8)
+            model.preload(replaySteps(folders: earlier.folders.map { "\(library.root)/\($0)" }))
+            library.liveJoins = true
+        } else {
+            library.liveJoins = false
+        }
+    }
+    if library.liveJoins == true { model.joinSeam(tier: wave.tier, wave: wave.wave, startSeen: model.sawBattleStart) }
+}
+
+/// The folder a start of the tool after a crash carries on: the newest of the folders beside
+/// its own, when that one was last written to within five minutes. `./capture` starts the tool
+/// again within seconds, so the folder before is the run it was in.
+func folderCarriedOn(by folder: String, now: Date = Date()) -> String? {
+    let path = (folder as NSString).standardizingPath, name = (path as NSString).lastPathComponent, root = (path as NSString).deletingLastPathComponent
+    let files = FileManager.default
+    let before = ((try? files.contentsOfDirectory(atPath: root)) ?? []).filter { $0 < name && !$0.hasPrefix(".") }.sorted().last {
+        files.fileExists(atPath: "\(root)/\($0)/run.json") || files.fileExists(atPath: "\(root)/\($0)/events.jsonl")
+    }
+    guard let before = before else { return nil }
+    let written = ["run.json", "readings.jsonl", "events.jsonl", "capture.log"].compactMap {
+        (try? files.attributesOfItem(atPath: "\(root)/\(before)/\($0)"))?[.modificationDate] as? Date
+    }.max()
+    guard let last = written, now.timeIntervalSince(last) > -5, now.timeIntervalSince(last) <= runRelaunchGapSeconds else { return nil }
+    return before
 }

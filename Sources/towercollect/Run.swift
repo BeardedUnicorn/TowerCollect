@@ -141,6 +141,12 @@ func writeRunFile() {
         "app": options.app,
     ]
     if options.stats { object["gameSpeed"] = options.gameSpeed }
+    // `./capture` started the tool again after a crash: this folder carries on the run the
+    // folder before it was of, and says so, so the two are read as one run (RunLibrary.swift).
+    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
+        object["relaunch"] = ["count": again, "reason": environment["TOWER_CAPTURE_RELAUNCH_REASON"] ?? "crash"]
+        if let before = folderCarriedOn(by: outDir) { object["continues"] = before }
+    }
     if let commit = toolCommit() { object["commit"] = commit }
     // The TheTowerSDK the catalogs it names things by were written from.
     if let source = sdkSource() { object["sdkVersion"] = source }

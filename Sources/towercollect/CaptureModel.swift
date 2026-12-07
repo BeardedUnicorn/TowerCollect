@@ -375,6 +375,16 @@ final class CaptureModel {
         return body()
     }
 
+    /// Called once with a capture's first wave, before it is recorded: the run's earlier folders
+    /// are played in then, when this start of the tool carries a run on (RunLibrary.swift).
+    /// Counts and passes that come before that wave wait for it, so they are recorded after
+    /// what came before them.
+    var beforeFirstWave: ((WaveRecord) -> Void)? = nil
+    private var awaitsFirstWave: Bool { beforeFirstWave != nil && !replaying && battles.isEmpty && waves.isEmpty }
+    /// Whether this start of the tool saw a battle begin before its first wave: a battle it met
+    /// part way is the last folder's carried on, and one it saw begin is not.
+    var sawBattleStart = false
+
     /// Counts and passes that came after a new battle began and before its first wave: they are
     /// that battle's, and wait here for its series to open. (Kept with the battle in hand they
     /// were its last pass and its last count, of a battle they were not made in.)
@@ -535,6 +545,15 @@ final class CaptureModel {
 
     func record(_ wave: WaveRecord) {
         precondition(lens == nil, "nothing is recorded while an earlier battle is being shown")
+        if let hook = beforeFirstWave, !replaying {
+            beforeFirstWave = nil
+            // What waits for this wave is set aside while the earlier folders are played in:
+            // it came after them, and is recorded after them.
+            let waiting = held
+            held = BattleSeries()
+            hook(wave)
+            held = waiting
+        }
         if status == .starting { status = .capturing }
         // A replay has the cash and coins only from the rows; a capture has them as they are read.
         if replaying, wave.cash != nil || wave.coins != nil {
@@ -646,7 +665,7 @@ final class CaptureModel {
     func record(_ reading: StatsRecord) {
         precondition(lens == nil, "nothing is recorded while an earlier battle is being shown")
         // A count read once a new battle has begun, before its first wave, is that battle's.
-        if newBattleNext {
+        if newBattleNext || awaitsFirstWave {
             held.stats.append(reading)
             return
         }
@@ -693,7 +712,7 @@ final class CaptureModel {
         // pass at a wave lower than the battle in hand has reached.
         // (Only there: a capture's passes are read from their film a little after they are made,
         // and one read late is at a lower wave than the newest without being another battle's.)
-        if newBattleNext || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
+        if newBattleNext || awaitsFirstWave || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
             held.sweeps.append(sweep)
             return
         }
