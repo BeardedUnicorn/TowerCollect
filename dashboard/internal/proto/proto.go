@@ -5,7 +5,8 @@
 package proto
 
 // Version is the protocol version this dashboard speaks. 2: u sends "resume", and p only pauses.
-const Version = 2
+// 3: the run strip, a picked row, the battle and run keys, and Hello said again for another run.
+const Version = 3
 
 // Span is a piece of text, the name of its colour and whether it is bold.
 type Span struct {
@@ -36,6 +37,8 @@ type Table struct {
 	Keep      string   `json:"keep"`
 	TailTitle string   `json:"tailTitle,omitempty"`
 	Empty     string   `json:"empty,omitempty"`
+	// Focus is the row that must stay in sight (the picked one) where the rows are too many.
+	Focus *int `json:"focus,omitempty"`
 }
 
 type Series struct {
@@ -88,6 +91,8 @@ type Block struct {
 	Children []Block    `json:"children,omitempty"`
 	First    int        `json:"first,omitempty"`
 	MinRest  int        `json:"minRest,omitempty"`
+	// X is what a chart's From and To count ("battle"); none is "wave".
+	X string `json:"x,omitempty"`
 }
 
 type ViewName struct {
@@ -96,8 +101,11 @@ type ViewName struct {
 	Mid   string `json:"mid"`
 	Short string `json:"short"`
 	Inner int    `json:"inner"`
-	// Steps is what the , and . keys step through in the view: "page", "type" or "section".
+	// Steps is what the , and . keys step through in the view: "page", "type", "section", or
+	// "pick" (a row of its table, which Enter opens).
 	Steps string `json:"steps,omitempty"`
+	// InnerNames names the view's own graphs, where it has several.
+	InnerNames []string `json:"innerNames,omitempty"`
 }
 
 type GroupName struct {
@@ -144,6 +152,18 @@ type Status struct {
 	Incomplete  int      `json:"incomplete"`
 	Learned     int      `json:"learned"`
 	Footer      Footer   `json:"footer"`
+	// Scope names the run and battle everything sent is of. When it changes, what was sent
+	// before is of something else.
+	Scope string `json:"scope"`
+	// Runs is every run there is, oldest first, for the strip at the top.
+	Runs []RunTab `json:"runs"`
+}
+
+// RunTab is one run in the strip at the top: the one being shown, and the one being captured.
+type RunTab struct {
+	Name  string `json:"name"`
+	Shown bool   `json:"shown"`
+	Live  bool   `json:"live"`
 }
 
 type Chance struct {
@@ -215,7 +235,9 @@ type Show struct {
 	InfoType     int `json:"infoType"`
 	TrendSection int `json:"trendSection"`
 	Detail       int `json:"detail"`
-	Seq          int `json:"seq"`
+	// Pick is the row picked in a view whose Steps is "pick".
+	Pick int `json:"pick"`
+	Seq  int `json:"seq"`
 }
 
 type ViewFrame struct {

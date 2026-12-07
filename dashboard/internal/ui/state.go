@@ -35,7 +35,9 @@ type UI struct {
 	Capture      int
 	InfoType     int
 	TrendSection int
-	ShowHelp     bool
+	// The row picked in a view with rows to pick from.
+	Pick     int
+	ShowHelp bool
 	// How many waves back the wave table is of, or -1 when it is not shown.
 	Detail          int
 	SweepPage       int
@@ -61,7 +63,7 @@ func (u *UI) View(s *State) int {
 
 // Show is what the capture tool is to send for the view that is showing.
 func (u *UI) Show(s *State) proto.Show {
-	return proto.Show{View: u.View(s), Capture: u.Capture, InfoType: u.InfoType, TrendSection: u.TrendSection, Detail: u.Detail}
+	return proto.Show{View: u.View(s), Capture: u.Capture, InfoType: u.InfoType, TrendSection: u.TrendSection, Detail: u.Detail, Pick: u.Pick}
 }
 
 // views is every view in the order of the tabs.

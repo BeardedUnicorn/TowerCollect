@@ -31,7 +31,8 @@ extension CaptureModel {
                   groups: DashGroup.allCases.map { group in
                       DashGroupName(long: group.names.long, short: group.names.short, views: group.views.map {
                           DashViewName(id: $0.rawValue, long: $0.names.long, mid: $0.names.mid, short: $0.names.short, inner: $0.inner,
-                                       steps: $0 == .battleStats ? "page" : $0 == .waveInfo ? "type" : $0 == .trends ? "section" : nil)
+                                       steps: $0 == .battleStats ? "page" : $0 == .waveInfo ? "type" : $0 == .trends ? "section" : nil,
+                                       innerNames: $0.innerNames)
                       })
                   },
                   captureNames: captureViewNames)
@@ -96,7 +97,8 @@ extension CaptureModel {
                           folder: folder.split(separator: "/").suffix(2).joined(separator: "/"), state: state, quiet: quiet.level,
                           hasWaves: !waves.isEmpty, hasStats: !stats.isEmpty,
                           defaultView: defaultView,
-                          wave: latest?.wave, incomplete: incomplete, learned: learned, footer: footer)
+                          wave: latest?.wave, incomplete: incomplete, learned: learned, footer: footer,
+                          runs: [DashRunTab(name: runName(folder), shown: true, live: !replaying)])
     }
 
     // MARK: The panels

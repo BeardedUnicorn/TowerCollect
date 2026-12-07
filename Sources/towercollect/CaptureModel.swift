@@ -991,6 +991,8 @@ enum DashView: Int, CaseIterable {
 
     /// How many graphs it has of its own, which the left and right arrows go through.
     var inner: Int { self == .capture ? captureViewNames.count : 1 }
+    /// The names of its own graphs, where it has several.
+    var innerNames: [String]? { self == .capture ? captureViewNames : nil }
 }
 
 /// The groups the views are in. A group's key shows its first view, and pressed again its next.

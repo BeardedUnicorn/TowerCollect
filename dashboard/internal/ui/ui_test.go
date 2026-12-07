@@ -259,3 +259,83 @@ func TestTheLogPanelStaysWhereItWasScrolledTo(t *testing.T) {
 		t.Fatalf("%d lines kept", len(state.Log))
 	}
 }
+
+func TestTheRunStripNamesEveryRunAndMarksTheOneShown(t *testing.T) {
+	state := State{Status: proto.Status{Runs: []proto.RunTab{{Name: "12-05 12:13"}, {Name: "12-05 23:51", Shown: true}, {Name: "12-06 15:45", Live: true}}}}
+	line := ansi.Strip(runStrip(&state, 120))
+	if cells(line) != 120 || !strings.HasPrefix(line, " runs  12-05 12:13  12-05 23:51  12-06 15:45 ●") {
+		t.Fatalf("%q", line)
+	}
+	// The run shown is a block of its own colour: its name is not written as the others are.
+	drawn := runStrip(&state, 120)
+	if strings.Contains(drawn, muted(" 12-05 23:51")) || !strings.Contains(drawn, muted(" 12-05 12:13")) {
+		t.Fatalf("the run shown is not marked: %q", drawn)
+	}
+}
+
+func TestTheRunStripKeepsTheRunShownInSightAndCountsTheRest(t *testing.T) {
+	var runs []proto.RunTab
+	for day := 1; day <= 30; day++ {
+		runs = append(runs, proto.RunTab{Name: fmt.Sprintf("11-%02d 09:00", day), Shown: day == 17, Live: day == 30})
+	}
+	state := State{Status: proto.Status{Runs: runs}}
+	for _, width := range []int{60, 80, 120} {
+		line := ansi.Strip(runStrip(&state, width))
+		if cells(line) != width || !strings.Contains(line, "11-17 09:00") || !strings.Contains(line, "‹ ") || !strings.Contains(line, " ›") {
+			t.Fatalf("at %d: %q", width, line)
+		}
+	}
+	// A short terminal keeps its rows for the panels.
+	if stripRows(&state, 16) != 0 || stripRows(&state, 24) != 1 || stripRows(&State{}, 44) != 0 {
+		t.Fatal("the strip's row")
+	}
+}
+
+func TestATableKeepsItsPickedRowInSight(t *testing.T) {
+	focus := 40
+	table := proto.Table{Cols: []proto.Column{{Title: "run", W: 10}}, Focus: &focus}
+	for row := 0; row < 60; row++ {
+		table.Rows = append(table.Rows, proto.Row{Cells: []proto.Span{{T: fmt.Sprintf("row %d", row)}}})
+	}
+	text := ansi.Strip(strings.Join(tableLines(&table, 40, 8), "\n"))
+	if !strings.Contains(text, "row 40") || strings.Contains(text, "row 0\n") || strings.Contains(text, "row 59") {
+		t.Fatalf("%s", text)
+	}
+	// The last rows fill the table when the picked one is among them.
+	focus = 59
+	text = ansi.Strip(strings.Join(tableLines(&table, 40, 8), "\n"))
+	if !strings.Contains(text, "row 59") || !strings.Contains(text, "row 53") {
+		t.Fatalf("%s", text)
+	}
+}
+
+func tableLines(t *proto.Table, width, rows int) []string { return table(t, width, rows, 1) }
+
+func TestAChartSaysWhatItRunsAlong(t *testing.T) {
+	block := proto.Block{K: "chart", Title: "Coins an hour", X: "battle", From: 1, To: 5,
+		Series: []proto.Series{{Name: "coins", C: "fast", Pts: [][]float64{{1, 2}, {2, 3}, {5, 9}}}}}
+	text := ansi.Strip(strings.Join(lineChart(&block, 80, 12), "\n"))
+	if !strings.Contains(text, "battle 1 ") || !strings.Contains(text, " battle 5") || strings.Contains(text, "wave") {
+		t.Fatalf("%s", text)
+	}
+}
+
+func TestSixGroupsFitTheNarrowestTerminal(t *testing.T) {
+	state := State{Hello: proto.Hello{Groups: []proto.GroupName{
+		{Long: "Enemies", Short: "Enemy", Views: []proto.ViewName{{ID: 0, Long: "Enemies per wave", Mid: "Per wave", Short: "Wave"}}},
+		{Long: "Wave Info", Short: "Info", Views: []proto.ViewName{{ID: 1, Long: "Chances", Mid: "Chances", Short: "Chance"}}},
+		{Long: "Economy", Short: "Econ", Views: []proto.ViewName{{ID: 2, Long: "Coins", Mid: "Coins", Short: "Coins"}}},
+		{Long: "Battle", Short: "Battle", Views: []proto.ViewName{{ID: 3, Long: "Battle stats", Mid: "Stats", Short: "Stats"}}},
+		{Long: "Capture", Short: "Capt", Views: []proto.ViewName{{ID: 4, Long: "Capture", Mid: "Capture", Short: "Capt"}}},
+		{Long: "Run", Short: "Run", Views: []proto.ViewName{{ID: 5, Long: "Run totals", Mid: "Totals", Short: "Totals"}, {ID: 6, Long: "Battles of the run", Mid: "Battles", Short: "Btls"}}},
+	}}}
+	for view := 0; view <= 6; view++ {
+		chosen := view
+		look := UI{W: 60, H: 24, Chosen: &chosen}
+		line := ansi.Strip(tabs(&state, &look, 60))
+		name := state.viewName(view).Short
+		if cells(line) != 60 || !strings.Contains(line, name) || !strings.Contains(line, "6") {
+			t.Fatalf("view %d: %q", view, line)
+		}
+	}
+}

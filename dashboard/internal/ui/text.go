@@ -132,9 +132,14 @@ func table(t *proto.Table, width, rows, indent int) []string {
 
 	shown := t.Rows
 	if room := max(0, rows-1); len(shown) > room {
-		if t.Keep == "tail" {
+		switch {
+		case t.Focus != nil:
+			// The picked row stays in sight, in the middle where there are rows either side.
+			start := min(max(0, *t.Focus-room/2), len(shown)-room)
+			shown = shown[start : start+room]
+		case t.Keep == "tail":
 			shown = shown[len(shown)-room:]
-		} else {
+		default:
 			shown = shown[:room]
 		}
 	}
