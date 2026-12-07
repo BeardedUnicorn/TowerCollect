@@ -19,6 +19,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { runFile } from './run-battles.ts'
 
 type Json = Record<string, any>
 
@@ -163,7 +164,7 @@ function upgradeInfo(parts: KindPart[]) {
 function statsSweeps(parts: KindPart[], options: KindOptions) {
   const all: Json[] = []
   for (const part of parts) {
-    const file = path.join(part.run.dir, 'stats-sections.jsonl')
+    const file = runFile(part.run.dir, 'stats-sections.jsonl')
     if (!existsSync(file) || !part.rows.length) continue
     // A run before TowerCollect 9c73688 wrote battle 1 on every line of a battle it did not
     // start, so a sweep is the part's only when it was taken while the part's rows were.

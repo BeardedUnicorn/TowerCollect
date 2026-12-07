@@ -14,6 +14,19 @@
  * made before its first row is taken). Otherwise the events are left as written.
  */
 
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
+/**
+ * A run's record file as the checks should read it: `<name>.mended.jsonl` when `./capture --mend`
+ * has written one beside it, else the file as captured. A mended file holds every line of the
+ * original, the figures the witnesses settle put right (README, "Mending a finished run").
+ */
+export function runFile(dir: string, name: 'readings.jsonl' | 'events.jsonl' | 'stats-sections.jsonl'): string {
+  const mended = path.join(dir, name.replace(/\.jsonl$/, '.mended.jsonl'))
+  return existsSync(mended) ? mended : path.join(dir, name)
+}
+
 /** A row as far as its battle goes. */
 export interface BattleRow { battle?: number, panelWave: number, capturedAt: string }
 

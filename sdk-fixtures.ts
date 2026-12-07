@@ -48,7 +48,7 @@ import { findLabResearchByDisplayName } from '@beardedunicorn/thetowersdk/data'
 import { waveInfoEnemyLabSlugForRow } from '@beardedunicorn/thetowersdk/mechanics'
 import { readCardsFromSaveRoot, readCurrentRunFromSaveRoot, readLabLevelsBySlugFromSaveRoot, readToolExportJson } from '@beardedunicorn/thetowersdk/save'
 
-import { battlesSentence, eventBattles } from './run-battles.ts'
+import { battlesSentence, eventBattles, runFile } from './run-battles.ts'
 import { EXTRA_KINDS, EXTRA_ROW_ARRAYS, extraFixtureName, extraFixtures, type ExtraKind, MANIFEST } from './sdk-fixture-kinds.ts'
 
 type Json = Record<string, any>
@@ -151,7 +151,7 @@ function readLines(file: string): Json[] {
 }
 
 function loadRun(dir: string): Run {
-  const lines = readLines(path.join(dir, 'readings.jsonl'))
+  const lines = readLines(runFile(dir, 'readings.jsonl'))
   const rows = lines.filter(line => !('kind' in line)) as Row[]
   // A count read after its wave's row was written is a line of its own: put it back on its row.
   for (const late of lines.filter(line => line.kind === 'lateStats')) {
@@ -172,7 +172,7 @@ function loadRun(dir: string): Run {
   const log = path.join(dir, 'capture.log')
   const info = JSON.parse(readFileSync(path.join(dir, 'run.json'), 'utf8')) as Json
   // A run whose events do not name every battle its readings have: they are put in battles by time.
-  const written = readLines(path.join(dir, 'events.jsonl'))
+  const written = readLines(runFile(dir, 'events.jsonl'))
   const { events, starts } = eventBattles(rows, written)
   const battlesNote = starts
     ? battlesSentence(path.basename(dir), info.commit, [...new Set(written.map(event => event.battle as number))].sort((a, b) => a - b), starts)

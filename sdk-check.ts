@@ -113,7 +113,7 @@ import {
   simulateSurvivalRunFromSave,
 } from '@beardedunicorn/thetowersdk/save'
 
-import { battlesSentence, eventBattles } from './run-battles.ts'
+import { battlesSentence, eventBattles, runFile } from './run-battles.ts'
 
 const here = path.dirname(new URL(import.meta.url).pathname)
 
@@ -262,7 +262,7 @@ function loadRun(dir: string): Run {
   // Rows, with a count read after its row was written ("lateStats") put back on its row.
   const rows: Reading[] = []
   const late: Record<string, unknown>[] = []
-  for (const line of readJsonLines(path.join(dir, 'readings.jsonl'))) {
+  for (const line of readJsonLines(runFile(dir, 'readings.jsonl'))) {
     if (line.kind === 'lateStats') late.push(line)
     if (line.kind) continue
     const row = line as unknown as Reading
@@ -275,7 +275,7 @@ function loadRun(dir: string): Run {
   }
 
   // A run whose events do not name every battle its readings have: they are put in battles by time.
-  const written = readJsonLines(path.join(dir, 'events.jsonl'))
+  const written = readJsonLines(runFile(dir, 'events.jsonl'))
   const { events: lines, starts } = eventBattles(rows, written)
   const battlesNote = starts
     ? battlesSentence(path.basename(dir), info.commit, [...new Set(written.map(line => line.battle as number))].sort((a, b) => a - b), starts)
@@ -1415,7 +1415,7 @@ function shownAgrees(predicted: number, shown: { value: number, step: number }):
 interface Sweep { battle: number, time: number, wave: number | null, sections: Record<string, Record<string, string>> }
 
 function loadSweeps(run: Run): Sweep[] {
-  return readJsonLines(path.join(run.dir, 'stats-sections.jsonl'))
+  return readJsonLines(runFile(run.dir, 'stats-sections.jsonl'))
     .filter(line => line.kind === 'statsSweep' && line.sections)
     .map(line => ({
       battle: Number(line.battle),
