@@ -25,6 +25,8 @@ struct StatsRow: Equatable, Sendable {
     /// The figure as written ("1 [4.2%]", "30.30M"). Nil when the recogniser gave none: it
     /// drops a lone digit now and then.
     var value: String?
+    /// The recogniser doubted a word of the figure (`Word.doubted`).
+    var doubted = false
     var key: String { "\(section ?? "?")/\(label)" }
 }
 
@@ -35,7 +37,16 @@ func statsRows(_ words: [Word]) -> [StatsRow] { statsRowsPlaced(words).map { $0.
 
 /// A figure with the recogniser's lookalikes put right, when that makes it a number: a lone "O"
 /// is the game's zero, and a Cyrillic "З" its three. Anything else is left as it was read.
+///
+/// So is what the text allows one reading of and changes no digit (`mendFigureCertain`): a baht
+/// sign for the B ("5.73฿"), a mark after the figure ("2787 [1.4%]]"), a time's "s" read as a 5
+/// ("6h 59m 445", 88 of the 26,668 Game Times of 18 runs) or its zero as an O ("Os", 92 of them).
 func cleanFigure(_ text: String) -> String {
+    let cleaned = cleanedFigure(text)
+    return isWrittenFigure(cleaned) ? cleaned : mendFigureCertain(text)?.text ?? cleaned
+}
+
+private func cleanedFigure(_ text: String) -> String {
     let latin = String(text.map { c -> Character in ["З": "3", "О": "0", "о": "0", "Б": "6"][c] ?? c })
     // With no digit in it, only a run of the zero's lookalikes is a number ("O"): "OI" is not "01".
     if latin.rangeOfCharacter(from: .decimalDigits) == nil {
@@ -74,7 +85,7 @@ func statsLinesPlaced(_ words: [Word]) -> (rows: [(row: StatsRow, label: Word)],
         } else if first.box.minX < 0.4 {
             let label = line.filter { $0.box.minX <= 0.5 }.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
             let value = values.map { $0.text }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            rows.append((StatsRow(section: section, label: label, value: value.isEmpty ? nil : cleanFigure(value)), first))
+            rows.append((StatsRow(section: section, label: label, value: value.isEmpty ? nil : cleanFigure(value), doubted: values.contains { $0.doubted }), first))
         }
     }
     return (rows, headings)
@@ -190,6 +201,10 @@ struct ReadRow: Sendable {
     var saw: [String] = []
     /// The figure's glyphs, as cut from this screenshot.
     var shapes: [GlyphShape] = []
+    /// The row stands at the list's edge and its glyphs are shorter than a digit: the edge cuts
+    /// it. What the recogniser makes of half a row is no reading of it ("Golden Tower 34824
+    /// [14.0%]" came back as "uutuer ruvver 040<4{14.070]", wave 3101 of 2026-12-07).
+    var cut = false
 }
 
 /// Whether a glyph is a lone zero: a ring, with ink at the middle of each side and none at its
@@ -232,9 +247,16 @@ func readRows(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels
     }
     // A digit's height: the commonest height of all the glyphs.
     let unit = median(cut.values.flatMap { $0 }.map { $0.height })
+    // The rows at the list's two edges: the highest and the lowest on the screenshot.
+    let edges = Set([rows.indices.max { rows[$0].label.box.midY < rows[$1].label.box.midY }, rows.indices.min { rows[$0].label.box.midY < rows[$1].label.box.midY }].compactMap { $0 })
     return rows.enumerated().map { index, placed in
         var read = ReadRow(row: placed.row)
         if let seen = placed.row.value { read.saw.append(seen) }
+        // Every figure has a digit, and a digit is `unit` tall: an edge row whose tallest glyph is
+        // a tenth short of that is cut by the edge. (Three rows at least, for the unit to be a whole row's.)
+        if rows.count >= 3, edges.contains(index), let pieces = cut[index], let unit = unit, let tallest = pieces.map({ $0.height }).max(), tallest * 10 < unit * 9 {
+            read.cut = true
+        }
         func askCell() -> String? {
             let tall = placed.label.box.height
             let cell = CGRect(x: 0.55, y: placed.label.box.midY - tall * 1.2, width: 0.42, height: tall * 2.4).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -278,6 +300,42 @@ func readRows(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels
 /// The same, as rows alone.
 func readFigures(_ rows: [(row: StatsRow, label: Word)], shot: Shot, pixels: Pixels?, cells: Bool = true) -> [StatsRow] {
     readRows(rows, shot: shot, pixels: pixels, cells: cells).map { $0.row }
+}
+
+/// The rows beside the counts as a reading keeps them, and those it does not.
+///
+/// A row is kept when its figure was spelled from its glyphs, or is a form the list writes (and,
+/// where it writes a share, the share is its count over `total`, the Total Enemies of the same
+/// screenshot). A figure that is not is put right where the text allows one reading
+/// (`mendFigure`: a suffix's lookalike, a stray mark, a bracket or a percent sign the share
+/// settles). What is left is `unread`, by its key and as the recogniser gave it: on the 18 runs
+/// of 2026-12-05 to 2026-12-07 1.6% of these rows were written down as figures no game writes
+/// ("3 40R", "1910.470]"), and the sweep filmed with the screenshot had each of them right. A row
+/// the list's edge cuts (`ReadRow.cut`) is in neither.
+func settledMore(_ rows: [ReadRow], total: ClosedRange<Double>?) -> (more: [String: String], unread: [String: String]) {
+    var more: [String: String] = [:], unread: [String: String] = [:]
+    for read in rows where !read.cut {
+        guard let (key, value) = otherStats([read.row]).first else { continue }
+        // A name that is no row's, however its figure was read: "an 42424" stood under Total
+        // Enemies at wave 2293 of 2026-12-07, the Tank row with its label half read.
+        if StatsNames.places(of: read.row.label).isEmpty { unread[key] = value; continue }
+        if read.by == .glyph || read.by == .zero { more[key] = value; continue }
+        // A figure the recogniser itself doubted is not taken on its word.
+        if read.row.doubted { unread[key] = value; continue }
+        // Only Killed With Effect Active writes a share: a row under it, or one with no heading
+        // on the screenshot whose figure has a bracket or a percent sign in it.
+        let section = read.row.section.flatMap { StatsNames.section($0) }
+        let shared = section == shareSection || (section == nil && value.contains(where: { "[%]".contains($0) }))
+        let witness = FigureWitness(total: shared ? total : nil)
+        if figureSuspect(value, total: witness.total) == nil {
+            more[key] = value
+        } else if !isWrittenFigure(value), let mended = mendFigure(value, witness) {
+            more[key] = mended.now
+        } else {
+            unread[key] = value
+        }
+    }
+    return (more, unread)
 }
 
 /// The rows outside Total Enemies, as a reading keeps them: by "Section/Label".
@@ -376,7 +434,9 @@ struct StatsSweep: Sendable {
     /// Land Mines as "606.80B" on one screen and "606.80฿" on the next, and kept the second).
     mutating func add(_ rows: [StatsRow]) { add(rows.map { ReadRow(row: $0) }) }
 
-    mutating func add(_ rows: [ReadRow]) {
+    mutating func add(_ all: [ReadRow]) {
+        // A row the list's edge cuts is left to the screenshot that shows it whole.
+        let rows = all.filter { !$0.cut }
         pages += 1
         let above = sectionAbove(firstHeading: rows.lazy.compactMap { $0.row.section }.first)
         defer { lastPageEnded = rows.last.map { $0.row.section ?? above ?? lastPageEnded } ?? lastPageEnded }

@@ -29,7 +29,8 @@ struct CardValue: Equatable, Sendable {
 /// the recogniser split at its point, is left as it is (mended by dropping the space it would be
 /// 6950 m).
 func mendCardFigure(_ text: String) -> String {
-    let swaps: [Character: Character] = [",": ".", "б": "6", "Б": "6", "З": "3", "з": "3", "฿": "B", "Z": "2"]
+    // (The small Cyrillic letters are the suffixes read small: "403.80м", "153.30м" on 2026-12-06.)
+    let swaps: [Character: Character] = [",": ".", "б": "6", "Б": "6", "З": "3", "з": "3", "฿": "B", "Z": "2", "м": "M", "к": "K", "в": "B", "т": "T"]
     var mended = String(latin(text).trimmingCharacters(in: .whitespaces).map { swaps[$0] ?? $0 })
     if let first = mended.firstIndex(where: { $0 != "x" && $0 != "X" }), "Oo".contains(mended[first]) {
         mended.replaceSubrange(first...first, with: "0")
@@ -44,8 +45,7 @@ func cardValue(_ text: String) -> CardValue? {
         unit = "x"
         text = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
     }
-    let suffixes: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24,
-                                      "O": 1e27, "N": 1e30, "D": 1e33]
+    let suffixes = suffixUnits
     // A multiplier a metre: "x1.0877 / m".
     if unit == "x", let m = firstMatch(#"^(\d+(?:\.\d+)?)\s*/\s*m$"#, in: text, caseSensitive: true), let number = Double(m[1]) {
         return CardValue(number: number, unit: "x/m")

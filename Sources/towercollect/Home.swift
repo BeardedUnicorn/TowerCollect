@@ -65,6 +65,9 @@ struct HomeState {
     var wavesSinceSpeedChange = 0
     /// The tower strip and the perk bar are read once a wave, at home after the turn.
     var stripDue = true, barDue = true
+    /// How often the strip has been read again this wave because a figure of it waited for a
+    /// second reading (`StripTrack`): twice at most.
+    var stripReadAgain = 0
 }
 
 nonisolated(unsafe) var home = HomeState()
@@ -196,7 +199,11 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             let strip = towerStripIn(words)
             if strip.damage != nil || strip.regen != nil {
                 let place = hudPlace(at: captureStamp().name)
-                stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at)
+                // A figure that waits to be read again is read on the next frame: one more small read.
+                if stripLog.note(trip: place.trip, damage: strip.damage, regen: strip.regen, at: place.at), home.stripReadAgain < 2 {
+                    home.stripReadAgain += 1
+                    home.stripDue = true
+                }
             }
             noteCoinMultiplier(words: words)
         }
@@ -231,6 +238,7 @@ func waveCycle(newWave: (String, Double) -> Void) {
     defer {
         if !stopRequested, let window = findWindow(owner: options.app), let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
         home.stripDue = true
+        home.stripReadAgain = 0
         home.barDue = true
     }
     guard key != lastPanelKey else {

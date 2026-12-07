@@ -151,6 +151,42 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(strip.regen?.text == "3.49K/s" && strip.regen?.value == 3_490)
     }
 
+    @Test func aThirdDecimalIsTheSuffixAndAFigureTheStripDoesNotWriteIsNotTaken() {
+        // "1.168" for 1.16B (wave 2232 of 2026-12-06) and "3.088" for 3.08B.
+        #expect(towerStripIn(words([("1.168", 0.205, 0.548, 0.07, 0.02)])).damage?.text == "1.16B")
+        #expect(towerStripIn(words([("3.088", 0.205, 0.548, 0.07, 0.02)])).damage?.value == 3_080_000_000)
+        #expect(towerStripIn(words([("1.21฿", 0.205, 0.548, 0.07, 0.02)])).damage?.text == "1.21B")
+        // A suffix with no decimals, or four digits, is no figure of the strip's.
+        #expect(towerStripIn(words([("12B", 0.205, 0.548, 0.07, 0.02), ("1168/s", 0.32, 0.548, 0.07, 0.02)])).damage == nil)
+        #expect(towerStripIn(words([("12B", 0.205, 0.548, 0.07, 0.02), ("1168/s", 0.32, 0.548, 0.07, 0.02)])).regen == nil)
+        #expect(towerStripIn(words([("0.21/s", 0.32, 0.548, 0.07, 0.02)])).regen?.value == 0.21)
+    }
+
+    @Test func aLookalikeOfTheLastFigureWaitsToBeReadAgain() {
+        var track = StripTrack()
+        /// Whether each reading counted, in turn.
+        func taken(_ readings: [(String, Double)], by track: inout StripTrack) -> [Bool] { readings.map { track.take(($0.0, $0.1)) } }
+        // "719/s" between two waves of "119/s" (2026-12-06): one digit, its lookalike. A level
+        // bought moves the figure a little, and that counts at once.
+        #expect(taken([("119/s", 119), ("719/s", 719)], by: &track) == [true, false])
+        #expect(track.holding)
+        #expect(taken([("119/s", 119), ("121/s", 121)], by: &track) == [true, true])
+        #expect(!track.holding && track.accepted?.text == "121/s")
+        // Far off (a "1" for 2.66B, or a new battle): on the second reading the same.
+        var damage = StripTrack()
+        #expect(taken([("2.66B", 2.66e9), ("1", 1), ("2.66B", 2.66e9), ("7.63M", 7.63e6), ("7.63M", 7.63e6)], by: &damage) == [true, false, true, false, true])
+        #expect(damage.accepted?.text == "7.63M")
+    }
+
+    @Test func theLogKeepsAWaitingFigureOutOfTheWave() {
+        let log = StripLog()
+        #expect(!log.note(trip: 1, damage: ("1.16B", 1.16e9), regen: ("119/s", 119), at: "a"))
+        #expect(log.note(trip: 2, damage: ("1.16B", 1.16e9), regen: ("719/s", 719), at: "b"))
+        #expect(!log.note(trip: 2, damage: nil, regen: ("119/s", 119), at: "c"))
+        let wave = log.take(2)
+        #expect(wave?["regen"] as? String == "119/s" && wave?["damage"] as? String == "1.16B")
+    }
+
     @Test func figuresElsewhereAreNot() {
         // The enemy's attack and health on the tile, and the health bar.
         let strip = towerStripIn(words([("73.06M", 0.78, 0.548, 0.08, 0.02), ("126.08B / 11.54B", 0.30, 0.582, 0.2, 0.02)]))

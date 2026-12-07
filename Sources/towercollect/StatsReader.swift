@@ -37,6 +37,9 @@ struct StatsReading: Sendable {
     /// The rows of the other sections on the same screenshot, by "Section/Label", as the
     /// recogniser wrote them ("Killed With Effect Active/Spotlight": "1 [4.2%]"). Not checked.
     var more: [String: String] = [:]
+    /// Rows beside the counts whose figure is no form the game writes, as the recogniser gave
+    /// them: kept apart from `more` (`settledMore`).
+    var moreUnread: [String: String] = [:]
     /// Read with the recogniser failing: by glyph alone, from where the rows last were
     /// (`StatsLayout`). Such a reading has no `more`.
     var fromLayout: Bool = false
@@ -298,7 +301,7 @@ func statsCells(_ pixels: Pixels, words: [Word]) -> [String: GlyphRun] {
 func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = nil, moment: StatsMoment? = nil, regions: [CGRect]? = nil) -> StatsReading {
     var best = StatsReading()
     var anyWords = false
-    var more: [String: String] = [:]
+    var othersRead = false
     var others: [(read: ReadRow, label: Word)] = []
     statsLooks += 1
     let look = statsLooks
@@ -335,13 +338,13 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         if !words.isEmpty { anyWords = true }
         // The other sections' rows on the screenshot, once: from the first preparation that
         // gave any words, with the figures it dropped looked for cell by cell.
-        if more.isEmpty, !words.isEmpty {
+        if !othersRead, !words.isEmpty {
             let placed = statsRowsPlaced(words).filter { placed in
                 !((placed.row.section == nil || placed.row.section == "Total Enemies") && statNames.contains { $0.caseInsensitiveCompare(placed.row.label) == .orderedSame })
             }
             let rows = readRows(placed, shot: shot, pixels: pixels, cells: false)
             others = zip(rows, placed).map { ($0, $1.label) }
-            more = otherStats(rows.map { $0.row })
+            othersRead = !rows.isEmpty
         }
         var read: [String: String] = [:] // what the recogniser gave for each row
         var titleMisread = false
@@ -405,7 +408,8 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
                     statsLayout = layout
                 }
             }
-            reading.more = more
+            // The shares are held to the total this reading has just proved.
+            (reading.more, reading.moreUnread) = settledMore(others.map { $0.read }, total: reading.texts["Total Enemies"].flatMap { figureRange($0) })
             return reading
         }
         // One type row unread and everything else in place: the row can only be the total less
@@ -437,7 +441,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
         best.voteRows.removeAll { $0 == "Total Enemies" }
     }
     best.unread = !anyWords
-    best.more = more
+    (best.more, best.moreUnread) = settledMore(others.map { $0.read }, total: nil)
     return best
 }
 
@@ -501,7 +505,7 @@ func readStatsByGlyph(_ pixels: Pixels, _ layout: StatsLayout, shot: Shot, expec
     }
     guard statsNotFallen(&reading, look: look), reading.complete else { return no("the checks") }
     statsGap.accepted(reading, after: lastStats)
-    reading.more = otherStats(rows.map { $0.row })
+    (reading.more, reading.moreUnread) = settledMore(rows, total: reading.texts["Total Enemies"].flatMap { figureRange($0) })
     return reading
 }
 

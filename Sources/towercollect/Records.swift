@@ -59,6 +59,8 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
             object["statsMore"] = names.rows
             for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged", aside: "statsMoreAside") { object[name] = value }
         }
+        // Rows whose figure was no form the game writes, as read: not among `statsMore`.
+        if !stats.moreUnread.isEmpty { object["statsMoreUnread"] = stats.moreUnread }
     }
     for (name, value) in more { object[name] = value }
     object["tier"] = reading.tier
@@ -402,6 +404,7 @@ func lateStatsLine(_ stats: StatsReading, battle: Int, tier: Int, wave: Int, sta
                                  "statsReader": stats.fromLayout ? "layout" : stats.byGlyph ? "glyph" : "vote", "statsAt": "end", "statsCapturedAt": statsAt]
     if let by = confirmedBy { object["confirmedBy"] = by }
     if !stats.more.isEmpty { object["statsMore"] = stats.more }
+    if !stats.moreUnread.isEmpty { object["statsMoreUnread"] = stats.moreUnread }
     if let seconds = waveSeconds { object["waveSeconds"] = (seconds * 100).rounded() / 100 }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) else { return "{}" }
     return text
@@ -421,17 +424,35 @@ func statsRead(_ stats: StatsReading, trip: Int, capturedAt: String, name: Strin
     tripStats[trip] = (stats, capturedAt, name, path, crop, image)
 }
 
+/// How many STATS screenshots a run keeps because a row beside the counts went unread.
+let statsUnreadKeptAtMost = 200
+
+/// Whether a complete reading's screenshot is kept all the same, cut down to the list: every
+/// `every`th wave's (a sample of the readings that passed, which nothing else keeps a picture of:
+/// until 2026-12-07 the only STATS pictures a run kept were of the readings that failed, and how
+/// often a reading that passed was wrong could not be measured), and one with a row that went
+/// unread (`StatsReading.moreUnread`), up to `statsUnreadKeptAtMost` a run.
+func statsSampleDue(wave: Int, every: Int, unread: Bool, keptUnread: Int) -> Bool {
+    (every > 0 && wave % every == 0) || (unread && keptUnread < statsUnreadKeptAtMost)
+}
+
 /// A wave is over. Its kept STATS reading is written to stats.csv and waits for the wave's row;
-/// its screenshot stays when every one is kept, and when it did not read completely (it is then
-/// the only record).
+/// its screenshot stays when every one is kept, when it did not read completely (it is then
+/// the only record), and when it is one of the sample (`statsSampleDue`).
 func tripFinished(_ trip: Int, seconds: Double? = nil) {
     if let seconds = seconds { tripSeconds[trip] = seconds }
     if let kept = tripStats.removeValue(forKey: trip) {
         if let path = kept.path {
-            if options.keepAll || !kept.stats.complete {
+            statsWaves += 1
+            let unread = !kept.stats.moreUnread.isEmpty
+            let sampled = kept.stats.complete && !options.keepAll && statsSampleDue(wave: statsWaves, every: options.keepStatsEvery, unread: unread, keptUnread: statsKeptUnread)
+            if sampled, unread { statsKeptUnread += 1 }
+            if options.keepAll || !kept.stats.complete || sampled {
+                // A sampled screenshot is always cut down to the list: it is there to be read by a person.
+                let crop = options.cropKept || sampled
                 if let image = kept.image {
-                    writePNG(options.cropKept ? kept.crop.flatMap { cropped(image, to: $0) } ?? image : image, to: path)
-                } else if options.cropKept, let box = kept.crop {
+                    writePNG(crop ? kept.crop.flatMap { cropped(image, to: $0) } ?? image : image, to: path)
+                } else if crop, let box = kept.crop {
                     cropFile(path, to: box)
                 }
             } else if kept.image == nil {

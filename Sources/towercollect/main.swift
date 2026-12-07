@@ -37,6 +37,9 @@
 //   --out <dir>            Where to write (default out/<start time> beside Package.swift).
 //   --app <name>           Window owner to capture (default "The Tower").
 //   --keep-every <n>       Also keep every nth screenshot as an audit sample (default 20, 0 = off).
+//   --keep-stats-every <n> Also keep every nth wave's STATS screenshot, cut down to the list, and one
+//                          whose rows beside the counts were not all read (200 a run at most): the
+//                          pictures a reading that passed can be held against (default 50, 0 = off).
 //   --keep-all             Keep the screenshot of every reading written, whole and as captured.
 //   --save-all             The same, with each screenshot cut down to the Wave Info panel so it
 //                          takes about half the space (roughly 0.7 MB a reading). With
@@ -191,6 +194,12 @@
 //                          the game's own, into readings.folded.jsonl and stats-sections.folded.jsonl
 //                          beside the originals, which are left as they are. Prints what it changed.
 //                          With --dry-run it only prints. No game needed.
+//   --mend <dir>           Hold a finished run's figures (or every run's under <dir>) against the run's
+//                          own witnesses and put right the ones a witness settles, into
+//                          readings.mended.jsonl, stats-sections.mended.jsonl and events.mended.jsonl
+//                          beside the originals, which are left as they are; corrections.jsonl lists
+//                          every figure changed or only flagged, with its evidence. Names are folded
+//                          first, as --fold-names does. With --dry-run it only prints. No game needed.
 //   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
 //                          words read from each. Clicks nothing. For reference pictures of the
 //                          battle screen: close the modal in the game first.

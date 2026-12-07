@@ -184,8 +184,7 @@ func readHealth(_ image: CGImage, words: [Word], templates: TemplateIndex = heal
 /// floating point gives 264019999999.99997.
 func healthAmount(_ text: String) -> NSDecimalNumber? {
     guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQsSOND]?)$"#, in: text, caseSensitive: true) else { return nil }
-    let powers = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 15, "Q": 18, "s": 21, "S": 24, "O": 27, "N": 30, "D": 33]
-    guard let power = powers[m[2]] else { return nil }
+    guard let power = suffixPowers[m[2]] else { return nil }
     let number = NSDecimalNumber(string: m[1])
     return number == .notANumber ? nil : number.multiplying(byPowerOf10: Int16(power))
 }

@@ -25,6 +25,9 @@ struct Options: Sendable {
     var outDir: String? = nil
     var app = "The Tower"
     var keepEvery = 20
+    /// Every nth wave's STATS screenshot is kept, cut down to the list (0 = none): pictures of
+    /// readings that passed, for a person to hold the record against (`statsSampleDue`).
+    var keepStatsEvery = 50
     var keepAll = false
     var cropKept = false
     var buildTemplates: String? = nil
@@ -63,6 +66,7 @@ struct Options: Sendable {
     var learnSurvey: String? = nil
     /// --fold-names: a run folder (or a folder of them) whose STATS names are folded into new files.
     var foldNames: String? = nil
+    var mend: String? = nil
     var dryRun = false
     var autoStart = false
     var autoRestart = false
@@ -204,6 +208,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--keep-every":
             guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--keep-every needs a whole number") }
             options.keepEvery = v
+        case "--keep-stats-every":
+            guard let v = Int(try value(flag)), v >= 0 else { throw OptionError("--keep-stats-every needs a whole number") }
+            options.keepStatsEvery = v
         case "--keep-all": options.keepAll = true
         case "--save-all":
             options.keepAll = true
@@ -279,6 +286,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--find-demon": options.findDemon = try value(flag)
         case "--learn-survey": options.learnSurvey = try value(flag)
         case "--fold-names": options.foldNames = try value(flag)
+        case "--mend": options.mend = try value(flag)
         case "--dry-run": options.dryRun = true
         case "--stats-survey": options.statsSurvey = true
         case "--speed":
@@ -302,7 +310,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--upgrades-plan", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--dry-run"]
+                               "--learn-survey", "--fold-names", "--mend", "--dry-run"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         if !given.contains("--no-perk-list") { options.perkList = true }

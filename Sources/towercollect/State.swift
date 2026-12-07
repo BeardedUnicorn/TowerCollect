@@ -160,6 +160,10 @@ final class Recording: @unchecked Sendable {
     /// The same for the lines of stats.csv.
     var statsBattle: Int = 1
     var lastStatsWave: Int? = nil
+    /// Waves whose STATS reading has been written, and how many of their screenshots were kept
+    /// because a row beside the counts went unread (`statsSampleDue`).
+    var statsWaves = 0
+    var statsKeptUnread = 0
     var rowsWritten: Int = 0
     /// Visits to STATS the driver is still on, and how long each finished one took. A row waits for
     /// its visit to be timed, so the time goes into the row.
@@ -439,6 +443,8 @@ var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWav
 var battlesApartSaid: (row: Int, driver: Int)? { get { recording.battlesApartSaid } set { recording.battlesApartSaid = newValue } }
 var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }
 var lastStatsWave: Int? { get { recording.lastStatsWave } set { recording.lastStatsWave = newValue } }
+var statsWaves: Int { get { recording.statsWaves } set { recording.statsWaves = newValue } }
+var statsKeptUnread: Int { get { recording.statsKeptUnread } set { recording.statsKeptUnread = newValue } }
 var rowsWritten: Int { get { recording.rowsWritten } set { recording.rowsWritten = newValue } }
 var visitsUnderWay: Set<Int> { get { recording.visitsUnderWay } set { recording.visitsUnderWay = newValue } }
 var visitSeconds: [Int: Double] { get { recording.visitSeconds } set { recording.visitSeconds = newValue } }

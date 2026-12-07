@@ -587,6 +587,7 @@ unmatched, 0 with no section.`) when there is anything to count.
 `readings.folded.jsonl` and `stats-sections.folded.jsonl` beside the originals, which are left as
 they are, and prints every name it changed and every name it left. Given a folder of runs
 (`--fold-names out`) it does each. With `--dry-run` it prints and writes nothing.
+`--mend` does that and puts the figures right as well: see "Mending a finished run".
 
 Every row of the list is read as Total Enemies is: glyph by glyph against the STATS drawings,
 when every glyph is known and the result is a form the list writes (a count, `1.12K`, `0.00`,
@@ -1300,7 +1301,7 @@ on it. A minute of nothing known still ends the run, as before.
 ./capture --replay out/<run>                  # the dashboard, played through in about ten seconds
 ./capture --replay out/<run> --plain          # the run as the log would have printed it
 ./capture --replay out/<run> --render 120x34  # each view drawn once as text, for checking a layout
-./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl
+./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl (and reread-stats.csv, reread-lists.jsonl)
 ./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
 ```
 
@@ -1431,6 +1432,68 @@ On the 57 runs kept by 2026-12-01 (2.5 million Wave Info glyphs, 150 thousand ST
 glyph was taken for another character. Where the matcher and a run's record differed (78 values
 in 2,128 panels recorded by the vote, none in 5,752 recorded by the matcher), the screenshot
 showed what the matcher read each time.
+
+`FieldAccuracyTests` measures the figures the matcher does not read: the rows beside the counts
+(`statsMore`), the sweeps, the strip beside the tile, the cash, the cards and ROUND STATS. No run
+keeps a picture of them, so each figure is held against what the run's own records can say of it
+(`Audit.swift`): the forms the game writes, a share against Total Enemies (`3032 [1.4%]` is 3032
+of the total, rounded), the sweep filmed two seconds before the screenshot, the readings either
+side. It writes `report.txt`, `fields.csv` and `suspects.jsonl`:
+
+```bash
+TOWER_FIXTURES_ROOT=$PWD/out TOWER_ACCURACY_OUT=/tmp/field-accuracy swift test -c release -Xswiftc -enable-testing --filter FieldAccuracyTests
+```
+
+What it counts is a floor: a figure that is a form the game writes and that no witness contradicts
+is not counted, right or wrong. On the 17 runs of 2026-12-05 to 2026-12-07 (15,646 wave rows):
+
+| Family | Figures | Suspect | |
+|---|---|---|---|
+| `statsMore` | 126,068 | 3,442 (2.73%) | 2,141 no form the game writes, 1,248 rows cut by the list's edge |
+| sweeps | 1,908,071 | 50 (0.003%) | |
+| sweeps' Game Time | 27,258 | 211 (0.77%) | the `s` read as a 5, the zero as an O |
+| strip beside the tile | 25,237 | 9 (0.04%) | |
+| cards (`towerStats`) | 10,184 | 195 (1.9%) | 114 of them read by today's parser |
+| ROUND STATS | 1,018 | 4 (0.4%) | |
+
+Its second test reads the kept `-stats.png` pictures again with the reader as it is. Those are
+the pictures a run could not read whole, so it is the reader on its worst pictures: of 826 rows
+beside the counts on 86 of them, 25 were no form the game writes and 21 were rows cut by the
+list's edge before 2026-12-07, and none of 793 after (`settledMore`: a row the edge cuts is left
+out, a figure that is no form goes to `statsMoreUnread`).
+
+A figure a person read off a kept picture goes in `out/labels.jsonl`, a line each
+(`{"run", "file", "line", "path", "truth"}`), and the test says how many of them the record has
+right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
+down to the list (`--keep-stats-every`), and one whose rows were not all read.
+
+### Mending a finished run
+
+`./capture --mend out/<run>` (or `--mend out` for every run) writes the figures the witnesses
+settle beside the run's own files, which are left as they are: `readings.mended.jsonl`,
+`stats-sections.mended.jsonl`, `events.mended.jsonl`, and `corrections.jsonl`, a line for every
+figure changed or only flagged, with what was read, the rule and the evidence. With `--dry-run`
+it only prints. A run written to in the last ten minutes is left alone. Deleting the four files
+undoes it.
+
+- **certain**: no digit is changed and the text allows one reading: `5.73฿`, `2787 [1.4%]]`,
+  `6h 59m 445`.
+- **witnessed**: a point, a suffix or a bracket is put back and a witness picks the figure:
+  `9119 [14.10]` by its share, `38192M` between the sweeps before and after, `25102M` by the
+  sweep's own `351.08M`. A digit is exchanged for its lookalike only where the share and the
+  sweeps both allow one reading.
+- **flag**: nothing settles it. Reported, not changed.
+
+Text alone is not enough for the second kind: made with the sweeps hidden and held against them
+afterwards, 129 mends of 136 were the sweeps' figure, and the 7 that were not had a digit misread
+as well (`1330 [1.270]` for 1336). On the 16 finished runs the mend left 156 of 90,648 `statsMore`
+figures in no form the game writes (0.17%), from 1,376 of 91,520 (1.50%).
+
+The recogniser gives one candidate a word and no more (`topCandidates` returned a single one for
+every one of 12,610 words of 148 kept pictures, with language correction off), so there are no
+second readings to choose among. Its confidence is 1 for all but seven words in a thousand, and
+the rest are nearly all words made of half a row or a drawing: such a figure is not taken
+(`Word.doubted`).
 
 ## TowerCollect and TheTowerSDK
 

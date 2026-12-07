@@ -716,6 +716,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let folder = options.mend {
+        mendCommand(folder, dryRun: options.dryRun)
+        exit(0)
+    }
+
     if let path = options.findDemon {
         findDemonIn(path)
         exit(0)
@@ -798,9 +803,37 @@ func runMain() -> Never {
     if let dir = options.reread {
         let pictures = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".png") && $0 != "look.png"
             && !["peek-", "unknown-", "survey-", "debug-", "battle-ended"].contains(where: $0.hasPrefix) }.sorted()
-        let files = pictures.filter { !$0.hasSuffix("-stats.png") && !$0.hasSuffix("-utility.png") }
-        let statsFiles = pictures.filter { $0.hasSuffix("-stats.png") }
+        // A Wave Info screenshot is named by its stamp alone. The run's other pictures (its STATS
+        // crops, and the perk lists, pop-ups and end screens named for what they are) were once all
+        // read as Wave Info panels here, and counted as incomplete.
+        let files = pictures.filter { rereadKind($0) == .panel }
+        let statsFiles = pictures.filter { rereadKind($0) == .stats }
+        let listFiles = pictures.filter { rereadKind($0) == .utility || rereadKind($0) == .survival }
         guard !pictures.isEmpty else { fail("no .png files in \(dir)") }
+        if !listFiles.isEmpty {
+            // The Utility and survival screenshots a run kept (the ones it could not read whole),
+            // each by its own reader.
+            let json = "\(dir)/reread-lists.jsonl"
+            try? FileManager.default.removeItem(atPath: json)
+            var incomplete = 0
+            for file in listFiles { autoreleasepool {
+                guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); return }
+                var object: [String: Any] = ["file": file]
+                if rereadKind(file) == .utility {
+                    let read = readUtility(image)
+                    object.merge(["kind": "utility", "texts": read.texts, "suspect": read.suspect, "complete": read.complete, "reader": read.voteRows.isEmpty ? "glyph" : "vote"]) { $1 }
+                    if let wave = read.wave { object["wave"] = wave }
+                    if !read.complete { incomplete += 1 }
+                } else {
+                    let read = readSurvival(image)
+                    object.merge(["kind": "survival", "texts": read.texts, "suspect": read.suspect, "complete": read.complete, "reader": read.reader]) { $1 }
+                    if let wave = read.wave { object["wave"] = wave }
+                    if !read.complete { incomplete += 1 }
+                }
+                if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { append(text, to: json) }
+            } }
+            print(paint("Read \(listFiles.count) Utility and survival screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(json).")
+        }
         if !statsFiles.isEmpty {
             // Screenshots of the STATS tab, kept by a driven run.
             let csv = "\(dir)/reread-stats.csv"
@@ -816,8 +849,8 @@ func runMain() -> Never {
                 print(paint("W" + padLeft(stats.wave.map(String.init) ?? "?", 5), .bold) + describe(stats).dropFirst(9))
             } }
             print(paint("Read \(statsFiles.count) STATS screenshots, \(incomplete) incomplete.", .bold, incomplete == 0 ? .green : .yellow) + " Wrote \(csv).")
-            if files.isEmpty { exit(0) }
         }
+        if files.isEmpty { exit(0) }
         let csv = "\(dir)/reread.csv", json = "\(dir)/reread.jsonl"
         try? FileManager.default.removeItem(atPath: csv)
         try? FileManager.default.removeItem(atPath: json)
@@ -1037,4 +1070,23 @@ func runMain() -> Never {
     openLog(in: outDir)
     runAll()
     exit(0)
+}
+
+/// What a kept picture is, by its name, for `--reread`.
+enum RereadKind: Equatable {
+    /// A Wave Info screenshot: "2026-12-06T15-46-05-666.png", its stamp and nothing else.
+    case panel
+    /// The STATS tab at Total Enemies, at Utility, and at the survival sections.
+    case stats, utility, survival
+    /// Anything else a run keeps (perk lists, pop-ups, ROUND STATS, peeks): each has its own
+    /// one-picture reader (--perks-read, --round-stats-read, --health-read, --cash-read, ...).
+    case other
+}
+
+func rereadKind(_ file: String) -> RereadKind {
+    let name = (file as NSString).deletingPathExtension
+    if name.hasSuffix("-stats") { return .stats }
+    if name.hasSuffix("-utility") { return .utility }
+    if name.hasSuffix("-survival") { return .survival }
+    return firstMatch(#"^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(-\d{1,3})?$"#, in: name) != nil ? .panel : .other
 }

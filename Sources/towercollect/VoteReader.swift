@@ -15,6 +15,13 @@ import Vision
 struct Word: Sendable {
     let text: String
     let box: CGRect // Vision's normalised box: origin bottom-left, 0...1.
+    /// How sure the recogniser says it is: 1, 0.5 or 0.3, and nothing between. It is 1 for all
+    /// but seven words in a thousand (12,522 of 12,610 on 148 kept pictures, 2026-12-07), and the
+    /// rest are nearly all words it made of something that is not one: a row the list's edge
+    /// cuts ("aotuer rovver", "24024114.0701"), a drawing ("₩29"). A word made here is sure.
+    var confidence: Float = 1
+    /// Whether the recogniser itself doubts the word.
+    var doubted: Bool { confidence < 1 }
 }
 
 func loadImage(_ path: String) -> CGImage? {
@@ -363,8 +370,10 @@ private func visionWordsUnpooled(_ image: CGImage, region: CGRect?, level: VNReq
     }
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
     return (request.results ?? []).compactMap { observation in
+        // One candidate is all there is to ask for: with language correction off, revision 3 gave
+        // a single candidate for every one of 12,610 words of 148 kept pictures (2026-12-07).
         guard let candidate = observation.topCandidates(1).first else { return nil }
-        return Word(text: candidate.string, box: observation.boundingBox)
+        return Word(text: candidate.string, box: observation.boundingBox, confidence: candidate.confidence)
     }
 }
 
@@ -389,7 +398,7 @@ func recogniseParts(_ image: CGImage, _ regions: [CGRect], level: VNRequestTextR
     guard !union.isNull, !union.isEmpty else { return [] }
     return recognise(image, region: union, level: level).map { word in
         Word(text: word.text, box: CGRect(x: union.minX + word.box.minX * union.width, y: union.minY + word.box.minY * union.height,
-                                          width: word.box.width * union.width, height: word.box.height * union.height))
+                                          width: word.box.width * union.width, height: word.box.height * union.height), confidence: word.confidence)
     }
 }
 
@@ -410,7 +419,7 @@ func recogniseParts(_ shot: Shot, as preparation: Preparation, regions: [CGRect]
     let box = CGRect(x: pixels.minX / width, y: 1 - pixels.maxY / height, width: pixels.width / width, height: pixels.height / height)
     return recognise(Shot(part), as: preparation, level: level).map { word in
         Word(text: word.text, box: CGRect(x: box.minX + word.box.minX * box.width, y: box.minY + word.box.minY * box.height,
-                                          width: word.box.width * box.width, height: word.box.height * box.height))
+                                          width: word.box.width * box.width, height: word.box.height * box.height), confidence: word.confidence)
     }
 }
 
@@ -577,11 +586,16 @@ func panelAmount(_ text: String) -> Double? {
     // close to its zero and the recogniser returns one ("1.100"); repairNumber turns a third
     // decimal that is a zero back into the suffix. N (1e30) and D (1e33) follow and have not been
     // seen.
-    let units: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24,
-                                   "O": 1e27, "N": 1e30, "D": 1e33]
     // A letter in the wrong case ("6.04k") is no suffix, and is not passed as the bare number.
-    return units[m[2]].map { number * $0 }
+    return suffixUnits[m[2]].map { number * $0 }
 }
+
+/// The game's suffixes, each as its power of ten: the one table the panel's amounts
+/// (`panelAmount`), the health bar's (`healthAmount`) and the cards' (`cardValue`) are read by.
+/// It was written out three times, and the three had to be kept the same by hand.
+let suffixPowers: [String: Int] = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 15, "Q": 18, "s": 21, "S": 24, "O": 27, "N": 30, "D": 33]
+/// The same as numbers, written out so that each is the literal it always was (`pow` need not give it).
+let suffixUnits: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24, "O": 1e27, "N": 1e30, "D": 1e33]
 
 struct Reading: Sendable {
     var tier: Int? = nil
