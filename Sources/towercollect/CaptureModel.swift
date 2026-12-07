@@ -278,6 +278,23 @@ struct WaveGain: Sendable {
 
 enum RunStatus: Sendable { case starting, capturing, paused, stopping, stopped }
 
+/// What one battle's graphs are drawn from: its waves, their counts, what each wave added, and
+/// the passes through the whole STATS list. The model keeps one for every battle of the run, so
+/// an earlier battle can be looked at again.
+struct BattleSeries {
+    var waves: [WaveRecord] = []
+    var stats: [StatsRecord] = []
+    var gains: [WaveGain] = []
+    /// The passes, oldest first. A battle that has ended keeps only the ones its views read
+    /// (the first, the one before the last, and the last with its misread names taken out):
+    /// a pass is made every wave, and a day of battles kept whole is hundreds of megabytes.
+    var sweeps: [SweepRecord] = []
+    /// How many passes were let go when the battle ended.
+    var sweepsLetGo = 0
+    /// Set when the battle has ended and its passes have been thinned.
+    var settled = false
+}
+
 /// One hundred waves of the run in figures, for the by-hundred-waves view.
 struct HundredRow: Sendable {
     /// The first wave of the hundred (1, 101, …).
@@ -314,18 +331,58 @@ final class CaptureModel {
     var incompleteRun = 0
 
     // What has been read.
-    var waves: [WaveRecord] = []
-    var stats: [StatsRecord] = []
-    var gains: [WaveGain] = []
-    /// The passes through the whole STATS list made in this battle, oldest first.
-    var sweeps: [SweepRecord] = []
+    /// Every battle's series, the one in hand last (never empty).
+    var series: [BattleSeries] = [BattleSeries()]
+    /// The battle the views are of, when that is not the one in hand: its place in `series`.
+    /// Set only by `withBattle`, for as long as its body runs; nothing is recorded meanwhile.
+    private(set) var lens: Int? = nil
+    /// The place in `series` of the battle the figures below are of.
+    var shownIndex: Int { lens.map { min(max(0, $0), series.count - 1) } ?? series.count - 1 }
+    /// Whether the battle the figures are of is the one in hand.
+    var showsBattleInHand: Bool { shownIndex == series.count - 1 }
+
+    /// The waves, counts and gains of the battle being shown (the one in hand, unless
+    /// `withBattle` says another), and its passes through the whole STATS list, oldest first.
+    var waves: [WaveRecord] {
+        get { series[shownIndex].waves }
+        _modify { yield &series[shownIndex].waves }
+    }
+    var stats: [StatsRecord] {
+        get { series[shownIndex].stats }
+        _modify { yield &series[shownIndex].stats }
+    }
+    var gains: [WaveGain] {
+        get { series[shownIndex].gains }
+        _modify { yield &series[shownIndex].gains }
+    }
+    var sweeps: [SweepRecord] {
+        get { series[shownIndex].sweeps }
+        _modify { yield &series[shownIndex].sweeps }
+    }
+    /// How many passes the battle being shown has had (an ended battle keeps only a few).
+    var sweepCount: Int { series[shownIndex].sweeps.count + series[shownIndex].sweepsLetGo }
+
+    /// Runs `body` with every figure of the model being of battle `id` (1 is the run's first)
+    /// instead of the one in hand: the same views, of an earlier battle. Nil, or a battle the
+    /// run has not had, is the battle in hand.
+    func withBattle<T>(_ id: Int?, _ body: () -> T) -> T {
+        let before = lens
+        lens = id.flatMap { $0 >= 1 && $0 < series.count ? $0 - 1 : nil }
+        defer { lens = before }
+        return body()
+    }
+
+    /// Counts and passes that came after a new battle began and before its first wave: they are
+    /// that battle's, and wait here for its series to open. (Kept with the battle in hand they
+    /// were its last pass and its last count, of a battle they were not made in.)
+    private var held = BattleSeries()
     /// Gems the run has gained (ad gems and floating gems), and the count last seen.
     var gemsGained = 0
     var gemsNow: Int? = nil
     /// Which battle of the run the series above are of, and how many waves the battles before
     /// it had: a run that restarts battles has several.
-    var battle = 1
-    var wavesBefore = 0
+    var battle: Int { shownIndex + 1 }
+    var wavesBefore: Int { series[..<shownIndex].reduce(0) { $0 + $1.waves.count } }
     /// Set by a capture that has started a new battle: the next wave given is its first.
     var newBattleNext = false
     func battleBegins() { newBattleNext = true }
@@ -423,14 +480,38 @@ final class CaptureModel {
 
     /// A wave and its count, in the order that suits when the count was read.
     func record(_ wave: WaveRecord, stats: StatsRecord?) {
-        if let stats = stats, !stats.atEnd { record(stats) }
+        // A count read as a new battle's first wave began is that battle's.
+        if let stats = stats, !stats.atEnd {
+            if beginsBattle(wave) { held.stats.append(stats) } else { record(stats) }
+        }
         record(wave)
         // A count read as the wave ended is the wave's own: the wave is recorded first, so its
         // spawn rate is there to set against what it added.
         if let stats = stats, stats.atEnd { record(stats) }
     }
 
+    /// Whether a wave, recorded now, would open a new battle (as `record(_ wave:)` decides it).
+    private func beginsBattle(_ wave: WaveRecord) -> Bool {
+        guard let previous = waves.last else { return false }
+        let fresh = newBattleNext || (replaying && (wave.wave < previous.wave || wave.tier != previous.tier))
+        if !fresh, shownAlready(wave) != nil { return false }
+        return fresh || wave.wave < previous.wave || wave.tier != previous.tier
+    }
+
+    /// The battle in hand has ended: its passes are thinned to the ones its views read.
+    private func settleBattleInHand() {
+        let index = series.count - 1
+        guard !series[index].settled else { return }
+        let all = series[index].sweeps, put = latestSweep
+        series[index].settled = true
+        guard let last = put, all.count > 1 else { return }
+        let kept = all.count > 2 ? [all[0], all[all.count - 2], last] : [all[0], last]
+        series[index].sweepsLetGo += all.count - kept.count
+        series[index].sweeps = kept
+    }
+
     func record(_ wave: WaveRecord) {
+        precondition(lens == nil, "nothing is recorded while an earlier battle is being shown")
         if status == .starting { status = .capturing }
         // A replay has the cash and coins only from the rows; a capture has them as they are read.
         if replaying, wave.cash != nil || wave.coins != nil {
@@ -466,12 +547,9 @@ final class CaptureModel {
             // (seen on the first run that restarted a battle, 2026-12-02). So the battle's own
             // series start afresh. What is counted for the whole run (the waves read, how each
             // was read, the events, the log) carries on.
-            battle += 1
-            wavesBefore += waves.count
-            waves.removeAll()
-            stats.removeAll()
-            gains.removeAll()
-            sweeps.removeAll()
+            // The battle before keeps its series (a few of its passes), to be looked at again.
+            settleBattleInHand()
+            series.append(BattleSeries())
             addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
@@ -514,6 +592,16 @@ final class CaptureModel {
         if wave.reader == "glyph" { waveByGlyph += 1 } else { waveByVote += 1 }
         waves.append(wave)
         noteBattle(wave, fresh: began)
+        releaseHeld()
+    }
+
+    /// What waited for a battle's first wave is recorded, now that the wave is there.
+    private func releaseHeld() {
+        guard !held.stats.isEmpty || !held.sweeps.isEmpty else { return }
+        let waiting = held
+        held = BattleSeries()
+        for reading in waiting.stats { record(reading) }
+        for sweep in waiting.sweeps { record(sweep) }
     }
 
     /// Where a wave is, when it has been shown before in the battle in hand. The search goes back
@@ -532,6 +620,12 @@ final class CaptureModel {
     }
 
     func record(_ reading: StatsRecord) {
+        precondition(lens == nil, "nothing is recorded while an earlier battle is being shown")
+        // A count read once a new battle has begun, before its first wave, is that battle's.
+        if newBattleNext {
+            held.stats.append(reading)
+            return
+        }
         noteBattle(reading)
         if reading.byGlyph { statsByGlyph += 1 } else { statsByVote += 1 }
         guard reading.complete, let total = reading.counts["Total Enemies"] else {
@@ -567,8 +661,18 @@ final class CaptureModel {
 
     /// A pass through the whole STATS list.
     func record(_ sweep: SweepRecord) {
+        precondition(lens == nil, "nothing is recorded while an earlier battle is being shown")
         var sweep = sweep
         if sweep.at == nil { sweep.at = replaying ? waves.last?.at : Date() }
+        // A pass made once a new battle has begun, before its first wave is recorded, is the
+        // new battle's: the capture says a battle has begun, and a run read back shows it by a
+        // pass at a wave lower than the battle in hand has reached.
+        // (Only there: a capture's passes are read from their film a little after they are made,
+        // and one read late is at a lower wave than the newest without being another battle's.)
+        if newBattleNext || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
+            held.sweeps.append(sweep)
+            return
+        }
         sweeps.append(sweep)
         learnRows(of: sweep)
     }
@@ -625,6 +729,8 @@ final class CaptureModel {
     /// is nothing to check against.)
     var latestSweep: SweepRecord? {
         guard var sweep = sweeps.last else { return nil }
+        // An ended battle's last pass was put right when it ended.
+        if series[shownIndex].settled { return sweep }
         // A battle's first pass is held to the passes of the battles before it, when there were any.
         guard sweeps.count > 1 || sweepsInRun > 2 else { return sweep }
         var seen: [String: Int] = [:]

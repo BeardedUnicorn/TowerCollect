@@ -405,7 +405,7 @@ extension CaptureModel {
                     // A figure in none of the forms the list writes was misread ("$169 82M").
                     DashSectionRow(label: row.label, value: row.value, odd: FigureFormat.of(FigureFormat.compact(row.value)) == nil ? true : nil)
                 })
-            }, wave: sweep.wave, pass: sweeps.count)]
+            }, wave: sweep.wave, pass: sweepCount)]
         case .trends:
             return trendsBlocks(show.trendSection)
         case .battles:
@@ -582,8 +582,8 @@ extension CaptureModel {
         let index = min(max(0, asked), sections.count - 1)
         return [
             .text([span("section \(index + 1) of \(sections.count) ( ,  . ): ", "accent"), span(sections[index], bold: true),
-                   span("   pass \(sweeps.count) of this battle" + (latestSweep?.wave.map { ", at wave \($0)" } ?? "")
-                       + (sweeps.count < 2 ? ": a second pass will show what each row gained" : ""), "muted")]),
+                   span("   pass \(sweepCount) of this battle" + (latestSweep?.wave.map { ", at wave \($0)" } ?? "")
+                       + (sweepCount < 2 ? ": a second pass will show what each row gained" : ""), "muted")]),
             DashBlock(k: "table", table: DashTable(
                 cols: [column("row", 30, right: false), column("first pass", 13), column("pass before", 13), column("now", 13), column("gained", 12), column("an hour", 12)],
                 rows: trend(section: sections[index]).map { row in
