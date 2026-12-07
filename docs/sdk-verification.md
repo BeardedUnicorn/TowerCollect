@@ -41,6 +41,12 @@ to TowerCollect. A **Play** item needs a battle that has not been recorded yet. 
 | `rates` | Free upgrades, recovery packages and wave skips per wave | Wave Skip agrees: 19.1% of 1,129 steps (95% 16.9–21.5%) against the SDK's 17.0%. Free upgrades and packages have no SDK figure to compare against (see §4.3). |
 | `gameSpeed` | Game seconds per real second; a wave's real length | Disagrees: see §2. |
 | `enemiesPerWave` | Ordinary enemies a played wave, by band of 250 waves | Disagrees: see §2. |
+| `towerStats` | Each upgrade card's value (2a) against `computeWorkshopScreenValue` at the card's level | 1,609 of 6,553 over every run of 2026-12-05 to -07. The table-only stats and Coins / Kill, Critical Factor, Damage / Meter, Free Upgrades, Max Recovery and Recovery Amount agree. The card adds what the Workshop screen leaves out (the formula's `unread`): Damage ×4 from the Damage card, Range from the Range card and Cannon substat, Cash Bonus from the Cash card, Death Defy, Orb Speed and Land Mine Damage from Armor substats. Health later in a battle carries Death Wave's bonus (a guess, not yet tested). Enemy Level Skip shows 0.00% at level 0 where the SDK has 0.05%. Land Mine Damage is shown as damage, not the SDK's percent. |
+| `coinBonuses` | All Coins Bonuses (2c), row by row, against `readTotalCoinBonusFromSaveRoot` | 187 of 187, total included (x315.37 on T14, x133.97 to x194.25 on T7). |
+| `deathWaveHealth` | The Health pop-up's "Bonus from Death Wave" (2b) against `deathWaveHealthMultiplier`, tagged kills from the sweeps either side | 44 of 44 on T7, where the SDK has a measured rate; every "(Maxed)" reading equals `deathWaveHealthCap` (x9.5 at lab 18). Against the eHP model's standing cap from wave 1: 44 of 230, the maxed ones only. T14 has no SDK rate; the check prints the measured one. |
+| `survival` | The damage and healing rows (2d), cumulative at every 10th wave, against 20 seeded `simulateSurvivalRunFromSave` runs | 1,423 of 3,845. The uncalibrated simulation takes no damage where the game takes billions, heals 3.5 to 13 times less from packages, and has no Death Wave health. On T7 it dies near W1,300 where the battles reached W2,500 to W3,500. |
+| `roundStats` | ROUND STATS against `buildRunData` of the battle record in the next export | 850 of 857. ROUND STATS shows Bonus Health Gained / From Death Wave as 0.00 at a battle's end while the record holds it (seen on the screenshot); Coins Per Hour is off by 2 in the last digit once. The SDK writes 1 field in 4 differently, rounding where the game cuts. |
+| `damageAttribution` | Damage Dealt against the sum of its sources on ROUND STATS | 2 of 2 read whole. |
 
 ### Recorded, and read by no check
 
@@ -252,6 +258,11 @@ The names below are those found in the SDK on 2026-12-05.
 | 10 | `firing` | Projectiles Count per Game Time (sweeps) | `bulletsPerSecond`, `realGameSpeed` | 95% interval | Every sweep run; complete only with Phase 2a's Attack Speed |
 
 `perkWaves` also gets the adding rule as a second prediction, so its summary says which rule the game follows.
+
+**Built 2026-12-07:** checks 1 (`deathWaveHealth`), 5 (`survival`), 7 (`roundStats`) and 8 (`damageAttribution`), with
+`towerStats` and `coinBonuses` for Phase 2's capture (results in §1). Each marks the rules it chose for itself as
+`GUESS` in the table and as `guesses` in its summary line. Checks 2, 3, 4, 6, 9 and 10, and the adding rule for
+`perkWaves`, are still to build.
 
 ## 5. Phase 2: new capture
 
