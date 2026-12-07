@@ -339,6 +339,39 @@ private func fingerprint(_ path: String) -> String {
     }.joined(separator: " ")
 }
 
+/// Every folder under `root` as its digest: from the cache where the folder's files are as they
+/// were, read otherwise (and `each` told what there is so far). The folder being captured is
+/// not read: its digest is the one given. The cache is written again when anything was read.
+private func readFolders(under root: String, live: String?, liveDigest: FolderDigest?, cachePath: String?, each: ([FolderDigest]) -> Void) -> [FolderDigest] {
+    var cache = cachePath.flatMap { FileManager.default.contents(atPath: $0) }.flatMap { try? JSONDecoder().decode(DigestCache.self, from: $0) } ?? DigestCache()
+    if cache.version != DigestCache().version { cache = DigestCache() }
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0 != live && !$0.hasPrefix(".") }.sorted().reversed()
+    var found: [FolderDigest] = liveDigest.map { [$0] } ?? []
+    var kept = DigestCache()
+    var read = 0
+    for name in names {
+        let path = "\(root)/\(name)"
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { continue }
+        let print = fingerprint(path)
+        if let entry = cache.folders[name], entry.print == print {
+            found.append(entry.digest)
+            kept.folders[name] = entry
+            continue
+        }
+        guard let digest = digestFolder(path) else { continue }
+        found.append(digest)
+        kept.folders[name] = DigestCache.Entry(print: print, digest: digest)
+        read += 1
+        each(found)
+    }
+    if let cachePath = cachePath, read > 0 || kept.folders.count != cache.folders.count, let data = try? JSONEncoder().encode(kept) {
+        try? FileManager.default.createDirectory(atPath: (cachePath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? data.write(to: URL(fileURLWithPath: cachePath), options: .atomic)
+    }
+    return found
+}
+
 /// Every run under one out/ folder. It is asked on the main thread; the folders are read on
 /// another, and `changed` is called on the main thread as they come in.
 @MainActor
@@ -391,6 +424,7 @@ final class RunLibrary {
         let model = CaptureModel()
         model.folder = "\(root)/\(run.id)"
         model.replaying = true
+        model.browsing = true
         model.logLimit = 100_000
         model.notes = ["reading the run's " + (run.folders.count == 1 ? "folder" : "\(run.folders.count) folders") + "…"]
         return model
@@ -469,46 +503,18 @@ final class RunLibrary {
         let root = self.root, live = self.live, cachePath = self.cachePath
         let liveDigest = digests.first { $0.name == live }
         DispatchQueue.global(qos: .utility).async {
-            var cache = cachePath.flatMap { FileManager.default.contents(atPath: $0) }.flatMap { try? JSONDecoder().decode(DigestCache.self, from: $0) } ?? DigestCache()
-            if cache.version != DigestCache().version { cache = DigestCache() }
-            let names = ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0 != live && !$0.hasPrefix(".") }.sorted().reversed()
-            var found: [FolderDigest] = liveDigest.map { [$0] } ?? []
-            var kept = DigestCache()
-            var read = 0
-            for name in names {
-                let path = "\(root)/\(name)"
-                var isFolder: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { continue }
-                let print = fingerprint(path)
-                if let entry = cache.folders[name], entry.print == print {
-                    found.append(entry.digest)
-                    kept.folders[name] = entry
-                    continue
-                }
-                guard let digest = digestFolder(path) else { continue }
-                found.append(digest)
-                kept.folders[name] = DigestCache.Entry(print: print, digest: digest)
-                read += 1
-                // The newest folders are read first, and shown as they come in.
-                let soFar = found
+            // The newest folders are read first, and shown as they come in.
+            let all = readFolders(under: root, live: live, liveDigest: liveDigest, cachePath: cachePath) { soFar in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.take(soFar, done: false) } }
             }
-            if let cachePath = cachePath, read > 0 || kept.folders.count != cache.folders.count, let data = try? JSONEncoder().encode(kept) {
-                try? FileManager.default.createDirectory(atPath: (cachePath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                try? data.write(to: URL(fileURLWithPath: cachePath), options: .atomic)
-            }
-            let all = found
             DispatchQueue.main.async { MainActor.assumeIsolated { self.take(all, done: true) } }
         }
     }
 
-    /// Reads every folder now, on this thread (--browse before its first drawing, and the tests).
+    /// The same on this thread, at once (--browse and --render before their first drawing, and
+    /// the tests).
     func readNow() {
-        var found = digests.filter { $0.name == live }
-        for name in ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).sorted() where name != live && !name.hasPrefix(".") {
-            if let digest = digestFolder("\(root)/\(name)") { found.append(digest) }
-        }
-        take(found, done: true)
+        take(readFolders(under: root, live: live, liveDigest: digests.first { $0.name == live }, cachePath: cachePath) { _ in }, done: true)
     }
 
     private func take(_ found: [FolderDigest], done: Bool) {
@@ -532,6 +538,35 @@ final class RunLibrary {
 
 /// The runs there are, while a dashboard is up.
 @MainActor var runLibrary: RunLibrary? = nil
+
+/// --browse: the dashboard's model filled, at once, with the newest run there is (or the run
+/// `given` is a folder of), and the library of the runs beside it. `given` may also be the
+/// folder the runs are in; with none it is out/ beside the tool. Nil when there is no run.
+@MainActor func openForBrowsing(_ given: String?, outFolder: String) -> RunSummary? {
+    let files = FileManager.default
+    let path = given.map { ($0 as NSString).standardizingPath }
+    let isRun = path.map { files.fileExists(atPath: "\($0)/readings.jsonl") || files.fileExists(atPath: "\($0)/run.json") } ?? false
+    let root = isRun ? (path! as NSString).deletingLastPathComponent : path ?? outFolder
+    let library = RunLibrary(root: root.isEmpty ? "." : root)
+    library.changed = { dashboardLink?.dirty = true }
+    library.readNow()
+    guard let run = isRun ? library.run(of: (path! as NSString).lastPathComponent) : library.runs.last else { return nil }
+    runLibrary = library
+    let model = dashboardModel
+    model.folder = "\(library.root)/\(run.id)"
+    model.replaying = true
+    model.browsing = true
+    model.logLimit = 100_000
+    let folders = run.folders.map { "\(library.root)/\($0)" }
+    for folder in folders {
+        for line in (try? String(contentsOfFile: "\(folder)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
+    }
+    let steps = replaySteps(folders: folders)
+    if let first = steps.first { model.startedAt = first.wave.at }
+    for step in steps { model.replay(step) }
+    model.runsKnown = library.known(shown: run.id, liveBattles: nil)
+    return run
+}
 
 /// Starts the library of the runs beside `folder` (a run's own folder) and has it read them.
 /// `live` is whether that folder is being captured now.

@@ -863,6 +863,25 @@ func runMain() -> Never {
 
     // --replay: a finished run's readings, shown in the dashboard (or, with --render, drawn once as
     // text). Nothing is captured and nothing is written.
+    if options.browse {
+        // The runs there are, with no capture: the newest (or the one named) is read whole,
+        // and the keys go to the others.
+        let outFolder = "\(packageFolder?.path ?? ".")/out"
+        let opened = MainActor.assumeIsolated { openForBrowsing(options.browseDir, outFolder: outFolder) }
+        guard let run = opened else { fail("--browse found no run under \(options.browseDir ?? outFolder): a run's folder has readings.jsonl in it") }
+        guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
+        if let size = options.render {
+            MainActor.assumeIsolated { exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1) }
+        }
+        outputView = .dashboard
+        let browse: @Sendable () -> Void = {
+            while !stopRequested { Thread.sleep(forTimeInterval: 0.1) }
+            beginClosing()
+            print(paint("Stopped.", .bold, .green) + " Browsed the runs beside \(run.id); nothing was captured or written there.")
+        }
+        runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", browse)
+    }
+
     if let folder = options.replay {
         let run = replaySteps(folder)
         MainActor.assumeIsolated {

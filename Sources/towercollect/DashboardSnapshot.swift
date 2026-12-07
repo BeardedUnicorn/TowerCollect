@@ -57,6 +57,7 @@ extension CaptureModel {
             switch status {
             case .starting: return ("○", "getting ready", "warn")
             case .capturing:
+                if browsing { return ("■", "a finished run · { } other runs · [ ] its battles", "muted") }
                 if replaying { return ("●", "replaying", "good") }
                 // A capture that has stopped seeing new waves says so, where "capturing" would mislead.
                 if quiet.level == 2 { return ("●", "stalled: no new wave for " + clock(quiet.seconds), "bad") }

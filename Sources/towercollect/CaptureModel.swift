@@ -318,6 +318,9 @@ final class CaptureModel {
     var modeNote = ""
     var gameSpeed: Double? = nil
     var replaying = false
+    /// A run read back whole to be looked at (--browse, or a run opened from the dashboard),
+    /// which is not being played through as --replay's is.
+    var browsing = false
     var status = RunStatus.starting
     /// Set by the capture thread once it has stood still for a pause (and paused the game, where
     /// it drives it); until then a pause asked for waits for the step under way to end.

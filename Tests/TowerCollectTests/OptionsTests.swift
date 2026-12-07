@@ -97,7 +97,14 @@ import Testing
         #expect(refused("--no-stats", "--demon-on-second-wind") == "--demon-on-second-wind does not go with --no-stats")
         #expect(try parseOptions(["--demon-on-second-wind"]).demonOnSecondWind)
         #expect(refused("--replay", "runs/one", "--gems") == "--gems does not go with --replay")
-        #expect(refused("--render", "120x34") == "--render goes with --replay")
+        #expect(refused("--render", "120x34") == "--render goes with --replay or --browse")
+        // --browse opens the dashboard on the runs there are: its folder is optional.
+        let browse = try parseOptions(["--browse"])
+        #expect(browse.browse && browse.browseDir == nil && !browse.stats)
+        #expect(try parseOptions(["--browse", "out/2026-12-05T12-13-20", "--render", "120x34"]).browseDir == "out/2026-12-05T12-13-20")
+        #expect(try parseOptions(["--browse", "--render", "120x34"]).browseDir == nil)
+        #expect(refused("--browse", "--replay", "runs/one") != nil)
+        #expect(refused("--browse", "--gems") == "--gems does not go with --browse")
         // Each is taken where it does something.
         #expect(try parseOptions(["--once"]).once)
         let options = try parseOptions(["--no-setup", "--foreground-clicks", "--speed", "1.5"])
