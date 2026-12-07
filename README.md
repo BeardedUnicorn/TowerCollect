@@ -1508,6 +1508,20 @@ manifest or, for one written before it, by the run its panel fixture's provenanc
 `tests/mechanics/towercollect-fixtures.test.ts` checks every file the manifest lists. A battle the
 panel read over fewer than 10 waves is left out (`--min-waves`).
 
+TheTowerSDK is public, so the handoff never copies a run whole. Each file goes over trimmed: its
+description, provenance and notes, a `trimmed` summary (how many rows, which waves), and of its
+rows only the fields the SDK's tests read, as the manifest's `keep` names them by kind (`wave` is
+always kept with them; a dotted path keeps part of a row, such as `sections.Battle Report`):
+
+```json
+"keep": { "game-clock": ["gameplayTime", "realTime"] }
+```
+
+A kind `keep` does not name goes over with no rows. A test that needs more adds the field to
+`keep`, and the next `pnpm sdk-handoff --apply --update` writes it. The full files stay in
+`out/sdk-handoff/` on this Mac. A file already in the SDK that one of its tests names (the panel
+and counts of the battles handed over before the manifest) is left as it is.
+
 `pnpm sdk-check` puts what a run recorded beside what the SDK predicts for the same inputs (the
 panel's tier, wave and skip counters, and the account in the export copies), and writes each
 disagreement to `out/<run>/sdk-check.jsonl` (or `<folder>/<run>.sdk-check.jsonl` with
