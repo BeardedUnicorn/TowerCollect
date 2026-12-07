@@ -1398,7 +1398,9 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 | `perks.ts` | Writes the perk catalog from TheTowerSDK. |
-| `sdk-fixtures.ts` | Writes TheTowerSDK's Wave Info panel fixtures from runs (`pnpm sdk-fixtures`). |
+| `sdk-fixtures.ts` | Writes TheTowerSDK's fixtures from runs (`pnpm sdk-fixtures`): the Wave Info panel, the STATS counts, and the kinds in `sdk-fixture-kinds.ts`. |
+| `sdk-fixture-kinds.ts` | The fixture kinds beside the panel and the counts: tower stats, coin bonuses, upgrade info, STATS sweeps, survival rows, round stats, perk reads and the game's clocks. |
+| `sdk-handoff.ts` | Hands every run to TheTowerSDK's `fixtures/mechanics` the same way each time, and keeps its manifest (`pnpm sdk-handoff`). |
 | `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
 | `run-battles.ts` | Which battle each event of a run is of, for the two above: by time, for a run whose events do not name every battle its readings have. |
 
@@ -1468,6 +1470,43 @@ the provenance, `sdk-check` in its table and in a `{"kind":"battles"}` line.
 ```bash
 pnpm sdk-fixtures out/2026-12-04T15-08-03 out/2026-12-04T19-08-59 --sdk ../TheTowerSDK/fixtures/mechanics
 ```
+
+Beside those two it writes one file a battle of each kind the battle has rows of
+(`<kind>-t<tier>[-tournament][-<time>].fixtures.json`, `sdk-fixture-kinds.ts`), each the game's
+text as read, with the panel's provenance:
+
+| Kind | From | What the SDK can hold to it |
+|---|---|---|
+| `tower-stats` | `towerStats`: each upgrade card's value and level | The composed stats every model starts from |
+| `coin-bonuses` | `coinBonuses`: the multiplier and All Coins Bonuses | `computeTotalCoinBonus` row by row |
+| `upgrade-info` | `upgradeInfo`: level, Max Level, OTHER DETAILS | The Death Wave health curve; Berserker |
+| `stats-sweeps` | `stats-sections.jsonl`, one sweep every 10 waves (`--sweep-every`) | Damage by source, coins by source, Killed With Effect Active |
+| `survival-rows` | each wave's `survival` | The survival model's hit curves and layers |
+| `round-stats` | `roundStats` at the battle's end | The export's battle record |
+| `perk-reads` | `perks`: the list of perks as read | `perkWaves`, trade-off perks |
+| `game-clock` | `gameExport`: the export's game and real clocks | `realGameSpeed` |
+
+An upgrade-info read whose level is above the pop-up's own Max Level was misread, and is left out
+with a note. `--panel-only` writes the first two kinds alone.
+
+`pnpm sdk-handoff` does the whole handoff the same way every time. With no runs named it takes
+every run under `out/` (so a battle carried over several runs is joined), writes every kind into
+`out/sdk-handoff/`, and compares each file with the SDK's:
+
+```bash
+pnpm sdk-handoff --sdk-repo ../TheTowerSDK                   # the plan: new, differs, the same
+pnpm sdk-handoff --sdk-repo ../TheTowerSDK --apply           # copy the new files
+pnpm sdk-handoff --sdk-repo ../TheTowerSDK --apply --update  # and replace the ones that differ
+```
+
+A file that differs is replaced only with `--update`, because the SDK's tests pin the counts of
+the fixtures they read and some notes there were edited by hand; the plan names the tests that
+read each one. `--apply` keeps `fixtures/mechanics/towercollect-fixtures.manifest.json`: each
+battle by its key (its first run, and its battle number where the run has more than one), its tag
+and its files. A battle already in the SDK keeps its name on the next handoff, found by the
+manifest or, for one written before it, by the run its panel fixture's provenance names. The SDK's
+`tests/mechanics/towercollect-fixtures.test.ts` checks every file the manifest lists. A battle the
+panel read over fewer than 10 waves is left out (`--min-waves`).
 
 `pnpm sdk-check` puts what a run recorded beside what the SDK predicts for the same inputs (the
 panel's tier, wave and skip counters, and the account in the export copies), and writes each
