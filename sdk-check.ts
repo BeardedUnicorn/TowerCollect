@@ -29,7 +29,16 @@
  *
  * Exact checks: waveInfo, perkWaves, prices, levelSkips, gameCounters. Measured checks, a rate
  * with its 95% interval beside the SDK's figure where it has one: rates, gameSpeed,
- * enemiesPerWave. A run that may still be being written (its log has no closing lines and was
+ * enemiesPerWave.
+ *
+ * Checks on the Phase 2 capture (docs/sdk-verification.md): towerStats (each upgrade card's value
+ * against `computeWorkshopScreenValue`), coinBonuses (All Coins Bonuses against
+ * `readTotalCoinBonusFromSaveRoot`), deathWaveHealth (the Health pop-up's "Bonus from Death Wave"
+ * against `deathWaveHealthMultiplier` and the eHP model's standing cap), survival (the damage and
+ * healing rows by band of 10 waves against `simulateSurvivalRunFromSave`), roundStats (ROUND
+ * STATS against `buildRunData` of the battle record in a later export) and damageAttribution
+ * (Damage Dealt against its sources). Where a check has to choose a rule no SDK export or reading
+ * settles, it says so as a GUESS in the table and as `guesses` in its summary line. A run that may still be being written (its log has no closing lines and was
  * touched in the last ten minutes) is left alone.
  */
 import { execFileSync } from 'node:child_process'
@@ -42,6 +51,13 @@ import { computeLabValueAtLevel, findToolLabBySlug, PERK_WAVE_REQUIREMENT_FORMUL
 import { PERK_WAVES_REQUIRED_BY_COUNT } from '@beardedunicorn/thetowersdk/knowledge'
 import {
   ATTACK_LEVEL_SKIP_UTILITY_INDEX,
+  computeWorkshopScreenValue,
+  deathWaveHealthBonusPerTaggedKill,
+  deathWaveHealthCap,
+  deathWaveHealthMultiplier,
+  dissonantBoostOfType,
+  totalRelicBenefitByStat,
+  WORKSHOP_SCREEN_FORMULA_BY_STAT,
   computeElsTrackSkipChance,
   computePerkBenefitUp,
   computeWaveBaseDamage,
@@ -71,21 +87,30 @@ import {
   waveInfoSpawnChances,
   waveSkipChance,
 } from '@beardedunicorn/thetowersdk/mechanics'
+import type { TotalCoinBonusBreakdown, WorkshopScreenInput } from '@beardedunicorn/thetowersdk/mechanics'
 import {
   buildEffectiveEconomyInputsFromSave,
+  buildRunData,
   decodeModuleSaveSubstats,
+  listImportableBattleRuns,
   listPerkCatalogRows,
   readCardsFromSaveRoot,
   readCurrentRunFromSaveRoot,
   readCurrentRunProgressFromSaveRoot,
+  readDissonanceBoostWaveForTierType,
+  readDissonanceBoostWavesByType,
   readInRunLevelsFromSaveRoot,
+  readLabLevelsBySlugFromSaveRoot,
   readLabsFromSaveRoot,
   readModulesFromSaveRoot,
   readPerksPickedFromSaveRoot,
+  readRelicsFromSaveRoot,
   readToolExportJson,
+  readTotalCoinBonusFromSaveRoot,
   readTournamentsFromSaveRoot,
   readVaultFromSaveRoot,
   readWorkshopFromSaveRoot,
+  simulateSurvivalRunFromSave,
 } from '@beardedunicorn/thetowersdk/save'
 
 import { battlesSentence, eventBattles } from './run-battles.ts'
@@ -385,6 +410,8 @@ class Tally {
   detail: string[] = []
   skipped: string | null = null
   lines: Record<string, unknown>[] = []
+  /** Rules this check had to choose for itself, with no SDK export or game reading to settle them. */
+  guesses: string[] = []
 
   constructor(readonly check: string) {}
 
@@ -404,6 +431,12 @@ class Tally {
 
   skip(reason: string): this {
     this.skipped = reason
+    return this
+  }
+
+  /** Records a rule the check chose itself; the table and the summary line mark it GUESS. */
+  guess(rule: string): this {
+    if (!this.guesses.includes(rule)) this.guesses.push(rule)
     return this
   }
 }
@@ -1327,6 +1360,536 @@ function checkEnemiesPerWave(run: Run): Tally[] {
   return [tally]
 }
 
+// ── Shared by the checks on Phase 2 capture ───────────────────────────────────────────────────
+
+/**
+ * The copy to read the account (cards, labs, relics, modules) from: the usable copy nearest in
+ * time, else the nearest of any this battle made. The copy taken at the start can be of the
+ * battle before, with another card preset.
+ */
+function nearestAccountCopy(battle: Battle, time: number): ExportCopy | null {
+  let best: ExportCopy | null = null
+  for (const copy of battle.exports.length ? battle.exports : battle.allExports) if (!best || Math.abs(copy.exportedAt - time) < Math.abs(best.exportedAt - time)) best = copy
+  return best
+}
+
+/**
+ * A number as a card, a pop-up or a STATS row writes it, and what its last digit is worth:
+ * "4.03M", "x1.0877 / m", "$163.05k", "31.50%", "346 [24.7%]". The first number in the text is
+ * the one read; a lower-case k is the game's own spelling of K on the Cash rows.
+ */
+function parseShown(text: string | undefined): { value: number, step: number } | null {
+  if (text == null) return null
+  const match = /(\d[\d,]*)(?:\.(\d+))?([KMBTqQsSOND]|k)?/.exec(text)
+  if (!match) return null
+  // Anything else straight after the number ("199.98฿") is a misreading, not a unit the game writes.
+  const next = text[match.index + match[0].length]
+  if (next != null && !/[\s%\])/]/.test(next)) return null
+  const unit = match[3] ? SUFFIX[match[3] === 'k' ? 'K' : match[3]] : 1
+  if (!unit) return null
+  const decimals = match[2]?.length ?? 0
+  return { value: Number(`${match[1]!.replace(/,/g, '')}.${match[2] ?? '0'}`) * unit, step: unit / 10 ** decimals }
+}
+
+/** "20m 46s", "1h 2m 3s", "0h20m47s" in seconds, to the second. */
+function parseDuration(text: string | undefined): number | null {
+  if (!text) return null
+  const match = /^(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$/.exec(text.trim())
+  if (!match || !match.slice(1).some(Boolean)) return null
+  return Number(match[1] ?? 0) * 86400 + Number(match[2] ?? 0) * 3600 + Number(match[3] ?? 0) * 60 + Number(match[4] ?? 0)
+}
+
+/**
+ * Whether a predicted value is what the game wrote, cut or rounded to the digits it showed. The
+ * game cuts the Wave Info panel; on cards, pop-ups and STATS it is not settled which, so either is
+ * taken and the one that fits is said.
+ */
+function shownAgrees(predicted: number, shown: { value: number, step: number }): { ok: boolean, how: 'cut' | 'round' | 'both' | null, error: number } {
+  const tolerance = shown.step * 1e-6
+  const cut = predicted >= shown.value - tolerance && predicted < shown.value + shown.step - tolerance
+  const round = Math.abs(predicted - shown.value) <= shown.step / 2 + tolerance
+  return { ok: cut || round, how: cut && round ? 'both' : cut ? 'cut' : round ? 'round' : null, error: (predicted - shown.value) / shown.step }
+}
+
+/** The STATS sweeps of a run (`stats-sections.jsonl`), with their time and wave. */
+interface Sweep { battle: number, time: number, wave: number | null, sections: Record<string, Record<string, string>> }
+
+function loadSweeps(run: Run): Sweep[] {
+  return readJsonLines(path.join(run.dir, 'stats-sections.jsonl'))
+    .filter(line => line.kind === 'statsSweep' && line.sections)
+    .map(line => ({
+      battle: Number(line.battle),
+      time: localTime(String(line.at), run.offsetMinutes),
+      wave: Number(/Wave(\d+)/.exec(String(line.title ?? ''))?.[1] ?? Number.NaN) || null,
+      sections: line.sections as Sweep['sections'],
+    }))
+}
+
+// ── 9. towerStats: the in-run upgrade cards against the Workshop screen's formula ────────────
+
+/** Cards whose name is not the `WORKSHOP_DATA` key. */
+const CARD_TO_WORKSHOP: Record<string, string> = {
+  'Attack Range': 'Range',
+  'Defense %': 'Defense Percent',
+  'Thorn Damage': 'Thorns',
+}
+
+/**
+ * What the account adds to a Workshop row, from one export copy, in the shape
+ * `computeWorkshopScreenValue` takes. `null` with the reason when a part cannot be read.
+ */
+function workshopScreenAccount(copy: ExportCopy, tier: number, tournament: boolean, tally: Tally): Omit<WorkshopScreenInput, 'stat' | 'level'> | string {
+  const cards = readCardsFromSaveRoot(copy.root)
+  const relics = readRelicsFromSaveRoot(copy.root)
+  const modules = readModulesFromSaveRoot(copy.root)
+  if (!cards || !relics || !modules) return 'the export has no cards, relics or modules'
+  const labLevels = readLabLevelsBySlugFromSaveRoot(copy.root)
+  tally.guess('modules: every effect id the save lists for an equipped primary module is passed as in effect; the SDK has no export of the levels that open a slot')
+  const boostWaves = readDissonanceBoostWavesByType(copy.root)
+  const boost = (type: 'attack' | 'defense') => tournament
+    ? 1
+    : dissonantBoostOfType(type, readDissonanceBoostWaveForTierType(boostWaves, tier, type), boostWaves[type], labLevels[`dissonant_echo_${type}`] ?? 0)
+  if (tournament) tally.guess('a tournament battle is given no dissonant boost')
+  return {
+    labLevels,
+    relicBenefitByStat: totalRelicBenefitByStat(relics.relics.filter(r => r.state === 'unlocked' || (r.state == null && r.unlocked)).map(r => r.index)),
+    cards: cards.equippedCards.filter(c => c.slug).map(c => ({ slug: c.slug!, level: c.level, active: c.active })),
+    modules: modules.equipped
+      .filter(m => m.role === 'primary' && m.rarityLabel && m.level != null)
+      .map(m => ({ category: m.category, rarityLabel: m.rarityLabel!, level: m.level!, substatEffectIds: m.effects.filter(id => id >= 0), role: m.role })),
+    dissonantBoost: { attack: boost('attack'), defense: boost('defense') },
+  }
+}
+
+interface CardReading { at?: string, level?: number, number?: number, value?: string, unit?: string, maxed?: boolean, levelBy?: string }
+
+function checkTowerStats(run: Run): Tally[] {
+  const tally = new Tally('towerStats')
+  tally.guess('an in-run card shows computeWorkshopScreenValue at the card\'s in-run level (the SDK checked the formula on the Workshop screen, at bought levels)')
+  const perStat = new Map<string, { compared: number, matched: number, first?: string, how: Set<string> }>()
+  const noFormula = new Set<string>()
+  const noRow = new Map<string, number[]>()
+  for (const battle of run.battles) {
+    const seen = new Set<string>()
+    const accounts = new Map<ExportCopy, Omit<WorkshopScreenInput, 'stat' | 'level'> | string>()
+    for (const event of battle.events) {
+      if (event.kind !== 'towerStats') continue
+      const copy = nearestAccountCopy(battle, event.time)
+      if (!copy) {
+        tally.detail.push(`b${battle.number}: no export copy to read the account from`)
+        break
+      }
+      if (!accounts.has(copy)) accounts.set(copy, workshopScreenAccount(copy, battle.tier, battle.tournament, tally))
+      const account = accounts.get(copy)!
+      if (typeof account === 'string') {
+        tally.detail.push(`b${battle.number}: ${account}`)
+        break
+      }
+      for (const [name, card] of Object.entries(event.stats as Record<string, CardReading>)) {
+        const stat = CARD_TO_WORKSHOP[name] ?? name
+        if (!WORKSHOP_SCREEN_FORMULA_BY_STAT[stat]) { noFormula.add(name); continue }
+        if (typeof card.level !== 'number' || !card.value) continue
+        // Each card at each level and value once a battle: a visit shows the same card many times.
+        const key = `${name}|${card.level}|${card.value}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        // The card's own unit ("98.38m", "14.00s") is not a suffix; only a unitless card is compact ("4.03M").
+        const digits = /(\d[\d,]*)(?:\.(\d+))?/.exec(card.value)
+        const shown = card.unit && typeof card.number === 'number' && digits
+          ? { value: card.number, step: 10 ** -(digits[2]?.length ?? 0) }
+          : parseShown(card.value)
+        if (!shown) continue
+        const result = computeWorkshopScreenValue({ ...account, stat, level: card.level })
+        if (!result) { noRow.set(name, [...noRow.get(name) ?? [], card.level]); continue }
+        const agree = shownAgrees(result.value, shown)
+        const wave = Number(/Wave(\d+)/.exec(String(event.title ?? ''))?.[1] ?? Number.NaN)
+        tally.add({ battle: battle.number, wave: Number.isFinite(wave) ? wave : null }, agree.ok, agree.error, {
+          card: name, stat, level: card.level, levelBy: card.levelBy, observed: card.value, predicted: result.value, unit: result.unit,
+          formula: result.formula, unread: result.unread, file: copy.file, errorUnit: 'last digit shown',
+        })
+        const entry = perStat.get(name) ?? { compared: 0, matched: 0, how: new Set<string>() }
+        entry.compared += 1
+        if (agree.ok) { entry.matched += 1; if (agree.how) entry.how.add(agree.how) }
+        else entry.first ??= `L${card.level} card ${card.value}, SDK ${fmt(result.value, 4)}${result.unread.length ? `, SDK leaves out ${result.unread.join(' and ')}` : ''}`
+        perStat.set(name, entry)
+      }
+    }
+  }
+  const parts = [...perStat].sort((a, b) => a[0].localeCompare(b[0])).map(([name, e]) =>
+    `${name} ${e.matched}/${e.compared}${e.first ? ` (first off: ${e.first})` : ''}${e.how.size && !e.how.has('both') ? ` [${[...e.how].join('/')}]` : ''}`)
+  if (parts.length) tally.detail.push(parts.join(', '))
+  if (noFormula.size) tally.detail.push(`no SDK formula for: ${[...noFormula].sort().join(', ')}`)
+  if (noRow.size) tally.detail.push(`level past the SDK's table: ${[...noRow].map(([k, v]) => `${k} L${Math.min(...v)}+`).join(', ')}`)
+  if (!tally.compared) tally.skip(tally.detail.join('; ') || 'no towerStats event')
+  return [tally]
+}
+
+// ── 10. coinBonuses: All Coins Bonuses, row by row ──────────────────────────────────────────
+
+/** The pop-up's rows and the key `readTotalCoinBonusFromSaveRoot` gives each. */
+const COIN_BONUS_ROWS: Record<string, keyof TotalCoinBonusBreakdown> = {
+  'Disable ads': 'disableAds',
+  'Starter pack': 'starterPack',
+  'Epic pack': 'epicPack',
+  'Active cards': 'activeCards',
+  'Modules': 'modules',
+  'Difficulty Tier': 'difficultyTier',
+  'Themes Bonus': 'themes',
+  'Relics Bonus': 'relics',
+  'Enhancement Bonus': 'enhancement',
+  'Dissonant Coin Bonus': 'dissonance',
+}
+
+function checkCoinBonuses(run: Run): Tally[] {
+  const tally = new Tally('coinBonuses')
+  const offRows = new Map<string, string>()
+  for (const battle of run.battles) {
+    for (const event of battle.events) {
+      if (event.kind !== 'coinBonuses' || !Array.isArray(event.rows)) continue
+      const tier = Number(/Tier(\d+)/.exec(String(event.title ?? ''))?.[1] ?? battle.tier)
+      const copy = nearestAccountCopy(battle, event.time)
+      if (!copy) { tally.detail.push(`b${battle.number}: no export copy`); continue }
+      let sdk: ReturnType<typeof readTotalCoinBonusFromSaveRoot>
+      try { sdk = readTotalCoinBonusFromSaveRoot(copy.root, tier) }
+      catch (error) { tally.detail.push(`b${battle.number}: ${error instanceof Error ? error.message : String(error)}`); continue }
+      if (!sdk) { tally.detail.push(`b${battle.number}: the SDK reads no coin bonus from ${copy.file}`); continue }
+      if (sdk.warnings.length) tally.detail.push(`b${battle.number} SDK warnings: ${sdk.warnings.join('; ')}`)
+      const where = { battle: battle.number, wave: Number(/Wave(\d+)/.exec(String(event.title ?? ''))?.[1] ?? Number.NaN) || null }
+      const rows = [...(event.rows as { label: string, value: string }[]), { label: 'Total', value: String(event.total ?? event.multiplier ?? '') }]
+      for (const row of rows) {
+        const key = row.label === 'Total' ? 'total' : COIN_BONUS_ROWS[row.label]
+        if (!key) { tally.detail.push(`row "${row.label}" has no SDK field`); continue }
+        const predicted = sdk.bonus[key]
+        const shown = /inactive/i.test(row.value) ? { value: 1, step: 1e-9 } : parseShown(row.value)
+        if (!shown) continue
+        const agree = shownAgrees(predicted, shown)
+        tally.add(where, agree.ok, agree.error, { row: row.label, observed: row.value, predicted, tier, file: copy.file, errorUnit: 'last digit shown' })
+        if (!agree.ok) offRows.set(row.label, `${row.value} vs SDK ${fmt(predicted, 4)}`)
+      }
+    }
+  }
+  if (offRows.size) tally.detail.push(`off: ${[...offRows].map(([k, v]) => `${k} ${v}`).join(', ')}`)
+  if (!tally.compared) tally.skip(tally.detail.join('; ') || 'no coinBonuses event')
+  return [tally]
+}
+
+// ── 11. deathWaveHealth: the Health pop-up's "Bonus from Death Wave" ─────────────────────────
+
+/** The Death Wave tagged-kill count in a sweep: Killed With Effect Active, else Enemies Hit By. */
+function taggedKills(sweep: Sweep): number | null {
+  const text = sweep.sections['Killed With Effect Active']?.['Death Wave'] ?? sweep.sections['Enemies Hit By']?.['Death Wave']
+  const shown = parseShown(text)
+  return shown && shown.step === 1 ? shown.value : null
+}
+
+function checkDeathWaveHealth(run: Run, sweeps: Sweep[]): Tally[] {
+  const model = new Tally('deathWaveHealth/model')
+  const standing = new Tally('deathWaveHealth/eHPStanding')
+  standing.detail.push('the eHP model\'s standing multiplier, deathWaveHealthCap(lab), from the first wave')
+  model.guess('tagged kills at the pop-up are taken between the Death Wave count of the sweep before it and the sweep after it')
+  const implied = new Map<string, number[]>()
+  for (const battle of run.battles) {
+    const battleSweeps = sweeps.filter(s => s.battle === battle.number).sort((a, b) => a.time - b.time)
+    for (const event of battle.events) {
+      if (event.kind !== 'upgradeInfo' || !Array.isArray(event.details)) continue
+      const detail = (event.details as { label: string, value: string }[]).find(d => d.label.startsWith('Bonus from Death Wave'))
+      const shown = detail ? parseShown(detail.value) : null
+      if (!detail || !shown) continue
+      const maxed = /Maxed/.test(detail.label)
+      const copy = nearestAccountCopy(battle, event.time)
+      const labLevel = copy?.account.labs.get('death_wave_health')
+      const wave = typeof event.wave === 'number' ? event.wave : Number(/Wave(\d+)/.exec(String(event.title ?? ''))?.[1] ?? Number.NaN)
+      const where = { battle: battle.number, wave: Number.isFinite(wave) ? wave : null }
+      if (labLevel == null) { model.detail.push(`b${battle.number}: no export with the Death Wave Health lab`); continue }
+      const cap = deathWaveHealthCap(labLevel)
+      const capAgree = shownAgrees(cap, shown)
+      standing.add(where, capAgree.ok, shown.value / cap - 1, { observed: detail.value, maxed, predicted: cap, labLevel, errorUnit: 'observed / SDK − 1' })
+      const key = battle.tournament ? (copy!.account.league ?? 'tournament') : battle.tier
+      const before = [...battleSweeps].reverse().find(s => s.time <= event.time && taggedKills(s) != null)
+      const after = battleSweeps.find(s => s.time > event.time && taggedKills(s) != null)
+      if (maxed) {
+        // At the cap the reading tests the cap itself, whatever the rate.
+        model.add(where, capAgree.ok, capAgree.error, { observed: detail.value, maxed, predicted: cap, labLevel, field: 'cap', errorUnit: 'last digit shown' })
+        continue
+      }
+      const low = before ? taggedKills(before)! : null
+      const high = after ? taggedKills(after)! : null
+      if (low != null && high != null && low > 0) {
+        implied.set(String(key), [...implied.get(String(key)) ?? [], (shown.value - 1) / ((low + high) / 2)])
+      }
+      const rate = deathWaveHealthBonusPerTaggedKill(battle.tournament ? (copy!.account.league ?? 'Gold') as never : battle.tier)
+      if (rate == null) continue
+      if (low == null || high == null) continue
+      const lo = deathWaveHealthMultiplier({ labLevel, taggedKills: low, bonusPerTaggedKill: rate }).multiplier
+      const hi = deathWaveHealthMultiplier({ labLevel, taggedKills: high, bonusPerTaggedKill: rate }).multiplier
+      const ok = shown.value + shown.step >= lo - 1e-9 && shown.value - shown.step <= hi + 1e-9
+      model.add(where, ok, ok ? 0 : (shown.value < lo ? shown.value - lo : shown.value - hi) / shown.step, {
+        observed: detail.value, predictedLow: lo, predictedHigh: hi, taggedLow: low, taggedHigh: high, rate, labLevel, errorUnit: 'last digit shown',
+      })
+    }
+  }
+  for (const [key, rates] of implied) {
+    const m = medianInterval(rates)
+    const sdk = deathWaveHealthBonusPerTaggedKill(Number.isFinite(Number(key)) ? Number(key) : key as never)
+    model.detail.push(`${Number.isFinite(Number(key)) ? `T${key}` : key}: measured bonus per tagged kill ${(m.median * 100).toFixed(4)}% (95% ${(m.low * 100).toFixed(4)}–${(m.high * 100).toFixed(4)}%, n=${m.n}); SDK ${sdk == null ? 'has none' : `${(sdk * 100).toFixed(4)}%`}`)
+  }
+  if (!model.compared) model.skip(model.detail.join('; ') || 'no "Bonus from Death Wave" reading')
+  if (!standing.compared) standing.skip('no "Bonus from Death Wave" reading with the lab in an export')
+  return [model, standing]
+}
+
+// ── 12. survival: the damage and healing rows against the survival simulation ────────────────
+
+/** A wave's survival rows (README "The survival rows, every wave") and the simulation row each is compared with. */
+const SURVIVAL_ROWS: { name: string, rows: string[], sim: 'damageTaken' | 'damageMitigated' | 'packageHeal' | 'lifestealHeal' | 'regenHeal' | 'deathWaveHeal' }[] = [
+  { name: 'damageTaken', rows: ['Damage Taken/Tower'], sim: 'damageTaken' },
+  { name: 'damageBlocked', rows: ['Damage Blocked/Defense %', 'Damage Blocked/Defense Absolute', 'Damage Blocked/Chrono Field', 'Damage Blocked/Chain Thunder', 'Damage Blocked/Flame Bot', 'Damage Blocked/Primordial Collapse', 'Damage Blocked/Negative Mass Projector'], sim: 'damageMitigated' },
+  { name: 'recoveryPackages', rows: ['Health Regenerated/Recovery Packages'], sim: 'packageHeal' },
+  { name: 'lifesteal', rows: ['Health Regenerated/Lifesteal'], sim: 'lifestealHeal' },
+  { name: 'towerRegen', rows: ['Health Regenerated/Tower Health Regen'], sim: 'regenHeal' },
+  { name: 'deathWaveHealth', rows: ['Bonus Health Gained/From Death Wave'], sim: 'deathWaveHeal' },
+]
+const SURVIVAL_BAND = 10
+const SURVIVAL_SEEDS = 20
+
+function checkSurvival(run: Run): Tally[] {
+  const tally = new Tally('survival')
+  tally.guess(`a band passes when the run's total lies within the lowest and highest of ${SURVIVAL_SEEDS} seeded simulations (seeds 1–${SURVIVAL_SEEDS}, one run each)`)
+  tally.guess('the simulation starts from the battle\'s first export copy, with no calibration, as simulateSurvivalRunFromSave does for a save')
+  const byRow = new Map<string, { n: number, ok: number, ratios: number[] }>()
+  for (const battle of run.battles) {
+    const rows = battle.rows.filter(r => (r as Reading & { survival?: Record<string, string> }).survival)
+    if (!rows.length) continue
+    if (battle.tournament) { tally.detail.push(`b${battle.number}: not simulated, simulateSurvivalRunFromSave models a farming tier, not a tournament`); continue }
+    const copy = battle.allExports[0]
+    if (!copy) { tally.detail.push(`b${battle.number}: no export copy`); continue }
+    const sims = []
+    for (let seed = 1; seed <= SURVIVAL_SEEDS; seed += 1) {
+      const sim = simulateSurvivalRunFromSave({ save: copy.root, tier: battle.tier, seeds: 1, baseSeed: seed, rows: true })
+      if (sim?.rows) sims.push(sim)
+    }
+    if (!sims.length) { tally.detail.push(`b${battle.number}: the SDK gives no simulation for ${copy.file}`); continue }
+    if (battle === run.battles.find(b => b.allExports.length)) tally.detail.push(`SDK warnings: ${sims[0]!.warnings.join('; ')}`)
+    // Cumulative totals by wave in each simulation.
+    const cumulative = sims.map(sim => {
+      const totals = new Map<number, Record<string, number>>()
+      const sum: Record<string, number> = {}
+      for (const row of sim.rows!) {
+        for (const r of SURVIVAL_ROWS) sum[r.name] = (sum[r.name] ?? 0) + row[r.sim]
+        totals.set(row.wave, { ...sum })
+      }
+      return { totals, deathWave: sim.rows!.at(-1)!.wave }
+    })
+    const lastByBand = new Map<number, Reading & { survival: Record<string, string> }>()
+    for (const row of rows) {
+      const band = Math.ceil(row.panelWave / SURVIVAL_BAND) * SURVIVAL_BAND
+      lastByBand.set(band, row as Reading & { survival: Record<string, string> })
+    }
+    let beyondAll = 0
+    for (const [band, row] of [...lastByBand].sort((a, b) => a[0] - b[0])) {
+      const alive = cumulative.filter(c => c.deathWave >= row.panelWave)
+      if (!alive.length) { beyondAll += 1; continue }
+      for (const r of SURVIVAL_ROWS) {
+        let measured = 0
+        let readable = true
+        for (const name of r.rows) {
+          const shown = parseShown(row.survival[name])
+          if (!shown) { readable = false; break }
+          measured += shown.value
+        }
+        if (!readable) continue
+        const predicted = alive.map(c => c.totals.get(row.panelWave)?.[r.name] ?? 0).sort((a, b) => a - b)
+        const low = predicted[0]!
+        const high = predicted.at(-1)!
+        const mid = median(predicted)
+        const ok = measured >= low * 0.995 && measured <= high * 1.005 + 1
+        const entry = byRow.get(r.name) ?? { n: 0, ok: 0, ratios: [] }
+        entry.n += 1
+        if (ok) entry.ok += 1
+        if (mid > 0) entry.ratios.push(measured / mid)
+        byRow.set(r.name, entry)
+        tally.add({ battle: battle.number, wave: row.panelWave }, ok, mid > 0 ? measured / mid - 1 : measured > 0 ? Number.POSITIVE_INFINITY : 0, {
+          row: r.name, band, observed: measured, predictedMedian: mid, predictedLow: low, predictedHigh: high, seedsAlive: alive.length, errorUnit: 'observed / SDK median − 1',
+        })
+      }
+    }
+    const deaths = cumulative.map(c => c.deathWave).sort((a, b) => a - b)
+    const lastWave = Math.max(...battle.rows.map(r => r.panelWave))
+    tally.detail.push(`b${battle.number} T${battle.tier}: reached W${lastWave}; the simulation dies at W${median(deaths)} (W${deaths[0]}–W${deaths.at(-1)} over ${deaths.length} seeds)${beyondAll ? `; ${beyondAll} bands past every simulated death not compared` : ''}`)
+  }
+  if (byRow.size) tally.detail.push(`by row, bands within the seeds' spread, and observed / SDK median: ${[...byRow].map(([k, e]) => `${k} ${e.ok}/${e.n} (${e.ratios.length ? `median ×${fmt(median(e.ratios), 2)}` : 'SDK median 0'})`).join(', ')}`)
+  if (!tally.compared) tally.skip(tally.detail.join('; ') || 'no wave row with the survival rows read')
+  return [tally]
+}
+
+// ── 13. roundStats: ROUND STATS against the export's battle record ───────────────────────────
+
+/**
+ * ROUND STATS rows (section/row) and the field `buildRunData` gives for the same thing. A row
+ * missing here has no field the SDK reads; a field the SDK gives no value for is said.
+ */
+const ROUND_STATS_FIELDS: Record<string, string> = {
+  'Battle Report/Coins Earned': 'coins', 'Battle Report/Cells Earned': 'cells', 'Battle Report/Game Time': 'gameTime',
+  'Battle Report/Real Time': 'duration', 'Battle Report/Killed By': 'killedBy', 'Battle Report/Tier': 'tier', 'Battle Report/Wave': 'wave',
+  'Battle Report/Coins Per Hour': 'coinsPerHour',
+  'Bonus Health Gained/From Death Wave': 'hpFromDeathWave',
+  'Cash/Cash Earned': 'cashEarned', 'Cash/Golden Tower': 'cashFromGoldenTower', 'Cash/Interest earned': 'interestEarned',
+  'Coins/Black Hole': 'coinsFromBlackhole', 'Coins/Bounty Coins': 'guardianCoinsStolen', 'Coins/Coins / Kill': 'coinsFromCoinUpgrade',
+  'Coins/Coins / Wave': 'coinsPerWave', 'Coins/Coins Earned': 'coins', 'Coins/Coins Fetched': 'coinsFetched', 'Coins/Critical Coin': 'criticalCoinCoins',
+  'Coins/Death Wave': 'coinsFromDeathWave', 'Coins/Golden Bot': 'goldenBotCoinsEarned', 'Coins/Golden Combo': 'coinsFromGoldenCombo',
+  'Coins/Golden Tower': 'coinsFromGoldenTower', 'Coins/Orbs': 'coinsFromOrbs', 'Coins/Other Coin Bonuses': 'coinsFromCoinBonuses',
+  'Coins/Spotlight': 'coinsFromSpotlight', 'Coins/Wave Skip': 'coinsFromWaveSkip',
+  'Counts/Death Defy': 'deathDefy', 'Counts/Demon Mode': 'demonModeCount', 'Counts/Hits Absorbed By Energy Shield': 'hitsAbsorbedByEnergyShield',
+  'Counts/Land Mines Spawned': 'landMinesSpawned', 'Counts/Nuke': 'nukeCount', 'Counts/Projectiles Count': 'projectilesCount',
+  'Counts/Second Wind': 'secondWindCount', 'Counts/Thunder Bot Stuns': 'thunderBotStuns', 'Counts/Waves Skipped': 'wavesSkipped',
+  'Currencies/Ad Gems': 'adGemsEarned', 'Currencies/Armor Shards': 'armorShardsFetched', 'Currencies/Cannon Shards': 'cannonShardsFetched',
+  'Currencies/Cells Earned': 'cells', 'Currencies/Common Modules': 'commonModulesFetched', 'Currencies/Core Shards': 'coreShardsFetched',
+  'Currencies/Fetch Gems': 'fetchGems', 'Currencies/Gem Blocks Tapped': 'gemBlocksTapped', 'Currencies/Gems': 'gemsEarned',
+  'Currencies/Generator Shards': 'generatorShardsFetched', 'Currencies/Medals': 'medalsEarned', 'Currencies/Rare Modules': 'rareModulesFetched',
+  'Currencies/Reroll Shards Earned': 'rerollShards', 'Currencies/Reroll Shards Fetched': 'rerollShardsFetched',
+  'Damage/Attack Chip': 'attackChipDamage', 'Damage/Black Hole': 'blackHoleDamage', 'Damage/Chain Lightning': 'chainLightningDamage',
+  'Damage/Damage Dealt': 'damageDealt', 'Damage/Death Ray': 'deathRayDamage', 'Damage/Death Wave': 'deathWaveDamage',
+  'Damage/Electrons': 'electronsDamage', 'Damage/Flame Bot': 'flameBotDamage', 'Damage/Inner Land Mines': 'innerLandMineDamage',
+  'Damage/Land Mines': 'landMineDamage', 'Damage/Orbs': 'orbDamage', 'Damage/Poison Swamp': 'swampDamage', 'Damage/Projectiles': 'projectilesDamage',
+  'Damage/Rend Armor': 'rendArmorDamage', 'Damage/Smart Missiles': 'smartMissileDamage', 'Damage/Thorns': 'thornDamage',
+  'Damage Blocked/Chain Thunder': 'chainThunderBlocked', 'Damage Blocked/Chrono Field': 'chronoFieldBlocked', 'Damage Blocked/Defense %': 'defensePercentBlocked',
+  'Damage Blocked/Defense Absolute': 'defenseAbsoluteBlocked', 'Damage Blocked/Flame Bot': 'flameBotBlocked',
+  'Damage Blocked/Negative Mass Projector': 'negativeMassProjectorBlocked', 'Damage Blocked/Primordial Collapse': 'primordialCollapseBlocked',
+  'Damage Taken/Tower': 'damageTaken', 'Damage Taken/Wall': 'damageTakenWall',
+  'Enemies Destroyed By/Black Hole': 'destroyedByBlackHole', 'Enemies Destroyed By/Chain Lightning': 'destroyedByChainLightning',
+  'Enemies Destroyed By/Death Ray': 'destroyedByDeathRay', 'Enemies Destroyed By/Death Wave': 'killsWithDeathWave',
+  'Enemies Destroyed By/Flame Bot': 'destroyedByFlameBot', 'Enemies Destroyed By/Inner Land Mines': 'destroyedByInnerLandMines',
+  'Enemies Destroyed By/Land Mines': 'destroyedByLandMine', 'Enemies Destroyed By/Orbs': 'destroyedByOrbs', 'Enemies Destroyed By/Other': 'destroyedByOther',
+  'Enemies Destroyed By/Poison Swamp': 'destroyedByPoisonSwamp', 'Enemies Destroyed By/Projectiles': 'destroyedByProjectiles',
+  'Enemies Destroyed By/Smart Missiles': 'destroyedBySmartMissiles', 'Enemies Destroyed By/Thorns': 'destroyedByThorns',
+  'Enemies Hit By/Attack Chip': 'enemiesHitByAttackChip', 'Enemies Hit By/Black Hole': 'enemiesHitByBlackHole',
+  'Enemies Hit By/Chain Lightning': 'enemiesHitByChainLightning', 'Enemies Hit By/Chrono Field': 'enemiesHitByChronoField',
+  'Enemies Hit By/Death Ray': 'enemiesHitByDeathRay', 'Enemies Hit By/Death Wave': 'taggedByDeathWave', 'Enemies Hit By/Flame Bot': 'enemiesHitByFlameBot',
+  'Enemies Hit By/Inner Land Mines': 'enemiesHitByInnerLandMines', 'Enemies Hit By/Land Mines': 'enemiesHitByLandMines',
+  'Enemies Hit By/Orbital Augment': 'enemiesHitByOrbitalAugment', 'Enemies Hit By/Orbs': 'enemiesHitByOrbs',
+  'Enemies Hit By/Poison Swamp': 'enemiesHitByPoisonSwamp', 'Enemies Hit By/Projectiles': 'enemiesHitByProjectiles',
+  'Enemies Hit By/Smart Missiles': 'enemiesHitBySmartMissiles', 'Enemies Hit By/Thorns': 'enemiesHitByThorns', 'Enemies Hit By/Thunder Bot': 'enemiesHitByThunderBot',
+  'Health Regenerated/Lifesteal': 'lifesteal', 'Health Regenerated/Recovery Packages': 'healthFromRecoveryPackages',
+  'Health Regenerated/Tower Health Regen': 'towerHealthRegen', 'Health Regenerated/Wall Health Regen': 'wallHealthRegen',
+  'Killed With Effect Active/Amplify Bot': 'killsWithAmplifyBot', 'Killed With Effect Active/Black Hole': 'killsWithBlackHole',
+  'Killed With Effect Active/Death Penalty': 'killsWithDeathPenalty', 'Killed With Effect Active/Death Wave': 'taggedByDeathWave',
+  'Killed With Effect Active/Golden Bot': 'destroyedInGoldenBot', 'Killed With Effect Active/Golden Tower': 'killsWithGoldenTower',
+  'Killed With Effect Active/Orbs': 'killsWithOrbs', 'Killed With Effect Active/Spotlight': 'destroyedInSpotlight',
+  'Records/Highest Coins / Minute': 'highestCoinsPerMinute', 'Records/Largest Golden Combo': 'largestGoldenCombo',
+  'Records/Largest Inner Landmine Charge': 'largestInnerLandmineCharge', 'Records/Largest Smart Missile Stack': 'largestSmartMissileStack',
+  'Records/Largest Wave Skip': 'largestWaveSkip', 'Records/Most Cells From Wave Skip': 'mostCellsFromWaveSkip',
+  'Records/Most Coins From Golden Combo': 'mostCoinsFromGoldenCombo', 'Records/Most Coins From Wave Skip': 'mostCoinsFromWaveSkip',
+  'Total Enemies/Basic': 'basic', 'Total Enemies/Boss': 'boss', 'Total Enemies/Commander': 'commanders', 'Total Enemies/Fast': 'fast',
+  'Total Enemies/Overcharge': 'overcharges', 'Total Enemies/Protector': 'protector', 'Total Enemies/Ranged': 'ranged', 'Total Enemies/Rays': 'rays',
+  'Total Enemies/Saboteur': 'saboteurs', 'Total Enemies/Scatters': 'scatters', 'Total Enemies/Summoned Enemies': 'guardianSummonedEnemies',
+  'Total Enemies/Tank': 'tank', 'Total Enemies/Total Enemies': 'totalEnemies', 'Total Enemies/Vampires': 'vampires',
+  'Utility/Enemy Attack Levels Skipped': 'enemyAttackLevelsSkipped', 'Utility/Enemy Health Levels Skipped': 'enemyHealthLevelsSkipped',
+  'Utility/Free Attack Upgrade': 'freeAttackUpgrade', 'Utility/Free Defense Upgrade': 'freeDefenseUpgrade',
+  'Utility/Free Utility Upgrade': 'freeUtilityUpgrade', 'Utility/Recovery Packages': 'recoveryPackages',
+}
+
+/** A field of `buildRunData` as a number with its own rounding: it writes compact numbers rounded to two decimals, durations to the second. */
+function parseSdkField(field: string, text: unknown): { value: number, step: number, rounded: boolean } | null {
+  if (typeof text === 'number') return { value: text, step: 1, rounded: true }
+  if (typeof text !== 'string') return null
+  if (field === 'gameTime' || field === 'duration') {
+    const seconds = parseDuration(text)
+    return seconds == null ? null : { value: seconds, step: 1, rounded: true }
+  }
+  const shown = parseShown(text)
+  return shown ? { ...shown, rounded: true } : null
+}
+
+function checkRoundStats(run: Run): Tally[] {
+  const tally = new Tally('roundStats')
+  const attribution = new Tally('damageAttribution')
+  tally.guess('a ROUND STATS row and an SDK field agree when the ranges their shown digits allow overlap (the game\'s cut or rounded, the SDK\'s rounded)')
+  tally.guess('the ROUND STATS row → buildRunData field table in sdk-check.ts is TowerCollect\'s own, from the names on both sides')
+  const allCopies = run.battles.flatMap(b => b.allExports).sort((a, b) => a.exportedAt - b.exportedAt)
+  const unmapped = new Set<string>()
+  const noValue = new Set<string>()
+  const off = new Map<string, string>()
+  const textDiffers = { n: 0, of: 0 }
+  for (const battle of run.battles) {
+    for (const event of battle.events) {
+      if (event.kind !== 'roundStats' || !event.sections) continue
+      const sections = event.sections as Record<string, Record<string, string>>
+      const report = sections['Battle Report'] ?? {}
+      const tier = Number(report.Tier)
+      const wave = Number(report.Wave)
+      const where = { battle: battle.number, wave: Number.isFinite(wave) ? wave : null }
+
+      // The game's own sum: Damage Dealt against its sources.
+      const damage = sections.Damage ?? {}
+      const dealt = parseShown(damage['Damage Dealt'])
+      if (dealt) {
+        let sum = 0
+        let slack = 0
+        const unread: string[] = []
+        for (const [name, text] of Object.entries(damage)) {
+          if (name === 'Damage Dealt') continue
+          const shown = parseShown(text)
+          if (!shown) { unread.push(name); continue }
+          sum += shown.value
+          slack += shown.step
+        }
+        if (unread.length) attribution.detail.push(`b${battle.number} W${wave}: not summed, ${unread.join(', ')} not read`)
+        else {
+        const ok = dealt.value + dealt.step >= sum - slack / 2 && dealt.value - dealt.step / 2 <= sum + slack
+        attribution.add(where, ok, (sum - dealt.value) / dealt.value, { observed: damage['Damage Dealt'], sumOfSources: sum, slack, errorUnit: 'sum / Damage Dealt − 1' })
+        }
+      }
+
+      // The battle record: the first export copy after ROUND STATS that holds this battle.
+      let entry: Record<string, unknown> | null = null
+      let source: ExportCopy | null = null
+      for (const copy of allCopies) {
+        if (copy.exportedAt < event.time - 60_000) continue
+        const found = listImportableBattleRuns(copy.root).find(r => Number(r.tier) === tier && Number(r.wave) === wave
+          && Math.abs(Date.parse(String(r.battleDate)) - event.time) < 15 * 60_000)
+        if (found) { entry = found; source = copy; break }
+      }
+      if (!entry || !source) { tally.detail.push(`b${battle.number} T${tier} W${wave}: no export copy after it holds the battle`); continue }
+      const sdk = buildRunData(entry) as Record<string, unknown>
+      for (const [section, rows] of Object.entries(sections)) {
+        for (const [name, text] of Object.entries(rows)) {
+          const key = `${section}/${name}`
+          const field = ROUND_STATS_FIELDS[key]
+          if (!field) { unmapped.add(key); continue }
+          if (sdk[field] == null) { noValue.add(`${key} (${field})`); continue }
+          if (field === 'killedBy') {
+            tally.add(where, String(sdk[field]) === text, String(sdk[field]) === text ? 0 : 1, { row: key, field, observed: text, predicted: sdk[field] })
+            continue
+          }
+          const game = field === 'gameTime' || field === 'duration'
+            ? (() => { const s = parseDuration(text); return s == null ? null : { value: s, step: 1 } })()
+            : parseShown(text)
+          const theirs = parseSdkField(field, sdk[field])
+          if (!game || !theirs) continue
+          // The game's figure lies in [shown − step/2, shown + step); the SDK's in [its − step/2, its + step/2].
+          const gameLow = game.value - game.step / 2
+          const gameHigh = game.value + game.step
+          const sdkLow = theirs.value - theirs.step / 2
+          const sdkHigh = theirs.value + theirs.step / 2
+          const ok = gameLow <= sdkHigh + 1e-9 && sdkLow <= gameHigh + 1e-9
+          textDiffers.of += 1
+          if (String(sdk[field]) !== text) textDiffers.n += 1
+          const error = ok ? 0 : (theirs.value - game.value) / Math.max(game.step, theirs.step)
+          tally.add(where, ok, error, { row: key, field, observed: text, predicted: sdk[field], file: source.file, errorUnit: 'larger last digit of the two' })
+          if (!ok) off.set(key, `${text} vs SDK ${String(sdk[field])}`)
+        }
+      }
+    }
+  }
+  if (off.size) tally.detail.push(`off: ${[...off].map(([k, v]) => `${k} ${v}`).join(', ')}`)
+  if (textDiffers.of) tally.detail.push(`${textDiffers.n} of ${textDiffers.of} SDK fields are written differently from the screen (the SDK rounds compact numbers; the game mostly cuts)`)
+  if (unmapped.size) tally.detail.push(`rows with no SDK field (or misread): ${[...unmapped].join(', ')}`)
+  if (noValue.size) tally.detail.push(`SDK field with no value: ${[...noValue].join(', ')}`)
+  if (!tally.compared) tally.skip(tally.detail.join('; ') || 'no roundStats event')
+  if (!attribution.compared) attribution.skip(attribution.detail.join('; ') || 'no roundStats event with Damage Dealt')
+  return [tally, attribution]
+}
+
 // ── Running it ───────────────────────────────────────────────────────────────────────────────
 
 /** A run whose log has no closing lines and was written to in the last ten minutes may be live. */
@@ -1347,7 +1910,7 @@ function printTable(run: Run, tallies: Tally[]): void {
         String(t.matched),
         t.compared ? `${fmt(t.largest, 3)}${t.largestAt && t.largestAt.wave != null ? ` @W${t.largestAt.wave}` : ''}` : '',
         t.first ? (t.first.wave != null ? `b${t.first.battle} W${t.first.wave}` : `b${t.first.battle}`) : '—',
-        t.detail.join(' | '),
+        [...t.detail, ...t.guesses.map(g => `GUESS: ${g}`)].join(' | '),
       ])
   const widths = head.slice(0, 5).map((h, i) => Math.max(h.length, ...body.map(r => r[i]!.length)))
   const line = (cells: string[]) => cells.map((c, i) => i < 5 ? c.padEnd(widths[i]!) : c).join('  ')
@@ -1381,6 +1944,7 @@ for (const dir of runDirs) {
     continue
   }
   const run = loadRun(dir)
+  let sweeps: Sweep[] | undefined
 
   // Each check stands alone: one that fails says why and the others still run.
   const checks: [string, () => Tally[]][] = [
@@ -1392,6 +1956,11 @@ for (const dir of runDirs) {
     ['rates', () => checkRates(run)],
     ['gameSpeed', () => checkGameSpeed(run)],
     ['enemiesPerWave', () => checkEnemiesPerWave(run)],
+    ['towerStats', () => checkTowerStats(run)],
+    ['coinBonuses', () => checkCoinBonuses(run)],
+    ['deathWaveHealth', () => checkDeathWaveHealth(run, sweeps ??= loadSweeps(run))],
+    ['survival', () => checkSurvival(run)],
+    ['roundStats', () => checkRoundStats(run)],
   ]
   const tallies: Tally[] = []
   for (const [name, check] of checks) {
@@ -1408,7 +1977,7 @@ for (const dir of runDirs) {
   for (const tally of tallies) for (const line of tally.lines) lines.push(JSON.stringify(line))
   for (const tally of tallies) {
     lines.push(JSON.stringify(tally.skipped
-      ? { kind: 'summary', check: tally.check, skipped: tally.skipped }
+      ? { kind: 'summary', check: tally.check, skipped: tally.skipped, ...(tally.guesses.length ? { guesses: tally.guesses } : {}) }
       : {
           kind: 'summary',
           check: tally.check,
@@ -1418,6 +1987,7 @@ for (const dir of runDirs) {
           largestErrorAt: tally.largestAt,
           firstDisagreed: tally.first,
           detail: tally.detail,
+          ...(tally.guesses.length ? { guesses: tally.guesses } : {}),
         }))
   }
   writeFileSync(outDir ? path.join(outDir, `${path.basename(path.resolve(dir))}.sdk-check.jsonl`) : path.join(dir, 'sdk-check.jsonl'), `${lines.join('\n')}\n`)
