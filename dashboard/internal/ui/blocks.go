@@ -21,9 +21,14 @@ func graph(s *State, u *UI, width, rows int) []string {
 	if name := s.viewName(view); name.Inner > 1 {
 		// The Capture view has graphs of its own, which the arrows go through.
 		inner := min(max(0, frame.Show.Capture), name.Inner-1)
+		// The view's own names for its graphs; the Capture view's are in the hello.
+		names := name.InnerNames
+		if len(names) == 0 {
+			names = s.Hello.CaptureNames
+		}
 		label := ""
-		if inner < len(s.Hello.CaptureNames) {
-			label = ": " + s.Hello.CaptureNames[inner]
+		if inner < len(names) {
+			label = ": " + names[inner]
 		}
 		out = append(box(out, width, max(0, rows-1)), ink(fmt.Sprintf("  ← →  %d of %d%s", inner+1, name.Inner, label), "accent"))
 	}
@@ -105,7 +110,11 @@ func lineChart(block *proto.Block, width, rows int) []string {
 	for _, line := range chart.Lines(block.Series, width-2, max(1, plotRows), block.Y, block.Zero) {
 		out = append(out, " "+line)
 	}
-	from, to := fmt.Sprintf("wave %d ", block.From), fmt.Sprintf(" wave %d", block.To)
+	noun := block.X
+	if noun == "" {
+		noun = "wave"
+	}
+	from, to := fmt.Sprintf("%s %d ", noun, block.From), fmt.Sprintf(" %s %d", noun, block.To)
 	gutter := chart.Gutter(block.Y) + 1
 	fill := max(1, width-2-gutter-cells(from)-cells(to))
 	return append(out, strings.Repeat(" ", gutter)+muted(from)+ink(strings.Repeat("─", fill), "rule")+muted(to))

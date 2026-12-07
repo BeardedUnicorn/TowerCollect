@@ -74,6 +74,10 @@ RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `r
 there. Three crashes inside ten minutes and it gives up. Running `.build/release/towercollect`
 by hand does not start it again.
 
+The folders of one sitting are one run to the dashboard: a start after a crash carries on the
+run the folder before it was of, and so does a start by hand in the middle of a battle (see
+"Runs and battles").
+
 It does the same when the tool's text recognition has stopped working for a minute, or at once
 when a request to it has not come back for 15 seconds (see "When readings are incomplete"): the
 tool writes what it has and ends itself with status 75, and `./capture` starts it again, with
@@ -107,7 +111,8 @@ own game and is kept out of git.
 
 | File | What it holds |
 |---|---|
-| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export), and `sdkVersion`, the TheTowerSDK the catalogs it names things by were written from. |
+| `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export), and `sdkVersion`, the TheTowerSDK the catalogs it names things by were written from. A start after a crash adds `relaunch` (`count`, `reason`) and, when the folder before it was written to within five minutes, `continues`: that folder's name, the run this one carries on. |
+| `continues` | Only in a folder started by hand in the middle of a battle the folder before it was in: that folder's name, written at the first wave, when the wave showed it (see "Runs and battles"). |
 | `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`: a wave lower than the row before's begins the next; where the driver counts another, the one events, sweeps and export copies say, the row has it as `driverBattle` and the log says so) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). What the battle was: `tournament: true` in a tournament, with `heatBarWave` (the first number on the bar above the modal, which there is the heat's and not the wave: it is not held to the panel, and no row is called stale by it), `gameSpeed`, the speed the game's control last showed, and `coinMultiplier`, the coin multiplier the battle screen showed at the battle's set-up (see "The coin multiplier and All Coins Bonuses"). The tower's damage and regeneration as the battle screen showed them on the wave's look with the modal closed: `towerStrip` (`damage`, `regen`, each with its value, and `capturedAt`; see "The tower's stats"). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields; one with `"confirmedBy": "roundStats"` is a battle's last count that did not read completely and that the game's ROUND STATS gave the same Total Enemies for. A row whose wave was under way when the run stopped has `"statsAt": "stop"`: its count is part of the wave. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
@@ -231,11 +236,17 @@ decides only what fits its terminal, down to 60 by 16. If it dies it is started 
 everything once more; if it dies a second time, or was never built, the run carries on as the
 plain log.
 
+- **Runs:** the first row names every run under `out/`, the oldest first, by when it started
+  ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
+  captured has a dot. Where they do not all fit, the ones either side of the run shown are named
+  and the rest counted (`‹ 4`, `7 ›`). `{` and `}` show the run before and after. (A terminal
+  under 18 rows has no room for the row.)
 - **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
   real time (over the last ten minutes; the coins from the Coins Earned row read with every
   count), the battle's number in a run that has had several, time running. It turns yellow, then
   red ("stalled"), when no new wave has been read for several wave-lengths, and says how far the
-  readers are behind the capture when they are.
+  readers are behind the capture when they are. While an earlier battle or another run is being
+  shown it says which, where the capture has got to meanwhile, and that `r` goes back.
 - **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,
   fleets and boss; speed, spawn rate, skips, active enemies) and three on the run:
   - `next`: when the next ad gem and export from the game fall due (every wave's STATS is filmed,
@@ -249,7 +260,7 @@ plain log.
   game abbreviates ("1.31M") is shown as written. It says "as of wave N" when the counts are
   behind the wave shown. On a wide terminal a last line gives the battle so far (coins and cells,
   each per hour of game time, and the game time) from the last pass through the whole STATS list.
-- **Views**, in five groups. A group's key shows its first view, and pressed again its next;
+- **Views**, in six groups. A group's key shows its first view, and pressed again its next;
   `←` `→` go through every view in turn.
 
   | Key | Group | Views |
@@ -257,8 +268,9 @@ plain log.
   | `1` | Enemies | per wave; per unit of spawn rate; each type's share by wave; the mix seen against the panel's chances; the run by the hundred waves, in figures |
   | `2` | Wave Info | the ordinary chances by wave; the elites' and fleets'; one enemy's health, attack, speed and mass with the spawn rate (`,` `.` choose the enemy); the skip counters and active enemies |
   | `3` | Economy | coins; upgrades; gems |
-  | `4` | Battle | every section of STATS as last read; a section between passes; the battles of the run |
+  | `4` | Battle | every section of STATS as last read; a section between passes |
   | `5` | Capture | six pages on how the reading went |
+  | `6` | Run | the run's totals; its battles, one to a row; its battles side by side, in four graphs; every run there is |
 
   - **Coins:** the rows of STATS that are read with every count (`statsMore`: where each wave's
     film stops for Total Enemies, the rows of Killed With Effect Active above it, and now and then
@@ -276,8 +288,21 @@ plain log.
     list writes is lit.
   - **Between passes:** one section (`,` `.` choose it) with each row as first read, at the pass
     before and now, what it gained between those two, and that gain per hour.
-  - **Battles of the run:** each battle's tier, waves, rows, skipped waves, time, enemies, coins,
-    gems, upgrades and how it ended. The graphs are of the battle in hand only.
+  - **Run totals:** what the run's battles come to: battles and how many ended, waves reached
+    and read, time in battle, coins and cells with each per hour of real time, waves an hour,
+    gems, upgrades; and beside it the best battle and the average by wave reached, coins, coins
+    an hour, cells, time and enemies. A total says how many battles it is of where the coins or
+    cells of some were never read ("1.20B (4 of 5 battles)").
+  - **Battles of the run:** each battle, the newest first: its tier, waves, rows, skipped waves,
+    time, enemies, coins, coins an hour, cells, gems, upgrades and how it ended. `,` and `.` pick
+    a row and Enter opens that battle: every view, the panels and the header are then of it,
+    until `r` (or `]` past the newest) goes back to the battle in hand. `[` and `]` do the same
+    from any view.
+  - **Battle by battle:** one point to a battle, in four graphs (`←` `→`): coins an hour, the
+    wave reached, minutes in battle, enemies. It names the best.
+  - **All runs:** every run under `out/`, the newest first, in a line of its totals: folders,
+    tier, battles, best wave, waves, time, coins, coins an hour, cells, gems. `,` and `.` pick a
+    run and Enter opens it (as `{` and `}` do from any view); the capture goes on meanwhile.
   - **Capture:** a strip with a cell for each wave showing how it was read (by glyph, by vote,
     incomplete, not at all, or skipped by the game), for both tabs; the seconds each wave took;
     the seconds the driver was away from STATS at WAVE INFO, against the wave's length; the
@@ -301,12 +326,51 @@ added there has its place in the tab bar, under its group's key, in `--render` a
 What a view shows is said in `DashboardSnapshot.swift` as lines of text, tables and series for
 charts, so a new view needs nothing new in the dashboard's program.
 
+### Runs and battles
+
+A battle's coins, cells and times are the game's own account of it, from the best place there
+is: ROUND STATS when the battle has ended, else the newest pass through the STATS list, else
+the Coins Earned row read beside the counts. Per hour is of real time: over the game's Real
+Time where it gave one (which counts the part before the tool joined the battle, as its coins
+do), else from the battle's first row to its last.
+
+Each battle of a run keeps its own waves, counts and passes (an ended battle only the passes
+its views read: the first, the one before the last, and the last), so an earlier battle can be
+looked at again. An earlier battle shown has its own upgrades, gems and pauses; the events and
+the log are the run's.
+
+A run is what one sitting made, which may be several folders. A folder joins the run before it
+when
+- it says so: `continues` in its `run.json` (a start after a crash, where the folder before was
+  written to within five minutes), or its `continues` file (below); or
+- it has a `relaunched` event one count on from that run's, for the same game, within five
+  minutes of the run's last line (runs made before the folders said so); or
+- its first battle is that run's last one carried on: the same tier, not ended, met part way
+  (no `battleStarted` before its first row, and that row past wave 1) at a wave no lower than
+  the one the last folder reached, within half an hour (`runJoinGapSeconds`). That is a start by
+  hand in the middle of a battle. A capture finds this at its first wave, writes the folder's
+  `continues` file, and reads the run's earlier folders into the dashboard before the wave.
+
+Where a folder joins, its first battle is the last folder's carried on under the same test, and
+the run's next battle otherwise. A folder with no rows is part of a run only where it says so
+or its count does; alone it is no run.
+
+The folders are read on another thread when the dashboard starts, each into its battles in
+figures, and those are kept in `~/Library/Caches/towercollect/` until a folder's files change
+(nothing is written in a finished run's folder). A run opened with `{` `}` or Enter is read
+from all its folders and played into a model of its own, a few hundred waves at a time; the
+capture keeps recording, and `p`, `u` and `q` are still its keys.
+
 | Key | What it does |
 |---|---|
-| `1` to `5` | Choose a group of views; again for the group's next view. |
+| `1` to `6` | Choose a group of views; again for the group's next view. |
 | `←` `→`, Tab | The view before and the view after. |
 | `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
-| `,` `.` | Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. |
+| `,` `.` | Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. Battles of the run, All runs: another row. |
+| `[` `]` | The battle before and the battle after, in every view. Past the newest it is the battle in hand again. |
+| `{` `}` | The run before and the run after (the first row names them). |
+| Enter | Battles of the run: open the battle picked. All runs: open the run picked. |
+| `r` | Back to the capture (or the run the dashboard opened on) and its battle in hand. |
 | `l` | Log panel: everything, only votes and training, off. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
@@ -1230,12 +1294,21 @@ on it. A minute of nothing known still ends the run, as before.
 ## Without the game
 
 ```bash
+./capture --browse                            # the dashboard on the newest run under out/, whole, with no capture
+./capture --browse out/<run>                  # the same, opened on the run that folder is part of
+./capture --browse --render 120x34            # each view of it drawn once as text
 ./capture --replay out/<run>                  # the dashboard, played through in about ten seconds
 ./capture --replay out/<run> --plain          # the run as the log would have printed it
 ./capture --replay out/<run> --render 120x34  # each view drawn once as text, for checking a layout
 ./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl
 ./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
 ```
+
+`--browse` is for looking at runs: `{` `}` go to the run before and after, `[` `]` to a run's
+battles, `6` has the run's totals and every run side by side, and `r` goes back to the run it
+opened on. It reads a run from all its folders (see "Runs and battles"); `--replay` plays one
+folder through as it was captured. `--browse <dir>` with a folder that is no run's reads the
+runs in it.
 
 `--stats-probe` prints what the driver can find on the screen as it is, and clicks nothing. `--capture-check`
 takes the window's picture both ways (from the stream, and by the screenshot command) and says
@@ -1319,7 +1392,8 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Run.swift` | The modes and the capture loops. |
 | `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
 | `DashboardProtocol.swift`, `DashboardSnapshot.swift`, `DashboardLink.swift` | What the dashboard's program is told, and the line to it. |
-| `Replay.swift` | A finished run read back for `--replay`. |
+| `Replay.swift` | A finished run read back for `--replay`; a run of several folders as one. |
+| `RunLibrary.swift` | Every run under `out/`: a folder read quickly into its battles, folders joined into runs, a run opened to be looked at, `--browse`. |
 | `dashboard/` | The dashboard's program, in Go: `go test ./...` there runs its tests. |
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |

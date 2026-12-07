@@ -53,6 +53,15 @@ final class DashboardLink {
     var dirty = true
     private var lastFlush = Date.distantPast
     private var show = DashShow()
+    /// The run and the battle being shown: the capture's battle in hand until the keys say otherwise.
+    private var scope = ShownScope()
+    /// The run the dashboard was last said hello for ("" is none yet): another run is another hello.
+    private var saidHelloFor: String? = ""
+
+    /// The model everything sent is drawn from: the run opened to be looked at, or the capture's.
+    private var shownModel: CaptureModel { scope.run.flatMap { runLibrary?.opened($0) } ?? dashboardModel }
+    /// The id of the run the dashboard opened on, among the runs the library knows.
+    private var homeRun: String? { runLibrary?.run(of: (dashboardModel.folder as NSString).lastPathComponent)?.id }
     /// The last line sent of each kind: a frame that has not changed is not sent again.
     private var sent: [String: Data] = [:]
     private var loggedTo = -1
@@ -153,7 +162,7 @@ final class DashboardLink {
             ready = true
             sent = [:]
             loggedTo = -1
-            send(dashboardLine(dashboardModel.dashHello(motion: dashboardMotion)))
+            saidHelloFor = ""
             flush()
         case "show":
             if let asked = request.show { show = asked }
@@ -186,6 +195,10 @@ final class DashboardLink {
                 if model.replaying { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) }
             case "replayEnd":
                 if model.replaying { replayToEnd.store(true, ordering: .relaxed) }
+            // Another battle of the run, or another run: every view is of it until the keys say
+            // otherwise. The capture goes on meanwhile; p, u and q are still its own.
+            case "battleBefore", "battleAfter", "runBefore", "runAfter", "open", "home":
+                scope.apply(request.name ?? "", show: request.show, battles: shownModel.battles.count, runs: runLibrary?.runs ?? [], home: homeRun)
             default:
                 break
             }
@@ -210,10 +223,26 @@ final class DashboardLink {
             dirty = true
             return
         }
-        let model = dashboardModel
-        model.now = Date()
+        let live = dashboardModel
+        live.now = Date()
         dirty = false
-        lastFlush = model.now
+        lastFlush = live.now
+        // The run being shown: the capture's own, or one opened from its folders (which fills
+        // as it is read). A run that is no longer known is let go for the capture's.
+        var model = live
+        if let run = scope.run {
+            if let opened = runLibrary?.open(run) { model = opened } else { scope.run = nil }
+        }
+        if scope.run == nil { runLibrary?.close() }
+        model.now = live.now
+        scope.settle(battles: model.battles.count)
+        // Another run is said hello for again: its folder, its log, and nothing of the last one's.
+        if saidHelloFor != scope.run {
+            saidHelloFor = scope.run
+            sent = [:]
+            loggedTo = -1
+            send(dashboardLine(model.dashHello(motion: dashboardMotion)))
+        }
         let lines = model.dashLog(after: loggedTo)
         if let last = lines.last {
             loggedTo = last.id
@@ -221,12 +250,19 @@ final class DashboardLink {
                 send(dashboardLine(DashLog(lines: Array(lines[start..<min(lines.count, start + 500)]))))
             }
         }
-        sendChanged("status", dashboardLine(model.dashStatus()))
-        sendChanged("panels", dashboardLine(model.dashPanels()))
-        sendChanged("view", dashboardLine(model.dashView(show)))
-        if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { sendChanged("detail", dashboardLine(detail)) }
+        // Every run there is, for the strip at the top and the All runs view.
+        if let library = runLibrary {
+            model.runsKnown = library.known(shown: scope.run ?? homeRun, liveBattles: library.live == nil ? nil : live.battles)
+        }
+        // Everything is of the battle being shown: the one in hand, or an earlier one opened.
+        model.withBattle(scope.battle) {
+            sendChanged("status", dashboardLine(model.dashStatus(live: live, scope: scope.text)))
+            sendChanged("panels", dashboardLine(model.dashPanels()))
+            sendChanged("view", dashboardLine(model.dashView(show)))
+            if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { sendChanged("detail", dashboardLine(detail)) }
+        }
         // The work has ended: the screen is left once the dashboard has been told the last of it.
-        if model.finished { finish() }
+        if live.finished { finish() }
     }
 
     private func sendChanged(_ kind: String, _ line: Data) {

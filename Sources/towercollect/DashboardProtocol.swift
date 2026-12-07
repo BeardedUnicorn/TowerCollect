@@ -11,7 +11,10 @@ import Foundation
 
 // 2: p only pauses (the game too, unless --no-stats) and "resume" (u) carries on; p no longer toggles,
 // so a dashboard without u must not be paired with this tool.
-let dashboardProtocolVersion = 2
+// 3: the strip of runs at the top (`DashStatus.runs`), a row picked in a table (`DashShow.pick`,
+// `DashTable.focus`), another battle or run shown (`DashStatus.scope`, the battle and run
+// commands, and the hello said again for another run), a chart by something other than waves.
+let dashboardProtocolVersion = 3
 
 /// A piece of text, the name of its colour (the dashboard's palette: "text", "muted", "rule",
 /// "accent", "good", "warn", "bad", "elite", "fleet", and the enemy types in lower case), and
@@ -64,6 +67,8 @@ struct DashTable: Codable, Sendable, Equatable {
     var tailTitle: String? = nil
     /// Said in place of the rows when there are none.
     var empty: String? = nil
+    /// The row that must stay in sight (the one picked) where the rows are too many to show.
+    var focus: Int? = nil
 }
 
 struct DashSeries: Codable, Sendable, Equatable {
@@ -128,6 +133,8 @@ struct DashBlock: Codable, Sendable, Equatable {
     var children: [DashBlock]? = nil
     var first: Int? = nil
     var minRest: Int? = nil
+    /// What a chart's `from` and `to` count, when not waves: "battle".
+    var x: String? = nil
 
     static func text(_ spans: [DashSpan]) -> DashBlock { DashBlock(k: "text", spans: spans) }
     static func line(_ text: String, _ colour: String? = "muted") -> DashBlock { DashBlock(k: "text", spans: [span(text, colour)]) }
@@ -141,8 +148,11 @@ struct DashViewName: Codable, Sendable, Equatable {
     var mid: String
     var short: String
     var inner: Int
-    /// What the , and . keys step through in it: "page", "type" or "section".
+    /// What the , and . keys step through in it: "page", "type", "section", or "pick" (a row
+    /// of its table, which Enter opens).
     var steps: String? = nil
+    /// The names of the view's own graphs, where it has several.
+    var innerNames: [String]? = nil
 }
 
 struct DashGroupName: Codable, Sendable, Equatable {
@@ -195,6 +205,29 @@ struct DashStatus: Codable, Sendable, Equatable {
     var incomplete: Int
     var learned: Int
     var footer: DashFooter
+    /// The run and the battle everything sent is of ("" is the run being captured and its
+    /// battle in hand). When it changes, the dashboard lets go of what it was sent before.
+    var scope = ""
+    /// Every run there is, oldest first, for the strip at the top of the screen.
+    var runs: [DashRunTab] = []
+}
+
+/// One run in the strip at the top: its name, whether it is the one being shown, and whether it
+/// is the one being captured.
+struct DashRunTab: Codable, Sendable, Equatable {
+    var name: String
+    var shown: Bool
+    var live: Bool
+}
+
+/// A run's name in the strip, from its folder's: "out/2026-12-05T12-13-20" is "12-05 12:13".
+/// A folder named otherwise (--out) keeps its name.
+func runName(_ folder: String) -> String {
+    let name = folder.split(separator: "/").last.map(String.init) ?? ""
+    let parts = name.split(separator: "T")
+    guard parts.count == 2, parts[0].count == 10, parts[1].count == 8, parts[0].allSatisfy({ $0.isNumber || $0 == "-" }),
+          parts[1].allSatisfy({ $0.isNumber || $0 == "-" }) else { return name.isEmpty ? "this run" : name }
+    return parts[0].dropFirst(5) + " " + parts[1].prefix(5).replacingOccurrences(of: "-", with: ":")
 }
 
 struct DashChance: Codable, Sendable, Equatable {
@@ -271,6 +304,8 @@ struct DashShow: Codable, Sendable, Equatable {
     var trendSection = 0
     /// How many waves back from the newest the wave table is of, or -1 for none.
     var detail = -1
+    /// The row picked, in a view with rows to pick from (0 is the first).
+    var pick = 0
     /// Counted up by the dashboard with each asking, so it knows which of them an answer is to.
     var seq = 0
 }
@@ -305,7 +340,9 @@ struct DashLog: Codable, Sendable, Equatable {
 // MARK: - From the dashboard
 
 /// A line from the dashboard: "ready" with its protocol version and size, "cmd" with the name
-/// of what a key asked for ("stop", "pause", "resume", "replayPause", "replayEnd"), or "show".
+/// of what a key asked for ("stop", "pause", "resume", "replayPause", "replayEnd"; "battleBefore",
+/// "battleAfter", "runBefore", "runAfter", "home"; and "open", with the `show` whose row is
+/// picked), or "show".
 struct DashRequest: Codable, Sendable {
     var type: String
     var v: Int? = nil

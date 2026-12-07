@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -84,14 +85,20 @@ func TestAGroupsKeyShowsItsFirstViewAndThenItsNext(t *testing.T) {
 func TestTheArrowsGoThroughEveryViewAndTheCapturesGraphs(t *testing.T) {
 	model, _ := told(t)
 	press(model, "left")
-	if model.U.View(&model.S) != 15 || model.U.Capture != 5 {
+	// The last view is the list of every run; before it, the run's battle by battle, which
+	// has four graphs of its own.
+	if model.U.View(&model.S) != 18 {
 		t.Fatalf("left of the first view is %d/%d", model.U.View(&model.S), model.U.Capture)
 	}
 	press(model, "left")
-	if model.U.View(&model.S) != 15 || model.U.Capture != 4 {
+	if model.U.View(&model.S) != 17 || model.U.Capture != 3 {
 		t.Fatalf("%d/%d", model.U.View(&model.S), model.U.Capture)
 	}
-	press(model, "right", "right")
+	press(model, "left")
+	if model.U.View(&model.S) != 17 || model.U.Capture != 2 {
+		t.Fatalf("%d/%d", model.U.View(&model.S), model.U.Capture)
+	}
+	press(model, "right", "right", "right")
 	if model.U.View(&model.S) != 0 {
 		t.Fatalf("view %d", model.U.View(&model.S))
 	}
@@ -183,5 +190,60 @@ func TestTheLogKeyGoesThroughItsFilters(t *testing.T) {
 	press(model, "l")
 	if model.U.LogFilter != LogAll {
 		t.Fatalf("%+v", model.U)
+	}
+}
+
+func TestTheBattleAndRunKeysAreSentToTheCaptureTool(t *testing.T) {
+	model, said := told(t)
+	*said = nil
+	press(model, "[", "]", "{", "}", "r")
+	names := []string{}
+	for _, request := range *said {
+		if request.Type == "cmd" {
+			names = append(names, request.Name)
+		}
+	}
+	if strings.Join(names, " ") != "battleBefore battleAfter runBefore runAfter home" {
+		t.Fatalf("%v", names)
+	}
+	// Enter opens a row only in a view that has rows to pick from.
+	*said = nil
+	press(model, "enter")
+	if len(*said) != 0 {
+		t.Fatalf("Enter said %+v in a view with nothing to pick", *said)
+	}
+	model.S.Hello.Groups[0].Views[0].Steps = "pick"
+	press(model, ".", ".", "enter")
+	last := (*said)[len(*said)-1]
+	if last.Type != "cmd" || last.Name != "open" || last.Show == nil || last.Show.Pick != 2 {
+		t.Fatalf("%+v", last)
+	}
+	// The capture tool says what the row picked came to.
+	asked := (*said)[len(*said)-2]
+	model.Update(&proto.ViewFrame{Show: proto.Show{View: 0, Pick: 1, Detail: -1, Seq: asked.Show.Seq}})
+	if model.U.Pick != 1 {
+		t.Fatalf("pick %d", model.U.Pick)
+	}
+}
+
+func TestAnotherRunOrBattleLetsGoOfWhatWasDrawn(t *testing.T) {
+	model, _ := told(t)
+	model.Update(&proto.Log{Lines: []proto.LogLine{{ID: 1, Kind: "note", Text: "a line of the run's log"}}})
+	if len(model.S.Views) == 0 || len(model.S.Log) == 0 {
+		t.Fatal("the fixture left nothing to let go of")
+	}
+	// Another battle of the same run: its frames are not the ones kept. The log is the run's.
+	status := model.S.Status
+	status.Scope = "#1"
+	model.Update(&status)
+	if len(model.S.Views) != 0 || len(model.S.Log) == 0 {
+		t.Fatalf("%d views, %d lines", len(model.S.Views), len(model.S.Log))
+	}
+	// Another run says hello again: nothing of the last one stays.
+	hello := model.S.Hello
+	hello.Folder = "out/another"
+	model.Update(&hello)
+	if len(model.S.Log) != 0 || model.S.Hello.Folder != "out/another" {
+		t.Fatalf("%d lines", len(model.S.Log))
 	}
 }

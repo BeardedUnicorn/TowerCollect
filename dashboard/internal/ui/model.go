@@ -54,7 +54,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Send(proto.Request{Type: "ready", V: proto.Version, W: msg.Width, H: msg.Height})
 		}
 	case *proto.Hello:
+		// Said again when another run is shown: what was drawn and logged was the last one's.
 		m.S.Hello = *msg
+		m.S.Log, m.S.Views, m.S.Detail = nil, map[int]proto.ViewFrame{}, nil
+		m.U.LogScroll = 0
 	case *proto.Status:
 		// A new wave, an incomplete reading and a drawing learned are each lit for a moment.
 		if m.S.Status.Wave != nil && msg.Wave != nil && *m.S.Status.Wave != *msg.Wave {
@@ -66,6 +69,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Learned > m.S.Status.Learned {
 			m.light("learned", 900*time.Millisecond)
 		}
+		// Another battle or run is shown: the frames kept are of the one before.
+		if msg.Scope != m.S.Status.Scope {
+			m.S.Views, m.S.Detail = map[int]proto.ViewFrame{}, nil
+		}
 		m.S.Status = *msg
 	case *proto.Panels:
 		m.S.Panels = *msg
@@ -73,7 +80,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.S.Views[msg.Show.View] = *msg
 		// The answer to the newest asking says what the numbers asked for came to.
 		if msg.Show.Seq == m.seq {
-			m.U.Capture, m.U.InfoType, m.U.TrendSection = msg.Show.Capture, msg.Show.InfoType, msg.Show.TrendSection
+			m.U.Capture, m.U.InfoType, m.U.TrendSection, m.U.Pick = msg.Show.Capture, msg.Show.InfoType, msg.Show.TrendSection, msg.Show.Pick
 			if m.U.Detail >= 0 {
 				m.U.Detail = msg.Show.Detail
 			}
@@ -171,7 +178,7 @@ func (m *Model) key(key string) {
 			at = index
 		}
 	}
-	l := Compute(u.W, u.H, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
+	l := Compute(u.W, u.H-stripRows(s, u.H), s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
 	scroll := func(by int) {
 		u.LogScroll = min(max(0, len(s.ShownLog(u.LogFilter))-l.LogRows), max(0, u.LogScroll+by))
 	}
@@ -223,7 +230,26 @@ func (m *Model) key(key string) {
 			u.InfoType += step
 		case current.Steps == "section":
 			u.TrendSection = max(0, u.TrendSection+step)
+		case current.Steps == "pick":
+			u.Pick = max(0, u.Pick+step)
 		}
+	// Another battle of the run, another run, the row picked opened, and back to the capture.
+	case "[":
+		m.Send(proto.Request{Type: "cmd", Name: "battleBefore"})
+	case "]":
+		m.Send(proto.Request{Type: "cmd", Name: "battleAfter"})
+	case "{":
+		m.Send(proto.Request{Type: "cmd", Name: "runBefore"})
+	case "}":
+		m.Send(proto.Request{Type: "cmd", Name: "runAfter"})
+	case "enter":
+		if current.Steps == "pick" && u.Detail < 0 {
+			// The row is said with the asking, so the two cannot cross.
+			show := u.Show(s)
+			m.Send(proto.Request{Type: "cmd", Name: "open", Show: &show})
+		}
+	case "r":
+		m.Send(proto.Request{Type: "cmd", Name: "home"})
 	case "p":
 		m.Send(proto.Request{Type: "cmd", Name: "pause"})
 	case "u":

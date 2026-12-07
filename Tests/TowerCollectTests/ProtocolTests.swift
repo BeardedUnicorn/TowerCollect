@@ -8,8 +8,9 @@ import Foundation
 import Testing
 @testable import towercollect
 
-/// A made-up battle of 320 waves with a little of everything the dashboard shows: two passes
-/// through STATS, an upgrade visit, gems, an event, at fixed times.
+/// A made-up run with a little of everything the dashboard shows, at fixed times: a first battle
+/// of twelve waves that ended, with the game's account of it, and then a battle of 320 waves
+/// with two passes through STATS, an upgrade visit, gems and an event.
 @MainActor func fixtureModel() -> CaptureModel {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
     func at(_ wave: Int) -> Date { start.addingTimeInterval(Double(wave) * 8) }
@@ -18,6 +19,11 @@ import Testing
     model.modeNote = "every wave, with STATS"
     model.gameSpeed = 5
     model.startedAt = start
+    play(model, waves: 1...12)
+    model.take(EventFacts(kind: "battleEnded", fields: ["wave": 13, "killedBy": "Boss", "by": "GAME STATS"], at: at(13)))
+    model.take(EventFacts(kind: "roundStats", fields: ["rows": 145, "sections": ["Battle Report": ["Coins Earned": "1.20M", "Coins Per Hour": "45.00M", "Cells Earned": "4",
+                                                                                                 "Cells Per Hour": "150", "Game Time": "8m 0s", "Real Time": "1m 36s"]]], at: at(13)))
+    model.battleBegins()
     play(model, waves: 1...160, elites: 1)
     let report = ["Coins Earned": "244.82M", "Coins Per Hour": "346.51M", "Cells Earned": "120", "Cells Per Hour": "170", "Game Time": "2h 05m 33s"]
     var first = SweepRecord(wave: 160, sections: ["Battle Report": report, "Cash": ["Cash Earned": "$69.82M"], "Combat": ["Damage Dealt": "1.20B"]])
@@ -68,8 +74,54 @@ import Testing
         #expect(status.hasStats && status.hasWaves)
         #expect(status.defaultView == DashView.perWave.rawValue)
         #expect(status.facts.contains("x5.0"))
-        #expect(status.footer.head == " 320 waves · ")
+        #expect(status.footer.head == " battle 2 · 320 waves (332 in the run) · ")
+        #expect(status.scope == "" && status.runs == [DashRunTab(name: "play320", shown: true, live: true)])
         #expect(status.footer.gems == "◆ +5 gems (705)")
+    }
+
+    @Test func anEarlierBattleShownSaysSoAndHowToGoBack() {
+        let model = fixtureModel()
+        model.withBattle(1) {
+            let status = model.dashStatus(scope: "#1")
+            #expect(status.title == "Tier 1 · Wave 12")
+            #expect(status.word == "battle 1 of 2 · the capture goes on: Tier 1 · Wave 320 · r returns to the battle in hand")
+            #expect(status.scope == "#1" && status.state == "capturing" && status.quiet == 0)
+            #expect(status.footer.head == " battle 1 of 2 · 12 waves · ")
+            let panels = model.dashPanels()
+            // The first battle bought nothing and gained no gems: those were the second's.
+            #expect(panels.thisWave.lines.first?.facts.first?.t.contains("battle 1 of 2, as it ended") == true)
+            #expect(panels.totals.total == "440")
+            #expect(model.upgrades.isEmpty && model.gemLog.adGems == 0)
+            #expect(sent(model, .perWave).contains("\"to\":11"))
+        }
+        // Outside the lens the run's own counts are what they were.
+        #expect(model.upgrades.levels == 34 && model.gemLog.adGems == 5)
+        #expect(model.dashStatus().word == "capturing")
+    }
+
+    @Test func theRunsViewsSetItsBattlesSideBySide() {
+        let model = fixtureModel()
+        let totals = sent(model, .runTotals)
+        #expect(totals.contains("2 (1 ended)") && totals.contains("546.02M") && totals.contains("battle by battle"))
+        let battles = model.dashView(DashShow(view: DashView.battles.rawValue, pick: 1))
+        // The newest battle is the first row; the row picked is marked and kept in sight.
+        let table = battles.blocks.last?.table
+        #expect(table?.rows.map { $0.cells[1].t } == ["2 ◂", "1"])
+        #expect(table?.rows.map { $0.cells[0].t } == ["", "▸"] && table?.focus == 1)
+        #expect(model.dashView(DashShow(view: DashView.battles.rawValue, pick: 99)).show.pick == 1)
+        #expect(model.dashView(DashShow(view: DashView.perWave.rawValue, pick: 99)).show.pick == 0)
+        for inner in 0..<versusViewNames.count {
+            let chart = model.dashView(DashShow(view: DashView.versus.rawValue, capture: inner)).blocks.last
+            #expect(chart?.k == "chart" && chart?.x == "battle" && chart?.from == 1 && chart?.to == 2, "\(inner)")
+        }
+        #expect(model.dashView(DashShow(view: DashView.versus.rawValue, capture: 99)).show.capture == versusViewNames.count - 1)
+        // With one battle there is nothing to set beside it.
+        let one = CaptureModel()
+        play(one, waves: 1...30)
+        #expect(sent(one, .versus).contains("the run has had one battle"))
+        // The run's views are a group of their own, on the key after the others'.
+        #expect(DashGroup.run.key == "6" && DashGroup.run.views == [.runTotals, .battles, .versus, .runs])
+        #expect(model.dashHello(motion: false).groups.last?.views.map { $0.steps } == [nil, "pick", nil, "pick"])
     }
 
     @Test func aPauseSaysWhetherItHasTakenAndThatUCarriesOn() {

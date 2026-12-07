@@ -19,6 +19,14 @@ private func points(_ series: [(wave: Int, value: Double)]) -> [[Double]] {
     buckets(series, into: seriesPoints).map { [Double($0.wave), ($0.value * 1000).rounded() / 1000] }
 }
 
+/// The unit a chart's axis is in when its largest value is `top`: the suffix the game writes a
+/// figure of that size with, and what the values are divided by.
+private func axisUnit(_ top: Double) -> (suffix: String, by: Double) {
+    let suffixes = ["", "K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D"]
+    let step = top >= 1000 ? min(suffixes.count - 1, Int(log10(top) / 3)) : 0
+    return (suffixes[step], pow(1000, Double(step)))
+}
+
 private func column(_ title: String, _ width: Int, right: Bool = true, colour: String? = nil, min: Int? = nil) -> DashColumn {
     DashColumn(title: title, w: width, right: right, c: colour, min: min)
 }
@@ -31,7 +39,7 @@ extension CaptureModel {
                   groups: DashGroup.allCases.map { group in
                       DashGroupName(long: group.names.long, short: group.names.short, views: group.views.map {
                           DashViewName(id: $0.rawValue, long: $0.names.long, mid: $0.names.mid, short: $0.names.short, inner: $0.inner,
-                                       steps: $0 == .battleStats ? "page" : $0 == .waveInfo ? "type" : $0 == .trends ? "section" : nil)
+                                       steps: $0.steps, innerNames: $0.innerNames)
                       })
                   },
                   captureNames: captureViewNames)
@@ -39,12 +47,17 @@ extension CaptureModel {
 
     // MARK: Header and footer
 
-    func dashStatus() -> DashStatus {
+    /// `live` is the model of the run being captured, when the one shown is another run's;
+    /// `scope` and `runs` are what the link knows and the model does not: which run and battle
+    /// are being shown, and every run there is.
+    func dashStatus(live: CaptureModel? = nil, scope: String = "", runs: [DashRunTab]? = nil) -> DashStatus {
         let quiet = self.quiet
-        let (mark, word, tone): (String, String, String) = {
+        let capture = live ?? self
+        var (mark, word, tone): (String, String, String) = {
             switch status {
             case .starting: return ("○", "getting ready", "warn")
             case .capturing:
+                if browsing { return ("■", "a finished run · { } other runs · [ ] its battles", "muted") }
                 if replaying { return ("●", "replaying", "good") }
                 // A capture that has stopped seeing new waves says so, where "capturing" would mislead.
                 if quiet.level == 2 { return ("●", "stalled: no new wave for " + clock(quiet.seconds), "bad") }
@@ -56,6 +69,15 @@ extension CaptureModel {
             case .stopped: return ("■", "stopped", "muted")
             }
         }()
+        // An earlier battle, or another run, is being looked at: the header says which, where
+        // the capture has got to meanwhile, and the key that goes back.
+        let goesOn = !capture.replaying && capture.status == .capturing
+            ? capture.series.last?.waves.last.map { " · the capture goes on: Tier \($0.tier) · Wave \($0.wave)" } ?? "" : ""
+        if capture !== self {
+            (mark, word, tone) = ("◂", "another run" + (battles.count > 1 ? ", battle \(battle) of \(battles.count)" : "") + goesOn + " · r returns", "accent")
+        } else if !showsBattleInHand {
+            (mark, word, tone) = ("◂", "battle \(battle) of \(battles.count)" + goesOn + " · r returns to the battle in hand", "accent")
+        }
         var facts: [String] = []
         if let speed = gameSpeed { facts.append("x\(speed)") }
         if let pace = recentPace { facts.append(String(format: "%.1f s/wave", pace)) }
@@ -72,7 +94,8 @@ extension CaptureModel {
         let streak = incompleteRun > 1
         var readers = "wave info \(waveByGlyph) glyph \(waveByVote) vote"
         if statsByGlyph + statsByVote > 0 { readers += " · stats \(statsByGlyph) glyph \(statsByVote) vote" }
-        let head = battle > 1 ? " battle \(battle) · \(waves.count) waves (\(wavesBefore + waves.count) in the run) · " : " \(waves.count) waves · "
+        let head = !showsBattleInHand ? " battle \(battle) of \(battles.count) · \(waves.count) waves · "
+            : battle > 1 ? " battle \(battle) · \(waves.count) waves (\(wavesBefore + waves.count) in the run) · " : " \(waves.count) waves · "
         let count = "\(incomplete) incomplete" + (streak ? " (the last \(incompleteRun) in a row)" : "")
         var footer = DashFooter(head: head, count: span(count, streak ? "bad" : incomplete > 0 ? "warn" : "muted", bold: streak), readers: readers)
         if learned > 0 || waiting > 0 || disputed > 0 {
@@ -84,7 +107,7 @@ extension CaptureModel {
         if gemsGained > 0 { footer.gems = "◆ +\(gemsGained) gems" + (gemsNow.map { " (\($0))" } ?? "") }
 
         let state: String = {
-            switch status {
+            switch capture.status {
             case .starting: return "starting"
             case .capturing: return "capturing"
             case .paused: return "paused"
@@ -96,7 +119,14 @@ extension CaptureModel {
                           folder: folder.split(separator: "/").suffix(2).joined(separator: "/"), state: state, quiet: quiet.level,
                           hasWaves: !waves.isEmpty, hasStats: !stats.isEmpty,
                           defaultView: defaultView,
-                          wave: latest?.wave, incomplete: incomplete, learned: learned, footer: footer)
+                          wave: latest?.wave, incomplete: incomplete, learned: learned, footer: footer,
+                          scope: scope, runs: runs ?? runTabs)
+    }
+
+    /// The strip at the top: every run the library knows, or this one alone where there is none.
+    var runTabs: [DashRunTab] {
+        guard let known = runsKnown, !known.runs.isEmpty else { return [DashRunTab(name: runName(folder), shown: true, live: !replaying)] }
+        return known.runs.map { DashRunTab(name: runName($0.id), shown: $0.id == known.shown, live: $0.live) }
     }
 
     // MARK: The panels
@@ -141,6 +171,8 @@ extension CaptureModel {
         if let wave = next.sweepWave { nextFacts.append(span("sweep at W\(wave)")) }
         if let at = next.adGemAt { nextFacts.append(span("gem look " + until(at))) }
         if let at = next.exportAt { nextFacts.append(span("export " + until(at))) }
+        // Nothing is to come in a battle that is over.
+        if !showsBattleInHand { nextFacts = [span("battle \(battle) of \(battles.count), as it ended · ] the battle after · r the battle in hand", "accent")] }
         if nextFacts.isEmpty { nextFacts.append(span(replaying ? "a replay: nothing is to come" : "nothing is due (sweeps, gems and upgrades are off)", "muted")) }
 
         var waveFacts: [DashSpan] = [span("\(waves.count) read")]
@@ -155,8 +187,8 @@ extension CaptureModel {
         var last: DashFactLine
         // The cash and coins as the top left of the screen shows them, read on every look (Cash.swift).
         var money: [DashSpan] = []
-        if let cash = hud.cashText { money.append(span(cash, "good")) }
-        if let coins = hud.coinsText { money.append(span("© " + coins, "accent")) }
+        if let cash = shownHud.cashText { money.append(span(cash, "good")) }
+        if let coins = shownHud.coinsText { money.append(span("© " + coins, "accent")) }
         if upgrades.isEmpty, !money.isEmpty {
             var facts = money
             if let free = next.freeGB { facts.append(span(String(format: "%.1f GB free", free), free < lowDiskGigabytes ? "bad" : "muted")) }
@@ -178,11 +210,11 @@ extension CaptureModel {
 
         return DashThisWave(
             chances: shown.map { name in
-                DashChance(name: name, text: wave?.chances[name].map { percent($0) + "%" } ?? "?", lit: changedNow.contains(name), zero: wave?.chances[name] == 0)
+                DashChance(name: name, text: wave?.chances[name].map { percent($0) + "%" } ?? "?", lit: litNow.contains(name), zero: wave?.chances[name] == 0)
             },
             elites: group(eliteTypes), fleets: group(fleetTypes), boss: (wave?.chances["Boss"] ?? 0) > 0,
-            speed: wave?.speed ?? "?", speedLit: changedNow.contains("speed"),
-            rate: wave?.spawnRate.map(String.init) ?? "?", rateLit: changedNow.contains("rate"),
+            speed: wave?.speed ?? "?", speedLit: litNow.contains("speed"),
+            rate: wave?.spawnRate.map(String.init) ?? "?", rateLit: litNow.contains("rate"),
             skips: skips, active: wave?.activeEnemies.map(String.init),
             lines: [DashFactLine(label: "next", facts: nextFacts), DashFactLine(label: "waves", facts: waveFacts), last])
     }
@@ -305,12 +337,17 @@ extension CaptureModel {
         var show = asked
         let view = DashView(rawValue: asked.view) ?? .perWave
         show.view = view.rawValue
-        show.capture = min(max(0, asked.capture), captureViewNames.count - 1)
+        // A view with graphs of its own has that many; elsewhere the number is the Capture view's, kept for it.
+        show.capture = min(max(0, asked.capture), (view.inner > 1 ? view.inner : captureViewNames.count) - 1)
+        show.pick = min(max(0, asked.pick), max(0, picks(in: view) - 1))
         show.infoType = ((asked.infoType % enemyNames.count) + enemyNames.count) % enemyNames.count
         show.trendSection = min(max(0, asked.trendSection), max(0, trendSections.count - 1))
         show.detail = waves.isEmpty ? -1 : min(asked.detail, waves.count - 1)
         return DashViewFrame(show: show, blocks: blocks(of: view, show))
     }
+
+    /// How many rows a view has to pick from.
+    func picks(in view: DashView) -> Int { view == .battles ? battles.count : view == .runs ? runsKnown?.runs.count ?? 0 : 0 }
 
     private func chart(_ title: String, _ series: [DashSeries], from: Int, to: Int, y: String = "auto", zero: Bool = false) -> DashBlock {
         DashBlock(k: "chart", title: title, series: series, from: from, to: to, y: y, zero: zero)
@@ -405,13 +442,19 @@ extension CaptureModel {
                     // A figure in none of the forms the list writes was misread ("$169 82M").
                     DashSectionRow(label: row.label, value: row.value, odd: FigureFormat.of(FigureFormat.compact(row.value)) == nil ? true : nil)
                 })
-            }, wave: sweep.wave, pass: sweeps.count)]
+            }, wave: sweep.wave, pass: sweepCount)]
         case .trends:
             return trendsBlocks(show.trendSection)
         case .battles:
-            return battlesBlocks()
+            return battlesBlocks(show.pick)
         case .capture:
             return captureBlocks(show.capture, complete)
+        case .runTotals:
+            return runTotalsBlocks()
+        case .versus:
+            return versusBlocks(show.capture)
+        case .runs:
+            return runsBlocks(show.pick)
         }
     }
 
@@ -511,13 +554,10 @@ extension CaptureModel {
         let gains = keys.first { $0.hasSuffix("/Coins Earned") }.map { moreGains($0) } ?? []
         guard gains.count >= 2 else { return [table] }
         // The axis is in the unit the largest value is written in.
-        let top = gains.map { $0.value }.max() ?? 0
-        let suffixes = ["", "K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D"]
-        let step = top >= 1000 ? min(suffixes.count - 1, Int(log10(top) / 3)) : 0
-        let unit = pow(1000, Double(step))
+        let (suffix, unit) = axisUnit(gains.map { $0.value }.max() ?? 0)
         let recent = gains.suffix(10).map { $0.value }
         let now = recent.isEmpty ? "" : " " + abbreviated(recent.reduce(0, +) / Double(recent.count))
-        let coins = chart("Coins earned per wave" + (step > 0 ? ", in \(suffixes[step])" : "") + " (STATS: Coins Earned, one reading to the next)",
+        let coins = chart("Coins earned per wave" + (suffix.isEmpty ? "" : ", in \(suffix)") + " (STATS: Coins Earned, one reading to the next)",
                           [DashSeries(name: "coins per wave" + now, c: "fast", pts: points(gains.map { ($0.wave, $0.value / unit) }))],
                           from: gains.first!.wave, to: gains.last!.wave, zero: true)
         return [DashBlock(k: "row", children: [table, coins], first: 54, minRest: 50)]
@@ -530,7 +570,7 @@ extension CaptureModel {
         guard !tally.isEmpty else {
             return [.line(replaying ? "this run bought no upgrades" : "no upgrades bought yet (they are bought by upgrade-presets.json unless --no-upgrades or --no-stats is given; see upgrade-presets.example.json)")]
         }
-        let cash = hud.cashText.map { "cash \($0) now" }
+        let cash = shownHud.cashText.map { "cash \($0) now" }
             ?? (tally.cash ?? next.exportCash).map { "cash $" + abbreviated($0) + ((tally.cash != nil ? tally.cashWave : nil).map { " at wave \($0)" } ?? "") }
         let head = [tally.preset.map { "preset \($0)" } ?? "no preset", tally.presetWhy, cash,
                     next.exportAt.map { "the game's next export " + until($0) }].compactMap { $0 }.joined(separator: " · ")
@@ -582,8 +622,8 @@ extension CaptureModel {
         let index = min(max(0, asked), sections.count - 1)
         return [
             .text([span("section \(index + 1) of \(sections.count) ( ,  . ): ", "accent"), span(sections[index], bold: true),
-                   span("   pass \(sweeps.count) of this battle" + (latestSweep?.wave.map { ", at wave \($0)" } ?? "")
-                       + (sweeps.count < 2 ? ": a second pass will show what each row gained" : ""), "muted")]),
+                   span("   pass \(sweepCount) of this battle" + (latestSweep?.wave.map { ", at wave \($0)" } ?? "")
+                       + (sweepCount < 2 ? ": a second pass will show what each row gained" : ""), "muted")]),
             DashBlock(k: "table", table: DashTable(
                 cols: [column("row", 30, right: false), column("first pass", 13), column("pass before", 13), column("now", 13), column("gained", 12), column("an hour", 12)],
                 rows: trend(section: sections[index]).map { row in
@@ -593,23 +633,132 @@ extension CaptureModel {
         ]
     }
 
-    /// Every battle of the run: a run made with --auto-restart has several, and the graphs are
-    /// of the one in hand only.
-    private func battlesBlocks() -> [DashBlock] {
+    /// Every battle of the run, the newest first: a run made with --auto-restart has several.
+    /// The graphs are of the one in hand unless another is opened: the row picked ( ,  . ) is
+    /// opened with Enter, and [ ] go to the battle before and after from any view.
+    private func battlesBlocks(_ pick: Int) -> [DashBlock] {
         guard !battles.isEmpty else { return [.line("not enough readings yet")] }
-        return [DashBlock(k: "table", table: DashTable(
-            cols: [column("battle", 7, right: false), column("tier", 5), column("waves", 13), column("read", 7), column("skipped", 9), column("time", 10),
-                   column("enemies", 12), column("coins", 11), column("gems", 6), column("upgrades", 18)],
-            rows: battles.map { battle in
-                let current = battle.id == battles.last?.id
-                return DashRow(cells: [span("\(battle.id)" + (current ? " ◂" : ""), current ? "accent" : nil, bold: current), span(String(battle.tier)),
-                                       span("\(battle.firstWave)–\(battle.lastWave)"), span(String(battle.rows)), span(battle.skipped > 0 ? String(battle.skipped) : "", "muted"),
-                                       span(clock(battle.seconds)), span(battle.enemies ?? ""), span(battle.coins ?? "", "good"),
-                                       span(battle.gems > 0 ? "+\(battle.gems)" : "", "accent"),
-                                       span(battle.upgradeLevels > 0 ? "+\(battle.upgradeLevels) $\(abbreviated(battle.upgradeCost))" : "")],
-                               tail: [span("  " + (battle.endedAt.map { "at wave \($0)" + (battle.endedBy.map { ", \($0)" } ?? "") } ?? (current && !replaying ? "under way" : "")),
-                                           battle.endedAt == nil ? "muted" : "warn")])
-            }, keep: "tail", tailTitle: "  ended"))]
+        let inHand = battles.count, shown = battle
+        return [
+            .text([span(battles.count > 1 ? "battle \(shown) of \(battles.count) is shown" + (shown == inHand ? " (the battle in hand)" : "") : "one battle so far",
+                        shown == inHand ? "muted" : "accent"),
+                   span(battles.count > 1 ? "   ,  .  pick a battle · Enter opens it · [ ]  the battle before and after · r  the battle in hand" : "", "muted")]),
+            DashBlock(k: "table", table: DashTable(
+                cols: [column("", 2, right: false), column("battle", 7, right: false), column("tier", 5), column("waves", 13), column("read", 7),
+                       column("skipped", 9, min: 150), column("time", 10), column("enemies", 12), column("coins", 11), column("coins/h", 11, min: 100),
+                       column("cells", 9, min: 110), column("gems", 6, min: 120), column("upgrades", 18, min: 150)],
+                rows: battles.reversed().enumerated().map { place, battle in
+                    let current = battle.id == inHand, open = battle.id == shown && !current
+                    return DashRow(cells: [span(place == pick && battles.count > 1 ? "▸" : "", "accent", bold: true),
+                                           span("\(battle.id)" + (current ? " ◂" : ""), current || open ? "accent" : nil, bold: current || open), span(String(battle.tier)),
+                                           span("\(battle.firstWave)–\(battle.lastWave)"), span(String(battle.rows)), span(battle.skipped > 0 ? String(battle.skipped) : "", "muted"),
+                                           span(clock(battle.ranSeconds)), span(battle.enemies ?? ""), span(battle.coins ?? "", "good"),
+                                           span(battle.coinsPerHour.map { abbreviated($0) } ?? "", "good"), span(battle.cells ?? ""),
+                                           span(battle.gems > 0 ? "+\(battle.gems)" : "", "accent"),
+                                           span(battle.upgradeLevels > 0 ? "+\(battle.upgradeLevels) $\(abbreviated(battle.upgradeCost))" : "")],
+                                   tail: [span("  " + (battle.endedAt.map { "at wave \($0)" + (battle.endedBy.map { ", \($0)" } ?? "") } ?? (current && !replaying ? "under way" : ""))
+                                               + (open ? "  · shown" : ""), battle.endedAt == nil ? "muted" : "warn")])
+                }, tailTitle: "  ended", focus: battles.count > 1 ? pick : nil)),
+        ]
+    }
+
+    /// The run as a whole: what its battles come to, per hour of real time, and the best and
+    /// the average battle by each measure. A total says how many battles it is of when the
+    /// coins or cells of some were never read.
+    private func runTotalsBlocks() -> [DashBlock] {
+        guard !battles.isEmpty else { return [.line("not enough readings yet")] }
+        let totals = self.totals
+        let ended = battles.filter { $0.endedAt != nil }.count
+        func row(_ label: String, _ value: String, _ colour: String? = nil) -> DashRow { DashRow(cells: [span(label, "muted"), span(value, colour, bold: true)]) }
+        let none = "not read"
+        let run = DashBlock(k: "table", table: DashTable(
+            cols: [column("the run so far", 18, right: false), column("", 40, right: false)],
+            rows: [row("battles", "\(totals.battles)" + (ended > 0 ? " (\(ended) ended)" : "")),
+                   row("tier", totals.tiers.map(String.init).joined(separator: ", ")),
+                   row("waves reached", grouped(Double(totals.wavesReached)) + " (\(grouped(Double(totals.wavesRead))) read"
+                       + (totals.skipped > 0 ? ", \(grouped(Double(totals.skipped))) skipped by the game)" : ")")),
+                   row("time in battle", clock(totals.seconds)),
+                   row("coins", totals.coinsBattles > 0 ? totals.covered(abbreviated(totals.coins), totals.coinsBattles) : none, "good"),
+                   row("cells", totals.cellsBattles > 0 ? totals.covered(abbreviated(totals.cells), totals.cellsBattles) : none),
+                   row("coins an hour", totals.coinsPerHour.map { abbreviated($0) } ?? none, "good"),
+                   row("cells an hour", totals.cellsPerHour.map { abbreviated($0) } ?? none),
+                   row("waves an hour", totals.wavesPerHour.map { grouped($0) } ?? none),
+                   row("gems", totals.gems > 0 ? "+\(totals.gems)" : "none", "accent"),
+                   row("upgrades", totals.upgradeLevels > 0 ? "+\(grouped(Double(totals.upgradeLevels))) levels for $\(abbreviated(totals.upgradeCost))" : "none")]))
+        func best(_ label: String, _ found: (battle: Int, value: Double)?, _ mean: Double?, _ text: (Double) -> String) -> DashRow {
+            DashRow(cells: [span(label, "muted"), span(found.map { text($0.value) } ?? "", bold: true), span(found.map { String($0.battle) } ?? "", "accent"),
+                            span(mean.map(text) ?? "")])
+        }
+        let count = Double(max(1, totals.battles))
+        let battleByBattle = DashBlock(k: "table", table: DashTable(
+            cols: [column("battle by battle", 18, right: false), column("best", 12), column("in battle", 11), column("average", 12)],
+            rows: [best("wave reached", totals.bestWave, Double(totals.wavesReached) / count, grouped),
+                   best("coins", totals.bestCoins, totals.coinsBattles > 0 ? totals.coins / Double(totals.coinsBattles) : nil, abbreviated),
+                   best("coins an hour", totals.bestCoinsPerHour, totals.coinsPerHour, abbreviated),
+                   best("cells", totals.bestCells, totals.cellsBattles > 0 ? totals.cells / Double(totals.cellsBattles) : nil, abbreviated),
+                   best("time", totals.longest, totals.seconds / count, clock),
+                   best("enemies", totals.bestEnemies, totals.enemiesBattles > 0 ? totals.enemies / Double(totals.enemiesBattles) : nil, abbreviated)]))
+        return [
+            .text([span("run ", "muted"), span(runName(folder), bold: true),
+                   span("   " + folder.split(separator: "/").suffix(2).joined(separator: "/") + (relaunches > 0 ? " · started again \(relaunches) time\(relaunches == 1 ? "" : "s")" : "")
+                       + " · per hour is of real time", "muted")]),
+            DashBlock(k: "row", children: [run, battleByBattle], first: 62, minRest: 50),
+        ]
+    }
+
+    /// One figure of each battle of the run, battle by battle: the arrows go through the figures.
+    private func versusBlocks(_ inner: Int) -> [DashBlock] {
+        let measures: [(title: String, name: String, colour: String, money: Bool, value: (BattleSummary) -> Double?)] = [
+            ("Coins an hour of real time, battle by battle", "coins an hour", "fast", true, { $0.coinsPerHour }),
+            ("The wave each battle reached", "wave reached", "accent", false, { Double($0.waveReached) }),
+            ("Minutes each battle ran", "minutes", "ranged", false, { $0.ranSeconds >= 1 ? $0.ranSeconds / 60 : nil }),
+            ("Enemies each battle counted (STATS: Total Enemies)", "enemies", "tank", true, { $0.enemiesAmount }),
+        ]
+        let measure = measures[min(max(0, inner), measures.count - 1)]
+        let points = battles.compactMap { battle in measure.value(battle).map { (battle: battle.id, value: $0) } }
+        guard points.count >= 2 else {
+            return [.line(battles.count < 2 ? "the run has had one battle: this view sets a run's battles side by side (--auto-restart starts the next when one ends)"
+                : "fewer than two of the run's battles have their \(measure.name) read")]
+        }
+        let (suffix, unit) = measure.money ? axisUnit(points.map { $0.value }.max() ?? 0) : ("", 1)
+        func written(_ value: Double) -> String { measure.money ? abbreviated(value) : grouped(value) }
+        let best = points.max { $0.value < $1.value }!, mean = points.reduce(0.0) { $0 + $1.value } / Double(points.count)
+        return [
+            .text([span("best: battle \(best.battle), ", "muted"), span(written(best.value), "good", bold: true),
+                   span("   the mean of \(points.count) battles: \(written(mean))   the last: \(written(points.last!.value))", "muted")]),
+            DashBlock(k: "chart", title: measure.title + (suffix.isEmpty ? "" : ", in \(suffix)"),
+                      series: [DashSeries(name: measure.name, c: measure.colour, pts: points.map { [Double($0.battle), ($0.value / unit * 1000).rounded() / 1000] })],
+                      from: points.first!.battle, to: points.last!.battle, y: "auto", zero: true, x: "battle"),
+        ]
+    }
+
+    /// Every run there is, the newest first, each in a line of its totals: the row picked is
+    /// opened with Enter, and { } go to the run before and after from any view.
+    private func runsBlocks(_ pick: Int) -> [DashBlock] {
+        guard let known = runsKnown, !known.runs.isEmpty else {
+            return [.line(runsKnown?.reading == true ? "reading the runs' folders…" : "no other runs are known here (the folders beside this run's are read when the dashboard starts)")]
+        }
+        let runs = Array(known.runs.reversed())
+        return [
+            .text([span("\(runs.count) run\(runs.count == 1 ? "" : "s")" + (known.reading ? " so far (reading the folders…)" : ""), "muted"),
+                   span("   ,  .  pick a run · Enter opens it · { }  the run before and after · r  back", "muted")]),
+            DashBlock(k: "table", table: DashTable(
+                cols: [column("", 2, right: false), column("run", 13, right: false), column("folders", 8, min: 130), column("tier", 6), column("battles", 8),
+                       column("best wave", 10), column("waves", 9, min: 110), column("time", 10), column("coins", 11), column("coins/h", 11),
+                       column("cells", 9, min: 100), column("gems", 6, min: 120)],
+                rows: runs.enumerated().map { place, run in
+                    let totals = run.totals, shown = run.id == known.shown
+                    let ended = run.battles.last.flatMap { battle in battle.endedAt.map { "ended at wave \($0)" + (battle.endedBy.map { ", \($0)" } ?? "") } }
+                    return DashRow(cells: [span(place == pick ? "▸" : "", "accent", bold: true), span(runName(run.id), shown ? "accent" : nil, bold: shown),
+                                           span(run.folders.count > 1 ? String(run.folders.count) : "", "muted"),
+                                           span(totals.tiers.map(String.init).joined(separator: ",")), span(String(totals.battles)),
+                                           span(totals.bestWave.map { grouped($0.value) } ?? ""), span(grouped(Double(totals.wavesReached))), span(clock(totals.seconds)),
+                                           span(totals.coinsBattles > 0 ? abbreviated(totals.coins) : "", "good"), span(totals.coinsPerHour.map { abbreviated($0) } ?? "", "good"),
+                                           span(totals.cellsBattles > 0 ? abbreviated(totals.cells) : ""), span(totals.gems > 0 ? "+\(totals.gems)" : "", "accent")],
+                                   tail: [span("  " + [run.live ? "being captured" : nil, shown ? "shown" : nil, run.live ? nil : ended].compactMap { $0 }.joined(separator: " · "),
+                                               run.live ? "good" : shown ? "accent" : "muted")])
+                }, tailTitle: "  ", focus: pick)),
+        ]
     }
 
     // MARK: The capture's own graphs

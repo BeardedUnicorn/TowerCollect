@@ -22,6 +22,12 @@
 //                          Captures nothing and writes nothing. With --plain it prints the run as
 //                          the log would have; with --render 120x34 it draws each graph's
 //                          dashboard once, as text, at that size.
+//   --browse [dir]         The dashboard on the runs there are, with no capture: it opens on the
+//                          newest run under out/ (or under <dir>; or on the run <dir> is a
+//                          folder of), whole and at once. { } go to the run before and after,
+//                          [ ] to the battle before and after, 6 has the run's totals and every
+//                          run side by side, r goes back. Captures nothing and writes nothing
+//                          in the runs' folders. --render 120x34 draws each view once, as text.
 //   --every-wave           Record one reading for every wave. Looks at the game every 2 seconds
 //                          (change with --interval) and writes a row the first time each wave
 //                          reads completely. A wave the Wave Skip card skips is never shown by

@@ -47,6 +47,10 @@ struct Options: Sendable {
     var gameSpeed = 5.0
     var plain = false
     var replay: String? = nil
+    /// --browse: the dashboard on the runs there are, with no capture. `browseDir` is a run's
+    /// folder to open on, or the folder the runs are in; none is out/ beside the tool.
+    var browse = false
+    var browseDir: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
@@ -222,6 +226,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--no-motion": options.noMotion = true
         case "--capture-check": options.captureCheck = true
         case "--replay": options.replay = try value(flag)
+        case "--browse":
+            // The folder is optional: the newest run under out/ when none is named.
+            options.browse = true
+            if let next = args.first, !next.hasPrefix("--") { options.browseDir = args.removeFirst() }
         case "--render":
             guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
             options.render = (parts[0], parts[1])
@@ -290,7 +298,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // modes below drives the game (`stats`), with the perk list read, upgrades bought by the preset
     // (auto), gems taken and Demon Mode tapped after Second Wind. Each has its --no- switch;
     // --no-stats leaves the WAVE INFO-only run, which clicks nothing.
-    let oneOff: Set<String> = ["--once", "--replay", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
+    let oneOff: Set<String> = ["--once", "--replay", "--browse", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--upgrades-plan", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
@@ -321,7 +329,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
-    if options.render != nil, options.replay == nil { throw OptionError("--render goes with --replay") }
+    if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
+    if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
     // A driven run watches the battle screen on every frame (Home.swift); its interval, half a
     // second, is only how long the wave may go unread before a jump in it counts as unseen

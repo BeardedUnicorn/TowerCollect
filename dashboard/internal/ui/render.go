@@ -13,7 +13,8 @@ import (
 
 // Render is the whole dashboard as text: u.H rows of u.W cells.
 func Render(s *State, u *UI) string {
-	l := Compute(u.W, u.H, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
+	strip := stripRows(s, u.H)
+	l := Compute(u.W, u.H-strip, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
 	if l.TooSmall {
 		return strings.Join(box([]string{
 			boldInk(" TowerCollect", "accent"),
@@ -22,7 +23,11 @@ func Render(s *State, u *UI) string {
 		}, max(1, u.W), max(1, u.H)), "\n")
 	}
 	w := l.W
-	lines := []string{header(s, u, w)}
+	var lines []string
+	if strip > 0 {
+		lines = append(lines, runStrip(s, w))
+	}
+	lines = append(lines, header(s, u, w))
 	if !s.Status.HasWaves {
 		lines = append(lines, setUp(s, u, w)...)
 		if u.ShowHelp {
@@ -64,7 +69,85 @@ func Render(s *State, u *UI) string {
 	return strings.Join(lines, "\n")
 }
 
-// MARK: Header and footer
+// MARK: The run strip, header and footer
+
+// stripRows is the rows the run strip takes at the top: one, where the terminal has a row for it.
+func stripRows(s *State, height int) int {
+	if len(s.Status.Runs) > 0 && height >= 18 {
+		return 1
+	}
+	return 0
+}
+
+// runStrip is the terminal's first row: every run by name, oldest first, the one being shown
+// as a block of the accent colour and the one being captured with a dot. Where they do not all
+// fit, the ones either side of the run shown are named and the rest counted.
+func runStrip(s *State, width int) string {
+	runs := s.Status.Runs
+	at := 0
+	for index, run := range runs {
+		if run.Shown {
+			at = index
+		}
+	}
+	size := func(index int) int {
+		wide := cells(runs[index].Name) + 2
+		if runs[index].Live {
+			wide += 2
+		}
+		return wide
+	}
+	// The count of runs out of sight on a side, as it is written, and its width.
+	before := func(count int) string {
+		if count == 0 {
+			return ""
+		}
+		return fmt.Sprintf("‹ %d ", count)
+	}
+	after := func(count int) string {
+		if count == 0 {
+			return ""
+		}
+		return fmt.Sprintf(" %d ›", count)
+	}
+	lead := " runs "
+	room := width - cells(lead)
+	from, to, used := at, at, size(at)
+	fits := func(from, to, used int) bool {
+		return used+cells(before(from))+cells(after(len(runs)-1-to)) <= room
+	}
+	for {
+		grew := false
+		if to+1 < len(runs) && fits(from, to+1, used+size(to+1)) {
+			to++
+			used += size(to)
+			grew = true
+		}
+		if from > 0 && fits(from-1, to, used+size(from-1)) {
+			from--
+			used += size(from)
+			grew = true
+		}
+		if !grew {
+			break
+		}
+	}
+	chosen := lipgloss.NewStyle().Bold(true).Foreground(theme.Color("ink")).Background(theme.Color("accent"))
+	line := muted(lead) + muted(before(from))
+	for index := from; index <= to; index++ {
+		run := runs[index]
+		dot := ""
+		if run.Live {
+			dot = " ●"
+		}
+		if run.Shown {
+			line += chosen.Render(" " + run.Name + dot + " ")
+		} else {
+			line += muted(" "+run.Name) + ink(dot, "good") + " "
+		}
+	}
+	return pad(line+muted(after(len(runs)-1-to)), width)
+}
 
 func header(s *State, u *UI, width int) string {
 	st := &s.Status
@@ -135,7 +218,11 @@ func help(s *State, width int) []string {
 		{fmt.Sprintf("1 to %d", max(1, len(s.Hello.Groups))), "choose a group of views (" + strings.Join(groups, ", ") + "); the same key again goes to the group's next view"},
 		{"← →, Tab", "the view before and the view after, through every group"},
 		{"d", "every row of a wave's table;  ,  and  .  step to older and newer waves; Esc closes"},
-		{",  .", "Battle stats: the page before and after. Values by type: another enemy. Between passes: another section"},
+		{",  .", "Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. Battles, All runs: another row"},
+		{"[  ]", "the battle before and the battle after, in every view; past the newest, the battle in hand again"},
+		{"{  }", "the run before and the run after (the strip at the top names them)"},
+		{"Enter", "Battles: open the battle picked. All runs: open the run picked"},
+		{"r", "back to the capture, or the run the dashboard opened on, and its battle in hand"},
 		{"l", "the log panel: everything, only votes and training, off"},
 		{"↑ ↓ PgUp PgDn Home End", "scroll the log panel"},
 		{"p", "pause the capture and the game (x0.0) once the step under way ends; under --no-stats only the capture"},
@@ -349,6 +436,12 @@ func tabs(s *State, u *UI, width int) string {
 		if len(views) > 1 {
 			viewNames[v] += fmt.Sprintf(" %d/%d", v+1, len(views))
 		}
+		// Where even that is too wide, only the group that is showing is named: the rest
+		// are their keys.
+		if needed(groupNames, []string{viewNames[v]}) > width {
+			groupNames = make([]string, len(groups))
+			groupNames[g] = short[g]
+		}
 	}
 	chosen := lipgloss.NewStyle().Bold(true).Foreground(theme.Color("ink")).Background(theme.Color("accent"))
 	line := ink("─", "rule")
@@ -356,7 +449,7 @@ func tabs(s *State, u *UI, width int) string {
 		if index == g {
 			line += " " + chosen.Render(fmt.Sprintf(" %d %s ", index+1, name))
 		} else {
-			line += ink(fmt.Sprintf("  %d ", index+1), "accent") + muted(name)
+			line += strings.TrimRight(ink(fmt.Sprintf("  %d ", index+1), "accent")+muted(name), " ")
 		}
 	}
 	line += ink("  │", "rule")

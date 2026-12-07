@@ -107,7 +107,7 @@ func renderOnce(size string) {
 		case *proto.ViewFrame:
 			state.Views[message.Show.View] = *message
 			view := message.Show.View
-			look.Chosen, look.Capture, look.InfoType, look.TrendSection = &view, message.Show.Capture, message.Show.InfoType, message.Show.TrendSection
+			look.Chosen, look.Capture, look.InfoType, look.TrendSection, look.Pick = &view, message.Show.Capture, message.Show.InfoType, message.Show.TrendSection, message.Show.Pick
 		case *proto.Detail:
 			state.Detail = message
 		case *proto.Log:
