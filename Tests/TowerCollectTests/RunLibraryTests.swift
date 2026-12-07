@@ -1,0 +1,234 @@
+// The runs under out/: a folder read quickly into its battles, and folders joined into runs.
+
+import Foundation
+import Testing
+@testable import towercollect
+
+/// A folder of made-up runs' folders, taken away when the test ends.
+final class MadeUpRuns {
+    let root = NSTemporaryDirectory() + "towercollect-runs-\(UUID().uuidString)"
+
+    init() { try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(atPath: root) }
+
+    /// A time of day on 2026-12-02 as the files write one.
+    static func stamp(_ seconds: Int) -> String { String(format: "2026-12-02T%02d-%02d-%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) }
+
+    /// Writes a folder named for when it started (seconds into the day), with a row to each of
+    /// `waves` ten seconds apart from its start, and the lines of events and passes given.
+    @discardableResult
+    func folder(at start: Int, tier: Int = 7, waves: [Int], events: [String] = [], sweeps: [String] = [], run: [String: Any] = [:], coins: Bool = true) -> String {
+        let name = Self.stamp(start), path = "\(root)/\(name)"
+        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        var said: [String: Any] = ["schema": 3, "app": "The Tower"]
+        for (key, value) in run { said[key] = value }
+        try? JSONSerialization.data(withJSONObject: said).write(to: URL(fileURLWithPath: "\(path)/run.json"))
+        let rows = waves.enumerated().map { index, wave in
+            #"{"capturedAt":"\#(Self.stamp(start + 10 * (index + 1)))","tier":\#(tier),"panelWave":\#(wave),"complete":true,"reader":"match","battle":1,"#
+                + #""enemies":{"Basic":{"chance":"70%"}},"stats":{"Total Enemies":"\#(wave * 40)"},"statsAt":"end""#
+                + (coins ? #","statsMore":{"Coins/Coins Earned":"\#(wave).00M"}}"# : "}")
+        }
+        if !rows.isEmpty { try? rows.joined(separator: "\n").write(toFile: "\(path)/readings.jsonl", atomically: true, encoding: .utf8) }
+        if !events.isEmpty { try? events.joined(separator: "\n").write(toFile: "\(path)/events.jsonl", atomically: true, encoding: .utf8) }
+        if !sweeps.isEmpty { try? sweeps.joined(separator: "\n").write(toFile: "\(path)/stats-sections.jsonl", atomically: true, encoding: .utf8) }
+        return name
+    }
+
+    func event(_ at: Int, _ kind: String, _ more: String = "") -> String { #"{"at":"\#(Self.stamp(at))-000","kind":"\#(kind)"\#(more.isEmpty ? "" : "," + more)}"# }
+
+    func digests() -> [FolderDigest] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).sorted().compactMap { digestFolder("\(root)/\($0)") }
+    }
+}
+
+@MainActor @Suite struct RunLibraryTests {
+    @Test func aFolderIsReadIntoItsBattles() {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...5) + Array(1...3), events: [
+            runs.event(36020, "adGems", #""claimed":1,"gemsBefore":10,"gemsAfter":16"#),
+            runs.event(36055, "battleEnded", #""wave":6,"killedBy":"Boss","by":"GAME STATS""#),
+            runs.event(36056, "roundStats", #""rows":145,"sections":{"Battle Report":{"Coins Earned":"5.50M","Cells Earned":"7","Real Time":"2m 0s"}}"#),
+            runs.event(36070, "upgradeBought", #""stat":"Damage","levels":3,"cost":1200"#),
+        ])
+        let digest = digestFolder("\(runs.root)/\(name)")
+        #expect(digest?.name == name && digest?.battles.count == 2)
+        let first = digest?.battles.first, second = digest?.battles.last
+        #expect(first?.firstWave == 1 && first?.lastWave == 5 && first?.rows == 5 && first?.tier == 7)
+        #expect(first?.endedAt == 6 && first?.endedBy == "Boss" && first?.gems == 6)
+        // The game's account of the battle is the last word on its coins; the second has its rows'.
+        #expect(first?.coins == "5.50M" && first?.cells == "7" && first?.figuresFrom == .roundStats && first?.ranSeconds == 120)
+        #expect(second?.coins == "3.00M" && second?.figuresFrom == .rows && second?.upgradeLevels == 3 && second?.enemies == "120")
+        // A folder that is no run's is passed over.
+        try? FileManager.default.createDirectory(atPath: "\(runs.root)/sdk-fixtures", withIntermediateDirectories: true)
+        #expect(digestFolder("\(runs.root)/sdk-fixtures") == nil)
+    }
+
+    @Test func theQuickReadingAgreesWithTheRunReadInFull() {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...6) + Array(1...4) + Array(1...2), events: [
+            runs.event(36015, "floatingGem", #""found":true,"gemsBefore":5,"gemsAfter":7"#),
+            runs.event(36062, "battleEnded", #""wave":7,"killedBy":"Ranged","by":"GAME STATS""#),
+            runs.event(36063, "roundStats", #""rows":145,"sections":{"Battle Report":{"Coins Earned":"6.60M","Cells Earned":"2","Real Time":"1m 30s"}}"#),
+            runs.event(36085, "upgradeBought", #""stat":"Health","levels":2,"cost":800"#),
+        ], sweeps: [
+            #"{"at":"\#(MadeUpRuns.stamp(36035))-000","kind":"statsSweep","title":"Tier7-Wave3","sections":{"Battle Report":{"Coins Earned":"3.10M","Game Time":"4m 0s"}}}"#,
+            #"{"at":"\#(MadeUpRuns.stamp(36095))-000","kind":"statsSweep","title":"Tier7-Wave3","sections":{"Battle Report":{"Coins Earned":"3.20M","Cells Earned":"1"}}}"#,
+        ])
+        let model = CaptureModel()
+        model.replaying = true
+        for step in replaySteps("\(runs.root)/\(name)") { model.replay(step) }
+        #expect(model.battles.count == 3)
+        #expect(digestFolder("\(runs.root)/\(name)")?.battles == model.battles)
+    }
+
+    @Test func aFolderStartedAgainAfterACrashJoinsTheRunBeforeIt() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        // `./capture` starts the tool again four seconds after the last row: the battle carries on.
+        let second = runs.folder(at: 36204, waves: Array(21...30), events: [runs.event(36205, "relaunched", #""count":1,"reason":"crash""#)])
+        // And again, this time into a new battle: the same run, another battle of it.
+        let third = runs.folder(at: 36310, waves: Array(1...4), events: [runs.event(36311, "relaunched", #""count":2,"reason":"crash""#),
+                                                                          runs.event(36312, "battleStarted", #""by":"RETRY""#)])
+        let stitched = stitchRuns(runs.digests())
+        #expect(stitched.count == 1)
+        #expect(stitched[0].id == first && stitched[0].folders == [first, second, third] && stitched[0].restarts == 2)
+        #expect(stitched[0].battles.map { $0.id } == [1, 2])
+        #expect(stitched[0].battles[0].firstWave == 1 && stitched[0].battles[0].lastWave == 30 && stitched[0].battles[0].rows == 30)
+        #expect(stitched[0].battles[0].coins == "30.00M" && stitched[0].battles[1].lastWave == 4)
+        // A start after a crash that comes too late, or of another count, is a run of its own.
+        let late = runs.folder(at: 50000, waves: Array(31...35), events: [runs.event(50001, "relaunched", #""count":3,"reason":"crash""#)])
+        #expect(stitchRuns(runs.digests()).map { $0.id } == [first, late])
+    }
+
+    @Test func aBattleCarriedOnByHandJoinsWithinTheGap() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(455...463))
+        // Started again by hand ten seconds later, two waves on: no mark, the same battle.
+        let second = runs.folder(at: 36100, waves: Array(465...470))
+        #expect(stitchRuns(runs.digests()).map { $0.folders } == [[first, second]])
+        #expect(stitchRuns(runs.digests())[0].battles.map { "\($0.firstWave)–\($0.lastWave)" } == ["455–470"])
+        // The wave the tool stopped on, read again by the next start, is one row.
+        let third = runs.folder(at: 36200, waves: Array(470...472))
+        #expect(stitchRuns(runs.digests())[0].battles[0].rows == 9 + 6 + 2 && stitchRuns(runs.digests())[0].folders.last == third)
+        // More than half an hour later it is another sitting.
+        let later = runs.folder(at: 36200 + 40 + Int(runJoinGapSeconds) + 60, waves: Array(900...905))
+        #expect(stitchRuns(runs.digests()).map { $0.id } == [first, later])
+    }
+
+    @Test func aLowerWaveAnotherTierOrABattleThatEndedIsANewRun() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(100...110))
+        let lower = runs.folder(at: 36200, waves: Array(50...55))
+        let other = runs.folder(at: 36400, tier: 14, waves: Array(60...65))
+        let ended = runs.folder(at: 36600, tier: 14, waves: Array(66...70), events: [runs.event(36660, "battleEnded", #""wave":71,"by":"GAME STATS""#)])
+        let after = runs.folder(at: 36800, tier: 14, waves: Array(80...85))
+        // A battle that began at wave 1, or was seen to begin, is not the one before carried on.
+        let fresh = runs.folder(at: 37000, tier: 14, waves: Array(1...5))
+        #expect(stitchRuns(runs.digests()).map { $0.folders } == [[first], [lower], [other, ended], [after], [fresh]])
+    }
+
+    @Test func aFolderWithNoRowsKeepsTheChainAndIsNoRunAlone() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        // The tool crashed again before it read a wave: its folder has only the mark.
+        let empty = runs.folder(at: 36204, waves: [], events: [runs.event(36205, "relaunched", #""count":1,"reason":"crash""#)])
+        let third = runs.folder(at: 36230, waves: Array(22...30), events: [runs.event(36231, "relaunched", #""count":2,"reason":"crash""#)])
+        // And a folder with nothing in it but what a probe wrote.
+        runs.folder(at: 60000, waves: [])
+        let stitched = stitchRuns(runs.digests())
+        #expect(stitched.map { $0.folders } == [[first, empty, third]])
+        #expect(stitched[0].battles.map { $0.lastWave } == [30])
+    }
+
+    @Test func aFolderThatSaysWhatItCarriesOnJoinsIt() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        let second = runs.folder(at: 39000, waves: Array(25...30), run: ["continues": first, "relaunch": ["count": 1, "reason": "crash"]])
+        // Said in an event, where the tool only knew at its first wave.
+        let third = runs.folder(at: 42000, waves: Array(31...33), events: [runs.event(42001, "continues", #""folder":"\#(second)""#)])
+        #expect(stitchRuns(runs.digests()).map { $0.folders } == [[first, second, third]])
+    }
+
+    @Test func theRunBeingCapturedIsListedFromTheStartAndJoinsWhenItIsKnownTo() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        let live = MadeUpRuns.stamp(36100)
+        let library = RunLibrary(root: runs.root, live: live, cacheFolder: nil)
+        #expect(library.runs.map { $0.id } == [live] && library.liveRun?.live == true)
+        library.readNow()
+        #expect(library.runs.map { $0.id } == [first, live])
+        // The views are told its battles as the model has them.
+        var battle = BattleSummary(id: 1, tier: 7, firstWave: 21, lastWave: 40, began: Date(), lastAt: Date())
+        battle.rows = 20
+        let known = library.known(shown: nil, liveBattles: [battle])
+        #expect(known.shown == live && known.runs.last?.battles == [battle] && !known.reading)
+        library.liveJoins = true
+        #expect(library.runs.map { $0.folders } == [[first, live]] && library.run(of: live)?.id == first && library.liveRun?.id == first)
+    }
+
+    /// Has a library read its folders on its other thread, and waits for it.
+    private func read(_ library: RunLibrary) async throws {
+        library.refresh()
+        let until = Date().addingTimeInterval(10)
+        while library.reading, Date() < until { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func theDigestsAreKeptUntilAFolderChanges() async throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...20))
+        let cache = runs.root + "-cache"
+        defer { try? FileManager.default.removeItem(atPath: cache) }
+        let first = RunLibrary(root: runs.root, cacheFolder: cache)
+        var told = 0
+        first.changed = { told += 1 }
+        try await read(first)
+        #expect(first.runs.map { $0.id } == [name] && first.runs.first?.battles.first?.lastWave == 20 && told >= 1)
+        let kept = try #require(try FileManager.default.contentsOfDirectory(atPath: cache).first)
+        // The rows are taken away without the files' sizes or dates changing hands: the digest
+        // kept is what a second library has, with nothing read.
+        let rows = "\(runs.root)/\(name)/readings.jsonl"
+        let attributes = try FileManager.default.attributesOfItem(atPath: rows)
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        try String(repeating: " ", count: size).write(toFile: rows, atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: attributes[.modificationDate] as Any], ofItemAtPath: rows)
+        let second = RunLibrary(root: runs.root, cacheFolder: cache)
+        try await read(second)
+        #expect(second.runs.first?.battles.first?.lastWave == 20)
+        // A folder whose files have changed is read again.
+        runs.folder(at: 36000, waves: Array(1...25))
+        let third = RunLibrary(root: runs.root, cacheFolder: cache)
+        try await read(third)
+        #expect(third.runs.first?.battles.first?.lastWave == 25)
+        #expect(FileManager.default.fileExists(atPath: "\(cache)/\(kept)"))
+    }
+
+    @Test func theRunsAreNamedInTheStripAndListedNewestFirst() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20))
+        let second = runs.folder(at: 50000, tier: 14, waves: Array(1...8), events: [runs.event(50090, "battleEnded", #""wave":9,"killedBy":"Boss","by":"GAME STATS""#)])
+        let library = RunLibrary(root: runs.root, cacheFolder: nil)
+        library.readNow()
+        let model = CaptureModel()
+        model.folder = "\(runs.root)/\(second)"
+        model.replaying = true
+        play(model, waves: 1...8)
+        model.runsKnown = library.known(shown: second, liveBattles: nil)
+        #expect(model.dashStatus().runs == [DashRunTab(name: "12-02 10:00", shown: false, live: false), DashRunTab(name: "12-02 13:53", shown: true, live: false)])
+        let frame = model.dashView(DashShow(view: DashView.runs.rawValue, pick: 7))
+        #expect(frame.show.pick == 1)
+        let table = frame.blocks.last?.table
+        #expect(table?.rows.map { $0.cells[1].t } == ["12-02 13:53", "12-02 10:00"] && table?.focus == 1)
+        #expect(table?.rows.first?.tail?.first?.t.contains("shown · ended at wave 9, Boss") == true)
+        #expect(table?.rows.last?.cells[8].t == "20.00M")
+        _ = first
+        // With no library the strip names the run alone, and the view says there is nothing to list.
+        model.runsKnown = nil
+        #expect(model.dashStatus().runs.map { $0.name } == ["12-02 13:53"])
+        #expect(sent(model, .runs).contains("no other runs are known here"))
+    }
+
+    @Test func aRunsNameIsItsStartWithoutTheYear() {
+        #expect(runName("/x/out/2026-12-05T12-13-20") == "12-05 12:13")
+        #expect(runName("out/play320") == "play320" && runName("") == "this run")
+    }
+}

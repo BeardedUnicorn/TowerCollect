@@ -38,7 +38,7 @@ struct EventFacts: Sendable {
 // MARK: - Battles
 
 /// One battle of the run, for the Battles page: a run made with --auto-restart has several.
-struct BattleSummary: Sendable, Identifiable {
+struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     var id: Int
     var tier: Int
     var firstWave: Int
@@ -86,6 +86,27 @@ struct BattleSummary: Sendable, Identifiable {
         gameTime = said("Game Time") ?? gameTime
         realTime = said("Real Time") ?? realTime
         figuresFrom = max(figuresFrom ?? .rows, source)
+    }
+
+    /// An event of the battle, counted: what it bought, the gems it gained, how it ended, and
+    /// the game's account of it.
+    mutating func take(_ facts: EventFacts) {
+        switch facts.kind {
+        case "upgradeBought":
+            guard facts.texts["stat"] != nil else { return }
+            upgradeLevels += facts.int("levels") ?? 0
+            upgradeCost += facts.numbers["cost"] ?? 0
+        case "adGems", "floatingGem":
+            if facts.flags["found"] != false { gems += Tallies.gemsGained(facts) }
+        case "battleEnded":
+            endedAt = facts.int("wave") ?? lastWave
+            endedBy = facts.texts["killedBy"].flatMap { $0.isEmpty ? nil : $0 } ?? facts.texts["by"]
+        case "roundStats":
+            // The game's account of the battle that has just ended: the last word on its coins.
+            take(report: facts.report, from: .roundStats)
+        default:
+            break
+        }
     }
 
     /// The wave the battle got to: where it ended, or the last wave read.
@@ -407,27 +428,8 @@ extension CaptureModel {
         // The run's own count, and the battle in hand's.
         runTallies.take(facts)
         battleTallies[battleTallies.count - 1].take(facts)
-        switch facts.kind {
-        case "upgradeBought":
-            guard facts.texts["stat"] != nil, !battles.isEmpty else { return }
-            battles[battles.count - 1].upgradeLevels += facts.int("levels") ?? 0
-            battles[battles.count - 1].upgradeCost += facts.numbers["cost"] ?? 0
-        case "adGems", "floatingGem":
-            let gained = Tallies.gemsGained(facts)
-            if gained > 0, facts.flags["found"] != false, !battles.isEmpty { battles[battles.count - 1].gems += gained }
-        case "battleEnded":
-            guard !battles.isEmpty else { return }
-            battles[battles.count - 1].endedAt = facts.int("wave") ?? battles[battles.count - 1].lastWave
-            battles[battles.count - 1].endedBy = facts.texts["killedBy"].flatMap { $0.isEmpty ? nil : $0 } ?? facts.texts["by"]
-        case "roundStats":
-            // The game's account of the battle that has just ended: the last word on its coins.
-            guard !battles.isEmpty else { return }
-            battles[battles.count - 1].take(report: facts.report, from: .roundStats)
-        case "relaunched":
-            relaunches = max(relaunches, facts.int("count") ?? 0)
-        default:
-            break
-        }
+        if !battles.isEmpty { battles[battles.count - 1].take(facts) }
+        if facts.kind == "relaunched" { relaunches = max(relaunches, facts.int("count") ?? 0) }
     }
 
     /// A wave has been recorded (or given again with its count): the battle it is of takes it.

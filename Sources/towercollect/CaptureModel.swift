@@ -387,6 +387,10 @@ final class CaptureModel {
     var newBattleNext = false
     func battleBegins() { newBattleNext = true }
 
+    /// Every run there is, as the link last told it (RunLibrary.swift): the strip at the top and
+    /// the All runs view are drawn from it. Nil where no library is kept (a test, a plain log).
+    var runsKnown: RunsKnown? = nil
+
     // What the run has done beside reading waves (DashboardData.swift).
     /// Every battle of the run, the one in hand last.
     var battles: [BattleSummary] = []
@@ -966,7 +970,7 @@ enum DashView: Int, CaseIterable {
     case battleStats, trends, battles
     case capture
     // The run as a whole (added after the rest, so the numbers the others had stay theirs).
-    case runTotals, versus
+    case runTotals, versus, runs
 
     /// Its name on a wide terminal, a middling one and a narrow one.
     var names: (long: String, mid: String, short: String) {
@@ -989,6 +993,7 @@ enum DashView: Int, CaseIterable {
         case .capture: return ("Capture", "Capture", "Capt")
         case .runTotals: return ("Run totals", "Totals", "Total")
         case .versus: return ("Battle by battle", "By battle", "Vs")
+        case .runs: return ("All runs", "Runs", "Runs")
         }
     }
 
@@ -1001,7 +1006,7 @@ enum DashView: Int, CaseIterable {
         case .coins, .upgrades, .gems: return .economy
         case .battleStats, .trends: return .battle
         case .capture: return .capture
-        case .runTotals, .battles, .versus: return .run
+        case .runTotals, .battles, .versus, .runs: return .run
         }
     }
 
@@ -1021,7 +1026,7 @@ enum DashView: Int, CaseIterable {
         case .battleStats: return "page"
         case .waveInfo: return "type"
         case .trends: return "section"
-        case .battles: return "pick"
+        case .battles, .runs: return "pick"
         default: return nil
         }
     }
@@ -1046,7 +1051,7 @@ enum DashGroup: Int, CaseIterable {
     var key: Character { Character(String(rawValue + 1)) }
 
     /// Its views in the order of the tabs: the run's are in an order of their own.
-    var views: [DashView] { self == .run ? [.runTotals, .battles, .versus] : DashView.allCases.filter { $0.group == self } }
+    var views: [DashView] { self == .run ? [.runTotals, .battles, .versus, .runs] : DashView.allCases.filter { $0.group == self } }
 }
 
 /// The Battle by battle view's graphs: one figure of each battle of the run.

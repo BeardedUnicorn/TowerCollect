@@ -120,8 +120,8 @@ import Testing
         play(one, waves: 1...30)
         #expect(sent(one, .versus).contains("the run has had one battle"))
         // The run's views are a group of their own, on the key after the others'.
-        #expect(DashGroup.run.key == "6" && DashGroup.run.views == [.runTotals, .battles, .versus])
-        #expect(model.dashHello(motion: false).groups.last?.views.map { $0.steps } == [nil, "pick", nil])
+        #expect(DashGroup.run.key == "6" && DashGroup.run.views == [.runTotals, .battles, .versus, .runs])
+        #expect(model.dashHello(motion: false).groups.last?.views.map { $0.steps } == [nil, "pick", nil, "pick"])
     }
 
     @Test func aPauseSaysWhetherItHasTakenAndThatUCarriesOn() {

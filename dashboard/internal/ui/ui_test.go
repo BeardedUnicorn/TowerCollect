@@ -117,6 +117,7 @@ func TestTheViewsSayWhatTheyAreOf(t *testing.T) {
 		15: {"1 of 6", "How each wave was read"},
 		16: {"the run so far", "battle by battle", "546.02M", "coins an hour", "1 ended"},
 		17: {"Coins an hour of real time, battle by battle", "best: battle 2", "battle 1 ", " battle 2", "1 of 4: coins an hour"},
+		18: {"no other runs are known here"},
 	}
 	fixture(t, 150, 44, func(s *State, u *UI) {
 		if u.Capture != 0 {

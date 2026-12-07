@@ -874,11 +874,17 @@ func runMain() -> Never {
                 for line in log.split(whereSeparator: \.isNewline) { dashboardModel.log(String(line)) }
             }
             if let first = run.first { dashboardModel.startedAt = first.wave.at }
+            openRunLibrary(beside: folder, live: false)
         }
         if let size = options.render {
             MainActor.assumeIsolated {
                 for step in run {
                     dashboardModel.replay(step)
+                }
+                // Drawn once and left: the runs beside this one are read before the drawing.
+                if let library = runLibrary {
+                    library.readNow()
+                    dashboardModel.runsKnown = library.known(shown: library.run(of: (dashboardModel.folder as NSString).lastPathComponent)?.id, liveBattles: nil)
                 }
                 guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
                 exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1)
@@ -994,6 +1000,8 @@ func runMain() -> Never {
             dashboardModel.folder = outDir
             dashboardModel.modeNote = modeNote
             dashboardModel.gameSpeed = options.stats ? options.gameSpeed : nil
+            // The runs beside this one, for the strip at the top and for looking at them again.
+            openRunLibrary(beside: outDir, live: true)
         }
         if let binary = dashboardBinary() {
             runUnderDashboardProgram(binary, errorLog: "\(outDir)/capture.log", runAll)

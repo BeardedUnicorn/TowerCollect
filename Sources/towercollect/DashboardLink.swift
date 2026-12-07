@@ -236,6 +236,11 @@ final class DashboardLink {
                 send(dashboardLine(DashLog(lines: Array(lines[start..<min(lines.count, start + 500)]))))
             }
         }
+        // Every run there is, for the strip at the top and the All runs view.
+        if let library = runLibrary {
+            let home = (dashboardModel.folder as NSString).lastPathComponent
+            model.runsKnown = library.known(shown: library.run(of: home)?.id, liveBattles: library.live == nil ? nil : dashboardModel.battles)
+        }
         // Everything is of the battle being shown: the one in hand, or an earlier one opened.
         if let battle = shownBattle, battle >= model.battles.count { shownBattle = nil }
         model.withBattle(shownBattle) {
