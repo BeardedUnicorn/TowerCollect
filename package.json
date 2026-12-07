@@ -13,7 +13,8 @@
     "perks": "tsx perks.ts",
     "names": "tsx names.ts",
     "sdk-fixtures": "tsx sdk-fixtures.ts",
-    "sdk-check": "tsx sdk-check.ts"
+    "sdk-check": "tsx sdk-check.ts",
+    "sdk-handoff": "tsx sdk-handoff.ts"
   },
   "dependencies": {
     "@beardedunicorn/thetowersdk": "^4.0.0"

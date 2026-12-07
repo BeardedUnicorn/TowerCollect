@@ -9,6 +9,14 @@
  * - `enemy-counts-t<tier>[-tournament][-<time>].fixtures.json`: the STATS tab's running count of
  *   each enemy type as each wave ended, and what the wave added.
  *
+ * - one file of each kind in sdk-fixture-kinds.ts the battle has rows of (tower stats, coin
+ *   bonuses, upgrade info, STATS sweeps, survival rows, round stats, perk reads, the game's clocks),
+ *   unless `--panel-only`. `--sweep-every` sets how often a STATS sweep is kept (default 10 waves).
+ *
+ * It also writes `handoff.json`: each battle by its key, with its tag and files, for sdk-handoff.ts.
+ * With `--sdk`, a battle the SDK already has (by its manifest, or the run its panel fixture names)
+ * keeps the name it has there.
+ *
  * The SDK checks its wave formulas against panel fixtures read with TowerCollect, and has none for
  * a long Tier 5 battle or a tournament. This turns a run's `readings.jsonl`, `events.jsonl`,
  * `stats.csv` and `exports/` into those files, so a battle can be dropped into
@@ -33,7 +41,7 @@
  * for a battle it did not start) has its events put in battles by time (run-battles.ts), and the
  * fixtures' provenance says so.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { findLabResearchByDisplayName } from '@beardedunicorn/thetowersdk/data'
@@ -41,6 +49,7 @@ import { waveInfoEnemyLabSlugForRow } from '@beardedunicorn/thetowersdk/mechanic
 import { readCardsFromSaveRoot, readCurrentRunFromSaveRoot, readLabLevelsBySlugFromSaveRoot, readToolExportJson } from '@beardedunicorn/thetowersdk/save'
 
 import { battlesSentence, eventBattles } from './run-battles.ts'
+import { EXTRA_KINDS, EXTRA_ROW_ARRAYS, extraFixtureName, extraFixtures, type ExtraKind, MANIFEST } from './sdk-fixture-kinds.ts'
 
 type Json = Record<string, any>
 
@@ -104,7 +113,7 @@ const ORDINARY = ['Basic', 'Fast', 'Tank', 'Ranged', 'Protector']
 /** The STATS rows that add up to Total Enemies, under the game's names. */
 const COUNTED = ['Basic', 'Fast', 'Tank', 'Ranged', 'Boss', 'Protector', 'Vampires', 'Rays', 'Scatters', 'Saboteur', 'Commander', 'Overcharge']
 /** Arrays written one row to a line, as the SDK's fixtures are. */
-const ROW_ARRAYS = new Set(['readings', 'heat', 'waves'])
+const ROW_ARRAYS = new Set(['readings', 'heat', 'waves', ...Object.values(EXTRA_ROW_ARRAYS)])
 /** The panel's suffixes, from the Tier 1 fixture's notes. */
 const SUFFIX: Record<string, number> = { '': 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12, q: 1e15, Q: 1e18, s: 1e21, S: 1e24, O: 1e27 }
 
@@ -119,13 +128,17 @@ const args = process.argv.slice(2)
 const runDirs: string[] = []
 let out: string | undefined
 let sdk: string | undefined
+let sweepEvery = 10
+let panelOnly = false
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--out') out = args[++i]
   else if (args[i] === '--sdk') sdk = args[++i]
+  else if (args[i] === '--sweep-every') sweepEvery = Number(args[++i])
+  else if (args[i] === '--panel-only') panelOnly = true
   else runDirs.push(args[i]!)
 }
-if (!runDirs.length) {
-  process.stderr.write('usage: sdk-fixtures.ts <run> [<run>…] [--out <folder>] [--sdk <folder>]\n')
+if (!runDirs.length || !(sweepEvery >= 1)) {
+  process.stderr.write('usage: sdk-fixtures.ts <run> [<run>…] [--out <folder>] [--sdk <folder>] [--sweep-every <waves>] [--panel-only]\n')
   process.exit(1)
 }
 out = path.resolve(out ?? path.join(path.dirname(path.resolve(runDirs[0]!)), 'sdk-fixtures'))
@@ -641,7 +654,7 @@ if (sdk) {
   if (existsSync(t8)) sdkMass = (JSON.parse(readFileSync(t8, 'utf8')) as Json).mass
 }
 
-interface Built { battle: Battle, panel: Json, counts: Json, first: number, last: number, readings: number, missing: number, leftOut: number, countRows: number, gains: number, met: string }
+interface Built { battle: Battle, panel: Json, counts: Json, first: number, last: number, readings: number, missing: number, leftOut: number, countRows: number, gains: number, met: string, key: string }
 
 function build(battle: Battle): Built {
   const { kept, leftOut, overlaps } = readingsOf(battle)
@@ -808,6 +821,7 @@ function build(battle: Battle): Built {
     countRows: counted.waves.length,
     gains: counted.waves.filter(w => w.gain).length,
     met: firstMet(battle),
+    key: battleKey(battle),
   }
 }
 
@@ -822,6 +836,37 @@ function firstMet(battle: Battle): string {
   return start.battle === runFirst || runFirst == null ? start.run.name : start.rows[0]!.capturedAt.slice(0, 19)
 }
 
+/**
+ * The battle's name across handoffs: its first run, and the battle number where that run has
+ * more than one. It is how the panel's provenance begins ("TowerCollect run <key> (tool commit…"),
+ * so a fixture written before the handoff manifest existed is still known by it.
+ */
+function battleKey(battle: Battle): string {
+  const start = battle.parts[0]!
+  return `${start.run.name}${start.run.rows.some(r => r.battle !== start.battle) ? ` battle ${start.battle}` : ''}`
+}
+
+/**
+ * The tag each battle already in the SDK was written under (null for the plain name), by its key:
+ * from the handoff manifest, else from the provenance of the panel fixtures TowerCollect wrote.
+ */
+function knownTags(folder: string): Map<string, string | null> {
+  const known = new Map<string, string | null>()
+  if (!existsSync(folder)) return known
+  for (const file of readdirSync(folder)) {
+    const match = /^wave-info-panel-(?:tournament-)?t\d+-readings(?:-(.+))?\.fixtures\.json$/.exec(file)
+    if (!match) continue
+    const runs = String((JSON.parse(readFileSync(path.join(folder, file), 'utf8')) as Json).provenance?.runs ?? '')
+    const key = /^TowerCollect runs? (\S+(?: battle \d+)?) \(/.exec(runs)?.[1]
+    if (key && !known.has(key)) known.set(key, match[1] ?? null)
+  }
+  const manifest = path.join(folder, MANIFEST)
+  if (existsSync(manifest)) {
+    for (const entry of (JSON.parse(readFileSync(manifest, 'utf8')) as Json).battles ?? []) known.set(entry.key, entry.tag ?? null)
+  }
+  return known
+}
+
 // ---- Naming and writing
 
 const built = battles.map(build)
@@ -833,14 +878,21 @@ const nameFor = (b: Built, label: string | null) => {
     counts: `enemy-counts-t${b.battle.tier}${b.battle.tournament ? '-tournament' : ''}${tag}.fixtures.json`,
   }
 }
+const known = sdk ? knownTags(sdk) : new Map<string, string | null>()
+const tags = new Map<Built, string | null>()
+// A battle the SDK already has keeps its name, so a second handoff updates it rather than adding it again.
+for (const b of built) if (known.has(b.key)) tags.set(b, known.get(b.key)!)
 for (const kind of new Set(built.map(b => `${b.battle.tournament}:${b.battle.tier}`))) {
-  const group = built.filter(b => `${b.battle.tournament}:${b.battle.tier}` === kind)
+  const group = built.filter(b => `${b.battle.tournament}:${b.battle.tier}` === kind && !tags.has(b))
     .sort((a, b) => b.readings - a.readings || (b.last - b.first) - (a.last - a.first))
+  const plainTaken = built.some(b => tags.get(b) === null && `${b.battle.tournament}:${b.battle.tier}` === kind)
   // The others are named by when each was first met.
-  group.forEach((b, i) => names.set(b, nameFor(b, i === 0 && !(sdk && existsSync(path.join(sdk, nameFor(b, null).panel))) ? null : b.met)))
+  group.forEach((b, i) => tags.set(b, i === 0 && !plainTaken && !(sdk && existsSync(path.join(sdk, nameFor(b, null).panel))) ? null : b.met))
 }
+for (const b of built) names.set(b, nameFor(b, tags.get(b)!))
 
 mkdirSync(out, { recursive: true })
+const handoff: Json[] = []
 for (const b of built) {
   const name = names.get(b)!
   b.counts.description = `Enemy counts from the game's STATS tab for the battle in ${name.panel}: the running count of each enemy type as each wave ended, and what the wave added. Every count is what the tab displayed.`
@@ -851,4 +903,29 @@ for (const b of built) {
   const waves = b.counts.waves as Json[]
   const span = waves.length ? `waves ${waves[0]!.wave} to ${waves.at(-1)!.wave}` : 'no waves'
   process.stdout.write(`${path.join(out, name.counts)}: ${kind}, ${span}, ${b.countRows} counts, ${b.gains} with a gain\n`)
+  const files: Record<string, string> = { 'wave-info-panel': name.panel, 'enemy-counts': name.counts }
+  if (!panelOnly) {
+    const tag = tags.get(b)!
+    const label = `the battle in ${name.panel}`
+    for (const [extra, fixture] of extraFixtures(b.battle.parts, b.panel.provenance, label, { sweepEvery })) {
+      const file = extraFixtureName(extra, b.battle.tier, b.battle.tournament, tag)
+      files[extra] = file
+      writeFileSync(path.join(out, file), `${serialize(fixture)}\n`)
+      const rows = fixture[EXTRA_ROW_ARRAYS[extra as ExtraKind]] as Json[]
+      process.stdout.write(`${path.join(out, file)}: ${kind}, ${rows.length} ${EXTRA_ROW_ARRAYS[extra as ExtraKind]}\n`)
+    }
+  }
+  handoff.push({
+    key: b.key,
+    tag: tags.get(b),
+    tier: b.battle.tier,
+    tournament: b.battle.tournament,
+    waves: [b.first, b.last],
+    gameBuild: b.panel.provenance.gameBuild,
+    toolCommits: [...new Set(b.battle.parts.map(part => part.run.info.commit ?? null))],
+    runs: [...new Set(b.battle.parts.map(part => part.run.name))],
+    files,
+  })
 }
+// What sdk-handoff.ts reads: each battle written, by the key that names it across handoffs.
+writeFileSync(path.join(out, 'handoff.json'), `${JSON.stringify({ kinds: ['wave-info-panel', 'enemy-counts', ...(panelOnly ? [] : EXTRA_KINDS)], battles: handoff }, null, 2)}\n`)
