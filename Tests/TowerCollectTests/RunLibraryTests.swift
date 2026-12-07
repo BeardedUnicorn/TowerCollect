@@ -227,6 +227,121 @@ final class MadeUpRuns {
         #expect(sent(model, .runs).contains("no other runs are known here"))
     }
 
+    @Test func aRunOfSeveralFoldersOpensAsOneWithItsBattleCarriedAcross() {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: Array(1...20), events: [runs.event(36050, "adGems", #""claimed":1,"gemsBefore":10,"gemsAfter":13"#)])
+        // Started again after a crash in the same battle; then again into a new one, which it saw begin.
+        let second = runs.folder(at: 36204, waves: Array(20...30), events: [runs.event(36205, "relaunched", #""count":1,"reason":"crash""#),
+                                                                            runs.event(36320, "battleEnded", #""wave":31,"killedBy":"Boss","by":"GAME STATS""#)])
+        let third = runs.folder(at: 36400, waves: Array(1...4), events: [runs.event(36401, "relaunched", #""count":2,"reason":"crash""#),
+                                                                          runs.event(36402, "battleStarted", #""by":"RETRY""#)])
+        try? "10:00:10  T7 W    1 │ a line of the first folder's log".write(toFile: "\(runs.root)/\(first)/capture.log", atomically: true, encoding: .utf8)
+        try? "10:03:34  T7 W   20 │ a line of the second's".write(toFile: "\(runs.root)/\(second)/capture.log", atomically: true, encoding: .utf8)
+        let library = RunLibrary(root: runs.root, cacheFolder: nil)
+        library.readNow()
+        #expect(library.runs.map { $0.folders } == [[first, second, third]])
+        let model = library.openNow(first)
+        // One battle across the first two folders (wave 20, read by both, is one row), then another.
+        #expect(model?.battles.map { "\($0.firstWave)–\($0.lastWave)" } == ["1–30", "1–4"])
+        #expect(model?.battles.first?.rows == 30 && model?.battles.first?.endedBy == "Boss" && model?.battles.first?.gems == 3)
+        #expect(model?.withBattle(1) { model?.waves.count } == 30 && model?.waves.count == 4)
+        #expect(model?.relaunches == 2 && model?.replaying == true && model?.logLines.count == 2)
+        #expect(model?.events.contains { $0.text.contains("the run's next folder") } == true)
+        // What the folders were read into quickly is what the run opened has.
+        #expect(library.runs.first?.battles == model?.battles)
+        #expect(library.opened(first) === model && library.opened(second) == nil)
+        library.close()
+        #expect(library.opened(first) == nil && library.openNow("no such run") == nil)
+    }
+
+    @Test func aRunIsOpenedOnAnotherThreadAndFillsAsItIsRead() async throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...900))
+        let library = RunLibrary(root: runs.root, cacheFolder: nil)
+        library.readNow()
+        let model = try #require(library.open(name))
+        // At once there is a model, with a line to say it is being read; then its waves come.
+        #expect(model.waves.isEmpty && model.notes.first?.contains("reading the run's folder") == true && library.filling)
+        #expect(library.open(name) === model)
+        let until = Date().addingTimeInterval(10)
+        while library.filling, Date() < until { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.waves.count == 900 && !library.filling)
+        // A run let go while it is being read is not filled.
+        let other = runs.folder(at: 50000, waves: Array(1...900))
+        library.readNow()
+        let dropped = try #require(library.open(other))
+        library.close()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(dropped.waves.isEmpty)
+    }
+
+    @Test func theKeysChooseTheRunAndTheBattleShown() {
+        func run(_ id: String) -> RunSummary { RunSummary(id: id, folders: [id], started: Date(), lastAt: Date(), battles: [], restarts: 0) }
+        let runs = [run("a"), run("b"), run("c")]
+        var scope = ShownScope()
+        #expect(scope.text == "")
+        // The battles of the run shown: back from the one in hand, and forward to it again.
+        scope.apply("battleBefore", show: nil, battles: 4, runs: runs, home: "c")
+        #expect(scope == ShownScope(run: nil, battle: 3) && scope.text == "#3")
+        scope.apply("battleBefore", show: nil, battles: 4, runs: runs, home: "c")
+        scope.apply("battleBefore", show: nil, battles: 4, runs: runs, home: "c")
+        scope.apply("battleBefore", show: nil, battles: 4, runs: runs, home: "c")
+        #expect(scope.battle == 1)
+        scope.apply("battleAfter", show: nil, battles: 4, runs: runs, home: "c")
+        #expect(scope.battle == 2)
+        scope.apply("battleAfter", show: nil, battles: 4, runs: runs, home: "c")
+        scope.apply("battleAfter", show: nil, battles: 4, runs: runs, home: "c")
+        #expect(scope.battle == nil)
+        // The row picked in Battles: the newest is the first row.
+        scope.apply("open", show: DashShow(view: DashView.battles.rawValue, pick: 3), battles: 4, runs: runs, home: "c")
+        #expect(scope.battle == 1)
+        scope.apply("open", show: DashShow(view: DashView.battles.rawValue, pick: 0), battles: 4, runs: runs, home: "c")
+        #expect(scope.battle == nil)
+        scope.apply("open", show: DashShow(view: DashView.perWave.rawValue, pick: 2), battles: 4, runs: runs, home: "c")
+        #expect(scope == ShownScope())
+        // Another run: its battle in hand. The run the dashboard opened on is no run to open.
+        scope.battle = 2
+        scope.apply("runBefore", show: nil, battles: 4, runs: runs, home: "c")
+        #expect(scope == ShownScope(run: "b", battle: nil) && scope.text == "b")
+        scope.apply("runBefore", show: nil, battles: 1, runs: runs, home: "c")
+        scope.apply("runBefore", show: nil, battles: 1, runs: runs, home: "c")
+        #expect(scope.run == "a")
+        scope.apply("runAfter", show: nil, battles: 1, runs: runs, home: "c")
+        scope.apply("runAfter", show: nil, battles: 1, runs: runs, home: "c")
+        scope.apply("runAfter", show: nil, battles: 1, runs: runs, home: "c")
+        #expect(scope.run == nil)
+        // The row picked in All runs, the newest first.
+        scope.apply("open", show: DashShow(view: DashView.runs.rawValue, pick: 2), battles: 1, runs: runs, home: "c")
+        #expect(scope.run == "a")
+        scope.apply("battleBefore", show: nil, battles: 3, runs: runs, home: "c")
+        #expect(scope.text == "a#2")
+        scope.apply("open", show: DashShow(view: DashView.runs.rawValue, pick: 0), battles: 3, runs: runs, home: "c")
+        #expect(scope == ShownScope())
+        // r is the capture's battle in hand, from anywhere.
+        scope = ShownScope(run: "a", battle: 2)
+        scope.apply("home", show: nil, battles: 3, runs: runs, home: "c")
+        #expect(scope == ShownScope())
+        // A battle the run does not have is its battle in hand.
+        scope = ShownScope(run: nil, battle: 5)
+        scope.settle(battles: 3)
+        #expect(scope.battle == nil)
+    }
+
+    @Test func anotherRunShownSaysSoWhileTheCaptureGoesOn() {
+        let live = fixtureModel()
+        let other = CaptureModel()
+        other.folder = "/runs/out/2026-12-02T10-00-00"
+        other.replaying = true
+        play(other, waves: 1...40)
+        let status = other.dashStatus(live: live, scope: "2026-12-02T10-00-00")
+        #expect(status.title == "Tier 1 · Wave 40")
+        #expect(status.word == "another run · the capture goes on: Tier 1 · Wave 320 · r returns")
+        // The dashboard is told the capture's state: its keys are still the capture's.
+        #expect(status.state == "capturing" && status.scope == "2026-12-02T10-00-00")
+        live.status = .paused
+        #expect(other.dashStatus(live: live).state == "paused" && other.dashStatus(live: live).word == "another run · r returns")
+    }
+
     @Test func aRunsNameIsItsStartWithoutTheYear() {
         #expect(runName("/x/out/2026-12-05T12-13-20") == "12-05 12:13")
         #expect(runName("out/play320") == "play320" && runName("") == "this run")

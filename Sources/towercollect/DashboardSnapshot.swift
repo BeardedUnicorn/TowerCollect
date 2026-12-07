@@ -73,7 +73,7 @@ extension CaptureModel {
         let goesOn = !capture.replaying && capture.status == .capturing
             ? capture.series.last?.waves.last.map { " · the capture goes on: Tier \($0.tier) · Wave \($0.wave)" } ?? "" : ""
         if capture !== self {
-            (mark, word, tone) = ("◂", "an earlier run" + (battles.count > 1 ? ", battle \(battle) of \(battles.count)" : "") + goesOn + " · r returns", "accent")
+            (mark, word, tone) = ("◂", "another run" + (battles.count > 1 ? ", battle \(battle) of \(battles.count)" : "") + goesOn + " · r returns", "accent")
         } else if !showsBattleInHand {
             (mark, word, tone) = ("◂", "battle \(battle) of \(battles.count)" + goesOn + " · r returns to the battle in hand", "accent")
         }

@@ -5,9 +5,14 @@ import Foundation
 
 /// Reads a finished run's folder back into wave and STATS records, in the order they were taken.
 func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
-    guard let text = try? String(contentsOfFile: "\(folder)/readings.jsonl", encoding: .utf8) else {
-        fail("--replay needs a run's folder with readings.jsonl in it; \(folder) has none")
-    }
+    guard let rows = readRun(folder) else { fail("--replay needs a run's folder with readings.jsonl in it; \(folder) has none") }
+    return rows
+}
+
+/// The same, or nil for a folder with no readings.jsonl (one of a run's folders may have none:
+/// the tool was started again and stopped before it read a wave).
+func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
+    guard let text = try? String(contentsOfFile: "\(folder)/readings.jsonl", encoding: .utf8) else { return nil }
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
     func chance(_ text: String?) -> Double? { text.flatMap { $0.hasSuffix("%") ? Double($0.dropLast()) : nil } }
@@ -75,6 +80,10 @@ enum ReplayExtra: Sendable {
     case event(GameEvent)
     /// An event as the dashboard counts it (every event; `event` is only the news).
     case facts(EventFacts)
+    /// The run's next folder begins here (a run joined from several: RunLibrary.swift): its
+    /// first row's tier and wave, and whether the folder saw its first battle begin. The battle
+    /// in hand carries on across it, or the folder's first wave begins another.
+    case seam(tier: Int, wave: Int, startSeen: Bool)
 }
 
 /// One wave of a run being played back, with what happened before it (since the wave before)
@@ -111,17 +120,47 @@ func loadExtras(_ folder: String) -> [(at: Date, extra: ReplayExtra)] {
 
 /// A finished run as the steps of its replay: each wave with the events and sweeps that came
 /// before it.
-func replaySteps(_ folder: String) -> [ReplayStep] {
-    var steps = loadRun(folder).map { ReplayStep(wave: $0.wave, stats: $0.stats) }
+func replaySteps(_ folder: String) -> [ReplayStep] { replaySteps(of: loadRun(folder), in: folder).steps }
+
+/// A folder's rows as steps with its events and sweeps in their places. `loose` is what a
+/// folder with no rows has: there is no wave to set it before.
+private func replaySteps(of rows: [(wave: WaveRecord, stats: StatsRecord?)], in folder: String) -> (steps: [ReplayStep], loose: [ReplayExtra]) {
+    var steps = rows.map { ReplayStep(wave: $0.wave, stats: $0.stats) }
     var extras = loadExtras(folder)[...]
+    guard !steps.isEmpty else { return ([], extras.map { $0.extra }) }
     for index in steps.indices {
         while let next = extras.first, next.at < steps[index].wave.at {
             steps[index].before.append(next.extra)
             extras.removeFirst()
         }
     }
-    if !steps.isEmpty { steps[steps.count - 1].after = extras.map { $0.extra } }
-    return steps
+    steps[steps.count - 1].after = extras.map { $0.extra }
+    return (steps, [])
+}
+
+/// A run of several folders as one replay: each folder's steps after the one before's, with a
+/// seam where a folder begins. What a folder with no rows kept comes after the last wave so far.
+func replaySteps(folders: [String]) -> [ReplayStep] {
+    var all: [ReplayStep] = []
+    var waiting: [ReplayExtra] = []
+    for folder in folders {
+        var (steps, loose) = replaySteps(of: readRun(folder) ?? [], in: folder)
+        if steps.isEmpty {
+            if all.isEmpty { waiting += loose } else { all[all.count - 1].after += loose }
+            continue
+        }
+        if !all.isEmpty {
+            let startSeen = steps[0].before.contains { extra in
+                if case .facts(let facts) = extra { return facts.kind == "battleStarted" }
+                return false
+            }
+            steps[0].before.insert(.seam(tier: steps[0].wave.tier, wave: steps[0].wave.wave, startSeen: startSeen), at: 0)
+        } else {
+            steps[0].before = waiting + steps[0].before
+        }
+        all += steps
+    }
+    return all
 }
 
 extension CaptureModel {
@@ -132,6 +171,12 @@ extension CaptureModel {
             case .sweep(let sweep): record(sweep)
             case .event(let event): record(event)
             case .facts(let facts): take(facts)
+            case .seam(let tier, let wave, let startSeen):
+                // The same rule the folders were joined by: a battle not ended, met part way
+                // at a wave no lower, is the one in hand; anything else is the next battle.
+                let next = BattleSummary(id: 0, tier: tier, firstWave: wave, lastWave: wave, began: now, lastAt: now)
+                if !(battles.last?.carriesOn(into: next, startSeen: startSeen) ?? false) { battleBegins() }
+                addEvent("the tool was started again: the run's next folder", wave: wave, kind: .note)
             }
         }
         step.before.forEach(apply)

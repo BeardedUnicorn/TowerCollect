@@ -52,6 +52,59 @@ struct RunSummary: Sendable, Identifiable, Equatable {
     var totals: RunTotals { RunTotals(of: battles) }
 }
 
+/// Which run and which battle of it the dashboard is being shown, and how the keys change that.
+struct ShownScope: Equatable {
+    /// The run's id, or nil for the one the dashboard opened on (the capture's, or --replay's).
+    var run: String? = nil
+    /// The battle of that run, or nil for its battle in hand (1 is its first).
+    var battle: Int? = nil
+
+    /// As the dashboard is told it: when this changes, what it was sent before is of something else.
+    var text: String { (run ?? "") + (battle.map { "#\($0)" } ?? "") }
+
+    /// What a key asked for. `battles` is how many the run being shown has; `runs` is every run,
+    /// the oldest first, and `home` the id of the one the dashboard opened on.
+    mutating func apply(_ command: String, show: DashShow?, battles: Int, runs: [RunSummary], home: String?) {
+        func go(to index: Int) {
+            guard runs.indices.contains(index) else { return }
+            run = runs[index].id == home ? nil : runs[index].id
+            battle = nil
+        }
+        let here = runs.firstIndex { $0.id == (run ?? home) }
+        switch command {
+        case "battleBefore":
+            let now = battle ?? battles
+            if now > 1 { battle = now - 1 }
+        case "battleAfter":
+            // Past the newest it is the battle in hand again, which goes on as the run does.
+            if let now = battle { battle = now + 1 >= battles ? nil : now + 1 }
+        case "runBefore":
+            if let here = here { go(to: here - 1) }
+        case "runAfter":
+            if let here = here { go(to: here + 1) }
+        case "open":
+            // The row picked: both lists have the newest first.
+            guard let show = show, let view = DashView(rawValue: show.view) else { return }
+            if view == .battles, battles > 0 {
+                let id = battles - min(max(0, show.pick), battles - 1)
+                battle = id == battles ? nil : id
+            } else if view == .runs, !runs.isEmpty {
+                go(to: runs.count - 1 - min(max(0, show.pick), runs.count - 1))
+            }
+        case "home":
+            run = nil
+            battle = nil
+        default:
+            break
+        }
+    }
+
+    /// A battle the run no longer has (or never had) is its battle in hand.
+    mutating func settle(battles: Int) {
+        if let now = battle, now < 1 || now >= battles { battle = nil }
+    }
+}
+
 /// What the views are told of the runs: all of them, the oldest first, which one is being
 /// shown, and whether folders are still being read.
 struct RunsKnown: Sendable {
@@ -322,6 +375,88 @@ final class RunLibrary {
     }
 
     private func restitch() { runs = stitchRuns(digests, live: live, liveJoins: liveJoins) }
+
+    // MARK: A run opened to be looked at
+
+    /// The run that has been opened, read back from its folders into a model of its own. One at
+    /// a time: opening another, or closing, lets the last one go.
+    private var openedRun: (id: String, model: CaptureModel)? = nil
+    private var opening = 0
+    /// Whether the opened run is still being read.
+    private(set) var filling = false
+
+    func opened(_ id: String) -> CaptureModel? { openedRun?.id == id ? openedRun?.model : nil }
+
+    private func emptyModel(for run: RunSummary) -> CaptureModel {
+        let model = CaptureModel()
+        model.folder = "\(root)/\(run.id)"
+        model.replaying = true
+        model.logLimit = 100_000
+        model.notes = ["reading the run's " + (run.folders.count == 1 ? "folder" : "\(run.folders.count) folders") + "…"]
+        return model
+    }
+
+    /// The model of a run, by its id: the one already open, or a new one that fills as its
+    /// folders are read (on another thread) and played into it (here, a few hundred waves at
+    /// a time, so a capture's own records are not kept waiting). Nil for a run that is not known.
+    func open(_ id: String) -> CaptureModel? {
+        if let model = opened(id) { return model }
+        guard let run = runs.first(where: { $0.id == id }) else { return nil }
+        opening += 1
+        let token = opening
+        openedRun = (id, emptyModel(for: run))
+        filling = true
+        let paths = run.folders.map { "\(root)/\($0)" }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let steps = replaySteps(folders: paths)
+            let log = paths.flatMap { (try? String(contentsOfFile: "\($0)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline).map(String.init) ?? [] }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.fill(steps, log, from: 0, token: token) } }
+        }
+        return openedRun?.model
+    }
+
+    private func fill(_ steps: [ReplayStep], _ log: [String], from: Int, token: Int) {
+        guard token == opening, let model = openedRun?.model else { return }
+        if from == 0 {
+            for line in log { model.log(line) }
+            if let first = steps.first { model.startedAt = first.wave.at }
+        }
+        let to = min(steps.count, from + 400)
+        for step in steps[from..<to] { model.replay(step) }
+        if to < steps.count {
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.fill(steps, log, from: to, token: token) } }
+        } else {
+            filling = false
+            if steps.isEmpty { model.notes = ["the run's folders have no rows to show"] }
+        }
+        changed?()
+    }
+
+    /// The same, read and played at once on this thread (--browse before its first drawing, and
+    /// the tests).
+    func openNow(_ id: String) -> CaptureModel? {
+        guard let run = runs.first(where: { $0.id == id }) else { return nil }
+        opening += 1
+        let model = emptyModel(for: run)
+        let paths = run.folders.map { "\(root)/\($0)" }
+        for path in paths {
+            for line in (try? String(contentsOfFile: "\(path)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
+        }
+        let steps = replaySteps(folders: paths)
+        if let first = steps.first { model.startedAt = first.wave.at }
+        for step in steps { model.replay(step) }
+        openedRun = (id, model)
+        filling = false
+        return model
+    }
+
+    /// Lets the opened run go.
+    func close() {
+        guard openedRun != nil else { return }
+        openedRun = nil
+        opening += 1
+        filling = false
+    }
 
     /// The run a folder is part of.
     func run(of folder: String) -> RunSummary? { runs.first { $0.folders.contains(folder) } }
