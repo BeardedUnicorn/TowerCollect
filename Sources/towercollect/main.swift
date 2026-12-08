@@ -151,6 +151,15 @@
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.
 //   --upgrades-read <picture>  Print the upgrade panel a kept picture shows, as the driver reads it.
+//   --workshop-survey      Out of a battle: open the Workshop (from the main menu, or on it), set x1, and
+//                          read every tab through, each upgrade's info opened by its name (a weapon's
+//                          by its drawing), read and kept. Buys nothing: every tap is put to a guard,
+//                          the first is on a card that cannot be bought, and the coins, gems and
+//                          stones must read the same after each. Writes out/workshop-<time>/workshop.json,
+//                          for `pnpm workshop-check`. About two minutes.
+//   --workshop-read <picture|folder>
+//                          Print what a kept picture of the Workshop shows, as the survey reads it,
+//                          the taps it would make there, and the guard's verdict on each. Clicks nothing.
 //   --info-survey          Pause the battle on screen, open every in-run upgrade's info pop-up tab by
 //                          tab, record each (upgradeInfo, why "survey", every picture kept), print which
 //                          have OTHER DETAILS rows, and set the speed back. Once per game version:

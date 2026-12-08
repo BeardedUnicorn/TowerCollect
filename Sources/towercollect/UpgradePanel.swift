@@ -80,7 +80,7 @@ struct UpgradePanelView: Sendable {
 }
 
 /// A multiplier's label as the game writes it: "Max", "x1", "x100".
-private func multiplierLabel(_ text: String) -> String? {
+func multiplierLabel(_ text: String) -> String? {
     guard firstMatch(#"^(x\s?\d+|max)$"#, in: text) != nil else { return nil }
     return text.lowercased() == "max" ? "Max" : text.replacingOccurrences(of: " ", with: "").lowercased()
 }

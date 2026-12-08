@@ -993,6 +993,58 @@ list, the cards' names and outside the pop-ups; never a price.
 ./capture --upgrades-read out/<run>/peek-<time>.png
 ```
 
+## The Workshop
+
+`./capture --workshop-survey` reads the Workshop out of a battle. It opens the Workshop from the
+main menu (or starts on it), sets the multiplier to x1, and goes through the Attack, Defense and
+Utility tabs from the top of each list to its end. As each upgrade's card comes into sight whole,
+it taps the card's name, reads the info pop-up (Current Level, Max Level and what the upgrade
+does), keeps its picture, and closes it with a tap in the blank margin left of the cards. On the
+Ultimate tab it taps each weapon's drawing, left of its boxes: that opens the weapon's info (what it
+does, its three stats, its Enhancements). It gives no level. Then it puts the multiplier back,
+returns to the tab it began on, and goes back to the main menu if it started there. It takes about
+two minutes.
+
+It buys nothing. A Workshop tap spends wherever it lands near a figure: a card's button buys a
+level, a weapon's box a stat level, "New Ultimate Weapon" a weapon, and a locked group's button
+("Unlock The Wall 500.00M") the group. Every tap is put to a guard first (`WorkshopGuard.swift`). A
+tap is refused unless it is one the survey makes, in the place it was read on the look it is aimed
+from, and clear of every figure, Max, button that buys, Respec, the workshop presets and the bottom
+bar. A refused tap is recorded with its picture, and is never moved and tried again. The first name
+tapped is a card that cannot be bought: one showing Max, or one dearer than the coins held. After
+each info is closed, the coins, gems and stones, and the tapped card's value and price (a weapon's
+values and stones), must read as they did. Anything else stops the survey where it is. The game's
+export is copied before and after, into `exports/`. A battle on screen, its modal or the box it ended
+on is refused: go to the main menu or the Workshop first. (A battle left paused behind the main
+menu is no matter: nothing the survey taps reaches it.)
+
+It writes `out/workshop-<time>/workshop.json`, and its pictures, as `workshop-<tab>-NN.png` and
+`workshop-info-<tab>-NN-<upgrade>.png`:
+
+| Key | What it holds |
+|---|---|
+| `tabs[].upgrades[]` | Each upgrade of Attack, Defense and Utility: `name`, the SDK's `stat` key and `categoryIndex` (by `in-run-upgrades.json`), the `card` as read (`value`, `price` as written and `priceCoins`, `maxed`, `sightings`), the `info` (`title`, `level`, `maxLevel`, `description`, OTHER DETAILS as `details`, its picture as `file`) and `titleMatchesCard` |
+| `tabs[].notSeen` | The tab's upgrades never read whole on the page: locked, or not read |
+| `tabs[3].weapons[]` | Each weapon: `name`, its save `slot`, its three boxes as `stats` (`label`, `value`, `cost` and `costStones`, or `maxed`) and its `info` (`description`, `stats`, `enhancements`); `newWeapon.stones` is the next weapon's price |
+| `topBar` | The coins, gems and stones `before` and `after`, and whether they are `unchanged` |
+| `export` | The copies kept, whether the game rewrote its export meanwhile, and if so what it counts as spent before and after (`spendRises`, empty when nothing was bought) |
+| `refusals`, `notes`, `aborted`, `stopped` | Taps the guard refused, what went other than planned, and why the survey ended early if it did |
+
+Lone figures are the recogniser's weak point here. It drops a lone short word in a whole list, so the
+list is read two ways and a button still short is read again by itself. It never reads a lone 0 in
+the game's font, in any cut or preparation: a figure that is one glyph drawn as a ring is taken as 0
+(Health Regen, Defense Absolute and the two Level Skips at level 0).
+
+```bash
+./capture --workshop-survey                       # the Workshop read through; buys nothing
+./capture --workshop-read out/workshop-<time>     # each kept picture as the survey reads it, with the taps the guard allows
+pnpm workshop-check out/workshop-<time>           # the survey against TheTowerSDK
+```
+
+`--workshop-read` clicks nothing. For each picture it prints the page, each card, the taps the
+survey would make and the guard's verdicts. It also sweeps every point of everything that buys, for
+every kind of tap, and says if any would be allowed.
+
 ## The tower's stats
 
 Each in-run upgrade card writes its stat's value above its price ("Damage 759.65K", "Critical
@@ -1381,6 +1433,9 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
+| `WorkshopPage.swift`, `WorkshopUltimate.swift` | `--workshop-survey`: the Workshop page read (its tabs, cards, prices, the multiplier, the locked groups' buttons), and the Ultimate tab and a weapon's info. |
+| `WorkshopGuard.swift` | What the Workshop survey may tap: the purposes, the zones nothing may tap, the verdict, and the checks that nothing was bought. |
+| `WorkshopSurvey.swift` | The Workshop survey itself, the way its looks are read, and `--workshop-read`. |
 | `RoundStats.swift` | ROUND STATS at a battle's end. |
 | `CoinBonuses.swift` | The coin multiplier beside the tile, and the All Coins Bonuses pop-up read at the set-up. |
 | `Home.swift` | The battle screen as home: the watch of each frame, each wave's cycle (STATS filmed, WAVE INFO), what is done from home, the speed governor. |
@@ -1404,6 +1459,8 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `sdk-fixture-kinds.ts` | The fixture kinds beside the panel and the counts: tower stats, coin bonuses, upgrade info, STATS sweeps, survival rows, round stats, perk reads and the game's clocks. |
 | `sdk-handoff.ts` | Hands every run to TheTowerSDK's `fixtures/mechanics` the same way each time, and keeps its manifest (`pnpm sdk-handoff`). |
 | `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
+| `workshop-check.ts` | Puts a Workshop survey beside TheTowerSDK (`pnpm workshop-check`): max levels, prices, values, weapon stone prices and values. |
+| `sdk-compare.ts` | What the two checks share: a figure as the screen writes it, whether a prediction is it, and the account a Workshop row is worked out with. |
 | `run-battles.ts` | Which battle each event of a run is of, for the two above: by time, for a run whose events do not name every battle its readings have. |
 
 ```bash
@@ -1606,6 +1663,27 @@ shows a boss on every wave it shows.
 ```bash
 pnpm sdk-check out/2026-12-04T15-08-03 out/2026-12-05T02-45-46
 ```
+
+`pnpm workshop-check` does the same for a Workshop survey (`--workshop-survey`). It calls the SDK
+with what the survey read off the screen. From the export copy kept beside it, it takes only the
+account: each tab's Workshop Discount lab, and what adds to a row's value. It checks:
+- each info's Max Level against `WORKSHOP_IMPORT_CATALOG`;
+- each card's x1 price against `computeWorkshopUpgradePrice` at the info's level, with the tab's
+  discount;
+- that a Max card is at its max level;
+- each card's value against `computeWorkshopScreenValue`;
+- each weapon box's stone price against `uwStoneChartData` (the level it is the next price of is the
+  box's level), and the box's value against the chart's at that level;
+- the New Ultimate Weapon price against `getNextUltimateWeaponStoneCost`.
+
+It writes `workshop-check.jsonl` beside `workshop.json`, in `sdk-check`'s form. Every description
+read goes in as a `description` line: the SDK has no table of them. On the survey of 2026-12-07
+(game build 1320), every max level, price, Max card, weapon stone price and the next weapon's price
+agreed with the SDK. Three card values did not:
+- Damage: the SDK leaves out the Damage card;
+- Orb Speed and Death Defy: the SDK leaves out module substats.
+
+Five weapon values were above the chart's, which is the bare ladder with no lab, relic or module.
 
 ## Privacy
 
