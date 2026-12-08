@@ -859,6 +859,19 @@ extension SharedStateTests {
         #expect(levelsWithinReserve(skip, gained: gained, wanted: 1, cash: 72_565 + skip.prices[gained] - 1, held: 72_565, allowance: skip.prices[gained]) == 0)
     }
 
+    @Test func aBuyThatLeavesTheCashUnderTheHeldIsAnOverspend() {
+        // 2026-12-07, wave 130: $456,520 before, $48,350 after, $72,565 held.
+        #expect(overspend(cashBefore: 456_520, cashAfter: 48_350, held: 72_565) == 24_215)
+        // Left at or over the held: none.
+        #expect(overspend(cashBefore: 456_520, cashAfter: 72_565, held: 72_565) == nil)
+        // Under the held already, and nothing spent: the buy did not do it.
+        #expect(overspend(cashBefore: 50_000, cashAfter: 50_000, held: 72_565) == nil)
+        // Not read, or nothing held: nothing to say.
+        #expect(overspend(cashBefore: nil, cashAfter: 48_350, held: 72_565) == nil)
+        #expect(overspend(cashBefore: 456_520, cashAfter: nil, held: 72_565) == nil)
+        #expect(overspend(cashBefore: 100, cashAfter: 50, held: 0) == nil)
+    }
+
     @Test func aBurstIsCutToWhatLeavesTheHeldCash() {
         let damage = sdkTable.named("Damage")!
         let held = 72_565.0
