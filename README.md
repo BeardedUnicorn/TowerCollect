@@ -944,7 +944,11 @@ its point, and "$131" was recorded): the card is read once more, and if it is st
 price is not taken, and is `priceAfterRefused`.
 `cost` is the table's price for the levels counted. A card that cannot be read after a burst of
 taps is found again; if it still cannot, the burst is counted by the cash, the line says so
-(`note`) and a picture is kept (`upgrade-unread-….png`). Nothing is bought on a visit whose pause
+(`note`) and a picture is kept (`upgrade-unread-….png`). A card that is not found before any tap
+keeps a picture too (`upgrade-card-not-found-….png`). A stat whose card has never been found this
+battle, on a tab read to its end, is taken as not unlocked and not looked for again; one found
+before, or missed because the tab could not be read, is looked for again at the next visit, and
+given up after three misses in a row. Nothing is bought on a visit whose pause
 could not be read back: with the game running, cash and levels move under the count.
 
 **When the cash buys something.** The cash is read on every look (see "The cash and the coins"),

@@ -78,3 +78,30 @@ import Testing
         #expect(cashSurely(375) == 375)
     }
 }
+
+@Suite struct CardMissTests {
+    /// A stat not unlocked has no card: with the tab's list read to its end and the card never
+    /// found this battle, it is not looked for again.
+    @Test func aCardNeverFoundOnATabReadToItsEndIsGivenUpAtOnce() {
+        #expect(CardMiss.givenUp(listSearched: true, foundBefore: false, misses: 1))
+    }
+
+    /// Enemy Health Level Skip was bought at wave 22 and not found at wave 25 (Tier 14,
+    /// 2026-12-08 01:03): it was dropped for the battle. A card found before is looked for again.
+    @Test func aCardFoundBeforeInTheBattleIsLookedForAgain() {
+        #expect(!CardMiss.givenUp(listSearched: true, foundBefore: true, misses: 1))
+        #expect(!CardMiss.givenUp(listSearched: true, foundBefore: true, misses: 2))
+    }
+
+    /// A search that never read the tab's list says nothing of the card, found before or not.
+    @Test func aTabThatWasNotReadSaysNothingOfTheCard() {
+        #expect(!CardMiss.givenUp(listSearched: false, foundBefore: false, misses: 1))
+        #expect(!CardMiss.givenUp(listSearched: false, foundBefore: true, misses: 2))
+    }
+
+    /// Three misses in a row and the stat is given up, however they came: a visit is the game paused.
+    @Test func threeMissesInARowGiveTheStatUp() {
+        #expect(CardMiss.givenUp(listSearched: false, foundBefore: false, misses: 3))
+        #expect(CardMiss.givenUp(listSearched: true, foundBefore: true, misses: 3))
+    }
+}
