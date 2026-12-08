@@ -185,6 +185,83 @@ private func page(origin: Double, pitch: Double = 0.0277, from: Double = 0.27, t
     }
 }
 
+/// The headings a picture of the list shows, with `stop`'s at `y`: their middles between `from` and `to`.
+private func headings(with stop: String, at y: Double, pitch: Double = 0.0277, from: Double = 0.275, to: Double = 0.94) -> [Double] {
+    let own = StatsListMap.places[.init(section: stop, row: nil)]!
+    return StatsListMap.places.filter { $0.key.row == nil }.map { y + ($0.value - own) * pitch }.filter { $0 >= from && $0 <= to }.sorted()
+}
+
+@Suite struct FilmStopTests {
+    private let total = StatsListMap.Item(section: "Total Enemies", row: nil)
+
+    /// A stop that stands where it was wanted has nothing to put right.
+    @Test func aStopOnItsPlaceIsLeftAlone() throws {
+        let miss = try #require(StatsListMap.stopMiss(headings: headings(with: "Total Enemies", at: 0.31), stop: total, wanted: 0.31, pitch: 0.0277))
+        #expect(abs(miss) < 1e-9)
+        #expect(StatsListMap.stopCorrection(miss: miss, pitch: 0.0277) == nil)
+        // A row and a half short still shows the section whole; two rows is put right, either way.
+        #expect(StatsListMap.stopCorrection(miss: 0.04, pitch: 0.0277) == nil)
+        #expect(StatsListMap.stopCorrection(miss: 0.056, pitch: 0.0277) == 0.056)
+        #expect(StatsListMap.stopCorrection(miss: -0.06, pitch: 0.0277) == -0.06)
+    }
+
+    /// The stops of 2026-12-07 21:59 stood 0.08 to 0.37 short: with Coins' heading still under
+    /// Total Enemies', with Total Enemies' alone, and with Killed With Effect Active's above it.
+    @Test func aStopThatFellShortIsToldByTheHeadingsEitherSide() throws {
+        for short in [0.08, 0.14, 0.21, 0.284, 0.37] {
+            let seen = headings(with: "Total Enemies", at: 0.31 + short)
+            let miss = try #require(StatsListMap.stopMiss(headings: seen, stop: total, wanted: 0.31, pitch: 0.0277))
+            #expect(abs(miss - short) < 1e-9)
+            #expect(StatsListMap.stopCorrection(miss: miss, pitch: 0.0277) == miss)
+        }
+        #expect(headings(with: "Total Enemies", at: 0.31 + 0.21).count == 1)
+    }
+
+    /// The other stops of a wave's film are told the same way, and one that went past is brought back.
+    @Test func everyStopOfAWavesFilmIsTold() throws {
+        for name in waveFilmStops.map({ $0.section }) {
+            for off in [-0.06, 0.0, 0.11, 0.3] {
+                let seen = headings(with: name, at: 0.31 + off)
+                let miss = try #require(StatsListMap.stopMiss(headings: seen, stop: .init(section: name, row: nil), wanted: 0.31, pitch: 0.0277))
+                #expect(abs(miss - off) < 1e-9)
+            }
+        }
+    }
+
+    /// Headings that are not the list's there say nothing, and nothing is corrected on them.
+    @Test func headingsThatFitNoPlaceSayNothing() {
+        #expect(StatsListMap.stopMiss(headings: [], stop: total, wanted: 0.31, pitch: 0.0277) == nil)
+        #expect(StatsListMap.stopMiss(headings: [0.4, 0.47, 0.55], stop: total, wanted: 0.31, pitch: 0.0277) == nil)
+        #expect(StatsListMap.stopCorrection(miss: nil, pitch: 0.0277) == nil)
+        // Further than a correction goes: left to the next wave's film.
+        #expect(StatsListMap.stopMiss(headings: headings(with: "Total Enemies", at: 0.31 + 0.55), stop: total, wanted: 0.31, pitch: 0.0277) == nil)
+    }
+
+    /// Two pictures kept on 2026-12-07 (Tier 7, W2105 and W2129) of the stop at Total Enemies:
+    /// the first 0.28 short, Summoned Enemies under the foot; the second 0.14 short, the section whole.
+    @Test func theHeadingsOfARealStopAreFoundByTheirInk() throws {
+        func picture(_ name: String) throws -> Pixels {
+            let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
+            let image = try #require(loadImage(path))
+            return try #require(Pixels(image))
+        }
+        let pitch = 52.8 / 1902
+        // Killed With Effect Active at 613 pixels of 1902, Total Enemies at 1130.
+        let short = statsHeadingsByInk(try picture("stats-stop-short.png"), pitch: pitch)
+        #expect(short.count == 2)
+        let (first, second) = (try #require(short.first), try #require(short.last))
+        #expect(abs(first - 613.0 / 1902) < 0.004 && abs(second - 1130.0 / 1902) < 0.004)
+        let miss = try #require(StatsListMap.stopMiss(headings: short, stop: total, wanted: statsStopAt, pitch: pitch))
+        #expect(abs(miss - (1130.0 / 1902 - statsStopAt)) < 0.004)
+        #expect(StatsListMap.stopCorrection(miss: miss, pitch: pitch) == miss)
+        // Total Enemies at 855, Coins at 1688.
+        let whole = statsHeadingsByInk(try picture("stats-stop-total-enemies.png"), pitch: pitch)
+        #expect(whole.count == 2)
+        let less = try #require(StatsListMap.stopMiss(headings: whole, stop: total, wanted: statsStopAt, pitch: pitch))
+        #expect(abs(less - (855.0 / 1902 - statsStopAt)) < 0.004)
+    }
+}
+
 // The recogniser is the program's own: the test runs with the others that use it, one at a time.
 extension SharedStateTests {
 @Suite struct StatsListMapScreenshotTests {

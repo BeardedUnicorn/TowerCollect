@@ -487,7 +487,10 @@ the battle screen (since 2026-12-05; it stayed on STATS with the modal open befo
 2. **When the wave turns**, the modal is opened by the tile (its title says the wave), and:
    - the whole STATS list is filmed from its top to its end with the game running (see "Lists
      filmed" below). The film stops a moment on the survival sections, on Utility and on Total
-     Enemies, and each of those frames goes to that section's reader;
+     Enemies, and each of those frames goes to that section's reader. Each press of the film
+     begins with a short move, the one the game does not follow. A stop where the list still did
+     not go as far as it was dragged (told by where the headings stand on the picture, with no
+     words read) is put on its place by a short drag of its own before its frame is taken;
    - WAVE INFO is screenshotted;
    - the list is flung back to its top for the next wave's film;
    - the modal is closed.

@@ -203,7 +203,7 @@ func tap(_ point: CGPoint, wait: Double = 0.4) {
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
 /// (The steps, the time each takes and the hold before the lift can be given: a visit to the
 /// Utility section drags faster than this, and slows towards its end.)
-func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false) {
+func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false, shortFirst: Bool = false) {
     yieldToUser()
     guard !stopRequested else { return }
     var laps = Laps()
@@ -221,10 +221,11 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
     if let window = window { backgroundBegin(window, at: start) }
     post(.leftMouseDown, start)
     Thread.sleep(forTimeInterval: 0.08)
-    if slowing {
+    if slowing || shortFirst {
         // The list does not follow a drag's first move (the game takes it to tell a drag from a
         // tap). A slowing drag's first step is its longest, and all of it was lost: on the live
         // run of 2026-12-03 such drags fell a tenth short. So a short move goes first.
+        // (`shortFirst`: the same for an even drag, whose first step is lost whole as well.)
         let length = max(1, hypot(end.x - start.x, end.y - start.y)), first = min(8, length / 4)
         post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * first / length, y: start.y + (end.y - start.y) * first / length))
         Thread.sleep(forTimeInterval: 0.03)
