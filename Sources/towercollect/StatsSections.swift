@@ -420,8 +420,12 @@ struct StatsSweep: Sendable {
 
     /// Adds a screenshot's rows. Screenshots overlap, so a row already held only has its figure
     /// filled in. A row with no heading above it on this screenshot is of the section the list was
-    /// scrolled past the heading of: the one met just before the first heading the screenshot
-    /// shows, or, on a screenshot with no heading, the one the last screenshot ended in. (It went
+    /// scrolled past the heading of: the one above the first heading the screenshot shows, in the
+    /// list's own order (`StatsNames.before`; for a heading that is not the game's, the one met
+    /// just before it), or, on a screenshot with no heading, the one the last screenshot ended
+    /// in. (The one met last stood in for a heading not met yet, and a heading misread "counts"
+    /// was met after Enemies Hit By: in 12 filmed sweeps up to 2026-12-08 the end of Enemies Hit
+    /// By went under it, and its Flame Bot took the place of Damage Blocked's.) (It went
     /// under the last section that had a row of its label: Golden Tower is a row of Coins, Cash and
     /// more, and Cash's figure was Coins' in 16 of 161 filmed sweeps on 2026-12-04, the moment
     /// Coins' heading had gone above the frame and Cash's was on it.) Only with neither does the
@@ -429,14 +433,21 @@ struct StatsSweep: Sendable {
     /// stands: one the recogniser gave on a later screenshot does not take its place (a row the
     /// list's edge cut was read "LS" for 15 on the survey of 2026-12-04, after its glyphs had been
     /// spelled whole). Nor does a figure that is no form the list writes (`FigureFormat`) take the
-    /// place of one that is: the list stands still while it is read, so the two are one figure read
-    /// twice, and the one that is no form is the misreading (ROUND STATS of 2026-12-04 read Inner
+    /// place of one that is: the two are one row read twice (a moment apart, when the list is
+    /// filmed with the game going), and the one that is no form is the misreading (ROUND STATS of 2026-12-04 read Inner
     /// Land Mines as "606.80B" on one screen and "606.80฿" on the next, and kept the second).
     mutating func add(_ rows: [StatsRow]) { add(rows.map { ReadRow(row: $0) }) }
 
     mutating func add(_ all: [ReadRow]) {
         // A row the list's edge cuts is left to the screenshot that shows it whole.
-        let rows = all.filter { !$0.cut }
+        // A heading goes by the game's name for it: read "counts", it is still Counts, and makes
+        // no section of its own after the ones met since.
+        let rows = all.filter { !$0.cut }.map { read -> ReadRow in
+            guard let section = read.row.section, let named = StatsNames.section(section), named != section else { return read }
+            var read = read
+            read.row.section = named
+            return read
+        }
         pages += 1
         let above = sectionAbove(firstHeading: rows.lazy.compactMap { $0.row.section }.first)
         defer { lastPageEnded = rows.last.map { $0.row.section ?? above ?? lastPageEnded } ?? lastPageEnded }
@@ -463,6 +474,8 @@ struct StatsSweep: Sendable {
     /// is `firstHeading` (nil: it shows none). See `add`.
     private func sectionAbove(firstHeading: String?) -> String? {
         guard let heading = firstHeading else { return lastPageEnded }
+        // The list's own order says what is above a heading of the game's, met yet or not.
+        if StatsNames.sections.contains(heading) { return StatsNames.before(heading) }
         guard let at = sections.firstIndex(where: { $0.name == heading }) else { return sections.last?.name }
         return at > 0 ? sections[at - 1].name : nil
     }
@@ -794,8 +807,8 @@ final class SweepFinisher: @unchecked Sendable {
 let sweepFinisher = SweepFinisher()
 
 /// Records the sweeps whose frames have been read since the last pass of the loop. A film that
-/// did not cover the list is made again at the next wave; after two in a row the next sweep goes
-/// page by page. Called on the driver's thread.
+/// did not cover the list is not made again: its event says why, and the next wave's is made as
+/// usual. Called on the driver's thread.
 func takeFinishedSweeps() {
     for done in sweepFinisher.take() {
         switch done.outcome {
@@ -829,7 +842,12 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
     let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
     namesTally.withLock { $0.add(named.names) }
-    let fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
+    var fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
+    // The rows counted are the game's own: a name misread on one frame is a second key for one
+    // row, and `rowsRead` counts it twice. The rows of the list the sweep lacks are named.
+    let rowsNamed = named.sections.values.reduce(0) { $0 + $1.count }
+    let missing = statsRowsMissing(named.sections)
+    if !missing.isEmpty { fields["missing"] = missing }
     append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": made.battle].merging(fields) { first, _ in first },
                      at: made.at, title: sweptKey), to: statsSectionsPath)
     if outputView == .dashboard {
@@ -859,14 +877,18 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     if let dropped = sweep.dropped { way["recordingDropped"] = dropped }
     var held: [String: Any] = [:]
     if paused { held["pausedSeconds"] = ((made.pausedSeconds ?? seconds) * 100).rounded() / 100 }
-    recordEvent("statsSweep", ["sections": sweep.sections.count, "rows": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
+    recordEvent("statsSweep", ["sections": named.sections.count, "rows": rowsNamed, "rowsRead": sweep.rowCount, "seconds": (seconds * 100).rounded() / 100, "paused": paused,
                                "backOnTotalEnemies": made.backOnTotalEnemies].merging(held) { first, _ in first }.merging(how) { first, _ in first }
+                    .merging(missing.isEmpty ? [:] : ["missing": missing]) { first, _ in first }
                     .merging(gaps) { first, _ in first }.merging(way) { first, _ in first },
                 at: made.at, title: made.title)
     let pausedText = made.pausedSeconds.map { String(format: " (the game paused %.1fs of it)", $0) } ?? ""
     // Every wave is filmed (Home.swift): said only for the set-up's, made with the game paused.
+    if !missing.isEmpty {
+        print(timePrefix(stamp()) + warning("the sweep of STATS lacks \(missing.count) of the list's \(rowsNamed + missing.count) rows: \(missing.joined(separator: ", "))."))
+    }
     if !paused { return }
-    print(timePrefix(stamp()) + paint("STATS swept: \(sweep.rowCount) rows in \(sweep.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s\(pausedText)"
+    print(timePrefix(stamp()) + paint("STATS swept: \(rowsNamed) rows in \(named.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s\(pausedText)"
         + (sweep.way == "recorded" ? ", filmed in one scroll (\(sweep.pages) frames)" : ", page by page (\(sweep.pages) pages)")
         + (paused ? "." : ". The game could not be paused for it."), .dim))
 }

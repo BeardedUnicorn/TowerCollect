@@ -50,6 +50,12 @@ let statsCatalog: [(section: String, rows: [String])] = [
                               "Poison Swamp", "Death Ray", "Black Hole", "Flame Bot", "Other"]),
 ]
 
+/// The catalog's rows a sweep does not have, as "section/row", in the list's order. `sections`
+/// is under the game's own names (`foldStatsSections`).
+func statsRowsMissing(_ sections: [String: [String: String]]) -> [String] {
+    statsCatalog.flatMap { entry in entry.rows.filter { sections[entry.section]?[$0] == nil }.map { "\(entry.section)/\($0)" } }
+}
+
 /// The one section whose figures carry a share: "28779 [17.8%]".
 let shareSection = "Killed With Effect Active"
 
