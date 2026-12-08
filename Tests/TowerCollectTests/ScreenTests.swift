@@ -436,6 +436,34 @@ private let statsTab = [title, ("WAVE INFO", 0.30, 0.22), ("STATS", 0.70, 0.22),
         #expect(sweep.sections[0].rows.map { $0.label } == ["Coins Earned", "Orbs"])
     }
 
+    /// Tier14-Wave54 of 2026-12-08: Counts' heading read "counts" on one frame, and the end of
+    /// Enemies Hit By, its heading gone above the frame, went under Damage Blocked, Damage and "counts".
+    @Test func rowsBelowAMisreadHeadingStayInTheirOwnSection() {
+        var sweep = StatsSweep()
+        sweep.add([StatsRow(section: "Damage", label: "Flame Bot", value: "5.00M"), StatsRow(section: "Damage", label: "Attack Chip", value: "0"),
+                   StatsRow(section: "Damage Blocked", label: "Flame Bot", value: "0")])
+        sweep.add([StatsRow(section: "Counts", label: "Nuke", value: "1"), StatsRow(section: "Enemies Hit By", label: "Projectiles", value: "90")])
+        sweep.add([StatsRow(section: "counts", label: "Nuke", value: "1"), StatsRow(section: "Enemies Hit By", label: "Projectiles", value: "91"),
+                   StatsRow(section: "Enemies Hit By", label: "Thunder Bot", value: "4")])
+        sweep.add([StatsRow(section: nil, label: "Thunder Bot", value: "4"), StatsRow(section: nil, label: "Flame Bot", value: "127"),
+                   StatsRow(section: nil, label: "Attack Chip", value: "12"), StatsRow(section: nil, label: "Orbital Augment", value: "3"),
+                   StatsRow(section: "Killed With Effect Active", label: "Golden Tower", value: "0")])
+        #expect(sweep.sections.map { $0.name } == ["Damage", "Damage Blocked", "Counts", "Enemies Hit By", "Killed With Effect Active"])
+        let object = sweep.object as? [String: [String: String]] ?? [:]
+        #expect(object["Enemies Hit By"] == ["Projectiles": "91", "Thunder Bot": "4", "Flame Bot": "127", "Attack Chip": "12", "Orbital Augment": "3"])
+        #expect(object["Damage Blocked"] == ["Flame Bot": "0"])
+        #expect(object["Damage"] == ["Flame Bot": "5.00M", "Attack Chip": "0"])
+        #expect(object["Counts"] == ["Nuke": "1"])
+    }
+
+    @Test func theRowsASweepLacksAreNamed() {
+        var all = Dictionary(uniqueKeysWithValues: statsCatalog.map { ($0.section, Dictionary(uniqueKeysWithValues: $0.rows.map { ($0, "0") })) })
+        #expect(statsRowsMissing(all).isEmpty)
+        all["Enemies Destroyed By"]?["Other"] = nil
+        all["Enemies Hit By"]?["Flame Bot"] = nil
+        #expect(statsRowsMissing(all) == ["Enemies Hit By/Flame Bot", "Enemies Destroyed By/Other"])
+    }
+
     /// The pictures a --stats-survey kept, read again, when TOWER_SURVEY names their folder.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TOWER_SURVEY"] != nil)) func aKeptSurveyReadsWithoutStrayRows() {
         let folder = ProcessInfo.processInfo.environment["TOWER_SURVEY"]!
