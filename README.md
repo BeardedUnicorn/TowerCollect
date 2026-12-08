@@ -864,6 +864,35 @@ in order, each as far as it wants. The first that the cash does not cover is bou
 cash goes, and the list stops there: what comes after waits until it is met. `keepCash` is never
 spent (Project Funding goes by the cash held).
 
+**`gain` in place of `to`.** An entry may say how many levels the stat is to have gained this
+battle (`"gain": 300`) where it would say the level (`"to": 2800`). Cash prices go by the levels
+gained, so a rung written this way costs the same whatever the workshop's level, and needs no
+change when the workshop's is raised. An entry has one of the two.
+
+**Small rungs.** The list is a queue, not a budget: an entry that costs $27M takes every dollar
+until it is met, and what is after it gets nothing meanwhile, while free upgrades take its cheap
+rows. So a stat is best named many times, in small rungs set between the others' in the order the
+cash should go (`gain` 50, then another stat's, then `gain` 100, ...): the cheap rows of every stat
+are bought first, and free levels then land on dearer ones.
+
+**Turns by the cash a minute.** A preset with `"bracketMinutes": 0.5` buys by turns: the stats go
+round in the list's order, and a turn is over once half a minute of the battle's cash has gone on
+the stat (always one level at the least; sooner when its entry is met). An entry's `"brackets": 3`
+makes its stat's turn three times that. The cash a minute is the game's own count of the cash
+earned (`CashEarnedThisRound`) over the time between the last two exports; until an export says
+it, the list is the strict order it otherwise is. Turns share the cash evenly, which a list in
+small rungs does not have to: a replay of the T7 farm of 2026-12-07 lost about 2.5% of its skipped
+enemy level-ups to turns, whatever their length, so try a preset with `--upgrades-replay` before
+it is given turns.
+
+**A kept run, played again.** `./capture --upgrades-replay out/<run> [preset]` gives a preset the
+cash and the free upgrades a kept run had (its `exports/`), buys by the same plan the tool makes
+in a battle, and prints the levels by each wave beside what the run itself did, with the cash
+spent, the Max Recovery x Health buffer over the workshop's, and the enemy level-ups skipped. With
+`--upgrade-presets` it is another file's preset, so two orders can be compared on one battle. It
+clicks nothing. The cash is taken as the run earned it, whatever is bought, and free levels are
+shared evenly over each tab's stats.
+
 **Interest.** Enough cash is always held for a wave to pay its most interest: the cap (the Max
 Interest lab's: $50 with none, $5,000 at level 11, $15,000 at 15) over the rate (Interest / Wave's
 table value at its level, times 1 + 0.02 a level of the Interest lab). With Interest / Wave at 99,
@@ -1008,6 +1037,7 @@ list, the cards' names and outside the pop-ups; never a price.
 ```bash
 ./capture --info-survey                   # every upgrade's info pop-up, once
 ./capture --upgrades-plan                 # the levels the export gives, and what would be bought now
+./capture --upgrades-replay out/<run>     # what the preset would have bought in a kept run
 ./capture --upgrades-probe                # the panel as the tool reads it, tab by tab; buys nothing
 ./capture --upgrades-read out/<run>/peek-<time>.png
 ```

@@ -1,5 +1,5 @@
 {
-  "_about": "In-run upgrade presets for --upgrades auto, which ./capture runs with unless told --no-upgrades. Copy this file to upgrade-presets.json (kept out of git) and make it your own. One preset per card preset, by the card preset's name: --upgrades auto takes the one named like the card preset in use, or one that lists that card preset under \"cardPresets\". A card preset no preset answers to buys nothing. Entries are bought in order at the x1 multiplier: each as far as it wants, and the first that the cash does not cover is bought as far as the cash goes, and waits for the next visit. \"stat\" is the upgrade's name as the Workshop writes it, \"to\" an in-run level or \"max\", \"fromWave\" holds an entry back until that wave. Levels a stat is expected to get from free upgrades within freeHorizonWaves (at the rate this battle has given it) are not bought. keepCash is never spent. Keys that start with _ and the \"notes\" and \"why\" fields are ignored; any other key the tool does not know is an error, so a misspelt one is caught.",
+  "_about": "In-run upgrade presets for --upgrades auto, which ./capture runs with unless told --no-upgrades. Copy this file to upgrade-presets.json (kept out of git) and make it your own. One preset per card preset, by the card preset's name: --upgrades auto takes the one named like the card preset in use, or one that lists that card preset under \"cardPresets\". A card preset no preset answers to buys nothing. Entries are bought in order at the x1 multiplier: each as far as it wants, and the first that the cash does not cover is bought as far as the cash goes, and waits for the next visit. \"stat\" is the upgrade's name as the Workshop writes it, \"to\" an in-run level or \"max\", \"gain\" (in place of \"to\") the levels gained this battle, which is what cash prices go by, so the rung stays right when the workshop's level is raised; \"fromWave\" holds an entry back until that wave. A stat may be named many times, in small rungs set between the others': an entry takes all the cash until it is met, so small rungs are what spreads it. \"bracketMinutes\" makes the stats take turns instead, each turn that many minutes of the battle's cash (an entry's \"brackets\" makes its stat's turn that many times as long); try it with --upgrades-replay first. Levels a stat is expected to get from free upgrades within freeHorizonWaves (at the rate this battle has given it) are not bought. keepCash is never spent. Keys that start with _ and the \"notes\" and \"why\" fields are ignored; any other key the tool does not know is an error, so a misspelt one is caught.",
   "Farm": {
     "notes": "An example, not advice: economy first, then health, then damage.",
     "freeHorizonWaves": 200,
@@ -7,7 +7,9 @@
     "buy": [
       { "stat": "Cash Bonus", "to": "max" },
       { "stat": "Coins / Kill Bonus", "to": "max" },
-      { "stat": "Health", "to": 2000, "why": "enough to farm the tier" },
+      { "stat": "Health", "gain": 50, "why": "the cheap rows first, so free levels land on dearer ones" },
+      { "stat": "Damage", "gain": 50 },
+      { "stat": "Health", "gain": 300, "why": "enough to farm the tier" },
       { "stat": "Damage", "to": 1200, "fromWave": 50 },
       { "stat": "Damage", "to": "max", "fromWave": 500 }
     ]
@@ -16,8 +18,9 @@
     "cardPresets": ["Tournament"],
     "freeHorizonWaves": 50,
     "keepCash": "1.00M",
+    "bracketMinutes": 0.5,
     "buy": [
-      { "stat": "Health", "to": "max" },
+      { "stat": "Health", "to": "max", "brackets": 2 },
       { "stat": "Defense Absolute", "to": "max" },
       { "stat": "Damage", "to": "max" }
     ]

@@ -89,6 +89,9 @@ struct Options: Sendable {
     var workshopSurvey = false
     var workshopRead: String? = nil
     var upgradesPlan: String? = nil
+    /// --upgrades-replay: the run folder to play again, and the preset to buy by ("auto": the run's card preset's).
+    var upgradesReplay: String? = nil
+    var upgradesReplayPreset = "auto"
     var upgradesRead: String? = nil
     /// --perk-list: also open the game's list of perks and read which they are.
     var perkList = false
@@ -275,6 +278,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--upgrades-plan":
             // The preset is optional: "auto" (the card preset's) when none is named.
             if let next = args.first, !next.hasPrefix("--") { options.upgradesPlan = args.removeFirst() } else { options.upgradesPlan = "auto" }
+        case "--upgrades-replay":
+            options.upgradesReplay = try value(flag)
+            if let next = args.first, !next.hasPrefix("--") { options.upgradesReplayPreset = args.removeFirst() }
         case "--upgrades-read": options.upgradesRead = try value(flag)
         case "--perk-list": options.perkList = true
         case "--perks-probe": options.perksProbe = true
@@ -313,7 +319,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // --no-stats leaves the WAVE INFO-only run, which clicks nothing.
     let oneOff: Set<String> = ["--once", "--replay", "--browse", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
-                               "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
+                               "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
                                "--learn-survey", "--fold-names", "--mend", "--dry-run"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
@@ -334,11 +340,11 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     for flag in ["--auto-start", "--auto-restart"] where given.contains(flag) && options.noSetup {
         throw OptionError("\(flag) does not go with --no-setup: a battle the script starts has to be set up")
     }
-    for flag in ["--upgrade-presets"] where given.contains(flag) && options.upgrades == nil && options.upgradesPlan == nil {
-        throw OptionError("\(flag) goes with --upgrades or --upgrades-plan")
+    for flag in ["--upgrade-presets"] where given.contains(flag) && options.upgrades == nil && options.upgradesPlan == nil && options.upgradesReplay == nil {
+        throw OptionError("\(flag) goes with --upgrades, --upgrades-plan or --upgrades-replay")
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
-    if given.contains("--upgrade-every"), options.upgrades == nil { throw OptionError("--upgrade-every goes with --upgrades") }
+    if given.contains("--upgrade-every"), options.upgrades == nil, options.upgradesReplay == nil { throw OptionError("--upgrade-every goes with --upgrades or --upgrades-replay") }
     if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey, !options.workshopSurvey { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }

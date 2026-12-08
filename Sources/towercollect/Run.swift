@@ -787,6 +787,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let folder = options.upgradesReplay {
+        showUpgradeReplay(folder: folder, asked: options.upgradesReplayPreset)
+        exit(0)
+    }
+
     if let file = options.ocrFile {
         guard let image = loadImage(file) else { fail("could not read \(file)") }
         let reading = readPanel(image)
