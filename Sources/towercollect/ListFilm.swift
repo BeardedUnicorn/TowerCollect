@@ -33,6 +33,11 @@ struct FilmKind: Sendable {
     var spacing: Double
     /// How many anchors two frames in a row must share for nothing to have gone by between them.
     var minShared: Int
+    /// Each press begins with a short move, which the list does not follow, so that its first step
+    /// is not the one lost (`drag`). A film whose stops are held to their places asks for it: the
+    /// STATS film's stood 0.05 of the height short for every press before them without it
+    /// (2026-12-07 23:55), 0.16 at Total Enemies, most of the 0.19 that section has to spare.
+    var shortFirst = false
 
     /// The view's height, as a fraction of the window's.
     var view: Double { Double(region.height) }
@@ -209,12 +214,14 @@ func filmWords(_ image: CGImage, regions: [CGRect]) -> [Word] {
 /// without a stop between them, `up` (the finger going up the screen, which brings later rows
 /// into view) unless told otherwise, while the stream keeps a frame every `kind.every` seconds for
 /// `reader`. A press with a stop is held still at its end, and the picture then goes to the reader
-/// tagged with the stop's name. After the last press the list's part of the window is watched
+/// tagged with the stop's name; `offBy` says how much further the list has to go to stand where
+/// the stop wants it (nil when it does), and it is taken there first. After the last press the list's part of the window is watched
 /// until it comes to rest, and that picture goes too, tagged "end". False when the window's
 /// pictures are not coming from the stream: there is nothing to film.
 @discardableResult
 func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress], reader: FilmFrameReader<Read>, up: Bool = true,
-                    from start: Double? = nil, endWait: Double = 0.6, onStop: ((String, CGImage) -> Void)? = nil) -> Bool {
+                    from start: Double? = nil, endWait: Double = 0.6, offBy: ((String, CGImage) -> Double?)? = nil,
+                    onStop: ((String, CGImage) -> Void)? = nil) -> Bool {
     let clock = TimedScope("film: \(kind.name)"); defer { clock.end() }
     guard !presses.isEmpty, camera.record(window, every: kind.every, deliver: { image, at in reader.add(image, at: at) }) else { return false }
     clickWindow = window
@@ -223,8 +230,19 @@ func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress
     for press in presses where !stopRequested {
         let to = from + (up ? -1 : 1) * window.bounds.height * press.distance
         // A stop: the press holds still a moment before its lift, and the list with it.
-        drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: to), settle: 0, steps: press.steps, step: press.step, hold: press.stop == nil ? 0 : 0.1)
-        if let name = press.stop, let image = picture(of: window) {
+        drag(from: CGPoint(x: x, y: from), to: CGPoint(x: x, y: to), settle: 0, steps: press.steps, step: press.step, hold: press.stop == nil ? 0 : 0.1, shortFirst: kind.shortFirst)
+        if let name = press.stop, var image = picture(of: window) {
+            // The list does not always go as far as the presses (`StatsListMap.stopMiss`): a stop
+            // that stands off its place is put there by a short press of its own, slowing to a
+            // hold, and the picture taken again. The presses after it start from the right place.
+            if let further = offBy?(name, image), !stopRequested {
+                let since = Date()
+                let begin = window.bounds.minY + window.bounds.height * ((start ?? kind.from) + (further < 0 ? (up ? -0.3 : 0.3) : 0))
+                drag(from: CGPoint(x: x, y: begin), to: CGPoint(x: x, y: begin + (up ? -1 : 1) * window.bounds.height * further),
+                     settle: 0, steps: 10, step: 0.015, hold: 0.1, slowing: true)
+                image = picture(of: window) ?? image
+                timings.add(offBy?(name, image) == nil ? "film: a stop put right" : "film: a stop still off its place", Date().timeIntervalSince(since))
+            }
             reader.add(image, tag: name)
             onStop?(name, image)
         }

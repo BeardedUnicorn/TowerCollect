@@ -690,7 +690,16 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
     reader.add(seen.image, words: seen.words, tag: "top")
     // The list springs back from past its end: the page it comes to rest on is the last frame.
     let named = Dictionary(stops.map { ("\($0.section)/\($0.row ?? "")", $0) }, uniquingKeysWith: { a, _ in a })
-    guard filmList(kind, in: seen.window, presses: presses, reader: reader, onStop: { name, image in named[name].map { onStop?($0, image) } }) else { return nil }
+    // Where each stop left the list, by the headings on its picture: one off its place is put right.
+    let pitch = place.pitch
+    let offBy: (String, CGImage) -> Double? = { name, image in
+        guard let item = named[name], let pixels = Pixels(image) else { return nil }
+        let miss = StatsListMap.stopMiss(headings: statsHeadingsByInk(pixels, pitch: pitch), stop: item, wanted: statsStopAt, pitch: pitch)
+        if miss == nil { timings.add("film: a stop's place not told", 0) }
+        if timings.each { FileHandle.standardError.write("film stop \(name): \(miss.map { String(format: "off by %+.3f", $0) } ?? "place not told")\n".data(using: .utf8)!) }
+        return StatsListMap.stopCorrection(miss: miss, pitch: pitch)
+    }
+    guard filmList(kind, in: seen.window, presses: presses, reader: reader, offBy: offBy, onStop: { name, image in named[name].map { onStop?($0, image) } }) else { return nil }
     return FilmedPass(reader: reader, pitch: place.pitch, window: seen.window)
 }
 

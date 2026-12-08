@@ -127,6 +127,53 @@ enum StatsListMap {
         FilmCover.presses(distance: distance, speed: speed, longest: longest, step: step, stops: stops)
     }
 
+    /// How far the list stands from where a film's stop wanted it, by the headings its picture shows
+    /// (`statsHeadingsByInk`, each one's middle as a fraction of the height from the top): what it
+    /// has still to go, as a fraction of the height (negative: it went past). `stop` is the heading
+    /// the stop holds at `wanted`, `view` the part of the height the list shows in.
+    ///
+    /// A film's presses are sized by the map and the list is taken to follow them, with no look
+    /// until the frames are read. It does not always: on the run of 2026-12-07 21:59 (701 waves,
+    /// Tier 7 W2056 to W2936) Total Enemies' stop stood 0.08 to 0.37 of the height short on every
+    /// one of the 42 pictures kept of a count left incomplete, never past, and from 0.19 short the
+    /// section's last rows are under the list's foot ("summoned ?").
+    ///
+    /// The headings are told by how far apart they are: every one seen must be one the list has
+    /// there, and every one the list has well inside the view must be seen. Nil when no place within
+    /// `back` past and `on` short fits, or when two do: a correction made on a guess would put a
+    /// list wrong that stood right.
+    static func stopMiss(headings seen: [Double], stop: Item, wanted: Double, pitch: Double, view: ClosedRange<Double> = 0.26...0.955,
+                         back: Double = 0.1, on: Double = 0.45) -> Double? {
+        guard let at = places[stop], pitch > 0, !seen.isEmpty else { return nil }
+        let headings = places.filter { $0.key.row == nil }.map { ($0.value - at) * pitch }
+        let near = pitch * 0.4
+        var fits: [Double] = []
+        for y in seen {
+            for heading in headings {
+                let miss = y - (wanted + heading)
+                guard miss >= -back, miss <= on, !fits.contains(where: { abs($0 - miss) < near }) else { continue }
+                let shown = headings.map { wanted + $0 + miss }
+                let whole = shown.filter { $0 > view.lowerBound + pitch && $0 < view.upperBound - pitch }
+                guard whole.allSatisfy({ place in seen.contains { abs($0 - place) < near } }),
+                      seen.allSatisfy({ one in shown.contains { abs($0 - one) < near } }) else { continue }
+                fits.append(miss)
+            }
+        }
+        return fits.count == 1 ? fits[0] : nil
+    }
+
+    /// What a stop's miss is put right by: nil within `tolerance` (1.8 rows: the section under the
+    /// heading is still in view whole, the survival sections' 22.2 rows with the least to spare),
+    /// and never more than `most` at once. A correction takes 0.41 s. With every press begun by a
+    /// short move (`FilmKind.shortFirst`) the stops of 17 films stood 0.02 short at Damage Taken
+    /// and Utility and 0.01 past at Total Enemies in the middle, and 3 of 51 were further off than
+    /// this (0.06, 0.11 and 0.20 short), on 2026-12-08 00:34. Before that every press lost its
+    /// first step, 0.05 of the height, and every stop of 70 films was put right (23:55).
+    static func stopCorrection(miss: Double?, pitch: Double, tolerance rows: Double = 1.8, most: Double = 0.45) -> Double? {
+        guard let miss = miss, abs(miss) > rows * pitch else { return nil }
+        return max(-most, min(most, miss))
+    }
+
     /// The headings on the frames of a recorded pass that the catalog does not have and that only
     /// one frame shows: misreadings, of a heading the list's edge cut ("Lasil" for "Cash" on the
     /// live run of 2026-12-04, with two of Cash's rows written again under it). Every heading is
@@ -178,7 +225,7 @@ struct SweepRecording: Sendable, Equatable {
     /// The STATS list, filmed this way: presses from 0.9 down the window, up to 1.2 heights each
     /// (the reach the old loop's Utility visits showed).
     var kind: FilmKind {
-        FilmKind(name: "STATS", region: statsListRegion, across: 0.5, from: 0.9, longest: 1.2, speed: speed, spacing: spacing, minShared: 3)
+        FilmKind(name: "STATS", region: statsListRegion, across: 0.5, from: 0.9, longest: 1.2, speed: speed, spacing: spacing, minShared: 3, shortFirst: true)
     }
 }
 
@@ -227,4 +274,47 @@ func statsAnchors(_ words: [Word]) -> [String: Double] {
         seen[word.text.trimmingCharacters(in: .whitespaces), default: []].append(Double(1 - word.box.midY))
     }
     return seen.filter { $0.value.count == 1 }.mapValues { $0[0] }
+}
+
+/// The middles of the headings on a picture of the whole window with the STATS list in view, as
+/// fractions of the height from the top, by their ink alone: a heading is white and stands in the
+/// middle of the list with nothing at the left, where every row has its label. No words are asked
+/// of the recogniser, which the film's frames are waiting on (a read behind one of those took 220
+/// to 290 ms on 2026-12-05); this is one pass over two strips of the picture.
+///
+/// A heading the list's top or foot cuts is left out: its middle is not where its ink's is.
+func statsHeadingsByInk(_ pixels: Pixels, pitch: Double, view: ClosedRange<Double> = 0.26...0.955) -> [Double] {
+    let (wide, tall) = (Double(pixels.width), Double(pixels.height))
+    let top = max(0, Int(view.lowerBound * tall)), foot = min(pixels.height - 1, Int(view.upperBound * tall))
+    guard foot > top, pitch > 0 else { return [] }
+    func ink(_ y: Int, _ from: Double, _ to: Double) -> Bool {
+        var count = 0
+        for x in Int(from * wide)..<Int(to * wide) where pixels.isInk(x, y, white: true) {
+            count += 1
+            if count >= 2 { return true }
+        }
+        return false
+    }
+    // The middle of the list (a heading's letters), and the column every row's label begins in.
+    let middle = (top...foot).map { ink($0, 0.47, 0.53) }, left = (top...foot).map { ink($0, 0.18, 0.235) }
+    let row = pitch * tall, clear = Int(row / 4)
+    var found: [Double] = []
+    var start: Int? = nil, last = 0
+    func close(_ from: Int, _ to: Int) {
+        let height = Double(to - from + 1)
+        guard height >= row * 0.3, height <= row, from > 0, to < middle.count - 1,
+              !left[max(0, from - clear)...min(left.count - 1, to + clear)].contains(true) else { return }
+        found.append((Double(top) + Double(from + to) / 2) / tall)
+    }
+    for index in middle.indices where middle[index] {
+        if let from = start, index - last > 3 {
+            close(from, last)
+            start = index
+        } else if start == nil {
+            start = index
+        }
+        last = index
+    }
+    if let from = start { close(from, last) }
+    return found
 }
