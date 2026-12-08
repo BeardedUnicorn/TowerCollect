@@ -836,6 +836,15 @@ func levelsWithinReserve(_ info: UpgradeInfo, gained: Int, wanted: Int, cash: Do
     return info.affordable(gained: gained, cash: budget, limit: wanted)
 }
 
+/// How far under the held cash a buy left the cash, when it did: the buy took cash (`cashAfter`
+/// is less than `cashBefore`) and what is left is less than `held`. Nil otherwise, and where
+/// either was not read. `levelsWithinReserve` is there so that this never happens; when it does
+/// all the same (a cash misread, taps that bought more than one level each), the log says so.
+func overspend(cashBefore: Double?, cashAfter: Double?, held: Double) -> Double? {
+    guard held > 0, let before = cashBefore, let after = cashAfter, after < before, after < held else { return nil }
+    return held - after
+}
+
 struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
     var cash: Double = 0

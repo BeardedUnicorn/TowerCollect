@@ -935,8 +935,22 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let level = result.levelBefore { line["levelBefore"] = level }
         if let level = result.levelByInfo { line["levelByInfo"] = level }
         if let level = result.levelByPrice { line["levelByPrice"] = level }
+        // A buy that left the cash under what is held, for all the floor: its own line, and a warning.
+        let under = overspend(cashBefore: cashBefore, cashAfter: cashAfter, held: plan.held)
+        if let under = under { line["overspent"] = under }
         lines.append(line)
         recordEvent("upgradeBought", line)
+        if let under = under, let before = cashBefore, let after = cashAfter {
+            var event: [String: Any] = ["stat": info.name, "held": plan.held, "cashBefore": before, "cashAfter": after, "under": under,
+                                        "planned": buy.levels, "plannedCost": buy.cost, "levels": result.levels, "taps": result.taps]
+            if let reserve = plan.interest { event["interestReserve"] = reserve.cash }
+            if let price = result.priceBefore { event["priceBefore"] = price }
+            if let price = result.priceAfter { event["priceAfter"] = price }
+            if let by = result.countedBy { event["countedBy"] = by }
+            if let note = result.note { event["note"] = note }
+            recordEvent("upgradeOverspend", event)
+            say(warning("overspent: \(info.name) left $\(abbreviated(after)), $\(abbreviated(under)) under the $\(abbreviated(plan.held)) held (\(result.taps) taps, \(result.levels) levels counted, $\(abbreviated(before)) before)."))
+        }
         total += result.levels
         cost += result.cost
         let text = "\(info.name) +\(result.levels)" + (result.levels < buy.levels ? " of \(buy.levels)" : "") + " → \(state.levels.level(info.key))"

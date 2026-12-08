@@ -882,7 +882,10 @@ higher; taps can also buy levels the count misses. So each burst of taps is size
 panel shows then: it buys no level that would take the cash under what is held, and a buy spends
 no more than the plan gave it. A buy ended or not begun for that says so (`note`, and
 `"heldBack": true` on its `upgradeBought` line, which has what was held as `held`); what it left
-is planned again at the next visit. (Until 2026-12-08 the planned count was tapped whatever it
+is planned again at the next visit. Should a buy leave the cash under the held all the same (a cash
+misread, a tap that bought more than a level), the log warns, its `upgradeBought` line has how far
+under as `overspent`, and `events.jsonl` has an `upgradeOverspend` line with the stat, `held`,
+`cashBefore`, `cashAfter`, `under`, the taps and the levels counted. (Until 2026-12-08 the planned count was tapped whatever it
 cost: 112 of 4,525 buying visits ended under the $72.6K held, two of them with under $4K left.)
 
 **Levels.** The panel shows no levels, so they come from the game's own export, `tool_export.json`
