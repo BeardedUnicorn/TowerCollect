@@ -742,6 +742,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    if let path = options.workshopRead {
+        readWorkshopPictures(path)
+        exit(0)
+    }
+
     if let path = options.roundStatsRead {
         readRoundStatsPicture(path)
         exit(0)
@@ -992,11 +997,12 @@ func runMain() -> Never {
     watchForInterrupt()
 
     // Beside the package, where .gitignore keeps a player's screenshots out of the repository.
-    outDir = options.outDir ?? "\(packageFolder?.path ?? ".")/out/\(stamp())"
+    // (A Workshop survey's folder says so: it holds no battle.)
+    outDir = options.outDir ?? "\(packageFolder?.path ?? ".")/out/\(options.workshopSurvey ? "workshop-" : "")\(stamp())"
     learningPersists = true
     capturing = true
     do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
-    if !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
+    if !options.workshopSurvey, !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
     deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
 
     if options.captureCheck {
@@ -1036,6 +1042,11 @@ func runMain() -> Never {
 
     if options.infoSurvey {
         surveyInfo()
+        exit(0)
+    }
+
+    if options.workshopSurvey {
+        surveyWorkshop()
         exit(0)
     }
 

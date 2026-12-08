@@ -55,8 +55,6 @@ import {
   deathWaveHealthBonusPerTaggedKill,
   deathWaveHealthCap,
   deathWaveHealthMultiplier,
-  dissonantBoostOfType,
-  totalRelicBenefitByStat,
   WORKSHOP_SCREEN_FORMULA_BY_STAT,
   computeElsTrackSkipChance,
   computePerkBenefitUp,
@@ -97,14 +95,10 @@ import {
   readCardsFromSaveRoot,
   readCurrentRunFromSaveRoot,
   readCurrentRunProgressFromSaveRoot,
-  readDissonanceBoostWaveForTierType,
-  readDissonanceBoostWavesByType,
   readInRunLevelsFromSaveRoot,
-  readLabLevelsBySlugFromSaveRoot,
   readLabsFromSaveRoot,
   readModulesFromSaveRoot,
   readPerksPickedFromSaveRoot,
-  readRelicsFromSaveRoot,
   readToolExportJson,
   readTotalCoinBonusFromSaveRoot,
   readTournamentsFromSaveRoot,
@@ -114,6 +108,7 @@ import {
 } from '@beardedunicorn/thetowersdk/save'
 
 import { battlesSentence, eventBattles, runFile } from './run-battles.ts'
+import { CARD_TO_WORKSHOP, parseShown, shownAgrees, SUFFIX, workshopScreenAccountFromRoot } from './sdk-compare.ts'
 
 const here = path.dirname(new URL(import.meta.url).pathname)
 
@@ -338,7 +333,6 @@ function nearestExport(battle: Battle, time: number): ExportCopy | null {
 // ── How the game writes a number (presentation, not game rules) ──────────────────────────────
 
 /** The panel's suffixes; the SDK's panel test reads K to q, and the game goes on past them. */
-const SUFFIX: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12, q: 1e15, Q: 1e18, s: 1e21, S: 1e24, O: 1e27, N: 1e30, D: 1e33 }
 
 /** "21.35B" → the mantissa in hundredths (2135) and the unit (1e9). From the SDK's panel test. */
 function parsePanelNumber(text: string): { hundredths: number, unit: number } | null {
@@ -1373,23 +1367,6 @@ function nearestAccountCopy(battle: Battle, time: number): ExportCopy | null {
   return best
 }
 
-/**
- * A number as a card, a pop-up or a STATS row writes it, and what its last digit is worth:
- * "4.03M", "x1.0877 / m", "$163.05k", "31.50%", "346 [24.7%]". The first number in the text is
- * the one read; a lower-case k is the game's own spelling of K on the Cash rows.
- */
-function parseShown(text: string | undefined): { value: number, step: number } | null {
-  if (text == null) return null
-  const match = /(\d[\d,]*)(?:\.(\d+))?([KMBTqQsSOND]|k)?/.exec(text)
-  if (!match) return null
-  // Anything else straight after the number ("199.98฿") is a misreading, not a unit the game writes.
-  const next = text[match.index + match[0].length]
-  if (next != null && !/[\s%\])/]/.test(next)) return null
-  const unit = match[3] ? SUFFIX[match[3] === 'k' ? 'K' : match[3]] : 1
-  if (!unit) return null
-  const decimals = match[2]?.length ?? 0
-  return { value: Number(`${match[1]!.replace(/,/g, '')}.${match[2] ?? '0'}`) * unit, step: unit / 10 ** decimals }
-}
 
 /** "20m 46s", "1h 2m 3s", "0h20m47s" in seconds, to the second. */
 function parseDuration(text: string | undefined): number | null {
@@ -1399,17 +1376,6 @@ function parseDuration(text: string | undefined): number | null {
   return Number(match[1] ?? 0) * 86400 + Number(match[2] ?? 0) * 3600 + Number(match[3] ?? 0) * 60 + Number(match[4] ?? 0)
 }
 
-/**
- * Whether a predicted value is what the game wrote, cut or rounded to the digits it showed. The
- * game cuts the Wave Info panel; on cards, pop-ups and STATS it is not settled which, so either is
- * taken and the one that fits is said.
- */
-function shownAgrees(predicted: number, shown: { value: number, step: number }): { ok: boolean, how: 'cut' | 'round' | 'both' | null, error: number } {
-  const tolerance = shown.step * 1e-6
-  const cut = predicted >= shown.value - tolerance && predicted < shown.value + shown.step - tolerance
-  const round = Math.abs(predicted - shown.value) <= shown.step / 2 + tolerance
-  return { ok: cut || round, how: cut && round ? 'both' : cut ? 'cut' : round ? 'round' : null, error: (predicted - shown.value) / shown.step }
-}
 
 /** The STATS sweeps of a run (`stats-sections.jsonl`), with their time and wave. */
 interface Sweep { battle: number, time: number, wave: number | null, sections: Record<string, Record<string, string>> }
@@ -1427,38 +1393,13 @@ function loadSweeps(run: Run): Sweep[] {
 
 // ── 9. towerStats: the in-run upgrade cards against the Workshop screen's formula ────────────
 
-/** Cards whose name is not the `WORKSHOP_DATA` key. */
-const CARD_TO_WORKSHOP: Record<string, string> = {
-  'Attack Range': 'Range',
-  'Defense %': 'Defense Percent',
-  'Thorn Damage': 'Thorns',
-}
 
 /**
  * What the account adds to a Workshop row, from one export copy, in the shape
  * `computeWorkshopScreenValue` takes. `null` with the reason when a part cannot be read.
  */
 function workshopScreenAccount(copy: ExportCopy, tier: number, tournament: boolean, tally: Tally): Omit<WorkshopScreenInput, 'stat' | 'level'> | string {
-  const cards = readCardsFromSaveRoot(copy.root)
-  const relics = readRelicsFromSaveRoot(copy.root)
-  const modules = readModulesFromSaveRoot(copy.root)
-  if (!cards || !relics || !modules) return 'the export has no cards, relics or modules'
-  const labLevels = readLabLevelsBySlugFromSaveRoot(copy.root)
-  tally.guess('modules: every effect id the save lists for an equipped primary module is passed as in effect; the SDK has no export of the levels that open a slot')
-  const boostWaves = readDissonanceBoostWavesByType(copy.root)
-  const boost = (type: 'attack' | 'defense') => tournament
-    ? 1
-    : dissonantBoostOfType(type, readDissonanceBoostWaveForTierType(boostWaves, tier, type), boostWaves[type], labLevels[`dissonant_echo_${type}`] ?? 0)
-  if (tournament) tally.guess('a tournament battle is given no dissonant boost')
-  return {
-    labLevels,
-    relicBenefitByStat: totalRelicBenefitByStat(relics.relics.filter(r => r.state === 'unlocked' || (r.state == null && r.unlocked)).map(r => r.index)),
-    cards: cards.equippedCards.filter(c => c.slug).map(c => ({ slug: c.slug!, level: c.level, active: c.active })),
-    modules: modules.equipped
-      .filter(m => m.role === 'primary' && m.rarityLabel && m.level != null)
-      .map(m => ({ category: m.category, rarityLabel: m.rarityLabel!, level: m.level!, substatEffectIds: m.effects.filter(id => id >= 0), role: m.role })),
-    dissonantBoost: { attack: boost('attack'), defense: boost('defense') },
-  }
+  return workshopScreenAccountFromRoot(copy.root, tier, tournament, rule => tally.guess(rule))
 }
 
 interface CardReading { at?: string, level?: number, number?: number, value?: string, unit?: string, maxed?: boolean, levelBy?: string }

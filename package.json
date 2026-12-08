@@ -14,7 +14,8 @@
     "names": "tsx names.ts",
     "sdk-fixtures": "tsx sdk-fixtures.ts",
     "sdk-check": "tsx sdk-check.ts",
-    "sdk-handoff": "tsx sdk-handoff.ts"
+    "sdk-handoff": "tsx sdk-handoff.ts",
+    "workshop-check": "tsx workshop-check.ts"
   },
   "dependencies": {
     "@beardedunicorn/thetowersdk": "^4.0.0"
