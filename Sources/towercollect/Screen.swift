@@ -107,6 +107,27 @@ func speedWord(in words: [Word]) -> (value: Double, word: Word)? {
     return nil
 }
 
+/// The part of the window the speed control and the Tier / Wave tile drop to when the upgrade
+/// panel is folded away (no tab open: the open tab's icon tapped again), in the recogniser's
+/// fractions: 0.76 to 0.96 down, the right half. The tab icons under it stay where they are.
+/// (2026-12-07 16:51: folded, the speed stood at 0.846 down and the tile at 0.91, where they stand
+/// at 0.505 and 0.567 with a tab open. Every capture from then waited for a battle that was on,
+/// at wave 468: `speedStrip` is where the speed stands with a tab open.)
+let foldedBand = CGRect(x: 0.5, y: 0.04, width: 0.5, height: 0.2)
+
+/// Whether the words show the battle screen with its upgrade panel folded away: the speed
+/// control low at the right, with the tile's "Wave N" under it. Both are asked for: with a tab
+/// open the same part of the window holds cards, whose values are written as the speed is
+/// ("x37.60"), but never a "Wave N". Not with a tab's heading in sight, nor on the box a battle
+/// ends on (its "Wave 80" is written as the tile's is).
+func panelFolded(_ words: [Word]) -> Bool {
+    func down(_ word: Word) -> Double { 1 - Double(word.box.midY) }
+    guard !isGameStats(words), found(#"^(ATTACK|DEFENSE|UTILITY)\s*UPGRADES$"#, in: words.map { Word(text: latin($0.text), box: $0.box) }) == nil else { return false }
+    let speeds = words.filter { $0.box.midX > 0.5 && (0.78...0.88).contains(down($0)) && speedValue(of: $0.text) != nil }
+    let tiles = words.filter { (0.86...0.95).contains(down($0)) && firstMatch(#"^Wave\s*\d+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+    return speeds.contains { speed in tiles.contains { down($0) > down(speed) } }
+}
+
 /// The box a battle ends on. A battle's is GAME STATS, with RETRY and HOME. A tournament's is
 /// TOURNAMENT STATS, with "Gold League", "Wave 771", "Killed By Tank", "currently at rank: 6",
 /// More Stats, the coins earned, and OK; it has no RETRY (the run of 2026-12-05 02:07). Not

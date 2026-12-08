@@ -1087,7 +1087,11 @@ func findTheWayBack() -> String? {
     case .battle(modal: .none, _):
         // The tile, or only the speed control (the tile is covered): the battle is still on.
         nothingKnownSince = nil
-        if let tile = seen.tile { tap(seen.point(tile)) }
+        // The upgrade panel folded away (its open tab's icon tapped, by hand or by a key): the
+        // bar, the tile and the speed have dropped below where they are watched for. Opened, and
+        // the loop finds the battle screen it knows.
+        if panelFolded(seen.words) { unfoldUpgradePanel(seen.window, why: "way back") }
+        else if let tile = seen.tile { tap(seen.point(tile)) }
     case .battle:
         // The loop could not tell the tab by its pixels, so no WAVE INFO screenshot has been cut
         // since the screen last changed: bring WAVE INFO up, and the loop takes it from there.

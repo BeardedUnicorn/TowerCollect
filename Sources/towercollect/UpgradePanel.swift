@@ -450,6 +450,11 @@ func showUpgradeTab(_ tab: UpgradeTab) -> (look: Look, panel: UpgradePanelView)?
         guard let seen = panelLook(), let now = closeMultiplierChoices(seen) else { pause(0.3); continue }
         if now.panel.tab == tab { return now.panel.multiplier == "x1" ? now : multiplierToX1() }
         if attempt == 3 { break }
+        // An icon is tapped only with the heading naming another tab. With it unread (the
+        // multiplier's choices still over it), the tab showing could be the one asked for, and a
+        // tap on the icon of the tab that is open folds the panel away: the choices are closed
+        // again instead, on the next look.
+        guard now.panel.tab != nil else { continue }
         tapUntilChanged(pointIn(now.look.window, fx: upgradeTabAcross[tab]!, fy: upgradeTabsDown), region: panelHeadingRegion(now.panel), label: "the panel's tab", in: now.look.window)
     }
     return nil

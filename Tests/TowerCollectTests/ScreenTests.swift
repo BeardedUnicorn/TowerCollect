@@ -86,6 +86,43 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         #expect(endBox(words([("TOURNAMENT STATS", 0.5, 0.225), ("Wave 771", 0.5, 0.331)])) == nil)
     }
 
+    // The battle screen with its upgrade panel folded away, 2026-12-07 at wave 515
+    // (Tests/Fixtures/battle-panel-folded.png): the speed and the tile low at the right, the coins
+    // multiplier low at the left, and a free upgrade's floating "+2 Damage" over the speed.
+    private let folded = [("x5.0", 0.70, 0.846), ("Tier 7", 0.553, 0.889), ("Wave 515", 0.598, 0.91), ("x194.87", 0.45, 0.89),
+                          ("34.75M", 0.78, 0.889), ("3.80B", 0.79, 0.912), ("+2 Damage", 0.71, 0.808)]
+    // The attack tab open, as on 2026-12-05 (Tests/Fixtures/upgrade-panel-attack.png): its cards fill
+    // the part of the window the folded speed and tile drop to, and one of their values is written
+    // as the speed is.
+    private let attackCards = [("ATTACK UPGRADES", 0.30, 0.64), ("Critical Factor", 0.57, 0.81), ("x37.60", 0.78, 0.808), ("Max", 0.78, 0.845),
+                               ("Range", 0.18, 0.93), ("69.50m", 0.40, 0.91), ("Damage / Meter", 0.58, 0.92), ("x1.1079 / m", 0.78, 0.91)]
+
+    @Test func theBattleIsToldWithItsUpgradePanelFoldedAway() {
+        #expect(panelFolded(words(folded)))
+        // It is still the battle, and its tile is still the tile.
+        #expect(classify(words(folded)) == .battle(modal: .none, popUp: nil))
+        #expect(look(folded).tile?.text == "Wave 515")
+        // But the speed is not where its strip is read: every capture waited for a battle that was on.
+        #expect(speedWord(in: words(folded)) == nil)
+        // The speed alone, or the tile alone, is not enough.
+        #expect(!panelFolded(words(folded.filter { $0.0 != "Wave 515" })))
+        #expect(!panelFolded(words(folded.filter { $0.0 != "x5.0" })))
+        // The coins multiplier is no speed, though it is written as one.
+        #expect(!panelFolded(words(folded.filter { $0.0 != "x5.0" } + [("x194.87", 0.45, 0.85)])))
+    }
+
+    @Test func anOpenPanelIsNotFoldedThoughItsCardsAreWrittenAsTheSpeedIs() {
+        #expect(!panelFolded(words(battle)))
+        #expect(!panelFolded(words(battle + attackCards)))
+        // A card's value where the folded speed would be, with no heading read, is still no fold: no tile under it.
+        #expect(!panelFolded(words(attackCards.filter { $0.0 != "ATTACK UPGRADES" })))
+        // A tab's heading in sight says the panel is open, whatever else is read.
+        #expect(!panelFolded(words(folded + [("DEFENSE UPGRADES", 0.30, 0.64)])))
+        // Nor is the box a battle ends on, whose "Wave 80" is written as the tile's is.
+        #expect(!panelFolded(words(gameStatsBox)))
+        #expect(!panelFolded(words(gameStatsBox + folded)))
+    }
+
     @Test func theButtonsThatStartABattleAreFoundOnTheirOwnScreensOnly() {
         // The menu's button is the lower BATTLE, not its heading.
         let button = battleButton(in: words(mainMenu))
@@ -609,4 +646,29 @@ private func shapes(_ text: String) -> [GlyphShape] { text.map { drawn[String($0
         #expect(recogniser.words(blank, region: nil, level: .accurate) == nil)
         #expect(recogniser.failure != nil)
     }
+}
+
+// The recogniser is the program's own: the pictures are read with the others that use it, one at a time.
+extension SharedStateTests {
+@Suite struct FoldedPanelPictureTests {
+    private func kept(_ name: String) throws -> CGImage {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
+        return try #require(loadImage(path))
+    }
+
+    @Test func theFoldedPanelIsSeenOnThePictureAndTheOpenOneIsNot() throws {
+        recogniser.replace()
+        let foldedPicture = try kept("battle-panel-folded.png")
+        // The bug: the speed's strip has nothing in it.
+        #expect(speedInStrip(foldedPicture) == nil)
+        #expect(panelFolded(recogniseParts(foldedPicture, [foldedBand])))
+        // And from the whole window's words, as the way back reads them: the battle, folded.
+        let whole = recognise(foldedPicture)
+        #expect(classify(whole) == .battle(modal: .none, popUp: nil))
+        #expect(panelFolded(whole))
+        let open = try kept("upgrade-panel-attack.png")
+        #expect(speedInStrip(open) != nil)
+        #expect(!panelFolded(recogniseParts(open, [foldedBand])))
+    }
+}
 }

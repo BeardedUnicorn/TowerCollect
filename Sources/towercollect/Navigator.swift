@@ -186,6 +186,34 @@ func setSpeedQuick(_ target: Double, from given: CGImage? = nil, bare: Bool = fa
     return carefulSpeed(target, "three bursts did not bring the strip to x\(target)")
 }
 
+/// Opens the upgrade panel when it is folded away (`panelFolded`), by its Attack icon, so that the
+/// speed control, the tile and the bar stand where every reader looks for them. The icons do not
+/// move when the panel folds. Gives whether the speed then reads in its strip. The icon is tapped
+/// again only while the screen still shows the panel folded: a tap on the icon of the tab that is
+/// open folds the panel.
+@discardableResult
+func unfoldUpgradePanel(_ window: GameWindow, why: String) -> Bool {
+    let clock = TimedScope("quick: unfold the upgrade panel")
+    defer { clock.end() }
+    clickWindow = window
+    let icon = pointIn(window, fx: upgradeTabAcross[.attack]!, fy: upgradeTabsDown)
+    tap(icon, wait: 0)
+    var clicked = Date(), taps = 1
+    let opened = waitUntil("the upgrade panel unfolded", deadline: QuickTiming.modalDeadline, in: window) { image in
+        if speedInStrip(image) != nil { return true }
+        if Date().timeIntervalSince(clicked) > QuickTiming.clickAgainAfter, taps < 2, panelFolded(recogniseParts(image, [foldedBand])) {
+            tap(icon, wait: 0)
+            clicked = Date()
+            taps += 1
+        }
+        return false
+    } != nil
+    recordEvent("panelUnfolded", ["why": why, "opened": opened, "taps": taps])
+    say(opened ? paint("✓", .green) + " the upgrade panel was folded away: opened on ATTACK UPGRADES"
+               : warning("the upgrade panel is folded away and did not open on its Attack icon (\(taps) taps)"))
+    return opened
+}
+
 /// The speed the strip last read, where its figure stood, and when (`setSpeedQuick`).
 nonisolated(unsafe) var speedStripSeen: (value: Double, x: CGFloat, y: CGFloat, at: Date)? = nil
 

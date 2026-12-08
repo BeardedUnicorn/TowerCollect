@@ -763,6 +763,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
     var waiting = false
     var nextStart = Date()
+    var unfoldTries = 0
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
         guard let window = findWindow(owner: app), let image = picture(of: window) else {
@@ -798,6 +799,17 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             driver.pauseReport = (Date().timeIntervalSince(sawAt), check.bursts, confirmed)
             recordEvent("paused", ["seconds": (Date().timeIntervalSince(sawAt) * 100).rounded() / 100, "bursts": check.bursts, "confirmed": confirmed, "speedSeen": speed.value])
             return
+        }
+        // A battle with its upgrade panel folded away: the speed control has dropped below its
+        // strip, and the battle would be waited for while it went on (2026-12-07, four captures).
+        // The panel is opened first, and the next look finds the speed and pauses as above.
+        // (Three tries, each saying how it went: a panel that will not open is left to the wait below.)
+        if unfoldTries < 3, panelFolded(recogniseParts(image, [foldedBand])) {
+            unfoldTries += 1
+            clickMode = foreground ? .screen : .background
+            clickWindow = window
+            unfoldUpgradePanel(window, why: "start")
+            continue
         }
         // No battle showing. Asked to, the script starts one: the main menu's BATTLE button
         // (--auto-start), or the RETRY of the box a battle ended on (--auto-restart). The click
