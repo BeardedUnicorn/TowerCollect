@@ -224,6 +224,10 @@ final class UpgradeState: @unchecked Sendable {
     var battleBegan: Date? = nil
     /// Cards not found on their tab this battle: a stat not unlocked shows none.
     var unavailable: Set<UpgradeKey> = []
+    /// The cards found on their tabs this battle, and each one's searches that failed in a row
+    /// since (`CardMiss`).
+    var cardsFound: Set<UpgradeKey> = []
+    var cardMisses: [UpgradeKey: Int] = [:]
     /// The entry the last plan stopped at for want of cash, as it is said ("Damage, 132 more for $154.64M").
     var waiting: String? = nil
     /// What the tool has bought this run, by name.
@@ -305,6 +309,8 @@ final class UpgradeState: @unchecked Sendable {
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
         battleBegan = nil
         unavailable = []
+        cardsFound = []
+        cardMisses = [:]
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
@@ -317,6 +323,8 @@ final class UpgradeState: @unchecked Sendable {
         levels = RunLevels(table: table, workshopFrom: export, at: date)
         battleBegan = date
         unavailable = []
+        cardsFound = []
+        cardMisses = [:]
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
@@ -511,28 +519,60 @@ func upgradeListDistance(to target: Int, showing: [(index: Int, down: Double)]) 
 /// of them is known), the list is searched down and then up. A list that stops moving the way the
 /// card must be is at its end: the card is not there.
 func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
+    if case .found(let look, let card) = searchCard(info, table: table) { return (look, card) }
+    return nil
+}
+
+/// What a search for an upgrade's card came to.
+enum CardSearch {
+    case found(Look, UpgradeCard)
+    /// The tab's list was gone through to its end, its cards read, and the card is not among them.
+    case notOnTab
+    /// The search did not get that far: the tab would not show, or the panel was not read.
+    case unread
+}
+
+/// What a card not found means for the rest of the battle.
+///
+/// A stat not unlocked has no card, and is not looked for again (`UpgradeState.unavailable`). But
+/// every miss was taken so: on 2026-12-08 01:03 (Tier 14) Enemy Health Level Skip, bought at
+/// wave 22, was not found at wave 25, and was not planned again that battle. A card found before
+/// in the battle is there, and a search that never read the tab's list says nothing of it: those
+/// are tried again at the next visit, three times in a row before the stat is given up.
+enum CardMiss {
+    static let most = 3
+
+    /// Whether the stat is given up for the battle. `misses` counts this one.
+    static func givenUp(listSearched: Bool, foundBefore: Bool, misses: Int) -> Bool {
+        (listSearched && !foundBefore) || misses >= most
+    }
+}
+
+/// `findCard`, saying what a search that found nothing came to.
+func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
     let clock = TimedScope("upgrade: find a card"); defer { clock.end() }
-    guard var now = showUpgradeTab(info.key.tab) else { return nil }
+    func found(_ pair: (look: Look, card: UpgradeCard)) -> CardSearch { .found(pair.look, pair.card) }
+    guard var now = showUpgradeTab(info.key.tab) else { return .unread }
     // TOWER_UPGRADE_FILM=film: the tab filmed the first time a visit opens it (every card's stat,
     // and a fresh map); otherwise by the map the set-up's film made (UpgradeFilm.swift).
     if upgradeFinding == .film, !driver.upgradeTabsFilmed.contains(info.key.tab) {
         driver.upgradeTabsFilmed.insert(info.key.tab)
         if filmUpgradeTab(info.key.tab, from: now, table: table) != nil, let again = panelLook() { now = again }
     }
-    if let shown = now.panel.cards.first(where: { cardUpgrade($0, tab: info.key.tab, table: table)?.key == info.key }) { return (now.look, shown) }
-    if let found = cardByMap(info, table: table, now: &now) { return found }
+    if let shown = now.panel.cards.first(where: { cardUpgrade($0, tab: info.key.tab, table: table)?.key == info.key }) { return .found(now.look, shown) }
+    if let byMap = cardByMap(info, table: table, now: &now) { return found(byMap) }
     var down = true
     var ends: Set<Bool> = []
     var lastJump: Bool? = nil, jumpsTurned = false
     for _ in 0..<16 where !stopRequested {
         let shown = now.panel.cards.compactMap { card in cardUpgrade(card, tab: info.key.tab, table: table).map { (card, $0) } }
-        if let found = shown.first(where: { $0.1.key == info.key }) { return (now.look, found.0) }
+        if let card = shown.first(where: { $0.1.key == info.key }) { return .found(now.look, card.0) }
         var sure = false
         if let first = shown.map({ $0.1.key.index }).min(), let last = shown.map({ $0.1.key.index }).max() {
             if info.key.index > last { down = true; sure = true } else if info.key.index < first { down = false; sure = true }
         }
         if ends.contains(down) {
-            if sure || ends.count == 2 { return nil }
+            if sure || ends.count == 2 { return .notOnTab }
             down.toggle()
         }
         let before = now.panel.cards.map(\.name)
@@ -547,11 +587,11 @@ func findCard(_ info: UpgradeInfo, table: UpgradeTable) -> (look: Look, card: Up
         } else {
             scrollUpgradeList(now.look.window, down: down)
         }
-        guard let again = panelLook() else { return nil }
+        guard let again = panelLook() else { return .unread }
         now = again
         if now.panel.cards.map(\.name) == before { ends.insert(down) }
     }
-    return nil
+    return .unread
 }
 
 /// What a card's x1 price says of the stat, as against the count: levels gained, when the price
@@ -647,10 +687,25 @@ struct BuyResult {
 func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int, checkInfo: Bool = false, infoAllowed: Bool = true,
                cashKnown: Double? = nil) -> BuyResult {
     let clock = TimedScope("upgrade: one stat bought"); defer { clock.end() }
-    guard let (first, firstCard) = findCard(info, table: state.table) else {
-        state.unavailable.insert(info.key)
-        return BuyResult(note: "its card was not found on the \(info.key.tab.rawValue) tab")
+    let search = searchCard(info, table: state.table)
+    guard case .found(let first, let firstCard) = search else {
+        // What the screen showed is kept: nothing else says why the card was missed.
+        let file = "upgrade-card-not-found-\(captureStamp().name).png"
+        if let shot = look() { keepPicture(shot.image, to: "\(outDir)/\(file)") }
+        var listSearched = false
+        if case .notOnTab = search { listSearched = true }
+        let misses = state.cardMisses[info.key, default: 0] + 1
+        state.cardMisses[info.key] = misses
+        let tab = info.key.tab.rawValue
+        let what = listSearched ? "its card was not found on the \(tab) tab" : "the \(tab) tab was not read to its end, and its card not found"
+        guard !CardMiss.givenUp(listSearched: listSearched, foundBefore: state.cardsFound.contains(info.key), misses: misses) else {
+            state.unavailable.insert(info.key)
+            return BuyResult(note: "\(what): not looked for again this battle (\(file))")
+        }
+        return BuyResult(note: "\(what): looked for again at the next visit (\(file))")
     }
+    state.cardsFound.insert(info.key)
+    state.cardMisses[info.key] = nil
     var seen = first, card = firstCard
     // A price not read: the card once more, and with none still, nothing is bought blind.
     if card.price == nil, !card.maxed, let (again, againCard) = cardAgain(info, table: state.table) { (seen, card) = (again, againCard) }
