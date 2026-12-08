@@ -1,11 +1,11 @@
 // The STATS tab's survival rows, read with every wave: what the tower took and what kept it up.
 //
 // Damage Taken (Tower, Wall), Bonus Health Gained (From Death Wave), Health Regenerated
-// (Lifesteal, Tower Health Regen, Wall Health Regen, Recovery Packages) and Damage Blocked (seven
-// layers) are running totals for the battle. TheTowerSDK's survival model fits its hits to totals,
+// (Lifesteal, Tower Health Regen, Wall Health Regen, Recovery Packages) and Damage Blocked (eight
+// layers, The Dome among them since game build 1320) are running totals for the battle. TheTowerSDK's survival model fits its hits to totals,
 // and a wave's worth pins it far better than the ten the old loop's sweeps gave.
 //
-// The four sections stand just above Utility in the list: 21.2 rows' height with their headings,
+// The four sections stand just above Utility in the list: 22.2 rows' height with their headings,
 // against the 25.6 one screenshot of the list shows. Each wave's film of STATS stops with Damage
 // Taken's heading at the top of the list's view, and that frame is read for them (Home.swift).
 // (Until 2026-12-05 the Utility visit dragged on to them for a second picture, about a second and

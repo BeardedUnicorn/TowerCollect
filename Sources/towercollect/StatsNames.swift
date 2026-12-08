@@ -15,17 +15,23 @@ import Synchronization
 // was in more than 14 of them. Sections and rows are in the list's own order, top to bottom, as
 // the --stats-survey of 2026-12-01 met them. A row the game adds is not here: it stays as read
 // and is counted as unmatched until it is added.
+//
+// Game build 1320 (v30) added two rows, which makes 144: "Smite" under Damage, after Chain
+// Lightning, and "The Dome" at the end of Damage Blocked, as the --stats-survey of 2026-12-07
+// met them. Until they were here every sweep set both aside, and the list map (StatsListMap)
+// stood two rows short below them, so the stop at Total Enemies cut off Summoned Enemies.
 
 let statsCatalog: [(section: String, rows: [String])] = [
     ("Battle Report", ["Game Time", "Real Time", "Coins Earned", "Coins Per Hour", "Cells Earned", "Cells Per Hour"]),
     ("Records", ["Highest Coins / Minute", "Largest Wave Skip", "Most Coins From Wave Skip", "Most Cells From Wave Skip", "Largest Smart Missile Stack",
                  "Largest Golden Combo", "Most Coins From Golden Combo", "Largest Inner Landmine Charge"]),
-    ("Damage", ["Damage Dealt", "Projectiles", "Rend Armor", "Death Ray", "Thorns", "Orbs", "Land Mines", "Chain Lightning", "Smart Missiles",
+    ("Damage", ["Damage Dealt", "Projectiles", "Rend Armor", "Death Ray", "Thorns", "Orbs", "Land Mines", "Chain Lightning", "Smite", "Smart Missiles",
                 "Inner Land Mines", "Poison Swamp", "Death Wave", "Black Hole", "Flame Bot", "Attack Chip", "Electrons"]),
     ("Damage Taken", ["Tower", "Wall"]),
     ("Bonus Health Gained", ["From Death Wave"]),
     ("Health Regenerated", ["Lifesteal", "Tower Health Regen", "Wall Health Regen", "Recovery Packages"]),
-    ("Damage Blocked", ["Defense %", "Defense Absolute", "Chrono Field", "Chain Thunder", "Flame Bot", "Primordial Collapse", "Negative Mass Projector"]),
+    ("Damage Blocked", ["Defense %", "Defense Absolute", "Chrono Field", "Chain Thunder", "Flame Bot", "Primordial Collapse", "Negative Mass Projector",
+                        "The Dome"]),
     ("Utility", ["Recovery Packages", "Free Attack Upgrade", "Free Defense Upgrade", "Free Utility Upgrade", "Enemy Attack Levels Skipped",
                  "Enemy Health Levels Skipped"]),
     ("Counts", ["Projectiles Count", "Land Mines Spawned", "Thunder Bot Stuns", "Waves Skipped", "Death Defy", "Hits Absorbed By Energy Shield", "Nuke",

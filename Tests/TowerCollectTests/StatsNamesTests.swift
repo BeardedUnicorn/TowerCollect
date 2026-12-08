@@ -8,7 +8,12 @@ import Testing
 @Suite struct StatsNamesTests {
     @Test func theCatalogIsTheListTheSweepsSaw() {
         #expect(statsCatalog.count == 16)
-        #expect(statsCatalog.reduce(0) { $0 + $1.rows.count } == 142)
+        #expect(statsCatalog.reduce(0) { $0 + $1.rows.count } == 144)
+        // The two rows game build 1320 (v30) added, where the --stats-survey of 2026-12-07 met them.
+        #expect(StatsNames.rows(of: "Damage").firstIndex(of: "Smite") == StatsNames.rows(of: "Damage").firstIndex(of: "Chain Lightning").map { $0 + 1 })
+        #expect(StatsNames.rows(of: "Damage Blocked").last == "The Dome")
+        #expect(StatsNames.row("Smite", in: "Damage") == "Smite")
+        #expect(StatsNames.row("The Dome", in: "Damage Blocked") == "The Dome")
         #expect(Array(statsCatalog[11].rows) == statNames)
         // Every name is found as itself, and no two rows of a section are one name once the
         // lookalikes are made one.
