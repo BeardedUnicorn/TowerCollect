@@ -843,4 +843,38 @@ extension SharedStateTests {
         #expect(kept.held == 100_000)
         #expect(kept.buys.map(\.levels) == [1])
     }
+
+    // 2026-12-07, wave 130: one level of Enemy Health Level Skip planned, by a level lower than
+    // the card's. Its card said $408,160 with $456,520 on hand, and the tap left $48,350 of the
+    // $72,565 held.
+    @Test func aLevelDearerThanPlannedIsNotTappedOutOfTheHeldCash() {
+        // Its 77th to 80th levels of the battle, as the table has them.
+        let skip = UpgradeInfo(key: UpgradeKey(tab: .utility, index: 12), name: "Enemy Health Level Skip", stat: "Enemy Health Level Skip", maxLevel: 4,
+                               prices: [380_076, 393_957, 408_163, 422_696])
+        let gained = skip.prices.firstIndex { shownCash($0) == 408_160 }!
+        let planned = skip.cost(gained: gained - 1, levels: 1)!
+        #expect(levelsWithinReserve(skip, gained: gained, wanted: 1, cash: 456_520, held: 72_565, allowance: planned) == 0)
+        // With the cash for it over the held, and the plan's, it is bought.
+        #expect(levelsWithinReserve(skip, gained: gained, wanted: 1, cash: 72_565 + skip.prices[gained], held: 72_565, allowance: skip.prices[gained]) == 1)
+        #expect(levelsWithinReserve(skip, gained: gained, wanted: 1, cash: 72_565 + skip.prices[gained] - 1, held: 72_565, allowance: skip.prices[gained]) == 0)
+    }
+
+    @Test func aBurstIsCutToWhatLeavesTheHeldCash() {
+        let damage = sdkTable.named("Damage")!
+        let held = 72_565.0
+        // Cash for five levels over the held, and ten wanted: five, and what they cost leaves the held.
+        let cash = held + damage.cost(gained: 42, levels: 5)! + 1
+        let fit = levelsWithinReserve(damage, gained: 42, wanted: 10, cash: cash, held: held, allowance: .infinity)
+        #expect(fit == 5)
+        #expect(cash - damage.cost(gained: 42, levels: fit)! >= held)
+        // The plan's cash for the buy is the most it spends, whatever is on hand.
+        #expect(levelsWithinReserve(damage, gained: 42, wanted: 10, cash: 1e12, held: held, allowance: damage.cost(gained: 42, levels: 3)!) == 3)
+        // The plan's own count fits its own cost, the levels as planned.
+        #expect(levelsWithinReserve(damage, gained: 42, wanted: 10, cash: 1e12, held: held, allowance: damage.cost(gained: 42, levels: 10)!) == 10)
+        // The cash not read: the plan's cash alone decides.
+        #expect(levelsWithinReserve(damage, gained: 42, wanted: 10, cash: nil, held: held, allowance: damage.cost(gained: 42, levels: 4)!) == 4)
+        // Under the held already (a cash misread at the plan, or levels the count missed): nothing.
+        #expect(levelsWithinReserve(damage, gained: 42, wanted: 10, cash: held - 1, held: held, allowance: .infinity) == 0)
+        #expect(levelsWithinReserve(damage, gained: 42, wanted: 0, cash: 1e12, held: held, allowance: .infinity) == 0)
+    }
 }
