@@ -207,3 +207,67 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         }
     }
 }
+
+extension SharedStateTests {
+/// The watch from home, as Home.swift drives it, with the events it writes. It uses the driver's
+/// state and the run's folder, so it runs with the other suites that do.
+@Suite struct DemonWatchFromHomeTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+
+    /// A Second Wind at wave 64, then the watch's start and three seconds of a battle screen with
+    /// no Demon Mode button on it, with `cards` as the export said. The kinds of event written.
+    private func secondWindWatched(cards: (secondWind: Bool, demonMode: Bool)?) throws -> (kinds: [String], watched: Bool, armedAt: Date?) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let (outBefore, optionsBefore, demonBefore) = (outDir, options, driver.demon)
+        defer { (outDir, options, driver.demon) = (outBefore, optionsBefore, demonBefore) }
+        outDir = folder
+        options.demonOnSecondWind = true
+        driver.demon = DemonWatch()
+        driver.demon.cards = cards
+
+        _ = driver.demon.saw(sighting(0, 0, wave: 63))
+        _ = driver.demon.saw(sighting(1, 0, wave: 64))
+        let watched = demonWatchOn
+        // Called whatever Home's gate says: neither may start the watch for a card preset without both cards.
+        armDemonWatch(first: nil)
+        let context = try #require(CGContext(data: nil, width: 642, height: 951, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 642, height: 951))
+        let blank = try #require(context.makeImage())
+        let pixels = try #require(Pixels(blank))
+        let window = GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1)
+        for seconds in [0.0, 1.5, 3.0] {
+            _ = demonModeFrame(blank, pixels: pixels, health: nil, in: window, at: at.addingTimeInterval(seconds))
+        }
+        let text = (try? String(contentsOfFile: "\(folder)/events.jsonl", encoding: .utf8)) ?? ""
+        let kinds = text.split(separator: "\n").compactMap { line in
+            (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])?["kind"] as? String
+        }
+        return (kinds, watched, driver.demon.armedAt)
+    }
+
+    // The Push preset of 2026-12-08 (Tier 14): Second Wind, no Demon Mode. Its Second Wind at
+    // wave 64 armed the watch, which looked for the button for three seconds and gave up.
+    @Test func aSecondWindWithNoDemonModeInTheCardPresetStartsNoWatch() throws {
+        let push = try secondWindWatched(cards: (secondWind: true, demonMode: false))
+        #expect(!push.watched)
+        #expect(push.armedAt == nil)
+        #expect(!push.kinds.contains("demonModeArmed"))
+        #expect(!push.kinds.contains("demonModeTap"))
+        // No Second Wind in the preset (a count read wrong): the same.
+        let none = try secondWindWatched(cards: (secondWind: false, demonMode: true))
+        #expect(!none.watched && none.armedAt == nil && none.kinds.isEmpty)
+    }
+
+    @Test func withBothCardsOrNoneKnownTheWatchStartsAsBefore() throws {
+        for cards in [(secondWind: true, demonMode: true), nil] as [(secondWind: Bool, demonMode: Bool)?] {
+            let run = try secondWindWatched(cards: cards)
+            #expect(run.watched)
+            // No button for three seconds: given up, and said.
+            #expect(run.kinds == ["demonModeArmed", "demonModeTap"])
+        }
+    }
+}
+}

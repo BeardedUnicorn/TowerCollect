@@ -328,7 +328,7 @@ struct DemonWatch: Sendable {
     /// way to read the bar, or none read for three seconds, it is tapped once enabled, as before
     /// the watch: held for a health it cannot see, the battle could be lost with it unused.
     mutating func look(button: DemonButtonState?, health: HealthRead?, knownMax: String?, healthReadable: Bool, at now: Date) -> DemonStep {
-        guard due != nil else { return .hold }
+        guard armed else { return .hold }
         switch button {
         case nil:
             let since = buttonMissingSince ?? now
@@ -486,6 +486,11 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
     }
 }
 
+/// Whether home watches for Demon Mode's button now: Demon Mode is due, and the card preset in
+/// use has both cards (`DemonWatch.armed`). A Second Wind of a preset without Demon Mode still
+/// makes it due, but starts no watch: until 2026-12-08 it looked for the button three seconds,
+/// kept a picture and gave up, every Second Wind of the Push preset.
+var demonWatchOn: Bool { options.demonOnSecondWind && driver.demon.armed }
 
 /// Second Wind has fired (`DemonWatch.armed`): the watch. Home already reads the health bar on
 /// every frame the stream hands over (Home.swift); while Demon Mode is due it finds the button on
@@ -496,7 +501,7 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
 /// sweeps, gems and perks waited.)
 /// Records the watch's start, the first time Demon Mode is found due: the event and a line.
 func armDemonWatch(first: CGImage?) {
-    guard let due = driver.demon.due, driver.demon.armedAt == nil else { return }
+    guard driver.demon.armed, let due = driver.demon.due, driver.demon.armedAt == nil else { return }
     let readable = !healthTemplates.isEmpty
     do {
         driver.demon.armedAt = Date()

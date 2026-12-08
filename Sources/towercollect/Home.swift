@@ -130,7 +130,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     clickWindow = window
     // A trip that ended on STATS, or the modal opened by hand: closed.
     if let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
-    if options.demonOnSecondWind, driver.demon.due != nil { armDemonWatch(first: nil) }
+    if demonWatchOn { armDemonWatch(first: nil) }
     let began = Date()
     var frame: Int? = nil, seen = false
     let barKnown = !healthTemplates.isEmpty
@@ -161,7 +161,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             }
         }
         // Demon Mode, when it is due: its button on every frame.
-        if options.demonOnSecondWind, driver.demon.due != nil, let pixels = Pixels(image),
+        if demonWatchOn, let pixels = Pixels(image),
            demonModeFrame(image, pixels: pixels, health: health, in: window, at: now) {
             return .turn
         }
