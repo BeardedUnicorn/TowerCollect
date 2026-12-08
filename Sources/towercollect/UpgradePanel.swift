@@ -659,6 +659,8 @@ struct BuyResult {
     var levelBefore: Int? = nil
     /// The card showed the stat at the buy's aim or past it: nothing was wanted.
     var alreadyThere = false
+    /// The buy was ended, or not begun, to keep the cash the plan holds (`levelsWithinReserve`).
+    var heldBack = false
     /// The level the stat's info pop-up said, and the one its price said when that was another.
     var levelByInfo: Int? = nil
     var levelByPrice: Int? = nil
@@ -684,8 +686,12 @@ struct BuyResult {
 /// by (`BuyCount`). The game is paused, so nothing else moves either. A card that cannot be read
 /// after a burst is found again; if it still cannot, the burst is counted by the cash and a
 /// picture is kept. `taps` is what the visit has left.
+///
+/// No burst takes the cash under `held` (the plan's: the interest reserve or `keepCash`), nor the
+/// buy past what the plan gave it: each is sized by the cash the panel shows then
+/// (`levelsWithinReserve`), and the buy ends where none fits.
 func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: inout Int, checkInfo: Bool = false, infoAllowed: Bool = true,
-               cashKnown: Double? = nil) -> BuyResult {
+               cashKnown: Double? = nil, held: Double = 0) -> BuyResult {
     let clock = TimedScope("upgrade: one stat bought"); defer { clock.end() }
     let search = searchCard(info, table: state.table)
     guard case .found(let first, let firstCard) = search else {
@@ -769,8 +775,25 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     // stands); and a look for it only when neither is known. (Not the live reading of the top left:
     // a big drop by an earlier buy waits there for a second reading, and the count would be credited
     // with levels the cash never paid for.)
-    var tally = BuyCount(info, start: state.levels.gained(info.key), cash: seen.upgradePanel.cash ?? cashKnown ?? cashNow())
+    let cashAtStart = seen.upgradePanel.cash ?? cashKnown ?? cashNow()
+    var tally = BuyCount(info, start: state.levels.gained(info.key), cash: cashAtStart)
     var misses = 0, burstSize = 1
+    /// The cash as last known: the panel's after each burst, and where that did not read, less
+    /// what the burst's taps cost had each bought.
+    var cashLeft = cashAtStart
+    /// The levels the next burst may buy with the held cash kept, and the plan's cash for this buy.
+    func fits() -> Int {
+        levelsWithinReserve(info, gained: tally.start + tally.levels, wanted: wanted - tally.levels, cash: cashLeft, held: held,
+                            allowance: buy.cost - tally.cost)
+    }
+    guard fits() > 0 else {
+        let next = info.cost(gained: tally.start, levels: 1).map { " costs $\(abbreviated($0))" } ?? " is past the table"
+        result.note = "at level \(levelNow) its next level\(next): " + (cashLeft.map { $0 - held < buy.cost } ?? false
+            ? "that would take the $\(abbreviated(cashLeft ?? 0)) on hand under the $\(abbreviated(held)) held"
+            : "more than the $\(abbreviated(buy.cost)) planned for it")
+        result.heldBack = true
+        return result
+    }
     /// Takes a look's count into the levels and the result. Gives the levels newly counted.
     func counted(gained: Int?, cash: Double?) -> Int {
         let got = tally.saw(gained: gained, cash: cash)
@@ -782,7 +805,14 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         return got
     }
     while tally.levels < wanted, taps > 0, !stopRequested, !card.maxed {
-        let size = min(burstSize, wanted - tally.levels, taps)
+        let fit = fits()
+        guard fit > 0 else {
+            result.note = "stopped at +\(tally.levels) of \(wanted): the next level would take the cash under the $\(abbreviated(held)) held, or past the $\(abbreviated(buy.cost)) planned"
+            result.heldBack = true
+            return result
+        }
+        let size = min(burstSize, fit, taps)
+        let costIfAllBuy = info.cost(gained: tally.start + tally.levels, levels: size)
         let cardRegion = CGRect(x: max(0, card.across - 0.15), y: max(0, 1 - card.down - 0.05), width: 0.3, height: 0.1)
         burst(pointIn(seen.window, fx: card.across, fy: card.down), count: size)
         taps -= size
@@ -827,7 +857,12 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         let got = counted(gained: now, cash: after.upgradePanel.cash)
         seen = after
         card = again
-        if let cash = after.upgradePanel.cash { result.cashAfter = cash }
+        if let cash = after.upgradePanel.cash {
+            result.cashAfter = cash
+            cashLeft = cash
+        } else if let had = cashLeft, let cost = costIfAllBuy {
+            cashLeft = had - cost
+        }
         if got > 0 {
             misses = 0
             burstSize = 10
@@ -868,13 +903,14 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         guard let info = state.table[buy.key] else { continue }
         // The cash left pays for no level of it: not looked for, and not tapped.
         let gained = state.levels.gained(info.key)
-        if let cash = cashKnown, gained >= 0, gained < info.prices.count, shownCash(info.prices[gained]) > cash {
+        if let cash = cashKnown, gained >= 0, gained < info.prices.count, shownCash(info.prices[gained]) > cash - plan.held {
             recordEvent("upgradeBought", ["stat": info.name, "planned": buy.levels, "levels": 0, "cost": 0.0, "level": state.levels.level(info.key),
-                                          "gained": gained, "taps": 0, "cashBefore": cash, "aim": buy.aim, "note": "the cash left does not pay for a level"])
+                                          "gained": gained, "taps": 0, "cashBefore": cash, "aim": buy.aim, "held": plan.held,
+                                          "note": "the cash left, less what is held, does not pay for a level"])
             continue
         }
         let result = buyLevels(info, buy: buy, state: state, taps: &taps, checkInfo: !state.infoRead.contains(buy.key),
-                               infoAllowed: !infoTried.contains(buy.key), cashKnown: cashKnown)
+                               infoAllowed: !infoTried.contains(buy.key), cashKnown: cashKnown, held: plan.held)
         infoTried.insert(buy.key)
         if result.levelByInfo != nil { state.infoRead.insert(buy.key) }
         let cashBefore = result.cashBefore ?? cashKnown
@@ -892,6 +928,8 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let by = result.countedBy { line["countedBy"] = by }
         if let note = result.note { line["note"] = note }
         line["aim"] = buy.aim
+        line["held"] = plan.held
+        if result.heldBack { line["heldBack"] = true }
         // Where the buy stood in the preset's order, when the visit made them in another (by tab).
         if let index = plan.buys.firstIndex(of: buy), index != place { line["planOrder"] = index + 1 }
         if let level = result.levelBefore { line["levelBefore"] = level }

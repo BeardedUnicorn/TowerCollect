@@ -816,6 +816,26 @@ struct PlannedBuy: Sendable, Equatable {
 /// preset ("Health to 1850", then "to 1950") is not bought again for rungs it has passed.
 func levelsStillWanted(_ buy: PlannedBuy, levelNow: Int) -> Int { max(0, min(buy.levels, buy.aim - levelNow)) }
 
+/// How many of `wanted` levels can be tapped, with `gained` already gained, without taking the
+/// cash under what the plan holds (`held`: the interest reserve or the preset's `keepCash`) and
+/// without spending more than the plan gave the buy (`allowance`).
+///
+/// The plan holds that cash back once, by the levels it believed. A card can say a higher level
+/// (free levels since), whose prices are higher, and taps can buy levels the count misses: the
+/// planned count was tapped all the same, and what it cost over the plan came out of the held cash
+/// (112 of 4,525 buying visits to 2026-12-08 ended under the $72,565 held; 2026-12-07 wave 130:
+/// one level planned, its card at $408,160 with $456,520 on hand, and $48,350 left). So every
+/// burst is sized by the cash the panel shows then. `cash` is as the panel writes it: the game
+/// cuts, so there is at least that much, and the table's prices are whole. Nil when it was not
+/// read: the allowance alone decides.
+func levelsWithinReserve(_ info: UpgradeInfo, gained: Int, wanted: Int, cash: Double?, held: Double, allowance: Double) -> Int {
+    guard wanted > 0 else { return 0 }
+    // A hair over, so levels priced from the plan's own sums are not cut by a rounding.
+    var budget = allowance * (1 + 1e-9)
+    if let cash = cash { budget = min(budget, cash - held) }
+    return info.affordable(gained: gained, cash: budget, limit: wanted)
+}
+
 struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
     var cash: Double = 0

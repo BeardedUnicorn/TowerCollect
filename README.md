@@ -876,6 +876,15 @@ already paid the $5,000, since kills refill the cash before a wave ends: the res
 The Cash workshop enhancement, which raises the cap, is not counted; an account with utility
 enhancements is told so.
 
+The held cash is kept at the taps too, not only in the plan. The plan prices its levels by the
+levels the tool believes, and a card can say a higher level (free levels since), whose prices are
+higher; taps can also buy levels the count misses. So each burst of taps is sized by the cash the
+panel shows then: it buys no level that would take the cash under what is held, and a buy spends
+no more than the plan gave it. A buy ended or not begun for that says so (`note`, and
+`"heldBack": true` on its `upgradeBought` line, which has what was held as `held`); what it left
+is planned again at the next visit. (Until 2026-12-08 the planned count was tapped whatever it
+cost: 112 of 4,525 buying visits ended under the $72.6K held, two of them with under $4K left.)
+
 **Levels.** The panel shows no levels, so they come from the game's own export, `tool_export.json`
 in its container under `~/Library/Containers` (or where `TOWER_TOOL_EXPORT` says). The game
 rewrites it every five minutes, in a battle too, with every stat's in-run level, the workshop
