@@ -32,6 +32,33 @@ func waveThree() -> Reading {
     return reading
 }
 
+/// Tier 7, wave 1521, as the panel showed it on game build 1320 (v30), where Ray's attack is
+/// twice Basic's (out/2026-12-07T19-21-38/2026-12-07T19-24-34-700.png).
+func waveFifteenTwentyOne() -> Reading {
+    var reading = Reading()
+    reading.tier = 7
+    reading.panelWave = 1521
+    reading.enemies = [
+        "Basic": ["52%", "6.36T", "1.87B", "2.13", "1.05"],
+        "Fast": ["15%", "6.36T", "1.87B", "8.28", "1.05"],
+        "Tank": ["16%", "31.80T", "1.87B", "1.28", "5.10"],
+        "Ranged": ["13%", "6.36T", "1.87B", "2.55", "1.05"],
+        "Boss": ["0%", "127.20T", "1.87B", "0.85", "13.00"],
+        "Protector": ["4%", "3.81T", "1.87B", "0.85", "2.10"],
+        "Vampire": ["5%", "12.72T", "1.87B", "0.85", "200.00"],
+        "Scatter": ["5%", "12.72T", "938.08M", "1.28", "200.00"],
+        "Ray": ["5%", "6.36T", "3.75B", "0.85", "500.00"],
+        "Saboteur": ["0%", "127.20T", "0.00", "4.46", "1000.00"],
+        "Commander": ["0%", "127.20T", "0.00", "0.43", "1000.00"],
+        "Overcharge": ["0%", "127.20T", "1.03K", "0.43", "1000.00"],
+    ]
+    reading.activeEnemies = 33
+    reading.spawnRate = 39
+    reading.attackSkips = 155
+    reading.healthSkips = 151
+    return reading
+}
+
 @Suite struct RepairTests {
     @Test func lookalikeCharactersBecomeDigits() {
         #expect(repairNumber("O") == "0")
@@ -149,6 +176,44 @@ func waveThree() -> Reading {
         reading.settleRepeatedCells()
         #expect(reading.enemies["Fast"]![1] == "9.99")
         #expect(!reading.complete)
+    }
+
+    @Test func aRayWhoseAttackIsTwiceBasicsIsComplete() {
+        let reading = waveFifteenTwentyOne()
+        #expect(reading.cellsAgree)
+        #expect(reading.complete)
+        // Every pair the run of 2026-12-07 19:21 recorded: the panel cuts both to two decimals.
+        for (basic, ray) in [("1.82B", "3.65B"), ("1.83B", "3.67B"), ("1.84B", "3.68B"), ("1.84B", "3.69B"), ("1.85B", "3.71B"),
+                             ("1.86B", "3.72B"), ("1.86B", "3.73B"), ("1.87B", "3.74B")] {
+            var other = waveFifteenTwentyOne()
+            for name in ["Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampire"] { other.enemies[name]![2] = basic }
+            other.enemies["Ray"]![2] = ray
+            #expect(other.cellsAgree, "\(basic) and \(ray)")
+        }
+    }
+
+    @Test func aRayWhoseAttackIsNeitherBasicsNorTwiceItIsIncomplete() {
+        var reading = waveFifteenTwentyOne()
+        reading.enemies["Ray"]![2] = "3.15B"
+        #expect(!reading.cellsAgree)
+        reading.enemies["Ray"]![2] = "3.75M"
+        #expect(!reading.cellsAgree)
+        reading.enemies["Ray"]![2] = "1.87B"
+        #expect(reading.cellsAgree)
+        var early = waveThree()
+        early.enemies["Ray"]![2] = "1.68"
+        #expect(!early.cellsAgree)
+    }
+
+    @Test func aSlipInAnotherRowsAttackIsOutvotedBesideARayAtTwice() {
+        var reading = waveFifteenTwentyOne()
+        // A 7 read as a 1.
+        reading.enemies["Tank"]![2] = "1.81B"
+        #expect(!reading.cellsAgree)
+        reading.settleRepeatedCells()
+        #expect(reading.enemies["Tank"]![2] == "1.87B")
+        #expect(reading.enemies["Ray"]![2] == "3.75B")
+        #expect(reading.complete)
     }
 
     @Test func massIsPinnedBySaboteurMass() {

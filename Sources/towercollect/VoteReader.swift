@@ -733,7 +733,9 @@ struct Reading: Sendable {
         let groups: [(names: [String], column: Int)] = [
             (["Vampire", "Scatter", "Ray"], 0),
             (["Basic", "Fast", "Ranged", "Ray"], 1), (["Saboteur", "Commander", "Overcharge"], 1),
-            (["Basic", "Fast", "Tank", "Boss", "Protector", "Vampire", "Ray"], 2),
+            // Ray's attack is not in this group: since build 1320 it is twice the others' (see
+            // `cellsAgree`), and as the odd one out it would keep a real slip from being outvoted.
+            (["Basic", "Fast", "Tank", "Boss", "Protector", "Vampire"], 2),
             (["Protector", "Vampire", "Ray"], 3),
             (["Basic", "Fast", "Ranged"], 4), (["Saboteur", "Commander", "Overcharge"], 4),
         ]
@@ -828,6 +830,11 @@ struct Reading: Sendable {
     /// -70.3%, but boss speed +50%" (wave 1500) takes health from 20 times Basic to 5.93 times and
     /// speed from the Protector's to the Tank's. "Bosses have x8 health" (wave 5638) multiplies
     /// either by eight. The -70.3% is that account's figure; another account's may differ.
+    ///
+    /// Ray's attack was Basic's in every reading up to game build 1301. From build 1320 (v30) it
+    /// is twice Basic's: 3.65B beside 1.82B at wave 1505 and 3.75B beside 1.87B at wave 1521, on
+    /// all 13 waves of the Tier 7 run of 2026-12-07 19:21. Either is taken, so a run recorded
+    /// before the update still reads complete when it is read again.
     var cellsAgree: Bool {
         func cell(_ name: String, _ column: Int) -> String? {
             guard let values = enemies[name], values.count > column else { return nil }
@@ -840,7 +847,7 @@ struct Reading: Sendable {
         func amount(_ text: String?) -> Double? { text.flatMap(panelAmount) }
         // Health 1, attack 2, speed 3, mass 4.
         guard same(["Basic", "Fast", "Ranged", "Ray"], 1), same(["Saboteur", "Commander", "Overcharge"], 1), same(["Vampire", "Scatter"], 1),
-              same(["Basic", "Fast", "Tank", "Boss", "Protector", "Vampire", "Ray"], 2),
+              same(["Basic", "Fast", "Tank", "Boss", "Protector", "Vampire"], 2),
               same(["Protector", "Vampire", "Ray"], 3), same(["Tank", "Scatter"], 3), same(["Commander", "Overcharge"], 3),
               same(["Boss", "Protector"], 3) || same(["Boss", "Tank"], 3),
               same(["Basic", "Fast", "Ranged"], 4), same(["Vampire", "Scatter"], 4), same(["Saboteur", "Commander", "Overcharge"], 4),
@@ -855,8 +862,8 @@ struct Reading: Sendable {
         // instead). An exact multiple has to fall inside the range the other cell stands for: a
         // looser test lets a 3 read as a 5 through ("2.13T" as "2.15T" beside five times 426.70B).
         // The two Boss forms that come from the -70.3% perk are measured, not exact, and keep 1%.
-        func range(_ name: String) -> (low: Double, high: Double)? {
-            guard let text = cell(name, 1), let m = firstMatch(#"^\d+\.\d{2}([KMBTqsOND]?)$"#, in: text),
+        func range(_ name: String, _ column: Int = 1) -> (low: Double, high: Double)? {
+            guard let text = cell(name, column), let m = firstMatch(#"^\d+\.\d{2}([KMBTqsOND]?)$"#, in: text),
                   let value = panelAmount(text), let unit = panelAmount("1" + String(text.suffix(m[1].count))) else { return nil }
             return (value - 0.005 * unit, value + 0.01 * unit)
         }
@@ -869,7 +876,13 @@ struct Reading: Sendable {
             guard let mass = amount(cell(name, 4)), let saboteur = amount(cell("Saboteur", 4)) else { return false }
             return abs(mass - saboteur * fraction) < massFractionTolerance
         }
-        return multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44])
+        // Ray's attack: Basic's as written, or twice it, by the same ranges.
+        func rayAttackFits() -> Bool {
+            if same(["Basic", "Ray"], 2) { return true }
+            guard let own = range("Ray", 2), let base = range("Basic", 2), base.low > 0 else { return false }
+            return 2 * base.low * (1 - 1e-6) < own.high && 2 * base.high * (1 + 1e-6) > own.low
+        }
+        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44])
             && multiple("Protector", [0.6]) && multiple("Vampire", [2])
             && massFractionsOfSaboteur.allSatisfy { massFraction($0.name, $0.fraction) }
     }

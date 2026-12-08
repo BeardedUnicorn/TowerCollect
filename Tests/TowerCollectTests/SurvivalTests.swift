@@ -35,12 +35,13 @@ private func origin(headingAt rows: Double, pitch: Double = 0.0277) -> Double {
 }
 
 @Suite struct SurvivalSectionsTests {
-    @Test func theFourSectionsHaveFourteenRows() {
-        #expect(survivalKeys.count == 14)
+    @Test func theFourSectionsHaveFifteenRows() {
+        #expect(survivalKeys.count == 15)
         #expect(survivalKeys.first == "Damage Taken/Tower")
         #expect(survivalKeys.contains("Bonus Health Gained/From Death Wave"))
         #expect(survivalKeys.contains("Health Regenerated/Recovery Packages"))
-        #expect(survivalKeys.last == "Damage Blocked/Negative Mass Projector")
+        // The Dome came with game build 1320 (v30).
+        #expect(survivalKeys.last == "Damage Blocked/The Dome")
     }
 
     @Test func theFormsTheseRowsWriteAreTaken() {
@@ -56,7 +57,7 @@ private func origin(headingAt rows: Double, pitch: Double = 0.0277) -> Double {
         let words = page(origin: origin(headingAt: 2.0))
         let placed = survivalRowsPlaced(words)
         #expect(placed.rows.map(\.key) == survivalKeys)
-        #expect(placed.found == 14)
+        #expect(placed.found == 15)
         let heading = try? #require(placed.headingY)
         #expect(abs((heading ?? 0) - (0.27 + 2.0 * 0.0277)) < 0.002)
         // Utility's own Recovery Packages, a row further down, is not Health Regenerated's.
@@ -66,7 +67,7 @@ private func origin(headingAt rows: Double, pitch: Double = 0.0277) -> Double {
     @Test func aRowWhoseLabelWasMissedIsPlacedByTheOthers() {
         let words = page(origin: origin(headingAt: 2.0), left: ["Damage Blocked/Chrono Field"])
         let placed = survivalRowsPlaced(words)
-        #expect(placed.found == 13)
+        #expect(placed.found == 14)
         #expect(placed.rows.map(\.key) == survivalKeys)
     }
 
