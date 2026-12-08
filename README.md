@@ -79,7 +79,8 @@ run the folder before it was of, and so does a start by hand in the middle of a 
 "Runs and battles").
 
 It does the same when the tool's text recognition has stopped working for a minute, or at once
-when a request to it has not come back for 15 seconds (see "When readings are incomplete"): the
+when a request to it has not come back for 15 seconds, or when it has begun to fail three times
+within two minutes though it answered in between (see "When readings are incomplete"): the
 tool writes what it has and ends itself with status 75, and `./capture` starts it again, with
 `"reason": "recognition"` on the `relaunched` event. These starts count towards the same three in
 ten minutes.

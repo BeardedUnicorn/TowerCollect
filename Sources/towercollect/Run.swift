@@ -411,7 +411,8 @@ func runStats() -> Never {
         if options.stats { takeCounts() }
         reportCamera()
         let failingSince = recogniser.failingSince
-        if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck) {
+        if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck,
+                                       failingsBegun: recogniser.failingsBegun) {
             restartForRecognition()
         } else if let since = failingSince, started.timeIntervalSince(since) >= RecogniserOutage.patience, !outageSaid {
             outageSaid = true

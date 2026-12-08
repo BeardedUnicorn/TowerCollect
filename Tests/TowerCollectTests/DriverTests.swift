@@ -125,6 +125,18 @@ private let tile = ("Wave 5", 0.582, 0.568)
         #expect(RecogniserOutage.exitCode == 75)
     }
 
+    /// The live run of 2026-12-07 20:14: a hang, an answer, a hang, twenty seconds apart.
+    @Test func aRecogniserThatFailsOnAndOffEndsTheRunAtTheThirdFailingInTwoMinutes() {
+        let begun = [0.0, 22, 42].map { start.addingTimeInterval($0) }
+        #expect(!RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(30), underScript: true, failingsBegun: Array(begun.prefix(2))))
+        #expect(RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(43), underScript: true, failingsBegun: begun))
+        #expect(RecogniserOutage.restartDue(failingSince: begun[2], now: start.addingTimeInterval(43), underScript: true, failingsBegun: begun))
+        // Three spread over an hour are three passing troubles, and a run started by hand carries on.
+        let spread = [0.0, 1200, 2400].map { start.addingTimeInterval($0) }
+        #expect(!RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(2401), underScript: true, failingsBegun: spread))
+        #expect(!RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(43), underScript: false, failingsBegun: begun))
+    }
+
     @Test func aRunStartedByHandOrARecogniserThatAnswersCarriesOn() {
         #expect(!RecogniserOutage.restartDue(failingSince: start, now: start.addingTimeInterval(3600), underScript: false))
         #expect(!RecogniserOutage.restartDue(failingSince: nil, now: start.addingTimeInterval(3600), underScript: true))
