@@ -131,6 +131,8 @@ final class Recogniser: @unchecked Sendable {
     private var failed: String? = nil
     /// When the failing began: the first failed request since the last one that answered.
     private var failedAt: Date? = nil
+    /// When each failing of the last ten minutes began (`RecogniserOutage.restartDue`).
+    private var begun: [Date] = []
     private var asked = 0
     /// TOWER_RECOGNISER_CPU=1 runs every request on the CPU.
     private var onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
@@ -154,6 +156,13 @@ final class Recogniser: @unchecked Sendable {
         return failed == nil ? nil : failedAt
     }
 
+    /// When each failing of the last ten minutes began, whether or not a request answered after.
+    var failingsBegun: [Date] {
+        lock.lock()
+        defer { lock.unlock() }
+        return begun
+    }
+
     /// The words, or nil when the request failed.
     func words(_ image: CGImage, region: CGRect?, level: VNRequestTextRecognitionLevel) -> [Word]? {
         lock.lock()
@@ -166,7 +175,13 @@ final class Recogniser: @unchecked Sendable {
             defer { lock.unlock() }
             let before = failed
             failed = failure
-            if failure == nil { failedAt = nil } else if before == nil { failedAt = Date() }
+            if failure == nil {
+                failedAt = nil
+            } else if before == nil {
+                let now = Date()
+                failedAt = now
+                begun = begun.filter { now.timeIntervalSince($0) < 600 } + [now]
+            }
             return before
         }
         // One request at a time, the driver's first (`RecognitionGate`). A request that has hung
@@ -209,6 +224,7 @@ final class Recogniser: @unchecked Sendable {
         self.request = request
         failed = nil
         failedAt = nil
+        begun = []
         lock.unlock()
     }
 
@@ -317,15 +333,26 @@ let recognitionGate = RecognitionGate()
 /// (and will start again) ends after a minute of it, with `exitCode`. Until then STATS is read by
 /// glyph (`StatsLayout`), and the looks that need the recogniser (gems, sweeps) wait. A run
 /// started by hand carries on like that, and says once that starting it again would help.
+///
+/// A recogniser can also fail on and off: a request hangs, the next answers, the one after
+/// hangs. Each answer ended the minute's count, so the live run of 2026-12-07 20:14 went on like
+/// that for 3 minutes 42 seconds (twelve hangs of 15 s, twenty seconds apart) before one failing
+/// lasted the minute; ten waves had no row and STATS was not read meanwhile. A third failing
+/// begun within two minutes ends the run as a minute of one does.
 enum RecogniserOutage {
     static let patience: TimeInterval = 60
+    /// Failings begun within `flapWindow` that end the run, though requests answered in between.
+    static let flapLimit = 3
+    static let flapWindow: TimeInterval = 120
     /// The status that asks `./capture` to start the tool again (EX_TEMPFAIL).
     static let exitCode: Int32 = 75
     /// Whether `./capture` started this process: it says how many times it has started it again.
     static var underScript: Bool { environment["TOWER_CAPTURE_RELAUNCH"] != nil }
 
-    static func restartDue(failingSince: Date?, now: Date, underScript: Bool, stuck: Bool = false) -> Bool {
-        guard underScript, let since = failingSince else { return false }
+    static func restartDue(failingSince: Date?, now: Date, underScript: Bool, stuck: Bool = false, failingsBegun: [Date] = []) -> Bool {
+        guard underScript else { return false }
+        if failingsBegun.filter({ now.timeIntervalSince($0) <= flapWindow }).count >= flapLimit { return true }
+        guard let since = failingSince else { return false }
         // A request that hangs holds the recogniser until the process ends: no use waiting a minute.
         return stuck || now.timeIntervalSince(since) >= patience
     }

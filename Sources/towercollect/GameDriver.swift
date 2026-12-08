@@ -264,13 +264,14 @@ func stopNow(code: Int32 = 0) -> Never {
     endProgram(code)
 }
 
-/// Ends a run that `./capture` started, its recogniser having failed for a minute
-/// (`RecogniserOutage`), for the script to start the tool again. Everything screenshotted is read
+/// Ends a run that `./capture` started, its recogniser having failed for a minute or three times
+/// in two (`RecogniserOutage`), for the script to start the tool again. Everything screenshotted is read
 /// and written first, as at any stop; the game is left as it is, and the new process sets it up
 /// from there.
 func restartForRecognition() -> Never {
-    let why = recogniser.failure ?? "no answer"
-    print(timePrefix(stamp()) + paint("✗ text recognition has failed for a minute (\(why)). Ending this run for ./capture to start the tool again: a new process can read text.", .bold, .red))
+    let often = recogniser.failingsBegun.filter { Date().timeIntervalSince($0) <= RecogniserOutage.flapWindow }.count
+    let why = recogniser.failure ?? (often >= RecogniserOutage.flapLimit ? "it failed \(often) times in two minutes, answering in between" : "no answer")
+    print(timePrefix(stamp()) + paint("✗ text recognition has failed for a minute or keeps failing (\(why)). Ending this run for ./capture to start the tool again: a new process can read text.", .bold, .red))
     recordEvent("recogniserRestart", ["failure": why])
     stopNow(code: RecogniserOutage.exitCode)
 }
