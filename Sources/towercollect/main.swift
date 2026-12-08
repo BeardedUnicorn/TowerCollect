@@ -147,6 +147,10 @@
 //   --upgrades-plan [preset]  Print the levels the game's export gives, its age, every card
 //                          preset with the upgrade preset it is bought by, and what the preset
 //                          ("auto" when none is named) would buy now. Clicks nothing.
+//   --upgrades-replay <run folder> [preset]  Play a kept run again (out/<run>: the cash and free
+//                          upgrades its exports say it had) and print what the preset ("auto":
+//                          the run's card preset's) would have bought by each wave, beside what
+//                          the run did. With --upgrade-presets, another file's. Clicks nothing.
 //   --upgrades-probe       Close the modal, set the upgrade panel's multiplier to x1, and print the
 //                          cards of each tab, scrolling each list down and back. Taps the tabs, the
 //                          multiplier and the lists, never a price. Keeps a picture of each tab.

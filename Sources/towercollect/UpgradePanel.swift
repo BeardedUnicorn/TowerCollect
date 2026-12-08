@@ -247,6 +247,8 @@ final class UpgradeState: @unchecked Sendable {
     var researchLevels: [Int] = []
     /// What has been said of the interest reserve, so each is said once.
     var interestSaid: Set<String> = []
+    /// Whose turn it is this battle, for a preset whose stats take turns (`bracketMinutes`).
+    var turns = BracketTurns()
 
     /// Whether this battle's levels are known: it was seen from its start, or an export of it has
     /// been read.
@@ -314,6 +316,7 @@ final class UpgradeState: @unchecked Sendable {
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
+        turns = BracketTurns()
         choose(from: export)
     }
 
@@ -328,6 +331,7 @@ final class UpgradeState: @unchecked Sendable {
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
+        turns = BracketTurns()
         choose(from: export)
     }
 
@@ -357,7 +361,7 @@ final class UpgradeState: @unchecked Sendable {
     }
 
     func plan(wave: Int, cash: Double) -> UpgradePlan? {
-        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable, interest: interestReserve()) }
+        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable, interest: interestReserve(), turns: turns) }
     }
 
     /// The cash a wave's most interest needs, by the Interest / Wave level counted now and the labs
@@ -959,6 +963,8 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     }
     state.boughtLevels += total
     state.spent += cost
+    // The turns move on with a visit that bought: one that bought nothing leaves them as they were.
+    if total > 0 { state.turns = plan.turns }
     state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
     if let waiting = plan.waitingFor {
         say(paint("  next: \(waiting.name), \(waiting.levels) more" + (waiting.cost.map { " for $\(abbreviated($0))" } ?? ""), .dim))
@@ -1037,7 +1043,8 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     recordEvent("upgradeVisit", held.merging(["why": why, "preset": state.preset?.name ?? "", "levels": result.levels, "cost": result.cost,
                                  "seconds": (seconds * 100).rounded() / 100, "paused": paused.paused, "stats": result.lines.count,
                                  "cardPreset": state.cardPreset ?? "", "waiting": state.waiting ?? "",
-                                 "interestReserve": state.interestReserve()?.cash ?? 0]) { first, _ in first })
+                                 "interestReserve": state.interestReserve()?.cash ?? 0,
+                                 "cashPerMinute": (state.levels.cashPerMinute() ?? 0).rounded()]) { first, _ in first })
 }
 
 /// The order a visit makes its buys in: the tab on show first, then the others, each in the order
@@ -1233,7 +1240,8 @@ func showUpgradePlan(_ asked: String) {
     let chosen = choosePreset(asked, from: presets, cardPreset: export.cardPreset)
     guard let preset = chosen.preset else { fail("--upgrades-plan: \(chosen.why)") }
     print("preset \(preset.name) (\(chosen.why)): free upgrades counted on for \(preset.freeHorizonWaves) waves, $\(abbreviated(preset.keepCash)) kept"
-          + (preset.everyWaves.map { ", a visit every \($0) wave\($0 == 1 ? "" : "s")" } ?? ", a visit when the export is written"))
+          + (preset.everyWaves.map { ", a visit every \($0) wave\($0 == 1 ? "" : "s")" } ?? ", a visit when the export is written")
+          + (preset.bracketMinutes.map { minutes in ", turns of \(minutes) min of cash" + (levels.cashPerMinute().map { " ($\(abbreviated($0 * minutes)) at $\(abbreviated($0)) a minute)" } ?? " (the cash a minute is not known: a strict order until it is)") } ?? ""))
     print("")
     print("  " + "upgrade".padding(toLength: 24, withPad: " ", startingAt: 0) + "workshop   run   gained   free/wave   target")
     for entry in preset.buy {
@@ -1242,7 +1250,8 @@ func showUpgradePlan(_ asked: String) {
         print("  " + info.name.padding(toLength: 24, withPad: " ", startingAt: 0)
               + padLeft(String(levels.workshopLevel(entry.key)), 8) + padLeft(String(levels.level(entry.key)), 6)
               + padLeft(String(levels.gained(entry.key)), 9) + padLeft(rate, 12)
-              + padLeft(entry.to.map(String.init) ?? "max", 9) + (entry.fromWave.map { " from W\($0)" } ?? ""))
+              + padLeft(entry.gain.map { "\(entry.target(workshop: levels.workshopLevel(entry.key), maxLevel: info.maxLevel)) (+\($0))" } ?? entry.to.map(String.init) ?? "max", entry.gain == nil ? 9 : 16)
+              + (entry.fromWave.map { " from W\($0)" } ?? "") + (entry.brackets > 1 ? " x\(entry.brackets) brackets" : ""))
     }
     print("")
     let interest = table.interest.flatMap { interest in table.named(interest.upgrade).map { interest.reserve(level: levels.level($0.key), labs: export.researchLevels) } }

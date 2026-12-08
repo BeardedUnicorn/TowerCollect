@@ -398,7 +398,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1: Orbs goes no higher than 4")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Orbs", "to": 5 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm, buy entry 1 has no \"to\" (a level, or \"max\")")) {
+        #expect(throws: UpgradeError("preset Farm, buy entry 1 has no \"to\" (a level, or \"max\") and no \"gain\" (levels gained this battle)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Orbs" } ] } }"#)
         }
         #expect(throws: UpgradeError("preset Farm has no \"buy\" list")) { try parse(#"{ "Farm": {} }"#) }
@@ -438,14 +438,52 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
     }
 
     @Test func aKeyThatMeansNothingIsRefused() {
-        #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: fromWave, notes, stat, to, why)")) {
+        #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: brackets, fromWave, gain, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: buy, cardPresets, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: bracketMinutes, buy, cardPresets, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.
         #expect((try? parse(#"{ "Farm": { "_was": 1, "buy": [ { "stat": "Health", "to": 5, "_old": 9 } ] } }"#))?.count == 1)
+    }
+
+    @Test func anEntryMaySayTheLevelsToGainInPlaceOfTheLevel() throws {
+        let presets = try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "gain": 300 }, { "stat": "Damage", "to": 1800 } ] } }"#)
+        #expect(presets["Farm"]?.buy == [PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 300),
+                                         PresetEntry(key: key("Damage"), name: "Damage", to: 1800, fromWave: nil)])
+        // The level it is after goes with the workshop's, and no higher than the stat does.
+        let entry = PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 300)
+        #expect(entry.target(workshop: 2500, maxLevel: 6000) == 2800)
+        #expect(entry.target(workshop: 5900, maxLevel: 6000) == 6000)
+        #expect(throws: UpgradeError("preset Farm, buy entry 1 has both \"to\" and \"gain\": an entry has one")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 2800, "gain": 300 } ] } }"#)
+        }
+        for bad in ["0", "2.5", "\"max\""] {
+            #expect(throws: UpgradeError("preset Farm, buy entry 1: \"gain\" is a whole number of levels, 1 or more")) {
+                try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "gain": \#(bad) } ] } }"#)
+            }
+        }
+        #expect(throws: UpgradeError("preset Farm, buy entry 1: Orbs goes no higher than 4")) {
+            try parse(#"{ "Farm": { "buy": [ { "stat": "Orbs", "gain": 5 } ] } }"#)
+        }
+    }
+
+    @Test func aPresetMayHaveItsStatsTakeTurns() throws {
+        let presets = try parse(#"{ "Push": { "bracketMinutes": 0.5, "buy": [ { "stat": "Health", "gain": 50, "brackets": 3 }, { "stat": "Damage", "to": "max" } ] }, "Farm": { "buy": [] } }"#)
+        #expect(presets["Push"]?.bracketMinutes == 0.5)
+        #expect(presets["Push"]?.buy.map(\.brackets) == [3, 1])
+        #expect(presets["Farm"]?.bracketMinutes == nil)
+        for bad in ["0", "-1", "\"one\""] {
+            #expect(throws: UpgradeError("preset Push: bracketMinutes is a number of minutes, more than 0")) {
+                try parse(#"{ "Push": { "bracketMinutes": \#(bad), "buy": [] } }"#)
+            }
+        }
+        for bad in ["0", "1.5"] {
+            #expect(throws: UpgradeError("preset Push, buy entry 1: \"brackets\" is a whole number, 1 or more")) {
+                try parse(#"{ "Push": { "buy": [ { "stat": "Health", "to": "max", "brackets": \#(bad) } ] } }"#)
+            }
+        }
     }
 
     @Test func aFileThatIsNotJSONSaysWhere() {
@@ -584,6 +622,122 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(plan.buys[2].aim == 1000 - 12 && plan.buys[2].fromLevel == 888 && plan.buys[2].levels == 100)
     }
 
+    @Test func aGainIsCountedFromTheWorkshopsLevel() {
+        // Health: workshop 1500, 1563 in the run (63 gained). Gain 70 is level 1570, seven more.
+        let gain = PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 70)
+        let plan = planPurchases(UpgradePreset(name: "Farm", buy: [gain]), table: sdkTable, levels: levels, wave: 334, cash: 1e12)
+        #expect(plan.buys.map(\.levels) == [7])
+        #expect(plan.buys.first?.aim == 1570 && plan.buys.first?.fromGained == 63)
+        // One already passed is not bought, and one past the stat's highest stops there.
+        let passed = PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 60)
+        #expect(planPurchases(UpgradePreset(name: "Farm", buy: [passed]), table: sdkTable, levels: levels, wave: 334, cash: 1e12).buys.isEmpty)
+        let past = PresetEntry(key: key("Critical Factor"), name: "Critical Factor", to: nil, fromWave: nil, gain: 100)
+        #expect(planPurchases(UpgradePreset(name: "Farm", buy: [past]), table: sdkTable, levels: levels, wave: 334, cash: 1e12).buys.first?.aim == 150)
+    }
+
+    // The levels of a battle whose last two exports are 300 seconds apart, the cash earned between
+    // them $600K: $120K a minute.
+    private var levelsWithARate: RunLevels {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        var first = export(at: at), second = export(at: at.addingTimeInterval(300))
+        first.cashEarned = 1_000_000; first.realTime = 2310
+        second.cashEarned = 1_600_000; second.realTime = 2610
+        levels.adopt(first, table: sdkTable)
+        levels.adopt(second, table: sdkTable)
+        return levels
+    }
+
+    @Test func theCashAMinuteIsByTheLastTwoExports() {
+        #expect(levelsWithARate.cashPerMinute() == 120_000)
+        // One export only: the whole battle so far. None, or one that does not say: not known.
+        var one = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        #expect(one.cashPerMinute() == nil)
+        var only = export(at: at)
+        only.cashEarned = 2_610_440
+        one.adopt(only, table: sdkTable)
+        #expect(one.cashPerMinute() == 60_000)
+        // The same export read again does not make the rate one over no time.
+        one.adopt(only, table: sdkTable)
+        #expect(one.cashPerMinute() == 60_000)
+        #expect(levels.cashPerMinute() == nil)
+        #expect(parseGameExport(["CashEarnedThisRound": 1_977_766_871.8], path: "", writtenAt: at).cashEarned == 1_977_766_871.8)
+    }
+
+    @Test func statsTakeTurnsOfABracketEach() {
+        // $120K a minute and half a minute a turn: $60K each. Health from 63 gained, Damage from 42.
+        let health = sdkTable.named("Health")!, damage = sdkTable.named("Damage")!
+        let preset = UpgradePreset(name: "Push", bracketMinutes: 0.5, buy: [entry("Health", nil), entry("Damage", nil)])
+        let healthTurn = health.affordable(gained: 63, cash: 60_000, limit: 9999), damageTurn = damage.affordable(gained: 42, cash: 60_000, limit: 9999)
+        let both = health.cost(gained: 63, levels: healthTurn)! + damage.cost(gained: 42, levels: damageTurn)!
+        let plan = planPurchases(preset, table: sdkTable, levels: levelsWithARate, wave: 334, cash: both)
+        #expect(plan.bracket == 60_000)
+        #expect(plan.buys.map(\.name) == ["Health", "Damage"])
+        #expect(plan.buys.map(\.levels) == [healthTurn, damageTurn])
+        // Both have had their turn: the next round begins with Health, which the cash no longer covers.
+        #expect(plan.waitingFor?.name == "Health")
+        #expect(plan.turns.onTurn == key("Health") && plan.turns.served.isEmpty && plan.turns.spent == 0)
+        // More cash goes round again, and a stat's turns in one plan are one buy.
+        let twice = planPurchases(preset, table: sdkTable, levels: levelsWithARate, wave: 334, cash: both * 3)
+        #expect(twice.buys.map(\.name) == ["Health", "Damage"])
+        #expect(twice.buys[0].levels > healthTurn && twice.buys[1].levels > damageTurn)
+        // Without the cash a minute, the list is the strict order it was.
+        let strict = planPurchases(preset, table: sdkTable, levels: levels, wave: 334, cash: both)
+        #expect(strict.bracket == nil && strict.buys.map(\.name) == ["Health"])
+    }
+
+    @Test func aTurnCashDoesNotCoverIsKeptUntilTheNextPlan() {
+        let health = sdkTable.named("Health")!
+        let preset = UpgradePreset(name: "Push", bracketMinutes: 0.5, buy: [entry("Health", nil), entry("Damage", nil)])
+        let part = health.cost(gained: 63, levels: 3)!
+        let first = planPurchases(preset, table: sdkTable, levels: levelsWithARate, wave: 334, cash: part)
+        #expect(first.buys.map(\.levels) == [3])
+        #expect(first.waitingFor?.name == "Health")
+        #expect(first.turns == BracketTurns(served: [], onTurn: key("Health"), spent: part))
+        // The next plan goes on with Health's turn where it stopped: what is left of its $60K.
+        var levels = levelsWithARate
+        levels.bought(key("Health"), levels: 3, at: at.addingTimeInterval(400))
+        let rest = health.affordable(gained: 66, cash: 60_000 - part, limit: 9999)
+        let next = planPurchases(preset, table: sdkTable, levels: levels, wave: 335, cash: 1e6, turns: first.turns)
+        #expect(next.buys.first?.name == "Health")
+        #expect(next.buys.map(\.name).prefix(2) == ["Health", "Damage"])
+        // Health's first turn ends with its bracket; it is bought again only on the next round.
+        let alone = planPurchases(preset, table: sdkTable, levels: levels, wave: 335, cash: health.cost(gained: 66, levels: rest)!, turns: first.turns)
+        #expect(alone.buys.map(\.levels) == [rest])
+        #expect(alone.turns.served == [key("Health")] && alone.waitingFor?.name == "Damage")
+    }
+
+    @Test func aTurnIsOneLevelAtTheLeastAndAsManyBracketsAsTheEntrySays() {
+        // Max Recovery's rows soon cost more than a small bracket: a turn still buys one.
+        let recovery = sdkTable.named("Max Recovery")!
+        var first = export(at: at), second = export(at: at.addingTimeInterval(300))
+        first.cashEarned = 0; first.realTime = 2310
+        second.cashEarned = 50; second.realTime = 2610
+        var slow = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        slow.adopt(first, table: sdkTable)
+        slow.adopt(second, table: sdkTable)
+        let preset = UpgradePreset(name: "Push", bracketMinutes: 1, buy: [entry("Max Recovery", nil), entry("Damage", nil)])
+        let plan = planPurchases(preset, table: sdkTable, levels: slow, wave: 334, cash: recovery.prices[0])
+        #expect(plan.bracket == 10)
+        #expect(plan.buys.map(\.levels) == [1])
+        #expect(plan.waitingFor?.name == "Damage")
+        // Three brackets a turn: three times the cash goes on the stat before the next has its turn.
+        let health = sdkTable.named("Health")!
+        var heavy = entry("Health", nil)
+        heavy.brackets = 3
+        let weighted = UpgradePreset(name: "Push", bracketMinutes: 0.5, buy: [heavy, entry("Damage", nil)])
+        let turn = health.affordable(gained: 63, cash: 180_000, limit: 9999)
+        let buys = planPurchases(weighted, table: sdkTable, levels: levelsWithARate, wave: 334, cash: health.cost(gained: 63, levels: turn)!).buys
+        #expect(buys.map(\.levels) == [turn])
+    }
+
+    @Test func aTurnEndsWhenItsEntryIsMet() {
+        // Health wants two levels only: its turn is over with them, and Damage has the next.
+        let preset = UpgradePreset(name: "Push", bracketMinutes: 0.5, buy: [entry("Health", 1565), entry("Damage", nil)])
+        let plan = planPurchases(preset, table: sdkTable, levels: levelsWithARate, wave: 334, cash: 30_000)
+        #expect(plan.buys.map(\.name) == ["Health", "Damage"])
+        #expect(plan.buys.first?.levels == 2)
+    }
+
     // The bug of the mid-run starts: the plan is made from the levels the tool believes (the
     // export's, or the workshop's), and the card says the stat is further on. Each rung is held to
     // its own aim, and a rung already passed is not bought again.
@@ -599,6 +753,50 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(levelsStillWanted(low, levelNow: 2404) == 0 && levelsStillWanted(high, levelNow: 2404) == 0)
         // Never more than planned: the cash was planned for those.
         #expect(levelsStillWanted(high, levelNow: 1700) == 100)
+    }
+}
+
+@Suite struct ReplayTests {
+    // Ten waves that earn $1,000 each over 100 seconds, with one free attack level a wave.
+    private var run: ReplayRun {
+        ReplayRun(tier: 7, cardPreset: "Farm", workshop: [.attack: [805, 99, 79, 130, 79, 118], .defense: [1500, 0], .utility: [149]],
+                  eligible: [key("Damage")], labs: [],
+                  points: [ReplayPoint(wave: 10, earned: 10_000, seconds: 100, free: [.attack: 10, .defense: 0, .utility: 0])])
+    }
+
+    @Test func whatTheExportsSayIsSharedOverTheWavesBetween() {
+        let middle = run.at(4)
+        #expect(middle.earned == 4000 && middle.seconds == 40 && middle.free[.attack] == 4)
+        #expect(run.at(10).earned == 10_000 && run.at(12).earned == 10_000)
+        #expect(replayCheckpoints(lastWave: 91) == [10, 25, 50, 91])
+        #expect(replayCheckpoints(lastWave: 3229) == [50, 100, 200, 300, 500, 1000, 2000, 3000, 3229].suffix(8))
+    }
+
+    @Test func aPresetIsBoughtWithTheRunsCashAndFreeLevels() {
+        let health = sdkTable.named("Health")!
+        let preset = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 500)])
+        let result = replayPreset(preset, run: run, table: sdkTable, checkpoints: [10])
+        let end = try! #require(result.checkpoints.last)
+        // All the cash went on Health, as far as it goes; the free levels all landed on Damage.
+        #expect(end.gained[key("Health")] == health.affordable(gained: 0, cash: 10_000, limit: 500))
+        #expect(end.spent == health.cost(gained: 0, levels: end.gained[key("Health")]!)!)
+        #expect(end.gained[key("Damage")] == 10 && end.free[key("Damage")] == 10)
+        #expect(end.cash == 10_000 - end.spent)
+        // A rung within reach is met, and the wave it was met at is said.
+        let small = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 5)])
+        let met = replayPreset(small, run: run, table: sdkTable, checkpoints: [10])
+        #expect(met.checkpoints.last?.gained[key("Health")] == 5)
+        #expect(met.finished[key("Health")] == 1)
+    }
+
+    @Test func freeLevelsMoveTheRowsCashPays() {
+        // Damage is bought and gets the free levels too: its ten free levels are rows cash did not pay for.
+        let damage = sdkTable.named("Damage")!
+        let preset = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Damage"), name: "Damage", to: nil, fromWave: nil, gain: 2000)])
+        let end = try! #require(replayPreset(preset, run: run, table: sdkTable, checkpoints: [10]).checkpoints.last)
+        let bought = end.gained[key("Damage")]! - 10
+        #expect(bought > 0 && bought < damage.affordable(gained: 0, cash: 10_000, limit: 2000))
+        #expect(end.spent <= 10_000)
     }
 }
 
@@ -743,7 +941,11 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(try parseOptions(["--upgrades-plan", "Farm", "--upgrade-presets", "p.json"]).upgradesPlan == "Farm")
         #expect(throws: OptionError("--upgrades does not go with --no-stats")) { try parseOptions(["--no-stats", "--upgrades", "auto"]) }
         #expect(throws: OptionError("--upgrade-taps goes with --upgrades")) { try parseOptions(["--no-upgrades", "--upgrade-taps", "5"]) }
-        #expect(throws: OptionError("--upgrade-presets goes with --upgrades or --upgrades-plan")) { try parseOptions(["--no-upgrades", "--upgrade-presets", "p.json"]) }
+        #expect(throws: OptionError("--upgrade-presets goes with --upgrades, --upgrades-plan or --upgrades-replay")) { try parseOptions(["--no-upgrades", "--upgrade-presets", "p.json"]) }
+        // A replay names its run folder, and may name the preset; it drives nothing.
+        let replay = try parseOptions(["--upgrades-replay", "out/run", "Push", "--upgrade-presets", "p.json"])
+        #expect(replay.upgradesReplay == "out/run" && replay.upgradesReplayPreset == "Push" && !replay.stats && replay.upgrades == nil)
+        #expect(try parseOptions(["--upgrades-replay", "out/run"]).upgradesReplayPreset == "auto")
         // On by default: by the preset the card preset names, and a run without presets goes on.
         let plain = try parseOptions([])
         #expect(plain.upgrades == "auto" && plain.upgradesByDefault)

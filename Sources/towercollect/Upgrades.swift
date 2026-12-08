@@ -363,6 +363,9 @@ struct GameExport: Sendable {
     /// Seconds of this battle by the clock, and by the game's (which runs at its speed).
     var realTime: Double? = nil
     var gameplayTime: Double? = nil
+    /// All the cash this battle has made so far (`CashEarnedThisRound`): with `realTime`, what the
+    /// battle makes a minute.
+    var cashEarned: Double? = nil
     /// The game's build ("VersionNumber") and the version of its save data.
     var gameVersion: Int? = nil
     var dataVersion: Int? = nil
@@ -385,6 +388,7 @@ struct GameExport: Sendable {
         if let skipped = wavesSkipped { fields["wavesSkipped"] = skipped }
         if let seconds = realTime { fields["realTime"] = (seconds * 10).rounded() / 10 }
         if let seconds = gameplayTime { fields["gameplayTime"] = (seconds * 10).rounded() / 10 }
+        if let earned = cashEarned { fields["cashEarned"] = earned.rounded() }
         if let version = gameVersion { fields["gameVersion"] = version }
         for tab in UpgradeTab.allCases {
             if let run = levels[tab] { fields["\(tab.rawValue)Levels"] = run }
@@ -467,6 +471,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.wavesSkipped = number(field(root, "WavesSkippedThisRound")).map { Int($0) }
     export.realTime = number(field(root, "RealTimeThisRound"))
     export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
+    export.cashEarned = number(field(root, "CashEarnedThisRound"))
     export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
@@ -545,6 +550,9 @@ struct RunLevels: Sendable {
     private(set) var purchases: [Purchase] = []
     /// Levels a card showed beyond the count, since `baseAt`.
     private(set) var seen: [UpgradeKey: Int] = [:]
+    /// What the export before this one said of the battle's cash and clock, when both are of this
+    /// battle: the cash a minute goes by the two.
+    private(set) var earlier: CashClock? = nil
 
     /// A battle beginning at `at`, from the workshop levels of the newest export there is.
     init(table: UpgradeTable, workshopFrom export: GameExport?, at: Date) {
@@ -562,9 +570,25 @@ struct RunLevels: Sendable {
             workshop[info.key] = export.workshopLevel(info.key)
             base[info.key] = export.runLevel(info.key) ?? export.workshopLevel(info.key)
         }
+        // The export before, kept for the cash a minute, when this one is later in the same battle.
+        if let before = self.export.flatMap(CashClock.init), let now = CashClock(export), now.seconds > before.seconds, now.earned >= before.earned {
+            earlier = before
+        }
         self.export = export
         baseAt = export.writtenAt
         seen = [:]
+    }
+
+    /// The cash this battle makes in a minute of the clock, by the game's own count of the cash
+    /// earned: over the time between the last two exports (the game writes one every five minutes),
+    /// or over the whole battle so far when there is one export only. Nil before any export of the
+    /// battle, and from an export that does not say.
+    func cashPerMinute() -> Double? {
+        guard let now = export.flatMap(CashClock.init), now.seconds > 0 else { return nil }
+        if let before = earlier, now.seconds - before.seconds >= CashClock.leastSeconds {
+            return (now.earned - before.earned) / (now.seconds - before.seconds) * 60
+        }
+        return now.earned / now.seconds * 60
     }
 
     mutating func bought(_ key: UpgradeKey, levels: Int, at: Date) {
@@ -611,6 +635,23 @@ struct RunLevels: Sendable {
     }
 }
 
+/// The cash a battle had earned at a moment of its clock, as an export says both.
+struct CashClock: Sendable, Equatable {
+    var earned: Double
+    var seconds: Double
+    /// Two exports nearer than this are not a rate: a few seconds' cash says little.
+    static let leastSeconds = 30.0
+
+    init(earned: Double, seconds: Double) {
+        self.earned = earned
+        self.seconds = seconds
+    }
+    init?(_ export: GameExport) {
+        guard let earned = export.cashEarned, let seconds = export.realTime else { return nil }
+        self.init(earned: earned, seconds: seconds)
+    }
+}
+
 /// Whether an export was written during the battle under way: a round was on, on this tier, at a
 /// wave not past the one the driver has seen, and after the battle began (when that is known).
 func exportBelongs(_ export: GameExport, battleBegan: Date?, tier: Int?, wave: Int?) -> Bool {
@@ -630,10 +671,21 @@ func exportBelongs(_ export: GameExport, battleBegan: Date?, tier: Int?, wave: I
 struct PresetEntry: Sendable, Equatable {
     var key: UpgradeKey
     var name: String
-    /// The in-run level to reach; nil is the upgrade's highest.
+    /// The in-run level to reach; nil is the upgrade's highest (or what `gain` says).
     var to: Int?
     /// Not before this wave.
     var fromWave: Int?
+    /// Levels gained this battle to reach, in place of `to`: the workshop's level and this many
+    /// more. Cash prices go by the levels gained, so a rung written this way costs the same
+    /// whatever the workshop's level, and stays where it is when the workshop's is raised.
+    var gain: Int? = nil
+    /// How many of the preset's brackets a turn of this stat is, under `bracketMinutes`.
+    var brackets: Int = 1
+
+    /// The in-run level the entry is after, for a stat whose workshop level is `workshop`.
+    func target(workshop: Int, maxLevel: Int) -> Int {
+        min(gain.map { workshop + $0 } ?? to ?? maxLevel, maxLevel)
+    }
 }
 
 struct UpgradePreset: Sendable, Equatable {
@@ -650,6 +702,10 @@ struct UpgradePreset: Sendable, Equatable {
     /// T14 pushes of 2026-12-04 lasted 3m56s and 5m18s, and were bought for at wave 28 once, and
     /// not at all. Nil: only when the export is written.
     var everyWaves: Int? = nil
+    /// Stats take turns, each spending this many minutes of the battle's cash (`cashPerMinute`)
+    /// before the next has its turn. Nil: the list is a strict order, each entry finished before
+    /// the next is begun.
+    var bracketMinutes: Double? = nil
     var buy: [PresetEntry] = []
 }
 
@@ -669,8 +725,8 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "buy", "cardPresets", "notes", "why"]
-private let presetEntryKeys: Set<String> = ["stat", "to", "fromWave", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "notes", "why"]
+private let presetEntryKeys: Set<String> = ["stat", "to", "gain", "brackets", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
 }
@@ -709,6 +765,10 @@ func parsePresets(_ data: Data, table: UpgradeTable) throws -> [String: UpgradeP
             guard let waves = number(every), waves >= 1, waves == waves.rounded() else { throw UpgradeError("preset \(name): everyWaves is a whole number of waves, 1 or more") }
             preset.everyWaves = Int(waves)
         }
+        if let bracket = body["bracketMinutes"] {
+            guard let minutes = number(bracket), minutes > 0 else { throw UpgradeError("preset \(name): bracketMinutes is a number of minutes, more than 0") }
+            preset.bracketMinutes = minutes
+        }
         if let others = body["cardPresets"] {
             guard let names = others as? [String] else { throw UpgradeError("preset \(name): cardPresets is a list of card preset names") }
             preset.cardPresets = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -730,21 +790,34 @@ func parsePresets(_ data: Data, table: UpgradeTable) throws -> [String: UpgradeP
             guard let stat = entry["stat"] as? String else { throw UpgradeError("\(at) has no \"stat\"") }
             guard let info = table.named(stat) else { throw UpgradeError("\(at): no upgrade is called \"\(stat)\"") }
             var to: Int? = nil
-            if let text = entry["to"] as? String {
+            var gain: Int? = nil
+            if entry["to"] != nil, entry["gain"] != nil {
+                throw UpgradeError("\(at) has both \"to\" and \"gain\": an entry has one")
+            }
+            if let levels = entry["gain"] {
+                guard let more = number(levels), more >= 1, more == more.rounded() else { throw UpgradeError("\(at): \"gain\" is a whole number of levels, 1 or more") }
+                guard Int(more) <= info.maxLevel else { throw UpgradeError("\(at): \(info.name) goes no higher than \(info.maxLevel)") }
+                gain = Int(more)
+            } else if let text = entry["to"] as? String {
                 guard text.lowercased() == "max" else { throw UpgradeError("\(at): \"to\" is a level or \"max\"") }
             } else if let level = number(entry["to"]) {
                 guard level >= 0, level == level.rounded() else { throw UpgradeError("\(at): \"to\" is a whole level") }
                 guard Int(level) <= info.maxLevel else { throw UpgradeError("\(at): \(info.name) goes no higher than \(info.maxLevel)") }
                 to = Int(level)
             } else {
-                throw UpgradeError("\(at) has no \"to\" (a level, or \"max\")")
+                throw UpgradeError("\(at) has no \"to\" (a level, or \"max\") and no \"gain\" (levels gained this battle)")
+            }
+            var brackets = 1
+            if let weight = entry["brackets"] {
+                guard let count = number(weight), count >= 1, count == count.rounded() else { throw UpgradeError("\(at): \"brackets\" is a whole number, 1 or more") }
+                brackets = Int(count)
             }
             var fromWave: Int? = nil
             if let wave = entry["fromWave"] {
                 guard let w = number(wave), w >= 0, w == w.rounded() else { throw UpgradeError("\(at): fromWave is a wave number") }
                 fromWave = Int(w)
             }
-            preset.buy.append(PresetEntry(key: info.key, name: info.name, to: to, fromWave: fromWave))
+            preset.buy.append(PresetEntry(key: info.key, name: info.name, to: to, fromWave: fromWave, gain: gain, brackets: brackets))
         }
         presets[name] = preset
     }
@@ -845,6 +918,16 @@ func overspend(cashBefore: Double?, cashAfter: Double?, held: Double) -> Double?
     return held - after
 }
 
+/// Whose turn it is to be bought, under a preset's `bracketMinutes`: stats take turns in the
+/// order of the list, and a turn is over once its bracket of cash has gone on the stat.
+struct BracketTurns: Sendable, Equatable {
+    /// The stats that have had their turn in the round of turns under way.
+    var served: Set<UpgradeKey> = []
+    /// The stat on turn, and the cash that has gone on it this turn.
+    var onTurn: UpgradeKey? = nil
+    var spent: Double = 0
+}
+
 struct UpgradePlan: Sendable {
     var buys: [PlannedBuy] = []
     var cash: Double = 0
@@ -857,6 +940,40 @@ struct UpgradePlan: Sendable {
     var waitingFor: (name: String, levels: Int, cost: Double?)? = nil
     /// Entries passed over, and why: met, left to free upgrades, not yet their wave.
     var notes: [String] = []
+    /// The cash a turn is, when the preset's stats take turns (`bracketMinutes`) and the battle's
+    /// cash a minute is known. Nil: the list was bought as a strict order.
+    var bracket: Double? = nil
+    /// Whose turn it is once the plan's buys are made.
+    var turns = BracketTurns()
+}
+
+/// What one entry of a preset wants now: its stat's level and levels gained (with what the plan
+/// has already put on the stat), the level it aims at, and how many levels that is.
+private struct EntryWant {
+    var entry: PresetEntry
+    var info: UpgradeInfo
+    var level: Int
+    var gained: Int
+    /// The entry's target less the free levels expected within the preset's horizon.
+    var aim: Int
+    var levels: Int
+}
+
+/// What `entry` wants, or why it wants nothing now (nil with no reason: its level is reached).
+private func entryWant(_ entry: PresetEntry, preset: UpgradePreset, table: UpgradeTable, levels: RunLevels, wave: Int,
+                       unavailable: Set<UpgradeKey>, planned: [UpgradeKey: Int]) -> (want: EntryWant?, note: String?) {
+    guard let info = table[entry.key] else { return (nil, nil) }
+    if let from = entry.fromWave, wave < from { return (nil, "\(info.name): from wave \(from)") }
+    if unavailable.contains(entry.key) { return (nil, "\(info.name): not on the panel") }
+    let level = levels.level(entry.key) + (planned[entry.key] ?? 0)
+    let target = entry.target(workshop: levels.workshopLevel(entry.key), maxLevel: info.maxLevel)
+    let need = target - level
+    guard need > 0 else { return (nil, nil) }
+    let free = levels.freeRate(entry.key).map { Int(($0 * Double(preset.freeHorizonWaves)).rounded(.down)) } ?? 0
+    let want = need - free
+    guard want > 0 else { return (nil, "\(info.name): \(need) to go, left to free upgrades (\(free) expected)") }
+    let gained = levels.gained(entry.key) + (planned[entry.key] ?? 0)
+    return (EntryWant(entry: entry, info: info, level: level, gained: gained, aim: target - free, levels: want), nil)
 }
 
 /// What `cash` buys of `preset` now, in its order. An entry is bought as far as it wants; the
@@ -864,40 +981,107 @@ struct UpgradePlan: Sendable {
 /// after it waits until it is met (a priority list saves up for its next entry).
 ///
 /// An entry wants its target less the level, less the free levels the stat is expected to get
-/// within the preset's horizon, at the rate this battle has given it so far.
+/// within the preset's horizon, at the rate this battle has given it so far. Its target is the
+/// level it names (`to`), or the workshop's level and the levels it names more (`gain`).
 ///
 /// The cash a wave's most interest needs (`interest`) is never spent, nor the preset's `keepCash`:
 /// whichever is more is held, which serves both.
+///
+/// A preset with `bracketMinutes` is bought by turns instead (`planByTurns`), once the battle's
+/// cash a minute is known; until then it too is a strict order.
 func planPurchases(_ preset: UpgradePreset, table: UpgradeTable, levels: RunLevels, wave: Int, cash: Double,
-                   unavailable: Set<UpgradeKey> = [], interest: InterestReserve? = nil) -> UpgradePlan {
+                   unavailable: Set<UpgradeKey> = [], interest: InterestReserve? = nil, turns: BracketTurns = BracketTurns()) -> UpgradePlan {
     var plan = UpgradePlan(cash: cash)
     plan.interest = interest
     plan.held = max(preset.keepCash, interest?.cash ?? 0)
+    plan.turns = turns
+    if let minutes = preset.bracketMinutes, let rate = levels.cashPerMinute(), rate > 0 {
+        plan.bracket = minutes * rate
+        planByTurns(&plan, preset: preset, table: table, levels: levels, wave: wave, unavailable: unavailable, bracket: minutes * rate)
+        return plan
+    }
     var left = max(0, cash - plan.held)
     var planned: [UpgradeKey: Int] = [:]
     for entry in preset.buy {
-        guard let info = table[entry.key] else { continue }
-        if let from = entry.fromWave, wave < from { plan.notes.append("\(info.name): from wave \(from)"); continue }
-        if unavailable.contains(entry.key) { plan.notes.append("\(info.name): not on the panel"); continue }
-        let level = levels.level(entry.key) + (planned[entry.key] ?? 0)
-        let target = min(entry.to ?? info.maxLevel, info.maxLevel)
-        let need = target - level
-        guard need > 0 else { continue }
-        let free = levels.freeRate(entry.key).map { Int(($0 * Double(preset.freeHorizonWaves)).rounded(.down)) } ?? 0
-        let want = need - free
-        guard want > 0 else { plan.notes.append("\(info.name): \(need) to go, left to free upgrades (\(free) expected)"); continue }
-        let gained = levels.gained(entry.key) + (planned[entry.key] ?? 0)
-        let buy = info.affordable(gained: gained, cash: left, limit: want)
-        if buy > 0, let cost = info.cost(gained: gained, levels: buy) {
-            plan.buys.append(PlannedBuy(key: entry.key, name: info.name, levels: buy, cost: cost, fromLevel: level, fromGained: gained, aim: target - free))
+        let (wanted, note) = entryWant(entry, preset: preset, table: table, levels: levels, wave: wave, unavailable: unavailable, planned: planned)
+        if let note = note { plan.notes.append(note) }
+        guard let want = wanted else { continue }
+        let buy = want.info.affordable(gained: want.gained, cash: left, limit: want.levels)
+        if buy > 0, let cost = want.info.cost(gained: want.gained, levels: buy) {
+            plan.buys.append(PlannedBuy(key: entry.key, name: want.info.name, levels: buy, cost: cost, fromLevel: want.level, fromGained: want.gained, aim: want.aim))
             planned[entry.key, default: 0] += buy
             left -= cost
             plan.spent += cost
         }
-        if buy < want {
-            plan.waitingFor = (info.name, want - buy, info.cost(gained: gained + buy, levels: want - buy))
+        if buy < want.levels {
+            plan.waitingFor = (want.info.name, want.levels - buy, want.info.cost(gained: want.gained + buy, levels: want.levels - buy))
             break
         }
     }
     return plan
+}
+
+/// The plan of a preset whose stats take turns (`bracketMinutes`).
+///
+/// A stat's place is that of its first entry that still wants levels, and the turns go round the
+/// stats in the list's order. A turn buys the stat's levels until `bracket` of cash (times the
+/// entry's `brackets`) has gone on it, and always one level at the least, so a level that costs
+/// more than a bracket is still bought; it is over sooner when the entry is met. The turn that
+/// cash does not cover is bought as far as cash goes and the plan stops there: the stat keeps its
+/// turn, and what it has spent of it (`BracketTurns`), until the next plan.
+private func planByTurns(_ plan: inout UpgradePlan, preset: UpgradePreset, table: UpgradeTable, levels: RunLevels, wave: Int,
+                         unavailable: Set<UpgradeKey>, bracket: Double) {
+    var left = max(0, plan.cash - plan.held)
+    var planned: [UpgradeKey: Int] = [:]
+    var noted: Set<String> = []
+    // Every pass buys a level or ends the plan, but for the passes that only begin a round of turns.
+    for _ in 0..<100_000 {
+        var active: [EntryWant] = []
+        for entry in preset.buy where !active.contains(where: { $0.entry.key == entry.key }) {
+            let (wanted, note) = entryWant(entry, preset: preset, table: table, levels: levels, wave: wave, unavailable: unavailable, planned: planned)
+            if let note = note, noted.insert(note).inserted { plan.notes.append(note) }
+            if let want = wanted { active.append(want) }
+        }
+        guard !active.isEmpty else { return }
+        let waiting = active.filter { !plan.turns.served.contains($0.entry.key) }
+        guard let want = waiting.first(where: { $0.entry.key == plan.turns.onTurn }) ?? waiting.first else {
+            plan.turns = BracketTurns()
+            continue
+        }
+        if plan.turns.onTurn != want.entry.key {
+            plan.turns.onTurn = want.entry.key
+            plan.turns.spent = 0
+        }
+        func endTurn() {
+            plan.turns.served.insert(want.entry.key)
+            plan.turns.onTurn = nil
+            plan.turns.spent = 0
+        }
+        let allowance = bracket * Double(want.entry.brackets) - plan.turns.spent
+        var turn = want.info.affordable(gained: want.gained, cash: max(0, allowance), limit: want.levels)
+        if turn == 0 {
+            // Its bracket is spent, to within a level. A turn that has bought nothing buys one level.
+            guard plan.turns.spent == 0 else { endTurn(); continue }
+            turn = 1
+        }
+        let buy = want.info.affordable(gained: want.gained, cash: left, limit: turn)
+        if buy > 0, let cost = want.info.cost(gained: want.gained, levels: buy) {
+            // One buy a stat and aim, however many turns it has had in this plan.
+            if let place = plan.buys.firstIndex(where: { $0.key == want.entry.key && $0.aim == want.aim }) {
+                plan.buys[place].levels += buy
+                plan.buys[place].cost += cost
+            } else {
+                plan.buys.append(PlannedBuy(key: want.entry.key, name: want.info.name, levels: buy, cost: cost, fromLevel: want.level, fromGained: want.gained, aim: want.aim))
+            }
+            planned[want.entry.key, default: 0] += buy
+            left -= cost
+            plan.spent += cost
+            plan.turns.spent += cost
+        }
+        if buy < turn {
+            plan.waitingFor = (want.info.name, turn - buy, want.info.cost(gained: want.gained + buy, levels: turn - buy))
+            return
+        }
+        endTurn()
+    }
 }
