@@ -77,7 +77,7 @@ struct RoundStatsScreen: Sendable {
 /// How ROUND STATS is filmed (ListFilm.swift): TOWER_ROUND_FILM=pages reads it screen by screen
 /// as before, and TOWER_ROUND_FILM=speed,spacing sets the film. The battle is over, so there is
 /// no wave to hurry for: it is dragged slower than the STATS list at home.
-let roundStatsRecording = SweepRecording(environment["TOWER_ROUND_FILM"], speed: 2.4, spacing: 0.5)
+let roundStatsRecording = SweepRecording(environment["TOWER_ROUND_FILM"], speed: 1.8, spacing: 0.4)
 /// The film of the panel's list: its part of the window (`roundStatsList`, in the recogniser's
 /// fractions), pressed from low in it as the screen-by-screen drag is.
 let roundStatsFilmKind = FilmKind(name: "ROUND STATS", region: CGRect(x: roundStatsList.left, y: 1 - roundStatsList.bottom, width: roundStatsList.right - roundStatsList.left,
@@ -91,7 +91,8 @@ private let roundStatsLength = 5.2
 /// moved without its edge rows.
 func roundStatsScreens(_ frames: [(screen: RoundStatsScreen, moving: Bool)]) -> RoundStatsRead {
     var read = RoundStatsRead()
-    for frame in frames { read.add(frame.moving ? frame.screen.withoutItsEdges : frame.screen) }
+    read.filmed = true
+    for frame in frames { read.add(frame.moving ? frame.screen.withoutItsEdges : frame.screen, atRest: !frame.moving) }
     return read
 }
 
@@ -137,8 +138,12 @@ private func filmRoundStats(in window: GameWindow) -> (read: RoundStatsRead, fra
     // A whole list has sixteen sections and about 145 rows: a film that came to much less went
     // wrong somewhere the frames do not show, and the list is read the slow way.
     let sweep = read.sweep
-    // (And it begins with the Battle Report: a film without it did not start at the top.)
-    guard sweep.sections.count >= 10, sweep.rowCount >= 100, sweep.sections.contains(where: { $0.name == "Battle Report" }) else {
+    // (And it begins with the Battle Report: a film without it did not start at the top. A
+    // section that is not one of the game's is a heading misread, and nothing under it can be
+    // trusted to be where it belongs.)
+    let unknown = sweep.sections.map(\.name).filter { !StatsNames.sections.contains($0) }
+    if !unknown.isEmpty { FileHandle.standardError.write("round stats: the film has sections the game has not: \(unknown.joined(separator: ", "))\n".data(using: .utf8)!) }
+    guard unknown.isEmpty, sweep.sections.count >= 10, sweep.rowCount >= 100, sweep.sections.contains(where: { $0.name == "Battle Report" }) else {
         timings.add("ROUND STATS: film dropped", 0)
         FileHandle.standardError.write("round stats: the film read \(sweep.rowCount) rows in \(sweep.sections.count) sections, not the whole list from its top\n".data(using: .utf8)!)
         return nil
@@ -246,11 +251,19 @@ func roundStatsScreen(_ words: [Word], shot: Shot) -> RoundStatsScreen {
 /// the one before ended with.
 struct RoundStatsRead {
     private var screens: [RoundStatsScreen] = []
+    /// The screens are a film's frames: every row is on several of them, so nothing has to be
+    /// guessed from one. Rows that cannot be laid on the frame before are left out of their
+    /// frame, and a row or a section seen on one frame only is left out of the list.
+    var filmed = false
+    /// The screens taken with the list at rest (a film's top and end), by their place: what they
+    /// show is sure, though it is on no other frame whole.
+    private var atRest: Set<Int> = []
 
     private func same(_ a: String, _ b: String) -> Bool { a == b || editDistance(a.lowercased(), b.lowercased()) <= max(1, min(a.count, b.count) / 6) }
 
-    mutating func add(_ screen: RoundStatsScreen) {
+    mutating func add(_ screen: RoundStatsScreen, atRest still: Bool = false) {
         var screen = screen
+        if still { atRest.insert(screens.count) }
         let headless = screen.rows.prefix { $0.section == nil }.count
         if headless > 0, let before = screens.last?.rows, !before.isEmpty {
             let labels = screen.rows.map { $0.label }
@@ -282,7 +295,14 @@ struct RoundStatsRead {
                     placed = true
                 }
             }
-            if !placed { for at in 0..<headless { screen.rows[at].section = before.last?.section } }
+            if !placed, filmed {
+                // Not guessed: the frames either side have these rows under their heading.
+                let kept = Set(headless..<screen.rows.count)
+                screen = RoundStatsScreen(rows: kept.sorted().map { screen.rows[$0] }, down: kept.sorted().map { screen.down[$0] },
+                                          misread: Dictionary(uniqueKeysWithValues: screen.misread.compactMap { kept.contains($0.key) ? ($0.key - headless, $0.value) : nil }))
+            } else if !placed {
+                for at in 0..<headless { screen.rows[at].section = before.last?.section }
+            }
         }
         screens.append(screen)
     }
@@ -298,8 +318,10 @@ struct RoundStatsRead {
     private var reading: (sweep: StatsSweep, misread: [String: String]) {
         var sweep = StatsSweep()
         var asRead: [String: String] = [:]
+        var sure: Set<String> = []
         for (at, screen) in screens.enumerated() {
             var rows = screen.rows
+            if atRest.contains(at) { for row in rows { if let section = row.section { sure.insert("\(section)/\(row.label)") } } }
             if at < screens.count - 1 { for row in rows.indices where screen.down[row] > roundStatsButtonTop { rows[row].value = nil } }
             sweep.add(rows)
             for (row, text) in screen.misread {
@@ -311,11 +333,11 @@ struct RoundStatsRead {
         // Such a row is kept unread even when it was seen once: it is a row, not a line cut by the
         // list's edge, and a row missing says less than a row unread.
         sweep.settle(keeping: Set(asRead.keys))
-        // A row seen once, beside one of nearly the same name seen more often, is that row
-        // misread on a frame taken while the list moved ("Jrbs" for "Orbs").
-        for section in sweep.sections {
-            for row in section.rows where sweep.sightings(of: section.name, row.label) == 1 {
-                if section.rows.contains(where: { $0.label != row.label && same($0.label, row.label) && sweep.sightings(of: section.name, $0.label) > 1 }) {
+        // A film shows every row on several frames: one seen on a single frame is a row misread
+        // while the list moved ("Jrbs" for "Orbs", "Daldge Dtocneu" for a heading), and is not kept.
+        if filmed {
+            for section in sweep.sections {
+                for row in section.rows where sweep.sightings(of: section.name, row.label) < 2 && asRead["\(section.name)/\(row.label)"] == nil && !sure.contains("\(section.name)/\(row.label)") {
                     sweep.remove(row.label, from: section.name)
                 }
             }
