@@ -8,19 +8,23 @@ import { Sections } from './Sections';
 import { Spans } from './Spans';
 import { Strip } from './Strip';
 import { Table } from './Table';
+import { plain, plainSpans } from './plain';
 
 export interface Picking { picked: number; onPick: (row: number) => void }
 
 export function Block({ block, picking }: { block: DashBlock; picking?: Picking }) {
   switch (block.k) {
-    case 'text':
-      return <p className="block-text"><Spans spans={block.spans} /></p>;
+    case 'text': {
+      // A line that was only key hints for the terminal is not drawn at all.
+      const spans = plainSpans(block.spans);
+      return spans.some((span) => span.t.trim() !== '') ? <p className="block-text"><Spans spans={spans} /></p> : null;
+    }
     case 'chart':
       return <Chart block={block} />;
     case 'table':
       return block.table ? (
-        <div>
-          {block.title && <p className="block-title">{block.title}</p>}
+        <div className="card block-table">
+          {block.title && <p className="block-title">{plain(block.title)}</p>}
           <Table table={block.table} onPick={picking?.onPick} picked={picking?.picked} />
         </div>
       ) : null;

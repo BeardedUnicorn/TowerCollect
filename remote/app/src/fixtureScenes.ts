@@ -1,0 +1,60 @@
+// The states a screen can be in, for looking at each with no Firebase: the fixture's data is
+// changed into one of them by the page's address (#scene=paused&tab=presets). Fixture builds
+// only (VITE_FIXTURE=1): nothing here is in the app as it ships.
+
+import type { RemoteStatus } from '@towercollect/protocol';
+import type { Tab } from './App';
+import type { RemoteData, SentCommand } from './remote';
+
+export type Scene = (data: RemoteData) => RemoteData;
+
+const status = (data: RemoteData, part: Partial<RemoteStatus>): RemoteData => ({ ...data, status: data.status ? { ...data.status, ...part } : data.status });
+const idle = (data: RemoteData): RemoteData => ({ ...data, agent: data.agent && { ...data.agent, capture: 'none' } });
+const command = (id: string, type: SentCommand['type'], state: SentCommand['state'], args?: SentCommand['args'], message?: string): SentCommand =>
+  ({ id, type, state, args, message, createdAt: Date.now(), updatedAt: Date.now() });
+
+export const scenes: Record<string, Scene> = {
+  running: (data) => data,
+  paused: (data) => status(data, { state: 'paused' }),
+  failing: (data) => status(data, { recogniserFailing: true }),
+  quiet: (data) => status(data, { quiet: 1 }),
+  stalled: (data) => status(data, { quiet: 2 }),
+  stopping: (data) => status(data, { state: 'stopping' }),
+  tournament: (data) => status(data, { tournament: true, dissonant: null }),
+  normal: (data) => status(data, { dissonant: null }),
+  watching: (data) => status(data, { driving: false }),
+  big: (data) => status(data, { tier: 18, wave: 12_483, battle: 14, relaunches: 2, cashText: '$812.44q', coinsEarnedText: '1.28Q', coinsPerHour: 3.42e17, wavesPerHour: 1125, gemsGained: 132, cardPresetNext: 'Tournament' }),
+  starting: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting' }, status: null, dashStatus: null, panels: null }),
+  stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
+  fresh: (data) => ({ ...idle(data), status: null, hello: null, dashStatus: null, panels: null, catalog: null, widget: null, history: [], viewer: {} }),
+  offline: (data) => ({ ...data, agent: data.agent && { ...data.agent, online: false, lastSeen: Date.now() - 135_000 } }),
+  disconnected: (data) => ({ ...data, connected: false }),
+  'panels-loading': (data) => ({ ...data, panels: null }),
+  'history-loading': (data) => ({ ...data, history: [], historyLoaded: false }),
+  'history-empty': (data) => ({ ...data, history: [], historyLoaded: true, widget: null }),
+  'graphs-waiting': (data) => ({ ...data, hello: null, viewer: {} }),
+  'graphs-asking': (data) => ({ ...data, viewer: {} }),
+  scoped: (data) => ({ ...data, viewer: { ...data.viewer, status: data.dashStatus ? { ...data.dashStatus, scope: 'play320#1' } : undefined } }),
+  toasts: (data) => ({
+    ...data,
+    commands: [
+      command('t1', 'setSpeed', 'running', { speed: 6 }),
+      command('t2', 'setCardPreset', 'done', { name: 'Tournament' }, 'the game changes cards only between battles: Tournament is taken at the main menu before the next battle the tool starts'),
+      command('t3', 'endBattle', 'failed', undefined, 'sent 73 seconds ago: too old to act on'),
+    ],
+  }),
+  'gate-loading': (data) => ({ ...data, access: 'loading' }),
+  'gate-offline': (data) => ({ ...data, access: 'offline' }),
+  'gate-unclaimed': (data) => ({ ...data, access: 'unclaimed' }),
+  'gate-denied': (data) => ({ ...data, access: 'denied' }),
+};
+
+const tabNames: Tab[] = ['live', 'start', 'presets', 'history', 'graphs'];
+
+/// "#scene=paused&tab=presets": the scene (or 'signin', the screen before any of them) and the tab to open on.
+export function readHash(hash: string): { scene: string; tab: Tab } {
+  const asked = new URLSearchParams(hash.replace(/^#/, ''));
+  const scene = asked.get('scene') ?? 'running';
+  const tab = asked.get('tab') as Tab | null;
+  return { scene: scene === 'signin' || scenes[scene] ? scene : 'running', tab: tab && tabNames.includes(tab) ? tab : 'live' };
+}

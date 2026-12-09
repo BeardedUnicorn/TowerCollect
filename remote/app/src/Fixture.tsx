@@ -1,6 +1,23 @@
-import { App } from './App';
+import { useEffect, useState } from 'react';
+import { App, type Tab } from './App';
+import { SignIn } from './SignIn';
 import { useFixtureRemote } from './fixtureRemote';
+import { readHash } from './fixtureScenes';
 
+function Scene({ scene, tab }: { scene: string; tab: Tab }) {
+  return <App remote={useFixtureRemote(scene)} initialTab={tab} />;
+}
+
+/// The app on its kept sample, in the scene and on the tab the address names (fixtureScenes.ts).
 export default function Fixture() {
-  return <App remote={useFixtureRemote()} />;
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const changed = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  const { scene, tab } = readHash(hash);
+  if (scene === 'signin') return <SignIn onSignIn={() => new Promise((done) => setTimeout(done, 1200))} />;
+  // A change of scene starts it afresh: its commands and its timers are the last scene's.
+  return <Scene key={scene + tab} scene={scene} tab={tab} />;
 }

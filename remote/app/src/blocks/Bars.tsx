@@ -1,5 +1,7 @@
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { colour, palette, type DashBar, type DashBlock } from '@towercollect/protocol';
+import type { DashBar, DashBlock } from '@towercollect/protocol';
+import { chrome, colour } from '../theme';
+import { plain } from './plain';
 
 interface ShapeProps { x?: number; y?: number; width?: number; height?: number; payload?: DashBar; background?: { x?: number; width?: number } }
 
@@ -11,9 +13,9 @@ function Marked({ x = 0, y = 0, width = 0, height = 0, payload, background }: Sh
   const middle = y + height / 2;
   return (
     <g>
-      <rect x={left} y={y + 2} width={full} height={Math.max(0, height - 4)} fill={palette.rule} opacity={0.35} rx={2} />
-      <rect x={x} y={y + 2} width={Math.max(0, width)} height={Math.max(0, height - 4)} fill={colour(payload?.c)} rx={2} />
-      <path d={`M${at} ${middle - 7} L${at + 5} ${middle} L${at} ${middle + 7} L${at - 5} ${middle} Z`} fill={palette.text} stroke={palette.ink} strokeWidth={1} />
+      <rect x={left} y={y + 2} width={full} height={Math.max(0, height - 4)} fill={chrome.rule2} opacity={0.35} rx={3} />
+      <rect x={x} y={y + 2} width={Math.max(0, width)} height={Math.max(0, height - 4)} fill={colour(payload?.c)} rx={3} />
+      <path d={`M${at} ${middle - 7} L${at + 5} ${middle} L${at} ${middle + 7} L${at - 5} ${middle} Z`} fill={chrome.text} stroke={chrome.canvas} strokeWidth={1} />
     </g>
   );
 }
@@ -22,8 +24,8 @@ function Marked({ x = 0, y = 0, width = 0, height = 0, payload, background }: Sh
 export function Bars({ block }: { block: DashBlock }) {
   const bars = block.bars ?? [];
   return (
-    <figure className="chart">
-      {block.title && <figcaption className="block-title">{block.title}</figcaption>}
+    <figure className="card chart">
+      {block.title && <figcaption className="block-title">{plain(block.title)}</figcaption>}
       <div className="bars">
         <div className="bars-plot" style={{ height: bars.length * 30 + 8 }}>
           <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 220, height: 200 }}>
@@ -45,7 +47,7 @@ export function Bars({ block }: { block: DashBlock }) {
           ))}
         </ul>
       </div>
-      {block.note && <p className="note">{block.note}</p>}
+      {block.note && <p className="note">{plain(block.note)}</p>}
     </figure>
   );
 }

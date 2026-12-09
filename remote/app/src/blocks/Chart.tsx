@@ -1,7 +1,10 @@
 import { chrome } from '../theme';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { colour, palette, type DashBlock } from '@towercollect/protocol';
-import { abbreviated } from './format';
+import type { DashBlock } from '@towercollect/protocol';
+import { EmptyState } from '../ui';
+import { colour } from '../theme';
+import { abbreviated, count } from './format';
+import { plain } from './plain';
 
 /// A line chart of the block's series: by wave, or by what `x` names.
 export function Chart({ block }: { block: DashBlock }) {
@@ -25,15 +28,15 @@ export function Chart({ block }: { block: DashBlock }) {
   const dots = data.length <= 2;
 
   return (
-    <figure className="chart">
-      {block.title && <figcaption className="block-title">{block.title}</figcaption>}
+    <figure className="card chart">
+      {block.title && <figcaption className="block-title">{plain(block.title)}</figcaption>}
       <ul className="legend">
         {series.map((each, index) => (
           <li key={index}><i style={{ background: colour(each.c) }} />{each.name}</li>
         ))}
       </ul>
       {data.length === 0 ? (
-        <p className="empty">not enough readings yet</p>
+        <EmptyState compact>Not enough readings yet.</EmptyState>
       ) : (
         <div className="plot">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 240 }}>
@@ -41,18 +44,18 @@ export function Chart({ block }: { block: DashBlock }) {
               <CartesianGrid stroke={chrome.rule} vertical={false} />
               <XAxis
                 dataKey="x" type="number" domain={[from, Math.max(to, from + 1)]} allowDecimals={false} tickCount={5}
-                tick={{ fill: palette.muted, fontSize: 11 }} stroke={chrome.rule2} tickLine={false}
+                tick={{ fill: chrome.text2, fontSize: 11 }} stroke={chrome.rule2} tickLine={false} tickFormatter={(value: number) => count(value)}
               />
               <YAxis
                 hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, 100] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
                 tickFormatter={(value: number) => (percent ? `${Math.round(value)}%` : abbreviated(value))}
-                tick={{ fill: palette.muted, fontSize: 11 }} stroke={palette.rule} tickLine={false} axisLine={false}
+                tick={{ fill: chrome.text2, fontSize: 11 }} stroke={chrome.rule} tickLine={false} axisLine={false}
               />
-              {block.zero && !percent && <ReferenceLine y={0} stroke={palette.rule} />}
+              {block.zero && !percent && <ReferenceLine y={0} stroke={chrome.rule2} />}
               <Tooltip
-                isAnimationActive={false} cursor={{ stroke: palette.muted, strokeDasharray: '3 3' }}
-                contentStyle={{ background: palette.ink, border: `1px solid ${chrome.rule2}`, borderRadius: 8, fontSize: 12 }}
-                labelStyle={{ color: palette.muted }} labelFormatter={(x) => `${noun} ${x}`}
+                isAnimationActive={false} cursor={{ stroke: chrome.text3, strokeDasharray: '3 3' }}
+                contentStyle={{ background: chrome.surface3, border: `1px solid ${chrome.rule2}`, borderRadius: 12, fontSize: 12 }}
+                labelStyle={{ color: chrome.text2 }} labelFormatter={(x) => `${noun} ${count(Number(x))}`}
                 formatter={(value, key) => {
                   const each = series[Number(String(key).slice(1))];
                   const figure = typeof value === 'number' ? (percent ? `${value.toFixed(1)}%` : abbreviated(value)) : String(value);
@@ -61,7 +64,7 @@ export function Chart({ block }: { block: DashBlock }) {
               />
               {series.map((each, index) => (
                 <Line
-                  key={index} dataKey={'s' + index} type="linear" stroke={colour(each.c)} strokeWidth={1.75} connectNulls
+                  key={index} dataKey={'s' + index} type="linear" stroke={colour(each.c)} strokeWidth={2} connectNulls
                   dot={dots ? { r: 3, fill: colour(each.c) } : false} activeDot={{ r: 3 }} isAnimationActive={false}
                 />
               ))}
@@ -69,7 +72,7 @@ export function Chart({ block }: { block: DashBlock }) {
           </ResponsiveContainer>
         </div>
       )}
-      <p className="span"><span>{noun} {from}</span><span>{noun} {to}</span></p>
+      {data.length > 0 && <p className="axis-note">{noun}</p>}
     </figure>
   );
 }

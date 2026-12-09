@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { palette, type DashBlock, type DashStripRow } from '@towercollect/protocol';
+import type { DashBlock, DashStripRow } from '@towercollect/protocol';
+import { chrome } from '../theme';
+import { EmptyState } from '../ui';
+import { count } from './format';
 
 const names = ['by glyph', 'by vote', 'incomplete', 'no reading', 'skipped by the game'];
-const colours = [palette.good, palette.warn, palette.bad, palette.muted, palette.rule];
+const colours = [chrome.live, chrome.paused, chrome.bad, chrome.text3, chrome.rule2];
 /// Which state a cell of several waves shows: the worst of them (a wave the game skipped is none).
 const rank = (state: number) => (state === 4 ? -1 : state);
 const clamp = (state: number) => Math.min(4, Math.max(0, state | 0));
@@ -60,18 +63,18 @@ export function Strip({ block }: { block: DashBlock }) {
     return () => window.removeEventListener('resize', measure);
   }, []);
   const span = Math.max(0, ...rows.map((row) => row.states?.length ?? 0));
-  if (span === 0) return <p className="empty">not enough readings yet</p>;
+  if (span === 0) return <EmptyState compact>Not enough readings yet.</EmptyState>;
   // No cell narrower than two pixels.
   const room = Math.max(10, Math.floor(width / 2));
   const per = Math.max(1, Math.ceil(span / room));
   const cells = Math.ceil(span / per);
   return (
-    <figure className="chart" ref={holder}>
+    <figure className="card chart" ref={holder}>
       <figcaption className="block-title">
         {block.title}: a cell is {per > 1 ? `${per} waves and shows the worst of them` : 'one wave'}
       </figcaption>
       {rows.map((row, index) => <Row key={index} row={{ ...row, states: row.states ?? [] }} per={per} cells={cells} />)}
-      <p className="span"><span>wave {block.from}</span><span>wave {block.to}</span></p>
+      <p className="strip-span"><span>wave {count(block.from ?? 0)}</span><span>wave {count(block.to ?? 0)}</span></p>
     </figure>
   );
 }

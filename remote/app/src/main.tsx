@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import './fonts.css';
 import './styles.css';
 
 // VITE_FIXTURE=1: no Firebase, the screens fed from a kept stream of the dashboard's frames.

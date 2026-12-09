@@ -1,12 +1,41 @@
 // Every view the terminal dashboard has, drawn from the same frames. What is asked for is a
 // `DashShow`, as the dashboard's keys make one (dashboard/internal/ui/model.go).
 
-import { useEffect, useRef, type MutableRefObject } from 'react';
-import type { DashShow, DashViewName, ViewRequest } from '@towercollect/protocol';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary, ViewRequest } from '@towercollect/protocol';
 import { BlockRenderer } from '../blocks/BlockRenderer';
+import { rowName } from '../blocks/Table';
+import { when } from '../blocks/format';
+import { stepWords } from '../labels';
 import { useRemote } from '../remote';
+import { situation } from '../standing';
+import { Chevron, EmptyState, Sheet } from '../ui';
 
 export interface ScopeOnce { scope: NonNullable<ViewRequest['scope']>; run?: string }
+
+/// Which battle is shown, in words: the tool says it as "run#battle", either part left out for
+/// the run and the battle in hand.
+export function scopeLabel(scope: string, history: RunSummary[]): string {
+  if (scope === '') return 'Battle in hand';
+  const [run, battle] = scope.split('#');
+  const known = history.find((each) => each.id === run);
+  const which = run === '' ? 'This run' : known ? when(known.started) : run;
+  return which + (battle ? ` · battle ${battle}` : '');
+}
+
+/// The first table among a view's blocks: the one its rows are picked from.
+function firstTable(blocks: DashBlock[]): DashTable | undefined {
+  for (const block of blocks) {
+    const found = block.table ?? firstTable(block.children ?? []);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/// What a row of a view whose rows are opened is: a battle, or a run.
+function rowNoun(view: DashViewName): string {
+  return /runs/i.test(view.long) ? 'run' : 'battle';
+}
 
 export function Graphs({ show, setShow, scopeOnce }: {
   show: DashShow | null; setShow: (show: DashShow) => void; scopeOnce: MutableRefObject<ScopeOnce | null>;
@@ -16,7 +45,8 @@ export function Graphs({ show, setShow, scopeOnce }: {
   const status = data.viewer.status ?? data.dashStatus;
   const groups = hello?.groups ?? [];
   const views = groups.flatMap((group) => group.views ?? []);
-  const online = !!data.agent?.online && data.connected;
+  const online = situation(data).online;
+  const [scoping, setScoping] = useState(false);
 
   // Until a view is chosen, the one the tool says to show.
   const current: DashShow = show ?? { view: status?.defaultView ?? views[0]?.id ?? 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };
@@ -48,11 +78,19 @@ export function Graphs({ show, setShow, scopeOnce }: {
   const step = (scopeName: NonNullable<ViewRequest['scope']>) => actions.requestView(current, scopeName);
 
   const frame = data.viewer.view && data.viewer.view.show.view === current.view ? data.viewer.view : null;
-  const inner = name && name.inner > 1 ? (name.innerNames?.length ? name.innerNames : hello?.captureNames ?? []) : [];
+  const inner = name && name.inner > 1 ? (name.innerNames?.length ? name.innerNames : hello?.captureNames ?? []).slice(0, name.inner) : [];
   const picking = name?.steps === 'pick' ? { picked: current.pick, onPick: (row: number) => change({ pick: row }) } : undefined;
+  const stepped = name?.steps === 'type' || name?.steps === 'section' ? name.steps : null;
+  const noun = stepped ? stepWords[stepped] : '';
 
   if (!hello) {
-    return <div className="screen"><p className="empty">{online ? 'Waiting for the Mac to say what views there are…' : 'The Mac agent is offline: there is nothing to draw the graphs from.'}</p></div>;
+    return (
+      <div className="screen">
+        {online
+          ? <EmptyState title="Waiting for the Mac" asking>It has yet to say what views there are.</EmptyState>
+          : <EmptyState title="Nothing to draw from">The agent on the Mac is offline.</EmptyState>}
+      </div>
+    );
   }
 
   return (
@@ -62,45 +100,62 @@ export function Graphs({ show, setShow, scopeOnce }: {
           <button key={group.long} type="button" className={index === groupAt ? 'on' : ''} onClick={() => group.views[0] && choose(group.views[0])}>{group.long}</button>
         ))}
       </nav>
-      <nav className="tabs views" aria-label="views">
-        {(groups[groupAt]?.views ?? []).map((view) => (
-          <button key={view.id} type="button" className={view.id === current.view ? 'on' : ''} onClick={() => choose(view)}>{view.mid}</button>
-        ))}
-      </nav>
-      {inner.length > 0 && (
-        <nav className="chips" aria-label="graphs of this view">
-          {inner.slice(0, name!.inner).map((label, index) => (
-            <button key={label} type="button" className={'chip' + (index === current.capture ? ' on' : '')} onClick={() => change({ capture: index })}>{label}</button>
+      {(groups[groupAt]?.views ?? []).length > 1 && (
+        <nav className="tabs" aria-label="views">
+          {(groups[groupAt]?.views ?? []).map((view) => (
+            <button key={view.id} type="button" className={'chip' + (view.id === current.view ? ' on' : '')} onClick={() => choose(view)}>{view.mid}</button>
           ))}
         </nav>
       )}
 
-      <div className="scope">
-        <div className="scope-steps">
-          <button type="button" className="chip" onClick={() => step('battleBefore')} aria-label="the battle before">‹ battle</button>
-          <button type="button" className="chip" onClick={() => step('battleAfter')} aria-label="the battle after">battle ›</button>
-          <button type="button" className="chip" onClick={() => step('runBefore')} aria-label="the run before">‹ run</button>
-          <button type="button" className="chip" onClick={() => step('runAfter')} aria-label="the run after">run ›</button>
-          {scope !== '' && <button type="button" className="chip on" onClick={() => step('home')}>back to live</button>}
-        </div>
-        <p>{scope !== '' ? scope : status?.title ?? ''}</p>
+      <div className="context">
+        <button type="button" className="chip" onClick={() => setScoping(true)} aria-label={`Showing: ${scopeLabel(scope, data.history)}. Change`}>
+          <i className={'dot ' + (scope === '' ? 'good' : 'info')} />{scopeLabel(scope, data.history)}<Chevron down />
+        </button>
+        {inner.length > 0 && (
+          <label className="select">
+            <select aria-label="graph of this view" value={current.capture} onChange={(event) => change({ capture: Number(event.target.value) })}>
+              {inner.map((label, index) => <option key={label} value={index}>{label}</option>)}
+            </select>
+            <Chevron down />
+          </label>
+        )}
+        {stepped && (
+          <>
+            <button type="button" className="chip" aria-label={`previous ${noun}`} onClick={() => change(stepped === 'type' ? { infoType: current.infoType - 1 } : { trendSection: Math.max(0, current.trendSection - 1) })}>‹ {noun}</button>
+            <button type="button" className="chip" aria-label={`next ${noun}`} onClick={() => change(stepped === 'type' ? { infoType: current.infoType + 1 } : { trendSection: current.trendSection + 1 })}>{noun} ›</button>
+          </>
+        )}
+        {picking && name && (
+          <>
+            <span className="grow" />
+            <button type="button" className="chip on" onClick={() => step('open')}>Open {rowNoun(name)} {rowName(firstTable(frame?.blocks ?? []), current.pick, rowNoun(name)) ?? `in row ${current.pick + 1}`}</button>
+          </>
+        )}
       </div>
 
-      <h2 className="view-title">{name?.long}</h2>
-      {(name?.steps === 'type' || name?.steps === 'section') && (
-        <div className="steps">
-          <button type="button" className="chip" onClick={() => change(name.steps === 'type' ? { infoType: current.infoType - 1 } : { trendSection: Math.max(0, current.trendSection - 1) })}>‹ {name.steps}</button>
-          <button type="button" className="chip" onClick={() => change(name.steps === 'type' ? { infoType: current.infoType + 1 } : { trendSection: current.trendSection + 1 })}>{name.steps} ›</button>
-        </div>
-      )}
-      {picking && (
-        <div className="steps">
-          <span className="note">Tap a row, then open it.</span>
-          <button type="button" className="button" onClick={() => step('open')}>Open row {current.pick + 1}</button>
-        </div>
-      )}
+      {frame
+        ? <BlockRenderer blocks={frame.blocks} picking={picking} />
+        : <EmptyState asking={online}>{online ? 'Asking the Mac for this view…' : 'The agent on the Mac is offline.'}</EmptyState>}
 
-      {frame ? <BlockRenderer blocks={frame.blocks} picking={picking} /> : <p className="empty asking">{online ? 'Asking the Mac for this view…' : 'The Mac agent is offline.'}</p>}
+      <Sheet open={scoping} onClose={() => setScoping(false)} label="which battle is shown">
+        <div>
+          <h3>{scopeLabel(scope, data.history)}</h3>
+          <p className="note">The graphs can show an earlier battle or another run.</p>
+        </div>
+        <div className="pair">
+          <button type="button" className="button" onClick={() => step('battleBefore')}>‹ Earlier battle</button>
+          <button type="button" className="button" onClick={() => step('battleAfter')}>Later battle ›</button>
+        </div>
+        <div className="pair">
+          <button type="button" className="button" onClick={() => step('runBefore')}>‹ Earlier run</button>
+          <button type="button" className="button" onClick={() => step('runAfter')}>Later run ›</button>
+        </div>
+        <div className="sheet-buttons">
+          <button type="button" className="button" disabled={scope === ''} onClick={() => { step('home'); setScoping(false); }}>Back to live</button>
+          <button type="button" className="button solid" onClick={() => setScoping(false)}>Done</button>
+        </div>
+      </Sheet>
     </div>
   );
 }

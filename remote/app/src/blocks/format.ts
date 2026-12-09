@@ -1,3 +1,6 @@
+// How figures and times are written, in one place: every screen and (by the same rules, in
+// WidgetStore.kt) the home-screen widgets.
+
 /// A figure in few characters, as the dashboard's charts write their scales: 1.2K, 3.4M.
 export function abbreviated(value: number): string {
   const size = Math.abs(value);
@@ -21,4 +24,51 @@ export function figure(value: number): string {
   const letters = ['K', 'M', 'B', 'T', 'q', 'Q', 's', 'S', 'O', 'N', 'D'];
   const step = Math.min(letters.length, Math.floor(Math.log10(size) / 3));
   return (value / 10 ** (step * 3)).toFixed(2) + letters[step - 1];
+}
+
+/// A whole number with its thousands marked: a wave, a count of battles.
+export function count(value: number): string {
+  return Math.round(value).toLocaleString('en-US');
+}
+
+/// What was gained: "+5", and a plain "0" for nothing.
+export function gained(value: number): string {
+  return value > 0 ? '+' + count(value) : '0';
+}
+
+/// A game speed: "x5.0".
+export function speedText(value: number): string {
+  return 'x' + value.toFixed(1);
+}
+
+export function ago(at: number | null | undefined, now = Date.now()): string {
+  if (!at) return '';
+  const seconds = Math.max(0, Math.round((now - at) / 1000));
+  if (seconds < 10) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ago`;
+  return `${Math.floor(seconds / 86_400)}d ago`;
+}
+
+/// A length of time to the second: "2h 05m", "41m 00s".
+export function duration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60);
+  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`;
+}
+
+/// A length of time to the minute: "43m", "30h 00m".
+export function hours(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+}
+
+/// A time the tool wrote ("41m 0s", "18h 2m") as the app writes its own ("41m 00s", "18h 02m").
+export function gameTime(text: string): string {
+  return text.replace(/(\d+[hm]) (\d)([ms])$/, '$1 0$2$3');
+}
+
+export function when(at: number): string {
+  return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }

@@ -1,0 +1,45 @@
+import { expect, test } from 'vitest';
+import type { AgentState, RemoteStatus } from '@towercollect/protocol';
+import { emptyData, type RemoteData } from './remote';
+import { situation, standing, trouble } from './standing';
+
+const now = 1_800_000_000_000;
+const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
+const status: RemoteStatus = {
+  v: 1, mode: 'capture', state: 'capturing', folder: 'out/x', startedAt: now - 60_000, updatedAt: now, tier: 7, wave: 1383, battle: 1,
+  cashText: null, coinsText: null, coinsPerHour: null, wavesPerHour: null, gameSpeed: 5, autoRestart: true, cardPreset: 'Farm',
+  upgradePreset: null, gemsGained: 0, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
+};
+const data = (part: Partial<RemoteData>): RemoteData => ({ ...emptyData, access: 'ok', connected: true, agent, status, ...part });
+
+test('a run is running only while the tool is attached and has not stopped', () => {
+  expect(situation(data({}))).toMatchObject({ link: 'online', attached: true, running: true, phase: 'running', driving: true });
+  expect(situation(data({ status: { ...status, state: 'paused' } })).phase).toBe('paused');
+  expect(situation(data({ status: { ...status, state: 'stopping' } })).phase).toBe('stopping');
+  expect(situation(data({ status: { ...status, driving: false } }))).toMatchObject({ running: true, driving: false });
+  // The last run's status is still in the database after its capture has gone.
+  expect(situation(data({ agent: { ...agent, capture: 'none' } }))).toMatchObject({ attached: false, running: false, phase: 'none', status: null });
+  expect(situation(data({ status: { ...status, state: 'stopped' }, agent: { ...agent, capture: 'none' } })).running).toBe(false);
+});
+
+test('a capture on its way is starting, whatever the last run left behind', () => {
+  expect(situation(data({ agent: { ...agent, capture: 'starting' } }))).toMatchObject({ running: false, phase: 'starting', status: null });
+  expect(situation(data({ status: null }))).toMatchObject({ attached: true, running: false, phase: 'starting' });
+  expect(standing(data({ agent: { ...agent, capture: 'starting' } })).text).toBe('Starting a capture');
+});
+
+test('with no way to the Mac nothing is running, and the reason is given', () => {
+  const offline = situation(data({ agent: { ...agent, online: false } }));
+  expect(offline).toMatchObject({ link: 'offline', online: false, running: false, phase: 'none' });
+  expect(trouble(offline)?.title).toBe('Mac offline');
+  const cut = situation(data({ connected: false }));
+  expect(cut.link).toBe('disconnected');
+  expect(trouble(cut)?.title).toBe('No connection');
+  expect(trouble(situation(data({})))).toBeNull();
+});
+
+test('the header says what matters most first', () => {
+  expect(standing(data({ status: { ...status, recogniserFailing: true } }))).toEqual({ tone: 'bad', text: 'Reader failing · Tier 7 · Wave 1,383' });
+  expect(standing(data({ status: { ...status, state: 'paused', recogniserFailing: true } })).text).toBe('Paused · Tier 7 · Wave 1,383');
+  expect(standing(data({ status: { ...status, tier: null } })).text).toBe('Capturing');
+});
