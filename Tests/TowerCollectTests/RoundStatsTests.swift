@@ -233,6 +233,13 @@ private let roundStats: [(String, Double, Double)] = [
         loose.add(screen([(nil, "Xqz", "0"), (nil, "Wvb", "0"), ("Enemies Destroyed By", "Thorns", "0"), ("Enemies Destroyed By", "Orbs", "0")]))
         #expect(loose.sweep.sections.first { $0.name == "Enemies Destroyed By" }?.rows.map(\.label) == ["Thorns", "Orbs"])
         #expect(loose.sweep.sections.first { $0.name == "Currencies" }?.rows.map(\.label) == ["Gems", "Medals"])
+        // A heading misread on two frames is a section the game has not: its rows are under their
+        // own heading already, and the section is not kept.
+        var misheaded = RoundStatsRead()
+        misheaded.filmed = true
+        for _ in 0..<2 { misheaded.add(screen([("Coins", "Golden Tower", "5"), ("Coins", "Black Hole", "0"), ("Coins", "Spotlight", "1")])) }
+        for _ in 0..<2 { misheaded.add(screen([("otny", "Golden Tower", "5"), ("otny", "Black Hole", "0"), ("otny", "Spotlight", "1")])) }
+        #expect(misheaded.sweep.sections.map(\.name) == ["Coins"])
     }
 
     /// The copy button covers the figure of a row low on the screen ("19.6" for "19.63B"): it is
