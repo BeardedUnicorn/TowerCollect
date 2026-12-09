@@ -67,6 +67,12 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var quiet = 0
     /// Whether the tool drives the game: not under --no-stats, a replay or a browse.
     var driving = false
+    /// What the run does in the game besides reading it, each switched from the phone
+    /// (setCollect): takes the ad gem and floating gems, taps Demon Mode after Second Wind,
+    /// buys upgrades.
+    var gems = false
+    var demon = false
+    var buying = false
 }
 
 struct RemoteStatusLine: Codable, Sendable, Equatable {
@@ -111,6 +117,8 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     var speed: Double? = nil
     var on: Bool? = nil
     var name: String? = nil
+    /// setCollect: "gems", "demon" or "upgrades".
+    var what: String? = nil
     var tier: Int? = nil
     /// startRun: a Dissonant run, and the tab to disable ("keep": as the game has it). Absent: a usual battle.
     var dissonant: String? = nil
@@ -144,6 +152,10 @@ struct RemoteFacts: Sendable, Equatable {
     var driving = false
     /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
     var dissonant: String? = nil
+    /// Gems taken, Demon Mode tapped, upgrades bought: as the run was started, and as the phone has switched them since.
+    var gems = false
+    var demon = false
+    var buying = false
 }
 
 let remoteFacts = Mutex(RemoteFacts())
@@ -220,6 +232,9 @@ extension CaptureModel {
         said.relaunches = next.relaunches
         said.quiet = replaying ? 0 : quiet.level
         said.driving = facts.driving && !replaying
+        said.gems = said.driving && facts.gems
+        said.demon = said.driving && facts.demon
+        said.buying = said.driving && facts.buying
         return said
     }
 }

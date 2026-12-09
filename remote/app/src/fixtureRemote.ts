@@ -16,7 +16,7 @@ const status: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 446.51e6, wavesPerHour: 450,
   gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
-  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
+  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, gems: true, demon: true, buying: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
 
 const widget: WidgetSummary = {
@@ -70,6 +70,9 @@ export function useFixtureRemote(scene = 'running'): Remote {
           tier: type === 'startRun' ? (args?.tier ?? before.tier) : before.tier,
           gameSpeed: type === 'setSpeed' ? (args?.speed ?? before.gameSpeed) : before.gameSpeed,
           autoRestart: type === 'setAutoRestart' ? !!args?.on : before.autoRestart,
+          gems: type === 'setCollect' && args?.what === 'gems' ? !!args.on : before.gems,
+          demon: type === 'setCollect' && args?.what === 'demon' ? !!args.on : before.demon,
+          buying: type === 'setCollect' && args?.what === 'upgrades' ? !!args.on : before.buying,
           upgradePreset: type === 'setUpgradePreset' ? (args?.name ?? null) : before.upgradePreset,
         }));
       }, 1700);

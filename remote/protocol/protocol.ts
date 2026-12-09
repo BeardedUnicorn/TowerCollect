@@ -87,6 +87,11 @@ export interface RemoteStatus {
   quiet: number;
   /// Whether the tool drives the game (false under --no-stats, a replay or a browse).
   driving: boolean;
+  /// Whether the run takes gems, taps Demon Mode after Second Wind, and buys upgrades. Absent
+  /// from a tool too old to say, which cannot be told to change them either.
+  gems?: boolean;
+  demon?: boolean;
+  buying?: boolean;
 }
 
 /// tc/devices/{device}: a phone with the app in front. The agent uploads the dashboard's frames
@@ -127,6 +132,9 @@ export type CommandType =
   | 'setAutoRestart'
   | 'setUpgradePreset'
   | 'setCardPreset'
+  /// Switches something the run does in the game off or on (what --no-gems, --no-demon and
+  /// --no-upgrades say at the start), while it runs.
+  | 'setCollect'
   | 'startRun'
   /// With no capture running: start one that records the battle in hand, starting and ending none.
   | 'startMonitor'
@@ -135,8 +143,12 @@ export type CommandType =
 export interface CommandArgs {
   /// setSpeed, startRun
   speed?: number;
-  /// setAutoRestart, startRun
+  /// setAutoRestart, setCollect, startRun
   on?: boolean;
+  /// setCollect: what is switched.
+  what?: Collect;
+  /// startRun, startMonitor: what the run is started without.
+  without?: Collect[];
   /// setUpgradePreset ("auto" follows the card preset), setCardPreset
   name?: string;
   /// startRun
@@ -145,6 +157,11 @@ export interface CommandArgs {
   /// last had. Absent: a usual battle.
   dissonant?: DissonantChoice;
 }
+
+/// What a run does in the game besides reading it, each of which can be left out: taking the
+/// ad gem and floating gems, tapping Demon Mode after Second Wind, buying upgrades.
+export type Collect = 'gems' | 'demon' | 'upgrades';
+export const collects: Collect[] = ['gems', 'demon', 'upgrades'];
 
 /// The tab a Dissonant run goes without ('weapons' is Ultimate Weapons), or the game's own last choice.
 export type DissonantChoice = 'keep' | 'attack' | 'defense' | 'utility' | 'weapons';

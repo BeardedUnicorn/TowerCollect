@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CommandType, DashShow, RunSummary } from '@towercollect/protocol';
 import { speedText } from './blocks/format';
+import { collectRows } from './collect';
 import { commandWords } from './labels';
 import { openedEvent, openedOn } from './native';
 import { RemoteContext, useRemote, type Remote, type SentCommand } from './remote';
@@ -26,7 +27,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
-  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', startRun: 'Start run', startMonitor: 'Start monitoring',
+  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history',
 };
 
@@ -35,6 +36,7 @@ function describe(command: SentCommand): string {
   switch (command.type) {
     case 'setSpeed': return `${names.setSpeed} ${args.speed != null ? speedText(args.speed) : ''}`.trim();
     case 'setAutoRestart': return `${names.setAutoRestart} ${args.on ? 'on' : 'off'}`;
+    case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
     default: return names[command.type] ?? command.type;

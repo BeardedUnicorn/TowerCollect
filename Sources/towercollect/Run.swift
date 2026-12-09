@@ -334,6 +334,7 @@ func runStats() -> Never {
         recordEvent("relaunched", ["count": again, "reason": reason])
     }
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
+    remoteFacts.withLock { $0.buying = driver.upgrades != nil }
     if !options.noSetup { setUpForStats() }
     // The account the battle is played with: the game's export, copied as it stands.
     keepExport(.start)
@@ -1105,6 +1106,9 @@ func runMain() -> Never {
     remoteFacts.withLock {
         $0.autoRestart = options.autoRestart
         $0.driving = options.stats
+        $0.gems = options.gems
+        $0.demon = options.demonOnSecondWind
+        $0.buying = options.upgrades != nil
     }
     if useDashboard || useRemote {
         outputView = .dashboard

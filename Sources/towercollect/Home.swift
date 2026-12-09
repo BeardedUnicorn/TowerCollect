@@ -380,11 +380,11 @@ func homeDuties() {
         offerPerkChoice(home: true)
     } else if perkListDue() || heatReadDue() {
         readPerksDuringRun(home: true)
-    } else if let state = driver.upgrades, upgradesDue(state) {
+    } else if let state = buyingUpgrades, upgradesDue(state) {
         buyDuringRun(state, why: "export", returnTo: .home)
-    } else if let state = driver.upgrades, upgradesDueByCash(state) {
+    } else if let state = buyingUpgrades, upgradesDueByCash(state) {
         buyDuringRun(state, why: "cash", returnTo: .home)
-    } else if let state = driver.upgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
+    } else if let state = buyingUpgrades, liveCash(within: 10) == nil, upgradesDueByWaves(state) {
         buyDuringRun(state, why: "waves", ifAffordable: true, returnTo: .home)
     } else {
         didDuty = false

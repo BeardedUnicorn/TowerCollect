@@ -11,7 +11,7 @@
 // Run it from a Terminal tab (pnpm agent), so a capture it starts has that terminal's Screen
 // Recording and Accessibility grants.
 
-import type { DissonantChoice } from '@towercollect/protocol';
+import type { Collect, DissonantChoice } from '@towercollect/protocol';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
@@ -38,7 +38,7 @@ import {
   type ToTool,
   type ViewRequest,
 } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, refusal, withoutAsked, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
 
 // MARK: - Where things are
 
@@ -488,11 +488,11 @@ function settleViewer() {
   if (viewer) viewerIdle = setTimeout(stopViewer, 5 * 60_000);
 }
 
-function startCapture(id: string, tier: number | null, autoRestart: boolean, speed: number | null, dissonant?: DissonantChoice) {
+function startCapture(id: string, tier: number | null, autoRestart: boolean, speed: number | null, without: Collect[], dissonant?: DissonantChoice) {
   stopViewer();
   mkdirSync(support, { recursive: true });
   const log = openSync(`${support}/capture-launch.log`, 'a');
-  const args = captureArguments(socketFile, { tier, autoRestart, speed, dissonant });
+  const args = captureArguments(socketFile, { tier, autoRestart, speed, dissonant, without });
   say(`starting a capture: ./capture ${args.join(' ')}`);
   setCapture('starting', null);
   // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
@@ -554,16 +554,20 @@ async function take(snapshot: DataSnapshot) {
       if (command.args?.speed !== undefined && speed === null) return finish(id, 'failed', 'the speed asked for is not one the game has');
       const dissonant = dissonantAsked(command.args?.dissonant);
       if (dissonant === null) return finish(id, 'failed', 'a Dissonant run disables attack, defense, utility or weapons');
+      const without = withoutAsked(command.args?.without);
+      if (without === null) return finish(id, 'failed', 'a run is started without gems, demon or upgrades, and nothing else');
       if (tool?.mode === 'capture' || capture) break;
       if (starting) return finish(id, 'failed', 'a capture is already being started');
       finish(id, 'running', 'building the tool and starting the capture');
-      return startCapture(id, tier, command.args?.on === true, speed, dissonant);
+      return startCapture(id, tier, command.args?.on === true, speed, without, dissonant);
     }
     case 'startMonitor': {
       if (tool?.mode === 'capture' || capture) return finish(id, 'failed', 'a capture is already running');
       if (starting) return finish(id, 'failed', 'a capture is already being started');
+      const without = withoutAsked(command.args?.without);
+      if (without === null) return finish(id, 'failed', 'a run is started without gems, demon or upgrades, and nothing else');
       finish(id, 'running', 'building the tool and starting a monitor: it records the battle in hand and starts none');
-      return startCapture(id, null, command.args?.on === true, null);
+      return startCapture(id, null, command.args?.on === true, null, without);
     }
     default:
       break;

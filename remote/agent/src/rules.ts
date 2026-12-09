@@ -1,9 +1,11 @@
 // The agent's rules that need no database and no socket, so they can be tested alone.
 
 import {
+  collects,
   commandMaxAgeMs,
   dissonantChoices,
   type CaptureState,
+  type Collect,
   type Command,
   type CommandType,
   type DissonantChoice,
@@ -65,11 +67,20 @@ export function dissonantAsked(value: unknown): DissonantChoice | null | undefin
   return typeof value === 'string' && (dissonantChoices as string[]).includes(value) ? (value as DissonantChoice) : null;
 }
 
+/// What a command asked a run to be started without, or null for something it could not mean.
+export function withoutAsked(value: unknown): Collect[] | null {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some((each) => !(collects as unknown[]).includes(each))) return null;
+  return collects.filter((each) => value.includes(each));
+}
+
 /// The arguments `./capture` is started with. With a tier: a run on it, started from the main
 /// menu (a Dissonant run when one is asked for). With none: a monitor, which starts no battle
 /// and keeps the game at the speed it finds.
-export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice }): string[] {
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[] }): string[] {
   const said = ['--remote', socket, '--plain'];
+  // What the phone's switches leave out: --no-gems, --no-demon, --no-upgrades.
+  for (const each of args.without ?? []) said.push(`--no-${each}`);
   if (args.tier === null) {
     said.push('--keep-speed');
     if (args.autoRestart) said.push('--auto-restart');

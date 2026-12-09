@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -50,6 +50,13 @@ test('what ./capture is started with', () => {
   assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, dissonant: 'keep' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: false, speed: 9 }), ['--remote', '/s', '--plain', '--keep-speed']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: true, speed: null }), ['--remote', '/s', '--plain', '--keep-speed', '--auto-restart']);
+  // What the phone's switches leave out, for a run and for a monitor, in the tool's own order.
+  assert.deepEqual(captureArguments('/s', { tier: 3, autoRestart: false, speed: null, without: ['gems', 'upgrades'] }), ['--remote', '/s', '--plain', '--no-gems', '--no-upgrades', '--auto-start', '--tier', '3']);
+  assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: false, speed: null, without: ['demon'] }), ['--remote', '/s', '--plain', '--no-demon', '--keep-speed']);
+  assert.deepEqual(withoutAsked(undefined), []);
+  assert.deepEqual(withoutAsked(['upgrades', 'gems', 'gems']), ['gems', 'upgrades']);
+  assert.equal(withoutAsked(['stats']), null);
+  assert.equal(withoutAsked('gems'), null);
   assert.equal(dissonantAsked(undefined), undefined);
   assert.equal(dissonantAsked('weapons'), 'weapons');
   assert.equal(dissonantAsked('labs'), null);

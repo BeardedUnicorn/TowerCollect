@@ -893,7 +893,7 @@ func setUpForStats(again: Bool = false) {
     if seenWave == nil, let tile = closed?.tile, let m = firstMatch(#"Wave\s*(\d+)"#, in: tile.text) { seenWave = Int(m[1]) }
     // The coin multiplier, and the All Coins Bonuses pop-up it opens, while the game is paused.
     readCoinBonusesAtSetUp(closed)
-    if let state = driver.upgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
+    if let state = buyingUpgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
     // Every card's value, the three tabs read through while the game is paused (TowerStats.swift).
     towerStatsPass()
     // Health and Damage's info pop-ups, read while the game is paused (UpgradeInfoPopUp.swift).

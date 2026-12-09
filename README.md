@@ -430,7 +430,9 @@ and brings the phone's commands back.
 - **History**: every run under `out/` and its battles (the agent reads `towercollect --history-json`).
 - **Start**: a run on a tier. With no capture running the agent starts
   `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`).
-- **Presets**: the card presets the game's export names, and your upgrade presets.
+- **Presets**: the card presets the game's export names, and your upgrade presets. Three switches
+  say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
+  hand, and the next run started from the phone is started without what is switched off.
 
 **Commands**, and what each does today:
 

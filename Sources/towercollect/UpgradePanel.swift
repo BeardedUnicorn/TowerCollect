@@ -402,21 +402,30 @@ func titleTierWave(_ key: String?) -> (tier: Int?, wave: Int?) {
     return (Int(m[1]), Int(m[2]))
 }
 
+/// The upgrades the run buys, where there are any to buy: the driver's own, while buying is on.
+var buyingUpgrades: UpgradeState? { driver.buying ? driver.upgrades : nil }
+
+/// What a run needs to buy upgrades: the in-run table, the presets, and the game's export where
+/// it is found. Thrown: the table or the presets could not be read.
+func loadUpgrades(_ asked: String) throws -> UpgradeState {
+    let table = try loadUpgradeTable()
+    let presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
+    let path = findGameExport()
+    if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
+    return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path)
+}
+
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.
 func startUpgrades(_ asked: String) -> UpgradeState? {
-    let table: UpgradeTable, presets: [String: UpgradePreset]
+    let state: UpgradeState
     do {
-        table = try loadUpgradeTable()
-        presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
+        state = try loadUpgrades(asked)
     } catch {
         // On by default and not asked for: the run goes on without buying.
         guard options.upgradesByDefault else { fail("--upgrades: \(error)") }
         say(warning("upgrades: \(error). Nothing is bought this run (--no-upgrades says so without this line)."))
         return nil
     }
-    let path = findGameExport()
-    if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
-    let state = UpgradeState(table: table, presets: presets, asked: asked, exportPath: path)
     // A preset asked for by name has to be there: a name misspelt would otherwise buy nothing all run.
     if !upgradesAskedAuto(asked), state.preset == nil { fail("--upgrades: \(state.presetWhy)") }
     say(state.preset.map { paint("✓", .green) + " upgrades: preset \($0.name) (\(state.presetReason())), \($0.buy.count) entries" }
