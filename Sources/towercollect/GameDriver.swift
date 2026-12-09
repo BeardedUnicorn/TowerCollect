@@ -1043,6 +1043,7 @@ func restartBattle() -> Bool {
         let tier = driver.nextTier, cards = driver.nextCards
         driver.nextTier = nil
         driver.nextCards = nil
+        remoteFacts.withLock { $0.cardPresetNext = nil }
         guard goHome(), !stopRequested else { return false }
         if let cards = cards {
             let outcome = switchCardPresetAtHome(cards)

@@ -62,6 +62,35 @@ import Testing
         #expect(reply["type"] as? String == "reply" && reply["id"] as? String == "-Nabc" && reply["state"] as? String == "failed")
     }
 
+    /// What the battle in hand has earned, and the card preset waiting for the main menu.
+    @Test func theStatusSaysWhatTheBattleHasEarned() {
+        let model = CaptureModel()
+        #expect(model.remoteStatus(facts: RemoteFacts()).coinsEarned == nil)
+        let began = Date(timeIntervalSince1970: 1_800_000_000)
+        var battle = BattleSummary(id: 1, tier: 7, firstWave: 1, lastWave: 320, began: began, lastAt: began.addingTimeInterval(60))
+        battle.coins = "544.82M"
+        battle.cells = "1.21K"
+        model.battles = [battle]
+        var facts = RemoteFacts()
+        facts.cardPresetNext = "Farm"
+        let said = model.remoteStatus(facts: facts)
+        #expect(said.coinsEarnedText == "544.82M" && said.coinsEarned == 544_820_000 && said.cellsEarned == 1210)
+        #expect(said.cardPresetNext == "Farm")
+        let line = object(dashboardLine(RemoteStatusLine(status: said)))["status"] as? [String: Any] ?? [:]
+        #expect(line["coinsEarnedText"] as? String == "544.82M" && line["cardPresetNext"] as? String == "Farm")
+    }
+
+    /// A battle's coins and cells are told as numbers too.
+    @Test func aBattleIsToldWithItsCoinsAsANumber() {
+        let began = Date(timeIntervalSince1970: 1_800_000_000)
+        var battle = BattleSummary(id: 1, tier: 7, firstWave: 1, lastWave: 377, began: began, lastAt: began.addingTimeInterval(60))
+        #expect(RemoteBattle(battle).coinsValue == nil && RemoteBattle(battle).cellsValue == nil)
+        battle.coins = "19.44B"
+        battle.cells = "240"
+        let said = RemoteBattle(battle)
+        #expect(said.coinsValue == 19_440_000_000 && said.cellsValue == 240)
+    }
+
     /// A run as the app's history has it: the summary's fields, its dates in milliseconds.
     @Test func aRunIsToldWithItsDatesInMilliseconds() {
         let began = Date(timeIntervalSince1970: 1_800_000_000)

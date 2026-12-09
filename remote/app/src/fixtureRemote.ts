@@ -2,7 +2,7 @@
 // at the app in a browser (pnpm dev:fixture). Commands are played out by a timer.
 
 import { useMemo, useState } from 'react';
-import type { Catalog, RemoteStatus, RunSummary } from '@towercollect/protocol';
+import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
 import text from '../../../dashboard/testdata/play320.ndjson?raw';
 import { readFixture } from './fixtureFrames';
 import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
@@ -15,7 +15,14 @@ const status: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 67_800, wavesPerHour: 450,
   gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
-  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
+  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
+};
+
+const widget: WidgetSummary = {
+  run: { state: 'capturing', tier: 1, wave: 320, battle: 2, coinsEarnedText: '544.82M', coinsPerHour: 446.51e6 },
+  today: { coins: 544.82e6, cells: 240, gems: 5, capturedMs: 2564_000, battles: 2 },
+  week: { coins: 19.6e9, cells: 1450, gems: 19, capturedMs: 16_964_000, battles: 3 },
+  at: now,
 };
 
 const catalog: Catalog = { cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now };
@@ -50,6 +57,7 @@ export function useFixtureRemote(): Remote {
       setTimeout(() => step('accepted'), 400);
       setTimeout(() => step('running'), 900);
       setTimeout(() => {
+        if (type === 'setCardPreset') setLive((before) => ({ ...before, cardPresetNext: args?.name ?? null }));
         if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
         step('done');
         setLive((before) => ({
@@ -73,7 +81,7 @@ export function useFixtureRemote(): Remote {
   const data: RemoteData = {
     access: 'ok', connected: true,
     agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: 'running' },
-    status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, commands,
+    status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, commands,
     viewer: { view },
   };
   return { data, actions, user: { name: 'Fixture', email: null } };

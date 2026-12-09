@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LineSplitter, Throttle, captureArguments, refusal, safeKey, speedAsked, tierAsked, toolCommandName } from '../src/rules.ts';
+import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
+import { LineSplitter, PushPace, Throttle, captureArguments, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -65,4 +66,103 @@ test('the newest value is written, at most once an interval', async () => {
   await new Promise((done) => setTimeout(done, 60));
   assert.equal(written.length, 3);
   throttle.clear();
+});
+
+// MARK: - The widgets' figures
+
+const hour = 60 * 60_000;
+const day = 24 * hour;
+/// A fixed "now" and the midnight before it, ten hours earlier (no clock of the machine's is asked).
+const now = 1_800_000_000_000;
+const midnight = now - 10 * hour;
+
+function battle(began: number, lastAt: number, more: Partial<BattleSummary> = {}): BattleSummary {
+  return { id: 1, tier: 7, firstWave: 1, lastWave: 100, rows: 100, skipped: 0, began, lastAt, gems: 0, upgradeLevels: 0, upgradeCost: 0, ...more };
+}
+
+function run(battles: BattleSummary[], live = false): RunSummary {
+  return { id: `run-${battles[0]?.began ?? 0}`, folders: [], started: battles[0]?.began ?? 0, lastAt: battles.at(-1)?.lastAt ?? 0, battles, restarts: 0, live };
+}
+
+function status(more: Partial<RemoteStatus> = {}): RemoteStatus {
+  return {
+    v: 1, mode: 'capture', state: 'capturing', folder: 'out/x', startedAt: now - hour, updatedAt: now, tier: 7, wave: 320, battle: 1,
+    cashText: null, coinsText: null, coinsPerHour: 1000, wavesPerHour: 400, gameSpeed: 5, autoRestart: true, cardPreset: null, upgradePreset: null,
+    gemsGained: 0, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, ...more,
+  };
+}
+
+test('no history gives totals of nothing', () => {
+  const empty = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
+  assert.deepEqual(periodTotals([], null, now, midnight), { today: empty, week: empty });
+});
+
+test('a battle counts toward the day it was last seen in, and its time is clipped to the period', () => {
+  const runs = [
+    // Yesterday's, wholly: the week's only.
+    run([battle(midnight - 5 * hour, midnight - 3 * hour, { coinsValue: 100, cellsValue: 10, gems: 2 })]),
+    // Over midnight: today's, whole in coins, and only its two hours after midnight in time.
+    run([battle(midnight - hour, midnight + 2 * hour, { coinsValue: 1000, cellsValue: 50, gems: 5 })]),
+    // Eight days ago: nobody's.
+    run([battle(now - 8 * day, now - 8 * day + hour, { coinsValue: 7, cellsValue: 7, gems: 7 })]),
+    // Over the week's edge: the week's, with only its part inside.
+    run([battle(now - 7 * day - hour, now - 7 * day + hour, { coinsValue: 10, gems: 1 })]),
+  ];
+  const { today, week } = periodTotals(runs, null, now, midnight);
+  assert.deepEqual(today, { coins: 1000, cells: 50, gems: 5, capturedMs: 2 * hour, battles: 1 });
+  assert.deepEqual(week, { coins: 1110, cells: 60, gems: 8, capturedMs: 2 * hour + 3 * hour + hour, battles: 3 });
+});
+
+test('a battle with no figures read counts as a battle and adds nothing', () => {
+  const { today } = periodTotals([run([battle(midnight + hour, midnight + 2 * hour, { coinsValue: null, cells: '12' })])], null, now, midnight);
+  assert.deepEqual(today, { coins: 0, cells: 0, gems: 0, capturedMs: hour, battles: 1 });
+});
+
+test('the battle in hand lasts until now and earns what the status says, when that is more', () => {
+  const runs = [
+    run([battle(midnight + hour, midnight + 2 * hour, { coinsValue: 500 }), battle(now - 2 * hour, now - 2 * hour, { coinsValue: 40, cellsValue: 9 })], true),
+    // Not the live run: its last battle is as the history has it.
+    run([battle(midnight + 3 * hour, midnight + 4 * hour, { coinsValue: 1 })]),
+  ];
+  const live = periodTotals(runs, { coinsEarned: 300, cellsEarned: 4 }, now, midnight).today;
+  assert.deepEqual(live, { coins: 500 + 300 + 1, cells: 9, gems: 0, capturedMs: hour + 2 * hour + hour, battles: 3 });
+  // With no capture running the history stands alone.
+  const still = periodTotals(runs, null, now, midnight).today;
+  assert.deepEqual(still, { coins: 541, cells: 9, gems: 0, capturedMs: 2 * hour, battles: 3 });
+});
+
+test('the widget has a run only while a capture runs', () => {
+  const runs = [run([battle(now - hour, now - hour)], true)];
+  const told = widgetSummary(status({ coinsEarnedText: '544.82M', coinsEarned: 544_820_000 }), 'running', runs, now, midnight);
+  assert.deepEqual(told.run, { state: 'capturing', tier: 7, wave: 320, battle: 1, coinsEarnedText: '544.82M', coinsPerHour: 1000 });
+  assert.equal(told.today.coins, 544_820_000);
+  assert.equal(told.at, now);
+  assert.equal(widgetSummary(status(), 'none', runs, now, midnight).run, null);
+  assert.equal(widgetSummary(status({ mode: 'replay' }), 'running', runs, now, midnight).run, null);
+  assert.equal(widgetSummary(status({ state: 'stopped' }), 'running', runs, now, midnight).run, null);
+  assert.equal(widgetSummary(null, 'running', [], now, midnight).run, null);
+  // A status from an older tool says nothing of what was earned.
+  assert.equal(widgetSummary(status(), 'running', runs, now, midnight).run?.coinsEarnedText, null);
+});
+
+test('a summary is the same until something but its time changes', () => {
+  const runs = [run([battle(now - hour, now - hour)], true)];
+  const first = widgetSummary(status(), 'running', runs, now, midnight);
+  const later = widgetSummary(status(), 'running', runs, now + 20_000, midnight);
+  assert.equal(widgetKey(first), widgetKey(later));
+  assert.notEqual(widgetKey(first), widgetKey(widgetSummary(status({ wave: 321 }), 'running', runs, now + 20_000, midnight)));
+});
+
+test('a summary is pushed at most once a minute, unless it is urgent', () => {
+  const pace = new PushPace(60_000);
+  assert.equal(pace.take('a', 0), true);
+  assert.equal(pace.take('b', 30_000), false);
+  assert.equal(pace.take('b', 59_999), false);
+  assert.equal(pace.take('b', 60_000), true);
+  // Nothing new is not sent again, however long it has been.
+  assert.equal(pace.take('b', 500_000), false);
+  // A battle's end goes at once, changed or not, and the minute starts again from it.
+  assert.equal(pace.take('b', 500_001, true), true);
+  assert.equal(pace.take('c', 500_002), false);
+  assert.equal(pace.take('c', 560_001), true);
 });

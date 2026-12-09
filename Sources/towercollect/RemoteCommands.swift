@@ -160,6 +160,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         if moment == .waitingForBattle {
             guard let seen = look(), seen.screen == .mainMenu else {
                 driver.nextCards = name
+                remoteFacts.withLock { $0.cardPresetNext = name }
                 return .did("no battle is showing and neither is the main menu: \(name) is taken at the main menu before the next battle the tool starts")
             }
             return switchCardPresetAtHome(name)
@@ -167,6 +168,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         // The game changes the card preset only with no battle in hand. It is kept, and taken at
         // the main menu before the next battle the tool starts (by HOME, not RETRY: `restartBattle`).
         driver.nextCards = name
+        remoteFacts.withLock { $0.cardPresetNext = name }
         return .did("the game changes cards only between battles: \(name) is taken at the main menu before the next battle the tool starts"
                     + (options.autoRestart ? "" : " (auto-restart is off: end this battle with a new run from here, or turn it on)"))
     default:

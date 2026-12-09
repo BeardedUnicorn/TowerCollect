@@ -7,6 +7,6 @@ const Root = import.meta.env.VITE_FIXTURE === '1' ? lazy(() => import('./Fixture
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={null}><Root /></Suspense>
+    <Suspense fallback={<div className="app"><div className="gate" /></div>}><Root /></Suspense>
   </StrictMode>,
 );

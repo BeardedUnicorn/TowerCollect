@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CommandType, DashShow, RunSummary } from '@towercollect/protocol';
-import { RemoteContext, useRemote, type Remote, type SentCommand } from './remote';
+import { RemoteContext, useRemote, type Remote, type RemoteData, type SentCommand } from './remote';
+import { Mark, ago } from './ui';
 import { Graphs, type ScopeOnce } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
@@ -34,6 +35,31 @@ function describe(command: SentCommand): string {
   }
 }
 
+/// How the Mac and the capture stand, in a few words: shown at the top of every screen.
+export function standing(data: RemoteData, now = Date.now()): { tone: 'good' | 'warn' | 'bad' | 'idle'; text: string } {
+  const { agent, status } = data;
+  if (!data.connected) return { tone: 'bad', text: 'No connection' };
+  if (!agent?.online) return { tone: 'bad', text: 'Mac offline' + (agent?.lastSeen ? ' · seen ' + ago(agent.lastSeen, now) : '') };
+  const running = !!status && status.state !== 'stopped' && (agent.capture === 'running' || agent.capture === 'starting' || agent.capture === 'stopping');
+  if (!running) return { tone: 'idle', text: agent.capture === 'starting' ? 'Starting a capture' : 'No capture running' };
+  const where = status.tier != null ? `Tier ${status.tier}` + (status.wave != null ? ` · Wave ${status.wave.toLocaleString()}` : '') : status.state;
+  if (status.state === 'paused') return { tone: 'warn', text: 'Paused · ' + where };
+  if (status.recogniserFailing) return { tone: 'warn', text: 'Reader failing · ' + where };
+  return { tone: 'good', text: where };
+}
+
+function Header({ title, onStatus }: { title: string; onStatus: () => void }) {
+  const { data } = useRemote();
+  const now = standing(data);
+  return (
+    <header className="header">
+      <Mark />
+      <h1>{title}</h1>
+      <button type="button" className={'status ' + now.tone} onClick={onStatus} aria-label={`${now.text}. Open Live`}><i /><span>{now.text}</span></button>
+    </header>
+  );
+}
+
 /// What became of the last few commands: pending, accepted, running, done or failed.
 function Toasts() {
   const { data } = useRemote();
@@ -47,10 +73,11 @@ function Toasts() {
   return (
     <ul className="toasts" aria-live="polite">
       {shown.map((command) => (
-        <li key={command.id} className={command.state} onClick={() => setHidden(new Set(hidden).add(command.id))}>
+        <li key={command.id} className={command.state}>
           <i />
           <span>{describe(command)}</span>
           <em>{command.state}</em>
+          <button type="button" aria-label="dismiss" onClick={() => setHidden(new Set(hidden).add(command.id))}>×</button>
           {command.message && <p>{command.message}</p>}
         </li>
       ))}
@@ -63,8 +90,14 @@ function Gate({ children }: { children: React.ReactNode }) {
   if (data.access === 'ok') return <>{children}</>;
   return (
     <div className="gate">
-      <div className="mark" aria-hidden="true"><i /><i /><i /></div>
+      <Mark className={data.access === 'loading' ? 'waiting' : ''} />
       {data.access === 'loading' && <p>Asking the database who owns this TowerCollect…</p>}
+      {data.access === 'offline' && (
+        <>
+          <h2>Can't reach the database</h2>
+          <p>Check the phone's connection. This page tries again by itself every few seconds.</p>
+        </>
+      )}
       {data.access === 'unclaimed' && (
         <>
           <h2>No owner yet</h2>
@@ -104,6 +137,7 @@ export function App({ remote }: { remote: Remote }) {
     <RemoteContext.Provider value={remote}>
       <div className="app">
         <Gate>
+          <Header title={tabs.find((each) => each.id === tab)!.label} onStatus={() => setTab('live')} />
           <main>
             {tab === 'live' && <Live />}
             {tab === 'start' && <Start />}

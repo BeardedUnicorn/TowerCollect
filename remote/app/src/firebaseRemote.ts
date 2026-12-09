@@ -7,9 +7,9 @@ import {
 } from 'firebase/database';
 import {
   paths, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashPanels, type DashStatus,
-  type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest,
+  type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
-import { auth, database, pushToken, signOut } from './firebase';
+import { auth, database, pushToken, signOut, updateWidgets } from './firebase';
 import { deviceId, emptyData, list, parseFrame, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
 
 export function useUser(): User | null | undefined {
@@ -64,9 +64,11 @@ export function useFirebaseRemote(user: User | null): Remote {
           patch({ access: 'ok' });
           listen();
         },
-        () => {
-          patch({ access: 'denied' });
-          again = setTimeout(ask, 8000);
+        (failure) => {
+          // Refused is one thing; not reached (no network, the database away) is another.
+          const refused = /permission[_ ]denied/i.test(String((failure as { code?: string })?.code ?? '') + ' ' + String((failure as Error)?.message ?? ''));
+          patch({ access: refused ? 'denied' : 'offline' });
+          again = setTimeout(ask, refused ? 8000 : 4000);
         },
       );
     };
@@ -107,8 +109,12 @@ export function useFirebaseRemote(user: User | null): Remote {
       }));
       watch<Partial<Catalog>>(ref(database, paths.catalog), (catalog) => patch({ catalog: catalogOf(catalog) }));
       watch<Record<string, RunSummary>>(ref(database, paths.history), (history) => patch({
-        history: Object.values(history ?? {}).map(runOf).sort((a, b) => b.started - a.started),
+        history: Object.values(history ?? {}).map(runOf).sort((a, b) => b.started - a.started), historyLoaded: true,
       }));
+      watch<WidgetSummary>(ref(database, paths.widget), (widget) => {
+        patch({ widget });
+        if (widget) void updateWidgets(widget);
+      });
       watch<Record<string, Command>>(query(ref(database, paths.commands), orderByChild('createdAt'), limitToLast(30)), (commands) => patch({
         commands: Object.entries(commands ?? {})
           .map(([id, command]): SentCommand => ({ ...command, id }))

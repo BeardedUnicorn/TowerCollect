@@ -58,3 +58,13 @@ export async function pushToken(): Promise<string | null> {
     return null;
   }
 }
+
+/// On the phone: the figures for the home-screen widgets, handed over as soon as they are heard.
+export async function updateWidgets(summary: unknown): Promise<void> {
+  if (!onAndroidApp) return;
+  try {
+    await invoke('plugin:google-signin|update_widgets', { summary: JSON.stringify(summary) });
+  } catch {
+    // An older build of the app without widgets: nothing to tell.
+  }
+}

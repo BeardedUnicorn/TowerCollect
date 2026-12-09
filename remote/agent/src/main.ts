@@ -32,11 +32,12 @@ import {
   type CommandState,
   type FromTool,
   type RemoteEvent,
+  type RemoteStatus,
   type RunSummary,
   type ToTool,
   type ViewRequest,
 } from '@towercollect/protocol';
-import { LineSplitter, Throttle, captureArguments, refusal, safeKey, speedAsked, tierAsked, toolCommandName } from './rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
 
 // MARK: - Where things are
 
@@ -134,6 +135,8 @@ function setCapture(state: CaptureState, exit?: string | null) {
   captureState = state;
   if (exit !== undefined) lastExit = exit;
   db.ref(paths.agent).update({ capture: state, lastExit, lastSeen: ServerValue.TIMESTAMP }).catch(() => {});
+  // The widgets say whether a capture is running: its start and its end go to them at once.
+  tellWidget(true);
 }
 
 db.ref('.info/serverTimeOffset').on('value', (snapshot) => {
@@ -177,16 +180,24 @@ async function waitForOwner() {
 /// The phones' push tokens, by device (tc/devices/{device}/token).
 let pushTokens = new Map<string, string>();
 
-/// A notification to every phone: a battle ended, the capture stopped, something needs a look.
-/// (Not under the emulators, which have no push.) A token the phone has let go is forgotten.
-async function notify(title: string, body: string) {
+/// What the tool last said of the run in hand, and the runs as the history was last read.
+let statusNow: RemoteStatus | null = null;
+let runsNow: RunSummary[] = [];
+/// The summary as it was last written to the database, and the pace of its pushes.
+let widgetWritten: string | null = null;
+const widgetPace = new PushPace(60_000);
+
+/// One data message to every phone. There is never a `notification` payload: the phone's own
+/// service reads the data, feeds the widgets, and posts the alert itself when there is a
+/// title. (Not under the emulators, which have no push.) A token the phone has let go is forgotten.
+async function push(data: Record<string, string>, priority: 'high' | 'normal') {
   if (emulator || pushTokens.size === 0) return;
   const devices = [...pushTokens.keys()];
   try {
     const sent = await getMessaging().sendEachForMulticast({
       tokens: devices.map((device) => pushTokens.get(device)!),
-      notification: { title, body },
-      android: { priority: 'high' },
+      data,
+      android: { priority },
     });
     sent.responses.forEach((response, index) => {
       const code = response.error?.code ?? '';
@@ -195,8 +206,29 @@ async function notify(title: string, body: string) {
       }
     });
   } catch (problem) {
-    say(`a notification could not be sent: ${problem}`);
+    say(`a message to the phone could not be sent: ${problem}`);
   }
+}
+
+/// The figures the phone's widgets show (tc/widget), made again when the status, the history
+/// or the capture's state changes. Written when they differ from what was last written; pushed
+/// to the phones at most once a minute, or at once when `urgent` (a battle started or ended,
+/// the capture started or stopped).
+function tellWidget(urgent = false) {
+  const summary = widgetSummary(statusNow, captureState, runsNow, serverNow());
+  const key = widgetKey(summary);
+  if (key !== widgetWritten) {
+    widgetWritten = key;
+    db.ref(paths.widget).set(summary).catch(() => {});
+  }
+  if (widgetPace.take(key, Date.now(), urgent)) push({ widget: JSON.stringify(summary) }, 'normal');
+}
+
+/// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
+/// widgets' figures go with it.
+async function notify(title: string, body: string) {
+  const summary = widgetSummary(statusNow, captureState, runsNow, serverNow());
+  await push({ title, body, widget: JSON.stringify(summary) }, 'high');
 }
 
 /// What the status last said, for telling a change from more of the same.
@@ -228,6 +260,8 @@ function refreshHistory(): Promise<string | null> {
         const runs = (JSON.parse(stdout) as RunSummary[]).slice(-200);
         const byKey: Record<string, RunSummary> = {};
         for (const run of runs) byKey[safeKey(run.id)] = run;
+        runsNow = runs;
+        tellWidget();
         await db.ref(paths.history).set(byKey);
         done(null);
       } catch (problem) {
@@ -285,6 +319,8 @@ function fromTool(message: FromTool) {
       // A viewer of past runs is not the run in hand: the Live screen is not told of it.
       if (tool?.mode === 'browse') return;
       db.ref(paths.status).set({ ...message.status, updatedAt: ServerValue.TIMESTAMP }).catch(() => {});
+      statusNow = { ...message.status, updatedAt: serverNow() };
+      tellWidget();
       if (message.status.recogniserFailing && !recogniserFailing) {
         notify('TowerCollect: text recognition is failing', 'The capture reads by glyph meanwhile and starts itself again if it does not come back.');
       }
@@ -331,7 +367,11 @@ async function tellEvent(event: RemoteEvent) {
   const all = await events.orderByKey().get();
   const keys = Object.keys(all.val() ?? {});
   for (const key of keys.slice(0, Math.max(0, keys.length - 100))) events.child(key).remove().catch(() => {});
-  if (event.kind === 'battleEnded' || event.kind === 'battleStarted') refreshHistory();
+  // A battle's start and its end go to the widgets at once, and again when the history has them.
+  if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {
+    tellWidget(true);
+    refreshHistory().then(() => tellWidget(true));
+  }
   if (event.kind === 'battleEnded') notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
   if (event.kind === 'relaunched') notify('TowerCollect: the capture was started again', event.title);
 }
@@ -354,6 +394,8 @@ function toolGone() {
       notify('TowerCollect: the capture has stopped', 'The capture tool is no longer running on the Mac.');
     }
     db.ref(paths.status).update({ state: 'stopped', updatedAt: ServerValue.TIMESTAMP }).catch(() => {});
+    if (statusNow) statusNow = { ...statusNow, state: 'stopped' };
+    tellWidget(true);
     refreshHistory();
   } else if (captureState === 'viewer') {
     setCapture('none');

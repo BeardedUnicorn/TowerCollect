@@ -40,6 +40,12 @@ class PushArgs {
     lateinit var senderId: String
 }
 
+@InvokeArg
+class WidgetArgs {
+    /** A WidgetSummary (remote/protocol/protocol.ts) as JSON. */
+    lateinit var summary: String
+}
+
 /**
  * Asks the phone's account picker for a Google ID token. Google refuses its sign-in pages to a
  * WebView, so the page cannot do this itself; it hands the token to Firebase
@@ -89,6 +95,8 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
                 ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
             }
+            // Kept, so that a push can start the app with no page open (RemoteApp).
+            RemoteApp.keepFirebase(activity, args.apiKey, args.appId, args.projectId, args.senderId)
             if (FirebaseApp.getApps(activity).isEmpty()) {
                 val options = FirebaseOptions.Builder()
                     .setApiKey(args.apiKey)
@@ -110,5 +118,15 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (error: Exception) {
             invoke.reject(error.message ?: "The phone gave no push token.")
         }
+    }
+
+    /**
+     * The figures the home-screen widgets show, from the open page: kept, and both widgets drawn
+     * again. (With the app closed the same figures come by push: RemoteMessagingService.)
+     */
+    @Command
+    fun updateWidgets(invoke: Invoke) {
+        val args = invoke.parseArgs(WidgetArgs::class.java)
+        if (WidgetStore.save(activity, args.summary)) invoke.resolve() else invoke.reject("The summary for the widgets is not JSON.")
     }
 }
