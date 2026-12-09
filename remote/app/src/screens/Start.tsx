@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
+import type { CommandArgs, DissonantChoice } from '@towercollect/protocol';
 import { useRemote } from '../remote';
 import { ConfirmButton, Panel, Stepper, Switch } from '../ui';
+
+const kindKey = 'towercollect.dissonant';
+const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
+  { id: 'keep', label: 'As last time' },
+  { id: 'attack', label: 'Attack', boost: 'damage' },
+  { id: 'defense', label: 'Defense', boost: 'health' },
+  { id: 'utility', label: 'Utility', boost: 'coins' },
+  { id: 'weapons', label: 'Ultimate Weapons', boost: 'UW damage' },
+];
 
 export function Start() {
   const { data, actions } = useRemote();
@@ -11,7 +21,17 @@ export function Start() {
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
   const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
+  const [monitorOn, setMonitorOn] = useState(false);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
+  // The kind of run, and the tab a Dissonant run goes without: as they were last chosen here.
+  const [dissonant, setDissonant] = useState<DissonantChoice | null>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || null);
+  const choose = (kind: DissonantChoice | null) => {
+    setDissonant(kind);
+    if (kind) localStorage.setItem(kindKey, kind); else localStorage.removeItem(kindKey);
+  };
+  const args: CommandArgs = { tier, on: autoRestart, speed, ...(dissonant ? { dissonant } : {}) };
+  const what = dissonant ? 'a Dissonant run' : 'a battle';
+  const without = dissonant && dissonant !== 'keep' ? `, with ${tabs.find((each) => each.id === dissonant)!.label} disabled` : dissonant ? ', with the tab the game last had disabled' : '';
 
   const reason = !data.connected ? 'No connection to the database.'
     : !online ? 'The Mac agent is offline: start it on the Mac (pnpm agent) to start runs from here.'
@@ -34,8 +54,24 @@ export function Start() {
             )}
           </div>
         </div>
+        <div className="setting kind">
+          <div><label>Kind of run</label><small>{dissonant ? 'one upgrade tab is disabled, for a boost' : 'the main menu\'s BATTLE'}</small></div>
+          <div className="segments" role="group" aria-label="kind of run">
+            <button type="button" className={!dissonant ? 'on' : ''} aria-pressed={!dissonant} onClick={() => choose(null)}>Normal</button>
+            <button type="button" className={dissonant ? 'on' : ''} aria-pressed={!!dissonant} onClick={() => choose(dissonant ?? 'keep')}>Dissonant</button>
+          </div>
+        </div>
+        {dissonant && (
+          <div className="disable" role="group" aria-label="tab to disable">
+            {tabs.map((each) => (
+              <button key={each.id} type="button" className={'chip' + (dissonant === each.id ? ' on' : '')} aria-pressed={dissonant === each.id} onClick={() => choose(each.id)}>
+                {each.label}{each.boost && <small>{each.boost}</small>}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="setting">
-          <div><label>Auto-restart</label><small>retry the tier each time a battle ends</small></div>
+          <div><label>Auto-restart</label><small>{dissonant ? 'start the same kind again each time a battle ends' : 'retry the tier each time a battle ends'}</small></div>
           <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
         </div>
         <div className="setting">
@@ -43,20 +79,31 @@ export function Start() {
           <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={(value) => 'x' + value.toFixed(1)} />
         </div>
         {reason && <p className="reason">{reason}</p>}
-        {!reason && running && <p className="summary">The battle in hand is ended (paused, then Surrender), and a new one is started on <b>Tier {tier}</b> from the main menu at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
-        {!reason && !running && <p className="summary">The Mac opens the game if it is closed, starts a capture, picks <b>Tier {tier}</b> on the main menu and taps BATTLE, at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
+        {!reason && running && <p className="summary">The battle in hand is ended (paused, then Surrender), and {what} is started on <b>Tier {tier}</b>{without} from the main menu at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
+        {!reason && !running && <p className="summary">The Mac opens the game if it is closed, starts a capture, picks <b>Tier {tier}</b> on the main menu and starts {what}{without}, at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
         <div className="start-button">
           {running ? (
             <ConfirmButton
-              label={`End this battle and start Tier ${tier}`} tone="warn" disabled={!!reason}
-              question={`End the battle in hand and start a new one on Tier ${tier}?`} confirm={`Start Tier ${tier}`}
-              onConfirm={() => actions.send('startRun', { tier, on: autoRestart, speed })}
+              label={`End battle, start ${dissonant ? "Dissonant " : ""}Tier ${tier}`} tone="warn" disabled={!!reason}
+              question={`End the battle in hand and start ${what} on Tier ${tier}?`} confirm={`Start Tier ${tier}`}
+              onConfirm={() => actions.send('startRun', args)}
             />
           ) : (
-            <button type="button" className="button solid big" disabled={!!reason} onClick={() => actions.send('startRun', { tier, on: autoRestart, speed })}>Start on Tier {tier}</button>
+            <button type="button" className="button solid big" disabled={!!reason} onClick={() => actions.send('startRun', args)}>Start {dissonant ? 'Dissonant ' : ''}on Tier {tier}</button>
           )}
         </div>
       </Panel>
+
+      {!running && (
+        <Panel title="Just watch">
+          <p className="note">Records the battle the game is already in. It starts and ends no battle and keeps the game's speed; it does open the Tier / Wave panel to read each wave, and pauses a moment for its first reads.</p>
+          <div className="setting">
+            <div><label>Carry on after this battle</label><small>when it ends, start the next (RETRY)</small></div>
+            <Switch label="carry on after this battle" on={monitorOn} onChange={setMonitorOn} />
+          </div>
+          <button type="button" className="button big" disabled={!!reason} onClick={() => actions.send('startMonitor', { on: monitorOn })}>Start monitoring</button>
+        </Panel>
+      )}
     </div>
   );
 }

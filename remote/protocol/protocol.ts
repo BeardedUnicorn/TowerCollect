@@ -71,6 +71,8 @@ export interface RemoteStatus {
   cardPreset: string | null;
   /// A card preset asked for during a battle: taken at the main menu before the next battle.
   cardPresetNext?: string | null;
+  /// The tab the Dissonant run in hand goes without ("Utility"; "on" when not known), or null for a usual battle.
+  dissonant?: string | null;
   upgradePreset: string | null;
   gemsGained: number | null;
   /// The coins the battle in hand has earned so far, as the game writes them ("544.82M") and as a number.
@@ -126,6 +128,8 @@ export type CommandType =
   | 'setUpgradePreset'
   | 'setCardPreset'
   | 'startRun'
+  /// With no capture running: start one that records the battle in hand, starting and ending none.
+  | 'startMonitor'
   | 'refreshHistory';
 
 export interface CommandArgs {
@@ -137,7 +141,14 @@ export interface CommandArgs {
   name?: string;
   /// startRun
   tier?: number;
+  /// startRun: a Dissonant run, with the upgrade tab to disable, or 'keep' for the one the game
+  /// last had. Absent: a usual battle.
+  dissonant?: DissonantChoice;
 }
+
+/// The tab a Dissonant run goes without ('weapons' is Ultimate Weapons), or the game's own last choice.
+export type DissonantChoice = 'keep' | 'attack' | 'defense' | 'utility' | 'weapons';
+export const dissonantChoices: DissonantChoice[] = ['keep', 'attack', 'defense', 'utility', 'weapons'];
 
 export type CommandState = 'pending' | 'accepted' | 'running' | 'done' | 'failed';
 

@@ -20,7 +20,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
-  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', startRun: 'Start run',
+  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history',
 };
 
@@ -30,7 +30,7 @@ function describe(command: SentCommand): string {
     case 'setSpeed': return `${names.setSpeed} x${args.speed?.toFixed(1)}`;
     case 'setAutoRestart': return `${names.setAutoRestart} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
-    case 'startRun': return `Start on Tier ${args.tier}`;
+    case 'startRun': return `Start ${args.dissonant ? 'a Dissonant run' : ''} on Tier ${args.tier}`.replace('  ', ' ');
     default: return names[command.type] ?? command.type;
   }
 }

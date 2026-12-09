@@ -52,6 +52,8 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var cardPreset: String? = nil
     /// A card preset asked for during a battle: taken at the main menu before the next battle.
     var cardPresetNext: String? = nil
+    /// The tab the Dissonant run in hand goes without ("on" when not known), or nil for a usual battle.
+    var dissonant: String? = nil
     var upgradePreset: String? = nil
     var gemsGained: Int? = nil
     /// What the battle in hand has earned so far: its coins as the game writes them
@@ -110,6 +112,8 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     var on: Bool? = nil
     var name: String? = nil
     var tier: Int? = nil
+    /// startRun: a Dissonant run, and the tab to disable ("keep": as the game has it). Absent: a usual battle.
+    var dissonant: String? = nil
 }
 
 /// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and
@@ -138,6 +142,8 @@ struct RemoteFacts: Sendable, Equatable {
     var autoRestart = false
     var tournament = false
     var driving = false
+    /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
+    var dissonant: String? = nil
 }
 
 let remoteFacts = Mutex(RemoteFacts())
@@ -200,6 +206,7 @@ extension CaptureModel {
         said.autoRestart = facts.autoRestart
         said.cardPreset = facts.cardPreset
         said.cardPresetNext = facts.cardPresetNext
+        said.dissonant = facts.dissonant
         // The battle in hand's own account, as the Battles page has it.
         if let summary = battles.indices.contains(battle - 1) ? battles[battle - 1] : battles.last {
             said.coinsEarnedText = summary.coins

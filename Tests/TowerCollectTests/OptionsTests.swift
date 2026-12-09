@@ -29,6 +29,16 @@ import Testing
     }
 
     /// What the battle screen as home replaced is refused, saying what took its place.
+    @Test func aDissonantRunIsStartedFromTheMainMenu() throws {
+        #expect(try parseOptions(["--auto-start", "--dissonant"]).dissonant == "keep")
+        #expect(try parseOptions(["--auto-start", "--dissonant", "utility", "--tier", "7"]).dissonant == "utility")
+        #expect(try parseOptions(["--auto-start", "--dissonant", "--tier", "7"]).tier == 7)
+        #expect(refused("--dissonant") != nil)
+        #expect(refused("--auto-start", "--dissonant", "labs") != nil)
+        #expect(try parseOptions(["--keep-speed"]).keepSpeed)
+        #expect(try !parseOptions([]).keepSpeed)
+    }
+
     @Test func theOptionsOfStayingOnStatsAreRefused() throws {
         for flag in [["--utility-every", "4"], ["--survival-every", "4"], ["--health-trace", "3,50"], ["--stats-sweep", "5"], ["--no-health-looks"]] {
             let message: String? = { do { _ = try parseOptions(flag); return nil } catch { return (error as? OptionError)?.message } }()

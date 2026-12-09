@@ -130,10 +130,19 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             options.gameSpeed = speed
             onMain { dashboardModel.gameSpeed = speed }
         }
+        // The kind of battle is said each time: a Dissonant run and its tab, or a usual battle.
+        if let kind = command.args.dissonant, !kind.isEmpty {
+            guard kind == "keep" || DissonantTab(rawValue: kind) != nil else { return .failed("a Dissonant run disables attack, defense, utility or weapons") }
+            options.dissonant = kind
+        } else {
+            options.dissonant = nil
+            remoteFacts.withLock { $0.dissonant = nil }
+        }
+        let kindSaid = options.dissonant == nil ? "a battle" : "a Dissonant run"
         guard moment != .waitingForBattle else {
             options.autoStart = true
             options.tier = tier
-            return .did("starting a battle on Tier \(tier) from the main menu")
+            return .did("starting \(kindSaid) on Tier \(tier) from the main menu")
         }
         // A battle is in hand: it is ended, and the loop, finding it ended, goes by HOME to the
         // main menu for the tier (`restartBattle`).
@@ -148,7 +157,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             driver.nextTier = before
             return ended
         }
-        return .did("the battle is ended: starting Tier \(tier) from the main menu")
+        return .did("the battle is ended: starting \(kindSaid) on Tier \(tier) from the main menu")
     case "endBattle":
         guard moment != .waitingForBattle else { return .failed("no battle is in hand") }
         guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do") }

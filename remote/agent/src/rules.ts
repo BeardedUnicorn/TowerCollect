@@ -2,9 +2,11 @@
 
 import {
   commandMaxAgeMs,
+  dissonantChoices,
   type CaptureState,
   type Command,
   type CommandType,
+  type DissonantChoice,
   type RemoteStatus,
   type RunSummary,
   type Totals,
@@ -57,9 +59,24 @@ export function tierAsked(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 99 ? value : null;
 }
 
-/// The arguments `./capture` is started with for a run on a tier.
-export function captureArguments(socket: string, args: { tier: number; autoRestart: boolean; speed: number | null }): string[] {
-  const said = ['--remote', socket, '--plain', '--auto-start', '--tier', String(args.tier)];
+/// The Dissonant choice a command asked for, or null for one it could not mean (none asked is undefined).
+export function dissonantAsked(value: unknown): DissonantChoice | null | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return typeof value === 'string' && (dissonantChoices as string[]).includes(value) ? (value as DissonantChoice) : null;
+}
+
+/// The arguments `./capture` is started with. With a tier: a run on it, started from the main
+/// menu (a Dissonant run when one is asked for). With none: a monitor, which starts no battle
+/// and keeps the game at the speed it finds.
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice }): string[] {
+  const said = ['--remote', socket, '--plain'];
+  if (args.tier === null) {
+    said.push('--keep-speed');
+    if (args.autoRestart) said.push('--auto-restart');
+    return said;
+  }
+  said.push('--auto-start', '--tier', String(args.tier));
+  if (args.dissonant) said.push(...(args.dissonant === 'keep' ? ['--dissonant'] : ['--dissonant', args.dissonant]));
   if (args.autoRestart) said.push('--auto-restart');
   if (args.speed !== null) said.push('--speed', String(args.speed));
   return said;
