@@ -17,6 +17,7 @@
 //     The game changes the preset only with no battle in hand: opened from a battle's menu the
 //     others are dimmed and a tap does nothing. So the tool never tries there.
 
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -205,34 +206,96 @@ func tapCardPreset(_ name: String) -> CardSwitch {
     return .unread
 }
 
-/// What a card switch is said to have come to, and the news of it kept.
-private func cardOutcome(_ outcome: CardSwitch, _ name: String) -> DriverOutcome {
+/// What a card switch came to, in words: whether it was done, and what to say of it.
+func cardSwitchSaid(_ outcome: CardSwitch, _ name: String) -> DriverOutcome {
     switch outcome {
-    case .switched, .already:
-        remoteFacts.withLock { $0.cardPreset = name }
-        if outcome == .switched { recordEvent("cardPreset", ["to": name, "by": "remote"]) }
-        return .did(outcome == .switched ? "the game is on the card preset \(name)" : "the game was already on the card preset \(name)")
-    case .refused:
-        return .failed("the game stayed on the preset it had")
-    case .unknown(let shown):
-        return .failed("the Cards screen has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
-    case .unread:
-        return .failed("the Cards screen could not be read")
+    case .switched: return .did("the game is on the card preset \(name)")
+    case .already: return .did("the game was already on the card preset \(name)")
+    case .refused: return .failed("the game stayed on the preset it had")
+    case .unknown(let shown): return .failed("the Cards screen has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
+    case .unread: return .failed("the Cards screen could not be read")
     }
 }
 
-/// At the main menu: the bar's cards tab, the preset, and back to the battle tab.
-func switchCardPresetAtHome(_ name: String) -> DriverOutcome {
-    guard let seen = look(), seen.screen == .mainMenu else { return .failed("the main menu is not showing") }
-    tap(pointIn(seen.window, fx: MenuPlace.homeCards.fx, fy: MenuPlace.homeCards.fy), wait: 1.0)
-    guard let cards = look(), cardsHeading(in: cards.words) != nil else { return .failed("the Cards screen did not open") }
+/// At the main menu: the bar's cards tab, the preset, and back to the battle tab. Nil with why,
+/// when the Cards screen was not reached.
+func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
+    guard let seen = look(), seen.screen == .mainMenu else { return (nil, "the main menu is not showing") }
+    // The tabs of the bar have no words: the taps go by place, and to the game's own window. A
+    // tool still waiting for its first battle has not chosen how it clicks yet, and a click on
+    // the screen would land on whatever is in front of the game (2026-12-09: "the Cards screen
+    // did not open", from a monitor waiting at the main menu).
+    clickMode = options.foregroundClicks ? .screen : .background
+    clickWindow = seen.window
+    var opened = false
+    var last = seen
+    for attempt in 0..<3 where !stopRequested && !opened {
+        tap(pointIn(seen.window, fx: MenuPlace.homeCards.fx, fy: MenuPlace.homeCards.fy), wait: attempt == 0 ? 1.0 : 1.5)
+        // The screen slides in: a look too soon still has the menu.
+        for _ in 0..<3 where !opened {
+            guard let cards = look() else { pause(0.4); continue }
+            last = cards
+            if cardsHeading(in: cards.words) != nil { opened = true } else { pause(0.5) }
+        }
+    }
+    guard opened else {
+        // Kept, so that what the game showed in its place can be seen.
+        if !outDir.isEmpty, FileManager.default.fileExists(atPath: outDir) { _ = keepPicture(last.image, to: "\(outDir)/cards-did-not-open-\(captureStamp().name).png") }
+        return (nil, "the Cards screen did not open")
+    }
     let outcome = tapCardPreset(name)
     for _ in 0..<4 where !stopRequested {
         guard let now = look() else { pause(0.4); continue }
         if now.screen == .mainMenu { break }
         tap(pointIn(now.window, fx: MenuPlace.homeBattle.fx, fy: MenuPlace.homeBattle.fy), wait: 0.9)
     }
-    return cardOutcome(outcome, name)
+    return (outcome, nil)
+}
+
+/// The same for a run: the phone is told the preset in use, and the change is kept as an event.
+func switchCardPresetAtHome(_ name: String) -> DriverOutcome {
+    let tried = cardSwitchAtHome(name)
+    guard let outcome = tried.outcome else { return .failed(tried.why ?? "the Cards screen did not open") }
+    if outcome == .switched || outcome == .already { remoteFacts.withLock { $0.cardPreset = name } }
+    if outcome == .switched { recordEvent("cardPreset", ["to": name, "by": "remote"]) }
+    return cardSwitchSaid(outcome, name)
+}
+
+/// When a run stops on the box a battle ended on: the game is left at its main menu, and a card
+/// preset that was waiting for the main menu is taken there. (A tournament's box is the
+/// player's to close.) What was done, in words, or nil when there was nothing to do.
+func leaveForHome() -> String? {
+    guard options.stats, driver.screenSeen == .battleEnded, !driver.tournament.isTournament, !stopRequested else { return nil }
+    guard goHome() else { return "the game was left on the box the battle ended on: HOME did not lead to the main menu" }
+    guard let cards = driver.nextCards else { return "the game is at its main menu" }
+    driver.nextCards = nil
+    remoteFacts.withLock { $0.cardPresetNext = nil }
+    let outcome = switchCardPresetAtHome(cards)
+    return "the game is at its main menu; cards: " + (outcome.message ?? cards)
+}
+
+/// --card-preset NAME: switches the game's card preset with no capture running, and ends. The
+/// agent runs it for the phone when no capture is attached. One line of JSON is printed: whether
+/// it was done, what to say, and the presets the Cards screen has.
+func cardPresetOnce(_ name: String) -> Never {
+    func answer(_ done: Bool, _ message: String, current: String? = nil) -> Never {
+        var object: [String: Any] = ["done": done, "message": message, "presets": remoteFacts.withLock { $0.cardPresets }]
+        if let current = current { object["cardPreset"] = current }
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+        print(String(data: data, encoding: .utf8) ?? "{}")
+        exit(done ? 0 : 1)
+    }
+    guard AXIsProcessTrusted() else { answer(false, "the tool has no Accessibility permission on the Mac: it cannot tap in the game") }
+    guard setWindowLocation != nil else { answer(false, "the tool cannot click in the background on this Mac") }
+    clickMode = .background
+    guard let first = look() else { answer(false, "the game's window was not found: is the game open on the Mac?") }
+    if case .battle = first.screen { answer(false, "a battle is in progress: the game changes cards only between battles") }
+    // The box of a battle that ended: HOME first. (A tournament's box has no HOME.)
+    if homeButton(in: first.words) != nil { _ = goHome() }
+    let tried = cardSwitchAtHome(name)
+    guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Cards screen did not open") }
+    let said = cardSwitchSaid(outcome, name)
+    answer(said.done, said.message ?? name, current: said.done ? name : nil)
 }
 
 // MARK: - A Dissonant run

@@ -210,7 +210,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         driver.nextCards = name
         remoteFacts.withLock { $0.cardPresetNext = name }
         return .did("the game changes cards only between battles: \(name) is taken at the main menu before the next battle the tool starts"
-                    + (options.autoRestart ? "" : " (auto-restart is off: end this battle with a new run from here, or turn it on)"))
+                    + (options.autoRestart ? "" : " (auto-restart is off: it is taken when this battle ends and the tool goes home)"))
     default:
         return .failed("this build of the tool does not know the command \(command.name)")
     }

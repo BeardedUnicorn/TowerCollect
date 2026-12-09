@@ -12,12 +12,13 @@ export function Presets() {
   const running = now.running;
   const cards = catalog?.cardPresets ?? [];
   const upgrades = catalog?.upgradePresets ?? [];
-  const cardNow = status?.cardPreset ?? catalog?.cardPreset ?? null;
+  // With no capture the status is the last run's: the catalog has what the game is on now.
+  const cardNow = (running ? status?.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset) ?? null;
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
   const upgradeNow = status?.upgradePreset ?? null;
   const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && command.state !== 'done' && command.state !== 'failed');
-  // Why the presets cannot be changed just now: said once, for both lists.
-  const reason = unreachable(now) ?? (!running ? 'Card and upgrade presets are changed while a capture is running.' : null);
+  // Why nothing can be asked of the Mac just now: said once, for the whole screen.
+  const reason = unreachable(now);
 
   // What the run does in the game. With a capture running the tool says what it does, and a
   // switch tells it; with none, the switches are what the next run is started without.
@@ -35,12 +36,14 @@ export function Presets() {
       {reason && <Notice>{reason}</Notice>}
 
       <Panel title="Card preset" aside={catalog ? 'as of ' + ago(catalog.updatedAt) : undefined}>
-        <p className="note">The game's own presets. The game changes them only between battles: one chosen during a battle is taken at the main menu before the next battle the tool starts.</p>
+        <p className="note">{running
+          ? 'The game\'s own presets. The game changes them only between battles: one chosen during a battle is taken at the main menu when the battle ends.'
+          : 'The game\'s own presets. With no capture running, the Mac switches them at the game\'s main menu: the game has to be open, with no battle in progress.'}</p>
         {cards.length === 0 ? <EmptyState compact>The game's export has not been read yet.</EmptyState> : (
           <ul className="choices">
             {cards.map((name) => (
               <li key={name}>
-                <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!running || name === cardNow || name === cardNext || status?.tournament} onClick={() => actions.send('setCardPreset', { name })}>
+                <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament)} onClick={() => actions.send('setCardPreset', { name })}>
                   <i />
                   <span>{name}</span>
                   <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
@@ -72,7 +75,7 @@ export function Presets() {
       </Panel>
 
       <Panel title="Upgrade preset" aside={buyingOff ? 'buying is off' : undefined}>
-        <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.</p>
+        <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.{!running && now.online ? ' Chosen while a capture is running.' : ''}</p>
         <ul className="choices">
           {['auto', ...upgrades].map((name) => (
             <li key={name}>

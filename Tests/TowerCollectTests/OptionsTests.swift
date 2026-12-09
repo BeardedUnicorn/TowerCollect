@@ -126,6 +126,11 @@ import Testing
         #expect(history.historyJson && history.historyDir == nil && !history.stats)
         #expect(try parseOptions(["--history-json", "out"]).historyDir == "out")
         #expect(refused("--history-json", "--remote") == "--remote does not go with --history-json")
+        // --card-preset switches the cards from the main menu and exits: no run, no remote.
+        let cards = try parseOptions(["--card-preset", "Farm"])
+        #expect(cards.cardPresetOnce == "Farm" && !cards.stats && !cards.gems)
+        #expect(refused("--card-preset", "Farm", "--remote") == "--remote does not go with --card-preset")
+        #expect(refused("--card-preset", "Farm", "--auto-start") == "--auto-start does not go with --card-preset")
         #expect(refused("--browse", "--gems") == "--gems does not go with --browse")
         // Each is taken where it does something.
         #expect(try parseOptions(["--once"]).once)

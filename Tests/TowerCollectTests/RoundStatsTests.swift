@@ -185,6 +185,27 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(figure("Damage", "Death Wave") == "1.22T" && figure("Enemies Hit By", "Death Wave") == "1.39K" && figure("Coins", "Death Wave") == "4.88M")
     }
 
+    /// A film's frames are the list's screens: one taken while the list moved has a row cut by each
+    /// edge, which is left to the frames either side, and the list comes out as from its screens.
+    @Test func aFilmsFramesAreReadAsTheListsScreens() {
+        func screen(_ rows: [(String?, String, String?)], misread: [Int: String] = [:]) -> RoundStatsScreen {
+            RoundStatsScreen(rows: rows.map { StatsRow(section: $0.0, label: $0.1, value: $0.2) }, down: rows.indices.map { 0.25 + Double($0) * 0.03 }, misread: misread)
+        }
+        let moving = screen([(nil, "Orbz", "17"), (nil, "Death Wave", "1.22T"), (nil, "Black Hole", "0"), (nil, "Chain Lig", nil)], misread: [2: "0O", 3: "x"])
+        #expect(moving.withoutItsEdges.rows.map(\.label) == ["Death Wave", "Black Hole"])
+        #expect(moving.withoutItsEdges.misread == [1: "0O"] && moving.withoutItsEdges.down.count == 2)
+        #expect(screen([(nil, "Orbs", "1"), (nil, "Death Wave", "2")]).withoutItsEdges.rows.isEmpty)
+        let read = roundStatsScreens([
+            (screen([("Damage", "Orbs", "179.82q"), ("Damage", "Death Wave", "1.22T"), ("Damage", "Black Hole", "0"), ("Damage", "Chain Lightning", "5")]), false),
+            (screen([(nil, "Orbz", "17"), (nil, "Death Wave", "1.22T"), (nil, "Black Hole", "0"), (nil, "Chain Lightning", "5"), (nil, "Smart Mis", nil)]), true),
+            (screen([(nil, "Black Hole", "0"), (nil, "Chain Lightning", "5"), (nil, "Smart Missiles", "9"), ("Coins", "Death Wave", "4.88M")]), false),
+        ])
+        let damage = read.sweep.sections.first { $0.name == "Damage" }?.rows ?? []
+        #expect(damage.map(\.label) == ["Orbs", "Death Wave", "Black Hole", "Chain Lightning", "Smart Missiles"])
+        #expect(damage.map(\.value) == ["179.82q", "1.22T", "0", "5", "9"])
+        #expect(read.sweep.sections.first { $0.name == "Coins" }?.rows.map(\.value) == ["4.88M"])
+    }
+
     /// The copy button covers the figure of a row low on the screen ("19.6" for "19.63B"): it is
     /// taken from the next screen, where the row is higher; on the last screen it is kept.
     @Test func aFigureUnderTheCopyButtonIsTakenFromTheNextScreen() {

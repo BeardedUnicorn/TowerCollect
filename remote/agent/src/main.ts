@@ -38,7 +38,7 @@ import {
   type ToTool,
   type ViewRequest,
 } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, refusal, withoutAsked, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, refusal, withoutAsked, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
 
 // MARK: - Where things are
 
@@ -573,6 +573,10 @@ async function take(snapshot: DataSnapshot) {
       break;
   }
 
+  // The game's card preset can be changed with no capture: the tool is run once to switch it
+  // from the main menu, and says how it went.
+  if (command.type === 'setCardPreset' && tool?.mode !== 'capture' && !capture) return switchCards(id, command.args?.name);
+
   // Everything else is the running capture's to do.
   if (tool?.mode !== 'capture') return finish(id, 'failed', 'no capture is running on the Mac');
   toTool({ type: 'cmd', name: toolCommandName(command.type), id, args: command.args });
@@ -583,6 +587,31 @@ async function take(snapshot: DataSnapshot) {
       finish(id, 'failed', 'the capture tool did not answer within three minutes');
     }, 180_000),
   );
+}
+
+/// With no capture: the tool is run once to switch the card preset at the game's main menu.
+let switchingCards = false;
+function switchCards(id: string, name: unknown) {
+  if (typeof name !== 'string' || name.trim() === '') return finish(id, 'failed', 'no preset was named');
+  if (starting) return finish(id, 'failed', 'a capture is being started: ask again when it has reached the game');
+  if (switchingCards) return finish(id, 'failed', 'another card preset is being switched');
+  const binary = toolBinary();
+  if (!binary) return finish(id, 'failed', 'the capture tool is not built yet (./capture builds it)');
+  switchingCards = true;
+  finish(id, 'running', 'switching the cards at the game\'s main menu');
+  say(`switching the card preset with no capture: towercollect --card-preset ${name}`);
+  execFile(binary, ['--card-preset', name.trim()], { cwd: repo, timeout: 60_000, maxBuffer: 1 << 20 }, (error, stdout) => {
+    switchingCards = false;
+    const said = cardSwitchSaid(String(stdout));
+    // The tool ends with a status when the switch was not made: what it printed says why.
+    if (error && said.message === 'the tool did not say how the switch went') said.message = String(error.message).split('\n')[0];
+    say(`the card preset: ${said.done ? 'done' : 'not done'}: ${said.message}`);
+    const news: Record<string, unknown> = { updatedAt: ServerValue.TIMESTAMP };
+    if (said.cardPreset) news.cardPreset = said.cardPreset;
+    if (said.presets.length >= 2) news.cardPresets = said.presets;
+    if (said.cardPreset || said.presets.length >= 2) db.ref(paths.catalog).update(news).catch(() => {});
+    finish(id, said.done ? 'done' : 'failed', said.message);
+  });
 }
 
 /// Finished commands are kept a day, for the phone to show what became of them.
