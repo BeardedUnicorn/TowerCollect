@@ -348,14 +348,14 @@ private extension GlyphLearner {
         #expect(learner.pending(.values).isEmpty)
     }
 
-    @Test func aDrawingNotSeenForSevenDaysIsForgotten() {
+    @Test func aDrawingNotSeenForTwoDaysIsForgotten() {
         let now = ISO8601DateFormatter().date(from: "2026-11-30T08:00:00Z")!
         func entry(_ seenAt: String) -> PendingGlyph {
             PendingGlyph(set: .values, character: "0", shapes: [drawing(ring)], place: .figure, sightings: [at(4, "Basic/health")], seenAt: seenAt)
         }
-        let kept = recentPending([entry("2026-11-29T08:00:00Z"), entry("2026-11-23T08:00:00Z"), entry("2026-11-22T08:00:00Z"),
+        let kept = recentPending([entry("2026-11-29T08:00:00Z"), entry("2026-11-28T08:00:00Z"), entry("2026-11-27T08:00:00Z"),
                                   entry("2026-10-01T08:00:00Z"), entry("no date")], now: now)
-        #expect(kept.map { $0.seenAt } == ["2026-11-29T08:00:00Z", "2026-11-23T08:00:00Z"])
+        #expect(kept.map { $0.seenAt } == ["2026-11-29T08:00:00Z", "2026-11-28T08:00:00Z"])
     }
 
     @Test func aWaitingDrawingDecaysAsARunGoesOn() {

@@ -6,7 +6,7 @@
 // becomes a template. A sighting is a cell of the panel at a wave of a run: another cell of the
 // same reading counts (each cell is voted on by itself), another look at the same cell in the same
 // wave does not. Drawings still waiting are kept in the learned file, so a later run can be the
-// second sighting; one not seen again for seven days decays: it is dropped, when a run starts and
+// second sighting; one not seen again for two days decays: it is dropped, when a run starts and
 // as a run goes on.
 //
 // Each tab has its own set of drawings (the Wave Info values, the title, the STATS counts), and
@@ -53,8 +53,10 @@ struct PendingGlyph: Codable, Sendable {
 
 /// How long a drawing may wait for its second sighting before it is forgotten. A drawing named
 /// once and never again is as likely a misreading as a new drawing, and the list of them only
-/// grows: a week leaves room for the next few runs to confirm it.
-let pendingKeptSeconds: TimeInterval = 7 * 24 * 3600
+/// grows: two days leave room for the next run or two to confirm it. (A week at first. By
+/// 2026-12-09 the list held 901 drawings, about 830 of them the right character drawn a little
+/// past the matcher's limit, each seen once in a week of runs.)
+let pendingKeptSeconds: TimeInterval = 2 * 24 * 3600
 
 /// Whether a waiting drawing last sighted at `seenAt` may still wait. One whose time cannot be
 /// read has no claim to: it goes.
@@ -72,7 +74,7 @@ func recentPending(_ pending: [PendingGlyph], now: Date = Date()) -> [PendingGly
 /// Says how many waiting drawings decayed, if any did.
 func sayDecayed(_ count: Int) {
     guard count > 0 else { return }
-    print(paint("          · \(count) drawing\(count == 1 ? "" : "s") waiting for a second sighting \(count == 1 ? "was" : "were") not seen again within seven days and \(count == 1 ? "was" : "were") dropped", .dim))
+    print(paint("          · \(count) drawing\(count == 1 ? "" : "s") waiting for a second sighting \(count == 1 ? "was" : "were") not seen again within two days and \(count == 1 ? "was" : "were") dropped", .dim))
 }
 
 /// What the vote's name for one drawing came to.

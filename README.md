@@ -418,7 +418,7 @@ for digits and the title than for suffix letters). Learned drawings go to
 was learned at. `--no-learning` turns this off.
 
 Drawings named once and still waiting are kept in the same file, under `pending`, so the next
-run can confirm them. One not seen again for seven days decays: it is dropped when a run starts,
+run can confirm them. One not seen again for two days decays: it is dropped when a run starts,
 and while a run goes on, and the log says how many went. A drawing stops waiting as
 soon as the templates read it (because one like it was learned), so the count on the dashboard
 is only what the matcher still cannot read. The closing summary lists which characters those are.
