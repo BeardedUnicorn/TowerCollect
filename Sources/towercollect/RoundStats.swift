@@ -341,6 +341,14 @@ struct RoundStatsRead {
                     sweep.remove(row.label, from: section.name)
                 }
             }
+            // A heading misread makes a section of its own ("otny"), with rows that are also under
+            // their true heading from the frames either side: it goes, and they stay where they are.
+            for section in sweep.sections where !StatsNames.sections.contains(section.name) {
+                let elsewhere = Set(sweep.sections.filter { StatsNames.sections.contains($0.name) }.flatMap { $0.rows.map(\.label) })
+                if section.rows.allSatisfy({ row in elsewhere.contains(where: { same($0, row.label) }) }) {
+                    for row in section.rows { sweep.remove(row.label, from: section.name) }
+                }
+            }
         }
         var misread: [String: String] = [:]
         for section in sweep.sections {
