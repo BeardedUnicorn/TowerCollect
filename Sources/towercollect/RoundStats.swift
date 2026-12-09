@@ -107,8 +107,20 @@ private func filmRoundStats(in window: GameWindow) -> (read: RoundStatsRead, fra
         let read = words ?? filmWords(image, regions: [kind.region])
         return (read, roundStatsScreen(read, shot: Shot(image)))
     }
-    // The panel opens where it was last left: to its top first.
-    guard let top = flingList(kind, in: window, towardsTop: true) ?? picture(of: window) else { return nil }
+    // The panel opens where it was last left, which after a read is its end, five window heights
+    // down: it is flung towards its top until a fling no longer changes what it shows. (One
+    // round of flings left it short on 2026-12-09: the film began at Damage, and Battle Report
+    // and Records were not read.)
+    var top: CGImage? = nil
+    var showing = ""
+    for _ in 0..<6 where !stopRequested {
+        guard let rest = flingList(kind, in: window, towardsTop: true) ?? picture(of: window) else { return nil }
+        top = rest
+        let here = roundStatsRows(filmWords(rest, regions: [kind.region])).map { $0.row.label }.joined(separator: "|")
+        if here == showing { break }
+        showing = here
+    }
+    guard let top = top else { return nil }
     reader.add(top, tag: "top")
     let presses = FilmCover.presses(distance: roundStatsLength, speed: kind.speed, longest: kind.longest)
     guard filmList(kind, in: window, presses: presses, reader: reader) else { return nil }
@@ -125,9 +137,10 @@ private func filmRoundStats(in window: GameWindow) -> (read: RoundStatsRead, fra
     // A whole list has sixteen sections and about 145 rows: a film that came to much less went
     // wrong somewhere the frames do not show, and the list is read the slow way.
     let sweep = read.sweep
-    guard sweep.sections.count >= 10, sweep.rowCount >= 100 else {
+    // (And it begins with the Battle Report: a film without it did not start at the top.)
+    guard sweep.sections.count >= 10, sweep.rowCount >= 100, sweep.sections.contains(where: { $0.name == "Battle Report" }) else {
         timings.add("ROUND STATS: film dropped", 0)
-        FileHandle.standardError.write("round stats: the film read \(sweep.rowCount) rows in \(sweep.sections.count) sections, too few for the list\n".data(using: .utf8)!)
+        FileHandle.standardError.write("round stats: the film read \(sweep.rowCount) rows in \(sweep.sections.count) sections, not the whole list from its top\n".data(using: .utf8)!)
         return nil
     }
     return (read, frames.count, frames.compactMap(\.image))

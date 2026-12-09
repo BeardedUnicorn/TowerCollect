@@ -156,7 +156,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
           <Header title={tabs.find((each) => each.id === tab)!.label} live={tab === 'live'} onStatus={() => setTab('live')} />
           <main>
             {tab === 'live' && <Live go={setTab} />}
-            {tab === 'start' && <Start />}
+            {tab === 'start' && <Start onStarted={() => setTab('live')} />}
             {tab === 'presets' && <Presets />}
             {tab === 'history' && <History onOpen={openRun} />}
             {tab === 'graphs' && <Graphs show={show} setShow={setShow} scopeOnce={scopeOnce} />}

@@ -15,7 +15,7 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
   { id: 'keep', label: 'As last time' },
 ];
 
-export function Start() {
+export function Start({ onStarted }: { onStarted?: () => void }) {
   const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
@@ -40,6 +40,8 @@ export function Start() {
   const args: CommandArgs = { tier, on: autoRestart, speed, ...(dissonant ? { dissonant } : {}), ...leftOut };
   const what = dissonant ? 'a Dissonant run' : 'a battle';
   const label = `Start ${dissonant ? 'Dissonant ' : ''}Tier ${tier}`;
+  // Once a run is asked for, the Live screen is where it is watched.
+  const start = () => { actions.send('startRun', args); onStarted?.(); };
 
   const reason = unreachable(now)
     ?? (now.phase === 'stopping' ? 'The capture is stopping. Wait for it to end.'
@@ -105,10 +107,10 @@ export function Start() {
         <ConfirmButton
           label={label} tone="warn" className="solid wide" disabled={!!reason}
           question={`End the battle in hand and start ${what} on Tier ${tier}?`} confirm={label}
-          onConfirm={() => actions.send('startRun', args)}
+          onConfirm={start}
         />
       ) : (
-        <button type="button" className="button go wide" disabled={!!reason} onClick={() => actions.send('startRun', args)}>{label}</button>
+        <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
       )}
 
       {now.phase === 'none' && (
@@ -121,7 +123,7 @@ export function Start() {
           <Setting label="Carry on after this battle" hint="When it ends, start the next (RETRY)">
             <Switch label="carry on after this battle" on={monitorOn} onChange={setMonitorOn} />
           </Setting>
-          <button type="button" className="button wide" disabled={!!reason} onClick={() => actions.send('startMonitor', { on: monitorOn, ...leftOut })}>Start monitoring</button>
+          <button type="button" className="button wide" disabled={!!reason} onClick={() => { actions.send('startMonitor', { on: monitorOn, ...leftOut }); onStarted?.(); }}>Start monitoring</button>
         </Panel>
       )}
     </div>
