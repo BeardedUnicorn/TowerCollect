@@ -78,6 +78,11 @@ struct Options: Sendable {
     var mend: String? = nil
     var dryRun = false
     var autoStart = false
+    /// --dissonant: battles the tool starts from the main menu are Dissonant runs. "keep" leaves
+    /// the disabled tab as the game has it; else the tab to disable (`DissonantTab`).
+    var dissonant: String? = nil
+    /// --keep-speed: the speed the game is found at is the speed the run keeps, not --speed's.
+    var keepSpeed = false
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
@@ -279,6 +284,13 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--gems": options.gems = true
         case "--demon-on-second-wind": options.demonOnSecondWind = true
         case "--auto-start": options.autoStart = true
+        case "--dissonant":
+            options.dissonant = "keep"
+            if let next = args.first, !next.hasPrefix("--") {
+                guard DissonantTab(rawValue: next.lowercased()) != nil else { throw OptionError("--dissonant takes the tab to disable: attack, defense, utility or weapons (or none, to leave it as the game has it)") }
+                options.dissonant = args.removeFirst().lowercased()
+            }
+        case "--keep-speed": options.keepSpeed = true
         case "--auto-restart": options.autoRestart = true
         case "--tier":
             guard let v = Int(try value(flag)), v >= 1, v <= 99 else { throw OptionError("--tier needs a tier number, 1 or more") }
@@ -367,6 +379,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if given.contains("--upgrade-every"), options.upgrades == nil, options.upgradesReplay == nil { throw OptionError("--upgrade-every goes with --upgrades or --upgrades-replay") }
     if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey, !options.workshopSurvey { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
+    if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }

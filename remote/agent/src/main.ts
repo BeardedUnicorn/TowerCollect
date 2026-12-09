@@ -11,6 +11,7 @@
 // Run it from a Terminal tab (pnpm agent), so a capture it starts has that terminal's Screen
 // Recording and Accessibility grants.
 
+import type { DissonantChoice } from '@towercollect/protocol';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
@@ -37,7 +38,7 @@ import {
   type ToTool,
   type ViewRequest,
 } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
 
 // MARK: - Where things are
 
@@ -93,6 +94,28 @@ function toolBinary(): string | null {
     if (existsSync(path)) return path;
   }
   return null;
+}
+
+/// Builds the capture tool as the agent starts, so the tool it runs is never older than the
+/// sources beside it (a tool from before a change knows none of the change's options). It is
+/// swift's own incremental build: a second or two when nothing has changed. A build that fails
+/// is said, and the agent goes on with the tool there is. TOWER_REMOTE_NO_BUILD=1 skips it.
+function buildTool(): Promise<void> {
+  return new Promise((done) => {
+    if (process.env.TOWER_REMOTE_NO_BUILD === '1') return done();
+    say('building the capture tool (swift build -c release)');
+    const began = Date.now();
+    execFile('swift', ['build', '-c', 'release', '--package-path', repo], { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+      const seconds = Math.round((Date.now() - began) / 1000);
+      if (error) {
+        const why = (String(stdout) + String(stderr)).split('\n').filter((line) => /error/i.test(line)).slice(0, 3).join(' | ') || String(error.message).split('\n')[0];
+        say(`the capture tool did not build (${seconds}s): ${why}. ` + (toolBinary() ? 'Going on with the tool already built.' : 'There is no tool to go on with.'));
+      } else {
+        say(`the capture tool is built (${seconds}s)`);
+      }
+      done();
+    });
+  });
 }
 
 // MARK: - State
@@ -465,15 +488,16 @@ function settleViewer() {
   if (viewer) viewerIdle = setTimeout(stopViewer, 5 * 60_000);
 }
 
-function startCapture(id: string, tier: number, autoRestart: boolean, speed: number | null) {
+function startCapture(id: string, tier: number | null, autoRestart: boolean, speed: number | null, dissonant?: DissonantChoice) {
   stopViewer();
   mkdirSync(support, { recursive: true });
   const log = openSync(`${support}/capture-launch.log`, 'a');
-  const args = captureArguments(socketFile, { tier, autoRestart, speed });
+  const args = captureArguments(socketFile, { tier, autoRestart, speed, dissonant });
   say(`starting a capture: ./capture ${args.join(' ')}`);
   setCapture('starting', null);
-  // The game is opened if it is not running; the tool waits for its window.
-  execFile('open', ['-ga', game], () => {});
+  // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
+  // it is there to watch the game as it stands, and starts nothing.)
+  if (tier !== null) execFile('open', ['-ga', game], () => {});
   // (In a group of its own: Ctrl-C in the agent's terminal is for the agent alone.)
   const child = spawn(`${repo}/capture`, args, { cwd: repo, stdio: ['ignore', log, log], detached: true });
   capture = child;
@@ -528,10 +552,18 @@ async function take(snapshot: DataSnapshot) {
       if (tier === null) return finish(id, 'failed', 'a run needs a tier from 1 to 99');
       const speed = command.args?.speed === undefined ? null : speedAsked(command.args.speed);
       if (command.args?.speed !== undefined && speed === null) return finish(id, 'failed', 'the speed asked for is not one the game has');
+      const dissonant = dissonantAsked(command.args?.dissonant);
+      if (dissonant === null) return finish(id, 'failed', 'a Dissonant run disables attack, defense, utility or weapons');
       if (tool?.mode === 'capture' || capture) break;
       if (starting) return finish(id, 'failed', 'a capture is already being started');
       finish(id, 'running', 'building the tool and starting the capture');
-      return startCapture(id, tier, command.args?.on === true, speed);
+      return startCapture(id, tier, command.args?.on === true, speed, dissonant);
+    }
+    case 'startMonitor': {
+      if (tool?.mode === 'capture' || capture) return finish(id, 'failed', 'a capture is already running');
+      if (starting) return finish(id, 'failed', 'a capture is already being started');
+      finish(id, 'running', 'building the tool and starting a monitor: it records the battle in hand and starts none');
+      return startCapture(id, null, command.args?.on === true, null);
     }
     default:
       break;
@@ -613,9 +645,12 @@ function watchDevices() {
 
 async function main() {
   const server = listen();
+  // The history and the viewer are the tool's to give: it is built first, while the database
+  // is being reached (a capture started from the phone builds the tool too, by ./capture).
+  const built = buildTool();
   await tellAgent();
   db.ref(paths.catalog).update({ upgradePresets: upgradePresetNames(), updatedAt: ServerValue.TIMESTAMP }).catch(() => {});
-  refreshHistory().then((problem) => problem && say(problem));
+  built.then(() => refreshHistory()).then((problem) => problem && say(problem));
   waitForOwner();
   watchDevices();
   db.ref(paths.commands).on('child_added', (snapshot) => {

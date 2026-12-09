@@ -1036,7 +1036,8 @@ func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp(
 func restartBattle() -> Bool {
     var left = false
     var by = "RETRY"
-    if driver.nextTier != nil || driver.nextCards != nil {
+    // (A Dissonant run is started from the main menu each time: RETRY is not known to keep the kind.)
+    if driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil {
         // Asked for from the phone: another tier, or another card preset, and both are the main
         // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).

@@ -40,6 +40,25 @@ final class GameMenuTests: XCTestCase {
         XCTAssertTrue(cardPresetButtons(in: words([("ACTIVE", 0.499, 0.706), ("Farm", 0.342, 0.751)])).isEmpty)
     }
 
+    func testTheDissonantBoxIsReadByItsBoost() {
+        let menu = words([("Dissonant Run", 0.501, 0.115), ("BATTLE", 0.502, 0.183), ("Dissonant boosts", 0.501, 0.288), ("Tier 7", 0.502, 0.421)])
+        XCTAssertEqual(dissonantButton(in: menu)?.text, "Dissonant Run")
+        XCTAssertNil(dissonantBoostLine(in: menu))
+        XCTAssertNil(dissonantBattleButton(in: menu))
+        func box(_ boost: String) -> [Word] {
+            words([("BATTLE", 0.500, 0.211), (boost, 0.500, 0.285), ("Dissonant Boost", 0.501, 0.310), ("Weapons", 0.611, 0.358), ("Utility", 0.389, 0.366),
+                   ("Ultimate", 0.612, 0.379), ("Attack", 0.388, 0.472), ("Defense", 0.611, 0.472), ("Choose an upgrade tab to be disabled.", 0.500, 0.642),
+                   ("Dissonant Run", 0.500, 0.689)])
+        }
+        XCTAssertNil(dissonantButton(in: box("Coins")))
+        XCTAssertEqual(dissonantChoice(in: box("Coins")), .utility)
+        XCTAssertEqual(dissonantChoice(in: box("Damage")), .attack)
+        XCTAssertEqual(dissonantChoice(in: box("Health")), .defense)
+        XCTAssertEqual(dissonantChoice(in: box("Ultimate Weapon Damage")), .weapons)
+        XCTAssertEqual(dissonantBattleButton(in: box("Coins"))?.box.midY ?? 0, 0.211, accuracy: 0.001)
+        XCTAssertNotNil(box("Coins").first { firstMatch(DissonantTab.weapons.word, in: $0.text) != nil })
+    }
+
     func testThePresetInUseHasAGreenEdge() throws {
         // Two buttons drawn as the game draws them: a blue edge, and the green of the one in use.
         let width = 400, height = 600

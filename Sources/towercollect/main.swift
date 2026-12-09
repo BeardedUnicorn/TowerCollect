@@ -122,6 +122,12 @@
 //   --tier <n>             With --auto-start: on the main menu, pick Tier <n> with the Difficulty
 //                          panel's arrows before clicking BATTLE. A tier that will not come up
 //                          ends the run with no battle started.
+//   --dissonant [tab]      With --auto-start: start Dissonant runs (the main menu's Dissonant Run
+//                          button, then the BATTLE of its box). With a tab (attack, defense,
+//                          utility or weapons) that tab is the one disabled; without, the game's
+//                          own last choice stands. Each battle after is started the same way, by
+//                          HOME and the main menu, not RETRY.
+//   --keep-speed           Keep the game at the speed it is found at, not at --speed's.
 //   --auto-restart         When a battle ends, click RETRY on its GAME STATS box,
 //                          set the new battle up, and carry on recording in the same folder. The
 //                          run goes on until it is stopped, or for --hours.

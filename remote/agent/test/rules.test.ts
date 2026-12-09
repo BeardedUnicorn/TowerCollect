@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -45,6 +45,14 @@ test('what a command may ask for', () => {
 test('what ./capture is started with', () => {
   assert.deepEqual(captureArguments('/s', { tier: 9, autoRestart: true, speed: 4.5 }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '9', '--auto-restart', '--speed', '4.5']);
   assert.deepEqual(captureArguments('/s', { tier: 1, autoRestart: false, speed: null }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '1']);
+  // A Dissonant run, with a tab and with the game's own; a monitor starts nothing and keeps the speed.
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: true, speed: 5, dissonant: 'utility' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant', 'utility', '--auto-restart', '--speed', '5']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, dissonant: 'keep' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant']);
+  assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: false, speed: 9 }), ['--remote', '/s', '--plain', '--keep-speed']);
+  assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: true, speed: null }), ['--remote', '/s', '--plain', '--keep-speed', '--auto-restart']);
+  assert.equal(dissonantAsked(undefined), undefined);
+  assert.equal(dissonantAsked('weapons'), 'weapons');
+  assert.equal(dissonantAsked('labs'), null);
 });
 
 test('the newest value is written, at most once an interval', async () => {

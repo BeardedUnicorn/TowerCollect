@@ -775,6 +775,12 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if let speed = speedInStrip(image) {
             clickMode = foreground ? .screen : .background
             clickWindow = window
+            // --keep-speed: the game is put back to the speed it was found at.
+            if options.keepSpeed, speed.value > 0, speed.value != options.gameSpeed {
+                let found = speed.value
+                options.gameSpeed = found
+                onMain { dashboardModel.gameSpeed = found }
+            }
             // The clicks are sent, and then the speed is read again: a battle the script has
             // just started may not be taking clicks yet, and the burst is lost. (It once was
             // sent and never checked: the set-up said "pause sent" over a game still running.)
@@ -821,6 +827,20 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             let button: (word: Word, name: String)? = options.autoStart && seen.screen == .mainMenu ? battleButton(in: seen.words).map { ($0, "BATTLE") }
                 // (Not on a tournament's box, "Tier 5+": another tournament battle takes a ticket.)
                 : options.autoRestart && tournamentTier(in: seen.words) == nil ? retryButton(in: seen.words).map { ($0, "RETRY") } : nil
+            // The Dissonant Run box left open over the main menu (by a start that was cut short,
+            // or by hand): the run is started from it as it stands, its tier as the menu has it.
+            if button == nil, options.autoStart, let kind = options.dissonant, dissonantBoostLine(in: seen.words) != nil {
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                let started = startDissonantRun(DissonantTab(rawValue: kind))
+                guard started.done else { fail("--dissonant: \(started.message ?? "the Dissonant run could not be started"). No battle was started.") }
+                print(paint("Starting a Dissonant run from its open box: \(started.message ?? "").", .bold, .cyan))
+                recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
+                options.tier = nil
+                nextStart = Date().addingTimeInterval(2)
+                waiting = true
+                continue
+            }
             if let button = button {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
@@ -828,6 +848,16 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
                     // The arrows first; then a fresh look, so BATTLE is clicked where it now is.
                     pickTier(tier)
                     options.tier = nil
+                    continue
+                }
+                if button.name == "BATTLE", let kind = options.dissonant {
+                    // The Dissonant Run button and its box. A run of the wrong kind is worse than none.
+                    let started = startDissonantRun(DissonantTab(rawValue: kind))
+                    guard started.done else { fail("--dissonant: \(started.message ?? "the Dissonant run could not be started"). No battle was started.") }
+                    print(paint("Starting a Dissonant run: \(started.message ?? "").", .bold, .cyan))
+                    recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
+                    nextStart = Date().addingTimeInterval(2)
+                    waiting = true
                     continue
                 }
                 print(paint("Starting a battle: clicking \(button.name).", .bold, .cyan))
