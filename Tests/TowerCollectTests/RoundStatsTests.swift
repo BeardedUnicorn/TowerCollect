@@ -213,6 +213,7 @@ private let roundStats: [(String, Double, Double)] = [
             RoundStatsScreen(rows: rows.map { StatsRow(section: $0.0, label: $0.1, value: $0.2) }, down: rows.indices.map { 0.25 + Double($0) * 0.03 })
         }
         var read = RoundStatsRead()
+        read.filmed = true
         read.add(screen([("Currencies", "Gems", "5"), ("Currencies", "Medals", "0"), ("Currencies", "Cannon Shards", "0"), ("Currencies", "Armor Shards", "0"),
                          ("Currencies", "Core Shards", "0"), ("Enemies Destroyed By", "Projectiles", "0"), ("Enemies Destroyed By", "Thorns", "0")]))
         read.add(screen([(nil, "Medals", "0"), (nil, "Cannon Shards", "0"), (nil, "Armxx Shaxxs", "0"), (nil, "Core Shards", "0"),
@@ -223,6 +224,15 @@ private let roundStats: [(String, Double, Double)] = [
         let destroyed = sweep.sections.first { $0.name == "Enemies Destroyed By" }?.rows.map(\.label) ?? []
         #expect(destroyed == ["Projectiles", "Thorns", "Orbs", "Land Mines"])
         #expect(sweep.sections.first { $0.name == "Currencies" }?.rows.map(\.label).contains("Core Shards") == true)
+        // A frame that cannot be laid on the one before gives nothing from above its first
+        // heading: those rows are not put under the section the last frame ended in.
+        var loose = RoundStatsRead()
+        loose.filmed = true
+        loose.add(screen([("Currencies", "Gems", "5"), ("Currencies", "Medals", "0"), ("Enemies Destroyed By", "Thorns", "0"), ("Enemies Destroyed By", "Orbs", "0")]))
+        loose.add(screen([("Currencies", "Gems", "5"), ("Currencies", "Medals", "0"), ("Enemies Destroyed By", "Thorns", "0"), ("Enemies Destroyed By", "Orbs", "0")]))
+        loose.add(screen([(nil, "Xqz", "0"), (nil, "Wvb", "0"), ("Enemies Destroyed By", "Thorns", "0"), ("Enemies Destroyed By", "Orbs", "0")]))
+        #expect(loose.sweep.sections.first { $0.name == "Enemies Destroyed By" }?.rows.map(\.label) == ["Thorns", "Orbs"])
+        #expect(loose.sweep.sections.first { $0.name == "Currencies" }?.rows.map(\.label) == ["Gems", "Medals"])
     }
 
     /// The copy button covers the figure of a row low on the screen ("19.6" for "19.63B"): it is
