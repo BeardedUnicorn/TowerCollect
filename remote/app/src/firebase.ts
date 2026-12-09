@@ -5,7 +5,8 @@ import {
   connectAuthEmulator, getAuth, GoogleAuthProvider, signInWithCredential, signInWithPopup, signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
+import { onAndroidApp } from './native';
 
 const env = import.meta.env;
 export const useEmulator = env.VITE_USE_EMULATOR === '1';
@@ -29,10 +30,8 @@ if (useEmulator) {
   connectDatabaseEmulator(database, emulatorHost, 9000);
 }
 
-/// Inside the Android app: Google refuses its sign-in pages to a WebView.
-const onAndroidApp = isTauri() && /Android/i.test(navigator.userAgent);
-
-/// Signs in with Google: the phone's account picker in the Android app, a pop-up in a browser.
+/// Signs in with Google: the phone's account picker in the Android app (Google refuses its
+/// sign-in pages to a WebView), a pop-up in a browser.
 export async function signInWithGoogle(): Promise<void> {
   if (onAndroidApp && !useEmulator) {
     if (!__GOOGLE_WEB_CLIENT_ID__) throw new Error('The app was built without the Google web client id (VITE_GOOGLE_WEB_CLIENT_ID).');

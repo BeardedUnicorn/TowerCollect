@@ -2,8 +2,10 @@ package com.towercollect.remote
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.webkit.WebView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
@@ -53,6 +55,28 @@ class WidgetArgs {
  */
 @TauriPlugin
 class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
+    private var page: WebView? = null
+
+    override fun load(webView: WebView) {
+        page = webView
+    }
+
+    /**
+     * A widget tapped with the app already open (MainActivity has kept which screen it asks
+     * for): the page is told to ask. A page not yet there asks by itself when it starts.
+     */
+    override fun onNewIntent(intent: Intent) {
+        if (intent.hasExtra("tab")) page?.post { page?.evaluateJavascript("window.dispatchEvent(new Event('towercollect-opened'))", null) }
+    }
+
+    /** The screen the app was opened on by a widget, once: null when it was opened any other way. */
+    @Command
+    fun openedOn(invoke: Invoke) {
+        val result = JSObject()
+        result.put("tab", OpenedOn.take())
+        invoke.resolve(result)
+    }
+
     @Command
     fun signIn(invoke: Invoke) {
         val args = invoke.parseArgs(SignInArgs::class.java)

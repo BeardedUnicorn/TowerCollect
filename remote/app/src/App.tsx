@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CommandType, DashShow, RunSummary } from '@towercollect/protocol';
 import { speedText } from './blocks/format';
 import { commandWords } from './labels';
+import { openedEvent, openedOn } from './native';
 import { RemoteContext, useRemote, type Remote, type SentCommand } from './remote';
 import { situation, standing } from './standing';
 import { Mark } from './ui';
@@ -117,6 +118,22 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
   const [tab, setTab] = useState<Tab>(initialTab);
   const [show, setShow] = useState<DashShow | null>(null);
   const scopeOnce = useRef<ScopeOnce | null>(null);
+
+  // A home-screen widget opens the app on its own screen: the stats widget on History, the run
+  // widget on Live. Asked once as the app starts, and again when the phone says a widget was
+  // tapped with the app already open.
+  useEffect(() => {
+    let gone = false;
+    const take = () => {
+      void openedOn().then((asked) => {
+        const wanted = tabs.find((each) => each.id === asked);
+        if (wanted && !gone) setTab(wanted.id);
+      });
+    };
+    take();
+    window.addEventListener(openedEvent, take);
+    return () => { gone = true; window.removeEventListener(openedEvent, take); };
+  }, []);
 
   // A run opened from History: the All runs view has it as a row, and the row is opened, as
   // Enter does in the terminal. (The run's id goes too, for an agent that opens runs by id.)

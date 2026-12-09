@@ -46,11 +46,11 @@ class RunWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.run_coins, if (today == null) "" else context.getString(R.string.widget_coins_today, WidgetStore.amount(WidgetStore.number(today, "coins"))))
             }
             views.setTextViewText(R.id.run_as_of, WidgetStore.asOf(summary))
-            views.setOnClickPendingIntent(R.id.widget_root, open(context, 1, null))
+            views.setOnClickPendingIntent(R.id.widget_root, open(context, 1, "live"))
             return views
         }
 
-        /** Opens the app; `tab` is passed on as an extra for the page to read. */
+        /** Opens the app on a screen: `tab` is an extra the page asks for (GoogleSignInPlugin.openedOn). */
         fun open(context: Context, request: Int, tab: String?): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (tab != null) intent.putExtra("tab", tab)
