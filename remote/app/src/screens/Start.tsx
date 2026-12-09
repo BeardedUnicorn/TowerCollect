@@ -70,7 +70,7 @@ export function Start() {
       />
       {dissonant && (
         <div>
-          <p className="label" style={{ padding: '0 4px 8px' }}>One upgrade tab is disabled, for a boost. The tab to go without:</p>
+          <p className="label lead">One upgrade tab is disabled, for a boost. The tab to go without:</p>
           <div className="options" role="group" aria-label="tab to disable">
             {tabs.map((each) => (
               <button key={each.id} type="button" className={(dissonant === each.id ? 'on' : '') + (each.boost ? '' : ' whole')} aria-pressed={dissonant === each.id} onClick={() => choose(each.id)}>
@@ -94,7 +94,7 @@ export function Start() {
 
       {reason
         ? <Notice>{reason}</Notice>
-        : <p className="note" style={{ padding: '0 4px' }}>{replaces ? 'Ends the battle in hand first (pause, then Surrender), then starts from the main menu.' : 'The Mac opens the game if it is closed and starts from the main menu.'}</p>}
+        : <p className="note lead">{replaces ? 'Ends the battle in hand first (pause, then Surrender), then starts from the main menu.' : 'The Mac opens the game if it is closed and starts from the main menu.'}</p>}
       {replaces ? (
         <ConfirmButton
           label={label} tone="warn" className="solid wide" disabled={!!reason}

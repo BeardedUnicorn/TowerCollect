@@ -82,12 +82,18 @@ object WidgetStore {
         return sign + String.format(Locale.US, "%.2f", rest) + suffixes[step]
     }
 
-    /** A length of time: "3h 12m", "12m", and "0m" for none. */
+    /** What was gained, as the app's History writes it: "+35", and a plain "0" for nothing. */
+    fun gained(value: Double?): String {
+        if (value == null || value.isNaN() || value <= 0) return "0"
+        return "+" + amount(value)
+    }
+
+    /** A length of time, as the app's History writes it: "3h 12m", "41h 05m", "12m", and "0m" for none. */
     fun duration(milliseconds: Double?): String {
         if (milliseconds == null || milliseconds.isNaN() || milliseconds <= 0) return "0m"
         val minutes = Math.round(milliseconds / 60000.0)
         val hours = minutes / 60
-        return if (hours > 0) "${hours}h ${minutes % 60}m" else "${minutes}m"
+        return if (hours > 0) String.format(Locale.US, "%dh %02dm", hours, minutes % 60) else "${minutes}m"
     }
 
     /** When the summary was made: the hour and minute today, the day too when it is older. */

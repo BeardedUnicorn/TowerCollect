@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The page is dark whatever the phone's theme, so the window behind it and the system
-         bars are its navy in both: no white flash at launch, no light bars over a dark page. -->
+         bars are its near-black in both: no white flash at launch, no light bars over a dark page. -->
     <style name="Theme.towercollect_remote" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/ink</item>
         <item name="android:colorBackground">@color/ink</item>
@@ -8,7 +8,7 @@
         <item name="android:navigationBarColor">@color/ink</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
-        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimary">@color/text</item>
         <item name="colorSurface">@color/ink</item>
     </style>
 </resources>

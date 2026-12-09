@@ -21,7 +21,7 @@ class StatsWidgetProvider : AppWidgetProvider() {
             fun fill(totals: JSONObject?, coins: Int, cells: Int, gems: Int, time: Int) {
                 views.setTextViewText(coins, if (totals == null) "–" else WidgetStore.amount(WidgetStore.number(totals, "coins")))
                 views.setTextViewText(cells, if (totals == null) "–" else WidgetStore.amount(WidgetStore.number(totals, "cells")))
-                views.setTextViewText(gems, if (totals == null) "–" else WidgetStore.amount(WidgetStore.number(totals, "gems")))
+                views.setTextViewText(gems, if (totals == null) "–" else WidgetStore.gained(WidgetStore.number(totals, "gems")))
                 views.setTextViewText(time, if (totals == null) "–" else WidgetStore.duration(WidgetStore.number(totals, "capturedMs")))
             }
             fill(today, R.id.stats_today_coins, R.id.stats_today_cells, R.id.stats_today_gems, R.id.stats_today_time)

@@ -469,6 +469,9 @@ app shows the answer.
 `TOWER_REMOTE_EMULATOR=1 pnpm agent`, and `pnpm --filter @towercollect/app dev:emulator` run the
 whole chain on this Mac; `towercollect --replay <run> --remote` gives it a run to show.
 `pnpm --filter @towercollect/app dev:fixture` shows the app alone, from the dashboard's test frames.
+The page's address chooses the state it is shown in (`#scene=paused&tab=presets`; the scenes are in
+`src/fixtureScenes.ts`), and an app built with `VITE_FIXTURE=1` is the same sample on a phone or
+an emulator.
 
 ## How it reads
 

@@ -25,8 +25,8 @@ function Battle({ battle, head, tier }: { battle: BattleSummary; head: boolean; 
         <Stat tone="coins" label="Coins" value={battle.coins ?? '–'} />
         <Stat label="Cells" value={battle.cells ?? '–'} />
         <Stat tone="gems" label="Gems" value={gained(battle.gems)} />
-        <Stat label="Coins per hour" value={battle.coinsPerHourGame ?? '–'} />
-        <Stat label="Cells per hour" value={battle.cellsPerHourGame ?? '–'} />
+        <Stat label="Coins / hour" value={battle.coinsPerHourGame ?? '–'} />
+        <Stat label="Cells / hour" value={battle.cellsPerHourGame ?? '–'} />
         <Stat label="Upgrade levels" value={battle.upgradeLevels ? count(battle.upgradeLevels) : '–'} />
       </div>
       <p className="ended">{ended}{battle.skipped ? ` · ${count(battle.skipped)} waves skipped by the game` : ''}</p>

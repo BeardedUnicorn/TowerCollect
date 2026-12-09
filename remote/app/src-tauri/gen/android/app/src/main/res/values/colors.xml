@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The app's own colours (remote/app/src/styles.css): the window behind the page, the
-         system bars, and the widgets. -->
-    <color name="ink">#FF0B1220</color>
-    <color name="panel">#FF141C29</color>
-    <color name="rule">#FF2C3644</color>
-    <color name="text">#FFD7DCE2</color>
-    <color name="muted">#FF8A93A0</color>
-    <color name="accent">#FF5FAFFF</color>
-    <color name="good">#FF5FD787</color>
+         system bars, the widgets and the notifications. A hue is kept for what it means:
+         a live run, a paused one, coins, gems. -->
+    <color name="ink">#FF0B0B0D</color>
+    <color name="panel">#FF141417</color>
+    <color name="rule">#FF33333B</color>
+    <color name="text">#FFF2EFE6</color>
+    <color name="muted">#FFA3A2AB</color>
+    <color name="live">#FF3DDC84</color>
+    <color name="paused">#FFFFB224</color>
+    <color name="coins">#FFFFCF5A</color>
+    <color name="gems">#FFC58BFF</color>
+    <color name="info">#FF8FB4FF</color>
 </resources>

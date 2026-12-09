@@ -21,6 +21,25 @@ function state(now: Situation): { tone: Tone; word: string } {
   return { tone: 'good', word: runWords.capturing };
 }
 
+/// The run in hand: how it stands, its tier and its wave.
+function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }) {
+  const status = now.status!;
+  const { tone, word } = state(now);
+  return (
+    <section className={'card hero ' + tone}>
+      <div className="pills">
+        <Pill tone={tone} dot pulse={tone === 'good'}>{word}</Pill>
+        {status.dissonant && <Pill tone="gems">Dissonant{status.dissonant !== 'on' ? ` · ${status.dissonant} disabled` : ''}</Pill>}
+        {status.tournament && <Pill tone="info">Tournament</Pill>}
+      </div>
+      <div className="hero-main">
+        <HexBadge label="Tier" value={status.tier ?? '–'} />
+        <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
+      </div>
+    </section>
+  );
+}
+
 export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
   const { data, actions } = useRemote();
   const { agent, dashStatus, panels } = data;
@@ -33,26 +52,12 @@ export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
 
   const down = trouble(now_);
   const speedChanged = status?.gameSpeed != null && speed !== status.gameSpeed;
+  // The Battle Report's line, without the coins the figures above already give.
+  const report = keptReport(panels?.totals.report, !!status?.coinsEarnedText);
 
   return (
     <div className="screen">
-      {status ? (() => {
-        const { tone, word } = state(now_);
-        const wave = status.wave ?? dashStatus?.wave;
-        return (
-          <section className={'card hero ' + tone}>
-            <div className="pills">
-              <Pill tone={tone} dot pulse={tone === 'good'}>{word}</Pill>
-              {status.dissonant && <Pill tone="gems">Dissonant{status.dissonant !== 'on' ? ` · ${status.dissonant} disabled` : ''}</Pill>}
-              {status.tournament && <Pill tone="info">Tournament</Pill>}
-            </div>
-            <div className="hero-main">
-              <HexBadge label="Tier" value={status.tier ?? '–'} />
-              <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
-            </div>
-          </section>
-        );
-      })() : (
+      {status ? <Hero now={now_} wave={status.wave ?? dashStatus?.wave} /> : (
         <section className={'card hero ' + (down ? 'bad' : 'idle')}>
           <h2>{down ? down.title : phase === 'starting' ? 'Starting a capture…' : 'No capture running'}</h2>
           <p className="note">
@@ -68,12 +73,12 @@ export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
         <>
           <div className="stats">
             <Stat big tone="coins" label={status.coinsEarnedText ? 'Coins earned' : 'Coins'} value={status.coinsEarnedText ?? status.coinsText ?? '–'} />
-            <Stat big tone="coins" label="Coins per hour" value={status.coinsPerHour != null ? figure(status.coinsPerHour) : '–'} />
+            <Stat big tone="coins" label="Coins / hour" value={status.coinsPerHour != null ? figure(status.coinsPerHour) : '–'} />
           </div>
           <div className="stats three">
             <Stat label="Cash" value={status.cashText ?? '–'} />
             <Stat tone="gems" label="Gems" value={status.gemsGained != null ? gained(status.gemsGained) : '–'} />
-            <Stat label="Waves per hour" value={status.wavesPerHour != null ? count(status.wavesPerHour) : '–'} />
+            <Stat label="Waves / hour" value={status.wavesPerHour != null ? count(status.wavesPerHour) : '–'} />
           </div>
           <p className="meta">
             <span>Battle {status.battle}</span>
@@ -164,7 +169,7 @@ export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
                   ))}
                 </ul>
                 {panels.totals.others && <p className="note">{panels.totals.others}</p>}
-                {keptReport(panels.totals.report, !!status?.coinsEarnedText) && <p className="note">{keptReport(panels.totals.report, !!status?.coinsEarnedText)}</p>}
+                {report && <p className="note">{report}</p>}
               </>
             )}
           </Panel>
