@@ -264,6 +264,24 @@ struct RoundStatsRead {
                     placed = true
                 }
             }
+            // A frame of a film has a row misread now and then, and no run of rows matches whole:
+            // the two are then laid where most of their rows agree (three at least, and three in
+            // four of those that overlap).
+            if !placed {
+                var best: (agree: Int, start: Int, skip: Int)? = nil
+                for skip in 0..<min(3, labels.count) {
+                    for start in before.indices {
+                        let overlap = min(before.count - start, labels.count - skip)
+                        guard overlap >= 3 else { continue }
+                        let agree = (0..<overlap).filter { same(before[start + $0].label, labels[skip + $0]) }.count
+                        if agree >= 3, agree * 4 >= overlap * 3, agree > (best?.agree ?? 0) { best = (agree, start, skip) }
+                    }
+                }
+                if let best = best {
+                    for at in 0..<headless { screen.rows[at].section = before[max(0, min(before.count - 1, best.start + at - best.skip))].section }
+                    placed = true
+                }
+            }
             if !placed { for at in 0..<headless { screen.rows[at].section = before.last?.section } }
         }
         screens.append(screen)
@@ -293,6 +311,15 @@ struct RoundStatsRead {
         // Such a row is kept unread even when it was seen once: it is a row, not a line cut by the
         // list's edge, and a row missing says less than a row unread.
         sweep.settle(keeping: Set(asRead.keys))
+        // A row seen once, beside one of nearly the same name seen more often, is that row
+        // misread on a frame taken while the list moved ("Jrbs" for "Orbs").
+        for section in sweep.sections {
+            for row in section.rows where sweep.sightings(of: section.name, row.label) == 1 {
+                if section.rows.contains(where: { $0.label != row.label && same($0.label, row.label) && sweep.sightings(of: section.name, $0.label) > 1 }) {
+                    sweep.remove(row.label, from: section.name)
+                }
+            }
+        }
         var misread: [String: String] = [:]
         for section in sweep.sections {
             for row in section.rows where row.value == nil { if let text = asRead["\(section.name)/\(row.label)"] { misread["\(section.name)/\(row.label)"] = text } }

@@ -206,6 +206,25 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(read.sweep.sections.first { $0.name == "Coins" }?.rows.map(\.value) == ["4.88M"])
     }
 
+    /// A frame of a film with a row misread is still laid on the one before by the rows that agree:
+    /// its rows above its first heading are not all given the section the last frame ended in.
+    @Test func aFrameWithAMisreadRowIsLaidByTheRowsThatAgree() {
+        func screen(_ rows: [(String?, String, String?)]) -> RoundStatsScreen {
+            RoundStatsScreen(rows: rows.map { StatsRow(section: $0.0, label: $0.1, value: $0.2) }, down: rows.indices.map { 0.25 + Double($0) * 0.03 })
+        }
+        var read = RoundStatsRead()
+        read.add(screen([("Currencies", "Gems", "5"), ("Currencies", "Medals", "0"), ("Currencies", "Cannon Shards", "0"), ("Currencies", "Armor Shards", "0"),
+                         ("Currencies", "Core Shards", "0"), ("Enemies Destroyed By", "Projectiles", "0"), ("Enemies Destroyed By", "Thorns", "0")]))
+        read.add(screen([(nil, "Medals", "0"), (nil, "Cannon Shards", "0"), (nil, "Armxx Shaxxs", "0"), (nil, "Core Shards", "0"),
+                         ("Enemies Destroyed By", "Projectiles", "0"), ("Enemies Destroyed By", "Thorns", "0"), ("Enemies Destroyed By", "Orbs", "0")]))
+        read.add(screen([(nil, "Projectiles", "0"), (nil, "Thorns", "0"), (nil, "Jrbs", "0"), (nil, "Land Mines", "0")]))
+        read.add(screen([(nil, "Thorns", "0"), (nil, "Orbs", "0"), (nil, "Land Mines", "0")]))
+        let sweep = read.sweep
+        let destroyed = sweep.sections.first { $0.name == "Enemies Destroyed By" }?.rows.map(\.label) ?? []
+        #expect(destroyed == ["Projectiles", "Thorns", "Orbs", "Land Mines"])
+        #expect(sweep.sections.first { $0.name == "Currencies" }?.rows.map(\.label).contains("Core Shards") == true)
+    }
+
     /// The copy button covers the figure of a row low on the screen ("19.6" for "19.63B"): it is
     /// taken from the next screen, where the row is higher; on the last screen it is kept.
     @Test func aFigureUnderTheCopyButtonIsTakenFromTheNextScreen() {
