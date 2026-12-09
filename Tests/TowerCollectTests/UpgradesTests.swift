@@ -1061,6 +1061,35 @@ extension SharedStateTests {
         #expect(levelsWithinReserve(skip, gained: gained, wanted: 1, cash: 72_565 + skip.prices[gained] - 1, held: 72_565, allowance: skip.prices[gained]) == 0)
     }
 
+    // 2026-12-08, the T7 farm: 221 of 1,716 buys were of one level planned by a count the card
+    // was ahead of (free levels since), and bought nothing with the cash to pay for it: wave 1937,
+    // Damage at $2.47M against the $2.46M planned, with $5.00M on hand and $72,565 held.
+    @Test func aBuyWhoseCardIsAheadIsPricedAtTheCardsLevel() {
+        let damage = UpgradeInfo(key: UpgradeKey(tab: .attack, index: 0), name: "Damage", stat: "Damage", maxLevel: 6000,
+                                 prices: [2_450_000, 2_460_000, 2_470_000, 2_480_000, 2_490_000])
+        let held = 72_565.0
+        let buy = PlannedBuy(key: damage.key, name: "Damage", levels: 1, cost: damage.prices[1], fromLevel: 3329, fromGained: 1, aim: 3346)
+        // The card is two levels ahead of the plan: its level is paid for at its own price.
+        let ahead = allowanceAtCard(buy, damage, gained: 2, wanted: 1, cashRead: true)
+        #expect(ahead == damage.prices[2])
+        #expect(levelsWithinReserve(damage, gained: 2, wanted: 1, cash: 5_000_000, held: held, allowance: buy.cost) == 0)
+        #expect(levelsWithinReserve(damage, gained: 2, wanted: 1, cash: 5_000_000, held: held, allowance: ahead) == 1)
+        // Never out of the held cash: the cash on hand still decides.
+        #expect(levelsWithinReserve(damage, gained: 2, wanted: 1, cash: held + damage.prices[2] - 1, held: held, allowance: ahead) == 0)
+        // No more levels than the plan gave it, at the card's prices.
+        let two = PlannedBuy(key: damage.key, name: "Damage", levels: 2, cost: damage.prices[0] + damage.prices[1], fromLevel: 3328, fromGained: 0, aim: 3346)
+        let twoAhead = allowanceAtCard(two, damage, gained: 2, wanted: 2, cashRead: true)
+        #expect(twoAhead == damage.prices[2] + damage.prices[3])
+        #expect(levelsWithinReserve(damage, gained: 2, wanted: 2, cash: 1e9, held: held, allowance: twoAhead) == 2)
+        // The cash unread: the plan's cost is the only guard on what is held, and it stands.
+        #expect(allowanceAtCard(buy, damage, gained: 2, wanted: 1, cashRead: false) == buy.cost)
+        // The card where the plan had it, or with fewer levels still wanted: the plan's cost.
+        #expect(allowanceAtCard(buy, damage, gained: 1, wanted: 1, cashRead: true) == buy.cost)
+        #expect(allowanceAtCard(two, damage, gained: 1, wanted: 1, cashRead: true) == two.cost)
+        // Past the table: the plan's cost.
+        #expect(allowanceAtCard(buy, damage, gained: 5, wanted: 1, cashRead: true) == buy.cost)
+    }
+
     @Test func aBuyThatLeavesTheCashUnderTheHeldIsAnOverspend() {
         // 2026-12-07, wave 130: $456,520 before, $48,350 after, $72,565 held.
         #expect(overspend(cashBefore: 456_520, cashAfter: 48_350, held: 72_565) == 24_215)

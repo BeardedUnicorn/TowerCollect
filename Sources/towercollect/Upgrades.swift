@@ -909,6 +909,22 @@ func levelsWithinReserve(_ info: UpgradeInfo, gained: Int, wanted: Int, cash: Do
     return info.affordable(gained: gained, cash: budget, limit: wanted)
 }
 
+/// The cash a planned buy may spend once its card has said the stat's levels gained (`gained`)
+/// and how many of its levels are still wanted (`wanted`).
+///
+/// The plan priced the buy from the levels the tool had counted. Free levels land between
+/// visits, so the card is often ahead, and the same levels cost a little more there: held to the
+/// plan's cost, the visit paused the game and bought nothing (the T7 farm of 2026-12-08: 221 of
+/// 1,716 buys, each of one level, 217 of them with the cash to pay the card's price and keep
+/// what is held). So a buy whose card is ahead is given what its wanted levels cost at the
+/// card's level, when that is more. Only where the cash was read (`cashRead`): there
+/// `levelsWithinReserve` still keeps the held cash, and without it the plan's cost is the only
+/// guard there is.
+func allowanceAtCard(_ buy: PlannedBuy, _ info: UpgradeInfo, gained: Int, wanted: Int, cashRead: Bool) -> Double {
+    guard cashRead, wanted > 0, gained > buy.fromGained, let cost = info.cost(gained: gained, levels: wanted) else { return buy.cost }
+    return max(buy.cost, cost)
+}
+
 /// How far under the held cash a buy left the cash, when it did: the buy took cash (`cashAfter`
 /// is less than `cashBefore`) and what is left is less than `held`. Nil otherwise, and where
 /// either was not read. `levelsWithinReserve` is there so that this never happens; when it does
