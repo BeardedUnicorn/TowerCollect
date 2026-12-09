@@ -31,6 +31,14 @@ import Testing
         #expect(said["v"] as? Int == remoteProtocolVersion)
         #expect(said["wave"] as? Int == 320 && said["battle"] as? Int == 2)
         #expect(said["cashText"] == nil)
+        // What the run does in the game is said as the capture thread has it, and only of a run that drives.
+        #expect(!status.gems && !status.demon && !status.buying)
+        var doing = facts
+        (doing.gems, doing.demon, doing.buying) = (true, true, true)
+        let busy = model.remoteStatus(facts: doing)
+        #expect(busy.gems && busy.demon && busy.buying)
+        doing.driving = false
+        #expect(!model.remoteStatus(facts: doing).gems && !model.remoteStatus(facts: doing).buying)
         // A replay drives nothing and is never quiet, whatever the facts say.
         model.replaying = true
         let replayed = model.remoteStatus(facts: facts)
@@ -128,6 +136,6 @@ struct RemoteCommandTests {
 
     /// Every command the capture thread does is one the app can send (remote/protocol/protocol.ts).
     @Test func theDriverCommandsAreTheAppsOwn() {
-        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "endBattle", "startRun"])
+        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "startRun"])
     }
 }

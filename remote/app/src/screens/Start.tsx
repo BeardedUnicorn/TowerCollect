@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CommandArgs, DissonantChoice } from '@towercollect/protocol';
 import { speedText } from '../blocks/format';
+import { collectRows, readWithout } from '../collect';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
 import { ConfirmButton, HexBadge, Notice, Panel, Segmented, Setting, Stepper, Switch } from '../ui';
@@ -33,7 +34,10 @@ export function Start() {
     setDissonant(kind);
     if (kind) localStorage.setItem(kindKey, kind); else localStorage.removeItem(kindKey);
   };
-  const args: CommandArgs = { tier, on: autoRestart, speed, ...(dissonant ? { dissonant } : {}) };
+  // What Presets has switched off: the run is started without it.
+  const without = readWithout();
+  const leftOut = without.length > 0 ? { without } : {};
+  const args: CommandArgs = { tier, on: autoRestart, speed, ...(dissonant ? { dissonant } : {}), ...leftOut };
   const what = dissonant ? 'a Dissonant run' : 'a battle';
   const label = `Start ${dissonant ? 'Dissonant ' : ''}Tier ${tier}`;
 
@@ -94,7 +98,7 @@ export function Start() {
 
       {reason
         ? <Notice>{reason}</Notice>
-        : <p className="note lead">{replaces ? 'Ends the battle in hand first (pause, then Surrender), then starts from the main menu.' : 'The Mac opens the game if it is closed and starts from the main menu.'}</p>}
+        : <p className="note lead">{replaces ? 'Ends the battle in hand first (pause, then Surrender), then starts from the main menu.' : 'The Mac opens the game if it is closed and starts from the main menu.'}{without.length > 0 && ` Switched off on Presets: ${collectRows.filter((row) => without.includes(row.id)).map((row) => row.name.toLowerCase()).join(', ')}.`}</p>}
       {replaces ? (
         <ConfirmButton
           label={label} tone="warn" className="solid wide" disabled={!!reason}
@@ -115,7 +119,7 @@ export function Start() {
           <Setting label="Carry on after this battle" hint="When it ends, start the next (RETRY)">
             <Switch label="carry on after this battle" on={monitorOn} onChange={setMonitorOn} />
           </Setting>
-          <button type="button" className="button wide" disabled={!!reason} onClick={() => actions.send('startMonitor', { on: monitorOn })}>Start monitoring</button>
+          <button type="button" className="button wide" disabled={!!reason} onClick={() => actions.send('startMonitor', { on: monitorOn, ...leftOut })}>Start monitoring</button>
         </Panel>
       )}
     </div>

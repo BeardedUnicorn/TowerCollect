@@ -355,6 +355,9 @@ final class Driver: @unchecked Sendable {
     var gems = GemWatch()
     /// The in-run upgrades: levels, the preset, what has been bought (--upgrades).
     var upgrades: UpgradeState? = nil
+    /// Whether upgrades are bought. Off (the phone's switch), the presets and the levels are
+    /// kept as they are and nothing is bought until it is on again.
+    var buying = true
     /// The battle's perks: the bar that says when one was taken, and the list that names them.
     var perks = PerkWatch()
     /// The upgrades whose info pop-up has been kept as a picture this run (by name).

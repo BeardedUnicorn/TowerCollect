@@ -17,7 +17,7 @@ struct DriverCommand: Sendable, Equatable {
 }
 
 /// The commands the capture thread does. (The others are flags, or the viewer's.)
-let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "endBattle", "startRun"]
+let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "startRun"]
 
 private let waitingCommands = Mutex<[DriverCommand]>([])
 
@@ -110,6 +110,37 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         options.autoRestart = on
         remoteFacts.withLock { $0.autoRestart = on }
         return .did(on ? "the next battle is started when this one ends (RETRY, the same tier)" : "the tool stops when this battle ends")
+    case "setCollect":
+        // What --no-gems, --no-demon and --no-upgrades say at the start, said during the run.
+        guard let on = command.args.on else { return .failed("on or off was not said") }
+        switch command.args.what {
+        case "gems":
+            options.gems = on
+            remoteFacts.withLock { $0.gems = on }
+            return .did(on ? "the ad gem and floating gems are taken" : "no gems are taken")
+        case "demon":
+            options.demonOnSecondWind = on
+            remoteFacts.withLock { $0.demon = on }
+            return .did(on ? "Demon Mode is tapped after Second Wind, when the cards in use have both" : "Demon Mode is left alone")
+        case "upgrades":
+            if on, driver.upgrades == nil {
+                // Started with --no-upgrades: what buying needs is read now.
+                do {
+                    let state = try loadUpgrades(options.upgrades ?? "auto")
+                    driver.upgrades = state
+                    recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
+                    remoteFacts.withLock { $0.upgradePreset = state.preset?.name; $0.upgradePresets = state.presets.keys.sorted() }
+                } catch {
+                    return .failed("upgrades cannot be bought: \(error)")
+                }
+            }
+            driver.buying = on
+            remoteFacts.withLock { $0.buying = on }
+            guard on else { return .did("no upgrades are bought") }
+            return .did(driver.upgrades?.preset.map { "upgrades are bought by preset \($0.name)" } ?? "upgrades are bought once there is a preset to buy by")
+        default:
+            return .failed("gems, demon or upgrades was not said")
+        }
     case "setUpgradePreset":
         guard let upgrades = driver.upgrades else { return .failed("the run buys no upgrades (it was started with --no-upgrades, or has no presets)") }
         guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }

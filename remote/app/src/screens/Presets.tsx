@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { ago } from '../blocks/format';
+import { collectRows, doing, keepChoice, readWithout } from '../collect';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
-import { EmptyState, Notice, Panel } from '../ui';
+import { EmptyState, Notice, Panel, Setting, Switch } from '../ui';
 
 export function Presets() {
   const { data, actions } = useRemote();
@@ -14,8 +16,19 @@ export function Presets() {
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
   const upgradeNow = status?.upgradePreset ?? null;
   const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && command.state !== 'done' && command.state !== 'failed');
-  // Why nothing here can be changed just now: said once, for both lists.
-  const reason = unreachable(now) ?? (!running ? 'Presets are changed while a capture is running.' : null);
+  // Why the presets cannot be changed just now: said once, for both lists.
+  const reason = unreachable(now) ?? (!running ? 'Card and upgrade presets are changed while a capture is running.' : null);
+
+  // What the run does in the game. With a capture running the tool says what it does, and a
+  // switch tells it; with none, the switches are what the next run is started without.
+  const [without, setWithout] = useState(readWithout);
+  const says = now.status && now.status.gems !== undefined ? now.status : null;
+  const collectNote = !now.status ? 'for the next run'
+    : !now.driving ? 'Watching only'
+    : !says ? 'The tool on the Mac is too old'
+    : undefined;
+  const switching = (what: string) => data.commands.some((command) => command.type === 'setCollect' && command.args?.what === what && command.state !== 'done' && command.state !== 'failed');
+  const buyingOff = says ? says.buying === false : without.includes('upgrades');
 
   return (
     <div className="screen">
@@ -39,7 +52,26 @@ export function Presets() {
         {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its cards are yours to change.</Notice>}
       </Panel>
 
-      <Panel title="Upgrade preset">
+      <Panel title="What the tool does" aside={collectNote}>
+        <div className="rows">
+          {collectRows.map((row) => {
+            const on = says ? doing(says, row.id) === true : now.status ? false : !without.includes(row.id);
+            return (
+              <Setting key={row.id} label={row.label} hint={switching(row.id) ? 'switching…' : row.hint}>
+                <Switch
+                  label={row.label.toLowerCase()} on={on} disabled={!!now.status && (!says || !now.driving)}
+                  onChange={(next) => {
+                    setWithout(keepChoice(row.id, next));
+                    if (now.status) actions.send('setCollect', { what: row.id, on: next });
+                  }}
+                />
+              </Setting>
+            );
+          })}
+        </div>
+      </Panel>
+
+      <Panel title="Upgrade preset" aside={buyingOff ? 'buying is off' : undefined}>
         <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.</p>
         <ul className="choices">
           {['auto', ...upgrades].map((name) => (

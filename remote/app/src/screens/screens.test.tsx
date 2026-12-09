@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
 import type { AgentState, RemoteStatus, WidgetSummary } from '@towercollect/protocol';
 import { standing } from '../App';
 import { RemoteContext, emptyData, type Remote, type RemoteData } from '../remote';
 import { History, TotalsCard } from './History';
 import { Presets } from './Presets';
+import { Start } from './Start';
+import { readWithout } from '../collect';
+
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const now = 1_800_000_000_000;
 const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
@@ -20,8 +24,9 @@ const widget: WidgetSummary = {
   at: now,
 };
 
+const sent: Array<[string, unknown]> = [];
 function remote(data: Partial<RemoteData>): Remote {
-  const actions = { send() {}, requestView() {}, leaveView() {}, signOut() {} };
+  const actions = { send(type: string, args?: unknown) { sent.push([type, args]); }, requestView() {}, leaveView() {}, signOut() {} };
   return { data: { ...emptyData, access: 'ok', connected: true, ...data }, actions, user: null };
 }
 
@@ -55,4 +60,44 @@ test('a card preset asked for in a battle is shown as waiting for the next', () 
   expect(screen.getByText('next battle')).toBeTruthy();
   expect(screen.getByText('in use')).toBeTruthy();
   expect((screen.getByText('Farm').closest('button') as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('what the tool does in the game is switched while it runs, and remembered for the next run', () => {
+  sent.length = 0;
+  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  const doing = { ...status, gems: true, demon: true, buying: false };
+  const { unmount } = render(<RemoteContext.Provider value={remote({ agent, status: doing, catalog })}><Presets /></RemoteContext.Provider>);
+  // The switches say what the tool says it does.
+  expect(screen.getByRole('switch', { name: 'collect gems' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('switch', { name: 'buy upgrades' }).getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByText('buying is off')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
+  expect(sent).toEqual([['setCollect', { what: 'gems', on: false }]]);
+  expect(readWithout()).toEqual(['gems']);
+  unmount();
+
+  // With no capture a switch tells nothing to the Mac: it is what the next run is started without.
+  sent.length = 0;
+  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Presets /></RemoteContext.Provider>);
+  expect(screen.getByText('for the next run')).toBeTruthy();
+  expect(screen.getByRole('switch', { name: 'collect gems' }).getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(screen.getByRole('switch', { name: 'demon mode' }));
+  expect(sent).toEqual([]);
+  expect(readWithout()).toEqual(['gems', 'demon']);
+  idle.unmount();
+
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent[0][0]).toBe('startRun');
+  expect((sent[0][1] as { without?: string[] }).without).toEqual(['gems', 'demon']);
+});
+
+test('a run that only watches, or a tool too old to say, is not switched', () => {
+  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  const watching = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, driving: false, gems: false, demon: false, buying: false }, catalog })}><Presets /></RemoteContext.Provider>);
+  expect((screen.getByRole('switch', { name: 'collect gems' }) as HTMLButtonElement).disabled).toBe(true);
+  watching.unmount();
+  render(<RemoteContext.Provider value={remote({ agent, status, catalog })}><Presets /></RemoteContext.Provider>);
+  expect(screen.getByText('The tool on the Mac is too old')).toBeTruthy();
+  expect((screen.getByRole('switch', { name: 'buy upgrades' }) as HTMLButtonElement).disabled).toBe(true);
 });
