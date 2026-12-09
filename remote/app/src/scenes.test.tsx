@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App, type Tab } from './App';
@@ -69,5 +69,11 @@ test('a widget opens the app on its own screen, at the start and when it is alre
   // Something that is no screen of the app is not gone to.
   asked.mockResolvedValueOnce('nowhere');
   await act(async () => { window.dispatchEvent(new Event(openedEvent)); });
+  expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Live');
+});
+
+test('starting a run goes to the Live screen, where it is watched', () => {
+  const { container } = render(<Scene scene="stopped" tab="start" />);
+  fireEvent.click(screen.getByRole('button', { name: /^Start (Dissonant )?Tier \d+$/ }));
   expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Live');
 });
