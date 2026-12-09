@@ -15,7 +15,7 @@ const status: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 67_800, wavesPerHour: 450,
   gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
-  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
+  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
 
 const widget: WidgetSummary = {

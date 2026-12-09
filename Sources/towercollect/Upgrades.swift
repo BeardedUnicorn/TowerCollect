@@ -346,6 +346,11 @@ struct GameExport: Sendable {
     var workshop: [UpgradeTab: [Int]] = [:]
     var freeThisRound: [UpgradeTab: Int] = [:]
     var lockedFromFree: [UpgradeTab: [Bool]] = [:]
+    /// The upgrade tab a Dissonant run goes without, or nil for a usual battle (and for an
+    /// export that does not say).
+    var dissonant: DissonantTab? = nil
+    /// Whether the export says at all (DissonanceActive is there): an older game's does not.
+    var saysDissonance = false
     /// The name of the card preset in use ("Farm").
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
@@ -458,6 +463,13 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.wave = number(field(root, "CurrentWave")).map { Int($0) }
     export.tier = number(field(root, "CurrentTier")).map { Int($0) }
     export.roundActive = flag(field(root, "RoundActiveBool"))
+    // The game's DissonanceType: None 0, Attack 1, Defense 2, Utility 3, UltimateWeapon 4 (the SDK's
+    // DISSONANCE_TYPE_ENUM; a run with Utility disabled wrote 3 on 2026-12-09).
+    if let active = flag(field(root, "DissonanceActive")) {
+        export.saysDissonance = true
+        let kinds: [Int: DissonantTab] = [1: .attack, 2: .defense, 3: .utility, 4: .weapons]
+        export.dissonant = active ? number(field(root, "DissonanceSelected")).flatMap { kinds[Int($0)] } : nil
+    }
     export.cash = number(field(root, "Cash"))
     export.exportedAt = field(root, "ExportedAt") as? String
     for tab in UpgradeTab.allCases {

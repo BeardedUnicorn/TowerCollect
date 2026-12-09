@@ -115,6 +115,11 @@ final class ExportKeeper: @unchecked Sendable {
         let export = parseGameExport(root, path: path, writtenAt: modified)
         // For a phone: the game's card presets and the one in use, whether or not the run buys
         // upgrades (which is where they were told from before).
+        // Whether the battle in hand is a Dissonant run, and the tab it goes without: the export's
+        // word stands for a battle the tool started and for one it only met.
+        if export.saysDissonance, export.roundActive != false {
+            remoteFacts.withLock { $0.dissonant = export.dissonant?.name }
+        }
         if !export.cardPresetNames.isEmpty {
             remoteFacts.withLock {
                 $0.cardPresets = export.cardPresetNames

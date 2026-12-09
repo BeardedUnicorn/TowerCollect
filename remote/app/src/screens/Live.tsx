@@ -29,7 +29,7 @@ export function Live() {
       <section className="hero">
         <div className="hero-top">
           <span className="pill" style={{ color: colour(tones[state]), borderColor: colour(tones[state]) }}>{state}</span>
-          {running && status?.dissonant && <span className="pill" style={{ color: palette.elite, borderColor: palette.elite }}>dissonant{status.dissonant !== 'on' ? ` · no ${status.dissonant.toLowerCase()}` : ''}</span>}
+          {running && status?.dissonant && <span className="pill" style={{ color: palette.elite, borderColor: palette.elite }}>Dissonant{status.dissonant !== 'on' ? ` · ${status.dissonant} disabled` : ''}</span>}
           {status?.tournament && <span className="pill" style={{ color: palette.elite, borderColor: palette.elite }}>tournament</span>}
           {status?.recogniserFailing && <span className="pill" style={{ color: palette.bad, borderColor: palette.bad }}>reader failing</span>}
           {status && status.quiet > 0 && running && <span className="pill" style={{ color: palette.warn, borderColor: palette.warn }}>no new wave</span>}
