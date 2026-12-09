@@ -101,3 +101,12 @@ test('a run that only watches, or a tool too old to say, is not switched', () =>
   expect(screen.getByText('The tool on the Mac is too old')).toBeTruthy();
   expect((screen.getByRole('switch', { name: 'buy upgrades' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+test('a run can be started while an attached tool waits for a battle, but not while one is still launching', () => {
+  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  const waiting = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, state: 'starting' }, catalog })}><Start /></RemoteContext.Provider>);
+  expect((screen.getByRole('button', { name: 'Start Tier 7' }) as HTMLButtonElement).disabled).toBe(false);
+  waiting.unmount();
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'starting' }, catalog })}><Start /></RemoteContext.Provider>);
+  expect((screen.getByRole('button', { name: 'Start Tier 7' }) as HTMLButtonElement).disabled).toBe(true);
+});
