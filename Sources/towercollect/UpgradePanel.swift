@@ -785,16 +785,18 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     /// The cash as last known: the panel's after each burst, and where that did not read, less
     /// what the burst's taps cost had each bought.
     var cashLeft = cashAtStart
+    /// The plan's cash for this buy, at the card's prices when the card is ahead of the plan.
+    let allowance = allowanceAtCard(buy, info, gained: tally.start, wanted: wanted, cashRead: cashAtStart != nil)
     /// The levels the next burst may buy with the held cash kept, and the plan's cash for this buy.
     func fits() -> Int {
         levelsWithinReserve(info, gained: tally.start + tally.levels, wanted: wanted - tally.levels, cash: cashLeft, held: held,
-                            allowance: buy.cost - tally.cost)
+                            allowance: allowance - tally.cost)
     }
     guard fits() > 0 else {
         let next = info.cost(gained: tally.start, levels: 1).map { " costs $\(abbreviated($0))" } ?? " is past the table"
-        result.note = "at level \(levelNow) its next level\(next): " + (cashLeft.map { $0 - held < buy.cost } ?? false
+        result.note = "at level \(levelNow) its next level\(next): " + (cashLeft.map { $0 - held < allowance } ?? false
             ? "that would take the $\(abbreviated(cashLeft ?? 0)) on hand under the $\(abbreviated(held)) held"
-            : "more than the $\(abbreviated(buy.cost)) planned for it")
+            : "more than the $\(abbreviated(allowance)) planned for it")
         result.heldBack = true
         return result
     }
@@ -811,7 +813,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     while tally.levels < wanted, taps > 0, !stopRequested, !card.maxed {
         let fit = fits()
         guard fit > 0 else {
-            result.note = "stopped at +\(tally.levels) of \(wanted): the next level would take the cash under the $\(abbreviated(held)) held, or past the $\(abbreviated(buy.cost)) planned"
+            result.note = "stopped at +\(tally.levels) of \(wanted): the next level would take the cash under the $\(abbreviated(held)) held, or past the $\(abbreviated(allowance)) planned"
             result.heldBack = true
             return result
         }

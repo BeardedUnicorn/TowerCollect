@@ -165,7 +165,8 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
                 let has = gained[buy.key] ?? 0
                 levels.saw(buy.key, gained: has)
                 let wanted = levelsStillWanted(buy, levelNow: run.workshopLevel(buy.key) + has)
-                let count = levelsWithinReserve(info, gained: has, wanted: wanted, cash: cash, held: plan.held, allowance: buy.cost)
+                let count = levelsWithinReserve(info, gained: has, wanted: wanted, cash: cash, held: plan.held,
+                                                allowance: allowanceAtCard(buy, info, gained: has, wanted: wanted, cashRead: true))
                 guard count > 0, let cost = info.cost(gained: has, levels: count) else { continue }
                 cash -= cost
                 spent += cost

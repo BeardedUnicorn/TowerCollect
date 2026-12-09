@@ -909,7 +909,10 @@ The held cash is kept at the taps too, not only in the plan. The plan prices its
 levels the tool believes, and a card can say a higher level (free levels since), whose prices are
 higher; taps can also buy levels the count misses. So each burst of taps is sized by the cash the
 panel shows then: it buys no level that would take the cash under what is held, and a buy spends
-no more than the plan gave it. A buy ended or not begun for that says so (`note`, and
+no more than the plan gave it. Where the card is ahead of the plan, what the plan gave it is the
+price of the same levels at the card's level (the T7 farm of 2026-12-08: 221 of 1,716 buys were of
+one level a free level had made a little dearer than planned, and the visit bought nothing with
+the cash on hand for it); with the panel's cash unread it stays the plan's own cost. A buy ended or not begun for that says so (`note`, and
 `"heldBack": true` on its `upgradeBought` line, which has what was held as `held`); what it left
 is planned again at the next visit. Should a buy leave the cash under the held all the same (a cash
 misread, a tap that bought more than a level), the log warns, its `upgradeBought` line has how far
