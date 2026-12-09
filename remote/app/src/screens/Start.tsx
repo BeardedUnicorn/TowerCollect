@@ -95,8 +95,8 @@ export function Start() {
       </Panel>
 
       {!running && (
-        <Panel title="Just watch">
-          <p className="note">Records the battle the game is already in. It starts and ends no battle and keeps the game's speed; it does open the Tier / Wave panel to read each wave, and pauses a moment for its first reads.</p>
+        <Panel title="Monitor the battle in hand">
+          <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture: it records every wave, collects the ad gem and floating gems, taps Demon Mode after Second Wind when the cards in use have both, and buys upgrades by the upgrade preset.</p>
           <div className="setting">
             <div><label>Carry on after this battle</label><small>when it ends, start the next (RETRY)</small></div>
             <Switch label="carry on after this battle" on={monitorOn} onChange={setMonitorOn} />
