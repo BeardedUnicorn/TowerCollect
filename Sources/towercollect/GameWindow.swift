@@ -766,6 +766,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     var unfoldTries = 0
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
+        // The phone may ask for a battle on a tier while one is waited for (RemoteCommands.swift).
+        doDriverCommands(at: .waitingForBattle)
         guard let window = findWindow(owner: app), let image = picture(of: window) else {
             Thread.sleep(forTimeInterval: 0.5)
             continue

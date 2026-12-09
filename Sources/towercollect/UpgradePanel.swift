@@ -210,8 +210,9 @@ func cardUpgrade(_ card: UpgradeCard, tab: UpgradeTab, table: UpgradeTable) -> U
 final class UpgradeState: @unchecked Sendable {
     let table: UpgradeTable
     let presets: [String: UpgradePreset]
-    /// What --upgrades asked for: a preset's name, or "auto".
-    let asked: String
+    /// What --upgrades asked for: a preset's name, or "auto". (The phone may ask for another
+    /// during the run: RemoteCommands.swift.)
+    var asked: String
     var preset: UpgradePreset? = nil
     var presetWhy = ""
     /// The card preset the choice went by, and when the export that named it was written.
@@ -276,6 +277,16 @@ final class UpgradeState: @unchecked Sendable {
         let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset)
         cardPreset = export?.cardPreset
         presetExportAt = export?.writtenAt
+        // What the phone shows and chooses from (RemoteProtocol.swift).
+        let names = presets.keys.sorted()
+        remoteFacts.withLock {
+            if let export = export {
+                $0.cardPreset = export.cardPreset
+                $0.cardPresets = export.cardPresetNames
+            }
+            $0.upgradePreset = chosen.preset?.name
+            $0.upgradePresets = names
+        }
         let changed = chosen.preset?.name != preset?.name || (chosen.preset == nil && chosen.why != presetWhy)
         guard changed else { return }
         let before = preset?.name

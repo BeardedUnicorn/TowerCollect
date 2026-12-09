@@ -16,3 +16,10 @@ upgrade-presets.json
 # in-run-upgrades.ts's packages.
 node_modules/
 .DS_Store
+# The companion app and the Mac agent (remote/): their builds, and a player's own Firebase keys.
+remote/**/dist/
+remote/**/.env
+remote/**/.env.local
+remote/app/src-tauri/target/
+remote/app/src-tauri/gen/android/app/google-services.json
+remote/firebase/.firebase/

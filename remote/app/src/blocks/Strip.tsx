@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react';
+import { palette, type DashBlock, type DashStripRow } from '@towercollect/protocol';
+
+const names = ['by glyph', 'by vote', 'incomplete', 'no reading', 'skipped by the game'];
+const colours = [palette.good, palette.warn, palette.bad, palette.muted, palette.rule];
+/// Which state a cell of several waves shows: the worst of them (a wave the game skipped is none).
+const rank = (state: number) => (state === 4 ? -1 : state);
+const clamp = (state: number) => Math.min(4, Math.max(0, state | 0));
+
+function Row({ row, per, cells }: { row: DashStripRow; per: number; cells: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const element = canvas.current;
+    const context = element?.getContext?.('2d');
+    if (!element || !context) return;
+    const scale = window.devicePixelRatio || 1;
+    const width = element.clientWidth || 300;
+    const height = 22;
+    element.width = Math.round(width * scale);
+    element.height = Math.round(height * scale);
+    context.scale(scale, scale);
+    context.clearRect(0, 0, width, height);
+    const cell = width / Math.max(1, cells);
+    for (let from = 0, index = 0; from < row.states.length; from += per, index++) {
+      let worst = row.states[from];
+      for (const state of row.states.slice(from, from + per)) if (rank(state) > rank(worst)) worst = state;
+      worst = clamp(worst);
+      context.fillStyle = colours[worst];
+      context.globalAlpha = worst === 3 || worst === 4 ? 0.45 : 1;
+      context.fillRect(index * cell, 0, Math.max(1, cell - (cell > 3 ? 1 : 0)), height);
+    }
+    context.globalAlpha = 1;
+  }, [row, per, cells]);
+
+  const counts = [0, 0, 0, 0, 0];
+  for (const state of row.states) counts[clamp(state)]++;
+  return (
+    <div className="strip-row">
+      <span className="strip-label">{row.label}</span>
+      <canvas ref={canvas} className="strip-cells" />
+      <ul className="legend strip-legend">
+        {counts.map((count, state) => (state === 4 && count === 0 ? null : (
+          <li key={state} style={{ opacity: count === 0 ? 0.4 : 1 }}><i style={{ background: colours[state] }} />{count} {names[state]}</li>
+        )))}
+      </ul>
+    </div>
+  );
+}
+
+/// A cell to a wave, by how it was read. On a narrow screen a cell is several waves and shows
+/// the worst of them.
+export function Strip({ block }: { block: DashBlock }) {
+  const rows = block.strip ?? [];
+  const holder = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(320);
+  useEffect(() => {
+    const measure = () => setWidth(holder.current?.clientWidth || 320);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const span = Math.max(0, ...rows.map((row) => row.states?.length ?? 0));
+  if (span === 0) return <p className="empty">not enough readings yet</p>;
+  // No cell narrower than two pixels.
+  const room = Math.max(10, Math.floor(width / 2));
+  const per = Math.max(1, Math.ceil(span / room));
+  const cells = Math.ceil(span / per);
+  return (
+    <figure className="chart" ref={holder}>
+      <figcaption className="block-title">
+        {block.title}: a cell is {per > 1 ? `${per} waves and shows the worst of them` : 'one wave'}
+      </figcaption>
+      {rows.map((row, index) => <Row key={index} row={{ ...row, states: row.states ?? [] }} per={per} cells={cells} />)}
+      <p className="span"><span>wave {block.from}</span><span>wave {block.to}</span></p>
+    </figure>
+  );
+}

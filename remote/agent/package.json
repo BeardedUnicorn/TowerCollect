@@ -1,0 +1,21 @@
+{
+  "name": "@towercollect/agent",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The Mac agent of TowerCollect's remote: keeps the phone's companion app in step with the capture tool by way of a Firebase Realtime Database.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@towercollect/protocol": "workspace:*",
+    "firebase-admin": "^14.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0"
+  }
+}

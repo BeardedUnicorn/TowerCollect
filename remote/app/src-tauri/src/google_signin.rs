@@ -1,0 +1,71 @@
+// Google sign-in on Android.
+//
+// Google refuses its sign-in pages to an embedded WebView, so the phone's own account picker
+// (Credential Manager) is asked for a Google ID token by the Kotlin half
+// (gen/android/app/src/main/java/com/towercollect/remote/GoogleSignInPlugin.kt), and the page
+// hands that token to Firebase. In a browser the page signs in with a pop-up and never calls this.
+
+use tauri::{
+  plugin::{Builder, TauriPlugin},
+  AppHandle, Runtime,
+};
+
+#[cfg(target_os = "android")]
+struct GoogleSignIn<R: Runtime>(tauri::plugin::PluginHandle<R>);
+
+/// The Google ID token of the account the player picks: `{ "idToken": "…" }`.
+#[tauri::command]
+async fn sign_in<R: Runtime>(app: AppHandle<R>, client_id: String) -> Result<serde_json::Value, String> {
+  #[cfg(target_os = "android")]
+  {
+    use tauri::Manager;
+    let plugin = app.state::<GoogleSignIn<R>>();
+    plugin
+      .0
+      .run_mobile_plugin::<serde_json::Value>("signIn", serde_json::json!({ "clientId": client_id }))
+      .map_err(|error| error.to_string())
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = (app, client_id);
+    Err("Google sign-in through the phone's account picker is only on Android".into())
+  }
+}
+
+/// The phone's push token, for the Mac agent's notifications: `{ "token": "…" }`. The values
+/// are the Firebase project's Android app, as google-services.json has them.
+#[tauri::command]
+async fn push_token<R: Runtime>(app: AppHandle<R>, api_key: String, app_id: String, project_id: String, sender_id: String) -> Result<serde_json::Value, String> {
+  #[cfg(target_os = "android")]
+  {
+    use tauri::Manager;
+    let plugin = app.state::<GoogleSignIn<R>>();
+    plugin
+      .0
+      .run_mobile_plugin::<serde_json::Value>(
+        "pushToken",
+        serde_json::json!({ "apiKey": api_key, "appId": app_id, "projectId": project_id, "senderId": sender_id }),
+      )
+      .map_err(|error| error.to_string())
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = (app, api_key, app_id, project_id, sender_id);
+    Err("push notifications are only on Android".into())
+  }
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+  Builder::new("google-signin")
+    .invoke_handler(tauri::generate_handler![sign_in, push_token])
+    .setup(|_app, _api| {
+      #[cfg(target_os = "android")]
+      {
+        use tauri::Manager;
+        let handle = _api.register_android_plugin("com.towercollect.remote", "GoogleSignInPlugin")?;
+        _app.manage(GoogleSignIn(handle));
+      }
+      Ok(())
+    })
+    .build()
+}

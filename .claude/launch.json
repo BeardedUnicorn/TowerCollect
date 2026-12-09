@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "remote-app-fixture",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@towercollect/app",
+        "dev:fixture"
+      ],
+      "port": 5183
+    },
+    {
+      "name": "remote-app-emulator",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@towercollect/app",
+        "dev:emulator"
+      ],
+      "port": 5184
+    }
+  ]
+}

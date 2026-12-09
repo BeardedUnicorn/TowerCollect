@@ -1,0 +1,104 @@
+// What the Mac agent is told for the phone (RemoteProtocol.swift, RemoteLink.swift): the run in
+// plain figures, the events that are news, and what a stop, a pause and a resume do.
+
+import Foundation
+import Testing
+@testable import towercollect
+
+@MainActor struct RemoteProtocolTests {
+    private func object(_ line: Data) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] ?? [:]
+    }
+
+    /// The run in plain figures: the tier and wave of the newest row, the battle in hand, and
+    /// what the capture thread handed over.
+    @Test func theStatusIsTheRunInPlainFigures() {
+        let model = fixtureModel()
+        model.status = .capturing
+        let facts = RemoteFacts(cardPreset: "Farm", cardPresets: ["Farm", "Push"], upgradePreset: "Farm", upgradePresets: ["Farm"], autoRestart: true, driving: true)
+        let status = model.remoteStatus(facts: facts)
+        #expect(status.mode == "capture" && status.state == "capturing")
+        #expect(status.tier == model.latest?.tier && status.wave == 320)
+        #expect(status.battle == 2)
+        #expect(status.gameSpeed == 5 && status.autoRestart && status.driving)
+        #expect(status.cardPreset == "Farm" && status.upgradePreset == "Farm")
+        #expect(status.startedAt == 1_800_000_000_000)
+        // As its line: the fields the app reads by name (remote/protocol/protocol.ts), and
+        // nothing said of what is not known.
+        let line = object(dashboardLine(RemoteStatusLine(status: status)))
+        #expect(line["type"] as? String == "remoteStatus")
+        let said = line["status"] as? [String: Any] ?? [:]
+        #expect(said["v"] as? Int == remoteProtocolVersion)
+        #expect(said["wave"] as? Int == 320 && said["battle"] as? Int == 2)
+        #expect(said["cashText"] == nil)
+        // A replay drives nothing and is never quiet, whatever the facts say.
+        model.replaying = true
+        let replayed = model.remoteStatus(facts: facts)
+        #expect(replayed.mode == "replay" && !replayed.driving && replayed.quiet == 0 && replayed.gemsGained == nil)
+        model.browsing = true
+        #expect(model.remoteStatus(facts: facts).mode == "browse")
+    }
+
+    /// Only what is news to a phone is told it, with the tier and wave the driver was on.
+    @Test func onlyTheNewsIsTold() {
+        #expect(remoteEvent("upgradeBought", ["stat": "Damage"], title: "Tier7-Wave12") == nil)
+        #expect(remoteEvent("screen", [:], title: nil) == nil)
+        let ended = remoteEvent("battleEnded", ["wave": 743, "killedBy": "Boss", "battle": 2], title: "Tier7-Wave742", at: Date(timeIntervalSince1970: 10))
+        #expect(ended == RemoteEvent(at: 10_000, kind: "battleEnded", title: "The battle ended at wave 743, killed by Boss", battle: 2, wave: 743, tier: 7))
+        let picked = remoteEvent("tierPicked", ["tier": 9], title: nil)
+        #expect(picked?.title == "The main menu was set to Tier 9" && picked?.tier == 9 && picked?.wave == nil)
+        #expect(remoteEvent("upgradePreset", ["to": ""], title: "Tier1-Wave5")?.title == "No upgrade preset to buy by")
+        #expect(remoteEvent("upgradePreset", ["to": "Farm"], title: "Tier1-Wave5")?.wave == 5)
+    }
+
+    /// A command's line from the agent: the dashboard's own, with the phone's id and arguments.
+    @Test func aCommandCarriesItsIdAndArguments() throws {
+        let line = Data(#"{"type":"cmd","name":"setSpeed","id":"-Nabc","args":{"speed":3.5}}"#.utf8)
+        let request = try JSONDecoder().decode(RemoteRequest.self, from: line)
+        #expect(request.type == "cmd" && request.name == "setSpeed" && request.id == "-Nabc" && request.args?.speed == 3.5)
+        let shown = try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"show","show":{"view":9,"capture":2,"infoType":0,"trendSection":0,"detail":-1,"pick":0,"seq":4}}"#.utf8))
+        #expect(shown.show?.view == 9 && shown.show?.capture == 2)
+        let reply = object(dashboardLine(RemoteReply(id: "-Nabc", state: "failed", message: "why")))
+        #expect(reply["type"] as? String == "reply" && reply["id"] as? String == "-Nabc" && reply["state"] as? String == "failed")
+    }
+
+    /// A run as the app's history has it: the summary's fields, its dates in milliseconds.
+    @Test func aRunIsToldWithItsDatesInMilliseconds() {
+        let began = Date(timeIntervalSince1970: 1_800_000_000)
+        var battle = BattleSummary(id: 1, tier: 7, firstWave: 1, lastWave: 377, began: began, lastAt: began.addingTimeInterval(60))
+        battle.coins = "19.44B"
+        battle.endedAt = 378
+        battle.endedBy = "Boss"
+        let run = RunSummary(id: "2026-12-09T00-13-55", folders: ["2026-12-09T00-13-55"], started: began, lastAt: began.addingTimeInterval(60), battles: [battle], restarts: 0)
+        let said = RemoteRun(run)
+        #expect(said.started == 1_800_000_000_000 && said.lastAt == 1_800_000_060_000 && !said.live)
+        #expect(said.battles.first?.began == 1_800_000_000_000 && said.battles.first?.coins == "19.44B" && said.battles.first?.endedBy == "Boss")
+        let line = object(dashboardLine(said))
+        #expect((line["battles"] as? [[String: Any]])?.first?["tier"] as? Int == 7)
+    }
+}
+
+/// The phone's commands for the capture thread (RemoteCommands.swift).
+struct RemoteCommandTests {
+    /// The commands are taken in the order they came, all at once, and none twice.
+    @Test func theQueueGivesEachCommandOnceInOrder() {
+        _ = takeDriverCommands()
+        queueDriverCommand(DriverCommand(id: "a", name: "setSpeed", args: RemoteArgs(speed: 3)))
+        queueDriverCommand(DriverCommand(id: "b", name: "setAutoRestart", args: RemoteArgs(on: true)))
+        #expect(takeDriverCommands().map(\.id) == ["a", "b"])
+        #expect(takeDriverCommands().isEmpty)
+    }
+
+    /// A speed is counted in halves; nothing, a negative and a number without end are refused.
+    @Test func aSpeedIsCountedInHalves() {
+        #expect(speedAsked(5) == 5)
+        #expect(speedAsked(3.26) == 3.5)
+        #expect(speedAsked(0.5) == 0.5)
+        #expect(speedAsked(nil) == nil && speedAsked(0) == nil && speedAsked(-1) == nil && speedAsked(.infinity) == nil && speedAsked(101) == nil)
+    }
+
+    /// Every command the capture thread does is one the app can send (remote/protocol/protocol.ts).
+    @Test func theDriverCommandsAreTheAppsOwn() {
+        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "endBattle", "startRun"])
+    }
+}

@@ -553,7 +553,7 @@ final class RunLibrary {
     let isRun = path.map { files.fileExists(atPath: "\($0)/readings.jsonl") || files.fileExists(atPath: "\($0)/run.json") } ?? false
     let root = isRun ? (path! as NSString).deletingLastPathComponent : path ?? outFolder
     let library = RunLibrary(root: root.isEmpty ? "." : root)
-    library.changed = { dashboardLink?.dirty = true }
+    library.changed = { modelChanged() }
     library.readNow()
     guard let run = isRun ? library.run(of: (path! as NSString).lastPathComponent) : library.runs.last else { return nil }
     runLibrary = library
@@ -583,7 +583,7 @@ final class RunLibrary {
     let said = live ? FileManager.default.contents(atPath: "\(path)/run.json").flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } : nil
     let library = RunLibrary(root: (path as NSString).deletingLastPathComponent, live: live ? name : nil, liveContinues: said?["continues"] as? String,
                              liveRelaunch: (said?["relaunch"] as? [String: Any])?["count"] as? Int ?? 0)
-    library.changed = { dashboardLink?.dirty = true }
+    library.changed = { modelChanged() }
     runLibrary = library
     guard live else { return library.refresh() }
     if said?["continues"] != nil {

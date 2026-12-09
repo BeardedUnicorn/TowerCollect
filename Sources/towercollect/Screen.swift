@@ -328,6 +328,10 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)
     guard outputView == .dashboard else { return }
+    // The phone is told the ones that are news to it (RemoteProtocol.swift).
+    if kind == "tournament" { remoteFacts.withLock { $0.tournament = true } }
+    if kind == "battleStarted" { remoteFacts.withLock { $0.tournament = false } }
+    if let told = remoteEvent(kind, fields, title: title) { onMain { remoteLink?.tell(told) } }
     var all = fields
     if let title = title { all["title"] = title }
     // Every event is counted (the upgrades bought, the pauses, the battles); the news is also said.

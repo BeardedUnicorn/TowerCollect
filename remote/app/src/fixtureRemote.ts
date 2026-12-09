@@ -1,0 +1,80 @@
+// The screens fed from a kept stream of the dashboard's frames, with no Firebase: for looking
+// at the app in a browser (pnpm dev:fixture). Commands are played out by a timer.
+
+import { useMemo, useState } from 'react';
+import type { Catalog, RemoteStatus, RunSummary } from '@towercollect/protocol';
+import text from '../../../dashboard/testdata/play320.ndjson?raw';
+import { readFixture } from './fixtureFrames';
+import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
+
+const frames = readFixture(text);
+const now = Date.now();
+let sent = 0;
+
+const status: RemoteStatus = {
+  v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
+  tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 67_800, wavesPerHour: 450,
+  gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
+  recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
+};
+
+const catalog: Catalog = { cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now };
+
+const history: RunSummary[] = [
+  {
+    id: 'play320', folders: ['play320'], started: now - 2564_000, lastAt: now, restarts: 0, live: true,
+    battles: [
+      { id: 1, tier: 1, firstWave: 1, lastWave: 12, rows: 12, skipped: 0, began: now - 2564_000, lastAt: now - 2460_000, coins: '310', cells: '0', endedAt: 12, endedBy: 'Fast', gems: 0, upgradeLevels: 4, upgradeCost: 120, coinsPerHourGame: '2.1K', gameTime: '8m 40s', realTime: '1m 44s' },
+      { id: 2, tier: 1, firstWave: 1, lastWave: 320, rows: 320, skipped: 0, began: now - 2460_000, lastAt: now, coins: '48.2K', cells: '12', gems: 5, upgradeLevels: 61, upgradeCost: 912_000, coinsPerHourGame: '13.5K', cellsPerHourGame: '3.4', gameTime: '3h 25m', realTime: '41m 0s' },
+    ],
+  },
+  {
+    id: '2026-12-08T23-00-15', folders: ['2026-12-08T23-00-15', '2026-12-08T23-41-02'], started: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, restarts: 1, live: false,
+    battles: [
+      { id: 1, tier: 7, firstWave: 1, lastWave: 2243, rows: 2190, skipped: 53, began: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, coins: '18.42M', cells: '1.21K', endedAt: 2243, endedBy: 'Boss', gems: 14, upgradeLevels: 482, upgradeCost: 9.4e9, coinsPerHourGame: '1.02M', cellsPerHourGame: '67.2', gameTime: '18h 2m', realTime: '3h 58m' },
+    ],
+  },
+];
+
+export function useFixtureRemote(): Remote {
+  const [commands, setCommands] = useState<SentCommand[]>([]);
+  const [live, setLive] = useState(status);
+  const [view, setView] = useState(frames.views[0]);
+
+  const actions = useMemo<RemoteActions>(() => ({
+    send(type, args) {
+      const id = 'c' + ++sent;
+      const step = (state: SentCommand['state'], message?: string) =>
+        setCommands((before) => before.map((each) => (each.id === id ? { ...each, state, message } : each)));
+      setCommands((before) => [{ id, type, args, createdAt: Date.now(), state: 'pending' }, ...before]);
+      setTimeout(() => step('accepted'), 400);
+      setTimeout(() => step('running'), 900);
+      setTimeout(() => {
+        if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
+        step('done');
+        setLive((before) => ({
+          ...before,
+          state: type === 'pause' ? 'paused' : type === 'resume' ? 'capturing' : type === 'stopTool' ? 'stopped' : before.state,
+          gameSpeed: type === 'setSpeed' ? (args?.speed ?? before.gameSpeed) : before.gameSpeed,
+          autoRestart: type === 'setAutoRestart' ? !!args?.on : before.autoRestart,
+          upgradePreset: type === 'setUpgradePreset' ? (args?.name ?? null) : before.upgradePreset,
+        }));
+      }, 1700);
+    },
+    requestView(show) {
+      const of = frames.views.filter((each) => each.show.view === show.view);
+      const found = of.find((each) => each.show.capture === show.capture) ?? of[0];
+      if (found) setView({ ...found, show: { ...found.show, ...show } });
+    },
+    leaveView() {},
+    signOut() {},
+  }), []);
+
+  const data: RemoteData = {
+    access: 'ok', connected: true,
+    agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: 'running' },
+    status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, commands,
+    viewer: { view },
+  };
+  return { data, actions, user: { name: 'Fixture', email: null } };
+}

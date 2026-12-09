@@ -15,7 +15,8 @@
     "sdk-fixtures": "tsx sdk-fixtures.ts",
     "sdk-check": "tsx sdk-check.ts",
     "sdk-handoff": "tsx sdk-handoff.ts",
-    "workshop-check": "tsx workshop-check.ts"
+    "workshop-check": "tsx workshop-check.ts",
+    "agent": "pnpm --filter @towercollect/agent start"
   },
   "dependencies": {
     "@beardedunicorn/thetowersdk": "^4.0.0"

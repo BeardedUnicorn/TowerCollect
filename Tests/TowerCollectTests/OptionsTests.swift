@@ -104,6 +104,18 @@ import Testing
         #expect(try parseOptions(["--browse", "out/2026-12-05T12-13-20", "--render", "120x34"]).browseDir == "out/2026-12-05T12-13-20")
         #expect(try parseOptions(["--browse", "--render", "120x34"]).browseDir == nil)
         #expect(refused("--browse", "--replay", "runs/one") != nil)
+        // --remote tells a capture, a replay or a browse to the Mac agent: its socket is optional.
+        let remote = try parseOptions(["--remote"])
+        #expect(remote.remote == defaultRemoteSocket && remote.stats)
+        #expect(try parseOptions(["--remote", "/tmp/agent.sock", "--auto-start"]).remote == "/tmp/agent.sock")
+        #expect(try parseOptions(["--browse", "--remote"]).remote == defaultRemoteSocket)
+        #expect(try parseOptions(["--replay", "runs/one", "--remote", "/tmp/agent.sock"]).remote == "/tmp/agent.sock")
+        #expect(refused("--once", "--remote") == "--remote does not go with --once")
+        // --history-json prints the runs and exits: it drives nothing, and its folder is optional.
+        let history = try parseOptions(["--history-json"])
+        #expect(history.historyJson && history.historyDir == nil && !history.stats)
+        #expect(try parseOptions(["--history-json", "out"]).historyDir == "out")
+        #expect(refused("--history-json", "--remote") == "--remote does not go with --history-json")
         #expect(refused("--browse", "--gems") == "--gems does not go with --browse")
         // Each is taken where it does something.
         #expect(try parseOptions(["--once"]).once)

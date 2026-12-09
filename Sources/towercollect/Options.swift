@@ -43,6 +43,9 @@ struct Options: Sendable {
     var intervalGiven = false
     var stats = false
     var statsProbe = false
+    /// --look <png>: a picture of the game and the words on it; --tap-at fx,fy clicks there first.
+    var lookTo: String? = nil
+    var tapAt: (x: Double, y: Double)? = nil
     var clickProbe = false
     var scrollProbe = false
     var foregroundClicks = false
@@ -54,6 +57,12 @@ struct Options: Sendable {
     /// folder to open on, or the folder the runs are in; none is out/ beside the tool.
     var browse = false
     var browseDir: String? = nil
+    /// --remote: the socket of the Mac agent (remote/agent) the run is told to and commanded
+    /// from, for the phone's companion app. Nil is no remote.
+    var remote: String? = nil
+    /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
+    var historyJson = false
+    var historyDir: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
@@ -243,6 +252,13 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The folder is optional: the newest run under out/ when none is named.
             options.browse = true
             if let next = args.first, !next.hasPrefix("--") { options.browseDir = args.removeFirst() }
+        case "--remote":
+            // The socket is optional: the agent's own place when none is named.
+            options.remote = defaultRemoteSocket
+            if let next = args.first, !next.hasPrefix("--") { options.remote = args.removeFirst() }
+        case "--history-json":
+            options.historyJson = true
+            if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
         case "--render":
             guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
             options.render = (parts[0], parts[1])
@@ -252,6 +268,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--no-stats", "--no-perk-list", "--no-upgrades", "--no-gems", "--no-demon": break
         case "--no-health-trace": options.noHealthTrace = true
         case "--stats-probe": options.statsProbe = true
+        case "--look": options.lookTo = try value(flag)
+        case "--tap-at":
+            guard let parts = numbers(try value(flag), by: ",", { Double($0) }), parts.count == 2, parts.allSatisfy({ (0...1).contains($0) }) else { throw OptionError("--tap-at needs two window fractions, such as 0.5,0.9") }
+            options.tapAt = (parts[0], parts[1])
         case "--click-probe": options.clickProbe = true
         case "--scroll-probe": options.scrollProbe = true
         case "--foreground-clicks": options.foregroundClicks = true
@@ -321,7 +341,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--dry-run"]
+                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         if !given.contains("--no-perk-list") { options.perkList = true }
@@ -350,6 +370,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
+    // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.
+    if options.remote != nil, let mode = arguments.first(where: { oneOff.contains($0) && !["--replay", "--browse"].contains($0) }) {
+        throw OptionError("--remote does not go with \(mode)")
+    }
     // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
     // A driven run watches the battle screen on every frame (Home.swift); its interval, half a
     // second, is only how long the wave may go unread before a jump in it counts as unseen
