@@ -5,7 +5,7 @@ fn main() {
     tauri_build::Attributes::new().plugin(
       "google-signin",
       tauri_build::InlinedPlugin::new()
-        .commands(&["sign_in", "push_token", "update_widgets"])
+        .commands(&["sign_in", "push_token", "update_widgets", "opened_on"])
         .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
   )

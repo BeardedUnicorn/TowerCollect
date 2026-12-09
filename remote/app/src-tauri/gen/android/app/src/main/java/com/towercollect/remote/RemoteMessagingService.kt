@@ -39,7 +39,7 @@ class RemoteMessagingService : FirebaseMessagingService() {
         )
         val notification = NotificationCompat.Builder(this, RemoteApp.ALERTS)
             .setSmallIcon(R.drawable.ic_stat_tower)
-            .setColor(0xFF5FAFFF.toInt())
+            .setColor(ContextCompat.getColor(this, R.color.info))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -1,11 +1,15 @@
-// Small pieces the screens share.
+// The pieces the screens share.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { palette } from '@towercollect/protocol';
+import { chrome } from './theme';
+import type { Tone } from './standing';
 
-export function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export type Hue = Tone | 'gems' | 'coins' | 'info';
+
+/// A card with a title, and beside the title a few words about it.
+export function Panel({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className="panel">
+    <section className={'card' + (className ? ' ' + className : '')}>
       <header><h3>{title}</h3>{aside && <span className="aside">{aside}</span>}</header>
       {children}
     </section>
@@ -33,15 +37,95 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
+/// One of a few, side by side.
+export function Segmented<T extends string>({ value, options, onChange, label }: {
+  value: T; options: Array<{ id: T; label: string }>; onChange: (id: T) => void; label: string;
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map((each) => (
+        <button key={each.id} type="button" className={value === each.id ? 'on' : ''} aria-pressed={value === each.id} onClick={() => onChange(each.id)}>{each.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/// A setting: what it is on the left (and a few words on it), its control on the right.
+export function Setting({ label, hint, children }: { label: string; hint?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="setting">
+      <div><b>{label}</b>{hint && <small>{hint}</small>}</div>
+      {children}
+    </div>
+  );
+}
+
+/// A figure under its name.
+export function Stat({ label, value, sub, tone, big }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Hue; big?: boolean }) {
+  return (
+    <div className={'stat' + (big ? ' big' : '') + (tone ? ' ' + tone : '')}>
+      <span className="label">{label}</span>
+      <b>{value}</b>
+      {sub && <small>{sub}</small>}
+    </div>
+  );
+}
+
+export function Pill({ tone, dot, pulse, children }: { tone?: Hue; dot?: boolean; pulse?: boolean; children: ReactNode }) {
+  return <span className={'pill' + (tone ? ' ' + tone : '') + (pulse ? ' pulse' : '')}>{dot && <i className="dot" />}{children}</span>;
+}
+
+/// Why something cannot be done, or what is about to happen: said once on a screen.
+export function Notice({ tone = 'warn', children }: { tone?: Hue; children: ReactNode }) {
+  return <p className={'notice ' + tone} role="status"><i className="dot" /><span>{children}</span></p>;
+}
+
+/// A place with nothing in it yet. `compact` is a line inside a card.
+export function EmptyState({ title, children, compact, asking }: { title?: string; children?: ReactNode; compact?: boolean; asking?: boolean }) {
+  return (
+    <div className={'empty' + (compact ? ' compact' : '') + (asking ? ' asking' : '')}>
+      {title && <b>{title}</b>}
+      {children && <p>{children}</p>}
+    </div>
+  );
+}
+
+export function Skeleton({ height }: { height?: number }) {
+  return <div className="skeleton" style={height ? { height } : undefined} />;
+}
+
+/// The tower's hexagon with a figure in it: the tier.
+export function HexBadge({ label, value, large }: { label: string; value: ReactNode; large?: boolean }) {
+  return (
+    <div className={'hex' + (large ? ' large' : '')}>
+      <svg viewBox="0 0 72 80" preserveAspectRatio="none" aria-hidden="true"><polygon points="36,2 70,21 70,59 36,78 2,59 2,21" vectorEffect="non-scaling-stroke" /></svg>
+      <span className="label">{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+}
+
 /// The app's mark: the tower's hexagon with a rising line through it (public/icon.svg, without its ground).
 export function Mark({ className }: { className?: string }) {
   return (
     <svg className={'mark' + (className ? ' ' + className : '')} viewBox="80 60 352 392" aria-hidden="true" fill="none" strokeLinejoin="round" strokeLinecap="round">
-      <polygon points="256,96 394.6,176 394.6,336 256,416 117.4,336 117.4,176" stroke={palette.accent} strokeWidth="22" />
-      <polyline points="150,318 214,272 262,292 352,196" stroke={palette.good} strokeWidth="24" />
-      <circle cx="352" cy="196" r="20" fill={palette.good} />
+      <polygon points="256,96 394.6,176 394.6,336 256,416 117.4,336 117.4,176" stroke={chrome.text} strokeWidth="22" />
+      <polyline points="150,318 214,272 262,292 352,196" stroke={chrome.live} strokeWidth="24" />
+      <circle cx="352" cy="196" r="20" fill={chrome.live} />
     </svg>
   );
+}
+
+export function Chevron({ down }: { down?: boolean }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={down ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} /></svg>;
+}
+
+export function PauseIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>;
+}
+
+export function PlayIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>;
 }
 
 /// While something is open over the screen: Escape closes it, and so does the phone's Back
@@ -65,55 +149,42 @@ export function useDismiss(open: boolean, close: () => void) {
   }, [open]);
 }
 
+/// What comes up from the bottom of the screen, over it.
+export function Sheet({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+  useDismiss(open, onClose);
+  if (!open) return null;
+  return (
+    <div className="sheet-back" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(event) => event.stopPropagation()}>{children}</div>
+    </div>
+  );
+}
+
 /// A button whose first press asks and whose second, on the sheet, does.
-export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled }: {
-  label: string; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean;
+export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled, className }: {
+  label: string; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean; className?: string;
 }) {
   const [asking, setAsking] = useState(false);
-  useDismiss(asking, () => setAsking(false));
   return (
     <>
-      <button type="button" className={'button ' + (tone ?? '')} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>
-      {asking && (
-        <div className="sheet-back" onClick={() => setAsking(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <p>{question}</p>
-            <div className="sheet-buttons">
-              <button type="button" className="button" onClick={() => setAsking(false)}>Cancel</button>
-              <button type="button" className={'button solid ' + (tone ?? '')} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>
-            </div>
-          </div>
+      <button type="button" className={'button ' + (tone ?? '') + (className ? ' ' + className : '')} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>
+      <Sheet open={asking} onClose={() => setAsking(false)} label={label}>
+        <p>{question}</p>
+        <div className="sheet-buttons">
+          <button type="button" className="button" onClick={() => setAsking(false)}>Cancel</button>
+          <button type="button" className={'button solid ' + (tone ?? '')} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>
         </div>
-      )}
+      </Sheet>
     </>
   );
 }
 
 /// What each of the last waves added, as a line.
-export function Sparkline({ values, colour = palette.accent }: { values: number[]; colour?: string }) {
+export function Sparkline({ values, colour = chrome.info }: { values: number[]; colour?: string }) {
   const points = values ?? [];
   if (points.length < 2) return <svg className="spark" viewBox="0 0 60 16" />;
   const top = Math.max(...points), bottom = Math.min(...points);
   const range = top - bottom || 1;
   const path = points.map((value, index) => `${index === 0 ? 'M' : 'L'}${((index / (points.length - 1)) * 60).toFixed(1)} ${(14 - ((value - bottom) / range) * 12).toFixed(1)}`).join(' ');
   return <svg className="spark" viewBox="0 0 60 16" preserveAspectRatio="none"><path d={path} fill="none" stroke={colour} strokeWidth="1.5" /></svg>;
-}
-
-export function ago(at: number | null | undefined, now = Date.now()): string {
-  if (!at) return '';
-  const seconds = Math.max(0, Math.round((now - at) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ago`;
-  return `${Math.floor(seconds / 86_400)}d ago`;
-}
-
-export function duration(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60);
-  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`;
-}
-
-export function when(at: number): string {
-  return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }

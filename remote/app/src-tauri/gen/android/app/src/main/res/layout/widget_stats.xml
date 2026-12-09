@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The daily and weekly widget (StatsWidgetProvider.kt). The texts here are what the widget
-     picker's preview shows. -->
+<!-- The daily and weekly widget (StatsWidgetProvider.kt). The figures here are what the widget
+     picker's preview shows. Today and the seven days are written alike: neither is the lesser. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:orientation="vertical"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
     android:paddingTop="8dp"
     android:paddingBottom="8dp">
 
@@ -23,6 +23,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="2"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:text="14:32"
             android:textColor="@color/muted"
@@ -33,22 +34,19 @@
             android:layout_weight="3"
             android:gravity="end"
             android:maxLines="1"
-            android:text="Today"
-            android:textColor="@color/accent"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:text="@string/widget_today"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
             android:gravity="end"
             android:maxLines="1"
-            android:text="7 days"
-            android:textColor="@color/accent"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:text="@string/widget_week"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
     </LinearLayout>
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -60,7 +58,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="2"
             android:maxLines="1"
-            android:text="Coins"
+            android:text="@string/widget_coins"
             android:textColor="@color/muted"
             android:textSize="12sp" />
         <TextView
@@ -68,22 +66,25 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
             android:text="1.92B"
-            android:textColor="@color/good"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textColor="@color/coins"
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/stats_week_coins"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
             android:text="14.60B"
-            android:textColor="@color/good"
-            android:textSize="13sp" />
+            android:textColor="@color/coins"
+            android:textSize="14sp" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
@@ -96,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="2"
             android:maxLines="1"
-            android:text="Cells"
+            android:text="@string/widget_cells"
             android:textColor="@color/muted"
             android:textSize="12sp" />
         <TextView
@@ -104,22 +105,25 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
             android:text="4.21K"
             android:textColor="@color/text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/stats_week_cells"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
             android:text="31.07K"
             android:textColor="@color/text"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
@@ -132,7 +136,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="2"
             android:maxLines="1"
-            android:text="Gems"
+            android:text="@string/widget_gems"
             android:textColor="@color/muted"
             android:textSize="12sp" />
         <TextView
@@ -140,22 +144,25 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
-            android:text="35"
+            android:text="+35"
             android:textColor="@color/text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/stats_week_gems"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
-            android:text="212"
+            android:text="+212"
             android:textColor="@color/text"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
@@ -168,7 +175,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="2"
             android:maxLines="1"
-            android:text="Captured"
+            android:text="@string/widget_captured"
             android:textColor="@color/muted"
             android:textSize="12sp" />
         <TextView
@@ -176,21 +183,24 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
             android:text="3h 12m"
             android:textColor="@color/text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/stats_week_time"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="3"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
             android:gravity="end"
             android:maxLines="1"
-            android:text="41h 5m"
+            android:text="41h 05m"
             android:textColor="@color/text"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>

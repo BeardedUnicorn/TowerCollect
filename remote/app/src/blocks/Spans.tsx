@@ -1,4 +1,5 @@
-import { colour, type DashSpan } from '@towercollect/protocol';
+import type { DashSpan } from '@towercollect/protocol';
+import { colour } from '../theme';
 
 /// Pieces of text, each in the colour it names.
 export function Spans({ spans }: { spans?: DashSpan[] }) {

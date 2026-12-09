@@ -12,6 +12,9 @@
     "dev:emulator": "VITE_USE_EMULATOR=1 vite --port 5184 --strictPort"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/oxanium": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@towercollect/protocol": "workspace:*",
     "firebase": "^12",

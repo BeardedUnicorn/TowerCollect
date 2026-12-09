@@ -1,14 +1,74 @@
-// The app's own chrome colours, for what is drawn in JavaScript (the charts). styles.css has the
-// same values as its :root variables, and theme.test.ts holds the two together.
+// The app's colours, for what is drawn in JavaScript (the charts, the mark, text the tool
+// colours by name). styles.css has the same values as its :root variables, and theme.test.ts
+// holds the two together.
+//
+// Colour means something here: the chrome is neutral (near-black, off-white), and a hue is kept
+// for a state (live, paused, failing), for coins and gems, and for the kinds of enemy.
+
+/// A CSS variable's name, and its value.
+export const tokens = {
+  '--canvas': '#0b0b0d',
+  '--surface-1': '#141417',
+  '--surface-2': '#1c1c21',
+  '--surface-3': '#26262d',
+  '--text': '#f2efe6',
+  '--text-2': '#a3a2ab',
+  '--text-3': '#8a8994',
+  '--live': '#3ddc84',
+  '--paused': '#ffb224',
+  '--bad': '#ff5a6a',
+  '--coins': '#ffcf5a',
+  '--gems': '#c58bff',
+  '--info': '#8fb4ff',
+  '--rule': '#33333b',
+  '--rule-2': '#55555f',
+} as const;
 
 export const chrome = {
-  ink: '#0b1220',
-  panel: '#141c29',
-  panel2: '#1b2330',
-  rule: '#2c3644',
-  rule2: '#4e5866',
-  text: '#d7dce2',
-  muted: '#8a93a0',
-  accent: '#5fafff',
-  good: '#5fd787',
+  canvas: tokens['--canvas'],
+  surface1: tokens['--surface-1'],
+  surface2: tokens['--surface-2'],
+  surface3: tokens['--surface-3'],
+  text: tokens['--text'],
+  text2: tokens['--text-2'],
+  text3: tokens['--text-3'],
+  live: tokens['--live'],
+  paused: tokens['--paused'],
+  bad: tokens['--bad'],
+  coins: tokens['--coins'],
+  gems: tokens['--gems'],
+  info: tokens['--info'],
+  rule: tokens['--rule'],
+  rule2: tokens['--rule-2'],
 } as const;
+
+/// The names the tool colours its text and its series by (the terminal dashboard's palette,
+/// protocol.ts `palette`), as this app draws them.
+export const named: Record<string, string> = {
+  basic: '#ff6b6b',
+  fast: '#ffd75f',
+  tank: '#ff9233',
+  ranged: '#5fd7d7',
+  boss: '#e08ae0',
+  protector: '#8fdc8f',
+  elite: '#b79bff',
+  fleet: '#d9b48a',
+  text: chrome.text,
+  muted: chrome.text2,
+  rule: chrome.rule2,
+  accent: chrome.info,
+  good: chrome.live,
+  warn: chrome.paused,
+  bad: chrome.bad,
+  ink: chrome.canvas,
+  panel: chrome.surface2,
+};
+
+export function colour(name?: string | null): string {
+  return (name && named[name]) || chrome.text;
+}
+
+/// The colour of a kind of enemy by the name the game gives it.
+export function enemyColour(name: string): string {
+  return named[name.toLowerCase()] ?? named.boss;
+}

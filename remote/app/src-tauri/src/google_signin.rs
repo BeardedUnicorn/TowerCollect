@@ -75,9 +75,29 @@ async fn update_widgets<R: Runtime>(app: AppHandle<R>, summary: String) -> Resul
   }
 }
 
+/// The screen a home-screen widget opened the app on, once: `{ "tab": "history" }`, or a null
+/// tab when it was opened any other way.
+#[tauri::command]
+async fn opened_on<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
+  #[cfg(target_os = "android")]
+  {
+    use tauri::Manager;
+    let plugin = app.state::<GoogleSignIn<R>>();
+    plugin
+      .0
+      .run_mobile_plugin::<serde_json::Value>("openedOn", serde_json::json!({}))
+      .map_err(|error| error.to_string())
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = app;
+    Ok(serde_json::json!({ "tab": null }))
+  }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
   Builder::new("google-signin")
-    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets])
+    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets, opened_on])
     .setup(|_app, _api| {
       #[cfg(target_os = "android")]
       {

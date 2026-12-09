@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
 import text from '../../../dashboard/testdata/play320.ndjson?raw';
 import { readFixture } from './fixtureFrames';
+import { scenes } from './fixtureScenes';
 import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
 
 const frames = readFixture(text);
@@ -13,7 +14,7 @@ let sent = 0;
 
 const status: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
-  tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 67_800, wavesPerHour: 450,
+  tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 446.51e6, wavesPerHour: 450,
   gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
   recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
@@ -43,8 +44,9 @@ const history: RunSummary[] = [
   },
 ];
 
-export function useFixtureRemote(): Remote {
+export function useFixtureRemote(scene = 'running'): Remote {
   const [commands, setCommands] = useState<SentCommand[]>([]);
+  const [stopped, setStopped] = useState(false);
   const [live, setLive] = useState(status);
   const [view, setView] = useState(frames.views[0]);
 
@@ -60,9 +62,12 @@ export function useFixtureRemote(): Remote {
         if (type === 'setCardPreset') setLive((before) => ({ ...before, cardPresetNext: args?.name ?? null }));
         if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
         step('done');
+        if (type === 'stopTool') setStopped(true);
+        if (type === 'startRun' || type === 'startMonitor') setStopped(false);
         setLive((before) => ({
           ...before,
-          state: type === 'pause' ? 'paused' : type === 'resume' ? 'capturing' : type === 'stopTool' ? 'stopped' : before.state,
+          state: type === 'pause' ? 'paused' : type === 'resume' || type === 'startRun' || type === 'startMonitor' ? 'capturing' : type === 'stopTool' ? 'stopped' : before.state,
+          tier: type === 'startRun' ? (args?.tier ?? before.tier) : before.tier,
           gameSpeed: type === 'setSpeed' ? (args?.speed ?? before.gameSpeed) : before.gameSpeed,
           autoRestart: type === 'setAutoRestart' ? !!args?.on : before.autoRestart,
           upgradePreset: type === 'setUpgradePreset' ? (args?.name ?? null) : before.upgradePreset,
@@ -80,9 +85,11 @@ export function useFixtureRemote(): Remote {
 
   const data: RemoteData = {
     access: 'ok', connected: true,
-    agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: 'running' },
+    agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: stopped ? 'none' : 'running' },
     status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, commands,
     viewer: { view },
   };
-  return { data, actions, user: { name: 'Fixture', email: null } };
+  const shown = (scenes[scene] ?? scenes.running)(data);
+  // A scene's own commands (its toasts) come before any sent while looking at it.
+  return { data: { ...shown, commands: [...commands, ...shown.commands.filter((each) => !commands.includes(each))] }, actions, user: { name: 'Fixture', email: 'you@example.com' } };
 }
