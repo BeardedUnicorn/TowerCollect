@@ -59,6 +59,22 @@ final class GameMenuTests: XCTestCase {
         XCTAssertNotNil(box("Coins").first { firstMatch(DissonantTab.weapons.word, in: $0.text) != nil })
     }
 
+    func testTheExportSaysWhichTabADissonantRunGoesWithout() {
+        func read(_ fields: [String: Any]) -> GameExport { parseGameExport(fields, path: "", writtenAt: Date()) }
+        XCTAssertEqual(read(["DissonanceActive": true, "DissonanceSelected": 3]).dissonant, .utility)
+        XCTAssertEqual(read(["DissonanceActive": true, "DissonanceSelected": 1]).dissonant, .attack)
+        XCTAssertEqual(read(["DissonanceActive": true, "DissonanceSelected": 2]).dissonant, .defense)
+        XCTAssertEqual(read(["DissonanceActive": true, "DissonanceSelected": 4]).dissonant, .weapons)
+        // Not active: the tab last chosen is still written, and is not this battle's.
+        let usual = read(["DissonanceActive": false, "DissonanceSelected": 3])
+        XCTAssertNil(usual.dissonant)
+        XCTAssertTrue(usual.saysDissonance)
+        // The enum's zero is "none", not Attack; an export that does not say, says nothing.
+        XCTAssertNil(read(["DissonanceActive": true, "DissonanceSelected": 0]).dissonant)
+        XCTAssertFalse(read([:]).saysDissonance)
+        XCTAssertEqual(DissonantTab.weapons.name, "Ultimate Weapons")
+    }
+
     func testThePresetInUseHasAGreenEdge() throws {
         // Two buttons drawn as the game draws them: a blue edge, and the green of the one in use.
         let width = 400, height = 600
