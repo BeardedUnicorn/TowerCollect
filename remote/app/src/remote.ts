@@ -1,0 +1,89 @@
+// What the screens are drawn from, and what they may ask for. Two things fill it: the Firebase
+// database (firebaseRemote.ts), or a kept stream of the dashboard's frames (fixtureRemote.ts).
+
+import { createContext, useContext } from 'react';
+import type {
+  AgentState, Catalog, Command, CommandArgs, CommandType, DashDetail, DashHello, DashPanels, DashShow, DashStatus,
+  DashViewFrame, RemoteStatus, RunSummary, ViewRequest,
+} from '@towercollect/protocol';
+
+/// "ok": this account is the owner. "denied": the database refused it (another account's, or
+/// no owner has been claimed and the rules cannot say which). "unclaimed": no owner yet.
+export type Access = 'loading' | 'ok' | 'denied' | 'unclaimed';
+
+export interface SentCommand extends Command { id: string }
+
+/// The frames of what the Graphs screen asked for: of its own battle and run.
+export interface ViewerFrames {
+  view?: DashViewFrame;
+  detail?: DashDetail;
+  status?: DashStatus;
+  hello?: DashHello;
+  panels?: DashPanels;
+}
+
+export interface RemoteData {
+  access: Access;
+  connected: boolean;
+  agent: AgentState | null;
+  status: RemoteStatus | null;
+  hello: DashHello | null;
+  dashStatus: DashStatus | null;
+  panels: DashPanels | null;
+  catalog: Catalog | null;
+  /// The newest first.
+  history: RunSummary[];
+  /// This phone's commands, the newest first.
+  commands: SentCommand[];
+  viewer: ViewerFrames;
+}
+
+export interface RemoteActions {
+  send(type: CommandType, args?: CommandArgs): void;
+  /// Asks for a view (and, with `scope`, another battle or run, or the picked row opened).
+  requestView(show: DashShow, scope?: ViewRequest['scope'], run?: string): void;
+  /// Nobody is looking at the graphs: nothing more is to be sent for them.
+  leaveView(): void;
+  signOut(): void;
+}
+
+export const emptyData: RemoteData = {
+  access: 'loading', connected: false, agent: null, status: null, hello: null, dashStatus: null, panels: null,
+  catalog: null, history: [], commands: [], viewer: {},
+};
+
+export interface Remote { data: RemoteData; actions: RemoteActions; user: { name: string | null; email: string | null } | null }
+
+export const RemoteContext = createContext<Remote | null>(null);
+
+export function useRemote(): Remote {
+  const remote = useContext(RemoteContext);
+  if (!remote) throw new Error('no remote');
+  return remote;
+}
+
+/// A frame kept in the database as its line of JSON.
+export function parseFrame<T>(line: unknown): T | undefined {
+  if (typeof line !== 'string' || line === '') return undefined;
+  try {
+    return JSON.parse(line) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+/// The database drops empty lists: a list that should be there is put back.
+export function list<T>(value: T[] | Record<string, T> | null | undefined): T[] {
+  if (!value) return [];
+  return Array.isArray(value) ? value.filter((each) => each != null) : Object.values(value);
+}
+
+export function deviceId(): string {
+  const key = 'towercollect.device';
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = 'd' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    localStorage.setItem(key, id);
+  }
+  return id;
+}

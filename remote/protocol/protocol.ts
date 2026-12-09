@@ -1,0 +1,402 @@
+// What the phone, the Mac agent and the capture tool say to one another.
+//
+// Three hops:
+//   app  <-> Firebase Realtime Database  <-> agent (remote/agent)  <-> towercollect (a Unix socket)
+//
+// The database holds everything under /tc, and /owner (the uid of the one account that may read
+// it). The shapes of the dashboard's frames (Dash*) are the Swift tool's own
+// (Sources/towercollect/DashboardProtocol.swift): the app draws the same frames the terminal
+// dashboard does. In the database a frame is kept as its line of JSON (a string), because the
+// database drops empty lists and would change a frame's shape.
+
+export const remoteProtocolVersion = 1;
+/// The dashboard protocol the frames are of (`dashboardProtocolVersion` in Swift).
+export const dashboardProtocolVersion = 3;
+
+// MARK: - The database
+
+export const paths = {
+  owner: 'owner',
+  agent: 'tc/agent',
+  status: 'tc/status',
+  /// The dashboard's hello, status and panels frames, each a JSON string.
+  dash: 'tc/dash',
+  events: 'tc/events',
+  history: 'tc/history',
+  catalog: 'tc/catalog',
+  commands: 'tc/commands',
+  devices: 'tc/devices',
+  /// views/{device}/request (a ViewRequest, from the app) and views/{device}/frame (JSON strings).
+  views: 'tc/views',
+} as const;
+
+export type CaptureState = 'none' | 'starting' | 'running' | 'stopping' | 'viewer';
+
+/// tc/agent: the agent on the Mac, and whether a capture is under it.
+export interface AgentState {
+  online: boolean;
+  /// Milliseconds since 1970, by the server's clock.
+  lastSeen: number;
+  host: string;
+  version: number;
+  capture: CaptureState;
+  /// Why the last capture ended, when it did not end by being asked to.
+  lastExit?: string | null;
+}
+
+export type RunState = 'starting' | 'capturing' | 'paused' | 'stopping' | 'stopped';
+
+/// tc/status: the run in hand in plain figures, for the Live screen and for what to notify of.
+export interface RemoteStatus {
+  v: number;
+  mode: 'capture' | 'replay' | 'browse';
+  state: RunState;
+  folder: string;
+  /// Milliseconds since 1970.
+  startedAt: number | null;
+  /// When the agent was last told (the tool does not say it).
+  updatedAt: number;
+  tier: number | null;
+  wave: number | null;
+  /// The battle of the run in hand (1 is the first).
+  battle: number;
+  cashText: string | null;
+  coinsText: string | null;
+  coinsPerHour: number | null;
+  wavesPerHour: number | null;
+  gameSpeed: number | null;
+  autoRestart: boolean;
+  cardPreset: string | null;
+  upgradePreset: string | null;
+  gemsGained: number | null;
+  tournament: boolean;
+  recogniserFailing: boolean;
+  relaunches: number;
+  /// 0, or 1 and 2 as the capture goes longer without a new wave.
+  quiet: number;
+  /// Whether the tool drives the game (false under --no-stats, a replay or a browse).
+  driving: boolean;
+}
+
+/// tc/devices/{device}: a phone with the app in front. The agent uploads the dashboard's frames
+/// only while one is online. (`token` is its push token, when it has one.)
+export interface Device {
+  online: boolean;
+  seenAt: number;
+  token?: string | null;
+}
+
+/// tc/events/{pushId}
+export interface RemoteEvent {
+  at: number;
+  kind: string;
+  title: string;
+  battle?: number | null;
+  wave?: number | null;
+  tier?: number | null;
+}
+
+/// tc/catalog
+export interface Catalog {
+  cardPresets: string[];
+  cardPreset: string | null;
+  upgradePresets: string[];
+  tier: number | null;
+  updatedAt: number;
+}
+
+// MARK: - Commands
+
+export type CommandType =
+  | 'pause'
+  | 'resume'
+  | 'stopTool'
+  | 'endBattle'
+  | 'setSpeed'
+  | 'setAutoRestart'
+  | 'setUpgradePreset'
+  | 'setCardPreset'
+  | 'startRun'
+  | 'refreshHistory';
+
+export interface CommandArgs {
+  /// setSpeed, startRun
+  speed?: number;
+  /// setAutoRestart, startRun
+  on?: boolean;
+  /// setUpgradePreset ("auto" follows the card preset), setCardPreset
+  name?: string;
+  /// startRun
+  tier?: number;
+}
+
+export type CommandState = 'pending' | 'accepted' | 'running' | 'done' | 'failed';
+
+/// tc/commands/{pushId}. The app writes it as 'pending' with createdAt the server's time; the
+/// agent alone changes it afterwards. A command older than `commandMaxAgeMs` when the agent
+/// first sees it is failed without being acted on: a tap must never fire long after it was asked.
+export interface Command {
+  type: CommandType;
+  args?: CommandArgs;
+  createdAt: number;
+  state: CommandState;
+  message?: string | null;
+  updatedAt?: number;
+  device?: string;
+}
+
+export const commandMaxAgeMs = 60_000;
+
+/// The commands that click in the game (and so need a capture that drives it).
+export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', 'setSpeed', 'setCardPreset', 'startRun'];
+
+// MARK: - History
+
+/// One battle (Swift's `BattleSummary`). Dates are milliseconds since 1970.
+export interface BattleSummary {
+  id: number;
+  tier: number;
+  firstWave: number;
+  lastWave: number;
+  rows: number;
+  skipped: number;
+  began: number;
+  lastAt: number;
+  enemies?: string | null;
+  coins?: string | null;
+  endedAt?: number | null;
+  endedBy?: string | null;
+  gems: number;
+  upgradeLevels: number;
+  upgradeCost: number;
+  cells?: string | null;
+  coinsPerHourGame?: string | null;
+  cellsPerHourGame?: string | null;
+  gameTime?: string | null;
+  realTime?: string | null;
+}
+
+/// tc/history/{id}: one run (Swift's `RunSummary`).
+export interface RunSummary {
+  id: string;
+  folders: string[];
+  started: number;
+  lastAt: number;
+  battles: BattleSummary[];
+  restarts: number;
+  live: boolean;
+}
+
+// MARK: - The dashboard's views
+
+/// What a view is of (Swift's `DashShow`).
+export interface DashShow {
+  view: number;
+  capture: number;
+  infoType: number;
+  trendSection: number;
+  detail: number;
+  pick: number;
+  seq: number;
+}
+
+export const defaultShow: DashShow = { view: 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };
+
+/// tc/views/{device}/request. `scope` steps what is shown to another battle or run, once per
+/// change of `scopeSeq`; `run` opens a run by its id ("" is the capture's own).
+export interface ViewRequest {
+  show: DashShow;
+  scope?: 'battleBefore' | 'battleAfter' | 'runBefore' | 'runAfter' | 'open' | 'home' | null;
+  scopeSeq?: number;
+  /// With scope 'open': the id of the run to open (History's rows), in place of the row picked.
+  run?: string | null;
+  updatedAt: number;
+}
+
+/// tc/views/{device}/frame: each a frame's line of JSON.
+export interface ViewFrames {
+  view?: string;
+  detail?: string;
+  /// The status frame as this viewer sees it (its scope and the strip of runs).
+  status?: string;
+  hello?: string;
+  panels?: string;
+}
+
+export interface DashSpan { t: string; c?: string; b?: boolean }
+export interface DashColumn { title: string; w: number; right: boolean; c?: string; min?: number }
+export interface DashRow { cells: DashSpan[]; tail?: DashSpan[] }
+export interface DashTable { cols: DashColumn[]; rows: DashRow[]; keep: 'head' | 'tail'; tailTitle?: string; empty?: string; focus?: number }
+/// `pts` are [x, value] pairs: x is a wave unless the block's `x` says "battle".
+export interface DashSeries { name: string; c: string; pts: number[][] }
+export interface DashBar { name: string; c: string; cur: number; base: number }
+/// One state to a wave: 0 by glyph, 1 by vote, 2 incomplete, 3 no reading, 4 never shown.
+export interface DashStripRow { label: string; states: number[] }
+export interface DashSectionRow { label: string; value: string; odd?: boolean }
+export interface DashSection { name: string; rows: DashSectionRow[] }
+
+export type DashBlockKind = 'text' | 'chart' | 'table' | 'bars' | 'strip' | 'sections' | 'row';
+
+export interface DashBlock {
+  k: DashBlockKind;
+  spans?: DashSpan[];
+  title?: string;
+  series?: DashSeries[];
+  from?: number;
+  to?: number;
+  /// "auto", "percent" or "hidden".
+  y?: string;
+  zero?: boolean;
+  table?: DashTable;
+  bars?: DashBar[];
+  note?: string;
+  strip?: DashStripRow[];
+  sections?: DashSection[];
+  wave?: number;
+  pass?: number;
+  children?: DashBlock[];
+  first?: number;
+  minRest?: number;
+  x?: string;
+}
+
+export interface DashViewName {
+  id: number;
+  long: string;
+  mid: string;
+  short: string;
+  inner: number;
+  /// "page", "type", "section" or "pick".
+  steps?: string;
+  innerNames?: string[];
+}
+export interface DashGroupName { long: string; short: string; views: DashViewName[] }
+
+export interface DashHello {
+  type: 'hello';
+  v: number;
+  folder: string;
+  replaying: boolean;
+  motion: boolean;
+  logLimit: number;
+  groups: DashGroupName[];
+  captureNames: string[];
+}
+
+export interface DashFooter { head: string; count: DashSpan; readers: string; learned?: DashSpan; disputed?: string; waiting?: string; gems?: string }
+export interface DashRunTab { name: string; shown: boolean; live: boolean }
+
+export interface DashStatus {
+  type: 'status';
+  title: string;
+  mark: string;
+  word: string;
+  tone: string;
+  facts: string[];
+  folder: string;
+  state: RunState;
+  quiet: number;
+  hasWaves: boolean;
+  hasStats: boolean;
+  defaultView: number;
+  wave?: number;
+  incomplete: number;
+  learned: number;
+  footer: DashFooter;
+  scope: string;
+  runs: DashRunTab[];
+}
+
+export interface DashChance { name: string; text: string; lit: boolean; zero: boolean }
+export interface DashFactLine { label: string; facts: DashSpan[] }
+export interface DashThisWave {
+  chances: DashChance[];
+  elites: string;
+  fleets: string;
+  boss: boolean;
+  speed: string;
+  speedLit: boolean;
+  rate: string;
+  rateLit: boolean;
+  skips: string;
+  active?: string;
+  lines: DashFactLine[];
+}
+export interface DashTotalRow { name: string; count: string; share: string; gain: string; spark: number[] }
+export interface DashTotals { note: string; none: boolean; total: string; gain: string; ratio: string; rows: DashTotalRow[]; others: string; report?: string }
+export interface DashEvent { wave?: number; text: string; kind: 'change' | 'warning' | 'problem' | 'note' | 'game' }
+export interface DashPanels {
+  type: 'panels';
+  modeNote: string;
+  notes: string[];
+  thisWave: DashThisWave;
+  totals: DashTotals;
+  events: DashEvent[];
+  lastWaves: DashTable;
+}
+export interface DashViewFrame { type: 'view'; show: DashShow; blocks: DashBlock[] }
+export interface DashDetail { type: 'detail'; back: number; head: DashSpan[]; table: DashTable }
+
+/// The dashboard's palette (dashboard/internal/theme): a colour's name, and what it looks like.
+export const palette: Record<string, string> = {
+  basic: '#FF5F5F',
+  fast: '#FFD75F',
+  tank: '#FF8700',
+  ranged: '#5FD7D7',
+  boss: '#D787D7',
+  protector: '#87D787',
+  text: '#D7DCE2',
+  muted: '#8A93A0',
+  rule: '#4E5866',
+  accent: '#5FAFFF',
+  good: '#5FD787',
+  warn: '#FFFF87',
+  bad: '#FF3355',
+  elite: '#AF87FF',
+  fleet: '#D7AF87',
+  ink: '#0B1220',
+  panel: '#1B2330',
+};
+
+export function colour(name?: string | null): string {
+  return (name && palette[name]) || palette.text;
+}
+
+// MARK: - The socket between the agent and towercollect
+//
+// towercollect --remote connects to the agent's Unix socket. One JSON object to a line.
+
+/// From towercollect, first: what it is.
+export interface SocketHello {
+  type: 'remoteHello';
+  v: number;
+  pid: number;
+  mode: 'capture' | 'replay' | 'browse';
+  folder: string;
+}
+/// From towercollect: tc/status.
+export interface SocketStatus { type: 'remoteStatus'; status: RemoteStatus }
+/// From towercollect: an event of the game or the run (events.jsonl's kinds).
+export interface SocketEvent { type: 'event'; event: RemoteEvent }
+/// From towercollect: what became of a command.
+export interface SocketReply { type: 'reply'; id: string; state: CommandState; message?: string }
+/// From towercollect: the catalog's part it knows (the card presets, the upgrade presets).
+export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset: string | null; upgradePresets: string[]; tier: number | null }
+/// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
+/// "view", "detail"), as the dashboard is sent them.
+export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;
+
+export type FromTool = SocketHello | SocketStatus | SocketEvent | SocketReply | SocketCatalog | SocketFrame;
+
+/// To towercollect: the dashboard's own requests ("ready", "show", "cmd"), with a command's id
+/// and arguments when it is one of the phone's.
+export interface ToTool {
+  type: 'ready' | 'show' | 'cmd';
+  v?: number;
+  name?: string;
+  show?: DashShow;
+  id?: string;
+  args?: CommandArgs;
+}
+
+export const socketPath = (home: string) => `${home}/Library/Application Support/towercollect/remote.sock`;

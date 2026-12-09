@@ -1035,7 +1035,25 @@ func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp(
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
 func restartBattle() -> Bool {
     var left = false
-    for _ in 0..<6 where !stopRequested {
+    var by = "RETRY"
+    if driver.nextTier != nil || driver.nextCards != nil {
+        // Asked for from the phone: another tier, or another card preset, and both are the main
+        // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
+        // tier's arrows first).
+        let tier = driver.nextTier, cards = driver.nextCards
+        driver.nextTier = nil
+        driver.nextCards = nil
+        guard goHome(), !stopRequested else { return false }
+        if let cards = cards {
+            let outcome = switchCardPresetAtHome(cards)
+            print(timePrefix(stamp()) + paint("cards: " + (outcome.message ?? cards), outcome.done ? .dim : .yellow))
+        }
+        options.autoStart = true
+        options.tier = tier
+        by = tier.map { "BATTLE on Tier \($0)" } ?? "BATTLE"
+        left = true
+    }
+    for _ in 0..<6 where !stopRequested && !left {
         guard let seen = look() else { pause(0.5); continue }
         // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
         if closePopUp(seen) { continue }
@@ -1051,8 +1069,9 @@ func restartBattle() -> Bool {
     driver.towerStats.newBattle()
     driver.upgradeMaps = [:]
     driver.healthInfoWave = nil
-    print(timePrefix(stamp()) + paint("↻ RETRY clicked: battle \(driver.battles) of this run is starting.", .bold, .cyan))
-    recordEvent("battleStarted", ["by": "RETRY", "battle": driver.battles])
+    print(timePrefix(stamp()) + paint("↻ \(by) \(by == "RETRY" ? "clicked" : "is next"): battle \(driver.battles) of this run is starting.", .bold, .cyan))
+    // (By HOME, the click on BATTLE is `pauseAtOnce`'s, and so is the news of it.)
+    if by == "RETRY" { recordEvent("battleStarted", ["by": by, "battle": driver.battles]) }
     keepExport(.start)
     pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
     if stopRequested { stopNow() }
@@ -1255,6 +1274,24 @@ func probeWindowOrder(_ seen: Look) {
 /// the modal, changes tab, drags the STATS list and closes the modal, and says which of those the
 /// game acted on, and whether the cursor or the front app moved. It never sends a real click to
 /// the screen, which with the game behind other windows would land on whatever is in front.
+/// --look / --tap-at: for learning a screen of the game the tool does not know yet. Clicks once
+/// at the point given (if one is), then keeps a picture and prints every word with its place.
+func probeLook() {
+    guard let first = look() else { fail("could not capture the game window") }
+    if let at = options.tapAt {
+        guard AXIsProcessTrusted() else { fail("--tap-at needs Accessibility permission for the app this runs from.") }
+        clickMode = options.foregroundClicks ? .screen : .background
+        tap(pointIn(first.window, fx: at.x, fy: at.y), wait: 1.0)
+    }
+    guard let seen = options.tapAt == nil ? first : look() else { fail("could not capture the game window") }
+    if let path = options.lookTo { _ = writePNG(seen.image, to: path) }
+    print("screen: \(seen.screen.name)")
+    for button in cardPresetButtons(in: seen.words) { print("card preset: \(button.text)\(cardPresetChosen(button, in: seen.image) ? "  (in use)" : "")") }
+    for word in seen.words.sorted(by: { ($0.box.midY, $0.box.midX) < ($1.box.midY, $1.box.midX) }) {
+        print(String(format: "%.3f,%.3f  w%.3f  %@", word.box.midX, word.box.midY, word.box.width, word.text))
+    }
+}
+
 func probeClicks() {
     guard AXIsProcessTrusted() else { fail("--click-probe needs Accessibility permission for the app this runs from.") }
     func front() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }

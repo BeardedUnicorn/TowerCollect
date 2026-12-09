@@ -1,0 +1,279 @@
+// What the capture says to the Mac agent (remote/agent) and the agent says back.
+//
+// The agent keeps a phone's companion app in step with the run by way of a database (remote/):
+// this tool never touches the network itself. It connects to the agent's Unix socket and talks
+// as it does to the dashboard, one JSON object to a line. Two kinds of thing go out:
+//
+//   - the run in plain figures (`RemoteStatus`), what it can choose between (`RemoteCatalog`),
+//     the events that are news, and what became of each command;
+//   - the dashboard's own frames (hello, status, panels, view, detail), for a viewer of its own:
+//     the app draws the views the terminal does, from the same frames.
+//
+// What comes back is the dashboard's requests ("ready", "show", "cmd"), a command carrying the
+// id the phone gave it. The TypeScript copy of these shapes is remote/protocol/protocol.ts;
+// `remoteProtocolVersion` goes up when a field changes its meaning.
+
+import Foundation
+import Synchronization
+
+let remoteProtocolVersion = 1
+
+/// Where the agent listens unless --remote names another place.
+var defaultRemoteSocket: String { NSHomeDirectory() + "/Library/Application Support/towercollect/remote.sock" }
+
+/// The first line: what this program is.
+struct RemoteHello: Codable, Sendable, Equatable {
+    var type = "remoteHello"
+    var v = remoteProtocolVersion
+    var pid: Int32
+    /// "capture", "replay" or "browse".
+    var mode: String
+    var folder: String
+}
+
+/// The run in hand, in plain figures. (The agent adds when it was last told.)
+struct RemoteStatus: Codable, Sendable, Equatable {
+    var v = remoteProtocolVersion
+    var mode: String
+    /// "starting", "capturing", "paused", "stopping" or "stopped".
+    var state: String
+    var folder: String
+    /// Milliseconds since 1970, as the app counts time.
+    var startedAt: Double? = nil
+    var tier: Int? = nil
+    var wave: Int? = nil
+    var battle: Int
+    var cashText: String? = nil
+    var coinsText: String? = nil
+    var coinsPerHour: Double? = nil
+    var wavesPerHour: Double? = nil
+    var gameSpeed: Double? = nil
+    var autoRestart = false
+    var cardPreset: String? = nil
+    var upgradePreset: String? = nil
+    var gemsGained: Int? = nil
+    var tournament = false
+    var recogniserFailing = false
+    var relaunches = 0
+    var quiet = 0
+    /// Whether the tool drives the game: not under --no-stats, a replay or a browse.
+    var driving = false
+}
+
+struct RemoteStatusLine: Codable, Sendable, Equatable {
+    var type = "remoteStatus"
+    var status: RemoteStatus
+}
+
+/// What a command may choose between, as far as the tool knows.
+struct RemoteCatalog: Codable, Sendable, Equatable {
+    var type = "catalog"
+    var cardPresets: [String] = []
+    var cardPreset: String? = nil
+    var upgradePresets: [String] = []
+    var tier: Int? = nil
+}
+
+/// An event that is news to a phone: a battle begun or ended, a tier picked, a preset changed.
+struct RemoteEvent: Codable, Sendable, Equatable {
+    var at: Double
+    var kind: String
+    var title: String
+    var battle: Int? = nil
+    var wave: Int? = nil
+    var tier: Int? = nil
+}
+
+struct RemoteEventLine: Codable, Sendable, Equatable {
+    var type = "event"
+    var event: RemoteEvent
+}
+
+/// What became of a command: "accepted", "running", "done" or "failed", and why.
+struct RemoteReply: Codable, Sendable, Equatable {
+    var type = "reply"
+    var id: String
+    var state: String
+    var message: String? = nil
+}
+
+/// A command's arguments, as the phone gave them.
+struct RemoteArgs: Codable, Sendable, Equatable {
+    var speed: Double? = nil
+    var on: Bool? = nil
+    var name: String? = nil
+    var tier: Int? = nil
+}
+
+/// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and
+/// arguments when it is one of the phone's.
+struct RemoteRequest: Codable, Sendable {
+    var type: String
+    var v: Int? = nil
+    var name: String? = nil
+    var show: DashShow? = nil
+    var id: String? = nil
+    var args: RemoteArgs? = nil
+}
+
+// MARK: - What the capture thread knows and the model does not
+
+/// What the thread that works the game hands over for a phone to be told: the presets in use
+/// and to choose from, and what the run was asked to do. The capture thread writes, the main
+/// thread reads.
+struct RemoteFacts: Sendable, Equatable {
+    var cardPreset: String? = nil
+    var cardPresets: [String] = []
+    var upgradePreset: String? = nil
+    var upgradePresets: [String] = []
+    var autoRestart = false
+    var tournament = false
+    var driving = false
+}
+
+let remoteFacts = Mutex(RemoteFacts())
+
+/// The events a phone is told of, by their kind in events.jsonl.
+let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "cardPreset"]
+
+/// An event as a phone is told it, or nil for one that is not news to it. `title` is the wave
+/// the driver was on ("Tier7-Wave743").
+func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Date = Date()) -> RemoteEvent? {
+    guard remoteEventKinds.contains(kind) else { return nil }
+    var said: String
+    switch kind {
+    case "battleStarted": said = "A battle was started" + ((fields["by"] as? String).map { " (\($0))" } ?? "")
+    case "battleEnded":
+        said = "The battle ended" + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
+        if let by = fields["killedBy"] as? String, !by.isEmpty { said += ", killed by \(by)" }
+    case "tierPicked": said = "The main menu was set to Tier \((fields["tier"] as? Int).map(String.init) ?? "?")"
+    case "upgradePreset":
+        let to = fields["to"] as? String ?? ""
+        said = to.isEmpty ? "No upgrade preset to buy by" : "Buying upgrades by preset \(to)"
+    case "relaunched": said = "The tool was started again after it stopped"
+    case "playerPause": said = "The game was paused and set going again"
+    case "tournament": said = "A tournament battle"
+    case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
+    default: said = kind
+    }
+    var tier: Int? = fields["tier"] as? Int, wave: Int? = fields["wave"] as? Int
+    // "Tier7-Wave743": the tier and the wave the driver was on.
+    if let title = title {
+        let numbers = title.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        if numbers.count == 2 {
+            tier = tier ?? numbers[0]
+            wave = wave ?? numbers[1]
+        }
+    }
+    return RemoteEvent(at: (at.timeIntervalSince1970 * 1000).rounded(), kind: kind, title: said, battle: fields["battle"] as? Int, wave: wave, tier: tier)
+}
+
+extension CaptureModel {
+    /// The run in plain figures. `facts` is what the capture thread handed over.
+    func remoteStatus(facts: RemoteFacts) -> RemoteStatus {
+        let state: String
+        switch status {
+        case .starting: state = "starting"
+        case .capturing: state = "capturing"
+        case .paused: state = "paused"
+        case .stopping: state = "stopping"
+        case .stopped: state = "stopped"
+        }
+        var said = RemoteStatus(mode: browsing ? "browse" : replaying ? "replay" : "capture", state: state, folder: folder, battle: battle)
+        said.startedAt = (startedAt.timeIntervalSince1970 * 1000).rounded()
+        said.tier = latest?.tier
+        said.wave = latest?.wave
+        said.cashText = hud.cashText
+        said.coinsText = hud.coinsText
+        said.coinsPerHour = coinsPerHour.map { $0.rounded() }
+        said.wavesPerHour = wavesPerHour.map { ($0 * 10).rounded() / 10 }
+        said.gameSpeed = gameSpeed
+        said.autoRestart = facts.autoRestart
+        said.cardPreset = facts.cardPreset
+        said.upgradePreset = facts.upgradePreset
+        said.gemsGained = replaying ? nil : gemsGained
+        said.tournament = facts.tournament
+        said.recogniserFailing = next.recogniserFailing
+        said.relaunches = next.relaunches
+        said.quiet = replaying ? 0 : quiet.level
+        said.driving = facts.driving && !replaying
+        return said
+    }
+}
+
+// MARK: - --history-json
+
+/// One battle as the app is told it: the summary's own fields, its dates in milliseconds.
+struct RemoteBattle: Codable, Sendable, Equatable {
+    var id: Int
+    var tier: Int
+    var firstWave: Int
+    var lastWave: Int
+    var rows: Int
+    var skipped: Int
+    var began: Double
+    var lastAt: Double
+    var enemies: String? = nil
+    var coins: String? = nil
+    var endedAt: Int? = nil
+    var endedBy: String? = nil
+    var gems: Int
+    var upgradeLevels: Int
+    var upgradeCost: Double
+    var cells: String? = nil
+    var coinsPerHourGame: String? = nil
+    var cellsPerHourGame: String? = nil
+    var gameTime: String? = nil
+    var realTime: String? = nil
+
+    init(_ battle: BattleSummary) {
+        id = battle.id
+        tier = battle.tier
+        firstWave = battle.firstWave
+        lastWave = battle.lastWave
+        rows = battle.rows
+        skipped = battle.skipped
+        began = (battle.began.timeIntervalSince1970 * 1000).rounded()
+        lastAt = (battle.lastAt.timeIntervalSince1970 * 1000).rounded()
+        enemies = battle.enemies
+        coins = battle.coins
+        endedAt = battle.endedAt
+        endedBy = battle.endedBy
+        gems = battle.gems
+        upgradeLevels = battle.upgradeLevels
+        upgradeCost = battle.upgradeCost
+        cells = battle.cells
+        coinsPerHourGame = battle.coinsPerHourGame
+        cellsPerHourGame = battle.cellsPerHourGame
+        gameTime = battle.gameTime
+        realTime = battle.realTime
+    }
+}
+
+/// One run as the app is told it.
+struct RemoteRun: Codable, Sendable, Equatable {
+    var id: String
+    var folders: [String]
+    var started: Double
+    var lastAt: Double
+    var battles: [RemoteBattle]
+    var restarts: Int
+    var live: Bool
+
+    init(_ run: RunSummary) {
+        id = run.id
+        folders = run.folders
+        started = (run.started.timeIntervalSince1970 * 1000).rounded()
+        lastAt = (run.lastAt.timeIntervalSince1970 * 1000).rounded()
+        battles = run.battles.map(RemoteBattle.init)
+        restarts = run.restarts
+        live = run.live
+    }
+}
+
+/// --history-json: every run under a folder of runs, the oldest first, as one line of JSON.
+@MainActor func historyJSON(under root: String) -> Data {
+    let library = RunLibrary(root: root)
+    library.readNow()
+    return dashboardLine(library.runs.map(RemoteRun.init))
+}

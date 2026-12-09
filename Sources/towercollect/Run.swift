@@ -48,6 +48,9 @@ func waitWhilePaused() {
     onMain { dashboardModel.pauseTaken = true }
     while pauseRequested, !stopRequested {
         pollStop()
+        // The phone's commands are taken while standing too: a speed asked for now is the one
+        // the game is set going at.
+        doDriverCommands(at: .playerPause)
         Thread.sleep(forTimeInterval: 0.1)
     }
     var carrying = "carrying on"
@@ -75,6 +78,19 @@ func waitWhilePaused() {
 /// A replay's controls: paused, and asked to jump to its end.
 let replayPaused = Atomic<Bool>(false)
 let replayToEnd = Atomic<Bool>(false)
+
+/// Whether there is a terminal for the dashboard to draw on.
+var terminalForDashboard: Bool {
+    isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0 && environment["TERM"] != "dumb"
+}
+
+/// The dashboard's program for a replay or a browse: it must be there, unless the run is told
+/// to the remote and has no terminal (or --plain), where it is the remote's alone.
+func programForDashboard() -> String? {
+    if options.remote != nil, options.plain || !terminalForDashboard { return nil }
+    guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
+    return binary
+}
 
 /// Said when the dashboard's program has not been built.
 let noDashboardProgram = "the dashboard's program (towercollect-dash) was not found: ./capture builds it, and needs Go for that (brew install go)"
@@ -382,13 +398,13 @@ func runStats() -> Never {
             // Another tournament battle takes a ticket: that is the player's to spend.
             print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
             return true
-        } else if options.autoRestart, driver.screenSeen == .battleEnded {
+        } else if options.autoRestart || driver.nextTier != nil, driver.screenSeen == .battleEnded {
             print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
             if restartBattle() {
                 lost = 0
                 return false
             }
-            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when RETRY was clicked. Stopping.", .bold, .yellow))
+            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when the next battle was asked for. Stopping.", .bold, .yellow))
             return true
         }
         print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
@@ -397,6 +413,8 @@ func runStats() -> Never {
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
         let playerPaused = pauseRequested
         waitWhilePaused()
+        // What the phone asked for since the last look (RemoteCommands.swift).
+        if !stopRequested { doDriverCommands(at: .battle) }
         // A Mac that slept since the last look: the game is where it was left, paused or not.
         // (After a pause of the player's own the game is theirs: the clocks are only read.)
         if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
@@ -911,6 +929,13 @@ func runMain() -> Never {
         }
     }
 
+    // --history-json: every run there is, as the agent reads them for the phone.
+    if options.historyJson {
+        let root = options.historyDir ?? "\(packageFolder?.path ?? ".")/out"
+        FileHandle.standardOutput.write(MainActor.assumeIsolated { historyJSON(under: root) })
+        exit(0)
+    }
+
     // --replay: a finished run's readings, shown in the dashboard (or, with --render, drawn once as
     // text). Nothing is captured and nothing is written.
     if options.browse {
@@ -919,10 +944,11 @@ func runMain() -> Never {
         let outFolder = "\(packageFolder?.path ?? ".")/out"
         let opened = MainActor.assumeIsolated { openForBrowsing(options.browseDir, outFolder: outFolder) }
         guard let run = opened else { fail("--browse found no run under \(options.browseDir ?? outFolder): a run's folder has readings.jsonl in it") }
-        guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
         if let size = options.render {
+            guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
             MainActor.assumeIsolated { exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1) }
         }
+        let binary = programForDashboard()
         outputView = .dashboard
         let browse: @Sendable () -> Void = {
             while !stopRequested { Thread.sleep(forTimeInterval: 0.1) }
@@ -994,7 +1020,7 @@ func runMain() -> Never {
             beginClosing()
             print(paint("Stopped.", .bold, .green) + " Replayed \(shown) of \(run.count) waves from \(folder).")
         }
-        guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
+        let binary = programForDashboard()
         // A replay only reads the run's folder: the dashboard's own complaints go elsewhere.
         runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", replay)
     }
@@ -1012,6 +1038,11 @@ func runMain() -> Never {
 
     if options.captureCheck {
         checkCapture()
+        exit(0)
+    }
+
+    if options.lookTo != nil || options.tapAt != nil {
+        probeLook()
         exit(0)
     }
 
@@ -1068,7 +1099,14 @@ func runMain() -> Never {
     // The dashboard is the view in a terminal; --plain, a pipe or a dumb terminal get the log.
     let useDashboard = !options.plain && !options.once && isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0
         && environment["TERM"] != "dumb"
-    if useDashboard {
+    // --remote tells the run to the Mac agent too, or alone where there is no terminal: either
+    // way the model is kept, and the links send from it.
+    let useRemote = options.remote != nil && !options.once
+    remoteFacts.withLock {
+        $0.autoRestart = options.autoRestart
+        $0.driving = options.stats
+    }
+    if useDashboard || useRemote {
         outputView = .dashboard
         openLog(in: outDir)
         MainActor.assumeIsolated {
@@ -1078,7 +1116,9 @@ func runMain() -> Never {
             // The runs beside this one, for the strip at the top and for looking at them again.
             openRunLibrary(beside: outDir, live: true)
         }
-        if let binary = dashboardBinary() {
+        let binary = useDashboard ? dashboardBinary() : nil
+        if binary != nil || useRemote {
+            if useDashboard, binary == nil { Swift.print("! " + noDashboardProgram + ": the run is told to the remote alone") }
             runUnderDashboardProgram(binary, errorLog: "\(outDir)/capture.log", runAll)
         }
         outputView = .plain

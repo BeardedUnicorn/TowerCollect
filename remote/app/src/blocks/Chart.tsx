@@ -1,0 +1,74 @@
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { colour, palette, type DashBlock } from '@towercollect/protocol';
+import { abbreviated } from './format';
+
+/// A line chart of the block's series: by wave, or by what `x` names.
+export function Chart({ block }: { block: DashBlock }) {
+  const series = block.series ?? [];
+  const noun = block.x || 'wave';
+  // The series need not share their x's: one row to an x, a column to a series.
+  const rows = new Map<number, Record<string, number>>();
+  series.forEach((each, index) => {
+    for (const [x, value] of each.pts ?? []) {
+      if (!Number.isFinite(x) || !Number.isFinite(value)) continue;
+      let row = rows.get(x);
+      if (!row) rows.set(x, (row = { x }));
+      row['s' + index] = value;
+    }
+  });
+  const data = [...rows.values()].sort((a, b) => a.x - b.x);
+  const percent = block.y === 'percent';
+  const hidden = block.y === 'hidden';
+  const from = block.from ?? data[0]?.x ?? 0;
+  const to = block.to ?? data[data.length - 1]?.x ?? 1;
+  const dots = data.length <= 2;
+
+  return (
+    <figure className="chart">
+      {block.title && <figcaption className="block-title">{block.title}</figcaption>}
+      <ul className="legend">
+        {series.map((each, index) => (
+          <li key={index}><i style={{ background: colour(each.c) }} />{each.name}</li>
+        ))}
+      </ul>
+      {data.length === 0 ? (
+        <p className="empty">not enough readings yet</p>
+      ) : (
+        <div className="plot">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 240 }}>
+            <LineChart data={data} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke={palette.rule} strokeOpacity={0.35} vertical={false} />
+              <XAxis
+                dataKey="x" type="number" domain={[from, Math.max(to, from + 1)]} allowDecimals={false} tickCount={5}
+                tick={{ fill: palette.muted, fontSize: 11 }} stroke={palette.rule} tickLine={false}
+              />
+              <YAxis
+                hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, 100] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
+                tickFormatter={(value: number) => (percent ? `${Math.round(value)}%` : abbreviated(value))}
+                tick={{ fill: palette.muted, fontSize: 11 }} stroke={palette.rule} tickLine={false} axisLine={false}
+              />
+              {block.zero && !percent && <ReferenceLine y={0} stroke={palette.rule} />}
+              <Tooltip
+                isAnimationActive={false} cursor={{ stroke: palette.muted, strokeDasharray: '3 3' }}
+                contentStyle={{ background: palette.ink, border: `1px solid ${palette.rule}`, borderRadius: 8, fontSize: 12 }}
+                labelStyle={{ color: palette.muted }} labelFormatter={(x) => `${noun} ${x}`}
+                formatter={(value, key) => {
+                  const each = series[Number(String(key).slice(1))];
+                  const figure = typeof value === 'number' ? (percent ? `${value.toFixed(1)}%` : abbreviated(value)) : String(value);
+                  return [figure, each?.name ?? ''];
+                }}
+              />
+              {series.map((each, index) => (
+                <Line
+                  key={index} dataKey={'s' + index} type="linear" stroke={colour(each.c)} strokeWidth={1.75} connectNulls
+                  dot={dots ? { r: 3, fill: colour(each.c) } : false} activeDot={{ r: 3 }} isAnimationActive={false}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <p className="span"><span>{noun} {from}</span><span>{noun} {to}</span></p>
+    </figure>
+  );
+}

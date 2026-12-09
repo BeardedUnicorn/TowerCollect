@@ -16,6 +16,7 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-�
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
 A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
+An Android companion app shows and steers it from a phone ([The remote](#the-remote-an-android-companion)).
 
 It reads screenshots of the game's window and clicks in it. It does not touch the game's memory,
 and of the game's files it only reads the export the game writes itself (for `--upgrades`).
@@ -383,6 +384,79 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
 counts in the footer. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
 dashboard without any of it.
+
+## The remote: an Android companion
+
+`remote/` holds a phone app that shows the run and steers it from anywhere, and the small agent on
+the Mac that keeps it in step:
+
+```
+phone app  <->  Firebase Realtime Database  <->  agent (pnpm agent)  <->  towercollect --remote
+```
+
+The capture tool itself never touches the network. Under `--remote` it connects to the agent's
+Unix socket (`~/Library/Application Support/towercollect/remote.sock`) and talks to it as it does
+to the dashboard: the run in plain figures, the events that are news, and the dashboard's own
+frames, so the app draws the views the terminal does. The agent mirrors those into the database
+and brings the phone's commands back.
+
+| Part | Where | What it is |
+|---|---|---|
+| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the app share. The Swift copy is `RemoteProtocol.swift`. |
+| The agent | `remote/agent` | Node. Run it in a Terminal tab: `pnpm agent`. |
+| The app | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. |
+| The database's rules | `remote/firebase` | Only the owner may read; the app may only add commands and say what it is looking at. |
+
+**Setting it up, once.**
+
+1. The Firebase project is `towercollect-remote` (Realtime Database, Google sign-in). The agent
+   needs its service-account key: in the Firebase console, Project settings → Service accounts →
+   Generate new private key, saved as
+   `~/Library/Application Support/towercollect/service-account.json`.
+2. `pnpm install`, then `pnpm agent` in a Terminal tab, and leave it running. A capture it starts
+   has that terminal's Screen Recording and Accessibility grants.
+3. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
+   --target aarch64`, then `adb install` the APK it names.
+4. Sign in with Google on the phone. The first account to sign in becomes the owner: from then
+   on only it can read the run or send a command.
+
+**What the app does.**
+
+- **Live**: the tier and wave, the cash and coins, the rates, the panels the dashboard always
+  shows, and the controls.
+- **Graphs**: every view of the dashboard (the same frames, drawn with Recharts), of the run in
+  hand or any past run and battle. With no capture running the agent starts
+  `towercollect --browse --remote` to serve them; it taps nothing.
+- **History**: every run under `out/` and its battles (the agent reads `towercollect --history-json`).
+- **Start**: a run on a tier. With no capture running the agent starts
+  `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`).
+- **Presets**: the card presets the game's export names, and your upgrade presets.
+
+**Commands**, and what each does today:
+
+| Command | Does |
+|---|---|
+| pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
+| stop tool | As `q`: the tool stops after its look; the game is left as it is. |
+| speed | Sets the game's speed and the speed the run keeps it at. |
+| auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
+| upgrade preset | Buys by another preset, or `auto` (the card preset's own). |
+| start run | With no capture running: starts one on the tier. With a battle in hand: ends it (as end battle does), goes by HOME to the main menu, sets the tier with the Difficulty arrows and taps BATTLE. Refused in a tournament battle. |
+| end battle | Pauses the game (x0.0), opens its menu, taps EXIT BATTLE and then Surrender. The battle ends on GAME STATS at once: the game asks nothing more. With auto-restart on the next battle is started; off, the tool stops. If the battle does not end, the speed is put back. Refused in a tournament battle. |
+| card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle and the main menu showing, it is switched at once. |
+
+**Notifications.** The agent sends the phone a push notification when a battle ends, when the
+capture stops or is started again after a crash, and when text recognition starts failing. The
+app asks Android once whether it may show them.
+
+A command older than a minute when the agent sees it is refused: a tap must never fire long after
+it was asked for. Every command is answered (accepted, running, done, or failed and why), and the
+app shows the answer.
+
+**Without the cloud.** `firebase emulators:start --only auth,database` in `remote/firebase`,
+`TOWER_REMOTE_EMULATOR=1 pnpm agent`, and `pnpm --filter @towercollect/app dev:emulator` run the
+whole chain on this Mac; `towercollect --replay <run> --remote` gives it a run to show.
+`pnpm --filter @towercollect/app dev:fixture` shows the app alone, from the dashboard's test frames.
 
 ## How it reads
 
@@ -1498,6 +1572,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Run.swift` | The modes and the capture loops. |
 | `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
 | `DashboardProtocol.swift`, `DashboardSnapshot.swift`, `DashboardLink.swift` | What the dashboard's program is told, and the line to it. |
+| `RemoteProtocol.swift`, `RemoteLink.swift`, `RemoteCommands.swift` | What the Mac agent is told for the phone's app, the line to it, and the phone's commands the capture thread does (`--remote`, `--history-json`). |
 | `Replay.swift` | A finished run read back for `--replay`; a run of several folders as one. |
 | `RunLibrary.swift` | Every run under `out/`: a folder read quickly into its battles, folders joined into runs, a run opened to be looked at, `--browse`. |
 | `dashboard/` | The dashboard's program, in Go: `go test ./...` there runs its tests. |
@@ -1740,6 +1815,11 @@ Everything the tool writes stays on your Mac, in `out/` beside this file: screen
 of your own game. `.gitignore` keeps them out of git, with the drawings learned from your runs, your
 upgrade presets and the generated upgrade table. The tool makes no network requests (the first
 `swift build` and `pnpm install` fetch their packages).
+
+The remote is the one exception, and only when you run it: the agent (`pnpm agent`) sends the
+run's figures, its graphs' data and the summaries of your past runs to a Firebase database of
+your own, which only the Google account you sign in with on the phone can read. No screenshot
+leaves the Mac. Without the agent running, nothing does.
 
 ## License
 

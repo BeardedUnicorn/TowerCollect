@@ -1,0 +1,29 @@
+{
+  "rules": {
+    "owner": {
+      ".read": "auth != null && (data.val() === null || auth.uid === data.val())",
+      ".write": false
+    },
+    "tc": {
+      ".read": "auth != null && auth.uid === root.child('owner').val()",
+      "commands": {
+        "$id": {
+          ".write": "auth != null && auth.uid === root.child('owner').val() && !data.exists()",
+          ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now"
+        }
+      },
+      "devices": {
+        "$id": {
+          ".write": "auth != null && auth.uid === root.child('owner').val()"
+        }
+      },
+      "views": {
+        "$device": {
+          "request": {
+            ".write": "auth != null && auth.uid === root.child('owner').val()"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,175 @@
+// The phone's commands that change what the capture thread does.
+//
+// A stop, a pause and a resume are flags any thread may set (`applyControl`). Everything else
+// touches what only the thread that works the game may touch: its options, its upgrades, the
+// game itself. Those are queued here by the remote's link (the main thread) and taken by the
+// capture thread between its steps: at the top of its loop, while it stands paused for the
+// player, and while it waits for a battle at the start. Each is answered: done, or why not.
+
+import Foundation
+import Synchronization
+
+/// A command for the capture thread: its name, the id the phone gave it, its arguments.
+struct DriverCommand: Sendable, Equatable {
+    var id: String? = nil
+    var name: String
+    var args = RemoteArgs()
+}
+
+/// The commands the capture thread does. (The others are flags, or the viewer's.)
+let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "endBattle", "startRun"]
+
+private let waitingCommands = Mutex<[DriverCommand]>([])
+
+func queueDriverCommand(_ command: DriverCommand) {
+    waitingCommands.withLock { $0.append(command) }
+}
+
+/// The commands waiting, in the order they came, and none left behind.
+func takeDriverCommands() -> [DriverCommand] {
+    waitingCommands.withLock { waiting in
+        let all = waiting
+        waiting = []
+        return all
+    }
+}
+
+/// Where the capture thread is when it takes its commands.
+enum DriverMoment: Sendable {
+    /// At home on the battle screen, between looks.
+    case battle
+    /// Standing paused for the player, the game at x0.0.
+    case playerPause
+    /// At the start, with no battle showing yet.
+    case waitingForBattle
+}
+
+/// What became of a command: whether it was done, and what to say of it.
+struct DriverOutcome: Sendable, Equatable {
+    var done: Bool
+    var message: String? = nil
+
+    static func did(_ message: String? = nil) -> DriverOutcome { DriverOutcome(done: true, message: message) }
+    static func failed(_ why: String) -> DriverOutcome { DriverOutcome(done: false, message: why) }
+}
+
+/// The speed a command asked for, as the game counts it (in halves, up to what it could ever
+/// offer), or nil for one it could not mean.
+func speedAsked(_ value: Double?) -> Double? {
+    guard let value = value, value.isFinite, value > 0, value <= 100 else { return nil }
+    return (value * 2).rounded() / 2
+}
+
+/// On the capture thread: does the commands that are waiting, and answers each.
+func doDriverCommands(at moment: DriverMoment) {
+    for command in takeDriverCommands() {
+        let id = command.id
+        if let id = id { onMain { remoteLink?.answer(id, state: "running", message: nil) } }
+        let outcome = perform(command, at: moment)
+        print(timePrefix(stamp()) + paint("remote: \(command.name) " + (outcome.done ? "done" : "not done") + (outcome.message.map { ": \($0)" } ?? ""), outcome.done ? .dim : .yellow))
+        if let id = id { onMain { remoteLink?.answer(id, state: outcome.done ? "done" : "failed", message: outcome.message) } }
+    }
+}
+
+private func perform(_ command: DriverCommand, at moment: DriverMoment) -> DriverOutcome {
+    guard options.stats else { return .failed("the run does not drive the game (--no-stats)") }
+    switch command.name {
+    case "setSpeed":
+        guard let speed = speedAsked(command.args.speed) else { return .failed("not a speed the game has") }
+        let before = options.gameSpeed
+        options.gameSpeed = speed
+        onMain { dashboardModel.gameSpeed = speed }
+        switch moment {
+        case .waitingForBattle:
+            return .did("the next battle is set to x\(speed)")
+        case .playerPause:
+            // The game stands at x0.0 for the player: it is set going at the new speed when carried on.
+            return .did("the game goes at x\(speed) when it is carried on")
+        case .battle:
+            switch setSpeed(speed, must: false) {
+            case .reached:
+                recordEvent("speedSet", ["speed": speed, "by": "remote"])
+                return .did("the game is at x\(speed)")
+            case .notOffered(let nearest):
+                // The game's own highest: the run goes on at what it has.
+                options.gameSpeed = nearest
+                onMain { dashboardModel.gameSpeed = nearest }
+                recordEvent("speedSet", ["speed": nearest, "asked": speed, "by": "remote"])
+                return .did("the game does not offer x\(speed): it is at x\(nearest)")
+            case .unread:
+                options.gameSpeed = before
+                onMain { dashboardModel.gameSpeed = before }
+                return .failed("the speed control could not be read: the speed may not be what it was")
+            case .battleOver:
+                return .failed("the battle has ended")
+            }
+        }
+    case "setAutoRestart":
+        guard let on = command.args.on else { return .failed("on or off was not said") }
+        if on, options.noSetup { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+        options.autoRestart = on
+        remoteFacts.withLock { $0.autoRestart = on }
+        return .did(on ? "the next battle is started when this one ends (RETRY, the same tier)" : "the tool stops when this battle ends")
+    case "setUpgradePreset":
+        guard let upgrades = driver.upgrades else { return .failed("the run buys no upgrades (it was started with --no-upgrades, or has no presets)") }
+        guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }
+        guard upgradesAskedAuto(name) || upgrades.presets.keys.contains(where: { presetNameKey($0) == presetNameKey(name) }) else {
+            return .failed("there is no upgrade preset named \(name)")
+        }
+        upgrades.asked = name
+        upgrades.choose(from: upgrades.exportPath.flatMap(readGameExport))
+        return .did(upgrades.preset.map { "buying by preset \($0.name) (\(upgrades.presetWhy))" } ?? "no preset to buy by now (\(upgrades.presetWhy))")
+    case "startRun":
+        guard let tier = command.args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
+        if let on = command.args.on {
+            if on, options.noSetup { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+            options.autoRestart = on
+            remoteFacts.withLock { $0.autoRestart = on }
+        }
+        if let speed = speedAsked(command.args.speed) {
+            options.gameSpeed = speed
+            onMain { dashboardModel.gameSpeed = speed }
+        }
+        guard moment != .waitingForBattle else {
+            options.autoStart = true
+            options.tier = tier
+            return .did("starting a battle on Tier \(tier) from the main menu")
+        }
+        // A battle is in hand: it is ended, and the loop, finding it ended, goes by HOME to the
+        // main menu for the tier (`restartBattle`).
+        guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do") }
+        guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+        // (What was asked before stands if this one does not end the battle: a command sent
+        // twice must not undo itself.)
+        let before = driver.nextTier
+        driver.nextTier = tier
+        let ended = surrenderBattle(paused: moment == .playerPause)
+        guard ended.done else {
+            driver.nextTier = before
+            return ended
+        }
+        return .did("the battle is ended: starting Tier \(tier) from the main menu")
+    case "endBattle":
+        guard moment != .waitingForBattle else { return .failed("no battle is in hand") }
+        guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do") }
+        let ended = surrenderBattle(paused: moment == .playerPause)
+        guard ended.done else { return ended }
+        return .did(options.autoRestart ? "the battle is ended: the next is started (auto-restart is on)" : "the battle is ended: the tool stops (auto-restart is off)")
+    case "setCardPreset":
+        guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }
+        if moment == .waitingForBattle {
+            guard let seen = look(), seen.screen == .mainMenu else {
+                driver.nextCards = name
+                return .did("no battle is showing and neither is the main menu: \(name) is taken at the main menu before the next battle the tool starts")
+            }
+            return switchCardPresetAtHome(name)
+        }
+        // The game changes the card preset only with no battle in hand. It is kept, and taken at
+        // the main menu before the next battle the tool starts (by HOME, not RETRY: `restartBattle`).
+        driver.nextCards = name
+        return .did("the game changes cards only between battles: \(name) is taken at the main menu before the next battle the tool starts"
+                    + (options.autoRestart ? "" : " (auto-restart is off: end this battle with a new run from here, or turn it on)"))
+    default:
+        return .failed("this build of the tool does not know the command \(command.name)")
+    }
+}

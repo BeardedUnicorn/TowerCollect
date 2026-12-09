@@ -4,7 +4,9 @@
 // recorded wave, and a STATS reading. Where they go depends on the view:
 //
 //   plain      text is printed; a wave is printed as one compact coloured line
-//   dashboard  text and records go to the model the dashboard draws from
+//   dashboard  text and records go to the model the dashboard draws from. (A run told only to
+//              the remote, --remote with no terminal, is this view with no dashboard program:
+//              the model is kept all the same, and RemoteLink sends from it.)
 //
 // In both, every line is also appended, without colour, to capture.log in the run's folder, so a
 // dashboard run leaves a complete record even though it leaves nothing in the scrollback.
@@ -77,8 +79,9 @@ func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             work()
-            // The dashboard's program is told of it within a tenth of a second (DashboardLink.swift).
-            dashboardLink?.dirty = true
+            // The dashboard's program is told of it within a tenth of a second (DashboardLink.swift),
+            // and the agent, when there is one, within a quarter (RemoteLink.swift).
+            modelChanged()
         }
     }
 }

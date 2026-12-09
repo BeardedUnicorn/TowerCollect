@@ -58,6 +58,9 @@ final class DashboardLink {
     /// The run the dashboard was last said hello for ("" is none yet): another run is another hello.
     private var saidHelloFor: String? = ""
 
+    /// The run the dashboard has opened, when it is not the capture's own.
+    var openRun: String? { scope.run }
+
     /// The model everything sent is drawn from: the run opened to be looked at, or the capture's.
     private var shownModel: CaptureModel { scope.run.flatMap { runLibrary?.opened($0) } ?? dashboardModel }
     /// The id of the run the dashboard opened on, among the runs the library knows.
@@ -176,21 +179,13 @@ final class DashboardLink {
                 if model.status == .stopping || model.status == .stopped {
                     finish()
                 } else {
-                    requestStop()
-                    model.status = .stopping
+                    _ = applyControl("stop")
                 }
-            case "pause":
+            case "pause", "resume":
                 // Pausing is for a capture; a replay has the space bar. p pauses, u carries on:
-                // the capture thread pauses the game when it is done with its step (`waitWhilePaused`).
-                if !model.replaying, model.status == .capturing {
-                    requestPause()
-                    model.status = .paused
-                }
-            case "resume":
-                if !model.replaying, model.status == .paused {
-                    requestResume()
-                    model.status = .capturing
-                }
+                // the capture thread pauses the game when it is done with its step
+                // (`waitWhilePaused`). The phone's buttons do the same (`applyControl`).
+                _ = applyControl(request.name ?? "")
             case "replayPause":
                 if model.replaying { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) }
             case "replayEnd":
@@ -233,7 +228,8 @@ final class DashboardLink {
         if let run = scope.run {
             if let opened = runLibrary?.open(run) { model = opened } else { scope.run = nil }
         }
-        if scope.run == nil { runLibrary?.close() }
+        // (A run the phone's viewer has opened is left to it.)
+        if scope.run == nil, remoteLink?.openRun == nil { runLibrary?.close() }
         model.now = live.now
         scope.settle(battles: model.battles.count)
         // Another run is said hello for again: its folder, its log, and nothing of the last one's.
@@ -370,6 +366,12 @@ final class DashboardLink {
         dashboardLink = nil
         // The capture thread may already be waiting for the dashboard to end the program.
         if dashboardModel.finished { finishAfterDashboard(screenRestored: true) }
+        // A run that is also told to the remote keeps its model, which the remote is told from:
+        // the terminal then shows nothing more, and capture.log has every line.
+        if remoteLink != nil {
+            Swift.print("! " + why.replacingOccurrences(of: "as the plain log", with: "without the dashboard (the remote is still told; capture.log has every line)"))
+            return
+        }
         outputView = .plain
         print("! " + why)
     }
@@ -377,8 +379,9 @@ final class DashboardLink {
 
 /// Runs `work` on its own thread under the dashboard's program. Never returns: when the work
 /// ends, the dashboard is told to leave the screen, the program exits, and the closing lines are
-/// printed as ordinary text.
-func runUnderDashboardProgram(_ binary: String, errorLog: String, _ work: @escaping @Sendable () -> Void) -> Never {
+/// printed as ordinary text. With no `binary` there is no dashboard: the model is kept for the
+/// remote alone (--remote with no terminal), and the remote's link ends the program.
+func runUnderDashboardProgram(_ binary: String?, errorLog: String, _ work: @escaping @Sendable () -> Void) -> Never {
     atexit { printClosingLines() }
     let thread = Thread {
         autoreleasepool { work() }
@@ -390,12 +393,18 @@ func runUnderDashboardProgram(_ binary: String, errorLog: String, _ work: @escap
     // It works the game: its looks and clicks are what a wave waits on.
     thread.qualityOfService = .userInitiated
     MainActor.assumeIsolated {
+        if let path = options.remote {
+            let remote = RemoteLink(path: path)
+            remoteLink = remote
+            remote.start()
+        }
+        guard let binary = binary else { return }
         let link = DashboardLink(binary: binary, errorLog: errorLog)
         dashboardLink = link
         if !link.start() {
             dashboardLink = nil
-            outputView = .plain
-            print("! the dashboard could not be started (\(binary)): the run carries on as the plain log")
+            if remoteLink == nil { outputView = .plain }
+            print("! the dashboard could not be started (\(binary)): the run carries on " + (remoteLink == nil ? "as the plain log" : "without it"))
         }
     }
     thread.start()

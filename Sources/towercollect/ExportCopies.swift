@@ -113,6 +113,14 @@ final class ExportKeeper: @unchecked Sendable {
         lastHash = hash
         lastFile = file
         let export = parseGameExport(root, path: path, writtenAt: modified)
+        // For a phone: the game's card presets and the one in use, whether or not the run buys
+        // upgrades (which is where they were told from before).
+        if !export.cardPresetNames.isEmpty {
+            remoteFacts.withLock {
+                $0.cardPresets = export.cardPresetNames
+                if let preset = export.cardPreset { $0.cardPreset = preset }
+            }
+        }
         return .saved(ExportCopy(why: why, battle: battle, file: file, exportedAt: export.exportedAt ?? isoTime(modified),
                                  ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count))
     }

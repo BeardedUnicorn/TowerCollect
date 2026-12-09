@@ -22,6 +22,14 @@
 //                          Captures nothing and writes nothing. With --plain it prints the run as
 //                          the log would have; with --render 120x34 it draws each graph's
 //                          dashboard once, as text, at that size.
+//   --remote [socket]      Tell the run to the Mac agent (remote/agent) and take commands from it,
+//                          for the phone's companion app: the agent listens on a Unix socket
+//                          (~/Library/Application Support/towercollect/remote.sock unless named).
+//                          Goes with a capture, --replay and --browse. With no terminal (or
+//                          --plain) the run has no dashboard and is told to the agent alone.
+//                          This tool itself makes no network requests: the agent does.
+//   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
+//                          oldest first, and exit. The agent reads the run history this way.
 //   --browse [dir]         The dashboard on the runs there are, with no capture: it opens on the
 //                          newest run under out/ (or under <dir>; or on the run <dir> is a
 //                          folder of), whole and at once. { } go to the run before and after,
@@ -219,6 +227,11 @@
 //   --capture-check        Take the window's picture both ways (in memory, and by the screenshot
 //                          command) and say whether they match, how long each takes and what
 //                          each reads as. Clicks nothing.
+//   --look <png>           Keep a picture of the game's window and print every word on it with its
+//                          place (and, on the Cards screen, the presets and the one in use). For
+//                          learning a screen the tool does not know. Clicks nothing by itself.
+//   --tap-at fx,fy         With or without --look: click once at that point (fractions of the window
+//                          from its top left) before the picture. It sends a real click to the game.
 //   --where                Print the mouse position as window fractions once a second, to find
 //                          the two points --reopen needs. No capture.
 //   --reopen cx,cy,ox,oy   Before each capture, click the panel's close button at (cx,cy) and
