@@ -43,7 +43,9 @@ export function Start() {
 
   const reason = unreachable(now)
     ?? (now.phase === 'stopping' ? 'The capture is stopping. Wait for it to end.'
-      : now.phase === 'starting' ? 'A capture is starting. Wait for it to reach the game.'
+      // A tool that is attached and waiting for a battle can be told to start one; only a
+      // capture the agent is still launching has to be waited for.
+      : now.phase === 'starting' && !now.attached ? 'A capture is starting. Wait for it to reach the game.'
       : now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here.'
       : null);
 
