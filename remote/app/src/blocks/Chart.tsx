@@ -1,3 +1,4 @@
+import { chrome } from '../theme';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { colour, palette, type DashBlock } from '@towercollect/protocol';
 import { abbreviated } from './format';
@@ -37,10 +38,10 @@ export function Chart({ block }: { block: DashBlock }) {
         <div className="plot">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 240 }}>
             <LineChart data={data} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke={palette.rule} strokeOpacity={0.35} vertical={false} />
+              <CartesianGrid stroke={chrome.rule} vertical={false} />
               <XAxis
                 dataKey="x" type="number" domain={[from, Math.max(to, from + 1)]} allowDecimals={false} tickCount={5}
-                tick={{ fill: palette.muted, fontSize: 11 }} stroke={palette.rule} tickLine={false}
+                tick={{ fill: palette.muted, fontSize: 11 }} stroke={chrome.rule2} tickLine={false}
               />
               <YAxis
                 hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, 100] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
@@ -50,7 +51,7 @@ export function Chart({ block }: { block: DashBlock }) {
               {block.zero && !percent && <ReferenceLine y={0} stroke={palette.rule} />}
               <Tooltip
                 isAnimationActive={false} cursor={{ stroke: palette.muted, strokeDasharray: '3 3' }}
-                contentStyle={{ background: palette.ink, border: `1px solid ${palette.rule}`, borderRadius: 8, fontSize: 12 }}
+                contentStyle={{ background: palette.ink, border: `1px solid ${chrome.rule2}`, borderRadius: 8, fontSize: 12 }}
                 labelStyle={{ color: palette.muted }} labelFormatter={(x) => `${noun} ${x}`}
                 formatter={(value, key) => {
                   const each = series[Number(String(key).slice(1))];

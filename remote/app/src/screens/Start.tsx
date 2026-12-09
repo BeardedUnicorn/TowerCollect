@@ -43,8 +43,8 @@ export function Start() {
           <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={(value) => 'x' + value.toFixed(1)} />
         </div>
         {reason && <p className="reason">{reason}</p>}
-        {!reason && running && <p className="note">A capture is running: the battle in hand is ended, and Tier {tier} started from the main menu.</p>}
-        {!reason && !running && <p className="note">The agent opens the game if it is closed, starts a capture, picks Tier {tier} on the main menu and taps BATTLE.</p>}
+        {!reason && running && <p className="summary">The battle in hand is ended (paused, then Surrender), and a new one is started on <b>Tier {tier}</b> from the main menu at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
+        {!reason && !running && <p className="summary">The Mac opens the game if it is closed, starts a capture, picks <b>Tier {tier}</b> on the main menu and taps BATTLE, at x{speed.toFixed(1)}{autoRestart ? ', retried each time it ends' : ''}.</p>}
         <div className="start-button">
           {running ? (
             <ConfirmButton

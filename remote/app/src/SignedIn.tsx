@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { App } from './App';
 import { signInWithGoogle } from './firebase';
 import { useFirebaseRemote, useUser } from './firebaseRemote';
+import { Mark } from './ui';
 
 function SignIn() {
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,7 @@ function SignIn() {
   return (
     <div className="app">
       <div className="gate">
-        <div className="mark" aria-hidden="true"><i /><i /><i /></div>
+        <Mark />
         <h1>TowerCollect<br /><span>Remote</span></h1>
         <p>Watch and steer the capture on your Mac.</p>
         <button type="button" className="button solid big" disabled={busy} onClick={signIn}>{busy ? 'Signing in…' : 'Sign in with Google'}</button>
@@ -38,6 +39,6 @@ function WithUser({ user }: { user: NonNullable<ReturnType<typeof useUser>> }) {
 
 export default function SignedIn() {
   const user = useUser();
-  if (user === undefined) return <div className="app"><div className="gate"><div className="mark" aria-hidden="true"><i /><i /><i /></div></div></div>;
+  if (user === undefined) return <div className="app"><div className="gate"><Mark className="waiting" /></div></div>;
   return user ? <WithUser user={user} /> : <SignIn />;
 }

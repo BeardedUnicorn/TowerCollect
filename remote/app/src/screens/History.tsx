@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { BattleSummary, RunSummary } from '@towercollect/protocol';
+import type { BattleSummary, RunSummary, WidgetSummary } from '@towercollect/protocol';
+import { figure } from '../blocks/format';
 import { useRemote } from '../remote';
-import { duration, when } from '../ui';
+import { Panel, ago, duration, when } from '../ui';
 
 function Battle({ battle }: { battle: BattleSummary }) {
   const ended = battle.endedAt != null ? `ended wave ${battle.endedAt}${battle.endedBy ? ' · ' + battle.endedBy : ''}` : 'not seen to end';
@@ -25,17 +26,45 @@ function Battle({ battle }: { battle: BattleSummary }) {
   );
 }
 
+function hours(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+}
+
+/// Today and the last seven days: the same figures as the phone's stats widget.
+export function TotalsCard({ widget }: { widget: WidgetSummary }) {
+  const rows: Array<[string, string, string, string?]> = [
+    ['coins', figure(widget.today.coins), figure(widget.week.coins), 'coins'],
+    ['cells', figure(widget.today.cells), figure(widget.week.cells)],
+    ['gems', '+' + widget.today.gems, '+' + widget.week.gems],
+    ['captured', hours(widget.today.capturedMs), hours(widget.week.capturedMs)],
+    ['battles', String(widget.today.battles), String(widget.week.battles)],
+  ];
+  return (
+    <Panel title="Totals" aside={'as of ' + ago(widget.at)}>
+      <dl className="totals-card">
+        <span /><span className="col">today</span><span className="col">7 days</span>
+        {rows.flatMap(([name, today, week, tone]) => [
+          <dt key={name}>{name}</dt>, <dd key={name + 't'} className={tone}>{today}</dd>, <dd key={name + 'w'} className={tone}>{week}</dd>,
+        ])}
+      </dl>
+    </Panel>
+  );
+}
+
 export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
   const { data, actions } = useRemote();
   const [open, setOpen] = useState<string | null>(data.history[0]?.id ?? null);
   const online = !!data.agent?.online && data.connected;
   return (
     <div className="screen">
+      {data.widget && <TotalsCard widget={data.widget} />}
       <div className="screen-head">
         <h2>Runs</h2>
         <button type="button" className="chip" disabled={!online} onClick={() => actions.send('refreshHistory')}>Refresh</button>
       </div>
-      {data.history.length === 0 && <p className="empty">No runs yet. The agent sends them when it starts.</p>}
+      {!data.historyLoaded && <><div className="skeleton" /><div className="skeleton" /></>}
+      {data.historyLoaded && data.history.length === 0 && <p className="empty">No runs yet. The agent sends them when it starts.</p>}
       <ul className="runs">
         {data.history.map((run) => {
           const last = run.battles[run.battles.length - 1];
@@ -48,7 +77,7 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
                   {run.live && <span className="pill live">live</span>}
                 </div>
                 <span>{last ? `Tier ${last.tier}` : '—'} · {run.battles.length} {run.battles.length === 1 ? 'battle' : 'battles'} · best wave {best.toLocaleString()}</span>
-                <em>{duration(run.lastAt - run.started)}{run.restarts ? ` · ${run.restarts} restarts` : ''}</em>
+                <em>{duration(run.lastAt - run.started)}{run.restarts ? ` · ${run.restarts} ${run.restarts === 1 ? 'restart' : 'restarts'}` : ''}</em>
               </button>
               {open === run.id && (
                 <>

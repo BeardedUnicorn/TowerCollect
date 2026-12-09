@@ -4,12 +4,13 @@
 import { createContext, useContext } from 'react';
 import type {
   AgentState, Catalog, Command, CommandArgs, CommandType, DashDetail, DashHello, DashPanels, DashShow, DashStatus,
-  DashViewFrame, RemoteStatus, RunSummary, ViewRequest,
+  DashViewFrame, RemoteStatus, RunSummary, ViewRequest, WidgetSummary,
 } from '@towercollect/protocol';
 
 /// "ok": this account is the owner. "denied": the database refused it (another account's, or
 /// no owner has been claimed and the rules cannot say which). "unclaimed": no owner yet.
-export type Access = 'loading' | 'ok' | 'denied' | 'unclaimed';
+/// "offline": the database could not be reached to ask.
+export type Access = 'loading' | 'ok' | 'denied' | 'unclaimed' | 'offline';
 
 export interface SentCommand extends Command { id: string }
 
@@ -33,6 +34,10 @@ export interface RemoteData {
   catalog: Catalog | null;
   /// The newest first.
   history: RunSummary[];
+  /// Whether the history has been heard at all (an empty one is then no runs, not no answer yet).
+  historyLoaded: boolean;
+  /// Today's and the week's totals, as the widgets show them.
+  widget: WidgetSummary | null;
   /// This phone's commands, the newest first.
   commands: SentCommand[];
   viewer: ViewerFrames;
@@ -49,7 +54,7 @@ export interface RemoteActions {
 
 export const emptyData: RemoteData = {
   access: 'loading', connected: false, agent: null, status: null, hello: null, dashStatus: null, panels: null,
-  catalog: null, history: [], commands: [], viewer: {},
+  catalog: null, history: [], historyLoaded: false, widget: null, commands: [], viewer: {},
 };
 
 export interface Remote { data: RemoteData; actions: RemoteActions; user: { name: string | null; email: string | null } | null }

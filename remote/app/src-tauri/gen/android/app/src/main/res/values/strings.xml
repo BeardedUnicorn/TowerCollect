@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">"TowerCollect Remote"</string>
     <string name="main_activity_title">"TowerCollect Remote"</string>
+    <string name="widget_run_name">"Active run"</string>
+    <string name="widget_run_description">"The run in hand: its tier and wave, and the coins the battle has earned."</string>
+    <string name="widget_stats_name">"Today and 7 days"</string>
+    <string name="widget_stats_description">"Coins, cells and gems earned and the time captured, today and in the last seven days."</string>
 </resources>

@@ -1,6 +1,15 @@
 // The agent's rules that need no database and no socket, so they can be tested alone.
 
-import { commandMaxAgeMs, type Command, type CommandType } from '@towercollect/protocol';
+import {
+  commandMaxAgeMs,
+  type CaptureState,
+  type Command,
+  type CommandType,
+  type RemoteStatus,
+  type RunSummary,
+  type Totals,
+  type WidgetSummary,
+} from '@towercollect/protocol';
 
 /// Splits what a socket gives into lines: a line may come in pieces, and several at once.
 export class LineSplitter {
@@ -96,5 +105,102 @@ export class Throttle {
     this.waiting.clear();
     this.written.clear();
     this.due.clear();
+  }
+}
+
+// MARK: - The widgets' figures
+
+/// What the battle in hand has earned so far, as the status says it: newer than the history,
+/// which is read again only when a battle starts or ends.
+export interface LiveEarnings {
+  coinsEarned?: number | null;
+  cellsEarned?: number | null;
+}
+
+const dayMs = 24 * 60 * 60_000;
+
+/// Midnight, by this machine's clock, of the day `now` is in.
+export function localMidnight(now: number): number {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
+/// What was earned today and in the seven days ending now.
+///
+/// A battle counts toward a period when it was last seen inside it (`lastAt`): a battle that
+/// went past midnight is today's, whole, but for the time captured, which is only its part
+/// inside the period. With `live` (a capture is running), the live run's last battle is still
+/// going: it lasts until `now`, and its coins and cells are the status's when those are more.
+/// `dayStart` is today's midnight (the Mac's local day unless given).
+export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now: number, dayStart = localMidnight(now)): { today: Totals; week: Totals } {
+  const today: Totals = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
+  const week: Totals = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
+  const weekStart = now - 7 * dayMs;
+  const amount = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+  for (const run of runs) {
+    const battles = run.battles ?? [];
+    battles.forEach((battle, index) => {
+      const going = live !== null && run.live && index === battles.length - 1;
+      const lastAt = going ? Math.max(battle.lastAt, now) : battle.lastAt;
+      const coins = Math.max(amount(battle.coinsValue), going ? amount(live.coinsEarned) : 0);
+      const cells = Math.max(amount(battle.cellsValue), going ? amount(live.cellsEarned) : 0);
+      for (const [total, start] of [[today, dayStart], [week, weekStart]] as const) {
+        if (lastAt < start) continue;
+        total.coins += coins;
+        total.cells += cells;
+        total.gems += amount(battle.gems);
+        total.capturedMs += Math.max(0, lastAt - Math.max(battle.began, start));
+        total.battles += 1;
+      }
+    });
+  }
+  return { today, week };
+}
+
+/// The figures the phone's widgets show. The run is null unless a capture is running and the
+/// status is a capture's own (not a replay's or a viewer's).
+export function widgetSummary(status: RemoteStatus | null, capture: CaptureState, runs: RunSummary[], now: number, dayStart = localMidnight(now)): WidgetSummary {
+  const running = status !== null && status.mode === 'capture' && status.state !== 'stopped' && (capture === 'running' || capture === 'starting');
+  const totals = periodTotals(runs, running ? status : null, now, dayStart);
+  return {
+    run: running
+      ? {
+          state: status.state,
+          tier: status.tier ?? null,
+          wave: status.wave ?? null,
+          battle: status.battle,
+          coinsEarnedText: status.coinsEarnedText ?? null,
+          coinsPerHour: status.coinsPerHour ?? null,
+        }
+      : null,
+    today: totals.today,
+    week: totals.week,
+    at: now,
+  };
+}
+
+/// What of a summary matters for telling a change: all but when it was made, and the time
+/// captured to the minute (it grows with every look at a running battle).
+export function widgetKey(summary: WidgetSummary): string {
+  const minutes = (totals: Totals) => ({ ...totals, capturedMs: Math.floor(totals.capturedMs / 60_000) });
+  return JSON.stringify({ run: summary.run, today: minutes(summary.today), week: minutes(summary.week) });
+}
+
+/// When a summary is pushed to the phones: at once when it is urgent (a battle started or
+/// ended, the capture stopped, an alert goes with it); otherwise only when it has changed, and
+/// at most once every `everyMs`.
+export class PushPace {
+  private lastAt = -Infinity;
+  private lastKey: string | null = null;
+
+  constructor(private everyMs = 60_000) {}
+
+  /// True when this summary is to be sent now (and it is then taken as sent).
+  take(key: string, now: number, urgent = false): boolean {
+    if (!urgent && (key === this.lastKey || now - this.lastAt < this.everyMs)) return false;
+    this.lastAt = now;
+    this.lastKey = key;
+    return true;
   }
 }

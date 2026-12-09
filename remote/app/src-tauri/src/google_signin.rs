@@ -55,9 +55,29 @@ async fn push_token<R: Runtime>(app: AppHandle<R>, api_key: String, app_id: Stri
   }
 }
 
+/// The figures the home-screen widgets show (a WidgetSummary as JSON), from the open page.
+#[tauri::command]
+async fn update_widgets<R: Runtime>(app: AppHandle<R>, summary: String) -> Result<(), String> {
+  #[cfg(target_os = "android")]
+  {
+    use tauri::Manager;
+    let plugin = app.state::<GoogleSignIn<R>>();
+    plugin
+      .0
+      .run_mobile_plugin::<serde_json::Value>("updateWidgets", serde_json::json!({ "summary": summary }))
+      .map(|_| ())
+      .map_err(|error| error.to_string())
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = (app, summary);
+    Err("home-screen widgets are only on Android".into())
+  }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
   Builder::new("google-signin")
-    .invoke_handler(tauri::generate_handler![sign_in, push_token])
+    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets])
     .setup(|_app, _api| {
       #[cfg(target_os = "android")]
       {

@@ -26,6 +26,8 @@ export const paths = {
   catalog: 'tc/catalog',
   commands: 'tc/commands',
   devices: 'tc/devices',
+  /// A WidgetSummary: the figures the phone's home-screen widgets and the History totals show.
+  widget: 'tc/widget',
   /// views/{device}/request (a ViewRequest, from the app) and views/{device}/frame (JSON strings).
   views: 'tc/views',
 } as const;
@@ -67,8 +69,15 @@ export interface RemoteStatus {
   gameSpeed: number | null;
   autoRestart: boolean;
   cardPreset: string | null;
+  /// A card preset asked for during a battle: taken at the main menu before the next battle.
+  cardPresetNext?: string | null;
   upgradePreset: string | null;
   gemsGained: number | null;
+  /// The coins the battle in hand has earned so far, as the game writes them ("544.82M") and as a number.
+  coinsEarnedText?: string | null;
+  coinsEarned?: number | null;
+  /// The cells the battle in hand has earned so far.
+  cellsEarned?: number | null;
   tournament: boolean;
   recogniserFailing: boolean;
   relaunches: number;
@@ -164,6 +173,9 @@ export interface BattleSummary {
   lastAt: number;
   enemies?: string | null;
   coins?: string | null;
+  /// `coins` and `cells` as numbers (the tool reads the game's notation; nothing else does).
+  coinsValue?: number | null;
+  cellsValue?: number | null;
   endedAt?: number | null;
   endedBy?: string | null;
   gems: number;
@@ -185,6 +197,38 @@ export interface RunSummary {
   battles: BattleSummary[];
   restarts: number;
   live: boolean;
+}
+
+// MARK: - The widgets
+
+/// What was earned and how long was captured in a period.
+export interface Totals {
+  coins: number;
+  cells: number;
+  gems: number;
+  /// Milliseconds of battles recorded inside the period.
+  capturedMs: number;
+  battles: number;
+}
+
+/// The run in hand as a widget shows it, or null when no capture is running.
+export interface WidgetRun {
+  state: RunState;
+  tier: number | null;
+  wave: number | null;
+  battle: number;
+  coinsEarnedText: string | null;
+  coinsPerHour: number | null;
+}
+
+/// tc/widget, and the `widget` field (a JSON string) of a data push to the phone.
+/// `today` is the Mac's local day; `week` is the seven days ending now.
+export interface WidgetSummary {
+  run: WidgetRun | null;
+  today: Totals;
+  week: Totals;
+  /// Milliseconds since 1970, when the agent made it.
+  at: number;
 }
 
 // MARK: - The dashboard's views

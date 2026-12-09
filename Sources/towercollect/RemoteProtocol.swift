@@ -50,8 +50,15 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var gameSpeed: Double? = nil
     var autoRestart = false
     var cardPreset: String? = nil
+    /// A card preset asked for during a battle: taken at the main menu before the next battle.
+    var cardPresetNext: String? = nil
     var upgradePreset: String? = nil
     var gemsGained: Int? = nil
+    /// What the battle in hand has earned so far: its coins as the game writes them
+    /// ("544.82M") and as a number, and its cells.
+    var coinsEarnedText: String? = nil
+    var coinsEarned: Double? = nil
+    var cellsEarned: Double? = nil
     var tournament = false
     var recogniserFailing = false
     var relaunches = 0
@@ -123,6 +130,8 @@ struct RemoteRequest: Codable, Sendable {
 /// thread reads.
 struct RemoteFacts: Sendable, Equatable {
     var cardPreset: String? = nil
+    /// The card preset waiting for the main menu (`driver.nextCards`).
+    var cardPresetNext: String? = nil
     var cardPresets: [String] = []
     var upgradePreset: String? = nil
     var upgradePresets: [String] = []
@@ -190,6 +199,13 @@ extension CaptureModel {
         said.gameSpeed = gameSpeed
         said.autoRestart = facts.autoRestart
         said.cardPreset = facts.cardPreset
+        said.cardPresetNext = facts.cardPresetNext
+        // The battle in hand's own account, as the Battles page has it.
+        if let summary = battles.indices.contains(battle - 1) ? battles[battle - 1] : battles.last {
+            said.coinsEarnedText = summary.coins
+            said.coinsEarned = summary.coinsAmount
+            said.cellsEarned = summary.cellsAmount
+        }
         said.upgradePreset = facts.upgradePreset
         said.gemsGained = replaying ? nil : gemsGained
         said.tournament = facts.tournament
@@ -215,6 +231,9 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var lastAt: Double
     var enemies: String? = nil
     var coins: String? = nil
+    /// `coins` and `cells` as numbers: the game's notation is read here and nowhere else.
+    var coinsValue: Double? = nil
+    var cellsValue: Double? = nil
     var endedAt: Int? = nil
     var endedBy: String? = nil
     var gems: Int
@@ -237,6 +256,8 @@ struct RemoteBattle: Codable, Sendable, Equatable {
         lastAt = (battle.lastAt.timeIntervalSince1970 * 1000).rounded()
         enemies = battle.enemies
         coins = battle.coins
+        coinsValue = battle.coinsAmount
+        cellsValue = battle.cellsAmount
         endedAt = battle.endedAt
         endedBy = battle.endedBy
         gems = battle.gems

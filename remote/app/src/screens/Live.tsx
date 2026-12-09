@@ -4,7 +4,7 @@ import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { abbreviated } from '../blocks/format';
 import { useRemote } from '../remote';
-import { ConfirmButton, Panel, Sparkline, Stepper, Switch, ago, duration } from '../ui';
+import { ConfirmButton, Panel, Sparkline, Stepper, Switch, duration } from '../ui';
 
 const tones: Record<string, string> = { capturing: 'good', paused: 'warn', starting: 'accent', stopping: 'warn', stopped: 'muted' };
 const typeColours: Record<string, string> = { Basic: 'basic', Fast: 'fast', Tank: 'tank', Ranged: 'ranged', Boss: 'boss', Protector: 'protector' };
@@ -26,12 +26,6 @@ export function Live() {
 
   return (
     <div className="screen">
-      <div className={'agent ' + (online ? 'on' : 'off')}>
-        <i />
-        <span>{online ? agent?.host ?? 'Mac' : data.connected ? 'The Mac agent is offline' : 'No connection'}</span>
-        <em>{online ? (running ? 'capture ' + agent?.capture : agent?.capture === 'viewer' ? 'no capture · viewing' : 'no capture') : agent?.lastSeen ? 'seen ' + ago(agent.lastSeen, now) : ''}</em>
-      </div>
-
       <section className="hero">
         <div className="hero-top">
           <span className="pill" style={{ color: colour(tones[state]), borderColor: colour(tones[state]) }}>{state}</span>
@@ -41,15 +35,16 @@ export function Live() {
         </div>
         <h1><span>{title}</span>{wave != null && <><b>·</b><span className="wave">Wave {wave.toLocaleString()}</span></>}</h1>
         {running && dashStatus?.facts && <p className="facts">{dashStatus.facts.map((fact, index) => <span key={index}>{fact}</span>)}</p>}
-        {!running && agent?.lastExit && <p className="facts"><span>{agent.lastExit}</span></p>}
+        {!running && agent?.lastExit && <p className="note">{agent.lastExit}</p>}
+        {!online && <p className="reason">{data.connected ? 'The Mac agent is offline. Start it on the Mac (pnpm agent) to see and steer a run.' : 'No connection to the database.'}</p>}
       </section>
 
       {status && running && (
         <div className="figures">
           <div><label>cash</label><b>{status.cashText ?? '—'}</b></div>
-          <div><label>coins</label><b>{status.coinsText ?? '—'}</b></div>
-          <div><label>coins / h</label><b>{status.coinsPerHour != null ? abbreviated(status.coinsPerHour) : '—'}</b></div>
-          <div><label>waves / h</label><b>{status.wavesPerHour != null ? Math.round(status.wavesPerHour) : '—'}</b></div>
+          <div><label>{status.coinsEarnedText ? 'earned' : 'coins'}</label><b>{status.coinsEarnedText ?? status.coinsText ?? '—'}</b></div>
+          <div><label>coins/h</label><b>{status.coinsPerHour != null ? abbreviated(status.coinsPerHour) : '—'}</b></div>
+          <div><label>waves/h</label><b>{status.wavesPerHour != null ? Math.round(status.wavesPerHour) : '—'}</b></div>
           <div><label>gems</label><b>{status.gemsGained != null ? '+' + status.gemsGained : '—'}</b></div>
           <div><label>battle</label><b>{status.battle}</b></div>
           <div><label>running</label><b>{status.startedAt ? duration(now - status.startedAt) : '—'}</b></div>
@@ -83,7 +78,7 @@ export function Live() {
           <Switch label="auto-restart" on={!!status?.autoRestart} disabled={!running} onChange={(on) => actions.send('setAutoRestart', { on })} />
         </div>
         <div className="presets-line">
-          <span><label>cards</label>{status?.cardPreset ?? '—'}</span>
+          <span><label>cards</label>{status?.cardPreset ?? '—'}{status?.cardPresetNext && status.cardPresetNext !== status.cardPreset ? ` → ${status.cardPresetNext}` : ''}</span>
           <span><label>upgrades</label>{status?.upgradePreset ?? '—'}</span>
         </div>
       </Panel>

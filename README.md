@@ -449,6 +449,17 @@ and brings the phone's commands back.
 capture stops or is started again after a crash, and when text recognition starts failing. The
 app asks Android once whether it may show them.
 
+**Widgets.** The app has two home-screen widgets (long-press the home screen, Widgets, TowerCollect
+Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
+hour, or "No capture running". **Stats** shows today and the last seven days side by side: coins,
+cells, gems and the time captured. "Today" is the Mac's own day, and a battle counts toward the
+day it ended. The same totals head the app's History screen.
+
+The figures come from the Mac, not from the phone asking: the agent sends them as a silent push
+about once a minute while a capture runs, and at once when a battle starts or ends or the capture
+stops. Android may hold a push back while the phone sleeps, so each widget says when its figures
+are from ("as of 14:32"). Opening the app brings them up to date at once.
+
 A command older than a minute when the agent sees it is refused: a tap must never fire long after
 it was asked for. Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.

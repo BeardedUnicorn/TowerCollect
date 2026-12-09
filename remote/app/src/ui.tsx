@@ -1,6 +1,6 @@
 // Small pieces the screens share.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { palette } from '@towercollect/protocol';
 
 export function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
@@ -33,11 +33,44 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
+/// The app's mark: the tower's hexagon with a rising line through it (public/icon.svg, without its ground).
+export function Mark({ className }: { className?: string }) {
+  return (
+    <svg className={'mark' + (className ? ' ' + className : '')} viewBox="80 60 352 392" aria-hidden="true" fill="none" strokeLinejoin="round" strokeLinecap="round">
+      <polygon points="256,96 394.6,176 394.6,336 256,416 117.4,336 117.4,176" stroke={palette.accent} strokeWidth="22" />
+      <polyline points="150,318 214,272 262,292 352,196" stroke={palette.good} strokeWidth="24" />
+      <circle cx="352" cy="196" r="20" fill={palette.good} />
+    </svg>
+  );
+}
+
+/// While something is open over the screen: Escape closes it, and so does the phone's Back
+/// (a history entry is put under it for Back to take).
+export function useDismiss(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    const onBack = () => close();
+    window.history.pushState({ sheet: true }, '');
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onBack);
+      // Closed by a button: the entry put under it is taken away again.
+      if (window.history.state?.sheet) window.history.back();
+    };
+    // `close` is made anew on every render; the sheet's being open is what this follows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+}
+
 /// A button whose first press asks and whose second, on the sheet, does.
 export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled }: {
   label: string; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  useDismiss(asking, () => setAsking(false));
   return (
     <>
       <button type="button" className={'button ' + (tone ?? '')} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>

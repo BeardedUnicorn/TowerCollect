@@ -9,6 +9,7 @@ export function Presets() {
   const cards = catalog?.cardPresets ?? [];
   const upgrades = catalog?.upgradePresets ?? [];
   const cardNow = status?.cardPreset ?? catalog?.cardPreset ?? null;
+  const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
   const upgradeNow = status?.upgradePreset ?? null;
   const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && command.state !== 'done' && command.state !== 'failed');
 
@@ -20,15 +21,16 @@ export function Presets() {
           <ul className="choices">
             {cards.map((name) => (
               <li key={name}>
-                <button type="button" className={name === cardNow ? 'chosen' : ''} disabled={!running || name === cardNow || status?.tournament} onClick={() => actions.send('setCardPreset', { name })}>
+                <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} disabled={!running || name === cardNow || name === cardNext || status?.tournament} onClick={() => actions.send('setCardPreset', { name })}>
                   <span>{name}</span>
-                  <em>{name === cardNow ? 'in use' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
+                  <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
                 </button>
               </li>
             ))}
           </ul>
         )}
         {!running && <p className="reason">A capture has to be running to change cards in the game.</p>}
+        {running && status?.tournament && <p className="reason">A tournament battle is in hand: its cards are yours to change.</p>}
       </Panel>
 
       <Panel title="Upgrade preset">
@@ -43,6 +45,7 @@ export function Presets() {
             </li>
           ))}
         </ul>
+        {!running && <p className="reason">A capture has to be running to change what it buys.</p>}
       </Panel>
     </div>
   );
