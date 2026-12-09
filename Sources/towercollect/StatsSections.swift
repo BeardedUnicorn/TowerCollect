@@ -407,6 +407,16 @@ struct StatsSweep: Sendable {
         }
         return found
     }
+    /// How many screenshots a row was seen on.
+    func sightings(of section: String, _ label: String) -> Int { sightings["\(section)/\(label)", default: 0] }
+
+    /// Takes a row out: one found to be another row misread.
+    mutating func remove(_ label: String, from section: String) {
+        guard let at = sections.firstIndex(where: { $0.name == section }) else { return }
+        sections[at].rows.removeAll { $0.label == label }
+        if sections[at].rows.isEmpty { sections.remove(at: at) }
+    }
+
     /// Rows seen on one screenshot only and never with a figure are dropped: a line cut by the
     /// list's lower edge reads as a label of its own, with nothing beside it. Rows named in
     /// `kept` ("section/label") are known to be rows, and stay.
