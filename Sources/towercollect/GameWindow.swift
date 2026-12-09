@@ -767,6 +767,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
         // The phone may ask for a battle on a tier while one is waited for (RemoteCommands.swift).
+        // What it asks is tapped in the game's own window, as the rest of the run is.
+        if !foreground { clickMode = .background }
         doDriverCommands(at: .waitingForBattle)
         guard let window = findWindow(owner: app), let image = picture(of: window) else {
             Thread.sleep(forTimeInterval: 0.5)

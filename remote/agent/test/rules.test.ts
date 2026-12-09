@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, dissonantAsked, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -180,4 +180,16 @@ test('a summary is pushed at most once a minute, unless it is urgent', () => {
   assert.equal(pace.take('b', 500_001, true), true);
   assert.equal(pace.take('c', 500_002), false);
   assert.equal(pace.take('c', 560_001), true);
+});
+
+test('what the one-off card switch printed is what the phone is told', () => {
+  assert.deepEqual(cardSwitchSaid('{"cardPreset":"Farm","done":true,"message":"the game is on the card preset Farm","presets":["Farm","DISSONANT"]}\n'), {
+    done: true, message: 'the game is on the card preset Farm', cardPreset: 'Farm', presets: ['Farm', 'DISSONANT'],
+  });
+  // What the tool says before its answer is passed over; the last line of JSON is the answer.
+  assert.deepEqual(cardSwitchSaid('a warning\n{"done":false,"message":"a battle is in progress: the game changes cards only between battles","presets":[]}'), {
+    done: false, message: 'a battle is in progress: the game changes cards only between battles', presets: [],
+  });
+  assert.equal(cardSwitchSaid('').done, false);
+  assert.equal(cardSwitchSaid('not json').message, 'the tool did not say how the switch went');
 });

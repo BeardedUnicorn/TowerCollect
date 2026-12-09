@@ -110,3 +110,20 @@ test('a run can be started while an attached tool waits for a battle, but not wh
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'starting' }, catalog })}><Start /></RemoteContext.Provider>);
   expect((screen.getByRole('button', { name: 'Start Tier 7' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+test('the card preset is changed with no capture running, as long as the Mac is there', () => {
+  sent.length = 0;
+  const catalog = { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
+  // The last run's status says DISSONANT; the catalog, kept up by the Mac, says Farm.
+  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped' }, catalog })}><Presets /></RemoteContext.Provider>);
+  expect((screen.getByText('Farm').closest('button') as HTMLButtonElement).className).toContain('chosen');
+  const other = screen.getByText('DISSONANT').closest('button') as HTMLButtonElement;
+  expect(other.disabled).toBe(false);
+  fireEvent.click(other);
+  expect(sent).toEqual([['setCardPreset', { name: 'DISSONANT' }]]);
+  // The upgrade preset is the tool's own: it waits for a capture.
+  expect((screen.getByText('Push').closest('button') as HTMLButtonElement).disabled).toBe(true);
+  idle.unmount();
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, online: false }, catalog })}><Presets /></RemoteContext.Provider>);
+  expect((screen.getByText('DISSONANT').closest('button') as HTMLButtonElement).disabled).toBe(true);
+});

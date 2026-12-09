@@ -409,6 +409,8 @@ func runStats() -> Never {
             return true
         }
         print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+        // The game is not left on the box: HOME, and a card preset that was waiting is taken.
+        if let left = leaveForHome() { print(timePrefix(stamp()) + paint(left, .dim)) }
         return true
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
@@ -929,6 +931,9 @@ func runMain() -> Never {
             Thread.sleep(forTimeInterval: 1)
         }
     }
+
+    // --card-preset: the game's card preset switched from its main menu, with no capture.
+    if let name = options.cardPresetOnce { cardPresetOnce(name) }
 
     // --history-json: every run there is, as the agent reads them for the phone.
     if options.historyJson {

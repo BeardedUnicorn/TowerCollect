@@ -18,6 +18,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* An app, not a page: a long press selects no text and brings up no menu. */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html, body, #root { height: 100%; }
 body { margin: 0; background: var(--canvas); color: var(--text); font: var(--fs-3)/1.45 var(--ui); font-variant-numeric: tabular-nums; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }

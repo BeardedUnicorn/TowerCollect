@@ -67,6 +67,24 @@ export function dissonantAsked(value: unknown): DissonantChoice | null | undefin
   return typeof value === 'string' && (dissonantChoices as string[]).includes(value) ? (value as DissonantChoice) : null;
 }
 
+/// What `towercollect --card-preset` printed: whether the game's card preset was switched, what
+/// to say of it, and the presets the Cards screen showed. Its last line is one of JSON; with none
+/// that can be read, the switch is not known to have been made.
+export function cardSwitchSaid(stdout: string): { done: boolean; message: string; cardPreset?: string; presets: string[] } {
+  const lines = stdout.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('{'));
+  try {
+    const said = JSON.parse(lines[lines.length - 1] ?? '') as { done?: unknown; message?: unknown; cardPreset?: unknown; presets?: unknown };
+    return {
+      done: said.done === true,
+      message: typeof said.message === 'string' ? said.message : 'the tool did not say how the switch went',
+      ...(typeof said.cardPreset === 'string' ? { cardPreset: said.cardPreset } : {}),
+      presets: Array.isArray(said.presets) ? said.presets.filter((each): each is string => typeof each === 'string') : [],
+    };
+  } catch {
+    return { done: false, message: 'the tool did not say how the switch went', presets: [] };
+  }
+}
+
 /// What a command asked a run to be started without, or null for something it could not mean.
 export function withoutAsked(value: unknown): Collect[] | null {
   if (value === undefined || value === null) return [];

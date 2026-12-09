@@ -56,12 +56,81 @@ func roundStatsRows(_ words: [Word]) -> [(row: StatsRow, label: Word)] {
 }
 
 /// One screen of the list as read: its rows, and how far down the window each is.
-struct RoundStatsScreen {
+struct RoundStatsScreen: Sendable {
     var rows: [StatsRow]
     var down: [Double]
     /// Rows whose figure the recogniser read with its letter as a digit and the glyphs could not
     /// spell, by their place in `rows`: the text as read. Their figure is left unread.
     var misread: [Int: String] = [:]
+
+    /// A frame taken while the list moved has a row cut by each of the list's edges, which reads
+    /// as other letters: its first and last rows are left to the frames either side, where they
+    /// stand whole.
+    var withoutItsEdges: RoundStatsScreen {
+        guard rows.count > 2 else { return RoundStatsScreen(rows: [], down: []) }
+        var kept = RoundStatsScreen(rows: Array(rows[1..<(rows.count - 1)]), down: Array(down[1..<(down.count - 1)]))
+        for (row, text) in misread where row > 0 && row < rows.count - 1 { kept.misread[row - 1] = text }
+        return kept
+    }
+}
+
+/// How ROUND STATS is filmed (ListFilm.swift): TOWER_ROUND_FILM=pages reads it screen by screen
+/// as before, and TOWER_ROUND_FILM=speed,spacing sets the film. The battle is over, so there is
+/// no wave to hurry for: it is dragged slower than the STATS list at home.
+let roundStatsRecording = SweepRecording(environment["TOWER_ROUND_FILM"], speed: 2.4, spacing: 0.5)
+/// The film of the panel's list: its part of the window (`roundStatsList`, in the recogniser's
+/// fractions), pressed from low in it as the screen-by-screen drag is.
+let roundStatsFilmKind = FilmKind(name: "ROUND STATS", region: CGRect(x: roundStatsList.left, y: 1 - roundStatsList.bottom, width: roundStatsList.right - roundStatsList.left,
+                                                                    height: roundStatsList.bottom - roundStatsList.top),
+                                  across: roundStatsDrag.across, from: roundStatsDrag.from, longest: 0.5, speed: roundStatsRecording.speed, spacing: roundStatsRecording.spacing, minShared: 3)
+/// How far the list is dragged, in window heights: read screen by screen it took twelve drags of
+/// 0.38 to reach the end (13 screens on every run kept), and the film goes a little past it.
+private let roundStatsLength = 5.2
+
+/// The frames of a film as the list's screens, in the order taken: a frame taken while the list
+/// moved without its edge rows.
+func roundStatsScreens(_ frames: [(screen: RoundStatsScreen, moving: Bool)]) -> RoundStatsRead {
+    var read = RoundStatsRead()
+    for frame in frames { read.add(frame.moving ? frame.screen.withoutItsEdges : frame.screen) }
+    return read
+}
+
+/// ROUND STATS read by film: flung to its top, then filmed to its end in one go, each frame read
+/// as a screen of the list is. Nil when no film could be made, its frames do not cover the list,
+/// or they came to less than a whole list: it is then read screen by screen. `kept` are the
+/// pictures of its top and its end.
+private func filmRoundStats(in window: GameWindow) -> (read: RoundStatsRead, frames: Int, kept: [CGImage])? {
+    guard roundStatsRecording.on, !stopRequested else { return nil }
+    let clock = TimedScope("ROUND STATS: filmed"); defer { clock.end() }
+    let kind = roundStatsFilmKind
+    let reader = FilmFrameReader<RoundStatsScreen>("round stats frames", keepTagged: true) { image, words in
+        let read = words ?? filmWords(image, regions: [kind.region])
+        return (read, roundStatsScreen(read, shot: Shot(image)))
+    }
+    // The panel opens where it was last left: to its top first.
+    guard let top = flingList(kind, in: window, towardsTop: true) ?? picture(of: window) else { return nil }
+    reader.add(top, tag: "top")
+    let presses = FilmCover.presses(distance: roundStatsLength, speed: kind.speed, longest: kind.longest)
+    guard filmList(kind, in: window, presses: presses, reader: reader) else { return nil }
+    let frames = reader.all()
+    // Labels repeat between sections, so two frames are held together by the labels they share,
+    // whichever section each is under.
+    let anchors = frames.map { frame in Dictionary(zip(frame.read.rows.map(\.label), frame.read.down), uniquingKeysWith: { first, _ in first }) }
+    if let why = FilmCover.gap(anchors, minShared: frames.count > 2 ? 3 : 1, endSeen: true) {
+        timings.add("ROUND STATS: film dropped", 0)
+        FileHandle.standardError.write("round stats: the film did not cover the list (\(why), \(frames.count) frames)\n".data(using: .utf8)!)
+        return nil
+    }
+    let read = roundStatsScreens(frames.map { ($0.read, $0.moving) })
+    // A whole list has sixteen sections and about 145 rows: a film that came to much less went
+    // wrong somewhere the frames do not show, and the list is read the slow way.
+    let sweep = read.sweep
+    guard sweep.sections.count >= 10, sweep.rowCount >= 100 else {
+        timings.add("ROUND STATS: film dropped", 0)
+        FileHandle.standardError.write("round stats: the film read \(sweep.rowCount) rows in \(sweep.sections.count) sections, too few for the list\n".data(using: .utf8)!)
+        return nil
+    }
+    return (read, frames.count, frames.compactMap(\.image))
 }
 
 /// A figure of one digit, told from its pixels: the recogniser gives nothing for a lone "0" or
@@ -262,19 +331,31 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         let low = pointIn(seen.window, fx: roundStatsDrag.across, fy: roundStatsDrag.from), high = pointIn(seen.window, fx: roundStatsDrag.across, fy: roundStatsDrag.to)
         towercollect.drag(from: toTop ? high : low, to: toTop ? low : high, settle: 0.4)
     }
-    // To the top: the panel may open where it was last left.
-    for _ in 0..<20 where !stopRequested {
-        let before = labels(now)
-        drag(now, toTop: true)
-        guard let next = look(), open(next) else { break }
-        now = next
-        if labels(next) == before { break }
-    }
-    // And down through it, so that every row is seen twice.
     var read = RoundStatsRead()
     var pages = 0
     var before = ""
-    for _ in 0..<40 where !stopRequested {
+    // By film, as STATS is read at home: one pass from the top to the end, a few seconds for the
+    // forty the screens took.
+    var filmed = false
+    if let film = filmRoundStats(in: now.window) {
+        (read, pages, filmed) = (film.read, film.frames, true)
+        for image in film.kept { keep(image) }
+        if verbose { say("filmed in one scroll (\(film.frames) frames)") }
+    } else {
+        // To the top: the panel may open where it was last left (and a film that was dropped left
+        // it at its end).
+        for _ in 0..<20 where !stopRequested {
+            guard let here = look(), open(here) else { break }
+            now = here
+            let was = labels(now)
+            drag(now, toTop: true)
+            guard let next = look(), open(next) else { break }
+            now = next
+            if labels(next) == was { break }
+        }
+    }
+    // Screen by screen, so that every row is seen twice: where there was no film.
+    for _ in 0..<40 where !stopRequested && !filmed {
         let here = labels(now)
         if here == before { break }
         before = here
@@ -309,7 +390,8 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
     }
     let report = (sweep.object["Battle Report"] as? [String: String]) ?? [:]
     let said = ["Game Time", "Real Time", "Coins Earned", "Cells Earned"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
-    print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)
+    print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (filmed ? ", filmed in one scroll (\(pages) frames)" : ", screen by screen (\(pages))")
+          + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)
           + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s"), \(files[0]) on)", .dim))
     if !misread.isEmpty {
         print(timePrefix(stamp()) + warning("round stats: left unread, its letter read as a digit and not spelled by the drawings: "

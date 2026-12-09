@@ -60,6 +60,8 @@ struct Options: Sendable {
     /// --remote: the socket of the Mac agent (remote/agent) the run is told to and commanded
     /// from, for the phone's companion app. Nil is no remote.
     var remote: String? = nil
+    /// --card-preset NAME: switch the game's card preset from its main menu, and end.
+    var cardPresetOnce: String? = nil
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
     var historyJson = false
     var historyDir: String? = nil
@@ -261,6 +263,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The socket is optional: the agent's own place when none is named.
             options.remote = defaultRemoteSocket
             if let next = args.first, !next.hasPrefix("--") { options.remote = args.removeFirst() }
+        case "--card-preset":
+            let name = try value(flag).trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { throw OptionError("--card-preset needs the name of a card preset") }
+            options.cardPresetOnce = name
         case "--history-json":
             options.historyJson = true
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
@@ -353,7 +359,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json"]
+                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--card-preset"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         if !given.contains("--no-perk-list") { options.perkList = true }
