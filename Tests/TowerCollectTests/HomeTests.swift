@@ -30,6 +30,36 @@ import Testing
     }
 }
 
+/// The game speed perk: the battle goes faster once it has it.
+@Suite struct SpeedPerkTests {
+    @Test func theSpeedGoesUpOnceTheBattleHasThePerk() {
+        #expect(SpeedPerk.target(taken: true, tries: 0, current: 5, keepSpeed: false) == 6)
+        #expect(SpeedPerk.target(taken: false, tries: 0, current: 5, keepSpeed: false) == nil)
+    }
+
+    @Test func itIsTriedAFewTimesABattleAndNoMore() {
+        #expect(SpeedPerk.target(taken: true, tries: 2, current: 5, keepSpeed: false) == 6)
+        #expect(SpeedPerk.target(taken: true, tries: SpeedPerk.triesAtMost, current: 5, keepSpeed: false) == nil)
+    }
+
+    @Test func aRunThatGoesSlowerIsLeftSo() {
+        // Slowed by the governor, or asked to by --speed or the phone; and raised already.
+        for speed in [1, 3, 4.5, 5.5, 6] { #expect(SpeedPerk.target(taken: true, tries: 0, current: speed, keepSpeed: false) == nil) }
+        #expect(SpeedPerk.target(taken: true, tries: 0, current: 5, keepSpeed: true) == nil)
+    }
+
+    @Test func thePerkIsKnownByTheListAndForgottenWithTheBattle() {
+        let perk = Perk(index: SpeedPerk.index, pool: "standard", name: "Increase Max Game Speed by +1.00", maxLevel: 1)
+        var watch = PerkWatch()
+        #expect(!watch.has(SpeedPerk.index))
+        watch.listed = [PerkListed(match: PerkCatalog(perks: [perk]).match("Increase max game speed by +1.09"))]
+        watch.speedTries = SpeedPerk.triesAtMost
+        #expect(watch.has(SpeedPerk.index))
+        watch.newBattle()
+        #expect(!watch.has(SpeedPerk.index) && watch.speedTries == 0)
+    }
+}
+
 /// When home takes the battle screen to have gone: the box a battle ends on, or a pop-up, over it.
 @Suite struct NotBattleClockTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)

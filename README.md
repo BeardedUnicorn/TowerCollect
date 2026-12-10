@@ -669,6 +669,12 @@ last three waves with nothing else to do ended before their cycle did, the game 
 from home, not paused: at most every three waves, never under x1, and the next battle starts at
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
 
+Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
+fastest it then goes by halves, and each pause of the tool's puts it back to that. It is slowed
+again as above if the cycles do not fit. The next battle starts at `--speed`. `gameSpeedRaised` in
+`events.jsonl` says when. A run that goes slower than x5.0, or is started with `--keep-speed` or
+`--no-perk-list`, is left at its speed.
+
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system,
   and says whether any part of a click moves the game's window among the others;

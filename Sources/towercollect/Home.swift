@@ -286,8 +286,79 @@ enum SpeedGovernor {
     }
 }
 
+/// The "Increase Max Game Speed" perk: a battle that has it goes faster than --speed's x5.0, which
+/// is all the game offers without it. Every pause of the tool's put the speed back to x5.0, so the
+/// perk did nothing (the T7 runs of 2026-12-09 and 2026-12-10 took it at waves 1,120 and 1,672).
+enum SpeedPerk {
+    /// The perk's number in the game's catalog.
+    static let index = 12
+    /// The fastest the game goes without the perk: its Game Speed lab at the last level.
+    static let topWithout = 5.0
+    /// What the perk adds: x1.00, and a part of x1.00 more by the Standard Perks Bonus lab (x1.25
+    /// at its last level), which is less than the half the speed goes by until x1.50.
+    static let adds = 1.0
+    /// The times a battle's speed is tried: a pop-up over the control costs one.
+    static let triesAtMost = 3
+
+    /// The speed to set now, or nil to leave it: once the battle has the perk, and only from the
+    /// fastest there is without it. A run asked to go slower (--speed, the phone), kept at the
+    /// speed it was found at (--keep-speed), or slowed by the governor is left as it is.
+    static func target(taken: Bool, tries: Int, current: Double, keepSpeed: Bool) -> Double? {
+        guard taken, tries < triesAtMost, !keepSpeed, abs(current - topWithout) < 0.001 else { return nil }
+        return topWithout + adds
+    }
+}
+
 /// The speed asked for (--speed): put back at each battle's set-up.
 nonisolated(unsafe) var chosenGameSpeed: Double? = nil
+
+/// The speed the run goes at from here: what each pause of the tool's puts the game back to.
+func runAtSpeed(_ speed: Double) {
+    options.gameSpeed = speed
+    onMain { dashboardModel.gameSpeed = speed }
+}
+
+/// A new battle begins at the speed asked for, whatever the last was slowed or raised to: the
+/// governor's reasons were the last battle's, and it has no perk yet.
+func startAtChosenSpeed() {
+    if let chosen = chosenGameSpeed { runAtSpeed(chosen) }
+}
+
+/// A speed asked for by the phone is the one later battles begin at, no faster than a battle
+/// without the perk goes.
+func chooseSpeed(_ speed: Double) {
+    chosenGameSpeed = min(speed, SpeedPerk.topWithout)
+}
+
+/// The game set faster, from home, now that the battle has the perk for it.
+func raiseGameSpeed(to speed: Double) {
+    let from = options.gameSpeed
+    driver.perks.speedTries += 1
+    let reached: Double
+    switch setSpeedQuick(speed) {
+    case .reached: reached = speed
+    case .notOffered(let nearest): reached = nearest
+    case .unread:
+        // What the clicks did is not known: back to the speed the run goes at.
+        _ = setSpeedQuick(from)
+        print(timePrefix(stamp()) + warning(String(format: "the battle has the game speed perk, but x%.1f could not be set: the speed control could not be read.", speed)))
+        return
+    case .battleOver: return
+    }
+    guard reached > from + 0.001 else {
+        // The game does not offer it after all (a perk misread). Not tried again this battle.
+        driver.perks.speedTries = SpeedPerk.triesAtMost
+        if reached < from - 0.001 { _ = setSpeedQuick(from) }
+        return
+    }
+    driver.perks.speedTries = SpeedPerk.triesAtMost
+    if chosenGameSpeed == nil { chosenGameSpeed = from }
+    runAtSpeed(reached)
+    home.wavesSinceSpeedChange = 0
+    home.work = []
+    recordEvent("gameSpeedRaised", ["from": from, "to": reached, "wave": driver.wave ?? 0, "why": "the battle has the Increase Max Game Speed perk"])
+    print(timePrefix(stamp()) + paint(String(format: "⏫ game speed x%.1f → x%.1f: the battle has the game speed perk", from, reached), .bold, .green))
+}
 
 /// The game slowed a step, from home (the modal closed), for its waves to hold their cycles.
 func lowerGameSpeed(to speed: Double) {
@@ -299,7 +370,7 @@ func lowerGameSpeed(to speed: Double) {
         return
     }
     if chosenGameSpeed == nil { chosenGameSpeed = from }
-    options.gameSpeed = speed
+    runAtSpeed(speed)
     home.wavesSinceSpeedChange = 0
     home.work = []
     recordEvent("gameSpeedLowered", ["from": from, "to": speed, "wave": driver.wave ?? 0, "why": "the wave's STATS film overran two of the last three waves"])
@@ -376,6 +447,8 @@ func homeDuties() {
         }
     } else if recogniser.failure != nil {
         // Perks and upgrades are found and read by the recogniser: they wait for it.
+    } else if let speed = SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, current: options.gameSpeed, keepSpeed: options.keepSpeed) {
+        raiseGameSpeed(to: speed)
     } else if perkChoiceDue() {
         offerPerkChoice(home: true)
     } else if perkListDue() || heatReadDue() {

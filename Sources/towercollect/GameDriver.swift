@@ -899,8 +899,8 @@ func setUpForStats(again: Bool = false) {
     // Health and Damage's info pop-ups, read while the game is paused (UpgradeInfoPopUp.swift).
     driver.infoReadThisVisit = []
     readScheduledInfo()
-    // A battle starts at the speed asked for, whatever the last was slowed to (Home.swift).
-    if let chosen = chosenGameSpeed { options.gameSpeed = chosen }
+    // A battle starts at the speed asked for, whatever the last was slowed or raised to (Home.swift).
+    startAtChosenSpeed()
     // Home is the battle screen (Home.swift). While the game is still paused, the STATS list is
     // filmed once for this wave's Utility and survival, and left at its top for the next film.
     if let (shot, key) = openModalQuick() ?? openModal().flatMap({ _ in switchTo(stats: true) }), key == lastPanelKey {
