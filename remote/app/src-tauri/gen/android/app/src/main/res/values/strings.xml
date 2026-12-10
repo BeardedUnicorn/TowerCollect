@@ -34,6 +34,7 @@
     <string name="widget_cells_figure">"%1$s cells"</string>
     <string name="widget_gems_figure">"%1$s gems"</string>
     <string name="widget_today_at">"today at %1$s"</string>
+    <string name="widget_today_alone">"today"</string>
     <string name="widget_on_day">"on %1$s"</string>
     <string name="widget_no_coins">"No coins yet"</string>
     <string name="widget_earned">"Earned"</string>

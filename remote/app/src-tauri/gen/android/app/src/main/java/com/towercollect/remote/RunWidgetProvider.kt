@@ -18,7 +18,7 @@ class RunWidgetProvider : AppWidgetProvider() {
     }
 
     /** A layout, the sizes (sp) of what is drawn in it, and what there is room to say. */
-    private class Shape(val layout: Int, val hexagon: Float, val wave: Float, val coins: Float, val rate: Boolean = true, val label: Boolean = true, val best: Boolean = false)
+    private class Shape(val layout: Int, val hexagon: Float, val wave: Float, val coins: Float, val rate: Boolean = true, val best: Boolean = false)
 
     companion object {
         private val sizes = listOf(
@@ -34,9 +34,9 @@ class RunWidgetProvider : AppWidgetProvider() {
                 val run = summary?.optJSONObject("run")
                 val views =
                     if (run != null && (WidgetStore.number(run, "tier") != null || WidgetStore.number(run, "wave") != null)) {
-                        running(context, art, summary, run, now, shape((width / art.scale).toInt(), height))
+                        running(context, art, summary, run, now, shape((width / art.scale).toInt(), height), width)
                     } else {
-                        idle(context, art, summary, run, now, (width / art.scale).toInt(), height)
+                        idle(context, art, summary, run, now, (width / art.scale).toInt(), height, width)
                     }
                 views.setOnClickPendingIntent(android.R.id.background, open(context, 1, "live"))
                 views
@@ -46,14 +46,15 @@ class RunWidgetProvider : AppWidgetProvider() {
         /** For a size (dp): the width as it is for text no larger than usual. */
         private fun shape(width: Int, height: Int) = when {
             height < 78 -> when {
-                width < 140 -> Shape(R.layout.widget_run_narrow, hexagon = 34f, wave = 19f, coins = 0f, label = false)
+                width < 140 -> Shape(R.layout.widget_run_narrow, hexagon = 34f, wave = 19f, coins = 0f)
                 width < 232 -> Shape(R.layout.widget_run_narrow, hexagon = 38f, wave = 22f, coins = 0f)
                 else -> Shape(R.layout.widget_run, hexagon = 40f, wave = 23f, coins = 16f)
             }
             height >= 260 && width >= 200 -> Shape(R.layout.widget_run_tall, hexagon = 88f, wave = 56f, coins = 24f, best = true)
             height >= 150 && width >= 200 -> Shape(R.layout.widget_run_tall, hexagon = 70f, wave = 46f, coins = 20f, best = true)
+            width < 100 -> Shape(R.layout.widget_run_narrow, hexagon = 28f, wave = 19f, coins = 13f, rate = false)
+            width < 140 -> Shape(R.layout.widget_run_narrow, hexagon = 38f, wave = 22f, coins = 14f, rate = false)
             height >= 150 -> Shape(R.layout.widget_run_narrow, hexagon = 56f, wave = 32f, coins = 18f, rate = false)
-            width < 140 -> Shape(R.layout.widget_run_narrow, hexagon = 38f, wave = 22f, coins = 14f, rate = false, label = false)
             width < 200 -> Shape(R.layout.widget_run_narrow, hexagon = 48f, wave = 27f, coins = 15f, rate = false)
             width < 232 -> Shape(R.layout.widget_run_narrow, hexagon = 52f, wave = 30f, coins = 15f)
             width < 264 -> Shape(R.layout.widget_run, hexagon = 52f, wave = 30f, coins = 16f)
@@ -61,7 +62,7 @@ class RunWidgetProvider : AppWidgetProvider() {
             else -> Shape(R.layout.widget_run, hexagon = 58f, wave = 34f, coins = 20f, best = true)
         }
 
-        private fun running(context: Context, art: WidgetArt, summary: JSONObject, run: JSONObject, now: Long, shape: Shape): RemoteViews {
+        private fun running(context: Context, art: WidgetArt, summary: JSONObject, run: JSONObject, now: Long, shape: Shape, full: Int): RemoteViews {
             val views = RemoteViews(context.packageName, shape.layout)
             val old = WidgetStore.isOld(summary, now)
             val look = Standing.of(summary, now)
@@ -73,18 +74,17 @@ class RunWidgetProvider : AppWidgetProvider() {
             val tier = WidgetStore.number(run, "tier")?.toInt()?.toString() ?: "–"
             show(views, R.id.run_tier, art.hexagon(tier, shape.hexagon, look.color, gauge), Standing.tier(context, tier, gauge))
             val newBest = gauge == 1f && look == Standing.LIVE
-            val label = when {
-                tall || asOf.isEmpty() -> context.getString(if (newBest) R.string.widget_best else R.string.widget_wave)
-                look == Standing.TROUBLE -> context.getString(Standing.trouble(run) ?: R.string.widget_wave)
-                !WidgetStore.isRecent(summary, now) -> WidgetStore.day(summary).let { if (shape.label) context.getString(R.string.widget_wave_on, it) else it }
-                !shape.label -> asOf
-                look == Standing.PAUSED -> context.getString(R.string.widget_paused_at, asOf)
-                newBest -> context.getString(R.string.widget_best_at, asOf)
-                else -> context.getString(R.string.widget_wave_at, asOf)
+            // What the wave is, as fully as there is room to say: the last is said in the least.
+            val labels = when {
+                tall || asOf.isEmpty() -> listOf(context.getString(if (newBest) R.string.widget_best else R.string.widget_wave))
+                look == Standing.TROUBLE -> listOf(context.getString(Standing.trouble(run) ?: R.string.widget_wave), asOf)
+                !WidgetStore.isRecent(summary, now) -> WidgetStore.day(summary).let { listOf(context.getString(R.string.widget_wave_on, it), it) }
+                look == Standing.PAUSED -> listOf(context.getString(R.string.widget_paused_at, asOf), context.getString(R.string.widget_paused), asOf)
+                newBest -> listOf(context.getString(R.string.widget_best_at, asOf), context.getString(R.string.widget_best), asOf)
+                else -> listOf(context.getString(R.string.widget_wave_at, asOf), asOf)
             }
             // What the hexagon's edge is a measure of.
             val best = WidgetStore.number(run, "best")?.takeIf { shape.best && gauge != 1f }?.let { context.getString(R.string.widget_of_best, WidgetStore.count(it)) }
-            views.setTextViewText(R.id.run_label, listOfNotNull(label, best).joinToString(" · "))
             val coloured = newBest || !tall && (look == Standing.TROUBLE || look == Standing.PAUSED)
             views.setTextColor(R.id.run_label, ContextCompat.getColor(context, if (coloured) look.color else R.color.muted))
             val wave = WidgetStore.number(run, "wave")?.let { WidgetStore.count(it) } ?: "–"
@@ -92,8 +92,26 @@ class RunWidgetProvider : AppWidgetProvider() {
 
             val coins = WidgetStore.text(run, "coinsEarnedText")
             val rate = WidgetStore.number(run, "coinsPerHour")?.let { WidgetStore.amount(it) }
+            val drawn = coins?.takeIf { shape.coins > 0 }?.let { art.figure(it, shape.coins, R.color.coins) }
+            val note = when {
+                coins == null && rate == null -> context.getString(R.string.widget_no_coins)
+                rate != null && (shape.rate || coins == null) -> context.getString(R.string.widget_rate, rate)
+                else -> null
+            }
+            // The label has what the rest of its row leaves it (widget_run.xml and the others).
+            val room = full - shape.hexagon * art.scale - when (shape.layout) {
+                R.layout.widget_run -> 30 + 12 + 8 + maxOf(drawn?.let { art.width(it) } ?: 0f, note?.let { art.width(it, 12f) } ?: 0f)
+                R.layout.widget_run_tall -> 32f + 16f
+                else -> 24f + 10f
+            }
+            val (label, size) = art.fitting(room, if (best == null) labels else listOf("${labels[0]} · $best") + labels)
+            views.setTextViewText(R.id.run_label, label)
+            art.size(views, size, R.id.run_label)
+            // What the narrowest has no room for at a size to be read is left out.
+            visible(views, R.id.run_label, art.width(label, size) <= room)
+            val earned = drawn?.takeIf { shape.layout != R.layout.widget_run_narrow || shape.coins * room / art.width(it) >= WidgetArt.LEAST }
             if (tall) {
-                art.size(views, 12f, R.id.run_label, R.id.run_state, R.id.run_as_of, R.id.run_coins_label, R.id.run_rate_label)
+                art.size(views, 12f, R.id.run_state, R.id.run_as_of, R.id.run_coins_label, R.id.run_rate_label)
                 show(views, R.id.run_coins, art.figure(coins ?: "–", shape.coins, if (coins == null) R.color.idle else R.color.coins), coins ?: context.getString(R.string.widget_no_coins))
                 show(views, R.id.run_rate_figure, art.figure(rate ?: "–", shape.coins, if (rate == null) R.color.idle else R.color.coins), rate ?: "–")
                 views.setInt(R.id.run_pill, "setBackgroundResource", look.pill)
@@ -103,15 +121,10 @@ class RunWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.run_state, if (old) context.getString(R.string.widget_out_of_date) else Standing.word(context, run))
                 views.setTextViewText(R.id.run_as_of, asOf)
             } else {
-                val note = when {
-                    coins == null && rate == null -> context.getString(R.string.widget_no_coins)
-                    rate != null && (shape.rate || coins == null) -> context.getString(R.string.widget_rate, rate)
-                    else -> null
-                }
                 visible(views, R.id.run_earned, shape.coins > 0)
-                visible(views, R.id.run_coins, coins != null && shape.coins > 0)
+                visible(views, R.id.run_coins, earned != null)
                 visible(views, R.id.run_rate, note != null)
-                if (coins != null && shape.coins > 0) show(views, R.id.run_coins, art.figure(coins, shape.coins, R.color.coins), context.getString(R.string.widget_coins_figure, coins))
+                if (earned != null) show(views, R.id.run_coins, earned, context.getString(R.string.widget_coins_figure, coins))
                 views.setTextViewText(R.id.run_rate, note ?: "")
                 art.size(views, 12f, R.id.run_rate)
             }
@@ -119,7 +132,7 @@ class RunWidgetProvider : AppWidgetProvider() {
         }
 
         /** No run, or one the tool has not found the tier or the wave of yet; or no figures at all. */
-        private fun idle(context: Context, art: WidgetArt, summary: JSONObject?, run: JSONObject?, now: Long, width: Int, height: Int): RemoteViews {
+        private fun idle(context: Context, art: WidgetArt, summary: JSONObject?, run: JSONObject?, now: Long, width: Int, height: Int, full: Int): RemoteViews {
             val narrow = width < 200
             val short = height < 78
             val tall = height >= 150 && !narrow
@@ -133,17 +146,20 @@ class RunWidgetProvider : AppWidgetProvider() {
             val told = coins != null && !(short && narrow)
             visible(views, R.id.run_earned, told)
             visible(views, R.id.run_today, !narrow)
-            visible(views, R.id.run_today_below, told && narrow)
+            visible(views, R.id.run_today_below, told && narrow && (width >= 110 || height >= 150))
             if (coins != null && told) {
                 show(views, R.id.run_coins, art.figure(coins, if (tall) 20f else 16f, R.color.coins), context.getString(R.string.widget_coins_figure, coins))
                 val asOf = WidgetStore.asOf(summary, now)
-                val note = when {
-                    asOf.isEmpty() -> context.getString(R.string.widget_today)
-                    WidgetStore.isToday(summary, now) -> context.getString(R.string.widget_today_at, asOf)
-                    else -> context.getString(R.string.widget_on_day, WidgetStore.day(summary))
+                val notes = when {
+                    asOf.isEmpty() -> listOf(context.getString(R.string.widget_today))
+                    WidgetStore.isToday(summary, now) -> listOf(context.getString(R.string.widget_today_at, asOf), context.getString(R.string.widget_today_alone))
+                    else -> WidgetStore.day(summary).let { listOf(context.getString(R.string.widget_on_day, it), it) }
                 }
-                views.setTextViewText(R.id.run_today, note)
+                views.setTextViewText(R.id.run_today, notes[0])
+                // Under the coins it has the width beside the hexagon, which `empty` has not at the smallest.
+                val (note, size) = art.fitting(full - 28 - 12 - (if (width < 140) 0f else (if (height < 150) 42f else 54f) * art.scale), notes)
                 views.setTextViewText(R.id.run_today_below, note)
+                art.size(views, size, R.id.run_today_below)
             }
             return views
         }

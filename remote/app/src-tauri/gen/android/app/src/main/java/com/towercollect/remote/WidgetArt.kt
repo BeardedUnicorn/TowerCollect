@@ -96,7 +96,7 @@ class WidgetArt(private val context: Context) {
         val number = lettering((if (labelled) 28f else 34f) * unit, R.color.text).apply { textAlign = Paint.Align.CENTER }
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ContextCompat.getColor(context, R.color.muted)
-            textSize = max(13 * unit, px(9.5f))
+            textSize = max(13 * unit, px(LEAST))
             textAlign = Paint.Align.CENTER
         }
         val numberHeight = number.textSize * DIGIT
@@ -131,6 +131,21 @@ class WidgetArt(private val context: Context) {
 
     private fun px(sp: Float) = dp(sp) * scale
 
+    /**
+     * The first of some words, the fullest before the briefer, with room for it in a width (dp);
+     * and the size (sp) it has room at. The last of them, where there is room for none.
+     */
+    fun fitting(room: Float, words: List<String>): Pair<String, Float> {
+        for (said in words) for (sp in listOf(12f, 11.5f, LEAST)) if (width(said, sp) <= room) return said to sp
+        return words.last() to LEAST
+    }
+
+    /** How wide some words are (dp), laid out at a size. */
+    fun width(text: String, sp: Float): Float = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = px(sp) }.measureText(text) / context.resources.displayMetrics.density
+
+    /** How wide a drawn figure is (dp). */
+    fun width(picture: Bitmap): Float = picture.width / context.resources.displayMetrics.density
+
     /** Text laid out, not drawn, at the size the drawn figures go by. */
     fun size(views: RemoteViews, sp: Float, vararg ids: Int) {
         for (id in ids) views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, px(sp))
@@ -146,6 +161,9 @@ class WidgetArt(private val context: Context) {
 
         /** What of the hexagon's edge is yet to come, as a gauge: its colour at 28%. */
         private const val REST = 71
+
+        /** The smallest text there is (sp). */
+        const val LEAST = 11f
 
         /** The smallest hexagon with room for the word over its number. */
         private const val LABELLED = 42f

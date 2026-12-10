@@ -32,10 +32,6 @@
             style="@style/WidgetLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="12sp"
-            android:autoSizeMinTextSize="8dp"
-            android:autoSizeStepGranularity="0.5sp"
-            android:autoSizeTextType="uniform"
             android:text="@string/widget_wave" />
 
         <ImageView
