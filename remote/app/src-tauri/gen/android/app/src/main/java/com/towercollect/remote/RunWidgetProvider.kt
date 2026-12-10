@@ -71,7 +71,7 @@ class RunWidgetProvider : AppWidgetProvider() {
 
             views.setInt(android.R.id.background, "setBackgroundResource", look.background)
             val tier = WidgetStore.number(run, "tier")?.toInt()?.toString() ?: "–"
-            show(views, R.id.run_tier, art.hexagon(tier, shape.hexagon, look.color, gauge), context.getString(R.string.widget_tier, tier))
+            show(views, R.id.run_tier, art.hexagon(tier, shape.hexagon, look.color, gauge), Standing.tier(context, tier, gauge))
             val newBest = gauge == 1f && look == Standing.LIVE
             val label = when {
                 tall || asOf.isEmpty() -> context.getString(if (newBest) R.string.widget_best else R.string.widget_wave)

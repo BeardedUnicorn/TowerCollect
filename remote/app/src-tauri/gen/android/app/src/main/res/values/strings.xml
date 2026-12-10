@@ -7,6 +7,7 @@
     <string name="widget_stats_description">"Coins, cells and gems earned and the time captured, today and in the last seven days."</string>
     <!-- What the widgets say. A time is the one the figures are from. -->
     <string name="widget_tier">"Tier %1$s"</string>
+    <string name="widget_tier_gauge">"Tier %1$s, %2$d%% of its best wave"</string>
     <string name="widget_tier_label">"Tier"</string>
     <string name="widget_wave">"Wave"</string>
     <string name="widget_wave_at">"Wave at %1$s"</string>

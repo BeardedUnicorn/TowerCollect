@@ -2,6 +2,7 @@ package com.towercollect.remote
 
 import android.content.Context
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * How the run in hand stands, as a colour says it: worked out in one place, so that no widget
@@ -46,6 +47,10 @@ enum class Standing(val color: Int, val background: Int, val pill: Int) {
             "stopping" -> R.string.widget_stopping
             else -> R.string.widget_running
         })
+
+        /** What a tier's hexagon says aloud. */
+        fun tier(context: Context, tier: String, gauge: Float?): String =
+            if (gauge == null) context.getString(R.string.widget_tier, tier) else context.getString(R.string.widget_tier_gauge, tier, (gauge * 100).roundToInt())
 
         /** How far a wave has come toward the best seen on its tier, 1 being all the way: null with none seen. */
         fun gauge(wave: Double?, best: Double?): Float? =
