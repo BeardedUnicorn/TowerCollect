@@ -301,17 +301,23 @@ export function localMidnight(now: number): number {
   return day.getTime();
 }
 
-/// What was earned today and in the seven days ending now.
+/// What was earned today, yesterday, and in the seven days ending now.
 ///
 /// A battle counts toward a period when it was last seen inside it (`lastAt`): a battle that
 /// went past midnight is today's, whole, but for the time captured, which is only its part
-/// inside the period. With `live` (a capture is running), the live run's last battle, unless it
+/// inside the period (its part before midnight is yesterday's), less what of it went unrecorded. With `live` (a capture is running), the live run's last battle, unless it
 /// has ended, is still going: it lasts until `now`, and its coins and cells are the status's when those are more.
-/// `dayStart` is today's midnight (the Mac's local day unless given).
-export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now: number, dayStart = localMidnight(now)): { today: Totals; week: Totals } {
-  const today: Totals = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
-  const week: Totals = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
-  const weekStart = now - 7 * dayMs;
+/// `dayStart` is today's midnight and `dayBefore` yesterday's (the Mac's local days unless given:
+/// yesterday's is not always 24 hours before today's).
+export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now: number, dayStart = localMidnight(now), dayBefore = localMidnight(dayStart - 1)): { today: Totals; yesterday: Totals; week: Totals } {
+  const none = (): Totals => ({ coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 });
+  const today = none(), yesterday = none(), week = none();
+  // Each period, from its first moment up to the one after its last.
+  const periods: Array<[Totals, number, number]> = [
+    [today, dayStart, Infinity],
+    [yesterday, dayBefore, dayStart],
+    [week, now - 7 * dayMs, Infinity],
+  ];
   const amount = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
   for (const run of runs) {
     const battles = run.battles ?? [];
@@ -320,17 +326,19 @@ export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now:
       const lastAt = going ? Math.max(battle.lastAt, now) : battle.lastAt;
       const coins = Math.max(amount(battle.coinsValue), going ? amount(live.coinsEarned) : 0);
       const cells = Math.max(amount(battle.cellsValue), going ? amount(live.cellsEarned) : 0);
-      for (const [total, start] of [[today, dayStart], [week, weekStart]] as const) {
-        if (lastAt < start) continue;
+      for (const [total, start, end] of periods) {
+        const within = (from: number, to: number) => Math.max(0, Math.min(to, end) - Math.max(from, start));
+        const gaps = (battle.gaps ?? []).reduce((sum, [from, to]) => sum + within(from, to), 0);
+        total.capturedMs += Math.max(0, within(battle.began, lastAt) - gaps);
+        if (lastAt < start || lastAt >= end) continue;
         total.coins += coins;
         total.cells += cells;
         total.gems += amount(battle.gems);
-        total.capturedMs += Math.max(0, lastAt - Math.max(battle.began, start));
         total.battles += 1;
       }
     });
   }
-  return { today, week };
+  return { today, yesterday, week };
 }
 
 /// The figures the phone's widgets show. The run is null unless a capture is running and the
@@ -350,6 +358,7 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
         }
       : null,
     today: totals.today,
+    yesterday: totals.yesterday,
     week: totals.week,
     at: now,
   };
@@ -359,7 +368,8 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
 /// captured to the minute (it grows with every look at a running battle).
 export function widgetKey(summary: WidgetSummary): string {
   const minutes = (totals: Totals) => ({ ...totals, capturedMs: Math.floor(totals.capturedMs / 60_000) });
-  return JSON.stringify({ run: summary.run, today: minutes(summary.today), week: minutes(summary.week) });
+  const { run, today, yesterday, week } = summary;
+  return JSON.stringify({ run, today: minutes(today), yesterday: yesterday && minutes(yesterday), week: minutes(week) });
 }
 
 /// When a summary is pushed to the phones: at once when it is urgent (a battle started or

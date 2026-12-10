@@ -68,16 +68,30 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     /// Where those figures and the coins were last taken from. A better source is never
     /// overwritten by a worse one.
     var figuresFrom: FiguresFrom? = nil
+    /// The stretches of the battle with nothing recorded: the Mac asleep, the game left paused, or
+    /// the tool stopped and started again.
+    var gaps: [Gap] = []
+
+    struct Gap: Sendable, Codable, Equatable {
+        var from: Date
+        var to: Date
+    }
 
     var seconds: Double { max(0, lastAt.timeIntervalSince(began)) }
+
+    /// The battle was recorded up to `at`: what went by since it last was is a gap, when it is a long time.
+    mutating func recorded(at: Date) {
+        if at.timeIntervalSince(lastAt) > unrecordedSeconds { gaps.append(Gap(from: lastAt, to: at)) }
+        lastAt = max(lastAt, at)
+    }
 
     /// The Battle Report's rows are taken. ROUND STATS is the last word: nothing read after it
     /// takes its place. Before it the newest reading stands, and since a battle's coins only
     /// rise, a row read beside a count is newer than a pass when its coins are no fewer.
     mutating func take(report: [String: String], from source: FiguresFrom) {
         guard source == .roundStats || figuresFrom != .roundStats else { return }
-        if source == .rows, let have = coinsAmount, let given = report["Coins Earned"].flatMap(figureAmount), given < have { return }
-        func said(_ name: String) -> String? { report[name].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
+        func said(_ name: String) -> String? { report[name].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : reportFigure(name, $0) } }
+        if source == .rows, let have = coinsAmount, let given = said("Coins Earned").flatMap(figureAmount), given < have { return }
         guard said("Coins Earned") != nil || said("Cells Earned") != nil || said("Real Time") != nil else { return }
         coins = said("Coins Earned") ?? coins
         cells = said("Cells Earned") ?? cells
@@ -123,6 +137,24 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     /// Coins and cells an hour of real time. Under a minute gives no rate.
     var coinsPerHour: Double? { ranSeconds >= 60 ? coinsAmount.map { $0 / ranSeconds * 3600 } : nil }
     var cellsPerHour: Double? { ranSeconds >= 60 ? cellsAmount.map { $0 / ranSeconds * 3600 } : nil }
+}
+
+/// The longest a battle goes without a row and is still being recorded: its waves take seconds, and
+/// the tool is away from them for a minute or two at most.
+let unrecordedSeconds = 300.0
+
+/// A figure of the Battle Report as the game writes it, where what was read can only be one:
+/// "530.26k" is 530.26K, "2.19฿" is 2.19B, "6h14m 32s" wants its space, and a time that is a bare
+/// "335" is 33s, its letter read as a digit. Anything else is left as it was read.
+func reportFigure(_ name: String, _ text: String) -> String {
+    let compact = FigureFormat.compact(text)
+    // (No time is written without its unit.)
+    if name.hasSuffix(" Time"), let m = firstMatch(#"^(\d{1,2})5$"#, in: compact), let seconds = Int(m[1]), seconds < 60 { return "\(seconds)s" }
+    if let format = FigureFormat.of(compact) { return format == .time ? FigureFormat.spaced(compact) : text }
+    if let mended = mendFigureCertain(text) { return mended.text }
+    // The game has no suffix in a small k.
+    if compact.hasSuffix("k"), isWrittenFigure(compact.dropLast() + "K") { return compact.dropLast() + "K" }
+    return text
 }
 
 /// Where a battle's coins, cells and times came from, the least sure first: the Coins Earned row
@@ -409,8 +441,7 @@ struct Tallies: Sendable {
     }
 
     static func gemsGained(_ facts: EventFacts) -> Int {
-        guard let before = facts.int("gemsBefore"), let after = facts.int("gemsAfter") else { return 0 }
-        return max(0, after - before)
+        gemsPaid(facts.kind, claimed: facts.int("claimed"), before: facts.int("gemsBefore"), after: facts.int("gemsAfter")) ?? 0
     }
 
     private mutating func noteGems(_ gained: Int, _ facts: EventFacts, _ what: String) {
@@ -440,7 +471,7 @@ extension CaptureModel {
         }
         let index = battles.count - 1
         battles[index].lastWave = max(battles[index].lastWave, wave.wave)
-        battles[index].lastAt = max(battles[index].lastAt, wave.at)
+        battles[index].recorded(at: wave.at)
         battles[index].rows = waves.count
         battles[index].skipped = waves.reduce(0) { $0 + ($1.skippedBefore ?? 0) }
     }

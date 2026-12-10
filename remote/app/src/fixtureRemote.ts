@@ -22,6 +22,7 @@ const status: RemoteStatus = {
 const widget: WidgetSummary = {
   run: { state: 'capturing', tier: 1, wave: 320, battle: 2, coinsEarnedText: '544.82M', coinsPerHour: 446.51e6 },
   today: { coins: 544.82e6, cells: 240, gems: 5, capturedMs: 2564_000, battles: 2 },
+  yesterday: { coins: 18.42e9, cells: 1210, gems: 14, capturedMs: 14_280_000, battles: 1 },
   week: { coins: 19.6e9, cells: 1450, gems: 19, capturedMs: 16_964_000, battles: 3 },
   at: now,
 };
@@ -32,14 +33,14 @@ const history: RunSummary[] = [
   {
     id: 'play320', folders: ['play320'], started: now - 2564_000, lastAt: now, restarts: 0, live: true,
     battles: [
-      { id: 1, tier: 1, firstWave: 1, lastWave: 12, rows: 12, skipped: 0, began: now - 2564_000, lastAt: now - 2460_000, coins: '310', cells: '0', endedAt: 12, endedBy: 'Fast', gems: 0, upgradeLevels: 4, upgradeCost: 120, coinsPerHourGame: '2.1K', gameTime: '8m 40s', realTime: '1m 44s' },
-      { id: 2, tier: 1, firstWave: 1, lastWave: 320, rows: 320, skipped: 0, began: now - 2460_000, lastAt: now, coins: '48.2K', cells: '12', gems: 5, upgradeLevels: 61, upgradeCost: 912_000, coinsPerHourGame: '13.5K', cellsPerHourGame: '3.4', gameTime: '3h 25m', realTime: '41m 0s' },
+      { id: 1, tier: 1, firstWave: 1, lastWave: 12, rows: 12, skipped: 0, began: now - 2564_000, lastAt: now - 2460_000, coins: '310', coinsValue: 310, cells: '0', endedAt: 12, endedBy: 'Fast', gems: 0, upgradeLevels: 4, upgradeCost: 120, coinsPerHourGame: '2.1K', gameTime: '8m 40s', realTime: '1m 44s' },
+      { id: 2, tier: 1, firstWave: 1, lastWave: 320, rows: 320, skipped: 0, began: now - 2460_000, lastAt: now, coins: '48.20K', coinsValue: 48_200, cells: '12', gems: 5, upgradeLevels: 61, upgradeCost: 912_000, coinsPerHourGame: '13.5K', cellsPerHourGame: '3.4', gameTime: '3h 25m', realTime: '41m 0s' },
     ],
   },
   {
     id: '2026-12-08T23-00-15', folders: ['2026-12-08T23-00-15', '2026-12-08T23-41-02'], started: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, restarts: 1, live: false,
     battles: [
-      { id: 1, tier: 7, firstWave: 1, lastWave: 2243, rows: 2190, skipped: 53, began: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, coins: '18.42M', cells: '1.21K', endedAt: 2243, endedBy: 'Boss', gems: 14, upgradeLevels: 482, upgradeCost: 9.4e9, coinsPerHourGame: '1.02M', cellsPerHourGame: '67.2', gameTime: '18h 2m', realTime: '3h 58m' },
+      { id: 1, tier: 7, firstWave: 1, lastWave: 2243, rows: 2190, skipped: 53, began: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, coins: '18.42M', coinsValue: 18.42e6, cells: '1.21K', endedAt: 2243, endedBy: 'Boss', gems: 14, upgradeLevels: 482, upgradeCost: 9.4e9, coinsPerHourGame: '1.02M', cellsPerHourGame: '67.2', gameTime: '18h 2m', realTime: '3h 58m' },
     ],
   },
 ];

@@ -249,6 +249,9 @@ export interface BattleSummary {
   cellsPerHourGame?: string | null;
   gameTime?: string | null;
   realTime?: string | null;
+  /// The stretches of it with nothing recorded, each its start and its end. Absent when there is
+  /// none, and from a tool too old to say.
+  gaps?: Array<[number, number]> | null;
 }
 
 /// tc/history/{id}: one run (Swift's `RunSummary`).
@@ -285,10 +288,12 @@ export interface WidgetRun {
 }
 
 /// tc/widget, and the `widget` field (a JSON string) of a data push to the phone.
-/// `today` is the Mac's local day; `week` is the seven days ending now.
+/// `today` is the Mac's local day and `yesterday` the one before it (absent from an agent too old
+/// to say); `week` is the seven days ending now.
 export interface WidgetSummary {
   run: WidgetRun | null;
   today: Totals;
+  yesterday?: Totals;
   week: Totals;
   /// Milliseconds since 1970, when the agent made it.
   at: number;

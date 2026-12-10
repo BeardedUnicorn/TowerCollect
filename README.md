@@ -349,8 +349,10 @@ when
   minutes of the run's last line (runs made before the folders said so); or
 - its first battle is that run's last one carried on: the same tier, not ended, met part way
   (no `battleStarted` before its first row, and that row past wave 1) at a wave no lower than
-  the one the last folder reached, within half an hour (`runJoinGapSeconds`). That is a start by
-  hand in the middle of a battle. A capture finds this at its first wave, writes the folder's
+  the one the last folder reached, within half an hour (`runJoinGapSeconds`), or later when the
+  game's own clock (Real Time, off STATS) says the battle had begun before that run's last line:
+  one battle is fought at a time, so it is the same one, and the game's coins for it are of all of
+  it. That is a start by hand in the middle of a battle. Within the half hour, a capture finds this at its first wave, writes the folder's
   `continues` file, and reads the run's earlier folders into the dashboard before the wave.
 
 Where a folder joins, its first battle is the last folder's carried on under the same test, and
@@ -429,7 +431,7 @@ and brings the phone's commands back.
 |---|---|
 | `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, and starts the agent. The sign-in is kept in the Mac's Keychain. |
 | `pnpm agent` | Starts the agent signed in as last time. |
-| `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is at the foot of Presets.) |
+| `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is behind the account button on Live.) |
 | `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
 
 Each account has its own Mac, phone and data, under `/users/{uid}`, and can see no other's. (The
@@ -439,19 +441,22 @@ shown to be one's own, by the link in an email, before it is let in.
 
 **What the app does.**
 
-- **Live**: the tier and wave, the cash and coins, the rates, the panels the dashboard always
-  shows, and the controls.
-- **Graphs**: every view of the dashboard (the same frames, drawn with Recharts), of the run in
-  hand or any past run and battle. With no capture running the agent starts
-  `towercollect --browse --remote` to serve them; it taps nothing.
-- **History**: every run under `out/` and its battles (the agent reads `towercollect --history-json`).
+- **Live**: how the run stands, its tier and wave, what the battle has earned, and the game speed.
+  The other controls are under More controls. The panels the dashboard always shows are under Wave
+  data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: a run on a tier. With no capture running the agent starts
-  `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`).
-- **Presets**: the card presets the game's export names, and your upgrade presets. Three switches
-  say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
+  `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`). Its presets
+  are the card presets the game's export names, and your upgrade presets. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
   hand, and the next run started from the phone is started without what is switched off. The
   upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
   next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
+- **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
+  its battles (the agent reads `towercollect --history-json`). A battle stopped as it began, with
+  one wave read and nothing earned, is not listed.
+- **Graphs**: the views of the dashboard (the same frames, drawn with Recharts), of the run in
+  hand or any past run and battle: what it earned first, and what is kept of each wave last, in one
+  group (`graphGroups.ts`). With no capture running the agent starts
+  `towercollect --browse --remote` to serve them; it taps nothing.
 
 **Commands**, and what each does today:
 
@@ -474,14 +479,18 @@ and the Cloud Function sends it; one not taken within a minute is taken back, an
 
 **Widgets.** The app has two home-screen widgets (long-press the home screen, Widgets, TowerCollect
 Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
-hour, or "No capture running". **Stats** shows today and the last seven days side by side: coins,
-cells, gems and the time captured. "Today" is the Mac's own day, and a battle counts toward the
-day it ended. The same totals head the app's History screen.
+hour, or "No capture running": its hexagon and border are green while the run is captured, amber
+while it is paused, and gray when its figures are more than fifteen minutes old. Made taller, it
+has room for more. **Today and 7 days** has a tile for each: coins, cells, gems and the time
+captured. (Their numbers are drawn as pictures, `WidgetArt.kt`: Android takes no font of the app's
+own in a widget's text.) "Today" is the Mac's own day, and a battle counts toward the
+day it ended; the time captured leaves out any stretch of more than five minutes with nothing
+recorded. The same totals head the app's History screen, with yesterday's.
 
 The figures come from the Mac, not from the phone asking: they are sent as a silent push
 about once a minute while a capture runs, and at once when a battle starts or ends or the capture
 stops. Android may hold a push back while the phone sleeps, so each widget says when its figures
-are from ("as of 14:32"). Opening the app brings them up to date at once.
+are from ("Wave at 14:32"). Opening the app brings them up to date at once.
 
 A command older than a minute when the agent sees it is refused: a tap must never fire long after
 it was asked for. (The phone says when it was tapped: one it could not send until later is as old
@@ -934,7 +943,9 @@ the window's left edge on the battle screen, which is the tool's home, so it is 
 once a second the button's strip is read (sixty claims a day is the game's limit, counted by the
 tool's own claims), and when it shows CLAIM a whole look is made and the button clicked (again
 while it stays, for gems stacked by the Vault's upgrade). The gem counter is read before and after:
-a claim it bears out is `"confirmed": true` on the `adGems` line in `events.jsonl`. The picture the
+a claim it bears out is `"confirmed": true` on the `adGems` line in `events.jsonl`. A battle is
+counted no more gems for a claim than the game pays (six, or two for the floating gem), whatever
+the counter read: it is misread now and then, and quests and guild boxes move it too. The picture the
 claim was made from is kept as `peek-<time>.png`. (Until 2026-12-05 the tool stayed on STATS: it
 closed the modal to look only when a gem was due by the game's ten-minute rule, looked again after
 one minute, then two, four, eight and ten when none was there, and opened STATS again.) The button is only clicked during a battle: the same tile

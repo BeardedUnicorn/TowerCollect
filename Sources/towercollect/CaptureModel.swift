@@ -45,6 +45,8 @@ struct WaveRecord: Sendable {
     var learned: Int? = nil
     /// The wave the game's header showed, when the panel was a wave behind it (a stale panel).
     var stale: Int? = nil
+    /// Whether the wave is a tournament's.
+    var tournament = false
     /// How long the wave lasted, with the game running. Nil where a run did not record it.
     var seconds: Double? = nil
     /// Wave numbers the title jumped over to reach this wave: the game never showed them (its
@@ -160,8 +162,8 @@ func titleWave(_ title: String?) -> Int? {
 func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     let wave = fields["wave"] as? Int ?? titleWave(fields["title"] as? String)
     func gems() -> (gained: Int, now: Int?) {
-        guard let before = fields["gemsBefore"] as? Int, let after = fields["gemsAfter"] as? Int else { return (0, fields["gemsAfter"] as? Int) }
-        return (max(0, after - before), after)
+        let after = fields["gemsAfter"] as? Int
+        return (gemsPaid(kind, claimed: fields["claimed"] as? Int, before: fields["gemsBefore"] as? Int, after: after) ?? 0, after)
     }
     switch kind {
     case "battleEnded":
@@ -523,8 +525,19 @@ final class CaptureModel {
         if let stats = stats, stats.atEnd { record(stats) }
     }
 
+    /// The wave with the tier it is of. A tournament is one battle on one tier: a wave of it read
+    /// as another's, no lower than the last (the Tier 5+ of 2026-12-08 ended on a wave read as Tier
+    /// 7), is that battle's still.
+    private func settled(_ wave: WaveRecord) -> WaveRecord {
+        guard let previous = waves.last, previous.tournament, wave.tournament, wave.wave >= previous.wave else { return wave }
+        var wave = wave
+        wave.tier = previous.tier
+        return wave
+    }
+
     /// Whether a wave, recorded now, would open a new battle (as `record(_ wave:)` decides it).
     private func beginsBattle(_ wave: WaveRecord) -> Bool {
+        let wave = newBattleNext ? wave : settled(wave)
         guard let previous = waves.last else { return false }
         let fresh = newBattleNext || (replaying && (wave.wave < previous.wave || wave.tier != previous.tier))
         if !fresh, shownAlready(wave) != nil { return false }
@@ -567,6 +580,7 @@ final class CaptureModel {
         // each took the old wave's place, and the graphs were of two battles in one. A capture
         // says so when it starts a battle (`battleBegins`); a run read back from its file has
         // every wave once, so there a lower wave can only be a new battle.
+        let wave = newBattleNext ? wave : settled(wave)
         let fresh = newBattleNext || (replaying && (waves.last.map { wave.wave < $0.wave || wave.tier != $0.tier } ?? false))
         newBattleNext = false
         if !fresh, let index = shownAlready(wave) {

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
+import type { DashEvent, DashPanels } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, speedText } from '../blocks/format';
-import { keptFacts, keptReport, plain, plainSpans } from '../blocks/plain';
+import { keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { useRemote } from '../remote';
 import { situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
-import { Chevron, ConfirmButton, EmptyState, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Skeleton, Sparkline, Stat, Stepper, Switch } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, Stat, Stepper, Switch } from '../ui';
 
 /// How the run stands, in one word or two and one tone: said once, at the top of the screen.
 function state(now: Situation): { tone: Tone; word: string } {
@@ -21,10 +22,12 @@ function state(now: Situation): { tone: Tone; word: string } {
   return { tone: 'good', word: runWords.capturing };
 }
 
-/// The run in hand: how it stands, its tier and its wave.
+/// The run in hand: how it stands, its tier and its wave, and how long it has been going.
 function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }) {
   const status = now.status!;
   const { tone, word } = state(now);
+  const [at, setAt] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setAt(Date.now()), 1000); return () => clearInterval(timer); }, []);
   return (
     <section className={'card hero ' + tone}>
       <div className="pills">
@@ -36,24 +39,100 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
         <HexBadge label="Tier" value={status.tier ?? '–'} />
         <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
       </div>
+      <p className="meta">
+        {status.battle > 1 && <span>Battle {status.battle}</span>}
+        {status.startedAt && <span>running {duration(at - status.startedAt)}</span>}
+        {status.relaunches > 0 && <span>{status.relaunches} {status.relaunches === 1 ? 'restart' : 'restarts'}</span>}
+      </p>
     </section>
   );
 }
 
-export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
+function Events({ events }: { events: DashEvent[] }) {
+  return (
+    <ul className="events rows">
+      {events.map((event, index) => (
+        <li key={index} className={event.kind}><span>{event.wave != null ? count(event.wave) : ''}</span>{event.text}</li>
+      ))}
+    </ul>
+  );
+}
+
+/// What the run keeps for the record: the wave's own figures, the enemies it has counted, all that
+/// has happened, and the last waves one by one.
+function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string[]; report: string }) {
+  return (
+    <>
+      {facts.length > 0 && <p className="meta">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p>}
+      <Panel title="This wave" aside={panels.modeNote}>
+        {(panels.thisWave.chances ?? []).length > 0 && (
+          <div className="chances">
+            {panels.thisWave.chances.map((chance) => (
+              <span key={chance.name} className={(chance.lit ? 'lit ' : '') + (chance.zero ? 'zero' : '')}>
+                <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text}
+              </span>
+            ))}
+          </div>
+        )}
+        <dl className="facts-list rows">
+          {panels.thisWave.elites && <div><dt>Elites</dt><dd style={{ color: colour('elite') }}>{panels.thisWave.elites}</dd></div>}
+          {panels.thisWave.fleets && <div><dt>Fleets</dt><dd style={{ color: colour('fleet') }}>{panels.thisWave.fleets}</dd></div>}
+          <div><dt>Speed</dt><dd className={panels.thisWave.speedLit ? 'lit' : ''}>{panels.thisWave.speed}</dd></div>
+          <div><dt>Spawn rate</dt><dd className={panels.thisWave.rateLit ? 'lit' : ''}>{panels.thisWave.rate}</dd></div>
+          <div><dt>Skips</dt><dd>{panels.thisWave.skips}</dd></div>
+          {panels.thisWave.active && <div><dt>Active</dt><dd>{panels.thisWave.active}</dd></div>}
+          {(panels.thisWave.lines ?? []).map((line, index) => {
+            const said = plainSpans(line.facts);
+            return said.length === 0 ? null : (
+              <div key={index}><dt>{line.label.charAt(0).toUpperCase() + line.label.slice(1)}</dt><dd>{said.map((fact, at) => <span key={at}>{at > 0 && <span className="fact-gap"> · </span>}<Spans spans={[fact]} /></span>)}</dd></div>
+            );
+          })}
+        </dl>
+        {(panels.notes ?? []).map(plain).filter((note) => note !== '').map((note, index) => <p key={index} className="note">{note}</p>)}
+      </Panel>
+
+      <Panel title="Enemies" aside={panels.totals.note}>
+        {panels.totals.none ? <EmptyState compact>No STATS reading yet.</EmptyState> : (
+          <>
+            <p className="totals-head"><b>{panels.totals.total}</b><span>{panels.totals.gain}</span><span>{panels.totals.ratio}</span></p>
+            <ul className="totals rows">
+              {(panels.totals.rows ?? []).map((row) => (
+                <li key={row.name}>
+                  <span><i className="dot" style={{ background: enemyColour(row.name) }} />{row.name}</span>
+                  <b>{row.count}</b><em>{row.share}</em><em>{row.gain}</em>
+                  <Sparkline values={row.spark} colour={enemyColour(row.name)} />
+                </li>
+              ))}
+            </ul>
+            {panels.totals.others && <p className="note">{panels.totals.others}</p>}
+            {report && <p className="note">{report}</p>}
+          </>
+        )}
+      </Panel>
+
+      <Panel title="All events">
+        {(panels.events ?? []).length === 0 ? <EmptyState compact>Nothing yet.</EmptyState> : <Events events={panels.events} />}
+      </Panel>
+
+      <Panel title="Last waves"><Table table={panels.lastWaves} /></Panel>
+    </>
+  );
+}
+
+export function Live({ go }: { go: (tab: 'start') => void }) {
   const { data, actions } = useRemote();
   const { agent, dashStatus, panels } = data;
   const now_ = situation(data);
   const { status, phase, driving } = now_;
   const [speed, setSpeed] = useState(data.status?.gameSpeed ?? 5);
   useEffect(() => { if (data.status?.gameSpeed != null) setSpeed(data.status.gameSpeed); }, [data.status?.gameSpeed]);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
 
   const down = trouble(now_);
   const speedChanged = status?.gameSpeed != null && speed !== status.gameSpeed;
-  // The Battle Report's line, without the coins the figures above already give.
-  const report = keptReport(panels?.totals.report, !!status?.coinsEarnedText);
+  const newest = news(panels?.events).slice(0, 5);
+  // The presets in use, said once when the upgrades' is the cards' own.
+  const cards = status ? (status.cardPreset ?? '–') + (status.cardPresetNext && status.cardPresetNext !== status.cardPreset ? ` → ${status.cardPresetNext}` : '') : '';
+  const presets = status?.upgradePreset && status.upgradePreset !== status.cardPreset ? `${cards} · ${status.upgradePreset}` : cards;
 
   return (
     <div className="screen">
@@ -69,124 +148,66 @@ export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
         </section>
       )}
 
+      {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
+
       {status && (
         <>
           <div className="stats">
             <Stat big tone="coins" label={status.coinsEarnedText ? 'Coins earned' : 'Coins'} value={status.coinsEarnedText ?? status.coinsText ?? '–'} />
             <Stat big tone="coins" label="Coins / hour" value={status.coinsPerHour != null ? figure(status.coinsPerHour) : '–'} />
-          </div>
-          <div className="stats three">
-            <Stat label="Cash" value={status.cashText ?? '–'} />
+            <Stat label="Cells" value={status.cellsEarned != null ? figure(status.cellsEarned) : '–'} />
             <Stat tone="gems" label="Gems" value={status.gemsGained != null ? gained(status.gemsGained) : '–'} />
-            <Stat label="Waves / hour" value={status.wavesPerHour != null ? count(status.wavesPerHour) : '–'} />
           </div>
-          <p className="meta">
-            <span>Battle {status.battle}</span>
-            {status.startedAt && <span>running {duration(now - status.startedAt)}</span>}
-            {keptFacts(dashStatus?.facts).map((fact) => <span key={fact}>{fact}</span>)}
-            {status.relaunches > 0 && <span>{status.relaunches} {status.relaunches === 1 ? 'restart' : 'restarts'}</span>}
-          </p>
 
-          <Panel title="Controls" aside={!driving ? 'Watching only: the tool is not driving the game' : undefined}>
-            {phase === 'paused'
-              ? <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>
-              : <button type="button" className="button solid wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
-            <div className="pair">
-              <ConfirmButton
-                label="End battle" tone="warn" disabled={!driving}
-                question="End the battle in the game now? The round is over as if the tower had fallen." confirm="End the battle"
-                onConfirm={() => actions.send('endBattle')}
-              />
-              <ConfirmButton
-                label="Stop tool" tone="bad"
-                question="Stop TowerCollect on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
-                onConfirm={() => actions.send('stopTool')}
-              />
-            </div>
+          <section className="card">
+            {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
+            {phase === 'paused' && <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>}
             <div className="rows">
               <Setting label="Game speed" hint={speedChanged ? `now ${speedText(status.gameSpeed!)}` : undefined}>
                 {speedChanged && <button type="button" className="button" disabled={!driving} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
                 <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
               </Setting>
-              <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
-                <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
-              </Setting>
-              <button type="button" className="setting" onClick={() => go('presets')}>
-                <div><b>Card preset</b></div>
-                <span className="value">{status.cardPreset ?? '–'}{status.cardPresetNext && status.cardPresetNext !== status.cardPreset ? ` → ${status.cardPresetNext}` : ''}<Chevron /></span>
-              </button>
-              <button type="button" className="setting" onClick={() => go('presets')}>
-                <div><b>Upgrade preset</b></div>
-                <span className="value">{status.upgradePreset ?? '–'}<Chevron /></span>
-              </button>
+              <Fold label="More controls">
+                {phase !== 'paused' && <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
+                <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
+                  <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
+                </Setting>
+                <button type="button" className="setting" onClick={() => go('start')}>
+                  <div><b>Presets</b><small>Cards and upgrades</small></div>
+                  <span className="value"><span>{presets}</span><Chevron /></span>
+                </button>
+                <div className="pair">
+                  <ConfirmButton
+                    label="End battle" tone="warn" disabled={!driving}
+                    question="End the battle in the game now? The round is over as if the tower had fallen." confirm="End the battle"
+                    onConfirm={() => actions.send('endBattle')}
+                  />
+                  <ConfirmButton
+                    label="Stop tool" tone="bad"
+                    question="Stop TowerCollect on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
+                    onConfirm={() => actions.send('stopTool')}
+                  />
+                </div>
+              </Fold>
             </div>
-          </Panel>
-        </>
-      )}
+          </section>
 
-      {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
+          {newest.length > 0 && <Panel title="Events"><Events events={newest} /></Panel>}
 
-      {status && !panels && <><Skeleton height={180} /><Skeleton height={140} /></>}
-
-      {status && panels && (
-        <>
-          <Panel title="This wave" aside={panels.modeNote}>
-            {(panels.thisWave.chances ?? []).length > 0 && (
-              <div className="chances">
-                {panels.thisWave.chances.map((chance) => (
-                  <span key={chance.name} className={(chance.lit ? 'lit ' : '') + (chance.zero ? 'zero' : '')}>
-                    <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text}
-                  </span>
-                ))}
-              </div>
-            )}
-            <dl className="facts-list rows">
-              {panels.thisWave.elites && <div><dt>Elites</dt><dd style={{ color: colour('elite') }}>{panels.thisWave.elites}</dd></div>}
-              {panels.thisWave.fleets && <div><dt>Fleets</dt><dd style={{ color: colour('fleet') }}>{panels.thisWave.fleets}</dd></div>}
-              <div><dt>Speed</dt><dd className={panels.thisWave.speedLit ? 'lit' : ''}>{panels.thisWave.speed}</dd></div>
-              <div><dt>Spawn rate</dt><dd className={panels.thisWave.rateLit ? 'lit' : ''}>{panels.thisWave.rate}</dd></div>
-              <div><dt>Skips</dt><dd>{panels.thisWave.skips}</dd></div>
-              {panels.thisWave.active && <div><dt>Active</dt><dd>{panels.thisWave.active}</dd></div>}
-              {(panels.thisWave.lines ?? []).map((line, index) => {
-                const facts = plainSpans(line.facts);
-                return facts.length === 0 ? null : (
-                  <div key={index}><dt>{line.label.charAt(0).toUpperCase() + line.label.slice(1)}</dt><dd>{facts.map((fact, at) => <span key={at}>{at > 0 && <span className="fact-gap"> · </span>}<Spans spans={[fact]} /></span>)}</dd></div>
-                );
-              })}
-            </dl>
-            {(panels.notes ?? []).map(plain).filter((note) => note !== '').map((note, index) => <p key={index} className="note">{note}</p>)}
-          </Panel>
-
-          <Panel title="Enemies" aside={panels.totals.note}>
-            {panels.totals.none ? <EmptyState compact>No STATS reading yet.</EmptyState> : (
-              <>
-                <p className="totals-head"><b>{panels.totals.total}</b><span>{panels.totals.gain}</span><span>{panels.totals.ratio}</span></p>
-                <ul className="totals rows">
-                  {(panels.totals.rows ?? []).map((row) => (
-                    <li key={row.name}>
-                      <span><i className="dot" style={{ background: enemyColour(row.name) }} />{row.name}</span>
-                      <b>{row.count}</b><em>{row.share}</em><em>{row.gain}</em>
-                      <Sparkline values={row.spark} colour={enemyColour(row.name)} />
-                    </li>
-                  ))}
-                </ul>
-                {panels.totals.others && <p className="note">{panels.totals.others}</p>}
-                {report && <p className="note">{report}</p>}
-              </>
-            )}
-          </Panel>
-
-          <Panel title="Events">
-            {(panels.events ?? []).length === 0 ? <EmptyState compact>Nothing yet.</EmptyState> : (
-              <ul className="events rows">
-                {panels.events.slice(0, 14).map((event, index) => (
-                  <li key={index} className={event.kind}><span>{event.wave != null ? count(event.wave) : ''}</span>{event.text}</li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-
-          <Panel title="Last waves"><Table table={panels.lastWaves} /></Panel>
+          {panels && (
+            <Fold cards label="Wave data" hint="Enemies, chances and the last waves">
+              <WaveData
+                panels={panels}
+                facts={[
+                  ...(status.cashText ? [`${status.cashText} cash`] : []),
+                  ...(status.wavesPerHour != null ? [`${count(status.wavesPerHour)} waves an hour`] : []),
+                  ...keptFacts(dashStatus?.facts),
+                ]}
+                // (Without the coins the figures above already give.)
+                report={keptReport(panels.totals.report, !!status.coinsEarnedText)}
+              />
+            </Fold>
+          )}
         </>
       )}
     </div>

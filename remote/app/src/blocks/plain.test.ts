@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import { count, duration, figure, gained, gameTime, hours } from './format';
-import { keptFacts, keptReport, plain, plainSpans } from './plain';
+import { keptFacts, keptReport, news, plain, plainSpans } from './plain';
 import { isMarker, rowName } from './Table';
 
 test('the keys the terminal steps by are taken out of the text', () => {
@@ -45,6 +45,25 @@ test('the header facts the Live screen already has as figures are not said again
   expect(keptReport('coins 544.82M (446.51M/h) · cells 240 (197/h) · game time 4h 55m 33s', true)).toBe('cells 240 (197/h) · game time 4h 55m 33s');
   expect(keptReport('coins 544.82M (446.51M/h) · cells 240 (197/h)', false)).toBe('coins 544.82M (446.51M/h) · cells 240 (197/h)');
   expect(keptReport(undefined, true)).toBe('');
+});
+
+test('news is what happened in the game and what went wrong, not what the tool does with every wave', () => {
+  const told = (kind: string, text: string) => news([{ kind, text } as never]).length === 1;
+  for (const text of ['◆ +6 gems from the ad gems (703 now)', '✦ perk 3 taken: the next comes at wave 60', '💨 Second Wind fired (1st this battle)', 'the battle ended at wave 4321, killed by Boss']) expect(told('game', text)).toBe(true);
+  for (const text of ['no new wave for a while: checked the screen', 'the tool crashed and was started again (1 so far)', 'the Mac slept for 9m 54s; the game is at x5.0.', 'the Mac is on battery: it sleeps when the battery runs low']) expect(told('warning', text)).toBe(true);
+  expect(told('problem', 'text recognition is failing: a request has not come back for 15 s')).toBe(true);
+  for (const text of ['STATS swept: 144 rows in 2 s', 'ROUND STATS read: 155 rows', 'ⓘ Damage: level 12 of 6000', '▲ 34 upgrade levels bought for $30.11M']) expect(told('game', text)).toBe(false);
+  for (const text of [
+    'Health +0 of 1 → 2988 (at level 2988 its next level costs $126.12K: more than the $123.41K planned for it)',
+    'the film of STATS did not cover the list (the last frame is not at the list\'s end, 31 frames): the next wave\'s is made as usual.',
+    'the filmed sweep did not cover the STATS list (nothing in common between frames 7 and 8, 40 frames): it is made again at the next wave.',
+    'the sweep of STATS lacks 1 of the list\'s 144 rows: Enemies Destroyed By/Other.',
+    'the game\'s window came forward past 1 other (place 3 → 4 from the top) after a screenshot, 3.09 s after the last click.',
+    'W531 STATS list: retired 1 learned drawing that votes contradicted twice: [ (votes read it as ])',
+    'round stats: left unread, its letter read as a digit and not spelled by the drawings: Damage/Damage Dealt (read as 13.910)',
+  ]) expect(told('warning', text), text).toBe(false);
+  for (const text of ['WAVE INFO incomplete read', 'STATS incomplete read']) expect(told('problem', text)).toBe(false);
+  for (const kind of ['change', 'note']) expect(told(kind, 'rate 15→16')).toBe(false);
 });
 
 test('figures and times are written one way', () => {

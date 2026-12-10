@@ -115,6 +115,40 @@ import Testing
     }
 }
 
+/// What of the runs the app's history lists (--history-json).
+struct HistoryListTests {
+    private let began = Date(timeIntervalSince1970: 1_800_000_000)
+    private func battle(_ id: Int, waves: Int, rows: Int, coins: String?) -> BattleSummary {
+        var battle = BattleSummary(id: id, tier: 7, firstWave: 1, lastWave: waves, began: began, lastAt: began.addingTimeInterval(Double(rows * 10)))
+        battle.rows = rows
+        battle.coins = coins
+        return battle
+    }
+    private func run(_ id: String, _ battles: [BattleSummary]) -> RunSummary {
+        RunSummary(id: id, folders: [id], started: began, lastAt: began, battles: battles, restarts: 0)
+    }
+
+    @Test func aBattleStoppedAsItBeganIsNotListed() {
+        let whole = battle(1, waves: 300, rows: 250, coins: "1.20B"), none = battle(2, waves: 1, rows: 1, coins: nil), zero = battle(2, waves: 1, rows: 1, coins: "0")
+        let runs = [run("a", [whole, none]), run("b", [none]), run("c", [whole, zero, battle(3, waves: 9, rows: 9, coins: "0")])]
+        let listed = runsToList(runs, now: began.addingTimeInterval(86_400))
+        // A battle keeps the number the graphs know it by.
+        #expect(listed.map { $0.id } == ["a", "c"] && listed.map { $0.battles.map { $0.id } } == [[1], [1, 3]])
+        // One wave that earned something was a battle; and one of just now may be one that has just begun.
+        #expect(runsToList([run("d", [battle(1, waves: 702, rows: 1, coins: "889.44K")])], now: began.addingTimeInterval(86_400)).count == 1)
+        #expect(runsToList([run("b", [none])], now: began.addingTimeInterval(60)).count == 1)
+    }
+
+    @Test func theTimeNothingWasRecordedIsToldInMilliseconds() throws {
+        var told = battle(1, waves: 300, rows: 250, coins: "1.20B")
+        #expect(RemoteBattle(told).gaps == nil)
+        told.gaps = [BattleSummary.Gap(from: began, to: began.addingTimeInterval(3600))]
+        #expect(RemoteBattle(told).gaps == [[1_800_000_000_000, 1_800_003_600_000]])
+        let line = try JSONSerialization.jsonObject(with: dashboardLine(RemoteBattle(told))) as? [String: Any]
+        #expect((line?["gaps"] as? [[Double]])?.first?.last == 1_800_003_600_000)
+    }
+}
+
 /// The phone's commands for the capture thread (RemoteCommands.swift).
 struct RemoteCommandTests {
     /// The commands are taken in the order they came, all at once, and none twice.

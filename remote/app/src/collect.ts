@@ -1,4 +1,4 @@
-// What the run does in the game besides reading it, each switched off and on from Presets:
+// What the run does in the game besides reading it, each switched off and on from Start:
 // what --no-gems, --no-demon and --no-upgrades say when the tool is started by hand. A choice is
 // kept on the phone, and the next run started from it is started without what is switched off.
 // So is the upgrade preset it is to buy by.
@@ -8,7 +8,7 @@ import { collects, type Collect, type RemoteStatus } from '@towercollect/protoco
 export const collectRows: Array<{ id: Collect; label: string; hint: string; name: string }> = [
   { id: 'gems', label: 'Collect gems', hint: 'The ad gem and floating gems', name: 'Gems' },
   { id: 'demon', label: 'Demon Mode', hint: 'Tapped after Second Wind, when the cards in use have both', name: 'Demon Mode' },
-  { id: 'upgrades', label: 'Buy upgrades', hint: 'By the upgrade preset below', name: 'Upgrade buying' },
+  { id: 'upgrades', label: 'Buy upgrades', hint: 'By the upgrade preset', name: 'Upgrade buying' },
 ];
 
 const key = 'towercollect.without';

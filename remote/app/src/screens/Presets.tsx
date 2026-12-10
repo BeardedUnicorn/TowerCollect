@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { ago } from '../blocks/format';
 import { collectRows, doing, keepChoice, keepUpgradePreset, readUpgradePreset, readWithout } from '../collect';
 import { stillWaiting, useRemote } from '../remote';
-import { situation, unreachable } from '../standing';
-import { ConfirmButton, EmptyState, Notice, Panel, Setting, Switch } from '../ui';
+import { situation } from '../standing';
+import { EmptyState, Fold, Notice, Panel, Setting, Switch } from '../ui';
 
+/// What a run goes by: the cards, the upgrades it buys, and what else it does in the game. A row
+/// to each, saying how it stands; a tap opens it to change it. It is part of Start.
 export function Presets() {
-  const { data, actions, user } = useRemote();
+  const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
   const running = now.running;
@@ -16,17 +17,18 @@ export function Presets() {
   const cardNow = (running ? status?.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset) ?? null;
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
   const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && stillWaiting(command));
-  // Why nothing can be asked of the Mac just now: said once, for the whole screen.
-  const reason = unreachable(now);
 
   // What the run does in the game. With a capture running the tool says what it does, and a
   // switch tells it; with none, the switches are what the next run is started without.
   const [without, setWithout] = useState(readWithout);
   const says = now.status && now.status.gems !== undefined ? now.status : null;
-  const collectNote = !now.status ? 'for the next run'
+  const on = (row: (typeof collectRows)[number]) => (says ? doing(says, row.id) === true : now.status ? false : !without.includes(row.id));
+  const off = collectRows.filter((row) => !on(row));
+  // Why the switches cannot be changed just now.
+  const fixed = !now.status ? null
     : !now.driving ? 'Watching only'
     : !says ? 'The tool on the Mac is too old'
-    : undefined;
+    : null;
   const switching = (what: string) => data.commands.some((command) => command.type === 'setCollect' && command.args?.what === what && stillWaiting(command));
 
   // The upgrade preset may be chosen at any time: it is kept for the next run started here, and
@@ -49,71 +51,60 @@ export function Presets() {
   const buyingOff = says ? says.buying === false : without.includes('upgrades');
 
   return (
-    <div className="screen">
-      {reason && <Notice>{reason}</Notice>}
+    <Panel title="Presets" aside={now.status ? 'for this run' : 'for the next run'}>
+      <div className="rows">
+        <Fold label="Cards" value={(cardNow ?? '–') + (cardNext ? ` → ${cardNext}` : '')}>
+          <p className="note">{running
+            ? 'The game changes cards only between battles: one you choose now is used in the next.'
+            : 'The Mac changes cards at the game\'s main menu, so the game has to be open with no battle in progress.'}</p>
+          {cards.length === 0 ? <EmptyState compact>The game's export has not been read yet.</EmptyState> : (
+            <ul className="choices cards">
+              {cards.map((name) => (
+                <li key={name}>
+                  <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament)} onClick={() => actions.send('setCardPreset', { name })}>
+                    <i />
+                    <span>{name}</span>
+                    <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its cards are yours to change.</Notice>}
+        </Fold>
 
-      <Panel title="Card preset" aside={catalog ? 'as of ' + ago(catalog.updatedAt) : undefined}>
-        <p className="note">{running
-          ? 'The game\'s own presets. The game changes them only between battles: one chosen during a battle is taken at the main menu when the battle ends.'
-          : 'The game\'s own presets. With no capture running, the Mac switches them at the game\'s main menu: the game has to be open, with no battle in progress.'}</p>
-        {cards.length === 0 ? <EmptyState compact>The game's export has not been read yet.</EmptyState> : (
-          <ul className="choices">
-            {cards.map((name) => (
+        <Fold label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
+          <p className="note">What the tool buys in a battle. "auto" follows the card preset.</p>
+          <ul className="choices upgrades">
+            {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
               <li key={name}>
-                <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament)} onClick={() => actions.send('setCardPreset', { name })}>
+                <button type="button" className={name === upgrade ? 'chosen' : ''} aria-pressed={name === upgrade} onClick={() => chooseUpgrade(name)}>
                   <i />
                   <span>{name}</span>
-                  <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
+                  <em>{upgradeTag(name)}</em>
                 </button>
               </li>
             ))}
           </ul>
-        )}
-        {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its cards are yours to change.</Notice>}
-      </Panel>
+        </Fold>
 
-      <Panel title="What the tool does" aside={collectNote}>
-        <div className="rows">
-          {collectRows.map((row) => {
-            const on = says ? doing(says, row.id) === true : now.status ? false : !without.includes(row.id);
-            return (
+        <Fold label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
+          {fixed && <p className="note">{fixed}</p>}
+          <div className="rows">
+            {collectRows.map((row) => (
               <Setting key={row.id} label={row.label} hint={switching(row.id) ? 'switching…' : row.hint}>
                 <Switch
-                  label={row.label.toLowerCase()} on={on} disabled={!!now.status && (!says || !now.driving)}
+                  label={row.label.toLowerCase()} on={on(row)} disabled={!!fixed}
                   onChange={(next) => {
                     setWithout(keepChoice(row.id, next));
                     if (now.status) actions.send('setCollect', { what: row.id, on: next });
                   }}
                 />
               </Setting>
-            );
-          })}
-        </div>
-      </Panel>
-
-      <Panel title="Upgrade preset" aside={buyingOff ? 'buying is off' : undefined}>
-        <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.{!running ? ' What is chosen is used by the next run started here.' : ''}</p>
-        <ul className="choices">
-          {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
-            <li key={name}>
-              <button type="button" className={name === upgrade ? 'chosen' : ''} aria-pressed={name === upgrade} onClick={() => chooseUpgrade(name)}>
-                <i />
-                <span>{name}</span>
-                <em>{upgradeTag(name)}</em>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-
-      <Panel title="Account">
-        <Setting label={user?.email ?? 'Signed in'} hint="The Mac is to be signed in with the same one">
-          <ConfirmButton
-            label="Sign out" question="Sign out on this phone? It is sent no more alerts, and its widgets are emptied." confirm="Sign out"
-            onConfirm={actions.signOut}
-          />
-        </Setting>
-      </Panel>
-    </div>
+            ))}
+          </div>
+        </Fold>
+      </div>
+    </Panel>
   );
 }

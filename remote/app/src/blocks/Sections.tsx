@@ -1,8 +1,9 @@
 import type { DashBlock } from '@towercollect/protocol';
-import { EmptyState } from '../ui';
+import { EmptyState, Fold } from '../ui';
 import { count } from './format';
 
-/// The whole STATS list: a card to a section. (The terminal turns its pages; here it scrolls.)
+/// The whole STATS list: a card to a section, the first of them (the Battle Report) open. (The
+/// terminal turns its pages; here the rest are opened one by one.)
 export function Sections({ block }: { block: DashBlock }) {
   const sections = block.sections ?? [];
   if (sections.length === 0) return <EmptyState compact>No STATS list read yet.</EmptyState>;
@@ -16,13 +17,14 @@ export function Sections({ block }: { block: DashBlock }) {
       )}
       <div className="sections">
         {sections.map((section, index) => (
-          <section key={index} className="card section">
-            <h4>{section.name}</h4>
-            <dl className="rows">
-              {(section.rows ?? []).map((row, at) => (
-                <div key={at} className={row.odd ? 'odd' : ''}><dt>{row.label}</dt><dd>{row.value}</dd></div>
-              ))}
-            </dl>
+          <section key={section.name} className="card section">
+            <Fold label={section.name} startOpen={index === 0}>
+              <dl className="rows">
+                {(section.rows ?? []).map((row, at) => (
+                  <div key={at} className={row.odd ? 'odd' : ''}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+                ))}
+              </dl>
+            </Fold>
           </section>
         ))}
       </div>

@@ -46,12 +46,10 @@ object WidgetStore {
     fun refresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val summary = load(context)
-        for (id in manager.getAppWidgetIds(ComponentName(context, RunWidgetProvider::class.java))) {
-            manager.updateAppWidget(id, RunWidgetProvider.views(context, summary))
-        }
-        for (id in manager.getAppWidgetIds(ComponentName(context, StatsWidgetProvider::class.java))) {
-            manager.updateAppWidget(id, StatsWidgetProvider.views(context, summary))
-        }
+        val runs = manager.getAppWidgetIds(ComponentName(context, RunWidgetProvider::class.java))
+        if (runs.isNotEmpty()) manager.updateAppWidget(runs, RunWidgetProvider.views(context, summary))
+        val stats = manager.getAppWidgetIds(ComponentName(context, StatsWidgetProvider::class.java))
+        if (stats.isNotEmpty()) manager.updateAppWidget(stats, StatsWidgetProvider.views(context, summary))
     }
 
     /** A number that JSON may hold as null or not at all. */
@@ -63,8 +61,11 @@ object WidgetStore {
 
     private val suffixes = arrayOf("", "K", "M", "B", "T", "q", "Q", "s", "S", "O", "N", "D")
 
-    /** An amount as the game writes it: 544820000 is "544.82M". Under a thousand, a whole number. */
-    fun amount(value: Double?): String {
+    /**
+     * An amount as the game writes it: 544820000 is "544.82M". Under a thousand, a whole number.
+     * `brief` is for where there is no room for that: three figures of it, "545M", "31.1K".
+     */
+    fun amount(value: Double?, brief: Boolean = false): String {
         if (value == null || value.isNaN() || value.isInfinite()) return "–"
         val sign = if (value < 0) "-" else ""
         var rest = Math.abs(value)
@@ -79,13 +80,14 @@ object WidgetStore {
             rest /= 1000
             step += 1
         }
-        return sign + String.format(Locale.US, "%.2f", rest) + suffixes[step]
+        val places = if (!brief || rest < 9.995) 2 else if (rest < 99.95) 1 else 0
+        return sign + String.format(Locale.US, "%.${places}f", rest) + suffixes[step]
     }
 
     /** What was gained, as the app's History writes it: "+35", and a plain "0" for nothing. */
-    fun gained(value: Double?): String {
+    fun gained(value: Double?, brief: Boolean = false): String {
         if (value == null || value.isNaN() || value <= 0) return "0"
-        return "+" + amount(value)
+        return "+" + amount(value, brief)
     }
 
     /** A length of time, as the app's History writes it: "3h 12m", "41h 05m", "12m", and "0m" for none. */
@@ -96,11 +98,38 @@ object WidgetStore {
         return if (hours > 0) String.format(Locale.US, "%dh %02dm", hours, minutes % 60) else "${minutes}m"
     }
 
-    /** When the summary was made: the hour and minute today, the day too when it is older. */
-    fun asOf(summary: JSONObject?): String {
-        val at = number(summary, "at") ?: return ""
-        val then = Date(at.toLong())
-        val sameDay = SimpleDateFormat("yyyyMMdd", Locale.US).let { it.format(then) == it.format(Date()) }
-        return SimpleDateFormat(if (sameDay) "HH:mm" else "MMM d HH:mm", Locale.getDefault()).format(then)
+    /** As `duration`, where there is no room for the minutes of more than an hour: "41h", "12m". */
+    fun hours(milliseconds: Double?): String {
+        val minutes = Math.round((milliseconds ?: 0.0).takeIf { it > 0 }?.div(60000.0) ?: 0.0)
+        return if (minutes >= 60) "${minutes / 60}h" else duration(milliseconds)
     }
+
+    /** When the summary was made: the hour and minute, and the day too when they do not say which. */
+    fun asOf(summary: JSONObject?, now: Long): String =
+        at(summary)?.let { SimpleDateFormat(if (isRecent(summary, now)) "HH:mm" else "MMM d HH:mm", Locale.getDefault()).format(it) } ?: ""
+
+    /** Told by its hour alone: today's, or last night's just after midnight. */
+    fun isRecent(summary: JSONObject?, now: Long): Boolean {
+        val then = at(summary) ?: return false
+        return isToday(summary, now) || now - then.time < 6 * 60 * 60_000L
+    }
+
+    /** The day the summary was made. */
+    fun day(summary: JSONObject?): String = at(summary)?.let { SimpleDateFormat("MMM d", Locale.getDefault()).format(it) } ?: ""
+
+    fun isToday(summary: JSONObject?, now: Long): Boolean {
+        val then = at(summary) ?: return false
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+        return day.format(then) == day.format(Date(now))
+    }
+
+    /** Too old to say how the run stands now: the Mac sends it about once a minute while a run goes on. */
+    fun isOld(summary: JSONObject?, now: Long): Boolean {
+        val then = at(summary) ?: return true
+        return now - then.time > OLD
+    }
+
+    private const val OLD = 15 * 60_000L
+
+    private fun at(summary: JSONObject?): Date? = number(summary, "at")?.let { Date(it.toLong()) }
 }

@@ -6,21 +6,19 @@ import { commandWords } from './labels';
 import { openedEvent, openedOn } from './native';
 import { RemoteContext, stillWaiting, useRemote, type Remote, type SentCommand, type Step } from './remote';
 import { situation, standing } from './standing';
-import { Mark } from './ui';
+import { Mark, Sheet } from './ui';
 import { Graphs } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
-import { Presets } from './screens/Presets';
 import { Start } from './screens/Start';
 
 export { standing } from './standing';
 
-export type Tab = 'live' | 'start' | 'presets' | 'history' | 'graphs';
+export type Tab = 'live' | 'start' | 'history' | 'graphs';
 
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: 'live', label: 'Live', icon: 'M3 12h4l3-8 4 16 3-8h4' },
   { id: 'start', label: 'Start', icon: 'M7 4v16l13-8z' },
-  { id: 'presets', label: 'Presets', icon: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M6 10v4M12 16v4' },
   { id: 'history', label: 'History', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4' },
   { id: 'graphs', label: 'Graphs', icon: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3' },
 ];
@@ -43,18 +41,42 @@ function describe(command: SentCommand): string {
   }
 }
 
-/// Where one is, and how the Mac and the capture stand. On Live the screen itself says how the
-/// capture stands, so the header says only which Mac it is and whether it is there.
+/// Whose app this is, behind a button: the account, its Mac, and the way out.
+function Account() {
+  const { data, actions, user } = useRemote();
+  const [open, setOpen] = useState(false);
+  const host = data.agent?.host;
+  return (
+    <>
+      <button type="button" className="account" aria-label="Account" onClick={() => setOpen(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} label="account">
+        <div>
+          <h3>{user?.email ?? 'Signed in'}</h3>
+          {host && <p className="note">{situation(data).online ? `Connected to ${host}.` : `${host} can't be reached.`} The Mac has to be signed in to the same account.</p>}
+        </div>
+        <p>If you sign out, this phone gets no more alerts and its widgets are emptied.</p>
+        <div className="sheet-buttons">
+          <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>
+          <button type="button" className="button bad" onClick={() => { setOpen(false); actions.signOut(); }}>Sign out</button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+/// Where one is, and how the Mac and the capture stand. On Live the screen itself says how they
+/// stand, so the account is there instead.
 function Header({ title, live, onStatus }: { title: string; live: boolean; onStatus: () => void }) {
   const { data } = useRemote();
   const now = standing(data);
-  const online = situation(data).online;
   return (
     <header className="header">
       <Mark />
       <h1>{title}</h1>
       {live
-        ? data.agent?.host && <span className={'host ' + (online ? 'good' : 'bad')}><i className="dot" /><span>{data.agent.host}</span></span>
+        ? <Account />
         : <button type="button" className={'status ' + now.tone} onClick={onStatus} aria-label={`${now.text}. Open Live`}><i className="dot" /><span>{now.text}</span></button>}
     </header>
   );
@@ -161,7 +183,6 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
           <main>
             {tab === 'live' && <Live go={setTab} />}
             {tab === 'start' && <Start onStarted={() => setTab('live')} />}
-            {tab === 'presets' && <Presets />}
             {tab === 'history' && <History onOpen={openRun} />}
             {tab === 'graphs' && <Graphs show={show} setShow={setShow} stepOnce={stepOnce} />}
           </main>

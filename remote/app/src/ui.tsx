@@ -60,6 +60,24 @@ export function Setting({ label, hint, children }: { label: string; hint?: React
   );
 }
 
+/// Something kept closed until it is wanted: its name and what it stands at, and a tap opens it.
+/// What is in it is not drawn while it is closed. With `cards` it is a card of its own, and what
+/// is in it are cards under that one.
+export function Fold({ label, value, hint, startOpen = false, cards, children }: {
+  label: string; value?: ReactNode; hint?: ReactNode; startOpen?: boolean; cards?: boolean; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <div className={'fold' + (cards ? ' cards' : '') + (open ? ' open' : '')}>
+      <button type="button" className={'setting' + (cards ? ' card' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <div><b>{label}</b>{hint && <small>{hint}</small>}</div>
+        <span className="value">{value != null && <span>{value}</span>}<Chevron down /></span>
+      </button>
+      {open && <div className="fold-body">{children}</div>}
+    </div>
+  );
+}
+
 /// A figure under its name.
 export function Stat({ label, value, sub, tone, big }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Hue; big?: boolean }) {
   return (

@@ -1,17 +1,27 @@
 package com.towercollect.remote
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
+import android.view.View
+import org.json.JSONObject
+import java.io.File
 
 /**
  * Debug builds only (src/debug): feeds the widgets a summary from adb, to see them drawn with
  * no agent and no push.
  *   adb shell am broadcast -n com.towercollect.remote/.DebugWidgetReceiver --es summary '<json>'
  * With no summary it only draws them again from what is kept.
+ *
+ * `--es draw run --es sizes 277x96,181x96` (or `stats`) draws that widget at those sizes (dp) from
+ * the summary given, or from the picker's made-up one, and changes no placed widget. The
+ * pictures are files/widgets/run-277x96.png, to be read with `run-as`.
  *
  * `--es pin run` (or `stats`) asks the launcher to put that widget on the home screen, with the
  * app in front: the launcher then asks, and its Add is to be pressed.
@@ -30,6 +40,38 @@ class DebugWidgetReceiver : BroadcastReceiver() {
             return
         }
         val summary = intent.getStringExtra("summary")
+        val draw = intent.getStringExtra("draw")
+        if (draw != null) {
+            draw(context, draw, summary, intent.getStringExtra("sizes") ?: "277x96", intent.getStringExtra("name") ?: draw)
+            return
+        }
         if (summary != null) WidgetStore.save(context, summary) else WidgetStore.refresh(context)
+    }
+
+    /** A widget as a launcher would show it, at any size: the view that shows one, with no launcher. */
+    private fun draw(context: Context, kind: String, summary: String?, sizes: String, name: String) {
+        val manager = AppWidgetManager.getInstance(context)
+        val provider = ComponentName(context, if (kind == "stats") StatsWidgetProvider::class.java else RunWidgetProvider::class.java)
+        val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
+        val now = if (summary == null) WidgetPreview.now() else System.currentTimeMillis()
+        val figures = if (summary == "none") null else summary?.let { JSONObject(it) } ?: WidgetPreview.sample(now)
+        val views = if (kind == "stats") StatsWidgetProvider.views(context, figures, now) else RunWidgetProvider.views(context, figures, now)
+        val density = context.resources.displayMetrics.density
+        val folder = File(context.filesDir, "widgets").apply { mkdirs() }
+        for (size in sizes.split(",")) {
+            val (width, height) = size.split("x").map { (it.toInt() * density).toInt() }
+            val host = AppWidgetHostView(context)
+            host.setAppWidget(0, info)
+            host.setPadding(0, 0, 0, 0)
+            host.updateAppWidget(views)
+            // Twice: the first says how large it is, and the second lays out what it then shows.
+            repeat(2) {
+                host.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                host.layout(0, 0, width, height)
+            }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            host.draw(Canvas(bitmap))
+            File(folder, "$name-$size.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 }

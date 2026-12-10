@@ -266,6 +266,8 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var cellsPerHourGame: String? = nil
     var gameTime: String? = nil
     var realTime: String? = nil
+    /// The stretches with nothing recorded, each its start and its end, in milliseconds. Absent when there is none.
+    var gaps: [[Double]]? = nil
 
     init(_ battle: BattleSummary) {
         id = battle.id
@@ -290,7 +292,15 @@ struct RemoteBattle: Codable, Sendable, Equatable {
         cellsPerHourGame = battle.cellsPerHourGame
         gameTime = battle.gameTime
         realTime = battle.realTime
+        if !battle.gaps.isEmpty {
+            gaps = battle.gaps.map { [($0.from.timeIntervalSince1970 * 1000).rounded(), ($0.to.timeIntervalSince1970 * 1000).rounded()] }
+        }
     }
+}
+
+extension BattleSummary {
+    /// A battle stopped as it began: one wave read of it and nothing earned. It is nothing to list.
+    var isEmpty: Bool { rows <= 1 && (coinsAmount ?? 0) == 0 }
 }
 
 /// One run as the app is told it.
@@ -314,9 +324,19 @@ struct RemoteRun: Codable, Sendable, Equatable {
     }
 }
 
+/// The runs as the app's history lists them: without the battles that are nothing to list, or the
+/// runs that have no other. (One of the last few minutes may be a battle that has just begun.)
+func runsToList(_ runs: [RunSummary], now: Date = Date()) -> [RunSummary] {
+    runs.compactMap { run in
+        var run = run
+        run.battles.removeAll { $0.isEmpty && now.timeIntervalSince($0.lastAt) > unrecordedSeconds }
+        return run.battles.isEmpty ? nil : run
+    }
+}
+
 /// --history-json: every run under a folder of runs, the oldest first, as one line of JSON.
 @MainActor func historyJSON(under root: String) -> Data {
     let library = RunLibrary(root: root)
     library.readNow()
-    return dashboardLine(library.runs.map(RemoteRun.init))
+    return dashboardLine(runsToList(library.runs).map(RemoteRun.init))
 }

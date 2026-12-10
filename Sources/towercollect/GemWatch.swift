@@ -152,6 +152,18 @@ struct GemWatch: Sendable {
     }
 }
 
+/// The gems a claim the tool made added, from the counter read before it and after: never more
+/// than the game pays for it, whatever the counter read. The counter moves for other things too (a
+/// quest, a guild's box, a purchase), and it is misread now and then (on 2026-12-09 a count of 5 gems
+/// was followed by the cells' line under it, 939.84M, and the battle was said to have earned 934).
+/// Nil for a claim whose counter was not read on both sides.
+func gemsPaid(_ kind: String, claimed: Int?, before: Int?, after: Int?) -> Int? {
+    guard let before = before, let after = after else { return nil }
+    let rules = GemRules()
+    let most = kind == "floatingGem" ? rules.floatingGems : rules.adGemsPerClaim * max(1, claimed ?? 1)
+    return min(max(0, after - before), most)
+}
+
 /// What clicking the button did, from the looks either side of it.
 enum ClaimOutcome: Equatable { case claimed, nothing }
 

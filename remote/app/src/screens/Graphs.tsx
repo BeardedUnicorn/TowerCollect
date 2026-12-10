@@ -1,4 +1,4 @@
-// Every view the terminal dashboard has, drawn from the same frames. What is asked for is a
+// The views the terminal dashboard has, drawn from the same frames. What is asked for is a
 // `DashShow`, as the dashboard's keys make one (dashboard/internal/ui/model.go).
 
 import { useEffect, useState, type MutableRefObject } from 'react';
@@ -6,6 +6,7 @@ import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary } from '@
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { rowName } from '../blocks/Table';
 import { when } from '../blocks/format';
+import { arranged } from '../graphGroups';
 import { stepWords } from '../labels';
 import { useRemote, type Step } from '../remote';
 import { situation } from '../standing';
@@ -30,11 +31,6 @@ function firstTable(blocks: DashBlock[]): DashTable | undefined {
   return undefined;
 }
 
-/// What a row of a view whose rows are opened is: a battle, or a run.
-function rowNoun(view: DashViewName): string {
-  return /runs/i.test(view.long) ? 'run' : 'battle';
-}
-
 /// `stepOnce` is a step to make with the next view asked for (a run opened from History).
 export function Graphs({ show, setShow, stepOnce }: {
   show: DashShow | null; setShow: (show: DashShow | null) => void; stepOnce: MutableRefObject<Step | null>;
@@ -42,13 +38,15 @@ export function Graphs({ show, setShow, stepOnce }: {
   const { data, actions } = useRemote();
   const hello = data.viewer.hello ?? data.hello;
   const status = data.viewer.status ?? data.dashStatus;
-  const groups = hello?.groups ?? [];
+  const groups = arranged(hello?.groups ?? []);
   const views = groups.flatMap((group) => group.views ?? []);
   const { online, attached } = situation(data);
   const [scoping, setScoping] = useState(false);
 
-  // Until a view is chosen, the one the tool says to show.
-  const current: DashShow = show ?? { view: status?.defaultView ?? views[0]?.id ?? 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };
+  // Until a view is chosen, the first (what the run earned), or the one the tool says to show
+  // when nothing was read that the first is drawn from.
+  const opening = status?.hasStats === false ? status.defaultView : views[0]?.id;
+  const current: DashShow = show ?? { view: opening ?? 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };
   const name: DashViewName | undefined = views.find((view) => view.id === current.view);
   const groupAt = Math.max(0, groups.findIndex((group) => (group.views ?? []).some((view) => view.id === current.view)));
   const key = JSON.stringify(current);
@@ -124,7 +122,7 @@ export function Graphs({ show, setShow, stepOnce }: {
         {picking && name && (
           <>
             <span className="grow" />
-            <button type="button" className="chip on" onClick={openPicked}>Open {rowNoun(name)} {rowName(firstTable(frame?.blocks ?? []), current.pick, rowNoun(name)) ?? `in row ${current.pick + 1}`}</button>
+            <button type="button" className="chip on" onClick={openPicked}>Open battle {rowName(firstTable(frame?.blocks ?? []), current.pick, 'battle') ?? `in row ${current.pick + 1}`}</button>
           </>
         )}
       </div>

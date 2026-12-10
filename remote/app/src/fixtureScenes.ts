@@ -1,5 +1,5 @@
 // The states a screen can be in, for looking at each with no Firebase: the fixture's data is
-// changed into one of them by the page's address (#scene=paused&tab=presets). Fixture builds
+// changed into one of them by the page's address (#scene=paused&tab=start). Fixture builds
 // only (VITE_FIXTURE=1): nothing here is in the app as it ships.
 
 import type { RemoteStatus } from '@towercollect/protocol';
@@ -51,9 +51,9 @@ export const scenes: Record<string, Scene> = {
   'gate-denied': (data) => ({ ...data, access: 'denied' }),
 };
 
-const tabNames: Tab[] = ['live', 'start', 'presets', 'history', 'graphs'];
+const tabNames: Tab[] = ['live', 'start', 'history', 'graphs'];
 
-/// "#scene=paused&tab=presets": the scene (or 'signin', the screen before any of them) and the tab to open on.
+/// "#scene=paused&tab=start": the scene (or 'signin', the screen before any of them) and the tab to open on.
 export function readHash(hash: string): { scene: string; tab: Tab } {
   const asked = new URLSearchParams(hash.replace(/^#/, ''));
   const scene = asked.get('scene') ?? 'running';

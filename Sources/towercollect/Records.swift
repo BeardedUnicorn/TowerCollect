@@ -218,6 +218,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     wave.seconds = waveSeconds
     wave.skippedBefore = skippedBefore
     wave.unseenBefore = unseenBefore
+    wave.tournament = context.tournament
     takeCash(cash, into: &wave)
     emit(wave: wave, stats: taken.map(statsRecord), capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings, disputed: disputedSoFar)
 }
@@ -342,6 +343,7 @@ func queue(_ row: Row) {
     if row.trip != nil, outputView == .dashboard {
         var wave = waveRecord(row.reading)
         if let taken = stampDate(row.capturedAt) { wave.at = taken }
+        wave.tournament = row.context.tournament
         onMain { dashboardModel.record(wave) }
     }
     writeReadyRows()

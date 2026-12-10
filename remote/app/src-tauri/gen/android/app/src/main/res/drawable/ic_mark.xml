@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark (Mark in remote/app/src/ui.tsx): the hexagon and its rising line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp" android:height="20dp" android:viewportWidth="352" android:viewportHeight="392">
+    <group android:translateX="-80" android:translateY="-60">
+        <path
+            android:pathData="M256,96 L394.6,176 L394.6,336 L256,416 L117.4,336 L117.4,176 Z"
+            android:strokeColor="@color/text" android:strokeWidth="26" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path
+            android:pathData="M150,318 L214,272 L262,292 L352,196"
+            android:strokeColor="@color/live" android:strokeWidth="28" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path
+            android:pathData="M352,174 A22,22 0 1,1 352,218 A22,22 0 1,1 352,174 Z"
+            android:fillColor="@color/live" />
+    </group>
+</vector>

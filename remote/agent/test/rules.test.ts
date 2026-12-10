@@ -251,7 +251,7 @@ function status(more: Partial<RemoteStatus> = {}): RemoteStatus {
 
 test('no history gives totals of nothing', () => {
   const empty = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
-  assert.deepEqual(periodTotals([], null, now, midnight), { today: empty, week: empty });
+  assert.deepEqual(periodTotals([], null, now, midnight), { today: empty, yesterday: empty, week: empty });
 });
 
 test('a battle counts toward the day it was last seen in, and its time is clipped to the period', () => {
@@ -265,9 +265,33 @@ test('a battle counts toward the day it was last seen in, and its time is clippe
     // Over the week's edge: the week's, with only its part inside.
     run([battle(now - 7 * day - hour, now - 7 * day + hour, { coinsValue: 10, gems: 1 })]),
   ];
-  const { today, week } = periodTotals(runs, null, now, midnight);
+  const { today, yesterday, week } = periodTotals(runs, null, now, midnight, midnight - day);
   assert.deepEqual(today, { coins: 1000, cells: 50, gems: 5, capturedMs: 2 * hour, battles: 1 });
+  // Yesterday has its own battle, and only the hour before midnight of the one that is today's.
+  assert.deepEqual(yesterday, { coins: 100, cells: 10, gems: 2, capturedMs: 2 * hour + hour, battles: 1 });
   assert.deepEqual(week, { coins: 1110, cells: 60, gems: 8, capturedMs: 2 * hour + 3 * hour + hour, battles: 3 });
+});
+
+test('yesterday is the day before, from its midnight to today\'s', () => {
+  const at = (from: number, coinsValue: number) => run([battle(from, from + hour, { coinsValue })]);
+  const runs = [at(midnight - day - 2 * hour, 1), at(midnight - day, 10), at(midnight - 2 * hour, 100), at(midnight - hour, 1000)];
+  // The last was last seen at midnight itself: it is today's. The first ended before yesterday began.
+  const { today, yesterday } = periodTotals(runs, null, now, midnight, midnight - day);
+  assert.deepEqual(yesterday, { coins: 110, cells: 0, gems: 0, capturedMs: 3 * hour, battles: 2 });
+  assert.deepEqual([today.coins, today.battles, today.capturedMs], [1000, 1, 0]);
+});
+
+test('a change in yesterday alone is a change', () => {
+  const summary = widgetSummary(null, 'none', [], now, midnight);
+  assert.notEqual(widgetKey(summary), widgetKey({ ...summary, yesterday: { ...summary.yesterday!, gems: 5 } }));
+});
+
+test('time with nothing recorded is not time captured', () => {
+  // Nine hours over midnight, the Mac asleep for four of them: from two before midnight to two after.
+  const asleep = battle(midnight - 5 * hour, midnight + 4 * hour, { coinsValue: 7, gaps: [[midnight - 2 * hour, midnight + 2 * hour]] });
+  const { today, yesterday, week } = periodTotals([run([asleep])], null, now, midnight, midnight - day);
+  assert.deepEqual([yesterday.capturedMs, today.capturedMs, week.capturedMs], [3 * hour, 2 * hour, 5 * hour]);
+  assert.deepEqual([yesterday.coins, today.coins], [0, 7]);
 });
 
 test('a battle with no figures read counts as a battle and adds nothing', () => {
