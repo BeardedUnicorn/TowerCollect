@@ -119,6 +119,10 @@ struct RunsKnown: Sendable {
 /// folders to be one run. (After a crash `./capture` takes seconds; by hand it has taken ten.
 /// Longer than half an hour and it is another sitting, even of the same battle.)
 let runJoinGapSeconds = 1800.0
+/// How much longer than the gap the next folder's battle must have run already, by the game's own
+/// clock, to be the battle before it whatever the gap. (The clock may have been read a minute after
+/// the folder's last row, on ROUND STATS.)
+let runClockMarginSeconds = 120.0
 /// How soon after a folder's last line a start after a crash must come to carry it on.
 let runRelaunchGapSeconds = 300.0
 
@@ -130,10 +134,16 @@ extension BattleSummary {
         tier == next.tier && endedAt == nil && !startSeen && next.firstWave > 1 && next.firstWave >= lastWave
     }
 
+    /// How long the battle had run already when its first row was written, by the game's own clock
+    /// (its Real Time, which stands still while the game is paused: the wall's is never less).
+    var clockAtFirstRow: Double? { realTime.flatMap(gameDuration).map { $0 - seconds } }
+
     /// The same battle's later part, from the next folder, is added to this one.
     mutating func absorb(_ later: BattleSummary) {
         rows += later.rows - (later.firstWave == lastWave ? 1 : 0)
         lastWave = max(lastWave, later.lastWave)
+        recorded(at: later.began)
+        gaps += later.gaps
         lastAt = max(lastAt, later.lastAt)
         skipped += later.skipped
         enemies = later.enemies ?? enemies
@@ -162,7 +172,10 @@ extension BattleSummary {
 ///   - it says which folder it carries on from (`continues`), or
 ///   - it was started again after a crash (`relaunch` one more than the run's), for the same
 ///     game, within five minutes of the run's last line, or
-///   - its first battle is the run's last one carried on (`carriesOn`), within half an hour.
+///   - its first battle is the run's last one carried on (`carriesOn`), within half an hour, or
+///     later when the game's clock says it began before the run's last line: only one battle is
+///     fought at a time, so it is the same one. (The game's account of a battle is of all of it, so
+///     a battle in two runs had its first coins counted twice.)
 /// A folder with no rows is part of a run only by the first two; alone it is nothing to show.
 func stitchRuns(_ digests: [FolderDigest], live: String? = nil, liveJoins: Bool? = nil) -> [RunSummary] {
     var runs: [RunSummary] = []
@@ -183,7 +196,8 @@ func stitchRuns(_ digests: [FolderDigest], live: String? = nil, liveJoins: Bool?
             }
             if !joins, !isLive || liveJoins == nil, digest.continues == nil, let before = last.battles.last, let first = digest.battles.first {
                 let gap = first.began.timeIntervalSince(before.lastAt)
-                joins = before.carriesOn(into: first, startSeen: digest.startSeen) && gap > 0 && gap <= runJoinGapSeconds
+                let began = (first.clockAtFirstRow ?? 0) > gap + runClockMarginSeconds
+                joins = before.carriesOn(into: first, startSeen: digest.startSeen) && gap > 0 && (gap <= runJoinGapSeconds || began)
             }
         }
         if joins {
@@ -248,7 +262,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
 
     // The rows: each battle's waves, its last count and its coins.
     var battles: [BattleSummary] = []
-    var lastWave: (tier: Int, wave: Int)? = nil
+    var lastWave: (tier: Int, wave: Int, tournament: Bool)? = nil
     var rowCoins: [Int: String] = [:]
     for object in jsonLines("\(path)/readings.jsonl") {
         let late = object["kind"] as? String == "lateStats"
@@ -256,20 +270,23 @@ func digestFolder(_ path: String) -> FolderDigest? {
             // A count that came after its wave's row: the battle in hand's, as its row was.
             guard !battles.isEmpty else { continue }
         } else {
-            guard let tier = object["tier"] as? Int, let wave = object["panelWave"] as? Int,
+            guard var tier = object["tier"] as? Int, let wave = object["panelWave"] as? Int,
                   let at = (object["capturedAt"] as? String).flatMap(stampDate) else { continue }
+            // A tournament is one battle on one tier, whatever tier a wave of it was read as.
+            let tournament = object["tournament"] as? Bool ?? false
+            if let last = lastWave, last.tournament, tournament, wave >= last.wave { tier = last.tier }
             let again = lastWave.map { $0.tier == tier && $0.wave == wave } ?? false
             if lastWave.map({ wave < $0.wave || tier != $0.tier }) ?? true {
                 battles.append(BattleSummary(id: battles.count + 1, tier: tier, firstWave: wave, lastWave: wave, began: at, lastAt: at))
             }
             let index = battles.count - 1
             battles[index].lastWave = max(battles[index].lastWave, wave)
-            battles[index].lastAt = max(battles[index].lastAt, at)
+            battles[index].recorded(at: at)
             if !again {
                 battles[index].rows += 1
                 if object["battle"] != nil { battles[index].skipped += object["wavesSkippedBefore"] as? Int ?? 0 }
             }
-            lastWave = (tier, wave)
+            lastWave = (tier, wave, tournament)
             digest.lastAt = max(digest.lastAt, at)
         }
         let index = battles.count - 1
@@ -323,7 +340,8 @@ func digestFolder(_ path: String) -> FolderDigest? {
 /// The digests kept from one start of the tool to the next, by folder name, each with what its
 /// files measured when it was read.
 private struct DigestCache: Codable {
-    var version = 1
+    /// Raised when a folder comes to be read otherwise, so that all are read again.
+    var version = 2
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

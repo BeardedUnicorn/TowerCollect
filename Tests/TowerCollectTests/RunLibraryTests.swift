@@ -115,6 +115,115 @@ final class MadeUpRuns {
         #expect(stitchRuns(runs.digests()).map { $0.id } == [first, later])
     }
 
+    /// The game's own clock tells a battle taken up again hours later from another one: one that had
+    /// run longer than the gap began before the gap did.
+    @Test func aBattleTakenUpHoursLaterIsTheSameByTheGamesClock() throws {
+        /// A folder of a battle's first waves, and two hours later one of later waves, its battle
+        /// having run as long as `clock` says (or not saying).
+        func made(_ clock: String?) -> (MadeUpRuns, first: String, second: String) {
+            let runs = MadeUpRuns()
+            let first = runs.folder(at: 36000, waves: Array(1...20))
+            let sweep = clock.map { [#"{"at":"\#(MadeUpRuns.stamp(43455))-000","kind":"statsSweep","title":"Tier7-Wave505","sections":{"Battle Report":{"Coins Earned":"505.00M","Real Time":"\#($0)"}}}"#] } ?? []
+            return (runs, first, runs.folder(at: 43400, waves: Array(500...505), sweeps: sweep))
+        }
+        let (runs, first, second) = made("2h 5m 0s")
+        let joined = stitchRuns(runs.digests())
+        #expect(joined.map { $0.folders } == [[first, second]] && joined[0].restarts == 1)
+        // One battle, whose coins are the game's account of all of it, and not that and its beginning's.
+        #expect(joined[0].battles.map { "\($0.firstWave)–\($0.lastWave)" } == ["1–505"] && joined[0].battles[0].coins == "505.00M")
+        // The two hours between are not taken for time recorded.
+        let gap = try #require(joined[0].battles[0].gaps.first)
+        #expect(joined[0].battles[0].gaps.count == 1 && gap.from == stampDate(MadeUpRuns.stamp(36200)) && gap.to == stampDate(MadeUpRuns.stamp(43410)))
+        // The run opened has it as the list has.
+        let library = RunLibrary(root: runs.root, cacheFolder: nil)
+        library.readNow()
+        #expect(library.openNow(first)?.battles == joined[0].battles)
+        library.close()
+        // A battle that had run for less than the gap, or within a minute or two of it, is another; so
+        // is one whose clock was not read.
+        for clock in ["1h 50m 0s", "2h 1m 0s", nil] {
+            let (runs, first, second) = made(clock)
+            #expect(stitchRuns(runs.digests()).map { $0.folders } == [[first], [second]], "\(clock ?? "no clock")")
+        }
+    }
+
+    /// A long time with no row (the Mac asleep, the game left paused) is told apart from the rest.
+    @Test func aLongTimeWithNothingRecordedIsAGap() {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [1])
+        func row(_ wave: Int, _ at: Int) -> String {
+            #"{"capturedAt":"\#(MadeUpRuns.stamp(at))","tier":7,"panelWave":\#(wave),"complete":true,"reader":"match","battle":1}"#
+        }
+        try? [row(1, 36010), row(2, 36300), row(3, 39900), row(4, 39910), row(1, 45000)].joined(separator: "\n")
+            .write(toFile: "\(runs.root)/\(name)/readings.jsonl", atomically: true, encoding: .utf8)
+        let digest = digestFolder("\(runs.root)/\(name)")
+        // Five minutes is a long wave; an hour is not. What goes by between two battles is neither's.
+        #expect(digest?.battles.map { $0.gaps.count } == [1, 0])
+        #expect(digest?.battles.first?.gaps.first?.to.timeIntervalSince(digest!.battles[0].gaps[0].from) == 3600)
+        let model = CaptureModel()
+        model.replaying = true
+        for step in replaySteps("\(runs.root)/\(name)") { model.replay(step) }
+        #expect(model.battles == digest?.battles)
+    }
+
+    /// A tournament is one battle on one tier: a wave of it read as another tier's is its own still.
+    @Test func aTournamentsWaveReadAsAnotherTiersBeginsNoBattle() {
+        let runs = MadeUpRuns()
+        func battles(_ rows: [(tier: Int, wave: Int)], tournament: Bool) -> [String] {
+            let name = runs.folder(at: 36000, waves: [1])
+            let lines = rows.enumerated().map { index, row in
+                #"{"capturedAt":"\#(MadeUpRuns.stamp(36010 + 10 * index))","tier":\#(row.tier),"panelWave":\#(row.wave),"complete":true,"reader":"match","battle":1"# + (tournament ? #","tournament":true}"# : "}")
+            }
+            try? lines.joined(separator: "\n").write(toFile: "\(runs.root)/\(name)/readings.jsonl", atomically: true, encoding: .utf8)
+            let digest = digestFolder("\(runs.root)/\(name)")
+            let model = CaptureModel()
+            model.replaying = true
+            for step in replaySteps("\(runs.root)/\(name)") { model.replay(step) }
+            #expect(model.battles == digest?.battles)
+            return (digest?.battles ?? []).map { "T\($0.tier) \($0.firstWave)–\($0.lastWave)" }
+        }
+        #expect(battles([(5, 700), (5, 701), (7, 702)], tournament: true) == ["T5 700–702"])
+        // The next battle starts at its first wave again; and out of a tournament another tier is another battle.
+        #expect(battles([(5, 700), (5, 701), (7, 1), (7, 2)], tournament: true) == ["T5 700–701", "T7 1–2"])
+        #expect(battles([(5, 700), (5, 701), (7, 702)], tournament: false) == ["T5 700–701", "T7 702–702"])
+    }
+
+    /// The counter's misreadings and the gems of other things are no battle's: a claim adds what it pays.
+    @Test func aClaimAddsNoMoreGemsThanItPays() {
+        #expect(gemsPaid("adGems", claimed: 1, before: 697, after: 703) == 6)
+        #expect(gemsPaid("floatingGem", claimed: nil, before: 703, after: 705) == 2)
+        #expect(gemsPaid("adGems", claimed: 1, before: 10, after: 13) == 3)
+        #expect(gemsPaid("adGems", claimed: 3, before: 10, after: 28) == 18)
+        // 5 gems and then the cells' line, 939.84M; 3,287 read as 800; a counter that was read as 0.
+        #expect(gemsPaid("floatingGem", claimed: nil, before: 5, after: 939) == 2)
+        #expect(gemsPaid("adGems", claimed: 1, before: 800, after: 3293) == 6)
+        #expect(gemsPaid("adGems", claimed: 1, before: 4483, after: 0) == 0)
+        #expect(gemsPaid("adGems", claimed: 1, before: nil, after: 700) == nil)
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...5), events: [
+            runs.event(36020, "floatingGem", #""found":true,"gemsBefore":5,"gemsAfter":939"#),
+            runs.event(36030, "adGems", #""claimed":1,"gemsBefore":7,"gemsAfter":13"#),
+        ])
+        #expect(digestFolder("\(runs.root)/\(name)")?.battles.first?.gems == 8)
+        #expect(gameEvent("floatingGem", ["found": true, "gemsBefore": 5, "gemsAfter": 939])?.gems == 2)
+    }
+
+    /// A figure misread in its letters is put right where it can only be one.
+    @Test func aReportsFigureIsPutRightWhereItCanOnlyBeOne() {
+        for (name, read, meant) in [("Coins Earned", "530.26k", "530.26K"), ("Coins Per Hour", "2.19฿", "2.19B"), ("Real Time", "6h14m 32s", "6h 14m 32s"),
+                                    ("Game Time", "44m12s", "44m 12s"), ("Real Time", "335", "33s"), ("Real Time", "95", "9s"), ("Real Time", "6h 59m 445", "6h 59m 44s")] {
+            #expect(reportFigure(name, read) == meant)
+        }
+        // What is written right, or could be more than one thing, is left as it is.
+        for (name, text) in [("Coins Earned", "335"), ("Coins Earned", "0"), ("Coins Earned", "19.44B"), ("Real Time", "5h 52m 8s"), ("Game Time", "1d 0h 39m 13s"),
+                             ("Real Time", "5"), ("Real Time", "995"), ("Coins Earned", "13.910"), ("Cells Earned", "k")] {
+            #expect(reportFigure(name, text) == text)
+        }
+        var battle = BattleSummary(id: 1, tier: 14, firstWave: 1, lastWave: 6, began: Date(), lastAt: Date())
+        battle.take(report: ["Coins Earned": "530.26k", "Real Time": "335"], from: .roundStats)
+        #expect(battle.coinsAmount == 530_260 && battle.ranSeconds == 33)
+    }
+
     @Test func aLowerWaveAnotherTierOrABattleThatEndedIsANewRun() {
         let runs = MadeUpRuns()
         let first = runs.folder(at: 36000, waves: Array(100...110))
