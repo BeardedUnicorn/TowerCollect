@@ -67,6 +67,18 @@ export function dissonantAsked(value: unknown): DissonantChoice | null | undefin
   return typeof value === 'string' && (dissonantChoices as string[]).includes(value) ? (value as DissonantChoice) : null;
 }
 
+/// Whether something is listening on a Unix socket: an agent already running takes its tool
+/// there. A file nobody answers on (left by an agent that was killed) is not one.
+export function someoneListens(path: string, connect: (path: string) => { once(event: string, heard: () => void): unknown; destroy(): void; setTimeout(ms: number, late: () => void): unknown }): Promise<boolean> {
+  return new Promise((answer) => {
+    const socket = connect(path);
+    const say = (there: boolean) => { socket.destroy(); answer(there); };
+    socket.once('connect', () => say(true));
+    socket.once('error', () => say(false));
+    socket.setTimeout(1000, () => say(false));
+  });
+}
+
 /// What `towercollect --card-preset` printed: whether the game's card preset was switched, what
 /// to say of it, and the presets the Cards screen showed. Its last line is one of JSON; with none
 /// that can be read, the switch is not known to have been made.

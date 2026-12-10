@@ -1,7 +1,10 @@
+import { connect, createServer } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, someoneListens, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -192,4 +195,14 @@ test('what the one-off card switch printed is what the phone is told', () => {
   });
   assert.equal(cardSwitchSaid('').done, false);
   assert.equal(cardSwitchSaid('not json').message, 'the tool did not say how the switch went');
+});
+
+test('an agent already listening is found, and a socket file nobody answers on is not', async () => {
+  const path = `${mkdtempSync(`${tmpdir()}/tc-agent-`)}/remote.sock`;
+  assert.equal(await someoneListens(path, (at) => connect(at)), false);
+  const server = createServer(() => {});
+  await new Promise<void>((up) => server.listen(path, up));
+  assert.equal(await someoneListens(path, (at) => connect(at)), true);
+  await new Promise<void>((down) => server.close(() => down()));
+  assert.equal(await someoneListens(path, (at) => connect(at)), false);
 });
