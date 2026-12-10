@@ -14,7 +14,7 @@
 import type { Collect, DissonantChoice } from '@towercollect/protocol';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, unlinkSync } from 'node:fs';
-import { createServer, type Socket } from 'node:net';
+import { connect, createServer, type Socket } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,7 @@ import {
   type ToTool,
   type ViewRequest,
 } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, refusal, withoutAsked, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
+import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, someoneListens, dissonantAsked, refusal, withoutAsked, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from './rules.ts';
 
 // MARK: - Where things are
 
@@ -677,6 +677,12 @@ function watchDevices() {
 // MARK: - Start
 
 async function main() {
+  // One agent to a Mac. Two would each do every command the phone sends: two captures started
+  // and tapping the same game, two tools switching the cards at once (2026-12-09).
+  if (existsSync(socketFile) && (await someoneListens(socketFile, (path) => connect(path)))) {
+    say('another agent is already running on this Mac (it is listening on ' + socketFile + '). Stop that one first: two would each do every command.');
+    process.exit(1);
+  }
   const server = listen();
   // The history and the viewer are the tool's to give: it is built first, while the database
   // is being reached (a capture started from the phone builds the tool too, by ./capture).
