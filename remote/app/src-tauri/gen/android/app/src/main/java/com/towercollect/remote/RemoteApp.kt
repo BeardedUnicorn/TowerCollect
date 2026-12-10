@@ -23,6 +23,7 @@ class RemoteApp : Application() {
             channel.description = "A battle ended, the capture stopped, or text recognition is failing."
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
+        WidgetPreview.keepFresh(this)
     }
 
     companion object {

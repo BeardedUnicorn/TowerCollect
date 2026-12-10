@@ -5,9 +5,11 @@
          a live run, a paused one, coins, gems. -->
     <color name="ink">#FF0B0B0D</color>
     <color name="panel">#FF141417</color>
+    <color name="tile">#FF1C1C21</color>
     <color name="rule">#FF33333B</color>
     <color name="text">#FFF2EFE6</color>
     <color name="muted">#FFA3A2AB</color>
+    <color name="idle">#FF8A8994</color>
     <color name="live">#FF3DDC84</color>
     <color name="paused">#FFFFB224</color>
     <color name="coins">#FFFFCF5A</color>

@@ -5,20 +5,35 @@
     <string name="widget_run_description">"The run in hand: its tier and wave, and the coins the battle has earned."</string>
     <string name="widget_stats_name">"Today and 7 days"</string>
     <string name="widget_stats_description">"Coins, cells and gems earned and the time captured, today and in the last seven days."</string>
-    <!-- What the widgets say. -->
+    <!-- What the widgets say. A time is the one the figures are from. -->
     <string name="widget_tier">"Tier %1$s"</string>
-    <string name="widget_wave">"Wave %1$s"</string>
+    <string name="widget_tier_label">"Tier"</string>
+    <string name="widget_wave">"Wave"</string>
+    <string name="widget_wave_at">"Wave at %1$s"</string>
+    <string name="widget_wave_on">"Wave on %1$s"</string>
+    <string name="widget_wave_figure">"Wave %1$s"</string>
+    <string name="widget_paused_at">"Paused at %1$s"</string>
+    <string name="widget_capturing">"Capturing"</string>
     <string name="widget_paused">"Paused"</string>
+    <string name="widget_starting">"Starting"</string>
+    <string name="widget_stopping">"Stopping"</string>
+    <string name="widget_running">"Running"</string>
+    <string name="widget_out_of_date">"Out of date"</string>
     <string name="widget_idle">"No capture running"</string>
     <string name="widget_unfilled">"Open the app once to fill this in"</string>
-    <string name="widget_coins_earned">"%1$s coins"</string>
-    <string name="widget_coins_per_hour">"%1$s/h"</string>
-    <string name="widget_coins_today">"%1$s coins today"</string>
-    <string name="widget_no_coins">"No coins read yet"</string>
+    <string name="widget_coins_earned">"Coins earned"</string>
+    <string name="widget_coins_per_hour">"Coins / hour"</string>
+    <string name="widget_rate">"%1$s/h"</string>
+    <string name="widget_coins_figure">"%1$s coins"</string>
+    <string name="widget_cells_figure">"%1$s cells"</string>
+    <string name="widget_gems_figure">"%1$s gems"</string>
+    <string name="widget_today_at">"today at %1$s"</string>
+    <string name="widget_on_day">"on %1$s"</string>
+    <string name="widget_no_coins">"No coins yet"</string>
+    <string name="widget_open_app">"Open the app once"</string>
+    <string name="widget_earned">"Earned"</string>
     <string name="widget_today">"Today"</string>
     <string name="widget_week">"7 days"</string>
-    <string name="widget_coins">"Coins"</string>
     <string name="widget_cells">"Cells"</string>
     <string name="widget_gems">"Gems"</string>
-    <string name="widget_captured">"Captured"</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pill's dot. White: the widget colours it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <size android:width="7dp" android:height="7dp" />
+    <solid android:color="#FFFFFFFF" />
+</shape>
