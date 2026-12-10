@@ -23,7 +23,7 @@ import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initializeApp, setLogLevel } from 'firebase/app';
+import { deleteApp, initializeApp, setLogLevel, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, initializeAuth, onIdTokenChanged, type Auth, type User } from 'firebase/auth';
 import { connectDatabaseEmulator, get, getDatabase, ref, remove, set, type Database } from 'firebase/database';
 import { Agent } from './agent.ts';
@@ -92,45 +92,78 @@ function machineId(): string {
 
 const keep: Keep = emulator ? fileKeep(`${support}/sign-in.json`) : keychain;
 
-async function login(config: WebConfig) {
-  log.say('sign-in', 'opening a window in the browser to sign in (five minutes)');
-  const user = await askToSignIn(config, {
-    emulator: emulator ? signInEmulator : undefined,
-    // (TOWER_REMOTE_NO_BROWSER=1: no window is opened, and its address is only said.)
-    ...(env.TOWER_REMOTE_NO_BROWSER === '1' ? { open: () => {} } : {}),
-    // (Printed, and not logged: the address has the window's one-time code in it.)
-    opened: (address) => console.log(`                     if it does not open, go to ${address}`),
-  }).catch((problem) => stop(`not signed in: ${words(problem)}`, 2));
-  await keep.write(JSON.stringify(user)).catch((problem) => stop(`signed in, but it could not be kept: ${words(problem)}`, 2));
-}
+interface SignedIn { app: FirebaseApp; auth: Auth; user: User; db: Database }
 
-interface SignedIn { auth: Auth; user: User; db: Database }
-
-/// Signed in as last time, or the program ends saying what to do.
-async function signedIn(config: WebConfig): Promise<SignedIn> {
+/// The sign-in kept on this Mac, taken up again, or null when there is none that is any good.
+async function restored(config: WebConfig): Promise<SignedIn | null> {
   const app = initializeApp(config);
   const auth = initializeAuth(app, { persistence: persistence(keep) });
   if (emulator) connectAuthEmulator(auth, signInEmulator, { disableWarnings: true });
   await auth.authStateReady();
   const user = auth.currentUser;
-  if (!user) return stop((await keep.read()) === null ? 'nobody is signed in on this Mac: run pnpm agent --login' : 'the sign-in kept on this Mac is no longer good: run pnpm agent --login', 2);
+  if (!user) {
+    await deleteApp(app);
+    return null;
+  }
   const db = getDatabase(app);
   if (emulator) connectDatabaseEmulator(db, '127.0.0.1', 9000);
-  return { auth, user, db };
+  return { app, auth, user, db };
+}
+
+/// Signed in as last time, or the program ends saying what to do.
+async function signedIn(config: WebConfig): Promise<SignedIn> {
+  const kept = (await keep.read()) !== null;
+  const account = await restored(config);
+  return account ?? stop(kept ? 'the sign-in kept on this Mac is no longer good: run pnpm agent --login' : 'nobody is signed in on this Mac: run pnpm agent --login', 2);
 }
 
 const named = (user: User) => user.email ?? user.uid;
 const refused = (problem: unknown) => /permission.denied/i.test(words(problem));
 
-/// Ends the program when the account has not been let in. (A database not reached yet is no refusal.)
-async function checkLetIn({ user, db }: SignedIn) {
+/// Why the account may not be used here, or null when it may. (A database not reached yet is no refusal.)
+async function notLetIn({ user, db }: SignedIn): Promise<string | null> {
   try {
     await get(ref(db, `${accountRoot(user.uid)}/${branch.agent}`));
+    return null;
   } catch (problem) {
-    if (!refused(problem)) return;
-    stop(`${named(user)} has not been let in to this TowerCollect` + (user.emailVerified ? '' : ' (its email address has not been shown to be its own either)')
-      + `. Its owner can, with: pnpm agent --invite ${user.email ?? 'your email'}`, 2);
+    if (!refused(problem)) return null;
+    return `${named(user)} has not been let in to this TowerCollect` + (user.emailVerified ? '' : ' (its email address has not been shown to be its own either)')
+      + `. Its owner can, with: pnpm agent --invite ${user.email ?? 'your email'}`;
   }
+}
+
+/// Signs in, in a window of the browser. The window is told how it went here, and stays for
+/// another try when the account has not been let in.
+async function login(config: WebConfig): Promise<SignedIn> {
+  log.say('sign-in', 'opening a window in the browser to sign in (five minutes)');
+  let account: SignedIn | null = null;
+  await askToSignIn(config, {
+    emulator: emulator ? signInEmulator : undefined,
+    // (TOWER_REMOTE_NO_BROWSER=1: no window is opened, and its address is only said.)
+    ...(env.TOWER_REMOTE_NO_BROWSER === '1' ? { open: () => {} } : {}),
+    // (Printed, and not logged: the address has the window's one-time code in it.)
+    opened: (address) => console.log(`                     if it does not open, go to ${address}`),
+    async accept(user) {
+      try {
+        await keep.write(JSON.stringify(user));
+      } catch (problem) {
+        log.warn('sign-in', words(problem));
+        return { status: 500, text: 'Signed in, but the Mac could not keep the sign-in. The Terminal says why.' };
+      }
+      const tried = await restored(config);
+      if (!tried) return { status: 500, text: 'The sign-in did not hold. Try again.' };
+      const why = await notLetIn(tried);
+      if (why === null) {
+        account = tried;
+        return null;
+      }
+      log.warn('sign-in', why);
+      await tried.auth.signOut();
+      await deleteApp(tried.app);
+      return { status: 409, text: why };
+    },
+  }).catch((problem) => stop(`not signed in: ${words(problem)}`, 2));
+  return account!;
 }
 
 async function invite({ db }: SignedIn, email: string, letIn: boolean): Promise<never> {
@@ -153,10 +186,10 @@ async function run(login_: boolean, config: WebConfig) {
     stop(`another agent is already running on this Mac (it is listening on ${socketFile}). Stop that one first: two would each do every command.`, 1);
   }
   if (emulator) log.say('agent', 'using the Firebase emulators on this Mac: nothing goes to the cloud');
-  if (login_) await login(config);
-  const account = await signedIn(config);
+  const account = login_ ? await login(config) : await signedIn(config);
+  const why = login_ ? null : await notLetIn(account);
+  if (why) stop(why, 2);
   log.event('sign-in', `signed in as ${named(account.user)}`);
-  await checkLetIn(account);
 
   let awake: Awake | null = null;
   let leaving = false;

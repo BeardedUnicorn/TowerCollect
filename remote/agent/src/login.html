@@ -3,56 +3,218 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · TowerCollect agent</title>
+<meta name="color-scheme" content="dark">
+<title>Sign in · TowerCollect</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0b0d'/%3E%3Cg fill='none' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M256 96l138.6 80v160L256 416 117.4 336V176z' stroke='%23f2efe6' stroke-width='22'/%3E%3Cpath d='M150 318l64-46 48 20 90-96' stroke='%233ddc84' stroke-width='24'/%3E%3C/g%3E%3C/svg%3E">
 <style nonce="{{nonce}}">
-  :root { color-scheme: dark; --ground: #0b0b0c; --card: #161618; --rule: #2c2c30; --text: #f2f0ea; --dim: #a09f9a; --good: #4ade80; --bad: #ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--ground); color: var(--text); font: 16px/1.5 system-ui, sans-serif; padding: 24px; }
-  main { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--rule); border-radius: 18px; padding: 28px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  p { margin: 0 0 18px; color: var(--dim); }
-  label { display: block; font-size: 14px; color: var(--dim); margin: 0 0 12px; }
-  input { display: block; width: 100%; margin-top: 4px; padding: 11px 12px; font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--rule); border-radius: 10px; }
-  button { font: inherit; width: 100%; padding: 12px; border-radius: 999px; border: 1px solid var(--rule); background: transparent; color: var(--text); cursor: pointer; }
-  button.solid { background: var(--text); color: var(--ground); border-color: var(--text); font-weight: 600; }
-  button.link { width: auto; padding: 8px 4px; border: 0; color: var(--dim); text-decoration: underline; font-size: 14px; }
-  button:disabled { opacity: .5; cursor: default; }
-  input:focus-visible, button:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
-  .or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--dim); font-size: 14px; }
-  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
-  .links { display: flex; justify-content: space-between; margin-top: 8px; }
-  #said { margin: 14px 0 0; min-height: 1.5em; color: var(--dim); }
-  #said.bad { color: var(--bad); }
-  #said.good { color: var(--good); }
+  /* The phone app's own face and colours (remote/app/src/styles.css). Colour means something
+     there, and here: the page has none until the Mac is signed in. */
+  @font-face { font-family: 'Oxanium Variable'; font-display: swap; font-weight: 200 800; src: url('/oxanium.woff2') format('woff2'); }
+  @font-face { font-family: 'Geist Variable'; font-display: swap; font-weight: 100 900; src: url('/geist.woff2') format('woff2'); }
+  @font-face { font-family: 'Geist Mono Variable'; font-display: swap; font-weight: 100 900; src: url('/geist-mono.woff2') format('woff2'); }
+  @font-face { font-family: 'Roboto'; font-display: swap; font-weight: 500; src: url('/roboto.woff2') format('woff2'); }
+  :root {
+    --canvas: #0b0b0d; --surface-1: #141417; --surface-2: #1c1c21; --text: #f2efe6; --text-2: #a3a2ab; --text-3: #8a8994;
+    --live: #3ddc84; --bad: #ff5a6a; --field: #6b6b76; --line: rgba(255, 255, 255, .09); --line-2: rgba(255, 255, 255, .17);
+    --display: 'Oxanium Variable', 'Geist Variable', system-ui, sans-serif;
+    --ui: 'Geist Variable', system-ui, -apple-system, sans-serif;
+    --mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--canvas); color: var(--text); font: 16px/1.5 var(--ui); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
   [hidden] { display: none !important; }
+
+  .page { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(420px, 1fr); }
+
+  /* The tower, and the rings of its range */
+  .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; border-right: 1px solid var(--line); }
+  .rings, .mark { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .rings { width: 1400px; height: 1400px; max-width: none; fill: none; stroke: var(--text); stroke-width: 1; mask-image: radial-gradient(circle, #000 12%, transparent 62%); }
+  .rings polygon { vector-effect: non-scaling-stroke; --o: .2; opacity: calc(var(--o) * var(--lift, 1)); transform-origin: 0 0; animation: ring .9s var(--ease) backwards; }
+  .rings polygon:nth-child(2) { animation-delay: 70ms; --o: .17; }
+  .rings polygon:nth-child(3) { animation-delay: 140ms; --o: .14; }
+  .rings polygon:nth-child(4) { animation-delay: 210ms; --o: .12; }
+  .rings polygon:nth-child(5) { animation-delay: 280ms; --o: .1; }
+  .rings polygon:nth-child(6) { animation-delay: 350ms; --o: .09; }
+  @keyframes ring { from { opacity: 0; transform: scale(.86); } }
+
+  .mark { width: 132px; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .mark .hex { stroke: var(--text); stroke-width: 18; fill: var(--canvas); }
+  .mark .trend { stroke: var(--field); stroke-width: 20; stroke-dasharray: 1; }
+  .mark .dot { fill: var(--field); }
+  .busy .mark { animation: wait 1.4s ease-in-out infinite; }
+  @keyframes wait { 50% { opacity: .45; } }
+
+  .name { position: absolute; left: 40px; bottom: 34px; font: 600 22px/1 var(--display); letter-spacing: .01em; }
+  .name span { color: var(--text-2); font-weight: 500; }
+
+  /* What is asked for */
+  main { display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(28px, 6vw, 88px); }
+  section { width: 100%; max-width: 372px; animation: rise .5s var(--ease) backwards; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  h1 { font: 600 36px/1.1 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+  h1:focus { outline: none; }
+  .lede { margin-top: 10px; color: var(--text-2); text-wrap: pretty; }
+  .lede b, .lede strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:disabled { cursor: default; }
+  :is(button, input):focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  .button { position: relative; width: 100%; min-height: 52px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface-2); font-weight: 600; transition: background .15s, border-color .15s, transform .1s; }
+  .button:hover:not(:disabled) { background: #26262d; }
+  .button:active:not(:disabled) { transform: translateY(1px); }
+  .button.solid { background: var(--text); border-color: var(--text); color: var(--canvas); }
+  .button.solid:hover:not(:disabled) { background: #fff; border-color: #fff; }
+  .button svg { width: 20px; height: 20px; flex: none; }
+  .busy .button:disabled { opacity: .45; }
+  .busy .button.pressed { opacity: 1; color: transparent; }
+  .busy .button.pressed svg { visibility: hidden; }
+  .busy .button.pressed::after { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--field); border-top-color: transparent; animation: turn .7s linear infinite; }
+  .busy .button.solid.pressed::after { border-color: var(--canvas); border-top-color: transparent; }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  /* Google's own button, as Google has it drawn (its branding guidelines, the light one). */
+  .google { position: relative; width: 100%; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid #747775; border-radius: 4px; background: #fff; color: #1f1f1f; font: 500 14px/20px 'Roboto', arial, sans-serif; letter-spacing: .25px; white-space: nowrap; transition: background-color .218s, box-shadow .218s; }
+  .google svg { width: 20px; height: 20px; flex: none; }
+  .google:hover:not(:disabled) { background: #f7f8f8; box-shadow: 0 1px 2px 0 rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15); }
+  .google:active:not(:disabled) { background: #eceded; }
+  .busy .google:disabled:not(.pressed) { opacity: .45; }
+  .busy .google.pressed { color: transparent; }
+  .busy .google.pressed svg { visibility: hidden; }
+  .busy .google.pressed::after { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #1f1f1f; border-top-color: transparent; animation: turn .7s linear infinite; }
+  .quiet { min-height: 44px; font-size: 14px; color: var(--text-2); text-decoration: underline; text-decoration-color: var(--field); text-underline-offset: 4px; }
+  .quiet:hover:not(:disabled) { color: var(--text); text-decoration-color: currentColor; }
+  .links { display: flex; justify-content: space-between; gap: 20px; margin-top: 8px; }
+
+  .first { margin-top: 30px; }
+  .or { display: flex; align-items: center; gap: 14px; margin: 22px 0 18px; font-size: 14px; color: var(--text-3); }
+  .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+  form { display: grid; gap: 16px; }
+  label { display: block; font-size: 14px; font-weight: 500; }
+  .field { position: relative; display: block; margin-top: 6px; }
+  input { width: 100%; min-height: 50px; padding: 0 14px; font: 400 16px var(--ui); color: var(--text); background: var(--surface-1); border: 1px solid var(--field); border-radius: 12px; }
+  input:hover { border-color: var(--text-3); }
+  input:focus-visible { outline-offset: 1px; border-color: transparent; }
+  input:-webkit-autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0 99px var(--surface-1) inset; }
+  #password { padding-right: 74px; }
+  .peek { position: absolute; inset: 0 0 0 auto; padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--text-2); border-radius: 12px; }
+  .peek:hover { color: var(--text); }
+  .hint { display: block; margin-top: 6px; font-weight: 400; color: var(--text-2); }
+
+  .notice { --tone: var(--bad); margin-top: 16px; padding: 12px 14px; font-size: 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--tone) 34%, transparent); background: color-mix(in srgb, var(--tone) 10%, transparent); }
+  .notice.plain { --tone: var(--text); }
+
+  .command { display: flex; align-items: center; gap: 12px; margin: 18px 0; padding: 6px 6px 6px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface-1); }
+  .command code { flex: 1; min-width: 0; padding: 8px 0; font: 14px/1.5 var(--mono); overflow-wrap: anywhere; }
+  .command button { align-self: stretch; min-height: 40px; min-width: 72px; padding: 0 12px; font-size: 14px; font-weight: 600; border-radius: 8px; background: var(--surface-2); }
+  .command button:hover { background: #26262d; }
+
+  /* Signed in: the one place there is colour */
+  .who { display: flex; align-items: center; gap: 12px; margin-top: 26px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--live) 38%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--live) 8%, transparent); font-weight: 600; }
+  .who span { overflow-wrap: anywhere; min-width: 0; }
+  .who i { width: 10px; height: 10px; border-radius: 50%; background: var(--live); flex: none; }
+  .next { margin-top: 26px; padding: 0; list-style: none; display: grid; gap: 14px; color: var(--text-2); }
+  .next b { display: block; color: var(--text); font-weight: 600; }
+
+  .signed .mark .trend { stroke: var(--live); animation: draw .8s var(--ease) .1s backwards; }
+  .signed .mark .dot { fill: var(--live); transform-box: fill-box; transform-origin: center; animation: pop .45s var(--ease) .75s backwards; }
+  .signed .rings { --lift: 2.2; }
+  .signed .rings polygon { stroke: var(--live); animation: wave 1.5s var(--ease) .75s backwards; }
+  .signed .rings polygon:nth-child(2) { animation-delay: .85s; }
+  .signed .rings polygon:nth-child(3) { animation-delay: .95s; }
+  .signed .rings polygon:nth-child(4) { animation-delay: 1.05s; }
+  .signed .rings polygon:nth-child(5) { animation-delay: 1.15s; }
+  .signed .rings polygon:nth-child(6) { animation-delay: 1.25s; }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(0); } }
+  @keyframes wave { 0% { stroke: var(--text); } 35% { stroke: var(--live); opacity: .75; } }
+
+  @media (max-width: 860px) {
+    .page { grid-template-columns: 1fr; grid-template-rows: 210px 1fr; }
+    .stage { position: relative; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .rings { width: 760px; height: 760px; }
+    .mark { width: 84px; }
+    .name { left: 28px; bottom: 20px; font-size: 18px; }
+    main { justify-content: flex-start; align-items: center; padding: 36px 28px 48px; }
+    h1 { font-size: 32px; }
+  }
+  @media (max-height: 640px) and (min-width: 861px) { main { justify-content: flex-start; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition: none !important; } .busy .button.pressed::after { animation-duration: 1.4s !important; } }
 </style>
 </head>
 <body>
-<main>
-  <section id="in">
-    <h1>Sign in to the agent</h1>
-    <p>Use the same account as on your phone.</p>
-    <button type="button" class="solid" id="google">Sign in with Google</button>
-    <div class="or">or</div>
-    <form id="form">
-      <label>Email<input id="email" type="email" autocomplete="username" required></label>
-      <label>Password<input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
-      <button type="submit" id="submit">Sign in</button>
-      <div class="links"><button type="button" class="link" id="create">Create an account</button><button type="button" class="link" id="forgot">Forgot password?</button></div>
-    </form>
-  </section>
-  <section id="verify" hidden>
-    <h1>Check your email</h1>
-    <p>A link is on its way to <b id="address"></b>. Open it, then come back here.</p>
-    <button type="button" class="solid" id="verified">I have opened it</button>
-    <div class="links"><button type="button" class="link" id="again">Send it again</button><button type="button" class="link" id="other">Use another account</button></div>
-  </section>
-  <section id="done" hidden>
-    <h1>Signed in</h1>
-    <p>The agent is signed in as <b id="who"></b>. You can close this window and go back to the Terminal.</p>
-  </section>
-  <p id="said" role="status" aria-live="polite"></p>
-</main>
+<div class="page">
+  <div class="stage">
+    <svg class="rings" viewBox="-700 -700 1400 1400" aria-hidden="true">
+      <polygon points="0,-130 112.6,-65 112.6,65 0,130 -112.6,65 -112.6,-65"/>
+      <polygon points="0,-215 186.2,-107.5 186.2,107.5 0,215 -186.2,107.5 -186.2,-107.5"/>
+      <polygon points="0,-315 272.8,-157.5 272.8,157.5 0,315 -272.8,157.5 -272.8,-157.5"/>
+      <polygon points="0,-430 372.4,-215 372.4,215 0,430 -372.4,215 -372.4,-215"/>
+      <polygon points="0,-560 485,-280 485,280 0,560 -485,280 -485,-280"/>
+      <polygon points="0,-690 597.6,-345 597.6,345 0,690 -597.6,345 -597.6,-345"/>
+    </svg>
+    <svg class="mark" viewBox="96 76 320 360" aria-hidden="true">
+      <polygon class="hex" points="256,96 394.6,176 394.6,336 256,416 117.4,336 117.4,176"/>
+      <polyline class="trend" points="150,318 214,272 262,292 352,196" pathLength="1"/>
+      <circle class="dot" cx="352" cy="196" r="20"/>
+    </svg>
+    <p class="name">TowerCollect <span>Agent</span></p>
+  </div>
+
+  <main>
+    <section id="in">
+      <h1 tabindex="-1" data-in="Sign in" data-new="Create an account">Sign in</h1>
+      <p class="lede" id="lede" data-in="Use the same account as on your phone, so the two can find each other." data-new="The owner of this TowerCollect also has to invite your address.">Use the same account as on your phone, so the two can find each other.</p>
+      <div class="first">
+        <button type="button" class="google" id="google">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.540 0 6.710 1.220 9.210 3.6l6.850-6.850C35.9 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.5 24 9.5z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.3-8.160 2.3-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>
+          <span>Sign in with Google</span>
+        </button>
+        <p class="or">or with your email</p>
+        <form id="form" novalidate>
+          <label>Email<span class="field"><input id="email" type="email" autocomplete="username" spellcheck="false" autocapitalize="none" required></span></label>
+          <label>Password<span class="field"><input id="password" type="password" autocomplete="current-password" required><button type="button" class="peek" id="peek" aria-pressed="false">Show</button></span><span class="hint" id="hint" hidden>At least six characters.</span></label>
+          <button type="submit" class="button" id="submit" data-in="Sign in" data-new="Create account">Sign in</button>
+        </form>
+        <div class="links"><button type="button" class="quiet" id="swap" data-in="Create an account" data-new="I already have an account">Create an account</button><button type="button" class="quiet" id="forgot">Forgot password?</button></div>
+      </div>
+    </section>
+
+    <section id="verify" hidden>
+      <h1 tabindex="-1">Check your email</h1>
+      <p class="lede">We sent a link to <b class="address"></b>. Open it to show the address is yours. This page goes on by itself.</p>
+      <div class="first"><button type="button" class="button" id="verified">Check now</button></div>
+      <div class="links"><button type="button" class="quiet" id="again">Send it again</button><button type="button" class="quiet other">Use another account</button></div>
+    </section>
+
+    <section id="refused" hidden>
+      <h1 tabindex="-1">You're not invited yet</h1>
+      <p class="lede">The owner of this TowerCollect has to let <b class="address"></b> in. They can do it on their Mac:</p>
+      <p class="command"><code id="invite"></code><button type="button" class="copy">Copy</button></p>
+      <button type="button" class="button solid" id="retry">Try again</button>
+      <div class="links"><button type="button" class="quiet other">Use another account</button></div>
+    </section>
+
+    <section id="done" hidden>
+      <h1 tabindex="-1">This Mac is signed in</h1>
+      <p class="who"><i></i><span class="address"></span></p>
+      <ul class="next">
+        <li><b>On your phone</b>Sign in to TowerCollect with this account.</li>
+        <li><b>On this Mac</b>The agent is running in the Terminal. You can close this window.</li>
+      </ul>
+    </section>
+
+    <section id="over" hidden>
+      <h1 tabindex="-1">This window has expired</h1>
+      <p class="lede">The agent is no longer waiting for a sign-in. To start again, run this in the Terminal:</p>
+      <p class="command"><code>pnpm agent --login</code><button type="button" class="copy">Copy</button></p>
+    </section>
+
+    <section aria-live="polite" id="live"><p class="notice" id="said" hidden></p></section>
+  </main>
+</div>
+
 <script type="application/json" id="config">{{config}}</script>
 <script type="module" nonce="{{nonce}}">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/{{version}}/firebase-app.js';
@@ -61,76 +223,167 @@ import {
   sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut,
 } from 'https://www.gstatic.com/firebasejs/{{version}}/firebase-auth.js';
 
-const { firebase, emulator, code } = JSON.parse(document.getElementById('config').textContent);
+const { firebase, emulator, code, forMs } = JSON.parse(document.getElementById('config').textContent);
 const $ = (id) => document.getElementById(id);
 // Nothing of the sign-in is kept in the browser: it is the agent's.
 const auth = initializeAuth(initializeApp(firebase), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
 if (emulator) connectAuthEmulator(auth, emulator, { disableWarnings: true });
 
 const words = {
-  'auth/invalid-credential': 'That email and password do not match an account.',
-  'auth/wrong-password': 'That email and password do not match an account.',
-  'auth/user-not-found': 'That email and password do not match an account.',
-  'auth/email-already-in-use': 'That email already has an account. Sign in with it, or with Google.',
+  'auth/invalid-credential': 'That email and password don’t match an account.',
+  'auth/wrong-password': 'That email and password don’t match an account.',
+  'auth/user-not-found': 'That email and password don’t match an account.',
+  'auth/invalid-email': 'That isn’t an email address.',
+  'auth/email-already-in-use': 'That email already has an account. Sign in with it instead, or with Google.',
   'auth/weak-password': 'The password needs at least six characters.',
-  'auth/too-many-requests': 'Too many tries. Wait a little and try again.',
-  'auth/network-request-failed': 'Firebase could not be reached. Is this Mac online?',
-  'auth/popup-blocked': 'The browser blocked the Google window. Allow pop-ups for this page and try again.',
-  'auth/operation-not-allowed': 'This way of signing in is not turned on in the Firebase console (Authentication, Sign-in method).',
-  'auth/unauthorized-domain': 'Google sign-in is not allowed from this page yet: add "localhost" in the Firebase console (Authentication, Settings, Authorized domains).',
+  'auth/too-many-requests': 'Too many tries. Wait a little, then try again.',
+  'auth/network-request-failed': 'Firebase can’t be reached. Is this Mac online?',
+  'auth/popup-blocked': 'The browser blocked Google’s window. Allow pop-ups for this page, then try again.',
+  'auth/operation-not-allowed': 'This way of signing in isn’t turned on. In the Firebase console: Authentication, Sign-in method.',
+  'auth/unauthorized-domain': 'Google sign-in isn’t allowed from this page. In the Firebase console, add localhost under Authentication, Settings, Authorized domains.',
 };
-const quiet = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request']);
+const quiet = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled']);
 
-function say(text, tone = '') { $('said').textContent = text; $('said').className = tone; }
-function show(id) { for (const each of ['in', 'verify', 'done']) $(each).hidden = each !== id; }
-async function doing(work) {
-  for (const button of document.querySelectorAll('button')) button.disabled = true;
-  say('One moment…');
-  try {
-    await work();
-  } catch (problem) {
-    say(quiet.has(problem.code) ? '' : words[problem.code] ?? problem.message, 'bad');
-  } finally {
-    for (const button of document.querySelectorAll('button')) button.disabled = false;
-  }
+// MARK: - The page's states
+
+const sections = ['in', 'verify', 'refused', 'done', 'over'];
+const titles = { in: 'Sign in', verify: 'Check your email', refused: 'Not invited yet', done: 'Signed in', over: 'Expired' };
+let shown = 'in';
+
+function show(id) {
+  if (shown === id) return;
+  shown = id;
+  for (const each of sections) $(each).hidden = each !== id;
+  document.body.classList.toggle('signed', id === 'done');
+  document.title = `${titles[id]} · TowerCollect`;
+  say('');
+  // A screen reader is told where it now is.
+  $(id).querySelector('h1').focus();
 }
 
-/// Signed in: an address not shown to be one's own is shown to be, and the agent is told.
-async function go() {
-  const user = auth.currentUser;
-  if (!user.emailVerified) {
-    $('address').textContent = user.email;
-    show('verify');
-    await sendEmailVerification(user);
-    return say('');
-  }
-  await handOver(user);
+function say(text, plain = false) {
+  $('said').textContent = text;
+  $('said').hidden = text === '';
+  $('said').classList.toggle('plain', plain);
 }
 
-async function handOver(user) {
-  const answer = await fetch('/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, user: user.toJSON() }) });
-  if (!answer.ok) throw new Error(await answer.text() || 'The agent did not take the sign-in. Is it still running?');
-  $('who').textContent = user.email ?? user.uid;
-  show('done');
+let making = false;
+function make(on) {
+  making = on;
+  const which = on ? 'new' : 'in';
+  for (const each of [$('in').querySelector('h1'), $('lede'), $('submit'), $('swap')]) each.textContent = each.dataset[which];
+  $('password').autocomplete = on ? 'new-password' : 'current-password';
+  $('hint').hidden = !on;
+  $('forgot').hidden = on;
   say('');
 }
 
-$('google').onclick = () => doing(async () => { await signInWithPopup(auth, new GoogleAuthProvider()); await go(); });
-$('form').onsubmit = (event) => { event.preventDefault(); void doing(async () => { await signInWithEmailAndPassword(auth, $('email').value, $('password').value); await go(); }); };
-$('create').onclick = () => { if ($('form').reportValidity()) void doing(async () => { await createUserWithEmailAndPassword(auth, $('email').value, $('password').value); await go(); }); };
-$('forgot').onclick = () => {
-  if (!$('email').reportValidity()) return;
-  void doing(async () => { await sendPasswordResetEmail(auth, $('email').value); say(`If ${$('email').value} has an account, a link to set a new password is on its way.`, 'good'); });
-};
-$('verified').onclick = () => doing(async () => {
+/// Does what a button asks, the button saying so meanwhile, and says what went wrong.
+async function doing(button, work) {
+  if (document.body.classList.contains('busy')) return;
+  document.body.classList.add('busy');
+  button?.classList.add('pressed');
+  for (const each of document.querySelectorAll('button')) each.disabled = true;
+  say('');
+  try {
+    await work();
+  } catch (problem) {
+    if (!quiet.has(problem.code)) say(words[problem.code] ?? problem.message);
+  } finally {
+    document.body.classList.remove('busy');
+    button?.classList.remove('pressed');
+    for (const each of document.querySelectorAll('button')) each.disabled = false;
+  }
+}
+
+// MARK: - Signing in
+
+const address = () => auth.currentUser?.email ?? '';
+
+/// Signed in: an address not shown to be one's own is shown to be, and the agent is told.
+async function go() {
+  for (const each of document.querySelectorAll('.address')) each.textContent = address();
+  if (!auth.currentUser.emailVerified) {
+    show('verify');
+    await sendEmailVerification(auth.currentUser);
+    return;
+  }
+  await handOver();
+}
+
+async function handOver() {
+  let answer;
+  try {
+    answer = await fetch('/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, user: auth.currentUser.toJSON() }) });
+  } catch {
+    return show('over');
+  }
+  if (answer.ok) return show('done');
+  if (answer.status === 409) {
+    $('invite').textContent = `pnpm agent --invite ${address()}`;
+    const again = shown === 'refused';
+    show('refused');
+    if (again) say('Not yet. Ask the owner to run that, then try again.', true);
+    return;
+  }
+  throw new Error(await answer.text());
+}
+
+/// Whether the link in the email has been opened. (The token is made again, to say so too.)
+async function verified() {
   await auth.currentUser.reload();
-  if (!auth.currentUser.emailVerified) return say('That link has not been opened yet.', 'bad');
-  // The token is to say so too.
+  if (!auth.currentUser.emailVerified) return false;
   await auth.currentUser.getIdToken(true);
-  await handOver(auth.currentUser);
-});
-$('again').onclick = () => doing(async () => { await sendEmailVerification(auth.currentUser); say('Sent.', 'good'); });
-$('other').onclick = () => doing(async () => { await signOut(auth); show('in'); say(''); });
+  return true;
+}
+
+$('google').onclick = (event) => doing(event.currentTarget, async () => { await signInWithPopup(auth, new GoogleAuthProvider()); await go(); });
+
+$('form').onsubmit = (event) => {
+  event.preventDefault();
+  const email = $('email').value.trim(), password = $('password').value;
+  if (!$('email').checkValidity()) { $('email').focus(); return say(email === '' ? 'Type your email.' : words['auth/invalid-email']); }
+  if (password === '' || (making && password.length < 6)) { $('password').focus(); return say(password === '' ? 'Type your password.' : words['auth/weak-password']); }
+  void doing($('submit'), async () => { await (making ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, password); await go(); });
+};
+
+$('swap').onclick = () => make(!making);
+
+$('peek').onclick = () => {
+  const on = $('password').type === 'password';
+  $('password').type = on ? 'text' : 'password';
+  $('peek').textContent = on ? 'Hide' : 'Show';
+  $('peek').setAttribute('aria-pressed', String(on));
+};
+
+$('forgot').onclick = () => {
+  const email = $('email').value.trim();
+  if (!$('email').checkValidity()) { $('email').focus(); return say('Type your email above first.'); }
+  void doing(null, async () => { await sendPasswordResetEmail(auth, email); say(`If ${email} has an account, a link to set a new password is on its way.`, true); });
+};
+
+$('verified').onclick = (event) => doing(event.currentTarget, async () => { if (await verified()) await handOver(); else say('That link hasn’t been opened yet.', true); });
+$('again').onclick = () => doing(null, async () => { await sendEmailVerification(auth.currentUser); say('Sent again.', true); });
+$('retry').onclick = (event) => doing(event.currentTarget, handOver);
+for (const button of document.querySelectorAll('.other')) button.onclick = () => doing(null, async () => { await signOut(auth); $('password').value = ''; make(false); show('in'); });
+
+for (const button of document.querySelectorAll('.copy')) {
+  button.onclick = async () => {
+    await navigator.clipboard.writeText(button.parentElement.querySelector('code').textContent);
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+  };
+}
+
+// The link in the email is opened in another tab: this one looks now and then whether it has been.
+setInterval(() => {
+  if (shown !== 'verify' || document.hidden) return;
+  if (document.body.classList.contains('busy')) return;
+  verified().then((yes) => { if (yes && shown === 'verify') return doing(null, handOver); }).catch(() => {});
+}, 4000);
+
+// The agent waits only so long.
+setTimeout(() => { if (shown !== 'done') show('over'); }, forMs);
 </script>
 </body>
 </html>
