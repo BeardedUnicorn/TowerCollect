@@ -16,7 +16,7 @@ const status: RemoteStatus = {
 };
 const catalog: Catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: ['Farm', 'Push'], tier: 7, updatedAt: now };
 const view = (id: number, long: string, steps?: string) => ({ id, long, mid: long, short: long, inner: 1, steps });
-const hello = { type: 'hello', groups: [{ long: 'Wave Info', short: 'W', views: [view(5, 'Chances')] }, { long: 'Run', short: 'R', views: [view(14, 'Battles of the run', 'pick'), view(18, 'All runs', 'pick')] }], captureNames: [] } as unknown as DashHello;
+const hello = { type: 'hello', groups: [{ long: 'Economy', short: 'E', views: [view(9, 'Coins')] }, { long: 'Wave Info', short: 'W', views: [view(5, 'Chances')] }, { long: 'Run', short: 'R', views: [view(14, 'Battles of the run', 'pick'), view(18, 'All runs', 'pick')] }], captureNames: [] } as unknown as DashHello;
 const dashStatus = { type: 'status', scope: '', defaultView: 5, facts: [] } as unknown as DashStatus;
 const battle = { id: 1, tier: 7, firstWave: 1, lastWave: 95, rows: 9, skipped: 0, began: now - 90_000, lastAt: now, gems: 0, upgradeLevels: 0, upgradeCost: 0 };
 const run = (id: string, started: number, more: object = {}): RunSummary => ({ id, folders: [id], started, lastAt: started + 60_000, battles: [{ ...battle, ...more }], restarts: 0, live: false });
@@ -35,10 +35,14 @@ function remote(data: Partial<RemoteData>): Remote {
     user: null,
   };
 }
-const choice = (name: string) => screen.getAllByText(name).map((each) => each.closest('button')).find((each) => each?.closest('.choices') && each.querySelector('em')) as HTMLButtonElement;
+/// Opens what is kept closed under a name, if it is not open already.
+const unfold = (name: string | RegExp) => {
+  const fold = screen.getAllByRole('button', { name }).find((each) => each.hasAttribute('aria-expanded'))!;
+  if (fold.getAttribute('aria-expanded') === 'false') fireEvent.click(fold);
+};
 const upgrade = (name: string) => {
-  const panel = screen.getByRole('heading', { name: 'Upgrade preset' }).closest('section')!;
-  return [...panel.querySelectorAll('button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
+  unfold(/^Upgrades/);
+  return [...document.querySelectorAll('.choices.upgrades button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
 };
 const tab = (name: string) => fireEvent.click(screen.getAllByRole('button', { name }).find((each) => each.closest('.tabbar'))!);
 
@@ -48,7 +52,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 // MARK: - The upgrade preset
 
 test('the upgrade preset is chosen with no capture, kept, and is what the next run is started with', () => {
-  render(<App remote={remote(idle)} initialTab="presets" />);
+  render(<App remote={remote(idle)} initialTab="start" />);
   expect(upgrade('Push').disabled).toBe(false);
   fireEvent.click(upgrade('Push'));
   // Nothing is asked of the Mac: there is no run to change.
@@ -56,8 +60,10 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
   expect(upgrade('Push').getAttribute('aria-pressed')).toBe('true');
   expect(upgrade('Push').textContent).toContain('next run');
   expect(readUpgradePreset()).toBe('Push');
+  // Closed, its row says what was chosen; and it is what is chosen when the screen is come back to.
+  tab('History');
   tab('Start');
-  expect(screen.getByText(/Buys by the preset Push/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Upgrades/ }).textContent).toContain('Push');
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
   expect(sent[0][0]).toBe('startRun');
   expect((sent[0][1] as { upgrades?: string }).upgrades).toBe('Push');
@@ -66,28 +72,30 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
 test('a monitor is started with it too, and "auto" asks for nothing', () => {
   keepUpgradePreset('Push');
   const first = render(<App remote={remote(idle)} initialTab="start" />);
+  unfold('Monitor the battle in hand');
   fireEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
   expect(sent[0]).toEqual(['startMonitor', { on: false, upgrades: 'Push' }]);
   first.unmount();
   keepUpgradePreset('auto');
   sent = [];
   render(<App remote={remote(idle)} initialTab="start" />);
+  unfold('Monitor the battle in hand');
   fireEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
   expect(sent[0]).toEqual(['startMonitor', { on: false }]);
 });
 
 test('it is chosen with the Mac offline, and while a capture waits for a battle', () => {
-  const offline = render(<App remote={remote({ ...idle, agent: { ...agent, online: false } })} initialTab="presets" />);
+  const offline = render(<App remote={remote({ ...idle, agent: { ...agent, online: false } })} initialTab="start" />);
   fireEvent.click(upgrade('Push'));
   expect(readUpgradePreset()).toBe('Push');
   expect(sent).toEqual([]);
   offline.unmount();
-  const launching = render(<App remote={remote({ ...idle, agent: { ...agent, capture: 'starting' } })} initialTab="presets" />);
+  const launching = render(<App remote={remote({ ...idle, agent: { ...agent, capture: 'starting' } })} initialTab="start" />);
   fireEvent.click(upgrade('Farm'));
   expect(sent).toEqual([['setUpgradePreset', { name: 'Farm' }]]);
   launching.unmount();
   sent = [];
-  render(<App remote={remote(waiting)} initialTab="presets" />);
+  render(<App remote={remote(waiting)} initialTab="start" />);
   fireEvent.click(upgrade('Push'));
   expect(sent).toEqual([['setUpgradePreset', { name: 'Push' }]]);
 });
@@ -95,18 +103,17 @@ test('it is chosen with the Mac offline, and while a capture waits for a battle'
 test('in a battle, what is in use and what is chosen are told apart', () => {
   // Chosen on the phone for the next run, while one started by hand buys by another.
   keepUpgradePreset('Push');
-  render(<App remote={remote(running)} initialTab="presets" />);
+  render(<App remote={remote(running)} initialTab="start" />);
   expect(upgrade('Farm').textContent).toContain('in use');
   expect(upgrade('Push').textContent).toContain('next run');
   expect(upgrade('Push').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(upgrade('Push'));
   expect(sent).toEqual([['setUpgradePreset', { name: 'Push' }]]);
-  expect(choice('Farm')).toBeTruthy();
 });
 
 test('a preset chosen that is no longer on the Mac is said', () => {
   keepUpgradePreset('Old');
-  render(<App remote={remote(idle)} initialTab="presets" />);
+  render(<App remote={remote(idle)} initialTab="start" />);
   expect(upgrade('Old').textContent).toContain('not on the Mac');
 });
 
@@ -115,13 +122,16 @@ test('a preset chosen that is no longer on the Mac is said', () => {
 test('a run started over the one in hand does not claim what it leaves out', () => {
   localStorage.setItem('towercollect.without', JSON.stringify(['gems']));
   const first = render(<App remote={remote(running)} initialTab="start" />);
-  expect(screen.queryByText(/Switched off on Presets/)).toBeNull();
+  // The run in hand takes gems, whatever the next is to be started without.
+  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('all on');
+  expect(screen.getByText('for this run')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
   fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
   expect(sent[0][1]).not.toHaveProperty('without');
   first.unmount();
   render(<App remote={remote(idle)} initialTab="start" />);
-  expect(screen.getByText(/Switched off on Presets: gems/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');
+  expect(screen.getByText('for the next run')).toBeTruthy();
 });
 
 // MARK: - Live
@@ -130,10 +140,52 @@ const panels = { type: 'panels', modeNote: '', notes: [], events: [], thisWave: 
 
 test('with nothing running, Live does not show the last run as if it were', () => {
   const first = render(<App remote={remote({ ...running, panels })} />);
-  expect(screen.getByText('This wave')).toBeTruthy();
+  expect(screen.getByText('Wave data')).toBeTruthy();
   first.unmount();
   render(<App remote={remote({ ...idle, panels })} />);
-  expect(screen.queryByText('This wave')).toBeNull();
+  expect(screen.queryByText('Wave data')).toBeNull();
+});
+
+test('what the waves are made of is kept closed until it is asked for', () => {
+  render(<App remote={remote({ ...running, panels })} />);
+  for (const title of ['This wave', 'Enemies', 'Last waves']) expect(screen.queryByText(title)).toBeNull();
+  unfold(/^Wave data/);
+  for (const title of ['This wave', 'Enemies', 'Last waves']) expect(screen.getByText(title)).toBeTruthy();
+});
+
+test('the game speed is at hand, and the other controls are a tap away', () => {
+  render(<App remote={remote(running)} />);
+  expect(screen.getByRole('group', { name: 'game speed' })).toBeTruthy();
+  for (const name of ['Pause', 'End battle', 'Stop tool']) expect(screen.queryByRole('button', { name })).toBeNull();
+  unfold('More controls');
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(sent).toEqual([['pause', undefined]]);
+  for (const name of ['End battle', 'Stop tool']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  // The presets are on Start.
+  fireEvent.click(screen.getByRole('button', { name: /^Presets/ }));
+  expect(document.querySelector('[aria-current="page"]')?.textContent).toBe('Start');
+});
+
+test('a paused run can be resumed without looking for how', () => {
+  render(<App remote={remote({ ...running, status: { ...status, state: 'paused' } })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+  expect(sent).toEqual([['resume', undefined]]);
+  unfold('More controls');
+  expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+});
+
+test('only the events that are news are shown, the newest five', () => {
+  const event = (text: string, kind = 'game') => ({ wave: 9, text, kind });
+  const told = { ...panels, events: [event('STATS swept: 144 rows in 2 s'), event('rate 15→16', 'change'), ...[1, 2, 3, 4, 5, 6].map((each) => event(`✦ perk ${each} taken`))] } as unknown as RemoteData['panels'];
+  const first = render(<App remote={remote({ ...running, panels: told })} />);
+  expect([...document.querySelectorAll('.events li')].map((each) => each.textContent)).toEqual([1, 2, 3, 4, 5].map((each) => `9✦ perk ${each} taken`));
+  // All of them are with the wave data.
+  unfold(/^Wave data/);
+  expect(screen.getByText('rate 15→16')).toBeTruthy();
+  first.unmount();
+  // With no news there is no place kept for it.
+  render(<App remote={remote({ ...running, panels: { ...told!, events: [event('rate 15→16', 'change')] } as RemoteData['panels'] })} />);
+  expect(screen.queryByText('Events')).toBeNull();
 });
 
 test('a capture that waits for a battle says where one can be started from', () => {
@@ -149,10 +201,12 @@ test('a capture that waits for a battle says where one can be started from', () 
 test('a run opened from History is asked for by its id, on its own first view', () => {
   const history = [run('newest', now - 1000), run('older', now - 90_000)];
   render(<App remote={remote({ ...idle, history })} initialTab="history" />);
-  // The newest is open already, and is the one that could not be opened.
+  // None is open until it is tapped.
+  expect(screen.queryByRole('button', { name: 'Open in graphs' })).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: /Tier 7/ })[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Open in graphs' }));
   expect(asked.length).toBe(1);
-  expect(asked[0][0]).toMatchObject({ view: 5 });
+  expect(asked[0][0]).toMatchObject({ view: 9 });
   expect(asked[0][1]).toEqual({ scope: 'open', run: 'newest' });
 });
 
@@ -163,19 +217,45 @@ test('a battle picked is opened on its first view, the row said with it', () => 
   asked = [];
   fireEvent.click(screen.getByRole('button', { name: /^Open battle/ }));
   expect(asked.length).toBe(1);
-  expect(asked[0][0]).toMatchObject({ view: 5 });
+  expect(asked[0][0]).toMatchObject({ view: 9 });
   expect(asked[0][1]).toMatchObject({ scope: 'open', at: { view: 14, pick: 0 } });
 });
 
 test('a battle is said to be ended by what killed the tower, and by nothing else', () => {
   const ends = (endedBy: string) => {
     const shown = render(<App remote={remote({ ...idle, history: [run('r', now, { endedAt: 95, endedBy })] })} initialTab="history" />);
+    fireEvent.click(screen.getByRole('button', { name: /Tier 7/ }));
     const text = shown.container.querySelector('.ended')!.textContent;
     shown.unmount();
     return text;
   };
   expect(ends('Ranged')).toBe('Ended at wave 95 by Ranged');
   for (const box of ['GAME STATS', 'TOURNAMENT STATS', 'main menu', 'nothing known for a minute']) expect(ends(box)).toBe('Ended at wave 95');
+});
+
+test('the graphs open on what the run earned, and on what there is when nothing was read of it', () => {
+  const first = render(<App remote={remote(running)} initialTab="graphs" />);
+  expect(asked[0][0]).toMatchObject({ view: 9 });
+  // What is kept for the record is one group at the end, and the list of runs is History.
+  expect([...document.querySelectorAll('.groups button')].map((each) => each.textContent)).toEqual(['Economy', 'Run', 'Wave data']);
+  expect(screen.queryByText('All runs')).toBeNull();
+  first.unmount();
+  asked = [];
+  render(<App remote={remote({ ...running, dashStatus: { ...dashStatus, hasStats: false } })} initialTab="graphs" />);
+  expect(asked[0][0]).toMatchObject({ view: 5 });
+});
+
+test('a run says what it earned without being opened, and the oldest wait to be asked for', () => {
+  const history = [run('two', now, { coinsValue: 9.88e9 }), ...Array.from({ length: 11 }, (_, at) => run(`r${at}`, now - 1000 * (at + 1)))];
+  history[0].battles.push({ ...battle, id: 2, coinsValue: 1.24e9 } as (typeof history)[0]['battles'][0]);
+  const { container } = render(<App remote={remote({ ...idle, history })} initialTab="history" />);
+  const rows = () => [...container.querySelectorAll('.run-head')];
+  expect(rows()[0].querySelector('strong')?.textContent).toBe('11.12B');
+  expect(rows()[1].querySelector('strong')).toBeNull();
+  expect(rows().length).toBe(10);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 12 runs' }));
+  expect(rows().length).toBe(12);
+  expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
 });
 
 // MARK: - Commands
@@ -195,7 +275,7 @@ test('a command the Mac never answered is not waited for for ever', () => {
   expect(stillWaiting(command({ state: 'accepted', createdAt: Date.now() - 301_000 }))).toBe(false);
   expect(stillWaiting(command({ state: 'done' }))).toBe(false);
   const lost = command({ type: 'setCollect', args: { what: 'gems', on: false }, state: 'running', createdAt: Date.now() - 3_600_000 });
-  const { container } = render(<App remote={remote({ ...running, commands: [lost] })} initialTab="presets" />);
+  const { container } = render(<App remote={remote({ ...running, commands: [lost] })} initialTab="start" />);
   expect(container.querySelectorAll('.toasts li').length).toBe(0);
   expect(screen.queryByText('switching…')).toBeNull();
 });
@@ -203,10 +283,12 @@ test('a command the Mac never answered is not waited for for ever', () => {
 // MARK: - The account
 
 test('somebody who has been let in can sign out', () => {
-  render(<App remote={{ ...remote(idle), user: { name: null, email: 'me@example.com' } }} initialTab="presets" />);
+  render(<App remote={{ ...remote(idle), user: { name: null, email: 'me@example.com' } }} />);
+  expect(screen.queryByText('me@example.com')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
   expect(screen.getByText('me@example.com')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(screen.getByText(/Connected to mac/)).toBeTruthy();
   expect(signedOut).toBe(0);
-  fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' }).at(-1)!);
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(signedOut).toBe(1);
 });

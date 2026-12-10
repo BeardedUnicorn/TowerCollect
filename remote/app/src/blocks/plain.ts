@@ -1,7 +1,7 @@
 // The tool writes its text for the terminal dashboard too, where keys step through things: a
 // phone has no keys, so the hints that name them are taken out here before the text is drawn.
 
-import type { DashSpan } from '@towercollect/protocol';
+import type { DashEvent, DashSpan } from '@towercollect/protocol';
 
 /// "( ,  . another enemy)", "( ,  . )": the keys in brackets after what they step through.
 const bracketed = /\s*\(\s*,\s+\.[^)]*\)/g;
@@ -29,6 +29,16 @@ const shownElsewhere = [/^x\d+(\.\d+)?$/, /\bwaves\/h$/, /\bcoins\/h$/, /^battle
 
 export function keptFacts(facts: string[] | undefined): string[] {
   return (facts ?? []).filter((fact) => !shownElsewhere.some((shown) => shown.test(fact.trim())));
+}
+
+/// What the tool does with every wave (its films of STATS, what it buys), and how well it reads.
+const routine = /^(STATS swept|STATS incomplete|STATS is being|ROUND STATS read|round stats:|ⓘ|▲)|incomplete read$| \+\d+ of \d+ → |STATS list: retired|film of STATS|filmed sweep|sweep of (the )?STATS|window came forward/;
+
+/// The events that are news to somebody looking in on a run: a gem, a perk, Second Wind, the end
+/// of a battle, something gone wrong. The rest (every change of the waves, every film) is the
+/// record's, and there are so many that these are lost among them.
+export function news(events: DashEvent[] | undefined): DashEvent[] {
+  return (events ?? []).filter((event) => event.kind !== 'change' && event.kind !== 'note' && !routine.test(event.text));
 }
 
 /// The Battle Report's line under the enemies' totals, without the coins when the screen has

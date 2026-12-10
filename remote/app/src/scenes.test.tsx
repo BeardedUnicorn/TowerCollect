@@ -21,12 +21,22 @@ function Scene({ scene, tab }: { scene: string; tab: Tab }) {
   return <App remote={useFixtureRemote(scene)} initialTab={tab} />;
 }
 
-const tabs: Tab[] = ['live', 'start', 'presets', 'history', 'graphs'];
+const tabs: Tab[] = ['live', 'start', 'history', 'graphs'];
+
+/// Opens everything that is kept closed, and what is kept closed in that.
+function unfoldAll(container: HTMLElement) {
+  for (let closed = container.querySelector('[aria-expanded="false"]:not(.run-head)'); closed; closed = container.querySelector('[aria-expanded="false"]:not(.run-head)')) fireEvent.click(closed);
+  // (One run is open at a time.)
+  const run = container.querySelector('.run-head');
+  if (run) fireEvent.click(run);
+}
 for (const scene of Object.keys(scenes)) {
   test(`the ${scene} scene draws on every screen`, () => {
     for (const tab of tabs) {
       const { container, unmount } = render(<Scene scene={scene} tab={tab} />);
       expect(container.querySelector('.app')).not.toBeNull();
+      expect(container.textContent).not.toMatch(/undefined|NaN|\[object/);
+      unfoldAll(container);
       expect(container.textContent).not.toMatch(/undefined|NaN|\[object/);
       unmount();
     }
@@ -34,7 +44,7 @@ for (const scene of Object.keys(scenes)) {
 }
 
 test('the address chooses the scene and the tab', () => {
-  expect(readHash('#scene=paused&tab=presets')).toEqual({ scene: 'paused', tab: 'presets' });
+  expect(readHash('#scene=paused&tab=start')).toEqual({ scene: 'paused', tab: 'start' });
   expect(readHash('')).toEqual({ scene: 'running', tab: 'live' });
   expect(readHash('#scene=nothing&tab=nowhere')).toEqual({ scene: 'running', tab: 'live' });
   window.location.hash = '#scene=signin';
