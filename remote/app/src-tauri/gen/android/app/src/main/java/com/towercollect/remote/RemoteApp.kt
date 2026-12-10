@@ -21,7 +21,14 @@ class RemoteApp : Application() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(ALERTS, "Alerts", NotificationManager.IMPORTANCE_DEFAULT)
             channel.description = "A battle ended, the capture stopped, or text recognition is failing."
-            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+            // The run's own is for looking at: it makes no sound, and can be turned off by itself.
+            // (Not of low importance: Android leaves those off the lock screen unless asked not to.)
+            val run = NotificationChannel(RunNotification.CHANNEL, "Live battle", NotificationManager.IMPORTANCE_DEFAULT)
+            run.description = "The battle in hand while a run goes on: its wave and what it has earned."
+            run.setSound(null, null)
+            run.enableVibration(false)
+            run.setShowBadge(false)
+            getSystemService(NotificationManager::class.java)?.createNotificationChannels(listOf(channel, run))
         }
         WidgetPreview.keepFresh(this)
     }

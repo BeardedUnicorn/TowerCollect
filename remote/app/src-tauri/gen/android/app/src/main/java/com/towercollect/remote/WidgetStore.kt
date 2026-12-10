@@ -1,8 +1,11 @@
 package com.towercollect.remote
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -21,35 +24,51 @@ object WidgetStore {
 
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Keeps a summary, if it is one, and draws both widgets again. False for text that is not JSON. */
+    /** Keeps a summary, if it is one, and shows it wherever it is shown. False for text that is not JSON. */
     fun save(context: Context, json: String): Boolean {
-        try {
-            JSONObject(json)
-        } catch (error: Exception) {
-            return false
-        }
+        val came = read(json) ?: return false
+        if (!isNewer(load(context), came)) return true
         prefs(context).edit().putString(SUMMARY, json).apply()
         refresh(context)
         return true
     }
 
-    fun load(context: Context): JSONObject? {
-        val json = prefs(context).getString(SUMMARY, null) ?: return null
-        return try {
-            JSONObject(json)
-        } catch (error: Exception) {
-            null
-        }
+    /** The summary kept: null when there is none, or the phone is signed out (which leaves an empty one). */
+    fun load(context: Context): JSONObject? = read(prefs(context).getString(SUMMARY, null))?.takeIf { it.length() > 0 }
+
+    private fun read(json: String?): JSONObject? = try {
+        json?.let { JSONObject(it) }
+    } catch (error: Exception) {
+        null
     }
 
-    /** Draws every placed widget of both kinds from what is kept. */
+    /**
+     * Whether a summary is to take the place of the one kept. A push held back while the phone
+     * slept can come after a newer one, and says what was. (An empty one is the phone signing out.)
+     */
+    fun isNewer(kept: JSONObject?, came: JSONObject): Boolean {
+        val then = number(kept, "at") ?: return true
+        return came.length() == 0 || (number(came, "at") ?: return true) >= then
+    }
+
+    /** Shows what is kept in every place it is shown: the widgets on a home screen, and the run's notification. */
     fun refresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
+        for (widget in Widget.entries) widget.refresh(context, manager)
         val summary = load(context)
-        val runs = manager.getAppWidgetIds(ComponentName(context, RunWidgetProvider::class.java))
-        if (runs.isNotEmpty()) manager.updateAppWidget(runs, RunWidgetProvider.views(context, summary))
-        val stats = manager.getAppWidgetIds(ComponentName(context, StatsWidgetProvider::class.java))
-        if (stats.isNotEmpty()) manager.updateAppWidget(stats, StatsWidgetProvider.views(context, summary))
+        RunNotification.show(context, summary)
+        lookAgain(context, summary)
+    }
+
+    /**
+     * With a run going, shows it again once its figures are too old to go by: nothing else would,
+     * with a Mac that sends no more. (An alarm that wakes nothing, and may be some minutes late.)
+     */
+    private fun lookAgain(context: Context, summary: JSONObject?) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val look = PendingIntent.getBroadcast(context, 6, Intent(context, RefreshReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val then = if (summary?.optJSONObject("run") == null) null else at(summary)?.let { it.time + OLD + 60_000L }
+        if (then == null || then <= System.currentTimeMillis()) alarms.cancel(look) else alarms.setWindow(AlarmManager.RTC, then, 10 * 60_000L, look)
     }
 
     /** A number that JSON may hold as null or not at all. */
@@ -84,6 +103,16 @@ object WidgetStore {
         return sign + String.format(Locale.US, "%.${places}f", rest) + suffixes[step]
     }
 
+    /** An amount the game wrote ("544.82M"), in three figures at most ("545M"): as it was, when it cannot be read. */
+    fun brief(amount: String): String {
+        val (number, suffix) = Regex("^(\\d+\\.?\\d*)([A-Za-z]?)$").find(amount)?.destructured ?: return amount
+        val value = number.toDoubleOrNull()?.takeIf { it < 999.5 } ?: return amount
+        return String.format(Locale.US, "%.${if (value < 9.995) 2 else if (value < 99.95) 1 else 0}f", value) + suffix
+    }
+
+    /** A whole number with its thousands marked: a wave. */
+    fun count(value: Double): String = String.format(Locale.US, "%,d", value.toLong())
+
     /** What was gained, as the app's History writes it: "+35", and a plain "0" for nothing. */
     fun gained(value: Double?, brief: Boolean = false): String {
         if (value == null || value.isNaN() || value <= 0) return "0"
@@ -117,11 +146,19 @@ object WidgetStore {
     /** The day the summary was made. */
     fun day(summary: JSONObject?): String = at(summary)?.let { SimpleDateFormat("MMM d", Locale.getDefault()).format(it) } ?: ""
 
-    fun isToday(summary: JSONObject?, now: Long): Boolean {
-        val then = at(summary) ?: return false
+    fun isToday(summary: JSONObject?, now: Long): Boolean = at(summary)?.let { sameDay(it.time, now) } ?: false
+
+    private fun sameDay(one: Long, other: Long): Boolean {
         val day = SimpleDateFormat("yyyyMMdd", Locale.US)
-        return day.format(then) == day.format(Date(now))
+        return day.format(Date(one)) == day.format(Date(other))
     }
+
+    /** When something was, in few words: "22:52" today, "Tue 22:52" in the last days ("Tue" where it is to be brief), "Dec 3" before them. */
+    fun moment(then: Long, now: Long, brief: Boolean = false): String = SimpleDateFormat(when {
+        sameDay(then, now) -> "HH:mm"
+        now - then < 6 * 24 * 60 * 60_000L -> if (brief) "EEE" else "EEE HH:mm"
+        else -> "MMM d"
+    }, Locale.getDefault()).format(Date(then))
 
     /** Too old to say how the run stands now: the Mac sends it about once a minute while a run goes on. */
     fun isOld(summary: JSONObject?, now: Long): Boolean {
@@ -132,4 +169,12 @@ object WidgetStore {
     private const val OLD = 15 * 60_000L
 
     private fun at(summary: JSONObject?): Date? = number(summary, "at")?.let { Date(it.toLong()) }
+}
+
+/** Told by Android when the figures have gone old, or when the run's notification is swiped away. */
+class RefreshReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val swiped = intent.getStringExtra(RunNotification.SWIPED)
+        if (swiped != null) RunNotification.swiped(context, swiped) else WidgetStore.refresh(context)
+    }
 }

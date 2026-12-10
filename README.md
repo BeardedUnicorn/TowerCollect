@@ -477,20 +477,31 @@ capture stops or is started again after a crash, and when text recognition start
 app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
 and the Cloud Function sends it; one not taken within a minute is taken back, and the log says so.
 
-**Widgets.** The app has two home-screen widgets (long-press the home screen, Widgets, TowerCollect
+**Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
+wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the
+lock screen and with the wave in the status bar (`RunNotification.kt`); before that an ordinary
+notification. Its wave is green while the run is captured, amber while it is paused, and red when
+no new wave comes or the reader is failing. It makes no sound and has no buttons, so nothing in it
+reaches the game; one swiped away stays away until the next battle.
+
+**Widgets.** The app has three home-screen widgets (long-press the home screen, Widgets, TowerCollect
 Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
-hour, or "No capture running": its hexagon and border are green while the run is captured, amber
-while it is paused, and gray when its figures are more than fifteen minutes old. Made taller, it
-has room for more. **Today and 7 days** has a tile for each: coins, cells, gems and the time
-captured. (Their numbers are drawn as pictures, `WidgetArt.kt`: Android takes no font of the app's
+hour, or "No capture running". Its hexagon and border are green while the run is captured, amber
+while it is paused, red when it is stuck (no new wave for a long while, or the reader failing),
+and gray when its figures are more than fifteen minutes old. The hexagon's edge is a gauge: it
+fills toward the best wave the history has for that tier. Made larger, the widget has room for
+more. **Today and 7 days** has a tile for each: coins, cells, gems and the time captured, with
+yesterday's coins under today's. **Recent battles** has a row for each of the last, up to six: how
+near it came to the best wave on its tier, its coins, when it ended and how long it took. (Their numbers are drawn as pictures, `WidgetArt.kt`: Android takes no font of the app's
 own in a widget's text.) "Today" is the Mac's own day, and a battle counts toward the
 day it ended; the time captured leaves out any stretch of more than five minutes with nothing
 recorded. The same totals head the app's History screen, with yesterday's.
 
 The figures come from the Mac, not from the phone asking: they are sent as a silent push
-about once a minute while a capture runs, and at once when a battle starts or ends or the capture
-stops. Android may hold a push back while the phone sleeps, so each widget says when its figures
-are from ("Wave at 14:32"). Opening the app brings them up to date at once.
+about once a minute while a capture runs, and at once when a battle starts or ends, the capture
+stops, or the run is paused or stuck. Android may hold a push back while the phone sleeps, so each
+says when its figures are from ("Wave at 14:32"), and a push that comes after a newer one is passed
+over. Opening the app brings them up to date at once.
 
 A command older than a minute when the agent sees it is refused: a tap must never fire long after
 it was asked for. (The phone says when it was tapped: one it could not send until later is as old

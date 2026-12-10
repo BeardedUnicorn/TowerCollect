@@ -3,13 +3,13 @@ package com.towercollect.remote
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import android.view.View
+import android.widget.RemoteViews
 import org.json.JSONObject
 import java.io.File
 
@@ -19,23 +19,40 @@ import java.io.File
  *   adb shell am broadcast -n com.towercollect.remote/.DebugWidgetReceiver --es summary '<json>'
  * With no summary it only draws them again from what is kept.
  *
- * `--es draw run --es sizes 277x96,181x96` (or `stats`) draws that widget at those sizes (dp) from
+ * `--es draw run --es sizes 277x96,181x96` (or `stats`, `battles`) draws that widget at those sizes (dp) from
  * the summary given, or from the picker's made-up one, and changes no placed widget. The
  * pictures are files/widgets/run-277x96.png, to be read with `run-as`.
  *
- * `--es pin run` (or `stats`) asks the launcher to put that widget on the home screen, with the
- * app in front: the launcher then asks, and its Add is to be pressed.
+ * `--es pin run` (or `stats`, `battles`) asks the launcher to put that widget on the home screen,
+ * with the app in front: the launcher then asks, and its Add is to be pressed.
+ *
+ * `--es over run` gives those placed more picture than Android 17 takes, to see them drawn all the same.
+ *
+ * (Whoever sends must hold the DUMP permission, as adb does: no other app on the phone can.)
  */
 class DebugWidgetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pin = intent.getStringExtra("pin")
         if (pin != null) {
             val manager = AppWidgetManager.getInstance(context)
-            val provider = if (pin == "stats") StatsWidgetProvider::class.java else RunWidgetProvider::class.java
+            val widget = Widget.named(pin) ?: return
             try {
-                if (Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(context, provider), null, null)
+                if (Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(widget.name(context), null, null)
             } catch (refused: IllegalStateException) {
                 // The app is not in front: the launcher takes a pin only from one that is.
+            }
+            return
+        }
+        val over = Widget.named(intent.getStringExtra("over"))
+        if (over != null) {
+            val manager = AppWidgetManager.getInstance(context)
+            val heavy = RemoteViews(context.packageName, R.layout.widget_run)
+            heavy.setImageViewBitmap(R.id.run_tier, Bitmap.createBitmap(3000, 3000, Bitmap.Config.ARGB_8888))
+            var first = true
+            over.give(context, WidgetStore.load(context), System.currentTimeMillis()) { views ->
+                val given = if (first) heavy else views
+                first = false
+                manager.updateAppWidget(manager.getAppWidgetIds(over.name(context)), given)
             }
             return
         }
@@ -51,11 +68,11 @@ class DebugWidgetReceiver : BroadcastReceiver() {
     /** A widget as a launcher would show it, at any size: the view that shows one, with no launcher. */
     private fun draw(context: Context, kind: String, summary: String?, sizes: String, name: String) {
         val manager = AppWidgetManager.getInstance(context)
-        val provider = ComponentName(context, if (kind == "stats") StatsWidgetProvider::class.java else RunWidgetProvider::class.java)
-        val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
+        val widget = Widget.named(kind) ?: return
+        val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == widget.name(context) }
         val now = if (summary == null) WidgetPreview.now() else System.currentTimeMillis()
         val figures = if (summary == "none") null else summary?.let { JSONObject(it) } ?: WidgetPreview.sample(now)
-        val views = if (kind == "stats") StatsWidgetProvider.views(context, figures, now) else RunWidgetProvider.views(context, figures, now)
+        val views = widget.draw(context, figures, now)
         val density = context.resources.displayMetrics.density
         val folder = File(context.filesDir, "widgets").apply { mkdirs() }
         for (size in sizes.split(",")) {

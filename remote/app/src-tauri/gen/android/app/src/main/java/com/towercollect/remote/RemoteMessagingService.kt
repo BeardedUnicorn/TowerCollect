@@ -14,7 +14,7 @@ import com.google.firebase.messaging.RemoteMessage
 /**
  * The Mac agent's pushes. Every one is data only, so it comes here whether the app is open,
  * in the background or closed:
- *   data.widget   a WidgetSummary as JSON: kept, and both widgets drawn again
+ *   data.widget   a WidgetSummary as JSON: kept, and shown by the widgets and the run's notification
  *   data.title    an alert (with data.body): shown as a notification on the "alerts" channel
  */
 class RemoteMessagingService : FirebaseMessagingService() {

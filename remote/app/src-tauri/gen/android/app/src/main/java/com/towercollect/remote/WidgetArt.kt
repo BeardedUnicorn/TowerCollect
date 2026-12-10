@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
@@ -16,6 +17,7 @@ import androidx.core.content.res.ResourcesCompat
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * What of the widgets is drawn rather than laid out: the numbers, in the app's lettering, and
@@ -29,40 +31,60 @@ import kotlin.math.min
 class WidgetArt(private val context: Context) {
     private val drawn = HashMap<String, Bitmap>()
 
-    /** A number in the app's lettering, centred on the height of its digits. */
-    fun figure(text: String, sp: Float, color: Int): Bitmap = drawn.getOrPut("$text $sp $color") {
+    /**
+     * A number in the app's lettering, centred on the height of its digits. `line` is the size of
+     * a larger one beside it: the picture is then as tall as that one's, and the two are level.
+     */
+    fun figure(text: String, sp: Float, color: Int, line: Float = sp): Bitmap = drawn.getOrPut("$text $sp $color $line") {
         val paint = lettering(px(sp), color)
         val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
         // A comma's tail goes below the line: as much is left above, so a label beside it is level.
-        val tail = paint.textSize * TAIL
-        val height = paint.textSize * DIGIT + 2 * tail
-        picture(bounds.width() + 2f, height) { it.drawText(text, 1f - bounds.left, height - tail, paint) }
+        val height = px(line) * (DIGIT + 2 * TAIL)
+        picture(bounds.width() + 2f, height) { it.drawText(text, 1f - bounds.left, (height + paint.textSize * DIGIT) / 2, paint) }
     }
 
     /**
      * The tower's hexagon in a state's colour (styles.css .hex): round the tier, or with no
-     * tier round the app's rising line.
+     * tier round the app's rising line. With a `gauge` (0 to 1) its edge is a measure: that much
+     * of it is drawn in full, from the top and clockwise, over the rest drawn faint.
      */
-    fun hexagon(tier: String?, sp: Float, color: Int): Bitmap = drawn.getOrPut("hexagon $tier $sp $color") {
+    fun hexagon(tier: String?, sp: Float, color: Int, gauge: Float? = null): Bitmap {
+        val percent = gauge?.let { (it.coerceIn(0f, 1f) * 100).roundToInt() }
+        return drawn.getOrPut("hexagon $tier $sp $color $percent") { drawHexagon(tier, sp, ContextCompat.getColor(context, color), percent) }
+    }
+
+    private fun drawHexagon(tier: String?, sp: Float, ink: Int, percent: Int?): Bitmap {
         // The app's own drawing is 72 by 80.
         val unit = px(sp) / 72f
-        val stroke = dp(2f)
-        val edge = path(unit, 36f to 2f, 70f to 21f, 70f to 59f, 36f to 78f, 2f to 59f, 2f to 21f).apply { close() }
-        picture(72 * unit, 80 * unit) { canvas ->
+        val stroke = dp(if (percent == null) 2f else if (sp < LABELLED) 2.5f else 3f)
+        // Drawn in from the picture's edge by half the stroke, so that its corners are whole.
+        val reach = min(38f, 40f - stroke / 2 / unit)
+        val half = reach * 34 / 38
+        val edge = path(unit, 36f to 40 - reach, 36 + half to 40 - reach / 2, 36 + half to 40 + reach / 2, 36f to 40 + reach, 36 - half to 40 + reach / 2, 36 - half to 40 - reach / 2).apply { close() }
+        return picture(72 * unit, 80 * unit) { canvas ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
-            val ink = ContextCompat.getColor(context, color)
+            fun faint(alpha: Int) = ink and 0x00FFFFFF or (alpha shl 24)
             paint.style = Paint.Style.FILL
-            paint.color = ink and 0x00FFFFFF or (FILL shl 24)
+            paint.color = faint(FILL)
             canvas.drawPath(edge, paint)
             paint.style = Paint.Style.STROKE
-            paint.color = ink
             paint.strokeWidth = stroke
-            canvas.drawPath(edge, paint)
+            if (percent != null && percent < 100) {
+                paint.color = faint(REST)
+                canvas.drawPath(edge, paint)
+                val all = PathMeasure(edge, true)
+                val come = Path().also { all.getSegment(0f, all.length * percent / 100, it, true) }
+                paint.color = ink
+                if (percent > 0) canvas.drawPath(come, paint)
+            } else {
+                paint.color = ink
+                canvas.drawPath(edge, paint)
+            }
             if (tier == null) {
-                paint.strokeWidth = stroke * 1.15f
+                paint.strokeWidth = dp(2.3f)
                 canvas.drawPath(path(unit, 12f to 54f, 26.5f to 43.5f, 37.5f to 48f, 57f to 27f), paint)
                 paint.style = Paint.Style.FILL
-                canvas.drawCircle(57 * unit, 27 * unit, stroke * 1.4f, paint)
+                canvas.drawCircle(57 * unit, 27 * unit, dp(2.8f), paint)
             } else {
                 tier(canvas, tier, unit, labelled = sp >= LABELLED)
             }
@@ -122,6 +144,9 @@ class WidgetArt(private val context: Context) {
         /** The hexagon's fill: its colour at 9%. */
         private const val FILL = 23
 
+        /** What of the hexagon's edge is yet to come, as a gauge: its colour at 28%. */
+        private const val REST = 71
+
         /** The smallest hexagon with room for the word over its number. */
         private const val LABELLED = 42f
         private const val LARGEST_TEXT = 1.2f
@@ -139,10 +164,10 @@ class WidgetArt(private val context: Context) {
          * A widget's views at each size (dp, width and height; 16 at most) it is drawn
          * differently from. Of those that fit, the launcher shows the one nearest the widget's
          * own size, so a size is listed again wherever a smaller one would come nearer. Android
-         * before 12 takes one, drawn for `usual`.
+         * before 12 takes one, drawn for `usual` (and so does any, when not `whole`).
          */
-        fun sized(sizes: List<Pair<Int, Int>>, usual: Pair<Int, Int>, draw: (width: Int, height: Int) -> RemoteViews): RemoteViews {
-            if (Build.VERSION.SDK_INT < 31) return draw(usual.first, usual.second)
+        fun sized(sizes: List<Pair<Int, Int>>, usual: Pair<Int, Int>, whole: Boolean, draw: (width: Int, height: Int) -> RemoteViews): RemoteViews {
+            if (Build.VERSION.SDK_INT < 31 || !whole) return draw(usual.first, usual.second)
             return RemoteViews(sizes.associate { (width, height) -> SizeF(width.toFloat(), height.toFloat()) to draw(width, height) })
         }
     }

@@ -145,7 +145,7 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * The figures the home-screen widgets show, from the open page: kept, and both widgets drawn
+     * The figures the home-screen widgets show, from the open page: kept, and all of them drawn
      * again. (With the app closed the same figures come by push: RemoteMessagingService.)
      */
     @Command

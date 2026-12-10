@@ -251,6 +251,23 @@ test("the battle in hand counts toward today's totals as it goes", async () => {
   await agent.leave();
 });
 
+test('a run that is paused or stuck is told of at once, and its waves once a minute', async () => {
+  const all = await anAgent();
+  const { agent, socketFile, phone } = all;
+  await phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  const before = all.pushed.length;
+  await tool.say({ type: 'remoteStatus', status: { ...status, wave: 321 } });
+  assert.equal(all.pushed.length, before);
+  await tool.say({ type: 'remoteStatus', status: { ...status, wave: 321, state: 'paused' } });
+  await tool.say({ type: 'remoteStatus', status: { ...status, wave: 321, quiet: 2 } });
+  const told = all.pushed.slice(before);
+  assert.deepEqual(told.map((each) => each.priority), ['high', 'high']);
+  assert.deepEqual(told.map((each) => { const { state, trouble } = JSON.parse(each.widget).run; return [state, trouble]; }), [['paused', undefined], ['capturing', 'stalled']]);
+  await agent.leave();
+});
+
 // MARK: - Coming and going
 
 test('a capture that fails says why in its own words, on the phone and in the log', async () => {

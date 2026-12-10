@@ -277,6 +277,10 @@ export interface Totals {
   battles: number;
 }
 
+/// What is wrong with a run that is going: the tool cannot read the game's text, or no new wave
+/// has come for so long that it is stuck.
+export type Trouble = 'reader' | 'stalled';
+
 /// The run in hand as a widget shows it, or null when no capture is running.
 export interface WidgetRun {
   state: RunState;
@@ -285,6 +289,28 @@ export interface WidgetRun {
   battle: number;
   coinsEarnedText: string | null;
   coinsPerHour: number | null;
+  /// Absent when nothing is wrong, and from an older agent.
+  trouble?: Trouble;
+  /// The highest wave the history has for another battle on this tier; absent when it has none.
+  best?: number;
+  /// Tells this battle from any other: its run's folder, and its number there.
+  key?: string;
+}
+
+/// A battle as the battles widget lists it.
+export interface WidgetBattle {
+  tier: number;
+  wave: number;
+  /// What it earned, as the game writes it.
+  coins?: string;
+  perHour?: string;
+  /// The highest wave the history has on its tier, its own among them (but for the battle in hand).
+  best?: number;
+  /// When it was last seen, and how long it took (milliseconds). Of the battle in hand, when it began.
+  at?: number;
+  ms?: number;
+  /// Only of the battle in hand, which comes first.
+  began?: number;
 }
 
 /// tc/widget, and the `widget` field (a JSON string) of a data push to the phone.
@@ -295,6 +321,8 @@ export interface WidgetSummary {
   today: Totals;
   yesterday?: Totals;
   week: Totals;
+  /// The last battles, the newest first (absent from an agent too old to say, and when there are none).
+  battles?: WidgetBattle[];
   /// Milliseconds since 1970, when the agent made it.
   at: number;
 }

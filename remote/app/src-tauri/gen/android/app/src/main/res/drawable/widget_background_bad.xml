@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The active-run widget while the run is stuck: its colour at 8% over the near-black, and at 42% round the edge,
+     as the app's Live screen has it (styles.css .hero). One plain shape, so that the app opens out
+     of it with its corners. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF1F1114" />
+    <stroke android:width="1dp" android:color="#6BFF5A6A" />
+    <corners android:radius="@dimen/widget_radius" />
+</shape>

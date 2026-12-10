@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything the app fetches comes over TLS. (A debug build may ask a Firebase emulator on a Mac:
+     src/debug/res/xml.) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
-  phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, widgetKey,
-  widgetSummary, withoutAsked,
+  phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
+  battleMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
@@ -318,7 +318,7 @@ test('the battle in hand lasts until now and earns what the status says, when th
 test('the widget has a run only while a capture runs', () => {
   const runs = [run([battle(now - hour, now - hour)], true)];
   const told = widgetSummary(status({ coinsEarnedText: '544.82M', coinsEarned: 544_820_000 }), 'running', runs, now, midnight);
-  assert.deepEqual(told.run, { state: 'capturing', tier: 7, wave: 320, battle: 1, coinsEarnedText: '544.82M', coinsPerHour: 1000 });
+  assert.deepEqual(told.run, { state: 'capturing', tier: 7, wave: 320, battle: 1, coinsEarnedText: '544.82M', coinsPerHour: 1000, key: 'x#1' });
   assert.equal(told.today.coins, 544_820_000);
   assert.equal(told.at, now);
   assert.equal(widgetSummary(status(), 'none', runs, now, midnight).run, null);
@@ -335,6 +335,76 @@ test('a summary is the same until something but its time changes', () => {
   const later = widgetSummary(status(), 'running', runs, now + 20_000, midnight);
   assert.equal(widgetKey(first), widgetKey(later));
   assert.notEqual(widgetKey(first), widgetKey(widgetSummary(status({ wave: 321 }), 'running', runs, now + 20_000, midnight)));
+});
+
+test('a run says what is wrong with it, and nothing when nothing is', () => {
+  assert.equal(troubleOf(status()), null);
+  assert.equal(troubleOf(status({ quiet: 1 })), null);
+  assert.equal(troubleOf(status({ quiet: 2 })), 'stalled');
+  // No wave is to come while it is paused.
+  assert.equal(troubleOf(status({ quiet: 2, state: 'paused' })), null);
+  assert.equal(troubleOf(status({ recogniserFailing: true, state: 'paused' })), 'reader');
+  const summary = (more: Partial<RemoteStatus>) => widgetSummary(status(more), 'running', [], now, midnight);
+  assert.equal(summary({ quiet: 2 }).run?.trouble, 'stalled');
+  assert.equal('trouble' in summary({}).run!, false);
+  assert.notEqual(widgetKey(summary({})), widgetKey(summary({ quiet: 2 })));
+});
+
+test('the best wave is of the tier the run is on, and not its own', () => {
+  const past = run([battle(now - 9 * hour, now - 8 * hour, { lastWave: 3600 }), battle(now - 7 * hour, now - 6 * hour, { tier: 14, lastWave: 91 }), battle(now - 5 * hour, now - 4 * hour, { lastWave: 3250 })]);
+  const going = run([battle(now - hour, now, { lastWave: 4100 })], true);
+  const best = (more: Partial<RemoteStatus>, runs = [past, going]) => widgetSummary(status(more), 'running', runs, now, midnight).run?.best;
+  assert.equal(best({ wave: 4100 }), 3600);
+  assert.equal(best({ tier: 14, wave: 12 }, [past]), 91);
+  // A tier never played before has none.
+  assert.equal(best({ tier: 3 }), undefined);
+  assert.equal(best({ tier: null }), undefined);
+});
+
+test('the last battles are listed newest first, the one in hand before them', () => {
+  const over = (hours: number, more: Partial<BattleSummary> = {}) => battle(now - (hours + 1) * hour, now - hours * hour, { endedAt: 100, coins: '9.88B', coinsPerHourGame: '1.65B', realTime: '5h 59m', ...more });
+  const runs = [run([over(30, { lastWave: 3600 }), over(20, { lastWave: 3250 })]), run([over(3, { tier: 14, lastWave: 8 }), battle(now - hour, now - 60_000, { lastWave: 2300, coins: '5.40B' })], true)];
+  const live = status({ wave: 2331, coinsEarnedText: '5.53B' });
+  assert.deepEqual(widgetBattles(runs, live), [
+    { tier: 7, wave: 2331, coins: '5.53B', best: 3600, began: now - hour },
+    { tier: 14, wave: 8, coins: '9.88B', perHour: '1.65B', best: 8, at: now - 3 * hour, ms: 5 * hour + 59 * 60_000 },
+    { tier: 7, wave: 3250, coins: '9.88B', perHour: '1.65B', best: 3600, at: now - 20 * hour, ms: 5 * hour + 59 * 60_000 },
+    { tier: 7, wave: 3600, coins: '9.88B', perHour: '1.65B', best: 3600, at: now - 30 * hour, ms: 5 * hour + 59 * 60_000 },
+  ]);
+  // With no capture running the last is a battle like the others.
+  assert.equal(widgetBattles(runs, null)[0].began, undefined);
+  assert.equal(widgetBattles(runs, null)[0].wave, 2300);
+  // Nothing is said of none.
+  assert.equal('battles' in widgetSummary(null, 'none', [], now, midnight), false);
+});
+
+test('a battle stopped as it began is not listed, nor a figure misread', () => {
+  const runs = [run([battle(now - 4 * hour, now - 3 * hour, { lastWave: 1 }), battle(now - 2 * hour, now - hour, { coins: '13.68B', coinsPerHourGame: '2.19฿' })])];
+  const [only, ...more] = widgetBattles(runs, null);
+  assert.equal(more.length, 0);
+  assert.deepEqual([only.coins, only.perHour], ['13.68B', undefined]);
+});
+
+test("a battle's length is the game's word for it, or how long it was seen for", () => {
+  const seen = (more: Partial<BattleSummary>) => battleMs(battle(now - 4 * hour, now, more));
+  assert.equal(seen({ realTime: '18h 2m' }), 18 * hour + 2 * 60_000);
+  assert.equal(seen({ realTime: '41m 0s' }), 41 * 60_000);
+  assert.equal(seen({ realTime: '535' }), 4 * hour);
+  assert.equal(seen({ realTime: null, gaps: [[now - 2 * hour, now - hour]] }), 3 * hour);
+});
+
+test('a summary at its fullest leaves room in a push for an alert', () => {
+  const last = (index: number) => battle(now - (index + 2) * hour, now - (index + 1) * hour, { tier: 18, lastWave: 12_483, endedAt: 12_483, coins: '544.82M', coinsPerHourGame: '446.51M', coinsValue: 123456789012345, cellsValue: 1234567, gems: 12345 });
+  const runs = [run(Array.from({ length: 12 }, (_, index) => last(index)))];
+  const full = widgetSummary(status({ tier: 18, wave: 12_483, battle: 14, folder: 'out/2026-12-09T21-39-22-2', coinsEarnedText: '544.82M', coinsPerHour: 342000000000000000, quiet: 2 }), 'running', runs, now, midnight);
+  assert.equal(full.battles?.length, 6);
+  // FCM takes 4,096 bytes, and an alert's own words may be 1,200 of them.
+  assert.ok(Buffer.byteLength(JSON.stringify(full)) < 2500, `${Buffer.byteLength(JSON.stringify(full))} bytes`);
+});
+
+test('time going by in the battle in hand is not news', () => {
+  const runs = (lastAt: number) => [run([battle(now - hour, lastAt)], true)];
+  assert.equal(widgetKey(widgetSummary(status(), 'running', runs(now), now, midnight)), widgetKey(widgetSummary(status(), 'running', runs(now + 5_000), now + 5_000, midnight)));
 });
 
 test('a summary is pushed at most once a minute, unless it is urgent', () => {
