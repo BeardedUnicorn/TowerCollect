@@ -22,6 +22,14 @@ export interface ViewerFrames {
   panels?: DashPanels;
 }
 
+/// The phone's game speed widget: whether it is on a home screen, whether it may change the speed,
+/// and whether it ever could (an account that signs in with Google).
+export interface SpeedWidget {
+  placed: boolean;
+  allowed: boolean;
+  possible: boolean;
+}
+
 export interface RemoteData {
   access: Access;
   connected: boolean;
@@ -37,6 +45,8 @@ export interface RemoteData {
   historyLoaded: boolean;
   /// Today's and the week's totals, as the widgets show them.
   widget: WidgetSummary | null;
+  /// Null in a browser, and until it is known.
+  speedWidget: SpeedWidget | null;
   /// This phone's commands, the newest first.
   commands: SentCommand[];
   viewer: ViewerFrames;
@@ -65,12 +75,14 @@ export interface RemoteActions {
   leaveView(): void;
   /// Sends the email that shows the address to be this account's, again.
   verifyAgain(): void;
+  /// Lets the game speed widget change the speed. Rejects with why it could not be.
+  allowSpeedWidget(): Promise<void>;
   signOut(): void;
 }
 
 export const emptyData: RemoteData = {
   access: 'loading', connected: false, agent: null, status: null, hello: null, dashStatus: null, panels: null,
-  catalog: null, history: [], historyLoaded: false, widget: null, commands: [], viewer: {},
+  catalog: null, history: [], historyLoaded: false, widget: null, speedWidget: null, commands: [], viewer: {},
 };
 
 export interface Remote { data: RemoteData; actions: RemoteActions; user: { name: string | null; email: string | null } | null }

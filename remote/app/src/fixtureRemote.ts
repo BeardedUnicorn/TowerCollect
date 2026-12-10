@@ -85,13 +85,14 @@ export function useFixtureRemote(scene = 'running'): Remote {
     },
     leaveView() {},
     verifyAgain() {},
+    allowSpeedWidget: () => new Promise((done) => setTimeout(done, 1200)),
     signOut() {},
   }), []);
 
   const data: RemoteData = {
     access: 'ok', connected: true,
     agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: stopped ? 'none' : 'running' },
-    status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, commands,
+    status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, speedWidget: null, commands,
     viewer: { view },
   };
   const shown = (scenes[scene] ?? scenes.running)(data);

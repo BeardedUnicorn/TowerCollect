@@ -59,6 +59,13 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_battles_info" />
         </receiver>
 
+        <receiver android:name=".SpeedWidgetProvider" android:exported="false" android:label="@string/widget_speed_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_speed_info" />
+        </receiver>
+
         <!-- The figures have gone old, or the run's notification was swiped away (WidgetStore.kt). -->
         <receiver android:name=".RefreshReceiver" android:exported="false" />
 

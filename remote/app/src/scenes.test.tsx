@@ -82,6 +82,27 @@ test('a widget opens the app on its own screen, at the start and when it is alre
   expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Live');
 });
 
+test('the speed widget, yet to be let change the speed, opens the app on that', async () => {
+  vi.mocked(openedOn).mockResolvedValueOnce('speed');
+  const { container } = render(<Scene scene="speed-widget" tab="history" />);
+  await act(async () => {});
+  expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Live');
+  const sheet = screen.getByRole('dialog', { name: 'game speed widget' });
+  expect(sheet.textContent).toContain('you@example.com');
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // It is there to come back to, behind the account's button.
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set up the game speed widget' }));
+  // (The account's own sheet goes back over its history entry a moment later, which is no Back of the phone's.)
+  await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+  expect(screen.getByRole('dialog', { name: 'game speed widget' })).toBeTruthy();
+  // The phone's Back still closes it.
+  window.history.back();
+  await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 test('starting a run goes to the Live screen, where it is watched', () => {
   const { container } = render(<Scene scene="stopped" tab="start" />);
   fireEvent.click(screen.getByRole('button', { name: /^Start (Dissonant )?Tier \d+$/ }));

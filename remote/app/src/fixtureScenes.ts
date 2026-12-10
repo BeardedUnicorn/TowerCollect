@@ -45,6 +45,7 @@ export const scenes: Record<string, Scene> = {
       command('t3', 'endBattle', 'failed', undefined, 'sent 73 seconds ago: too old to act on'),
     ],
   }),
+  'speed-widget': (data) => ({ ...data, speedWidget: { placed: true, allowed: false, possible: true } }),
   'gate-loading': (data) => ({ ...data, access: 'loading' }),
   'gate-offline': (data) => ({ ...data, access: 'offline' }),
   'gate-unverified': (data) => ({ ...data, access: 'unverified' }),

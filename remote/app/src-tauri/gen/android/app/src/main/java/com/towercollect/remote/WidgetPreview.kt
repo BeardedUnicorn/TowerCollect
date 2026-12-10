@@ -21,7 +21,7 @@ object WidgetPreview {
     }.timeInMillis
 
     fun sample(at: Long) = JSONObject(
-        """{"run": {"state": "capturing", "tier": 7, "wave": 1383, "battle": 1, "coinsEarnedText": "544.82M", "coinsPerHour": 446510000, "best": 2127},
+        """{"run": {"state": "capturing", "tier": 7, "wave": 1383, "battle": 1, "coinsEarnedText": "544.82M", "coinsPerHour": 446510000, "best": 2127, "speed": 5.0, "driving": true},
             "today": {"coins": 1920000000, "cells": 4210, "gems": 35, "capturedMs": 11520000, "battles": 2},
             "yesterday": {"coins": 1480000000, "cells": 3650, "gems": 28, "capturedMs": 20640000, "battles": 3},
             "week": {"coins": 14600000000, "cells": 31070, "gems": 212, "capturedMs": 147900000, "battles": 9},
@@ -43,7 +43,7 @@ object WidgetPreview {
             val manager = AppWidgetManager.getInstance(context)
             val now = now()
             val home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
-            val given = Widget.entries.map { manager.setWidgetPreview(it.name(context), home, it.draw(context, sample(now), now)) }
+            val given = Widget.entries.map { manager.setWidgetPreview(it.name(context), home, it.draw(context, sample(now), now, steering = Steering.sample)) }
             if (given.all { it }) prefs.edit().putLong(GIVEN, installed).apply()
         } catch (error: Exception) {
             // A preview is a nicety: the app starts without it.

@@ -3,21 +3,24 @@
 import { initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator, createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, sendEmailVerification, sendPasswordResetEmail,
-  signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut,
+  signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut, type User,
 } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 import { invoke } from '@tauri-apps/api/core';
 import { onAndroidApp } from './native';
+import type { SpeedWidget } from './remote';
 
 const env = import.meta.env;
 export const useEmulator = env.VITE_USE_EMULATOR === '1';
 const emulatorHost = env.VITE_EMULATOR_HOST || '127.0.0.1';
 
+// The emulator keeps a database to a namespace: the project's own name for it.
+const databaseURL: string = useEmulator ? `http://${emulatorHost}:9000?ns=towercollect-remote-default-rtdb` : env.VITE_FIREBASE_DATABASE_URL;
+
 const app = initializeApp({
   apiKey: env.VITE_FIREBASE_API_KEY || 'emulator',
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  // The emulator keeps a database to a namespace: the project's own name for it.
-  databaseURL: useEmulator ? `http://${emulatorHost}:9000?ns=towercollect-remote-default-rtdb` : env.VITE_FIREBASE_DATABASE_URL,
+  databaseURL,
   projectId: env.VITE_FIREBASE_PROJECT_ID || 'towercollect-remote',
   appId: env.VITE_FIREBASE_APP_ID,
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
@@ -31,6 +34,9 @@ if (useEmulator) {
   connectDatabaseEmulator(database, emulatorHost, 9000);
 }
 
+/// A Google account of the emulator's, which takes anybody's word for who they are.
+const emulatorToken = JSON.stringify({ sub: 'emulator', email: 'emulator@example.com', email_verified: true });
+
 /// Signs in with Google: the phone's account picker in the Android app (Google refuses its
 /// sign-in pages to a WebView), a pop-up in a browser.
 export async function signInWithGoogle(): Promise<void> {
@@ -40,7 +46,8 @@ export async function signInWithGoogle(): Promise<void> {
     await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
     return;
   }
-  await signInWithPopup(auth, new GoogleAuthProvider());
+  if (onAndroidApp) await signInWithCredential(auth, GoogleAuthProvider.credential(emulatorToken));
+  else await signInWithPopup(auth, new GoogleAuthProvider());
 }
 
 /// Signing in with an email address and a password: the same account signs in on the Mac
@@ -75,4 +82,29 @@ export async function updateWidgets(summary: unknown): Promise<void> {
   } catch {
     // An older build of the app without widgets: nothing to tell.
   }
+}
+
+/// On the phone: tells the speed widget which account it is of, and gives how it stands. Null
+/// where there is none to tell. `clock` is how far the database's clock is ahead of the phone's.
+export async function speedWidget(user: User, device: string, clock: number): Promise<SpeedWidget | null> {
+  const firebase = useEmulator ? { apiKey: 'emulator', appId: '1:1:android:1', projectId: 'towercollect-remote', senderId: '1' } : __ANDROID_FIREBASE__;
+  if (!onAndroidApp || !firebase) return null;
+  const google = user.providerData.some((each) => each.providerId === GoogleAuthProvider.PROVIDER_ID);
+  try {
+    return await invoke<SpeedWidget>('plugin:google-signin|widget_account', { account: { uid: user.uid, device, database: databaseURL, google, clock: Math.round(clock), firebase, ...(useEmulator ? { emulator: emulatorHost } : {}) } });
+  } catch {
+    return null;
+  }
+}
+
+/// Lets the speed widget send a speed with the app closed: the phone's own side signs in with
+/// Google, as the page's sign-in is the page's alone.
+export async function allowSpeedWidget(): Promise<SpeedWidget> {
+  if (!useEmulator && !__GOOGLE_WEB_CLIENT_ID__) throw new Error('The app was built without the Google web client id (VITE_GOOGLE_WEB_CLIENT_ID).');
+  return invoke<SpeedWidget>('plugin:google-signin|allow_widget', { clientId: __GOOGLE_WEB_CLIENT_ID__, ...(useEmulator ? { token: emulatorToken } : {}) });
+}
+
+/// The account has signed out of this phone: the speed widget has too.
+export async function leaveSpeedWidget(): Promise<void> {
+  if (onAndroidApp) await invoke('plugin:google-signin|leave_widget').catch(() => {});
 }

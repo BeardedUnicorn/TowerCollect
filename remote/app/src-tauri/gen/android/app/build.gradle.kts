@@ -82,6 +82,8 @@ dependencies {
     // app is set up in code from the values the page hands over, so no Gradle plugin is needed.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+    // The speed widget's own sign-in (SpeedLink.kt).
+    implementation("com.google.firebase:firebase-auth")
     testImplementation("junit:junit:4.13.2")
     // (Android's own org.json is a stub to a test that runs on the Mac.)
     testImplementation("org.json:json:20240303")

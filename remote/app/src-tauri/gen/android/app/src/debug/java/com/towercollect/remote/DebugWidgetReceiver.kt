@@ -19,12 +19,15 @@ import java.io.File
  *   adb shell am broadcast -n com.towercollect.remote/.DebugWidgetReceiver --es summary '<json>'
  * With no summary it only draws them again from what is kept.
  *
- * `--es draw run --es sizes 277x96,181x96` (or `stats`, `battles`) draws that widget at those sizes (dp) from
+ * `--es draw run --es sizes 277x96,181x96` (or `stats`, `battles`, `speed`) draws that widget at those sizes (dp) from
  * the summary given, or from the picker's made-up one, and changes no placed widget. The
  * pictures are files/widgets/run-277x96.png, to be read with `run-as`.
  *
- * `--es pin run` (or `stats`, `battles`) asks the launcher to put that widget on the home screen,
+ * `--es pin run` (or `stats`, `battles`, `speed`) asks the launcher to put that widget on the home screen,
  * with the app in front: the launcher then asks, and its Add is to be pressed.
+ *
+ * The speed widget is drawn as one that may change the speed: `--es steer unset` is for one yet to be
+ * let, `never` for an account that cannot, and `'{"speed":6,"step":"PICKED","at":0}'` for a speed asked for.
  *
  * `--es over run` gives those placed more picture than Android 17 takes, to see them drawn all the same.
  *
@@ -59,20 +62,27 @@ class DebugWidgetReceiver : BroadcastReceiver() {
         val summary = intent.getStringExtra("summary")
         val draw = intent.getStringExtra("draw")
         if (draw != null) {
-            draw(context, draw, summary, intent.getStringExtra("sizes") ?: "277x96", intent.getStringExtra("name") ?: draw)
+            draw(context, draw, summary, intent.getStringExtra("sizes") ?: "277x96", intent.getStringExtra("name") ?: draw, steering(intent.getStringExtra("steer")))
             return
         }
         if (summary != null) WidgetStore.save(context, summary) else WidgetStore.refresh(context)
     }
 
+    private fun steering(asked: String?) = when (asked) {
+        null -> Steering.sample
+        "unset" -> Steering(allowed = false, possible = true, ask = null)
+        "never" -> Steering(allowed = false, possible = false, ask = null)
+        else -> Steering(allowed = true, possible = true, ask = SpeedAsk.read(asked))
+    }
+
     /** A widget as a launcher would show it, at any size: the view that shows one, with no launcher. */
-    private fun draw(context: Context, kind: String, summary: String?, sizes: String, name: String) {
+    private fun draw(context: Context, kind: String, summary: String?, sizes: String, name: String, steering: Steering) {
         val manager = AppWidgetManager.getInstance(context)
         val widget = Widget.named(kind) ?: return
         val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == widget.name(context) }
         val now = if (summary == null) WidgetPreview.now() else System.currentTimeMillis()
         val figures = if (summary == "none") null else summary?.let { JSONObject(it) } ?: WidgetPreview.sample(now)
-        val views = widget.draw(context, figures, now)
+        val views = widget.draw(context, figures, now, steering = steering)
         val density = context.resources.displayMetrics.density
         val folder = File(context.filesDir, "widgets").apply { mkdirs() }
         for (size in sizes.split(",")) {

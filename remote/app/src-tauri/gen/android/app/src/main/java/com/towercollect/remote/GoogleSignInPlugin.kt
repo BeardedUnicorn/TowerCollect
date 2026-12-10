@@ -2,19 +2,19 @@ package com.towercollect.remote
 
 import android.Manifest
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.webkit.WebView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -43,6 +43,28 @@ class PushArgs {
 }
 
 @InvokeArg
+class WidgetAccountArgs {
+    /** The account the page is signed in with, this phone's name in its data, and where that is. */
+    lateinit var uid: String
+    lateinit var device: String
+    lateinit var database: String
+    /** Whether the account signs in with Google. */
+    var google = false
+    /** How far the database's clock is ahead of the phone's (milliseconds). */
+    var clock = 0L
+    /** Where the Firebase emulator is, in a build for trying things out on it. */
+    var emulator: String? = null
+    lateinit var firebase: PushArgs
+}
+
+@InvokeArg
+class AllowWidgetArgs {
+    lateinit var clientId: String
+    /** A token already in hand (the emulator's, which has no account picker). */
+    var token: String? = null
+}
+
+@InvokeArg
 class WidgetArgs {
     /** A WidgetSummary (remote/protocol/protocol.ts) as JSON. */
     lateinit var summary: String
@@ -56,6 +78,9 @@ class WidgetArgs {
 @TauriPlugin
 class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     private var page: WebView? = null
+
+    /** The token the page was last signed in with, until the speed widget has been signed in with it too. */
+    private var fresh: String? = null
 
     override fun load(webView: WebView) {
         page = webView
@@ -80,21 +105,33 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun signIn(invoke: Invoke) {
         val args = invoke.parseArgs(SignInArgs::class.java)
-        val option = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
-            .setServerClientId(args.clientId)
-            .build()
-        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        withToken(invoke, args.clientId, known = false) { token ->
+            fresh = token
+            val result = JSObject()
+            result.put("idToken", token)
+            invoke.resolve(result)
+        }
+    }
+
+    /** Asks for a Google ID token: `known`, of an account that has signed in here before, where there is one. */
+    private fun withToken(invoke: Invoke, clientId: String, known: Boolean, use: (String) -> Unit) {
         val manager = CredentialManager.create(activity)
+        suspend fun ask(known: Boolean) = manager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(
+            GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(known)
+                .setAutoSelectEnabled(known)
+                .setServerClientId(clientId)
+                .build(),
+        ).build()).credential
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                val credential = manager.getCredential(activity, request).credential
+                val credential = try {
+                    ask(known)
+                } catch (none: NoCredentialException) {
+                    if (known) ask(false) else throw none
+                }
                 if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(credential.data)
-                    val result = JSObject()
-                    result.put("idToken", token.idToken)
-                    invoke.resolve(result)
+                    use(GoogleIdTokenCredential.createFrom(credential.data).idToken)
                 } else {
                     invoke.reject("The account picker gave something other than a Google account.")
                 }
@@ -120,16 +157,7 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
                 ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
             }
             // Kept, so that a push can start the app with no page open (RemoteApp).
-            RemoteApp.keepFirebase(activity, args.apiKey, args.appId, args.projectId, args.senderId)
-            if (FirebaseApp.getApps(activity).isEmpty()) {
-                val options = FirebaseOptions.Builder()
-                    .setApiKey(args.apiKey)
-                    .setApplicationId(args.appId)
-                    .setProjectId(args.projectId)
-                    .setGcmSenderId(args.senderId)
-                    .build()
-                FirebaseApp.initializeApp(activity.applicationContext, options)
-            }
+            startFirebase(args)
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful && task.result != null) {
                     val result = JSObject()
@@ -152,5 +180,48 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     fun updateWidgets(invoke: Invoke) {
         val args = invoke.parseArgs(WidgetArgs::class.java)
         if (WidgetStore.save(activity, args.summary)) invoke.resolve() else invoke.reject("The summary for the widgets is not JSON.")
+    }
+
+    private fun startFirebase(args: PushArgs) {
+        RemoteApp.keepFirebase(activity, args.apiKey, args.appId, args.projectId, args.senderId)
+        RemoteApp.startFirebase(activity)
+    }
+
+    /**
+     * The account the page is signed in with, for the speed widget: told where to send a speed, and
+     * signed in with the token the page was, where that is fresh. Says how the widget stands.
+     */
+    @Command
+    fun widgetAccount(invoke: Invoke) {
+        val args = invoke.parseArgs(WidgetAccountArgs::class.java)
+        startFirebase(args.firebase)
+        SpeedLink.keep(activity, args.uid, args.device, args.database, args.google, args.clock, args.emulator)
+        val token = fresh
+        fresh = null
+        if (token == null || !args.google || SpeedLink.isAllowed(activity)) return invoke.resolve(speedWidget())
+        SpeedLink.signIn(activity, token) { invoke.resolve(speedWidget()) }
+    }
+
+    /** Lets the speed widget send a speed, by the account picker. */
+    @Command
+    fun allowWidget(invoke: Invoke) {
+        val args = invoke.parseArgs(AllowWidgetArgs::class.java)
+        fun signIn(token: String) = SpeedLink.signIn(activity, token) { why -> if (why == null) invoke.resolve(speedWidget()) else invoke.reject(why) }
+        val token = args.token
+        if (token != null) signIn(token) else withToken(invoke, args.clientId, known = true) { signIn(it) }
+    }
+
+    /** The page has signed out: so has the speed widget. */
+    @Command
+    fun leaveWidget(invoke: Invoke) {
+        fresh = null
+        SpeedLink.forget(activity)
+        invoke.resolve()
+    }
+
+    private fun speedWidget() = JSObject().apply {
+        put("placed", AppWidgetManager.getInstance(activity).getAppWidgetIds(Widget.SPEED.name(activity)).isNotEmpty())
+        put("allowed", SpeedLink.isAllowed(activity))
+        put("possible", SpeedLink.isPossible(activity))
     }
 }

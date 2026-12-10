@@ -19,6 +19,7 @@ import {
   type SocketHello,
   type ToTool,
   type ViewRequest,
+  type WidgetAsked,
 } from '@towercollect/protocol';
 import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
@@ -87,6 +88,8 @@ export class Agent {
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
   private taken = new Map<string, { what: string; at: number }>();
   private inHand = new Map<string, NodeJS.Timeout>();
+  /// What became of the last game speed asked for: the widget that asked says so.
+  private speedAsked: WidgetAsked | null = null;
 
   private phones = new Map<string, Phone>();
   private phonesHeard = false;
@@ -281,7 +284,7 @@ export class Agent {
   }
 
   private summary() {
-    return widgetSummary(this.status, this.captureState, markLive(this.runs, this.liveFolder()), this.store.serverNow());
+    return widgetSummary(this.status, this.captureState, markLive(this.runs, this.liveFolder()), this.store.serverNow(), undefined, this.speedAsked);
   }
 
   /// The folder being captured to, or null when nothing is.
@@ -294,7 +297,7 @@ export class Agent {
   /// or the capture's state changes. Written when they differ from what was last written; pushed
   /// to the phones at most once a minute, or at once and at high priority when `urgent` (a battle
   /// started or ended, the capture started or stopped, the run was paused or something is wrong
-  /// with it): Android holds an ordinary message back while a phone sleeps.
+  /// with it, its speed changed or was asked to): Android holds an ordinary message back while a phone sleeps.
   private tellWidget(urgent = false) {
     const summary = this.summary();
     const key = widgetKey(summary);
@@ -433,13 +436,14 @@ export class Agent {
 
   private statusIs(status: RemoteStatus, tool: AttachedTool) {
     const failing = this.status?.recogniserFailing ?? false;
-    // How the run stands, as a widget's colour says it.
-    const stood = this.status && `${this.status.state} ${troubleOf(this.status)}`;
+    // How the run stands, as a widget's colour says it, and the game speed one can set.
+    const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed}`;
+    const stood = this.status && standing(this.status);
     this.status = { ...status, updatedAt: this.store.serverNow() };
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
-    this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== `${status.state} ${troubleOf(status)}`);
+    this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     if (status.recogniserFailing && !failing) {
       this.notify('TowerCollect: text recognition is failing', 'The capture reads by glyph meanwhile and starts itself again if it does not come back.');
     }
@@ -590,8 +594,16 @@ export class Agent {
       this.taken.delete(id);
       const how = `${state} in ${command ? lasted(Date.now() - command.at) : 'the end'}${message ? `: ${message}` : ''}`;
       if (command) this.log.event('command', `${command.what} ${how}`, state === 'failed');
+      if (command?.what === 'setSpeed') this.speedWas(id, state === 'done');
     }
     void this.store.update(`${branch.commands}/${id}`, { state, message, updatedAt: this.store.stamp });
+  }
+
+  /// A game speed asked for was set, or was not: the widget that asked waits to hear. (The tool
+  /// answers a moment before its status has the new speed, and the two go together.)
+  private speedWas(id: string, done: boolean) {
+    this.speedAsked = { id, done };
+    setTimeout(() => { if (!this.left) this.tellWidget(true); }, done ? 1500 : 0).unref();
   }
 
   private async take(id: string, command: Command | null) {
@@ -606,6 +618,7 @@ export class Agent {
     const why = refusal(command, this.store.serverNow());
     if (why) {
       this.log.event('command', `${said} refused: ${why}`, true);
+      if (command.type === 'setSpeed') this.speedWas(id, false);
       return this.finish(id, 'failed', why);
     }
     this.log.event('command', said);
