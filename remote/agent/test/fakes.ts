@@ -1,0 +1,173 @@
+// An agent with nothing real under it but its socket: a database in memory, a Mac that starts
+// nothing, and a tool that says what it is told to.
+
+import { mkdtempSync } from 'node:fs';
+import { connect, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import type { Command, CommandArgs, CommandType, OutboxNote, RemoteStatus, RunSummary, SocketHello, ToTool } from '@towercollect/protocol';
+import { Agent } from '../src/agent.ts';
+import { Log } from '../src/log.ts';
+import type { Child, Ended, Machine } from '../src/machine.ts';
+import { LineSplitter } from '../src/rules.ts';
+import type { Store } from '../src/store.ts';
+
+export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+type Tree = { [key: string]: unknown };
+
+/// The database, in memory, with the rules of the real one that matter: no empty lists and no
+/// nulls are kept, and a watcher is told of every change under what it watches.
+export class FakeStore implements Store {
+  tree: Tree = {};
+  readonly stamp = { '.sv': 'timestamp' };
+  writes: string[] = [];
+  private watchers: Array<{ path: string; take: (value: unknown) => void; last: string }> = [];
+  private adders: Array<{ path: string; take: (key: string, value: unknown) => void; seen: Set<string> }> = [];
+  private heard: ((up: boolean) => void) | null = null;
+  private count = 0;
+
+  serverNow() { return Date.now(); }
+
+  private clean(value: unknown): unknown {
+    if (value === this.stamp) return Date.now();
+    if (value === null || value === undefined) return undefined;
+    if (Array.isArray(value)) return value.length === 0 ? undefined : value.map((each) => this.clean(each));
+    if (typeof value !== 'object') return value;
+    const kept = Object.entries(value).map(([key, each]) => [key, this.clean(each)] as const).filter(([, each]) => each !== undefined);
+    return kept.length === 0 ? undefined : Object.fromEntries(kept);
+  }
+
+  at(path: string): unknown {
+    return path.split('/').reduce<unknown>((tree, key) => (tree as Tree | undefined)?.[key], this.tree);
+  }
+
+  private put(path: string, value: unknown) {
+    const keys = path.split('/');
+    const last = keys.pop()!;
+    let tree = this.tree;
+    for (const key of keys) tree = (tree[key] ??= {}) as Tree;
+    const cleaned = this.clean(value);
+    if (cleaned === undefined) delete tree[last]; else tree[last] = cleaned;
+  }
+
+  private tell() {
+    for (const each of this.watchers) {
+      const now = JSON.stringify(this.at(each.path) ?? null);
+      if (now === each.last) continue;
+      each.last = now;
+      each.take(JSON.parse(now));
+    }
+    for (const each of this.adders) {
+      for (const [key, value] of Object.entries((this.at(each.path) ?? {}) as Tree)) {
+        if (each.seen.has(key)) continue;
+        each.seen.add(key);
+        each.take(key, structuredClone(value));
+      }
+    }
+  }
+
+  async set(path: string, value: unknown) { this.writes.push(path); this.put(path, value); this.tell(); return true; }
+  async update(path: string, value: object) {
+    this.writes.push(path);
+    for (const [key, each] of Object.entries(value)) this.put(`${path}/${key}`, each);
+    this.tell();
+    return true;
+  }
+  async push(path: string, value: unknown) {
+    const key = `k${String(++this.count).padStart(4, '0')}`;
+    await this.set(`${path}/${key}`, value);
+    return key;
+  }
+  async remove(path: string) { return this.set(path, null); }
+  async get(path: string) { return structuredClone(this.at(path) ?? null); }
+  watch(path: string, take: (value: unknown) => void) {
+    const now = JSON.stringify(this.at(path) ?? null);
+    this.watchers.push({ path, take, last: now });
+    take(JSON.parse(now));
+  }
+  watchAdded(path: string, take: (key: string, value: unknown) => void) {
+    this.adders.push({ path, take, seen: new Set() });
+    this.tell();
+  }
+  onConnected(take: (up: boolean) => void) { this.heard = take; take(true); }
+  onAway() {}
+  /// The line to the database drops, or is back.
+  reach(up: boolean) { this.heard?.(up); }
+}
+
+export class FakeChild implements Child {
+  stopped = false;
+  private over!: (how: Ended) => void;
+  ended = new Promise<Ended>((done) => { this.over = done; });
+  stop() { this.stopped = true; this.end({ code: null, signal: 'SIGTERM' }); }
+  end(how: Partial<Ended>) { this.over({ code: null, signal: null, words: null, ...how }); }
+}
+
+export class FakeMachine implements Machine {
+  host = 'studio.local';
+  upgradePresets = ['Farm', 'Push'];
+  runs: RunSummary[] = [];
+  whyNoViewer: string | null = null;
+  captures: Array<FakeChild & { args: string[] }> = [];
+  viewers: FakeChild[] = [];
+  presets() { return this.upgradePresets; }
+  async history() { return structuredClone(this.runs); }
+  noViewer() { return this.whyNoViewer; }
+  startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
+  startCapture(args: string[]) { const child = Object.assign(new FakeChild(), { args }); this.captures.push(child); return child; }
+  openGame() {}
+  async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
+}
+
+export const status: RemoteStatus = {
+  v: 1, mode: 'capture', state: 'capturing', folder: '/out/2026-12-09T19-42-43', startedAt: 1, updatedAt: 1, tier: 7, wave: 320, battle: 1,
+  cashText: null, coinsText: null, coinsPerHour: 1000, wavesPerHour: 400, gameSpeed: 5, autoRestart: true, cardPreset: null, upgradePreset: null,
+  gemsGained: 0, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
+};
+
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}) {
+  const store = new FakeStore();
+  const machine = new FakeMachine();
+  const said: string[] = [];
+  const log = new Log({ verbose: false, colour: false, print: (line) => said.push(line.slice(9)) });
+  const socketFile = `${mkdtempSync(`${tmpdir()}/tc-agent-`)}/remote.sock`;
+  prepare({ store, machine });
+  const elsewhere: string[] = [];
+  const agent = new Agent({ store, machine, log, socketFile, machineId: 'this-mac', elsewhere: (host) => elsewhere.push(host) });
+  await agent.start();
+  await pause(5);
+  let sent = 0;
+  return {
+    agent, store, machine, said, socketFile, elsewhere,
+    /// The messages left for the phone.
+    get pushed() { return Object.values((store.at('outbox') ?? {}) as Record<string, OutboxNote>); },
+    /// The phone taps something: the command's id.
+    async tap(type: CommandType, args?: CommandArgs, more: Partial<Command> = {}): Promise<string> {
+      const id = `c${++sent}`;
+      await store.set(`commands/${id}`, { type, ...(args ? { args } : {}), createdAt: Date.now(), state: 'pending', device: 'dk3j9x0a1', ...more });
+      await pause(5);
+      return id;
+    },
+    command: (id: string) => store.at(`commands/${id}`) as Command,
+    /// The phone looks at something in Graphs.
+    async look(request: object, device = 'dk3j9x0a1') {
+      await store.set(`views/${device}/request`, { updatedAt: Date.now(), ...request });
+      await pause(5);
+    },
+    async leaveGraphs(device = 'dk3j9x0a1') { await store.remove(`views/${device}/request`); await pause(5); },
+    async phone(online: boolean, device = 'dk3j9x0a1', token: string | null = 'token') { await store.update(`devices/${device}`, { online, token }); await pause(5); },
+  };
+}
+
+/// A capture tool on the agent's socket: what the agent has sent it, and saying things back.
+export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1) {
+  const heard: ToTool[] = [];
+  const lines = new LineSplitter();
+  const socket: Socket = connect(socketFile);
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk: string) => { for (const line of lines.push(chunk)) heard.push(JSON.parse(line) as ToTool); });
+  socket.on('error', () => {});
+  const say = async (message: object) => { socket.write(JSON.stringify(message) + '\n'); await pause(25); };
+  await say({ type: 'remoteHello', v: 1, pid, mode, folder: '/out/2026-12-09T19-42-43' });
+  return { heard, say, gone: async () => { socket.destroy(); await pause(25); }, get closed() { return socket.destroyed; } };
+}

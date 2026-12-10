@@ -3,8 +3,9 @@
 // Three hops:
 //   app  <-> Firebase Realtime Database  <-> agent (remote/agent)  <-> towercollect (a Unix socket)
 //
-// The database holds everything under /tc, and /owner (the uid of the one account that may read
-// it). The shapes of the dashboard's frames (Dash*) are the Swift tool's own
+// The database holds each account's data under /users/{uid}, which only that account may read;
+// /owner (the uid of the account that may let others in) and /invites (those it has). In what
+// follows "tc/" stands for an account's own place. The shapes of the dashboard's frames (Dash*) are the Swift tool's own
 // (Sources/towercollect/DashboardProtocol.swift): the app draws the same frames the terminal
 // dashboard does. In the database a frame is kept as its line of JSON (a string), because the
 // database drops empty lists and would change a frame's shape.
@@ -15,22 +16,48 @@ export const dashboardProtocolVersion = 3;
 
 // MARK: - The database
 
-export const paths = {
-  owner: 'owner',
-  agent: 'tc/agent',
-  status: 'tc/status',
+/// The parts of an account's data, by their names under its own place (`accountRoot`).
+export const branch = {
+  agent: 'agent',
+  status: 'status',
   /// The dashboard's hello, status and panels frames, each a JSON string.
-  dash: 'tc/dash',
-  events: 'tc/events',
-  history: 'tc/history',
-  catalog: 'tc/catalog',
-  commands: 'tc/commands',
-  devices: 'tc/devices',
+  dash: 'dash',
+  events: 'events',
+  history: 'history',
+  catalog: 'catalog',
+  commands: 'commands',
+  devices: 'devices',
   /// A WidgetSummary: the figures the phone's home-screen widgets and the History totals show.
-  widget: 'tc/widget',
+  widget: 'widget',
   /// views/{device}/request (a ViewRequest, from the app) and views/{device}/frame (JSON strings).
-  views: 'tc/views',
+  views: 'views',
+  /// Messages for the account's phones (an OutboxNote), which the Cloud Function sends and takes away.
+  outbox: 'outbox',
 } as const;
+
+/// Where an account's data is kept: only that account may read or write it.
+export const accountRoot = (uid: string) => `users/${uid}`;
+
+/// The uid of the account that may let others in, and the addresses it has let in.
+export const ownerPath = 'owner';
+export const invitesPath = 'invites';
+
+/// An address as the database keeps it: the rules make the same of the one an account signed in
+/// with (remote/firebase/database.rules.json). Null for one that cannot be a key.
+export function inviteKey(email: string): string | null {
+  const key = email.trim().toLowerCase().replace(/\./g, ',');
+  return /^[^\s@]+@[^\s@]+$/.test(key) && !/[#$/[\]\x00-\x1f]/.test(key) ? key : null;
+}
+
+/// {account}/outbox/{pushId}: a message for every phone of the account. `widget` is a
+/// WidgetSummary as JSON; with a title it is an alert as well.
+export interface OutboxNote {
+  at: unknown;
+  priority: 'high' | 'normal';
+  widget: string;
+  title?: string;
+  body?: string;
+}
 
 export type CaptureState = 'none' | 'starting' | 'running' | 'stopping' | 'viewer';
 
@@ -44,6 +71,8 @@ export interface AgentState {
   capture: CaptureState;
   /// Why the last capture ended, when it did not end by being asked to.
   lastExit?: string | null;
+  /// Which Mac this is, by an id of its own: an account has one Mac at a time.
+  machine?: string;
 }
 
 export type RunState = 'starting' | 'capturing' | 'paused' | 'stopping' | 'stopped';
@@ -149,6 +178,8 @@ export interface CommandArgs {
   what?: Collect;
   /// startRun, startMonitor: what the run is started without.
   without?: Collect[];
+  /// startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
+  upgrades?: string;
   /// setUpgradePreset ("auto" follows the card preset), setCardPreset
   name?: string;
   /// startRun
@@ -175,7 +206,11 @@ export type CommandState = 'pending' | 'accepted' | 'running' | 'done' | 'failed
 export interface Command {
   type: CommandType;
   args?: CommandArgs;
+  /// When the database got it, by the database's clock. A command sent while the phone was cut
+  /// off is kept on the phone and written when it is back: this is then much later than the tap.
   createdAt: number;
+  /// When it was tapped, by the phone's clock set to the database's. Absent from an older app.
+  askedAt?: number;
   state: CommandState;
   message?: string | null;
   updatedAt?: number;
@@ -282,6 +317,9 @@ export interface ViewRequest {
   scopeSeq?: number;
   /// With scope 'open': the id of the run to open (History's rows), in place of the row picked.
   run?: string | null;
+  /// With scope 'open': the table and the row picked in it, when `show` is already of what is
+  /// to be shown next.
+  at?: DashShow | null;
   updatedAt: number;
 }
 

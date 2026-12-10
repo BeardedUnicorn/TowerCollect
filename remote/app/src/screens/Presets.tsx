@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ago } from '../blocks/format';
-import { collectRows, doing, keepChoice, readWithout } from '../collect';
-import { useRemote } from '../remote';
+import { collectRows, doing, keepChoice, keepUpgradePreset, readUpgradePreset, readWithout } from '../collect';
+import { stillWaiting, useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
-import { EmptyState, Notice, Panel, Setting, Switch } from '../ui';
+import { ConfirmButton, EmptyState, Notice, Panel, Setting, Switch } from '../ui';
 
 export function Presets() {
-  const { data, actions } = useRemote();
+  const { data, actions, user } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
   const running = now.running;
@@ -15,8 +15,7 @@ export function Presets() {
   // With no capture the status is the last run's: the catalog has what the game is on now.
   const cardNow = (running ? status?.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset) ?? null;
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
-  const upgradeNow = status?.upgradePreset ?? null;
-  const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && command.state !== 'done' && command.state !== 'failed');
+  const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && stillWaiting(command));
   // Why nothing can be asked of the Mac just now: said once, for the whole screen.
   const reason = unreachable(now);
 
@@ -28,7 +27,25 @@ export function Presets() {
     : !now.driving ? 'Watching only'
     : !says ? 'The tool on the Mac is too old'
     : undefined;
-  const switching = (what: string) => data.commands.some((command) => command.type === 'setCollect' && command.args?.what === what && command.state !== 'done' && command.state !== 'failed');
+  const switching = (what: string) => data.commands.some((command) => command.type === 'setCollect' && command.args?.what === what && stillWaiting(command));
+
+  // The upgrade preset may be chosen at any time: it is kept for the next run started here, and
+  // told to the Mac when there is a run (or one on its way) for it to change.
+  const [upgrade, setUpgrade] = useState(readUpgradePreset);
+  const upgradeNow = running ? status?.upgradePreset ?? null : null;
+  const gone = upgrade !== 'auto' && upgrades.length > 0 && !upgrades.includes(upgrade);
+  const chooseUpgrade = (name: string) => {
+    keepUpgradePreset(name);
+    setUpgrade(name);
+    if (now.status ? now.driving : now.attached || now.phase === 'starting') actions.send('setUpgradePreset', { name });
+  };
+  const upgradeTag = (name: string) => {
+    if (name === upgradeNow) return 'in use';
+    if (pending('setUpgradePreset', name)) return 'switching…';
+    if (gone && name === upgrade) return 'not on the Mac';
+    if (name === upgrade && (!running || name !== 'auto')) return 'next run';
+    return name === 'auto' ? 'by the card preset' : '';
+  };
   const buyingOff = says ? says.buying === false : without.includes('upgrades');
 
   return (
@@ -75,18 +92,27 @@ export function Presets() {
       </Panel>
 
       <Panel title="Upgrade preset" aside={buyingOff ? 'buying is off' : undefined}>
-        <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.{!running && now.online ? ' Chosen while a capture is running.' : ''}</p>
+        <p className="note">What the tool buys in a battle (upgrade-presets.json). "auto" follows the card preset.{!running ? ' What is chosen is used by the next run started here.' : ''}</p>
         <ul className="choices">
-          {['auto', ...upgrades].map((name) => (
+          {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
             <li key={name}>
-              <button type="button" className={name === upgradeNow ? 'chosen' : ''} aria-pressed={name === upgradeNow} disabled={!running} onClick={() => actions.send('setUpgradePreset', { name })}>
+              <button type="button" className={name === upgrade ? 'chosen' : ''} aria-pressed={name === upgrade} onClick={() => chooseUpgrade(name)}>
                 <i />
                 <span>{name}</span>
-                <em>{name === upgradeNow ? 'in use' : pending('setUpgradePreset', name) ? 'switching…' : name === 'auto' ? 'by the card preset' : ''}</em>
+                <em>{upgradeTag(name)}</em>
               </button>
             </li>
           ))}
         </ul>
+      </Panel>
+
+      <Panel title="Account">
+        <Setting label={user?.email ?? 'Signed in'} hint="The Mac is to be signed in with the same one">
+          <ConfirmButton
+            label="Sign out" question="Sign out on this phone? It is sent no more alerts, and its widgets are emptied." confirm="Sign out"
+            onConfirm={actions.signOut}
+          />
+        </Setting>
       </Panel>
     </div>
   );

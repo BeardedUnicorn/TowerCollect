@@ -1,0 +1,122 @@
+// pnpm agent --login: a window in the browser to sign in with, Google or an email and password.
+//
+// The agent serves the one page itself (login.html), to this Mac alone, for as long as it takes:
+// the page signs in to Firebase and hands the sign-in back. A code the agent made up is in the
+// page's address, and has to come back with it: no other page may hand it one.
+
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { slimmed, type SavedUser } from './session.ts';
+
+/// The Firebase project's web app, as the phone's app has it. None of it is a secret.
+export interface WebConfig {
+  apiKey: string;
+  authDomain?: string;
+  databaseURL: string;
+  projectId: string;
+  appId?: string;
+}
+
+export interface LoginOptions {
+  /// The address of the sign-in emulator, when that is what is signed in to.
+  emulator?: string;
+  withinMs?: number;
+  open?: (address: string) => void;
+  /// Told where the page is, for somebody whose browser did not open.
+  opened?: (address: string) => void;
+}
+
+const version = (createRequire(import.meta.url)('firebase/package.json') as { version: string }).version;
+
+function page(config: WebConfig, code: string, nonce: string, emulator?: string): string {
+  // (A "<" in the settings could end the script they are in.)
+  const settings = JSON.stringify({ firebase: config, emulator: emulator ?? null, code }).replace(/</g, '\\u003c');
+  return readFileSync(new URL('./login.html', import.meta.url), 'utf8')
+    .replaceAll('{{nonce}}', nonce).replaceAll('{{version}}', version).replace('{{config}}', () => settings);
+}
+
+function policy(config: WebConfig, nonce: string, emulator?: string): string {
+  const ours = config.authDomain ? ` https://${config.authDomain}` : '';
+  const test = emulator ? ` ${emulator}` : '';
+  return [
+    "default-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+    `script-src 'nonce-${nonce}' https://www.gstatic.com https://apis.google.com${test}`,
+    `style-src 'nonce-${nonce}'`,
+    `connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.gstatic.com${test}`,
+    `frame-src https://apis.google.com${ours}${test}`,
+    'img-src data:',
+  ].join('; ');
+}
+
+function body(request: IncomingMessage, most: number): Promise<string> {
+  return new Promise((done, fail) => {
+    let text = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => {
+      text += chunk;
+      if (text.length > most) { fail(new Error('too long')); request.destroy(); }
+    });
+    request.on('end', () => done(text));
+    request.on('error', fail);
+  });
+}
+
+/// Opens the page and waits for somebody to sign in on it. Rejects when nobody has in time.
+export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Promise<SavedUser> {
+  const { emulator, withinMs = 5 * 60_000, open = (address) => { spawn('open', [address], { stdio: 'ignore' }).on('error', () => {}); } } = options;
+  const code = randomBytes(24).toString('base64url');
+  return new Promise((done, fail) => {
+    let origin = '';
+    const answer = (response: ServerResponse, status: number, text: string, more: Record<string, string> = {}) => {
+      response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', ...more });
+      response.end(text);
+    };
+    const serve = async (request: IncomingMessage, response: ServerResponse) => {
+      // Only this Mac's own browser, at the address it was given (not a name somebody else has
+      // pointed at this Mac).
+      if (`http://${request.headers.host}` !== origin) return answer(response, 403, 'no');
+      const url = new URL(request.url ?? '/', origin);
+      if (request.method === 'GET' && url.pathname === '/' && url.searchParams.get('code') === code) {
+        const nonce = randomBytes(16).toString('base64');
+        return answer(response, 200, page(config, code, nonce, emulator), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy(config, nonce, emulator) });
+      }
+      if (request.method === 'POST' && url.pathname === '/done') {
+        if (request.headers.origin !== origin) return answer(response, 403, 'no');
+        let said: { code?: unknown; user?: unknown };
+        try {
+          said = (JSON.parse(await body(request, 64_000)) ?? {}) as typeof said;
+        } catch {
+          return answer(response, 400, 'That was not a sign-in.');
+        }
+        if (said.code !== code) return answer(response, 403, 'This page is an old one: run pnpm agent --login again.');
+        const user = slimmed(said.user);
+        if (!user) return answer(response, 400, 'That was not a sign-in.');
+        answer(response, 200, 'ok');
+        return finish(() => done(user));
+      }
+      answer(response, 404, 'There is nothing here.');
+    };
+    const server = createServer((request, response) => {
+      serve(request, response).catch(() => { if (!response.headersSent) answer(response, 500, 'Something went wrong.'); });
+    });
+    const timer = setTimeout(() => finish(() => fail(new Error(`nobody signed in within ${Math.round(withinMs / 60_000)} minutes`))), withinMs);
+    const finish = (then: () => void) => {
+      clearTimeout(timer);
+      server.close();
+      server.closeIdleConnections();
+      then();
+    };
+    server.on('error', (problem) => finish(() => fail(problem)));
+    server.listen(0, '127.0.0.1', () => {
+      // (By this name, which Firebase can be told to allow: an address of numbers it would have to be told of besides.)
+      origin = `http://localhost:${(server.address() as AddressInfo).port}`;
+      const address = `${origin}/?code=${code}`;
+      options.opened?.(address);
+      open(address);
+    });
+  });
+}

@@ -2,7 +2,8 @@
 
 import { initializeApp } from 'firebase/app';
 import {
-  connectAuthEmulator, getAuth, GoogleAuthProvider, signInWithCredential, signInWithPopup, signOut as firebaseSignOut,
+  connectAuthEmulator, createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, sendEmailVerification, sendPasswordResetEmail,
+  signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 import { invoke } from '@tauri-apps/api/core';
@@ -41,6 +42,14 @@ export async function signInWithGoogle(): Promise<void> {
   }
   await signInWithPopup(auth, new GoogleAuthProvider());
 }
+
+/// Signing in with an email address and a password: the same account signs in on the Mac
+/// (pnpm agent --login). A new one has to show the address is its own before it is let in.
+export const emailSignIn = {
+  async signIn(email: string, password: string) { await signInWithEmailAndPassword(auth, email, password); },
+  async create(email: string, password: string) { await sendEmailVerification((await createUserWithEmailAndPassword(auth, email, password)).user); },
+  async reset(email: string) { await sendPasswordResetEmail(auth, email); },
+};
 
 export function signOut(): Promise<void> {
   return firebaseSignOut(auth);

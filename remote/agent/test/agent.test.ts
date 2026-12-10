@@ -1,0 +1,352 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { defaultShow, type DashStatus, type RunSummary } from '@towercollect/protocol';
+import { FakeStore, aTool, anAgent, pause, status } from './fakes.ts';
+
+const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
+const dashStatus = (scope: string, title = scope): Partial<DashStatus> => ({ type: 'status', scope, title });
+const panels = (modeNote: string) => ({ type: 'panels', modeNote, notes: [], events: [] });
+const show = (view: number) => ({ ...defaultShow, view });
+const frame = (store: FakeStore, name: string) => JSON.parse((store.at(`dash/${name}`) as string | undefined) ?? 'null');
+
+// MARK: - Live and Graphs
+
+test('the Live screen is told of the battle being captured, whatever is open in Graphs', async () => {
+  const { agent, store, phone, look, leaveGraphs, socketFile } = await anAgent();
+  await phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say(dashStatus('', 'Tier 7'));
+  await tool.say(panels('the run in hand'));
+  assert.equal(frame(store, 'panels').modeNote, 'the run in hand');
+  await pause(2050);
+  // A past run is opened: the same frames are now of it, and are the viewer's alone.
+  await look({ show: show(9), scope: 'open', run: '2026-12-01', scopeSeq: 5 });
+  await tool.say(dashStatus('2026-12-01', 'Tier 3'));
+  await tool.say(panels('a run of last week'));
+  await pause(2050);
+  assert.equal(frame(store, 'panels').modeNote, 'the run in hand');
+  assert.equal(frame(store, 'status').title, 'Tier 7');
+  assert.match(store.at('views/dk3j9x0a1/frame/panels') as string, /a run of last week/);
+  // The phone goes back to Live: the tool is sent back to the run in hand.
+  await leaveGraphs();
+  assert.equal(tool.heard.some((each) => each.name === 'home'), false);
+  await pause(1600);
+  assert.equal(tool.heard.at(-1)?.name, 'home');
+  await agent.leave();
+});
+
+test('a phone put down in Graphs and taken up again finds the run it had open', async () => {
+  const { agent, phone, look, leaveGraphs, socketFile } = await anAgent();
+  await phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  await look({ show: show(9), scope: 'open', run: '2026-12-01', scopeSeq: 5 });
+  await tool.say(dashStatus('2026-12-01'));
+  await phone(false);
+  await leaveGraphs();
+  await pause(1700);
+  await phone(true);
+  await look({ show: show(9) });
+  await pause(1700);
+  assert.equal(tool.heard.some((each) => each.name === 'home'), false);
+  await agent.leave();
+});
+
+test('a run opened with no tool there yet is opened when the viewer comes', async () => {
+  const { agent, machine, phone, look, socketFile } = await anAgent();
+  await phone(true);
+  await look({ show: show(9), scope: 'open', run: '2026-12-01', scopeSeq: 5 });
+  assert.equal(machine.viewers.length, 1);
+  const viewer = await aTool(socketFile, 'browse');
+  assert.deepEqual(viewer.heard.map((each) => each.name ?? each.type), ['ready', 'show', 'openRun']);
+  assert.deepEqual(viewer.heard[2].args, { name: '2026-12-01' });
+  await agent.leave();
+});
+
+test('the first step a phone asks for after the agent starts is taken, and an old one is not', async () => {
+  const fresh = await anAgent();
+  const tool = await aTool(fresh.socketFile, 'capture');
+  await fresh.look({ show: show(9), scope: 'battleBefore', scopeSeq: 5 });
+  assert.equal(tool.heard.at(-1)?.name, 'battleBefore');
+  // Looking at another view is not another step.
+  await fresh.look({ show: show(18) });
+  assert.equal(tool.heard.filter((each) => each.name === 'battleBefore').length, 1);
+  await fresh.agent.leave();
+
+  const old = await anAgent(({ store }) => { void store.set('views/dk3j9x0a1/request', { show: show(9), scope: 'battleBefore', scopeSeq: 5, updatedAt: Date.now() - 3_600_000 }); });
+  const later = await aTool(old.socketFile, 'capture');
+  assert.equal(later.heard.some((each) => each.name === 'battleBefore'), false);
+  await old.agent.leave();
+});
+
+test('a row picked is opened in the table it was picked from, though another view is shown next', async () => {
+  const { agent, look, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await look({ show: show(9), scope: 'open', scopeSeq: 5, at: { ...show(18), pick: 3 } });
+  const step = tool.heard.at(-1)!;
+  assert.deepEqual([step.name, step.show?.view, step.show?.pick], ['open', 18, 3]);
+  await agent.leave();
+});
+
+test('a viewer that ends by itself says why, and is not started over and over', async () => {
+  const { agent, machine, said, phone, look } = await anAgent();
+  await phone(true);
+  await look({ show: show(9) });
+  machine.viewers[0].end({ code: 1, words: 'unknown option: --remote' });
+  await pause(10);
+  for (let view = 0; view < 5; view++) await look({ show: show(view) });
+  assert.equal(machine.viewers.length, 1);
+  assert.equal(said.filter((line) => /starting a viewer/.test(line)).length, 1);
+  assert.ok(said.some((line) => /^! viewer .*unknown option: --remote/.test(line)));
+  await agent.leave();
+});
+
+// MARK: - Two tools
+
+test('a viewer left over does not disturb a capture, its commands or the phone', async () => {
+  const all = await anAgent();
+  const { agent, store, said, phone, tap, command, socketFile } = all;
+  await phone(true);
+  const capture = await aTool(socketFile, 'capture', 1);
+  const id = await tap('pause');
+  const pushes = all.pushed.length;
+  for (let turn = 0; turn < 20; turn++) await aTool(socketFile, 'browse', 2);
+  assert.equal(command(id).state, 'accepted');
+  assert.equal(all.pushed.length, pushes);
+  assert.equal(said.filter((line) => /left out/.test(line)).length, 1);
+  assert.equal(said.filter((line) => /is here|is back/.test(line)).length, 1);
+  assert.equal(store.at('agent/capture'), 'running');
+  await capture.gone();
+  await agent.leave();
+});
+
+// MARK: - Commands
+
+test('a command is logged as it comes, and as it ends', async () => {
+  const { agent, said, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  const id = await tap('setSpeed', { speed: 4.5 });
+  await tool.say({ type: 'reply', id, state: 'running' });
+  await tool.say({ type: 'reply', id, state: 'done', message: 'the game is at x4.5' });
+  const lines = said.filter((line) => line.includes('command'));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^ {2}command {3}setSpeed \{"speed":4.5\} from phone dk3j9$/);
+  assert.match(lines[1], /^ {2}command {3}setSpeed done in 0\.\ds: the game is at x4\.5$/);
+  await agent.leave();
+});
+
+test('a command refused, or that fails, is marked', async () => {
+  const { agent, said, tap, command } = await anAgent();
+  const old = await tap('endBattle', undefined, { askedAt: Date.now() - 73_000 });
+  assert.equal(command(old).state, 'failed');
+  assert.ok(said.some((line) => /^! command {3}endBattle from phone dk3j9 refused: sent 73 seconds ago/.test(line)));
+  await tap('pause');
+  assert.ok(said.some((line) => /^! command {3}pause failed in 0\.0s: no capture is running/.test(line)));
+  await agent.leave();
+});
+
+test('a command an agent before this one took is said to have failed, not left as it was', async () => {
+  const { agent, command } = await anAgent(({ store }) => {
+    void store.set('commands/old', { type: 'setCollect', state: 'running', createdAt: Date.now() - 600_000, device: 'd' });
+    void store.set('commands/done', { type: 'pause', state: 'done', createdAt: Date.now() - 600_000, device: 'd' });
+  });
+  assert.equal(command('old').state, 'failed');
+  assert.match(command('old').message ?? '', /started again/);
+  assert.equal(command('done').state, 'done');
+  await agent.leave();
+});
+
+test('a command still in hand as the agent leaves is said to have failed', async () => {
+  const { agent, tap, command, store, socketFile } = await anAgent();
+  await aTool(socketFile, 'capture');
+  const id = await tap('endBattle');
+  await agent.leave();
+  assert.equal(command(id).state, 'failed');
+  assert.equal(store.at('agent/online'), false);
+});
+
+test('a run asked for while one is starting is told so', async () => {
+  const { agent, tap, command } = await anAgent();
+  await tap('startRun', { tier: 7 });
+  assert.match(command(await tap('startRun', { tier: 7 })).message ?? '', /already starting/);
+  assert.match(command(await tap('pause')).message ?? '', /still starting/);
+  await agent.leave();
+});
+
+// MARK: - The upgrade preset
+
+test('a run is started with the upgrade preset chosen on the phone', async () => {
+  const { agent, machine, tap } = await anAgent();
+  await tap('startRun', { tier: 7, upgrades: 'Push' });
+  assert.deepEqual(machine.captures[0].args.slice(2), ['--plain', '--upgrades', 'Push', '--auto-start', '--tier', '7']);
+  await agent.leave();
+  const monitor = await anAgent();
+  await monitor.tap('startMonitor', { upgrades: 'auto' });
+  assert.deepEqual(monitor.machine.captures[0].args.slice(2), ['--plain', '--keep-speed']);
+  await monitor.agent.leave();
+});
+
+test('a preset no longer in the file does not stop a run from starting', async () => {
+  const { agent, machine, said, tap } = await anAgent();
+  await tap('startRun', { tier: 7, upgrades: 'Gone' });
+  assert.equal(machine.captures[0].args.includes('--upgrades'), false);
+  assert.ok(said.some((line) => /^! capture .*no upgrade preset named Gone/.test(line)));
+  await agent.leave();
+});
+
+test('a preset chosen while the capture is launching is its preset, and is again after a crash', async () => {
+  const { agent, tap, command, socketFile } = await anAgent();
+  await tap('startRun', { tier: 7 });
+  const id = await tap('setUpgradePreset', { name: 'Push' });
+  assert.equal(command(id).state, 'done');
+  const tool = await aTool(socketFile, 'capture', 1);
+  assert.deepEqual(tool.heard[0], { type: 'cmd', name: 'setUpgradePreset', args: { name: 'Push' } });
+  await tool.gone();
+  const again = await aTool(socketFile, 'capture', 2);
+  assert.deepEqual(again.heard[0].args, { name: 'Push' });
+  await agent.leave();
+});
+
+test('a run started in place of the one in hand takes the preset chosen', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('startRun', { tier: 7, upgrades: 'push' });
+  await pause(20);
+  assert.deepEqual(tool.heard.slice(-2).map((each) => [each.name, each.args?.name ?? each.args?.tier]), [['setUpgradePreset', 'Push'], ['startRun', 7]]);
+  await agent.leave();
+});
+
+test('the phone is told the presets there are, before any battle', async () => {
+  const { agent, store, socketFile } = await anAgent(({ store }) => { void store.set('catalog', { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'Farm', tier: 7 }); });
+  assert.deepEqual(store.at('catalog/upgradePresets'), ['Farm', 'Push']);
+  // A capture waiting for a battle knows nothing yet, and takes nothing away.
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'catalog', cardPresets: [], upgradePresets: [] });
+  assert.deepEqual(store.at('catalog/cardPresets'), ['Farm', 'DISSONANT']);
+  assert.deepEqual(store.at('catalog/upgradePresets'), ['Farm', 'Push']);
+  assert.equal(store.at('catalog/tier'), 7);
+  await agent.leave();
+});
+
+// MARK: - Figures
+
+const runOf = (id: string, more: object = {}): RunSummary => ({
+  id, folders: [id], started: Date.now() - 60_000, lastAt: Date.now(), restarts: 0, live: false,
+  battles: [{ id: 1, tier: 7, firstWave: 1, lastWave: 9, rows: 9, skipped: 0, began: Date.now() - 30_000, lastAt: Date.now() - 20_000, gems: 0, upgradeLevels: 0, upgradeCost: 0, coinsValue: 10, ...more }],
+});
+
+test("the battle in hand counts toward today's totals as it goes", async () => {
+  const { agent, store, machine, socketFile } = await anAgent();
+  machine.runs = [runOf('2026-12-09T19-42-43'), runOf('2026-12-08T00-00-00')];
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status: { ...status, coinsEarned: 500 } });
+  await agent.refreshHistory();
+  assert.equal(store.at('widget/today/coins'), 510);
+  assert.equal(store.at('history/2026-12-09T19-42-43/live'), true);
+  assert.equal(store.at('history/2026-12-08T00-00-00/live'), false);
+  await tool.say({ type: 'remoteStatus', status: { ...status, coinsEarned: 900 } });
+  assert.equal(store.at('widget/today/coins'), 910);
+  await tool.gone();
+  await pause(20);
+  assert.equal(store.at('history/2026-12-09T19-42-43/live'), false);
+  await agent.leave();
+});
+
+// MARK: - Coming and going
+
+test('a capture that fails says why in its own words, on the phone and in the log', async () => {
+  const all = await anAgent();
+  const { agent, store, machine, said, phone, tap, command } = all;
+  await phone(true);
+  const id = await tap('startRun', { tier: 7 });
+  machine.captures[0].end({ code: 1, words: "The tool could not read the game's speed." });
+  await pause(20);
+  assert.equal(store.at('agent/lastExit'), "The capture stopped: The tool could not read the game's speed.");
+  assert.equal(command(id).message, "The tool could not read the game's speed.");
+  assert.ok(said.some((line) => /^! capture .*could not read the game's speed/.test(line)));
+  assert.ok(all.pushed.some((each) => each.title === 'TowerCollect: the capture stopped'));
+  // Nothing is left half started: another can be asked for.
+  await tap('startRun', { tier: 7 });
+  assert.equal(machine.captures.length, 2);
+  await agent.leave();
+});
+
+test('a capture that cannot be started at all does not end the agent', async () => {
+  const { agent, machine, tap, command } = await anAgent();
+  const id = await tap('startRun', { tier: 7 });
+  machine.captures[0].end({ error: 'spawn ./capture ENOENT' });
+  await pause(20);
+  assert.match(command(id).message ?? '', /could not be started: spawn/);
+  await agent.leave();
+});
+
+test('what goes on at the phone is logged', async () => {
+  const { agent, said, phone, look, leaveGraphs, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say(allRuns);
+  await phone(true);
+  await look({ show: show(9) });
+  await look({ show: { ...show(9), seq: 4 } });
+  await look({ show: show(18) });
+  await look({ show: show(9), scope: 'open', run: '2026-12-01', scopeSeq: 9 });
+  await leaveGraphs();
+  await phone(false);
+  const lines = said.filter((line) => /^ {2}phone/.test(line)).map((line) => line.slice(12));
+  assert.deepEqual(lines, [
+    'no phone has signed up for notifications yet',
+    'phone dk3j9 opened the app',
+    'phone dk3j9 can be sent notifications',
+    'phone dk3j9 is looking at the graph "Coins"',
+    'phone dk3j9 is looking at the graph "All runs"',
+    'phone dk3j9 is looking at the graph "Coins"',
+    'phone dk3j9 asks for the run 2026-12-01',
+    'phone dk3j9 left the graphs',
+    'phone dk3j9 left the app after 0.0s',
+  ]);
+  await agent.leave();
+});
+
+test('an alert is left for the phone, and said to be sent to nobody when there is none', async () => {
+  const all = await anAgent();
+  await all.phone(true, 'dk3j9x0a1', null);
+  await all.tap('startRun', { tier: 7 });
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(20);
+  assert.equal(all.pushed.length, 0);
+  assert.ok(all.said.some((line) => /^! push .*sent to nobody/.test(line)));
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  all.machine.captures[1].end({ code: 1, words: 'no' });
+  await pause(20);
+  const alert = all.pushed.find((each) => each.title)!;
+  assert.deepEqual([alert.title, alert.body, alert.priority], ['TowerCollect: the capture stopped', 'no', 'high']);
+  assert.equal(typeof JSON.parse(alert.widget).at, 'number');
+  assert.ok(all.said.some((line) => /^ {2}push .*sent on to 1 phone/.test(line)));
+  await all.agent.leave();
+});
+
+test('a Mac leaves an account that another is at work for, and does not say the other has gone', async () => {
+  const { agent, store, elsewhere } = await anAgent(({ store }) => { void store.set('agent', { online: true, machine: 'another', host: 'studio.local', lastSeen: Date.now() }); void store.set('commands/theirs', { type: 'endBattle', state: 'running', createdAt: Date.now(), device: 'd' }); });
+  await pause(5);
+  assert.deepEqual(elsewhere, ['studio.local']);
+  // Nor does it touch what the other has in hand.
+  assert.equal(store.at('commands/theirs/state'), 'running');
+  await agent.leave();
+  assert.equal(store.at('agent/online'), true);
+  assert.equal(store.at('agent/machine'), 'another');
+});
+
+test('while the database is away the run is not written, and is when it is back as it then stands', async () => {
+  const { agent, store, said, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  store.reach(false);
+  const before = store.writes.length;
+  for (let wave = 321; wave < 340; wave++) await tool.say({ type: 'remoteStatus', status: { ...status, wave } });
+  assert.equal(store.writes.slice(before).filter((path) => path === 'status' || path === 'widget').length, 0);
+  store.reach(true);
+  await pause(10);
+  assert.equal(store.at('status/wave'), 339);
+  assert.ok(said.some((line) => /^! database .*the connection is lost/.test(line)));
+  assert.ok(said.some((line) => /database {2}connected again after/.test(line)));
+  await agent.leave();
+});

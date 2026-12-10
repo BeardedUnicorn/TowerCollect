@@ -4,10 +4,10 @@ import { speedText } from './blocks/format';
 import { collectRows } from './collect';
 import { commandWords } from './labels';
 import { openedEvent, openedOn } from './native';
-import { RemoteContext, useRemote, type Remote, type SentCommand } from './remote';
+import { RemoteContext, stillWaiting, useRemote, type Remote, type SentCommand, type Step } from './remote';
 import { situation, standing } from './standing';
 import { Mark } from './ui';
-import { Graphs, type ScopeOnce } from './screens/Graphs';
+import { Graphs } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
 import { Presets } from './screens/Presets';
@@ -67,8 +67,16 @@ function Toasts() {
   const now = Date.now();
   const shown = data.commands
     .filter((command) => !hidden.has(command.id))
-    .filter((command) => (command.state !== 'done' && command.state !== 'failed') || now - (command.updatedAt ?? command.createdAt) < 12_000 || command.state === 'failed' && now - command.createdAt < 120_000)
+    .filter((command) => stillWaiting(command, now) || command.state === 'done' && now - (command.updatedAt ?? command.createdAt) < 12_000 || command.state === 'failed' && now - command.createdAt < 120_000)
     .slice(0, 3);
+  // Each goes when its time is up, though nothing else on the screen changes.
+  const [, look] = useState(0);
+  const any = shown.length > 0;
+  useEffect(() => {
+    if (!any) return;
+    const timer = setInterval(() => look((times) => times + 1), 2000);
+    return () => clearInterval(timer);
+  }, [any]);
   if (shown.length === 0) return null;
   return (
     <ul className="toasts" aria-live="polite">
@@ -91,23 +99,24 @@ function Gate({ children }: { children: React.ReactNode }) {
   return (
     <div className="gate">
       <Mark className={data.access === 'loading' ? 'waiting' : ''} />
-      {data.access === 'loading' && <p>Asking the database who owns this TowerCollect…</p>}
+      {data.access === 'loading' && <p>Asking the database for your runs…</p>}
       {data.access === 'offline' && (
         <>
           <h2>Can't reach the database</h2>
           <p>Check the phone's connection. This page tries again by itself every few seconds.</p>
         </>
       )}
-      {data.access === 'unclaimed' && (
+      {data.access === 'unverified' && (
         <>
-          <h2>No owner yet</h2>
-          <p>The agent on the Mac has not claimed an owner. Start it (pnpm agent) now that you have signed in: the first account to sign in becomes the owner.</p>
+          <h2>Check your email</h2>
+          <p>A link is on its way to you. Open it to show the address is yours, then come back: this page goes on by itself.</p>
+          <button type="button" className="button solid" onClick={actions.verifyAgain}>Send it again</button>
         </>
       )}
       {data.access === 'denied' && (
         <>
-          <h2>This account is not the owner of this TowerCollect</h2>
-          <p>Only the owner's account may see it. If this is a new set-up, the agent on the Mac may not have claimed an owner yet: start it and this page tries again by itself.</p>
+          <h2>This account has not been let in</h2>
+          <p>The owner of this TowerCollect lets people in, from the Mac: pnpm agent --invite {user?.email ?? 'your email'}. This page goes on by itself once that is done.</p>
         </>
       )}
       {user?.email && <p className="who">{user.email}</p>}
@@ -119,7 +128,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [show, setShow] = useState<DashShow | null>(null);
-  const scopeOnce = useRef<ScopeOnce | null>(null);
+  const stepOnce = useRef<Step | null>(null);
 
   // A home-screen widget opens the app on its own screen: the stats widget on History, the run
   // widget on Live. Asked once as the app starts, and again when the phone says a widget was
@@ -137,15 +146,10 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
     return () => { gone = true; window.removeEventListener(openedEvent, take); };
   }, []);
 
-  // A run opened from History: the All runs view has it as a row, and the row is opened, as
-  // Enter does in the terminal. (The run's id goes too, for an agent that opens runs by id.)
+  // A run opened from History: Graphs opens on it, at whichever view the tool shows first.
   const openRun = (run: RunSummary) => {
-    const hello = remote.data.viewer.hello ?? remote.data.hello;
-    const runsView = hello?.groups.flatMap((group) => group.views).find((view) => view.long === 'All runs');
-    const oldestFirst = [...remote.data.history].sort((a, b) => a.started - b.started);
-    const pick = Math.max(0, oldestFirst.findIndex((each) => each.id === run.id));
-    scopeOnce.current = { scope: 'open', run: run.id };
-    setShow({ view: runsView?.id ?? 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick, seq: (show?.seq ?? 0) + 1 });
+    stepOnce.current = { scope: 'open', run: run.id };
+    setShow(null);
     setTab('graphs');
   };
 
@@ -159,7 +163,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
             {tab === 'start' && <Start onStarted={() => setTab('live')} />}
             {tab === 'presets' && <Presets />}
             {tab === 'history' && <History onOpen={openRun} />}
-            {tab === 'graphs' && <Graphs show={show} setShow={setShow} scopeOnce={scopeOnce} />}
+            {tab === 'graphs' && <Graphs show={show} setShow={setShow} stepOnce={stepOnce} />}
           </main>
           <Toasts />
           <nav className="tabbar" aria-label="screens">

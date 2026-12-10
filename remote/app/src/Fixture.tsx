@@ -17,7 +17,10 @@ export default function Fixture() {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const { scene, tab } = readHash(hash);
-  if (scene === 'signin') return <SignIn onSignIn={() => new Promise((done) => setTimeout(done, 1200))} />;
+  if (scene === 'signin') {
+    const soon = () => new Promise((done) => setTimeout(done, 1200));
+    return <SignIn onGoogle={soon} byEmail={{ signIn: soon, create: soon, reset: soon }} />;
+  }
   // A change of scene starts it afresh: its commands and its timers are the last scene's.
   return <Scene key={scene + tab} scene={scene} tab={tab} />;
 }

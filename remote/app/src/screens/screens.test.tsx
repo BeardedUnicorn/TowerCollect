@@ -26,7 +26,7 @@ const widget: WidgetSummary = {
 
 const sent: Array<[string, unknown]> = [];
 function remote(data: Partial<RemoteData>): Remote {
-  const actions = { send(type: string, args?: unknown) { sent.push([type, args]); }, requestView() {}, leaveView() {}, signOut() {} };
+  const actions = { send(type: string, args?: unknown) { sent.push([type, args]); }, requestView() {}, leaveView() {}, verifyAgain() {}, signOut() {} };
   return { data: { ...emptyData, access: 'ok', connected: true, ...data }, actions, user: null };
 }
 
@@ -121,8 +121,8 @@ test('the card preset is changed with no capture running, as long as the Mac is 
   expect(other.disabled).toBe(false);
   fireEvent.click(other);
   expect(sent).toEqual([['setCardPreset', { name: 'DISSONANT' }]]);
-  // The upgrade preset is the tool's own: it waits for a capture.
-  expect((screen.getByText('Push').closest('button') as HTMLButtonElement).disabled).toBe(true);
+  // So is the upgrade preset, for the next run (journeys.test.tsx).
+  expect((screen.getByText('Push').closest('button') as HTMLButtonElement).disabled).toBe(false);
   idle.unmount();
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, online: false }, catalog })}><Presets /></RemoteContext.Provider>);
   expect((screen.getByText('DISSONANT').closest('button') as HTMLButtonElement).disabled).toBe(true);

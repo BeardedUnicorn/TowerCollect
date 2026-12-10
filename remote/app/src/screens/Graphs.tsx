@@ -1,22 +1,20 @@
 // Every view the terminal dashboard has, drawn from the same frames. What is asked for is a
 // `DashShow`, as the dashboard's keys make one (dashboard/internal/ui/model.go).
 
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary, ViewRequest } from '@towercollect/protocol';
+import { useEffect, useState, type MutableRefObject } from 'react';
+import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary } from '@towercollect/protocol';
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { rowName } from '../blocks/Table';
 import { when } from '../blocks/format';
 import { stepWords } from '../labels';
-import { useRemote } from '../remote';
+import { useRemote, type Step } from '../remote';
 import { situation } from '../standing';
 import { Chevron, EmptyState, Sheet } from '../ui';
 
-export interface ScopeOnce { scope: NonNullable<ViewRequest['scope']>; run?: string }
-
 /// Which battle is shown, in words: the tool says it as "run#battle", either part left out for
-/// the run and the battle in hand.
-export function scopeLabel(scope: string, history: RunSummary[]): string {
-  if (scope === '') return 'Battle in hand';
+/// the run and the battle in hand (with no capture, the newest run there is).
+export function scopeLabel(scope: string, history: RunSummary[], live: boolean): string {
+  if (scope === '') return live ? 'Battle in hand' : 'Newest run';
   const [run, battle] = scope.split('#');
   const known = history.find((each) => each.id === run);
   const which = run === '' ? 'This run' : known ? when(known.started) : run;
@@ -37,15 +35,16 @@ function rowNoun(view: DashViewName): string {
   return /runs/i.test(view.long) ? 'run' : 'battle';
 }
 
-export function Graphs({ show, setShow, scopeOnce }: {
-  show: DashShow | null; setShow: (show: DashShow) => void; scopeOnce: MutableRefObject<ScopeOnce | null>;
+/// `stepOnce` is a step to make with the next view asked for (a run opened from History).
+export function Graphs({ show, setShow, stepOnce }: {
+  show: DashShow | null; setShow: (show: DashShow | null) => void; stepOnce: MutableRefObject<Step | null>;
 }) {
   const { data, actions } = useRemote();
   const hello = data.viewer.hello ?? data.hello;
   const status = data.viewer.status ?? data.dashStatus;
   const groups = hello?.groups ?? [];
   const views = groups.flatMap((group) => group.views ?? []);
-  const online = situation(data).online;
+  const { online, attached } = situation(data);
   const [scoping, setScoping] = useState(false);
 
   // Until a view is chosen, the one the tool says to show.
@@ -55,27 +54,23 @@ export function Graphs({ show, setShow, scopeOnce }: {
   const key = JSON.stringify(current);
 
   useEffect(() => {
-    const once = scopeOnce.current;
-    scopeOnce.current = null;
-    actions.requestView(current, once?.scope, once?.run);
+    const once = stepOnce.current;
+    stepOnce.current = null;
+    actions.requestView(current, once ?? undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, actions]);
   useEffect(() => () => actions.leaveView(), [actions]);
 
-  // A run or a battle opened from its row: its own first view is shown, not the list it was in.
   const scope = status?.scope ?? '';
-  const scopeBefore = useRef(scope);
-  useEffect(() => {
-    if (scope !== scopeBefore.current && name?.steps === 'pick' && scope !== '') {
-      setShow({ ...current, view: status?.defaultView ?? 0, capture: 0, pick: 0, seq: current.seq + 1 });
-    }
-    scopeBefore.current = scope;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
 
   const choose = (view: DashViewName, capture = 0) => setShow({ ...current, view: view.id, capture, detail: -1, pick: 0, seq: current.seq + 1 });
   const change = (part: Partial<DashShow>) => setShow({ ...current, ...part, seq: current.seq + 1 });
-  const step = (scopeName: NonNullable<ViewRequest['scope']>) => actions.requestView(current, scopeName);
+  const step = (scopeName: Step['scope']) => actions.requestView(current, { scope: scopeName });
+  // A run or a battle opened from its row: its own first view is shown, not the list it was in.
+  const openPicked = () => {
+    stepOnce.current = { scope: 'open', at: current };
+    setShow(null);
+  };
 
   const frame = data.viewer.view && data.viewer.view.show.view === current.view ? data.viewer.view : null;
   const inner = name && name.inner > 1 ? (name.innerNames?.length ? name.innerNames : hello?.captureNames ?? []).slice(0, name.inner) : [];
@@ -109,8 +104,8 @@ export function Graphs({ show, setShow, scopeOnce }: {
       )}
 
       <div className="context">
-        <button type="button" className="chip" onClick={() => setScoping(true)} aria-label={`Showing: ${scopeLabel(scope, data.history)}. Change`}>
-          <i className={'dot ' + (scope === '' ? 'good' : 'info')} />{scopeLabel(scope, data.history)}<Chevron down />
+        <button type="button" className="chip" onClick={() => setScoping(true)} aria-label={`Showing: ${scopeLabel(scope, data.history, attached)}. Change`}>
+          <i className={'dot ' + (scope === '' && attached ? 'good' : 'info')} />{scopeLabel(scope, data.history, attached)}<Chevron down />
         </button>
         {inner.length > 0 && (
           <label className="select">
@@ -129,7 +124,7 @@ export function Graphs({ show, setShow, scopeOnce }: {
         {picking && name && (
           <>
             <span className="grow" />
-            <button type="button" className="chip on" onClick={() => step('open')}>Open {rowNoun(name)} {rowName(firstTable(frame?.blocks ?? []), current.pick, rowNoun(name)) ?? `in row ${current.pick + 1}`}</button>
+            <button type="button" className="chip on" onClick={openPicked}>Open {rowNoun(name)} {rowName(firstTable(frame?.blocks ?? []), current.pick, rowNoun(name)) ?? `in row ${current.pick + 1}`}</button>
           </>
         )}
       </div>
@@ -140,7 +135,7 @@ export function Graphs({ show, setShow, scopeOnce }: {
 
       <Sheet open={scoping} onClose={() => setScoping(false)} label="which battle is shown">
         <div>
-          <h3>{scopeLabel(scope, data.history)}</h3>
+          <h3>{scopeLabel(scope, data.history, attached)}</h3>
           <p className="note">The graphs can show an earlier battle or another run.</p>
         </div>
         <div className="pair">
@@ -152,7 +147,7 @@ export function Graphs({ show, setShow, scopeOnce }: {
           <button type="button" className="button" onClick={() => step('runAfter')}>Later run ›</button>
         </div>
         <div className="sheet-buttons">
-          <button type="button" className="button" disabled={scope === ''} onClick={() => { step('home'); setScoping(false); }}>Back to live</button>
+          <button type="button" className="button" disabled={scope === ''} onClick={() => { step('home'); setScoping(false); }}>{attached ? 'Back to live' : 'Back to newest'}</button>
           <button type="button" className="button solid" onClick={() => setScoping(false)}>Done</button>
         </div>
       </Sheet>

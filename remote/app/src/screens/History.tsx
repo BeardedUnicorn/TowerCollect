@@ -9,9 +9,15 @@ function time(battle: BattleSummary): string {
   return battle.realTime ? gameTime(battle.realTime) : duration(battle.lastAt - battle.began);
 }
 
+/// What killed the tower, or null where the tool gives only the screen the battle ended on.
+function killer(battle: BattleSummary): string | null {
+  const by = battle.endedBy ?? '';
+  return by === '' || /^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*)$/.test(by) ? null : by;
+}
+
 /// A battle's figures. `head` is left out for a run's only battle: the run's own line says it.
 function Battle({ battle, head, tier }: { battle: BattleSummary; head: boolean; tier: boolean }) {
-  const ended = battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${battle.endedBy ? ' by ' + battle.endedBy : ''}` : 'Not seen to end';
+  const ended = battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${killer(battle) ? ' by ' + killer(battle) : ''}` : 'Not seen to end';
   return (
     <li className="battle">
       {head && (

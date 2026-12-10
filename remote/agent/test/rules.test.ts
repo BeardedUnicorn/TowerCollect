@@ -3,8 +3,12 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BattleSummary, RemoteStatus, RunSummary } from '@towercollect/protocol';
-import { LineSplitter, PushPace, Throttle, captureArguments, cardSwitchSaid, dissonantAsked, someoneListens, withoutAsked, periodTotals, refusal, safeKey, speedAsked, tierAsked, toolCommandName, widgetKey, widgetSummary } from '../src/rules.ts';
+import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
+import {
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, widgetKey,
+  widgetSummary, withoutAsked,
+} from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
@@ -21,6 +25,141 @@ test('a command older than a minute is refused, and one already taken', () => {
   assert.equal(refusal({ type: 'pause', state: 'done', createdAt: now }, now), 'already taken');
   assert.equal(refusal({ type: 'pause', state: 'pending' }, now), 'the command does not say when it was sent');
   assert.equal(refusal(null, now), 'not a command');
+});
+
+test('a command is as old as its tap, however late the phone could send it', () => {
+  const now = 10_000_000;
+  // Tapped in a tunnel an hour ago, and sent by the phone as it came out of it.
+  assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200, askedAt: now - 3_600_000 }, now) ?? '', /3600 seconds ago/);
+  assert.equal(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200, askedAt: now - 900 }, now), null);
+  // A phone whose clock runs ahead does not make a command any newer than the database had it.
+  assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 90_000, askedAt: now + 50_000 }, now) ?? '', /90 seconds ago/);
+  // An older app does not say.
+  assert.equal(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200 }, now), null);
+});
+
+test('one tool at a time: a capture before a replay before a viewer, and the first of two alike', () => {
+  const tool = (mode: 'capture' | 'replay' | 'browse', pid: number) => ({ mode, pid });
+  assert.equal(mayAttach(null, tool('browse', 1)), true);
+  assert.equal(mayAttach(tool('browse', 1), tool('capture', 2)), true);
+  assert.equal(mayAttach(tool('browse', 1), tool('replay', 2)), true);
+  assert.equal(mayAttach(tool('capture', 2), tool('browse', 1)), false);
+  assert.equal(mayAttach(tool('capture', 2), tool('replay', 1)), false);
+  // Two captures of one game: the first stays, so they do not take turns.
+  assert.equal(mayAttach(tool('capture', 2), tool('capture', 3)), false);
+  assert.equal(mayAttach(tool('browse', 1), tool('browse', 2)), false);
+  // The same tool come back is always let in.
+  assert.equal(mayAttach(tool('capture', 2), tool('capture', 2)), true);
+});
+
+test("the upgrade presets' names, from the file as the tool reads it", () => {
+  // An object by name; what begins with _ or $ is a note (Upgrades.swift's parsePresets).
+  assert.deepEqual(presetNames('{"_about":"x","$schema":"y","Farm":{"buy":[]},"Push":{"buy":[]}}'), ['Farm', 'Push']);
+  assert.deepEqual(presetNames('not json'), []);
+  assert.deepEqual(presetNames('[]'), []);
+  assert.deepEqual(presetNames('null'), []);
+});
+
+test('the upgrade preset a run asks for: one there is, or the card preset decides', () => {
+  const names = ['Farm', 'Push'];
+  assert.deepEqual(presetAsked(undefined, names), { name: null });
+  assert.deepEqual(presetAsked('auto', names), { name: null });
+  assert.deepEqual(presetAsked('Push', names), { name: 'Push' });
+  // As the tool compares them: without case, or the spaces around them.
+  assert.deepEqual(presetAsked(' push ', names), { name: 'Push' });
+  // One since taken out of the file would end the run as it starts: it goes by the card preset, and that is said.
+  assert.deepEqual(presetAsked('Old', names), { name: null, missing: 'Old' });
+  assert.deepEqual(presetAsked(7, names), { name: null });
+});
+
+test('a run is started with its upgrade preset, unless it buys nothing', () => {
+  const run = { tier: 7, autoRestart: false, speed: null };
+  assert.deepEqual(captureArguments('/s', { ...run, upgrades: 'Push' }), ['--remote', '/s', '--plain', '--upgrades', 'Push', '--auto-start', '--tier', '7']);
+  assert.deepEqual(captureArguments('/s', { ...run, tier: null, upgrades: 'Push' }), ['--remote', '/s', '--plain', '--upgrades', 'Push', '--keep-speed']);
+  // (--no-upgrades with --upgrades would buy.)
+  assert.deepEqual(captureArguments('/s', { ...run, upgrades: 'Push', without: ['upgrades'] }), ['--remote', '/s', '--plain', '--no-upgrades', '--auto-start', '--tier', '7']);
+  assert.deepEqual(captureArguments('/s', { ...run, upgrades: null }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7']);
+});
+
+test('a step to another battle or run is taken once, and an old one is not', () => {
+  const now = 5_000_000;
+  const request = { show: defaultShow, scope: 'open' as const, run: 'r', scopeSeq: 12, updatedAt: now - 300 };
+  // The first thing this phone has asked since the agent started: new by the clock.
+  assert.equal(stepIsNew(request, undefined, now), true);
+  assert.equal(stepIsNew({ ...request, updatedAt: now - 120_000 }, undefined, now), false);
+  assert.equal(stepIsNew(request, 11, now), true);
+  assert.equal(stepIsNew(request, 12, now), false);
+  assert.equal(stepIsNew({ show: defaultShow, updatedAt: now }, 11, now), false);
+});
+
+test('what the catalog does not know yet takes nothing away', () => {
+  assert.deepEqual(filled({ cardPresets: [], cardPreset: null, upgradePresets: ['Farm'], tier: undefined }), { upgradePresets: ['Farm'] });
+  assert.deepEqual(filled({ cardPresets: ['A'], cardPreset: 'A', tier: 7 }), { cardPresets: ['A'], cardPreset: 'A', tier: 7 });
+});
+
+test('the run being captured is the one whose folder the tool names', () => {
+  const runs = [run([battle(1, 2)]), { ...run([battle(3, 4)]), folders: ['2026-12-09T19-42-43', '2026-12-09T19-50-00'] }];
+  assert.deepEqual(markLive(runs, '/Users/m/out/2026-12-09T19-50-00').map((each) => each.live), [false, true]);
+  assert.deepEqual(markLive(runs, 'out/2026-12-09T19-50-00/').map((each) => each.live), [false, true]);
+  assert.deepEqual(markLive(runs, null).map((each) => each.live), [false, false]);
+  assert.deepEqual(markLive(runs, '').map((each) => each.live), [false, false]);
+  // And it is no longer once nothing is captured, whatever was said of it before.
+  assert.deepEqual(markLive([{ ...runs[1], live: true }], null).map((each) => each.live), [false]);
+});
+
+test("a capture's last words are why it ended", () => {
+  assert.equal(
+    lastWords("Build complete! (0.22 sec)\nThe tool could not read the game's speed. (The game's window as it was is kept as failed-2026.png.)\n\n"),
+    "The tool could not read the game's speed.",
+  );
+  assert.equal(lastWords('Building…\n/x/y.swift:3:1: error: cannot find x in scope\nerror: emit-module command failed\n'), 'error: emit-module command failed');
+  assert.equal(lastWords('\x1b[31mred\x1b[0m\n'), 'red');
+  assert.equal(lastWords('  \n\n'), null);
+  assert.equal(lastWords('x'.repeat(900))!.length, 300);
+});
+
+test("what is news in a run's status", () => {
+  const before = status({ state: 'starting', tier: null, wave: null });
+  const said = (now: RemoteStatus, was: RemoteStatus | null = before) => statusNews(was, now).map((each) => (each.warning ? '! ' : '') + each.text);
+  assert.deepEqual(said(before, null), ['waiting for a battle']);
+  assert.deepEqual(said(status({ tier: 7, wave: 1 })), ['capturing: Tier 7, wave 1']);
+  // A new wave, or more coins, is not news.
+  assert.deepEqual(said(status({ wave: 321, coinsPerHour: 5 }), status({ wave: 320 })), []);
+  assert.deepEqual(said(status({ state: 'paused' }), status()), ['paused']);
+  assert.deepEqual(said(status({ state: 'stopping' }), status()), ['stopping']);
+  assert.deepEqual(said(status({ recogniserFailing: true }), status()), ['! text recognition is failing']);
+  assert.deepEqual(said(status(), status({ recogniserFailing: true })), ['text recognition is working again']);
+  assert.deepEqual(said(status({ quiet: 1 }), status()), ['! no new wave for a while']);
+  assert.deepEqual(said(status({ quiet: 2 }), status({ quiet: 1 })), ['! stalled: no new wave']);
+  assert.deepEqual(said(status(), status({ quiet: 2 })), ['waves are coming again']);
+});
+
+test('an account has one Mac at work at a time', () => {
+  const now = 10_000_000;
+  const other = { online: true, machine: 'a', host: 'studio.local', lastSeen: now - 30_000 };
+  assert.equal(otherMac(other, 'b', now), 'studio.local');
+  assert.equal(otherMac(other, 'a', now), null, 'itself, come back');
+  assert.equal(otherMac({ ...other, online: false }, 'b', now), null);
+  // One that went without a word, long ago, has not got the account for ever.
+  assert.equal(otherMac({ ...other, lastSeen: now - 600_000 }, 'b', now), null);
+  assert.equal(otherMac(null, 'b', now), null);
+  // An agent from before there was a word for it.
+  assert.equal(otherMac({ ...other, machine: undefined }, 'b', now), null);
+});
+
+test('what the agent is asked on its command line', () => {
+  assert.deepEqual(askedFor([]), { what: 'run', login: false });
+  assert.deepEqual(askedFor(['--login']), { what: 'run', login: true });
+  assert.deepEqual(askedFor(['--', '--login']), { what: 'run', login: true });
+  assert.deepEqual(askedFor(['--logout']), { what: 'logout' });
+  assert.deepEqual(askedFor(['--invite', 'a.friend@example.com']), { what: 'invite', email: 'a.friend@example.com' });
+  assert.deepEqual(askedFor(['--uninvite', 'a@example.com']), { what: 'uninvite', email: 'a@example.com' });
+  for (const wrong of [['--invite'], ['--invite', '--login'], ['--invite', 'nobody'], ['--invite', 'a@b', 'c@d'], ['--login', 'me'], ['--frobnicate']]) assert.equal(askedFor(wrong).what, 'wrong', wrong.join(' '));
+});
+
+test('a phone is named by a few letters of its id', () => {
+  assert.equal(phoneName('dk3j9x0a1mabcd'), 'phone dk3j9');
+  assert.equal(phoneName(undefined), 'a phone');
 });
 
 test("the tool's names for the commands", () => {
@@ -144,6 +283,9 @@ test('the battle in hand lasts until now and earns what the status says, when th
   ];
   const live = periodTotals(runs, { coinsEarned: 300, cellsEarned: 4 }, now, midnight).today;
   assert.deepEqual(live, { coins: 500 + 300 + 1, cells: 9, gems: 0, capturedMs: hour + 2 * hour + hour, battles: 3 });
+  // A battle that has ended earns no more and lasts no longer, though its run goes on.
+  const ended = runs.map((each) => ({ ...each, battles: each.battles.map((one) => ({ ...one, endedAt: 100 })) }));
+  assert.deepEqual(periodTotals(ended, { coinsEarned: 300, cellsEarned: 4 }, now, midnight).today, { coins: 541, cells: 9, gems: 0, capturedMs: 2 * hour, battles: 3 });
   // With no capture running the history stands alone.
   const still = periodTotals(runs, null, now, midnight).today;
   assert.deepEqual(still, { coins: 541, cells: 9, gems: 0, capturedMs: 2 * hour, battles: 3 });

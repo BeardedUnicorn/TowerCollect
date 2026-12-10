@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · TowerCollect agent</title>
+<style nonce="{{nonce}}">
+  :root { color-scheme: dark; --ground: #0b0b0c; --card: #161618; --rule: #2c2c30; --text: #f2f0ea; --dim: #a09f9a; --good: #4ade80; --bad: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--ground); color: var(--text); font: 16px/1.5 system-ui, sans-serif; padding: 24px; }
+  main { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--rule); border-radius: 18px; padding: 28px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 18px; color: var(--dim); }
+  label { display: block; font-size: 14px; color: var(--dim); margin: 0 0 12px; }
+  input { display: block; width: 100%; margin-top: 4px; padding: 11px 12px; font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--rule); border-radius: 10px; }
+  button { font: inherit; width: 100%; padding: 12px; border-radius: 999px; border: 1px solid var(--rule); background: transparent; color: var(--text); cursor: pointer; }
+  button.solid { background: var(--text); color: var(--ground); border-color: var(--text); font-weight: 600; }
+  button.link { width: auto; padding: 8px 4px; border: 0; color: var(--dim); text-decoration: underline; font-size: 14px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+  .or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--dim); font-size: 14px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .links { display: flex; justify-content: space-between; margin-top: 8px; }
+  #said { margin: 14px 0 0; min-height: 1.5em; color: var(--dim); }
+  #said.bad { color: var(--bad); }
+  #said.good { color: var(--good); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="in">
+    <h1>Sign in to the agent</h1>
+    <p>Use the same account as on your phone.</p>
+    <button type="button" class="solid" id="google">Sign in with Google</button>
+    <div class="or">or</div>
+    <form id="form">
+      <label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button type="submit" id="submit">Sign in</button>
+      <div class="links"><button type="button" class="link" id="create">Create an account</button><button type="button" class="link" id="forgot">Forgot password?</button></div>
+    </form>
+  </section>
+  <section id="verify" hidden>
+    <h1>Check your email</h1>
+    <p>A link is on its way to <b id="address"></b>. Open it, then come back here.</p>
+    <button type="button" class="solid" id="verified">I have opened it</button>
+    <div class="links"><button type="button" class="link" id="again">Send it again</button><button type="button" class="link" id="other">Use another account</button></div>
+  </section>
+  <section id="done" hidden>
+    <h1>Signed in</h1>
+    <p>The agent is signed in as <b id="who"></b>. You can close this window and go back to the Terminal.</p>
+  </section>
+  <p id="said" role="status" aria-live="polite"></p>
+</main>
+<script type="application/json" id="config">{{config}}</script>
+<script type="module" nonce="{{nonce}}">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/{{version}}/firebase-app.js';
+import {
+  connectAuthEmulator, createUserWithEmailAndPassword, GoogleAuthProvider, initializeAuth, inMemoryPersistence, browserPopupRedirectResolver,
+  sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut,
+} from 'https://www.gstatic.com/firebasejs/{{version}}/firebase-auth.js';
+
+const { firebase, emulator, code } = JSON.parse(document.getElementById('config').textContent);
+const $ = (id) => document.getElementById(id);
+// Nothing of the sign-in is kept in the browser: it is the agent's.
+const auth = initializeAuth(initializeApp(firebase), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+if (emulator) connectAuthEmulator(auth, emulator, { disableWarnings: true });
+
+const words = {
+  'auth/invalid-credential': 'That email and password do not match an account.',
+  'auth/wrong-password': 'That email and password do not match an account.',
+  'auth/user-not-found': 'That email and password do not match an account.',
+  'auth/email-already-in-use': 'That email already has an account. Sign in with it, or with Google.',
+  'auth/weak-password': 'The password needs at least six characters.',
+  'auth/too-many-requests': 'Too many tries. Wait a little and try again.',
+  'auth/network-request-failed': 'Firebase could not be reached. Is this Mac online?',
+  'auth/popup-blocked': 'The browser blocked the Google window. Allow pop-ups for this page and try again.',
+  'auth/operation-not-allowed': 'This way of signing in is not turned on in the Firebase console (Authentication, Sign-in method).',
+  'auth/unauthorized-domain': 'Google sign-in is not allowed from this page yet: add "localhost" in the Firebase console (Authentication, Settings, Authorized domains).',
+};
+const quiet = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request']);
+
+function say(text, tone = '') { $('said').textContent = text; $('said').className = tone; }
+function show(id) { for (const each of ['in', 'verify', 'done']) $(each).hidden = each !== id; }
+async function doing(work) {
+  for (const button of document.querySelectorAll('button')) button.disabled = true;
+  say('One moment…');
+  try {
+    await work();
+  } catch (problem) {
+    say(quiet.has(problem.code) ? '' : words[problem.code] ?? problem.message, 'bad');
+  } finally {
+    for (const button of document.querySelectorAll('button')) button.disabled = false;
+  }
+}
+
+/// Signed in: an address not shown to be one's own is shown to be, and the agent is told.
+async function go() {
+  const user = auth.currentUser;
+  if (!user.emailVerified) {
+    $('address').textContent = user.email;
+    show('verify');
+    await sendEmailVerification(user);
+    return say('');
+  }
+  await handOver(user);
+}
+
+async function handOver(user) {
+  const answer = await fetch('/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, user: user.toJSON() }) });
+  if (!answer.ok) throw new Error(await answer.text() || 'The agent did not take the sign-in. Is it still running?');
+  $('who').textContent = user.email ?? user.uid;
+  show('done');
+  say('');
+}
+
+$('google').onclick = () => doing(async () => { await signInWithPopup(auth, new GoogleAuthProvider()); await go(); });
+$('form').onsubmit = (event) => { event.preventDefault(); void doing(async () => { await signInWithEmailAndPassword(auth, $('email').value, $('password').value); await go(); }); };
+$('create').onclick = () => { if ($('form').reportValidity()) void doing(async () => { await createUserWithEmailAndPassword(auth, $('email').value, $('password').value); await go(); }); };
+$('forgot').onclick = () => {
+  if (!$('email').reportValidity()) return;
+  void doing(async () => { await sendPasswordResetEmail(auth, $('email').value); say(`If ${$('email').value} has an account, a link to set a new password is on its way.`, 'good'); });
+};
+$('verified').onclick = () => doing(async () => {
+  await auth.currentUser.reload();
+  if (!auth.currentUser.emailVerified) return say('That link has not been opened yet.', 'bad');
+  // The token is to say so too.
+  await auth.currentUser.getIdToken(true);
+  await handOver(auth.currentUser);
+});
+$('again').onclick = () => doing(async () => { await sendEmailVerification(auth.currentUser); say('Sent.', 'good'); });
+$('other').onclick = () => doing(async () => { await signOut(auth); show('in'); say(''); });
+</script>
+</body>
+</html>

@@ -1,28 +1,46 @@
 {
   "rules": {
     "owner": {
-      ".read": "auth != null && (data.val() === null || auth.uid === data.val())",
+      ".read": "auth != null && auth.uid === data.val()",
       ".write": false
     },
-    "tc": {
+    "invites": {
       ".read": "auth != null && auth.uid === root.child('owner').val()",
-      "commands": {
-        "$id": {
-          ".write": "auth != null && auth.uid === root.child('owner').val() && !data.exists()",
-          ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now"
-        }
-      },
-      "devices": {
-        "$id": {
-          ".write": "auth != null && auth.uid === root.child('owner').val()"
-        }
-      },
-      "views": {
-        "$device": {
-          "request": {
-            ".write": "auth != null && auth.uid === root.child('owner').val()"
+      "$email": {
+        ".write": "auth != null && auth.uid === root.child('owner').val()",
+        ".validate": "newData.val() === true"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && (root.child('owner').val() === auth.uid || (auth.token.email_verified === true && root.child('invites').child(auth.token.email.toLowerCase().replace('.', ',')).val() === true))",
+        ".write": "auth != null && auth.uid === $uid && (root.child('owner').val() === auth.uid || (auth.token.email_verified === true && root.child('invites').child(auth.token.email.toLowerCase().replace('.', ',')).val() === true))",
+        "agent": {},
+        "status": {},
+        "dash": {},
+        "events": {},
+        "history": {},
+        "catalog": {},
+        "devices": {},
+        "widget": {},
+        "views": {},
+        "commands": {
+          "$id": {
+            ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && (data.exists() ? (newData.child('type').val() === data.child('type').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('state').val() !== 'pending') : (newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now))"
           }
-        }
+        },
+        "outbox": {
+          "$id": {
+            ".validate": "newData.hasChildren(['at', 'priority', 'widget'])",
+            "at": { ".validate": "newData.val() === now" },
+            "priority": { ".validate": "newData.val() === 'high' || newData.val() === 'normal'" },
+            "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "body": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+            "widget": { ".validate": "newData.isString() && newData.val().length <= 4000" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
       }
     }
   }

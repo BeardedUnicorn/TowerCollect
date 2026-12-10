@@ -1,0 +1,17 @@
+{
+  "name": "towercollect-functions",
+  "private": true,
+  "description": "Sends what a Mac agent leaves in its account's outbox to that account's phones, as push messages.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}
