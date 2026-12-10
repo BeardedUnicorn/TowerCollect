@@ -104,6 +104,11 @@ export async function allowSpeedWidget(): Promise<SpeedWidget> {
   return invoke<SpeedWidget>('plugin:google-signin|allow_widget', { clientId: __GOOGLE_WEB_CLIENT_ID__, ...(useEmulator ? { token: emulatorToken } : {}) });
 }
 
+/// The speed widget is to send nothing any more, until it is let again.
+export async function stopSpeedWidget(): Promise<SpeedWidget> {
+  return invoke<SpeedWidget>('plugin:google-signin|stop_widget');
+}
+
 /// The account has signed out of this phone: the speed widget has too.
 export async function leaveSpeedWidget(): Promise<void> {
   if (onAndroidApp) await invoke('plugin:google-signin|leave_widget').catch(() => {});

@@ -123,6 +123,12 @@ async fn allow_widget<R: Runtime>(app: AppHandle<R>, client_id: String, token: O
   of_speed_widget(app, "allowWidget", serde_json::json!({ "clientId": client_id, "token": token }))
 }
 
+/// The speed widget is to send nothing any more, until it is let again.
+#[tauri::command]
+async fn stop_widget<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
+  of_speed_widget(app, "stopWidget", serde_json::json!({}))
+}
+
 /// Nobody is signed in on this phone any more: the speed widget sends nothing.
 #[tauri::command]
 async fn leave_widget<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
@@ -131,7 +137,7 @@ async fn leave_widget<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
   Builder::new("google-signin")
-    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets, opened_on, widget_account, allow_widget, leave_widget])
+    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets, opened_on, widget_account, allow_widget, stop_widget, leave_widget])
     .setup(|_app, _api| {
       #[cfg(target_os = "android")]
       {

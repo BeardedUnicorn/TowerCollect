@@ -9,7 +9,7 @@ import {
   accountRoot, branch, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashPanels, type DashStatus,
   type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
-import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, updateWidgets } from './firebase';
+import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, stopSpeedWidget, updateWidgets } from './firebase';
 import { deviceId, emptyData, list, parseFrame, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
 
 export function useUser(): User | null | undefined {
@@ -198,6 +198,10 @@ export function useFirebaseRemote(user: User | null): Remote {
     },
     async allowSpeedWidget() {
       const standing = await allowSpeedWidget();
+      setData((before) => ({ ...before, speedWidget: standing }));
+    },
+    async stopSpeedWidget() {
+      const standing = await stopSpeedWidget();
       setData((before) => ({ ...before, speedWidget: standing }));
     },
     /// The phone is nobody's after this: it is sent no more alerts, and its widgets are emptied.

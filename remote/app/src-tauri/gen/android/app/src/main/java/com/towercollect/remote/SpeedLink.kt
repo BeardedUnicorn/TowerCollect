@@ -45,11 +45,17 @@ object SpeedLink {
         allow(context, signedIn == uid)
     }
 
+    /** The widget may send no more: the phone's side signs out, and the page's sign-in stands. */
+    fun stop(context: Context) {
+        auth(context)?.signOut()
+        SpeedAsk.save(context, null)
+        allow(context, false)
+    }
+
     /** Nobody is signed in on this phone any more. */
     fun forget(context: Context) {
-        auth(context)?.signOut()
+        stop(context)
         WidgetStore.prefs(context).edit().remove(UID).remove(DEVICE).remove(DATABASE).remove(POSSIBLE).remove(ALLOWED).remove(CLOCK).remove(EMULATOR).apply()
-        SpeedAsk.save(context, null)
         WidgetStore.refresh(context)
     }
 

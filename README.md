@@ -505,8 +505,8 @@ screen. "asked x6.0" stands under the speed until the Mac has set it; "not sent"
 was not reached (nothing is kept to be sent later), and "not set" that the Mac could not, or has not
 answered. With no room for the buttons it shows the speed alone. A widget works with the app closed,
 out of reach of the page's sign-in, so the phone signs in for it once more, with the same Google
-account: tap the widget, or the account button on Live (`SpeedLink.kt`). An account with a password
-alone has the speed to look at.
+account: tap the widget, or the account button on Live (`SpeedLink.kt`), where it is turned off again
+too. An account with a password alone has the speed to look at.
 
 The figures come from the Mac, not from the phone asking: they are sent as a silent push
 about once a minute while a capture runs, and at once when a battle starts or ends, the capture
