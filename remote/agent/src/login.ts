@@ -21,7 +21,12 @@ export interface WebConfig {
   appId?: string;
 }
 
+/// Why the agent did not take a sign-in: 409 is an account that has not been let in.
+export interface Refusal { status: 409 | 500; text: string }
+
 export interface LoginOptions {
+  /// Takes the sign-in handed over, or says why not: the page stays, for another try.
+  accept?: (user: SavedUser) => Promise<Refusal | null>;
   /// The address of the sign-in emulator, when that is what is signed in to.
   emulator?: string;
   withinMs?: number;
@@ -32,9 +37,26 @@ export interface LoginOptions {
 
 const version = (createRequire(import.meta.url)('firebase/package.json') as { version: string }).version;
 
-function page(config: WebConfig, code: string, nonce: string, emulator?: string): string {
+/// The page's faces: the phone app's own, and Roboto, which Google has its button in. One that is
+/// not installed is done without.
+const faces: Record<string, string> = {
+  '/oxanium.woff2': '@fontsource-variable/oxanium/files/oxanium-latin-wght-normal.woff2',
+  '/geist.woff2': '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
+  '/geist-mono.woff2': '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2',
+  '/roboto.woff2': '@fontsource/roboto/files/roboto-latin-500-normal.woff2',
+};
+
+function face(path: string): Buffer | null {
+  try {
+    return faces[path] ? readFileSync(createRequire(import.meta.url).resolve(faces[path])) : null;
+  } catch {
+    return null;
+  }
+}
+
+function page(config: WebConfig, code: string, nonce: string, forMs: number, emulator?: string): string {
   // (A "<" in the settings could end the script they are in.)
-  const settings = JSON.stringify({ firebase: config, emulator: emulator ?? null, code }).replace(/</g, '\\u003c');
+  const settings = JSON.stringify({ firebase: config, emulator: emulator ?? null, code, forMs }).replace(/</g, '\\u003c');
   return readFileSync(new URL('./login.html', import.meta.url), 'utf8')
     .replaceAll('{{nonce}}', nonce).replaceAll('{{version}}', version).replace('{{config}}', () => settings);
 }
@@ -49,6 +71,7 @@ function policy(config: WebConfig, nonce: string, emulator?: string): string {
     `connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.gstatic.com${test}`,
     `frame-src https://apis.google.com${ours}${test}`,
     'img-src data:',
+    "font-src 'self'",
   ].join('; ');
 }
 
@@ -67,11 +90,12 @@ function body(request: IncomingMessage, most: number): Promise<string> {
 
 /// Opens the page and waits for somebody to sign in on it. Rejects when nobody has in time.
 export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Promise<SavedUser> {
-  const { emulator, withinMs = 5 * 60_000, open = (address) => { spawn('open', [address], { stdio: 'ignore' }).on('error', () => {}); } } = options;
+  const { emulator, withinMs = 5 * 60_000, accept = async () => null, open = (address) => { spawn('open', [address], { stdio: 'ignore' }).on('error', () => {}); } } = options;
   const code = randomBytes(24).toString('base64url');
+  const until = Date.now() + withinMs;
   return new Promise((done, fail) => {
     let origin = '';
-    const answer = (response: ServerResponse, status: number, text: string, more: Record<string, string> = {}) => {
+    const answer = (response: ServerResponse, status: number, text: string | Buffer, more: Record<string, string> = {}) => {
       response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', ...more });
       response.end(text);
     };
@@ -82,8 +106,10 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
       const url = new URL(request.url ?? '/', origin);
       if (request.method === 'GET' && url.pathname === '/' && url.searchParams.get('code') === code) {
         const nonce = randomBytes(16).toString('base64');
-        return answer(response, 200, page(config, code, nonce, emulator), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy(config, nonce, emulator) });
+        return answer(response, 200, page(config, code, nonce, Math.max(0, until - Date.now()), emulator), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy(config, nonce, emulator) });
       }
+      const font = request.method === 'GET' ? face(url.pathname) : null;
+      if (font) return answer(response, 200, font, { 'Content-Type': 'font/woff2' });
       if (request.method === 'POST' && url.pathname === '/done') {
         if (request.headers.origin !== origin) return answer(response, 403, 'no');
         let said: { code?: unknown; user?: unknown };
@@ -95,6 +121,9 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
         if (said.code !== code) return answer(response, 403, 'This page is an old one: run pnpm agent --login again.');
         const user = slimmed(said.user);
         if (!user) return answer(response, 400, 'That was not a sign-in.');
+        // It is signed in when the agent is, and not before: that is what the page says.
+        const refusal = await accept(user);
+        if (refusal) return answer(response, refusal.status, refusal.text);
         answer(response, 200, 'ok');
         return finish(() => done(user));
       }

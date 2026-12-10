@@ -77,6 +77,35 @@ test('the window is this Mac\'s, is given to whom has its code, and hands the si
   await assert.rejects(fetch(address), 'it is gone once it has served');
 });
 
+test('a sign-in the agent does not take leaves the window open for another', async () => {
+  let address = '';
+  let invited = false;
+  const asked = askToSignIn(config, { open: (at) => { address = at; }, accept: async (who) => (invited ? null : { status: 409, text: `${who.uid} is not let in` }) });
+  while (address === '') await new Promise((done) => setTimeout(done, 5));
+  const { origin, searchParams } = new URL(address);
+  const hand = () => fetch(`${origin}/done`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ code: searchParams.get('code'), user }) });
+  const first = await hand();
+  assert.deepEqual([first.status, await first.text()], [409, 'u1 is not let in']);
+  assert.equal((await fetch(address)).status, 200);
+  invited = true;
+  assert.equal((await hand()).status, 200);
+  assert.equal((await asked).uid, 'u1');
+});
+
+test('the window has its own faces, and asks nobody else for them', async () => {
+  const { address, origin, code, asked, hand } = await opened();
+  for (const face of ['oxanium', 'geist', 'geist-mono', 'roboto']) {
+    const answer = await fetch(`${origin}/${face}.woff2`);
+    assert.deepEqual([answer.status, answer.headers.get('content-type')], [200, 'font/woff2']);
+    assert.equal(Buffer.from(await answer.arrayBuffer()).subarray(0, 4).toString(), 'wOF2');
+  }
+  const policy = (await fetch(address)).headers.get('content-security-policy') ?? '';
+  assert.match(policy, /font-src 'self'/);
+  assert.doesNotMatch(policy, /fonts\.g/);
+  await hand({ code, user });
+  await asked;
+});
+
 test('a sign-in from anywhere else is not taken', async () => {
   const { origin, code, asked, hand } = await opened(400);
   assert.equal((await fetch(origin)).status, 404);
