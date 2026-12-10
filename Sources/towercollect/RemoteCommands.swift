@@ -71,6 +71,18 @@ func doDriverCommands(at moment: DriverMoment) {
     }
 }
 
+/// Keeps the upgrade preset the phone asks for: the run buys by it from its first battle, or from
+/// when buying is switched on. `presets` are the names there are.
+func keepPresetAsked(_ name: String, presets: [String]) -> DriverOutcome {
+    let auto = upgradesAskedAuto(name)
+    guard auto || presets.contains(where: { presetNameKey($0) == presetNameKey(name) }) else { return .failed("there is no upgrade preset named \(name)") }
+    driver.presetAsked = name
+    // (Nil is a run that buys nothing, and goes on so.)
+    if options.upgrades != nil { options.upgrades = name }
+    let by = auto ? "the card preset's own preset" : "preset \(name)"
+    return .did(options.upgrades == nil ? "upgrade buying is off: \(by) is bought by when it is switched on" : "the run buys by \(by) from its first battle")
+}
+
 private func perform(_ command: DriverCommand, at moment: DriverMoment) -> DriverOutcome {
     guard options.stats else { return .failed("the run does not drive the game (--no-stats)") }
     switch command.name {
@@ -126,7 +138,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             if on, driver.upgrades == nil {
                 // Started with --no-upgrades: what buying needs is read now.
                 do {
-                    let state = try loadUpgrades(options.upgrades ?? "auto")
+                    let state = try loadUpgrades(driver.presetAsked ?? options.upgrades ?? "auto")
                     driver.upgrades = state
                     recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
                     remoteFacts.withLock { $0.upgradePreset = state.preset?.name; $0.upgradePresets = state.presets.keys.sorted() }
@@ -142,11 +154,17 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             return .failed("gems, demon or upgrades was not said")
         }
     case "setUpgradePreset":
-        guard let upgrades = driver.upgrades else { return .failed("the run buys no upgrades (it was started with --no-upgrades, or has no presets)") }
         guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }
-        guard upgradesAskedAuto(name) || upgrades.presets.keys.contains(where: { presetNameKey($0) == presetNameKey(name) }) else {
-            return .failed("there is no upgrade preset named \(name)")
+        guard let upgrades = driver.upgrades else {
+            // Nothing read to buy by yet: a battle is waited for, or nothing is bought.
+            do {
+                return keepPresetAsked(name, presets: Array(try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()).keys))
+            } catch {
+                return .failed("upgrades cannot be bought: \(error)")
+            }
         }
+        let kept = keepPresetAsked(name, presets: Array(upgrades.presets.keys))
+        guard kept.done else { return kept }
         upgrades.asked = name
         upgrades.choose(from: upgrades.exportPath.flatMap(readGameExport))
         return .did(upgrades.preset.map { "buying by preset \($0.name) (\(upgrades.presetWhy))" } ?? "no preset to buy by now (\(upgrades.presetWhy))")

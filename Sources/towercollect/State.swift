@@ -358,6 +358,8 @@ final class Driver: @unchecked Sendable {
     /// Whether upgrades are bought. Off (the phone's switch), the presets and the levels are
     /// kept as they are and nothing is bought until it is on again.
     var buying = true
+    /// The upgrade preset last asked for from the phone, for when what buying needs is read.
+    var presetAsked: String? = nil
     /// The battle's perks: the bar that says when one was taken, and the list that names them.
     var perks = PerkWatch()
     /// The upgrades whose info pop-up has been kept as a picture this run (by name).

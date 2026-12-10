@@ -139,3 +139,68 @@ struct RemoteCommandTests {
         #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "startRun"])
     }
 }
+
+/// A viewer of past runs that only the agent was shown (`ViewerPatience`).
+@Suite struct ViewerPatienceTests {
+    private let at = Date(timeIntervalSince1970: 1_000_000)
+
+    /// An agent that ended without a word leaves its viewer behind, trying the socket for ever
+    /// (2026-12-09): it gives up after a minute without one.
+    @Test func aViewerGivesUpAMinuteAfterItsAgentWent() {
+        var patience = ViewerPatience(since: at)
+        patience.heard()
+        #expect(!patience.givenUp(at: at.addingTimeInterval(600)))
+        patience.gone(at: at.addingTimeInterval(600))
+        #expect(!patience.givenUp(at: at.addingTimeInterval(659)))
+        #expect(patience.givenUp(at: at.addingTimeInterval(660)))
+    }
+
+    /// Connecting is not being heard: an agent that will not have it lets it go again at once.
+    @Test func beingLetGoAgainAndAgainIsOneAbsence() {
+        var patience = ViewerPatience(since: at)
+        for second in 1...59 { patience.gone(at: at.addingTimeInterval(Double(second))) }
+        #expect(patience.givenUp(at: at.addingTimeInterval(60)))
+    }
+
+    /// An agent restarted within the minute has its viewer still.
+    @Test func anAgentBackInTimeKeepsIt() {
+        var patience = ViewerPatience(since: at)
+        patience.gone(at: at)
+        patience.heard()
+        #expect(!patience.givenUp(at: at.addingTimeInterval(120)))
+    }
+}
+
+extension SharedStateTests {
+/// The upgrade preset asked for from the phone before the run has read what buying needs.
+@Suite struct PresetAskedEarlyTests {
+    private func asked(_ name: String, buying: Bool) -> (outcome: DriverOutcome, options: String?, kept: String?) {
+        let (optionsBefore, presetBefore) = (options, driver.presetAsked)
+        defer { (options, driver.presetAsked) = (optionsBefore, presetBefore) }
+        options = Options()
+        options.upgrades = buying ? "auto" : nil
+        driver.presetAsked = nil
+        let outcome = keepPresetAsked(name, presets: ["Farm", "Push"])
+        return (outcome, options.upgrades, driver.presetAsked)
+    }
+
+    /// While a battle is waited for, the preset is the one the run starts buying by.
+    @Test func itIsWhatTheRunBuysByFromItsFirstBattle() {
+        let push = asked("push", buying: true)
+        #expect(push.outcome.done && push.options == "push" && push.kept == "push")
+        let auto = asked("auto", buying: true)
+        #expect(auto.outcome.done && auto.options == "auto")
+    }
+
+    /// A run started with --no-upgrades goes on buying nothing: the preset is for when it is told to.
+    @Test func itDoesNotSwitchBuyingOn() {
+        let push = asked("Push", buying: false)
+        #expect(push.outcome.done && push.options == nil && push.kept == "Push")
+    }
+
+    @Test func oneThereIsNotIsRefused() {
+        let gone = asked("Gone", buying: true)
+        #expect(!gone.outcome.done && gone.options == "auto" && gone.kept == nil)
+    }
+}
+}
