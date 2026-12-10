@@ -592,6 +592,11 @@ struct PerkWatch: Sendable {
     /// Which end of the list the last film left it at (the panel opens where it was left): the
     /// next is filmed from there. Nil when not known.
     var leftAtEnd: Bool? = nil
+    /// The times this battle's speed has been raised for its perk, or tried to be (`SpeedPerk`).
+    var speedTries = 0
+
+    /// Whether the list, as last read, has the perk the game numbers so.
+    func has(_ index: Int) -> Bool { listed.contains { $0.match.perk?.index == index } }
 
     mutating func newBattle() {
         bar.newBattle()
@@ -601,6 +606,7 @@ struct PerkWatch: Sendable {
         choiceSaid = false
         choiceNotBefore = nil
         leftAtEnd = nil
+        speedTries = 0
     }
 }
 

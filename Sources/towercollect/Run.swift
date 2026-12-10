@@ -385,6 +385,7 @@ func runStats() -> Never {
             // the workshop's levels it would be bought again for levels it has.
             if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
+            startAtChosenSpeed()
             driver.tournament.newBattle()
             driver.demon.newBattle()
         }

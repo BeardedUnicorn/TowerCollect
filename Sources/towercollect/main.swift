@@ -118,7 +118,8 @@
 //                          STATS, turns it over the list and back, and says how far the list went.
 //   --speed <n>            The game speed set after a battle's set-up (default 5.0). When waves keep
 //                          ending before their STATS film and WAVE INFO are done, the tool lowers
-//                          it a step by itself, never under x1.
+//                          it a step by itself, never under x1. At x5.0 it goes to x6.0 once the
+//                          battle has the Increase Max Game Speed perk.
 //   --no-setup             Skip the set-up at the start (the pause, the first reads of WAVE INFO,
 //                          STATS and the upgrade panel, the speed) and go straight to the battle screen.
 //   --stats-probe          Print what the driver can find on the screen as it is. Clicks nothing.

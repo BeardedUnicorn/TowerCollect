@@ -88,9 +88,9 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
     switch command.name {
     case "setSpeed":
         guard let speed = speedAsked(command.args.speed) else { return .failed("not a speed the game has") }
-        let before = options.gameSpeed
-        options.gameSpeed = speed
-        onMain { dashboardModel.gameSpeed = speed }
+        let before = options.gameSpeed, chosenBefore = chosenGameSpeed
+        runAtSpeed(speed)
+        chooseSpeed(speed)
         switch moment {
         case .waitingForBattle:
             return .did("the next battle is set to x\(speed)")
@@ -104,13 +104,13 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
                 return .did("the game is at x\(speed)")
             case .notOffered(let nearest):
                 // The game's own highest: the run goes on at what it has.
-                options.gameSpeed = nearest
-                onMain { dashboardModel.gameSpeed = nearest }
+                runAtSpeed(nearest)
+                chooseSpeed(nearest)
                 recordEvent("speedSet", ["speed": nearest, "asked": speed, "by": "remote"])
                 return .did("the game does not offer x\(speed): it is at x\(nearest)")
             case .unread:
-                options.gameSpeed = before
-                onMain { dashboardModel.gameSpeed = before }
+                runAtSpeed(before)
+                chosenGameSpeed = chosenBefore
                 return .failed("the speed control could not be read: the speed may not be what it was")
             case .battleOver:
                 return .failed("the battle has ended")
@@ -176,8 +176,8 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             remoteFacts.withLock { $0.autoRestart = on }
         }
         if let speed = speedAsked(command.args.speed) {
-            options.gameSpeed = speed
-            onMain { dashboardModel.gameSpeed = speed }
+            runAtSpeed(speed)
+            chooseSpeed(speed)
         }
         // The kind of battle is said each time: a Dissonant run and its tab, or a usual battle.
         if let kind = command.args.dissonant, !kind.isEmpty {
