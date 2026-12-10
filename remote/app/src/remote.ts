@@ -77,6 +77,8 @@ export interface RemoteActions {
   verifyAgain(): void;
   /// Lets the game speed widget change the speed. Rejects with why it could not be.
   allowSpeedWidget(): Promise<void>;
+  /// The game speed widget may change it no more, until it is let again.
+  stopSpeedWidget(): Promise<void>;
   signOut(): void;
 }
 

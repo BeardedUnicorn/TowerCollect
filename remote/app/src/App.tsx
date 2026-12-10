@@ -60,6 +60,9 @@ function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
         {data.speedWidget?.placed && data.speedWidget.possible && !data.speedWidget.allowed && (
           <button type="button" className="button wide" onClick={() => { setOpen(false); onSpeedWidget(); }}>Set up the game speed widget</button>
         )}
+        {data.speedWidget?.allowed && (
+          <button type="button" className="button wide" onClick={() => void actions.stopSpeedWidget().catch(() => {})}>Turn off the game speed widget</button>
+        )}
         <p>If you sign out, this phone gets no more alerts and its widgets are emptied.</p>
         <div className="sheet-buttons">
           <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>

@@ -113,13 +113,17 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** Asks for a Google ID token: `known`, of an account that has signed in here before, where there is one. */
+    /**
+     * Asks for a Google ID token: `known`, of an account that has signed in here before, where there
+     * is one. Never by itself: with auto-select on, Google signs in a moment after it has shown its
+     * sheet, and somebody who goes to cancel finds they are signed in (2026-12-10).
+     */
     private fun withToken(invoke: Invoke, clientId: String, known: Boolean, use: (String) -> Unit) {
         val manager = CredentialManager.create(activity)
         suspend fun ask(known: Boolean) = manager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(
             GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(known)
-                .setAutoSelectEnabled(known)
+                .setAutoSelectEnabled(false)
                 .setServerClientId(clientId)
                 .build(),
         ).build()).credential
@@ -209,6 +213,13 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
         fun signIn(token: String) = SpeedLink.signIn(activity, token) { why -> if (why == null) invoke.resolve(speedWidget()) else invoke.reject(why) }
         val token = args.token
         if (token != null) signIn(token) else withToken(invoke, args.clientId, known = true) { signIn(it) }
+    }
+
+    /** The speed widget is to send nothing any more, until it is let again. */
+    @Command
+    fun stopWidget(invoke: Invoke) {
+        SpeedLink.stop(activity)
+        invoke.resolve(speedWidget())
     }
 
     /** The page has signed out: so has the speed widget. */

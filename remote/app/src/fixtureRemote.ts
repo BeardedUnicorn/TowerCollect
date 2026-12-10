@@ -86,6 +86,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
     leaveView() {},
     verifyAgain() {},
     allowSpeedWidget: () => new Promise((done) => setTimeout(done, 1200)),
+    async stopSpeedWidget() {},
     signOut() {},
   }), []);
 

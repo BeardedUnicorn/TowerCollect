@@ -28,10 +28,11 @@ const running: Partial<RemoteData> = { agent, status, catalog };
 let sent: Array<[string, unknown]> = [];
 let asked: Array<[unknown, unknown]> = [];
 let signedOut = 0;
+let stopped = 0;
 function remote(data: Partial<RemoteData>): Remote {
   return {
     data: { ...emptyData, access: 'ok', connected: true, hello, dashStatus, historyLoaded: true, ...data },
-    actions: { send: (type, args) => { sent.push([type, args]); }, requestView: (show, step) => { asked.push([show, step]); }, leaveView() {}, verifyAgain() {}, allowSpeedWidget: async () => {}, signOut: () => { signedOut += 1; } },
+    actions: { send: (type, args) => { sent.push([type, args]); }, requestView: (show, step) => { asked.push([show, step]); }, leaveView() {}, verifyAgain() {}, allowSpeedWidget: async () => {}, stopSpeedWidget: async () => { stopped += 1; }, signOut: () => { signedOut += 1; } },
     user: null,
   };
 }
@@ -291,4 +292,14 @@ test('somebody who has been let in can sign out', () => {
   expect(signedOut).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(signedOut).toBe(1);
+});
+
+test('the game speed widget can be turned off again, and is set up only where it is not', () => {
+  const before = signedOut;
+  render(<App remote={remote({ ...running, speedWidget: { placed: true, allowed: true, possible: true } })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  expect(screen.queryByRole('button', { name: 'Set up the game speed widget' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off the game speed widget' }));
+  // (The app itself stays signed in.)
+  expect([stopped, signedOut]).toEqual([1, before]);
 });
