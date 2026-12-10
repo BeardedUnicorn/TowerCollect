@@ -270,6 +270,40 @@ test('a capture that fails says why in its own words, on the phone and in the lo
   await agent.leave();
 });
 
+test('the capture it started is stopped with the agent, and that is no alarm', async () => {
+  const all = await anAgent();
+  const { agent, store, machine, said, phone, tap } = all;
+  await phone(true);
+  await tap('startRun', { tier: 7 });
+  assert.equal(agent.startedCapture, true);
+  // (One that ends by a signal has a status that would be trouble at any other time.)
+  machine.captures[0].stop = () => machine.captures[0].end({ code: 130, words: 'Stopped.' });
+  assert.equal(await agent.stopCapture(), true);
+  assert.equal(agent.startedCapture, false);
+  await pause(10);
+  assert.equal(all.pushed.some((each) => each.title), false);
+  assert.equal(store.at('agent/lastExit'), undefined);
+  assert.ok(said.some((line) => /^ {2}capture .*has ended after/.test(line)));
+  await agent.leave();
+});
+
+test('a capture that will not stop is not waited for for ever', async () => {
+  const { agent, machine, tap } = await anAgent();
+  await tap('startRun', { tier: 7 });
+  machine.captures[0].stop = () => {};
+  assert.equal(await agent.stopCapture(40), false);
+  await agent.leave();
+});
+
+test('a capture somebody else started goes on, and that is said', async () => {
+  const { agent, said, socketFile } = await anAgent();
+  await aTool(socketFile, 'capture', 4242);
+  assert.equal(agent.startedCapture, false);
+  assert.equal(await agent.stopCapture(), true);
+  await agent.leave();
+  assert.ok(said.some((line) => /^! capture .*process 4242.* goes on/.test(line)));
+});
+
 test('a capture that cannot be started at all does not end the agent', async () => {
   const { agent, machine, tap, command } = await anAgent();
   const id = await tap('startRun', { tier: 7 });

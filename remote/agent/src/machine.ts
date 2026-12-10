@@ -152,7 +152,20 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
       // (In a group of its own: Ctrl-C in the agent's terminal is for the agent alone.)
       const child = spawn(process.env.TOWER_REMOTE_CAPTURE ?? `${repo}/capture`, args, { cwd: repo, stdio: ['ignore', log, log], detached: true });
       closeSync(log);
-      return { ended: ending(child, () => lastWords(addedSince(file, from))), stop: () => { child.kill('SIGTERM'); } };
+      const ended = ending(child, () => lastWords(addedSince(file, from)));
+      return {
+        ended,
+        // To all of its group, as Ctrl-C in a terminal goes to all that runs there: ./capture
+        // takes no notice itself, and waits for the tool, which saves what it has read and ends.
+        stop: () => {
+          if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+          try {
+            process.kill(-child.pid, 'SIGINT');
+          } catch {
+            // It has ended meanwhile.
+          }
+        },
+      };
     },
 
     openGame() {

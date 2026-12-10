@@ -75,6 +75,8 @@ export class Agent {
   private viewerNotBefore = 0;
   private viewerIdle: NodeJS.Timeout | null = null;
   private captureState: CaptureState = 'none';
+  /// A capture told to stop with the agent: however it ends, it was asked to.
+  private stopping: Child | null = null;
   private lastExit: string | null = null;
   /// The upgrade preset last asked for from the phone, for a capture this agent started.
   private presetWanted: string | null = null;
@@ -166,10 +168,30 @@ export class Agent {
     void this.sweepCommands();
   }
 
-  /// Lets go of everything. A capture it started is the run's own business, and is left running.
+  /// Whether a capture this agent started is running.
+  get startedCapture(): boolean { return this.capture !== null; }
+
+  /// Stops the capture this agent started, if there is one: it saves what it has read, and ends.
+  /// False when it has not ended in time. (One started in a terminal of its own is left alone.)
+  async stopCapture(withinMs = 30_000): Promise<boolean> {
+    const capture = this.capture;
+    if (!capture) return true;
+    this.stopping = capture;
+    capture.stop();
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<false>((done) => { timer = setTimeout(() => done(false), withinMs); });
+    const ended = await Promise.race([capture.ended.then(() => true), late]);
+    clearTimeout(timer);
+    return ended;
+  }
+
+  /// Lets go of everything. A capture still running goes on without it.
   async leave() {
     if (this.left) return;
     this.left = true;
+    if (this.tool?.mode === 'capture') {
+      this.log.event('capture', `the capture (process ${this.tool.hello.pid}) goes on: hold Escape for a second to stop it, or start the agent again and stop it from the phone`, true);
+    }
     for (const timer of this.timers) clearInterval(timer);
     for (const timer of [this.viewerIdle, this.homeTimer, this.starting?.timer, ...this.inHand.values()]) if (timer) clearTimeout(timer);
     this.frames.clear();
@@ -543,7 +565,7 @@ export class Agent {
     void capture.ended.then((how) => {
       if (this.capture === capture) this.capture = null;
       if (this.left) return;
-      const why = endedBadly(how);
+      const why = this.stopping === capture ? null : endedBadly(how);
       this.log.event('capture', `the capture has ended after ${lasted(Date.now() - began)}` + (why ? `: ${why}` : ''), why !== null);
       this.setCapture('none', why === null ? null : `The capture stopped: ${why}`);
       if (why) this.notify('TowerCollect: the capture stopped', why);

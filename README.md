@@ -507,6 +507,10 @@ said. `TOWER_REMOTE_VERBOSE=1` says more.
 (`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
 `TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
 
+**Ctrl-C** stops the capture the agent started, which saves what it has read, and then the agent. The
+game is left as it is. A second Ctrl-C leaves without waiting. A capture started in a terminal of
+its own goes on, and so does any when the agent's terminal is closed; the log says so.
+
 **One tool at a time** has the agent's line. A capture takes it from a viewer of past runs; a second
 capture, or a viewer left over, is left out and that is said in the log.
 
