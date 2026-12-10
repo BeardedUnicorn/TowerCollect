@@ -160,11 +160,22 @@ async function run(login_: boolean, config: WebConfig) {
 
   let awake: Awake | null = null;
   let leaving = false;
-  // The first Ctrl-C leaves in good order, in two seconds at most (a Mac that is offline has no
-  // database to say goodbye to); the second leaves at once.
-  const leave = async (status = 0) => {
-    if (leaving) process.exit(130);
+  let toldAt = 0;
+  // The first Ctrl-C stops the capture the agent started, which saves what it has read, and leaves
+  // in good order, in two seconds at most (a Mac that is offline has no database to say goodbye
+  // to); the second leaves at once. A terminal that is closed leaves the capture running.
+  const leave = async (status = 0, stopCapture = false) => {
+    if (leaving) {
+      // (One Ctrl-C can come twice: from the terminal, and from what ran this.)
+      if (Date.now() - toldAt < 1000) return;
+      process.exit(130);
+    }
     leaving = true;
+    toldAt = Date.now();
+    if (stopCapture && agent.startedCapture) {
+      log.event('agent', 'stopping the capture: it saves what it has read (Ctrl-C again leaves without waiting)');
+      if (!(await agent.stopCapture())) log.warn('agent', 'the capture has not stopped yet');
+    }
     log.event('agent', 'leaving');
     awake?.stop();
     await Promise.race([agent.leave(), new Promise((done) => setTimeout(done, 2000))]);
@@ -184,7 +195,8 @@ async function run(login_: boolean, config: WebConfig) {
       void leave(1);
     },
   });
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave());
+  process.on('SIGINT', () => void leave(0, true));
+  for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave());
   process.on('unhandledRejection', (problem) => log.warn('agent', `something went wrong, and the agent goes on: ${problem instanceof Error ? problem.stack ?? problem.message : problem}`));
   onIdTokenChanged(account.auth, (user) => {
     if (user || leaving) return;
@@ -195,7 +207,7 @@ async function run(login_: boolean, config: WebConfig) {
   log.start();
   if (env.TOWER_REMOTE_ALLOW_SLEEP !== '1') awake = keepAwake(log, process.pid);
   await agent.start();
-  log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}; Ctrl-C to leave`);
+  log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}; Ctrl-C stops it, and a capture it started`);
   if (env.TOWER_REMOTE_NO_BUILD !== '1') {
     // The history and the viewer are the tool's to give: it is built first (a capture started
     // from the phone builds the tool too, by ./capture). One that fails is gone on without.

@@ -7,8 +7,9 @@ import type { Log } from './log.ts';
 export interface Awake { stop(): void }
 
 /// `-i` no idle sleep, `-m` nor the disk's, `-s` none at all on the mains; `-w` ends it with the
-/// agent, however the agent ends. One that dies is started again.
-export function keepAwake(log: Log, pid: number, start: (args: string[]) => ChildProcess = (args) => spawn('/usr/bin/caffeinate', args, { stdio: 'ignore' }), againMs = 5000): Awake {
+/// agent, however the agent ends. One that dies is started again. (It is in a group of its own:
+/// Ctrl-C is for the agent, which may have a capture to see to the end of first.)
+export function keepAwake(log: Log, pid: number, start: (args: string[]) => ChildProcess = (args) => spawn('/usr/bin/caffeinate', args, { stdio: 'ignore', detached: true }), againMs = 5000): Awake {
   let child: ChildProcess | null = null;
   let timer: NodeJS.Timeout | null = null;
   let stopped = false;
