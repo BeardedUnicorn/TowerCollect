@@ -1,6 +1,7 @@
 // The agent's rules that need no database and no socket, so they can be tested alone.
 
 import {
+  type BattleSummary,
   collects,
   inviteKey,
   commandMaxAgeMs,
@@ -15,7 +16,9 @@ import {
   type RunSummary,
   type SocketHello,
   type Totals,
+  type Trouble,
   type ViewRequest,
+  type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
 
@@ -341,11 +344,79 @@ export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now:
   return { today, yesterday, week };
 }
 
+/// What is wrong with a run, by its status: null when nothing is. (A paused run has no new wave to come.)
+export function troubleOf(status: RemoteStatus): Trouble | null {
+  if (status.recogniserFailing) return 'reader';
+  return status.state === 'capturing' && status.quiet >= 2 ? 'stalled' : null;
+}
+
+/// The battle in hand, as the history has it: the live run's last, unless it is over.
+function inHand(runs: RunSummary[]): BattleSummary | null {
+  for (const run of runs) {
+    const last = run.battles?.at(-1);
+    if (run.live && last && last.endedAt == null) return last;
+  }
+  return null;
+}
+
+/// The highest wave seen on each tier, in every battle but `without`.
+function bestWaves(runs: RunSummary[], without: BattleSummary | null): Map<number, number> {
+  const best = new Map<number, number>();
+  for (const battle of runs.flatMap((run) => run.battles ?? [])) {
+    if (battle !== without && battle.lastWave > (best.get(battle.tier) ?? 0)) best.set(battle.tier, battle.lastWave);
+  }
+  return best;
+}
+
+/// How long a battle took: the game's own word for it ("5h 59m", "41m 0s"), or how long it was seen for.
+export function battleMs(battle: BattleSummary): number {
+  const text = battle.realTime ?? '';
+  const units: Record<string, number> = { d: dayMs, h: 60 * 60_000, m: 60_000, s: 1000 };
+  if (/^(\d+[dhms]\s*)+$/.test(text)) return [...text.matchAll(/(\d+)([dhms])/g)].reduce((sum, [, count, unit]) => sum + Number(count) * units[unit], 0);
+  const gaps = (battle.gaps ?? []).reduce((sum, [from, to]) => sum + to - from, 0);
+  return Math.max(0, battle.lastAt - battle.began - gaps);
+}
+
+/// A figure as the game writes it, or undefined for one misread ("2.19฿").
+const figureRead = (text: string | null | undefined) => (text && /^\d[\d.,]*[KMBTqQsSOND]?$/.test(text) ? text : undefined);
+
+/// How many battles the battles widget has room for at its largest.
+const battlesListed = 6;
+
+/// The last battles, the newest first, for the battles widget. `live` is the status of the run in
+/// hand: its battle comes first, as the status has it (the history is a few minutes behind).
+export function widgetBattles(runs: RunSummary[], live: RemoteStatus | null): WidgetBattle[] {
+  const going = live ? inHand(runs) : null;
+  const best = bestWaves(runs, going);
+  // A battle of one wave is one that was stopped as it began.
+  const over = runs.flatMap((run) => run.battles ?? []).filter((battle) => battle !== going && battle.lastWave > 1);
+  over.sort((a, b) => b.lastAt - a.lastAt);
+  const said: WidgetBattle[] = [];
+  if (going && live) {
+    said.push(known({ tier: going.tier, wave: Math.max(going.lastWave, live.wave ?? 0), coins: figureRead(live.coinsEarnedText ?? going.coins), best: best.get(going.tier), began: going.began }));
+  }
+  for (const battle of over.slice(0, battlesListed - said.length)) {
+    said.push(known({
+      tier: battle.tier, wave: battle.lastWave, coins: figureRead(battle.coins), perHour: figureRead(battle.coinsPerHourGame),
+      best: best.get(battle.tier), at: battle.lastAt, ms: Math.round(battleMs(battle) / 60_000) * 60_000,
+    }));
+  }
+  return said;
+}
+
+/// Without what is not known: a message to a phone is short.
+function known<T extends object>(said: T): T {
+  return Object.fromEntries(Object.entries(said).filter(([, value]) => value !== undefined && value !== null)) as T;
+}
+
 /// The figures the phone's widgets show. The run is null unless a capture is running and the
 /// status is a capture's own (not a replay's or a viewer's).
 export function widgetSummary(status: RemoteStatus | null, capture: CaptureState, runs: RunSummary[], now: number, dayStart = localMidnight(now)): WidgetSummary {
   const running = status !== null && status.mode === 'capture' && status.state !== 'stopped' && (capture === 'running' || capture === 'starting');
   const totals = periodTotals(runs, running ? status : null, now, dayStart);
+  const battles = widgetBattles(runs, running ? status : null);
+  const best = running && status.tier !== null ? bestWaves(runs, inHand(runs)).get(status.tier) : undefined;
+  const trouble = running ? troubleOf(status) : null;
   return {
     run: running
       ? {
@@ -355,11 +426,15 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
           battle: status.battle,
           coinsEarnedText: status.coinsEarnedText ?? null,
           coinsPerHour: status.coinsPerHour ?? null,
+          ...(trouble ? { trouble } : {}),
+          ...(best !== undefined ? { best } : {}),
+          key: `${status.folder.split('/').filter((part) => part !== '').at(-1) ?? ''}#${status.battle}`,
         }
       : null,
     today: totals.today,
     yesterday: totals.yesterday,
     week: totals.week,
+    ...(battles.length > 0 ? { battles } : {}),
     at: now,
   };
 }
@@ -368,8 +443,8 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
 /// captured to the minute (it grows with every look at a running battle).
 export function widgetKey(summary: WidgetSummary): string {
   const minutes = (totals: Totals) => ({ ...totals, capturedMs: Math.floor(totals.capturedMs / 60_000) });
-  const { run, today, yesterday, week } = summary;
-  return JSON.stringify({ run, today: minutes(today), yesterday: yesterday && minutes(yesterday), week: minutes(week) });
+  const { run, today, yesterday, week, battles } = summary;
+  return JSON.stringify({ run, today: minutes(today), yesterday: yesterday && minutes(yesterday), week: minutes(week), battles });
 }
 
 /// When a summary is pushed to the phones: at once when it is urgent (a battle started or

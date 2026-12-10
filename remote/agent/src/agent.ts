@@ -25,7 +25,7 @@ import { lasted, type Log } from './log.ts';
 import type { Child, Ended, Machine } from './machine.ts';
 import {
   PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
-  stepIsNew, tierAsked, toolCommandName, widgetKey, widgetSummary, withoutAsked,
+  stepIsNew, tierAsked, toolCommandName, troubleOf, widgetKey, widgetSummary, withoutAsked,
 } from './rules.ts';
 import type { Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
@@ -292,8 +292,9 @@ export class Agent {
 
   /// The figures the phone's widgets show (tc/widget), made again when the status, the history
   /// or the capture's state changes. Written when they differ from what was last written; pushed
-  /// to the phones at most once a minute, or at once when `urgent` (a battle started or ended,
-  /// the capture started or stopped).
+  /// to the phones at most once a minute, or at once and at high priority when `urgent` (a battle
+  /// started or ended, the capture started or stopped, the run was paused or something is wrong
+  /// with it): Android holds an ordinary message back while a phone sleeps.
   private tellWidget(urgent = false) {
     const summary = this.summary();
     const key = widgetKey(summary);
@@ -301,7 +302,7 @@ export class Agent {
       this.widgetWritten = key;
       void this.store.set(branch.widget, summary);
     }
-    if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: 'normal' });
+    if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: urgent ? 'high' : 'normal' });
   }
 
   /// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
@@ -432,11 +433,13 @@ export class Agent {
 
   private statusIs(status: RemoteStatus, tool: AttachedTool) {
     const failing = this.status?.recogniserFailing ?? false;
+    // How the run stands, as a widget's colour says it.
+    const stood = this.status && `${this.status.state} ${troubleOf(this.status)}`;
     this.status = { ...status, updatedAt: this.store.serverNow() };
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
-    this.tellWidget();
+    this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== `${status.state} ${troubleOf(status)}`);
     if (status.recogniserFailing && !failing) {
       this.notify('TowerCollect: text recognition is failing', 'The capture reads by glyph meanwhile and starts itself again if it does not come back.');
     }
