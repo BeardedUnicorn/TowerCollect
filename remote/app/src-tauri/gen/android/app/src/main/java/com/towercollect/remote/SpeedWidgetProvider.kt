@@ -156,8 +156,11 @@ class SpeedWidgetProvider : AppWidgetProvider() {
                 null -> null
             }
             val failed = ask?.step == SpeedAsk.Step.UNSENT || ask?.step == SpeedAsk.Step.REFUSED
+            val brief = if (tall) width < 232 else !roomy
             val below = if (tall && picked == null) note else null
-            RunWidgetProvider.visible(views, R.id.speed_note, note != null && below == null)
+            // (Between the buttons of a narrow tall one there is no room for it: the title says it.)
+            val above = if (tall && brief && picked != null) note else null
+            RunWidgetProvider.visible(views, R.id.speed_note, note != null && below == null && above == null)
             views.setTextViewText(R.id.speed_note, note ?: "")
             views.setTextColor(R.id.speed_note, ContextCompat.getColor(context, if (failed) R.color.bad else R.color.muted))
 
@@ -180,11 +183,10 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             ).joinToString(" · ")
             val stands = if (standing == Standing.LIVE || standing == Standing.IDLE) where else Standing.word(context, run)
             val title = context.getString(R.string.widget_speed_name)
-            val brief = if (tall) width < 232 else !roomy
             val setUp = why == context.getString(R.string.widget_speed_set_up)
             val because = ContextCompat.getColor(context, if (setUp) R.color.info else R.color.muted)
-            val instead = why != null && brief && !tall
-            views.setTextViewText(R.id.speed_title, if (instead) why else title)
+            val instead = why != null && brief && (!tall || old)
+            views.setTextViewText(R.id.speed_title, if (instead) why else above?.replaceFirstChar { it.uppercase() } ?: title)
             views.setTextColor(R.id.speed_title, if (instead) because else ContextCompat.getColor(context, R.color.text))
             val under = if (tall) stands.takeIf { !old } ?: "" else why ?: stands
             views.setTextViewText(R.id.speed_where, under)
@@ -192,10 +194,10 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             RunWidgetProvider.visible(views, R.id.speed_where, !brief && under.isNotEmpty())
 
             val set = if (picked == null) context.getString(R.string.widget_speed_set) else if (tall) context.getString(R.string.widget_speed_set_to, text(picked.speed)) else context.getString(R.string.widget_speed_set)
-            val says = if (picked != null) set else below?.replaceFirstChar { it.uppercase() } ?: why?.takeIf { tall } ?: set
+            val says = if (picked != null) set else below?.replaceFirstChar { it.uppercase() } ?: why?.takeIf { tall && !instead } ?: set
             views.setTextViewText(R.id.speed_set, says)
             views.setContentDescription(R.id.speed_set, if (picked == null) says else context.getString(R.string.widget_speed_set_says, text(picked.speed)))
-            views.setTextColor(R.id.speed_set, if (picked == null && why != null) because else ContextCompat.getColor(context, if (picked != null) R.color.ink else if (failed) R.color.bad else if (below != null) R.color.muted else R.color.idle))
+            views.setTextColor(R.id.speed_set, if (picked == null && why != null && !instead) because else ContextCompat.getColor(context, if (picked != null) R.color.ink else if (failed) R.color.bad else if (below != null) R.color.muted else R.color.idle))
             views.setInt(R.id.speed_set, "setBackgroundResource", if (picked != null) R.drawable.widget_set else R.drawable.widget_set_off)
             if (tall) {
                 // It keeps its place, so that nothing moves as it comes.
@@ -206,11 +208,8 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             }
             views.setOnClickPendingIntent(R.id.speed_set, if (picked != null) tap(context, SET) else open)
             art.size(views, if (roomy || tall) 14f else 13f, R.id.speed_title)
-            // (Between two buttons of a set size, or in one, there is no more room for larger text.)
-            val tight = if (tall && brief) art.scale else 1f
-            art.size(views, 12f, R.id.speed_where)
-            art.size(views, 12f / tight, R.id.speed_note)
-            art.size(views, if (picked != null) 16f else 14f / tight, R.id.speed_set)
+            art.size(views, 12f, R.id.speed_where, R.id.speed_note)
+            art.size(views, if (picked != null) 16f else 14f, R.id.speed_set)
             return views
         }
 
