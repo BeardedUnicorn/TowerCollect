@@ -329,6 +329,17 @@ details.more[open] summary::after { content: '−'; }
 .gate { overflow-y: auto; }
 .gate > :first-child { margin-top: auto; }
 .gate > :last-child { margin-bottom: auto; }
+/* Google's own button, as Google has it drawn (its branding guidelines, the light one): the one
+   thing here in somebody else's colours. The agent's sign-in page has the same (remote/agent/src/login.html). */
+.google { position: relative; width: 100%; min-height: var(--touch); padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid #747775; border-radius: 4px; background: #fff; color: #1f1f1f; font: 500 14px/20px Roboto, arial, sans-serif; letter-spacing: 0.25px; white-space: nowrap; }
+.google svg { width: 20px; height: 20px; flex: none; }
+.google:active:not(:disabled) { background: #eceded; }
+.google:disabled:not(.pressed) { opacity: 0.45; }
+.google.pressed { color: transparent; }
+.google.pressed svg { visibility: hidden; }
+.google.pressed::after { content: ''; position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #1f1f1f; border-top-color: transparent; animation: turn 0.7s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
 .gate .or { display: flex; align-items: center; gap: var(--s-3); font-size: var(--fs-2); }
 .gate .or::before, .gate .or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
 .sign-in { display: flex; flex-direction: column; gap: var(--s-3); }
