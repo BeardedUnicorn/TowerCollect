@@ -498,7 +498,9 @@ app shows the answer.
 22:16:02 ! command   endBattle from phone dm0n4 refused: sent 73 seconds ago: too old to act on
 ```
 
-A `!` marks what went wrong. Everything a phone does is there (the app opened and left, the graphs
+A `!` marks what went wrong. In a terminal it is in colour: what a phone did in cyan, the game and
+the tool in green, the cloud in magenta, trouble in yellow (`NO_COLOR=1` for none; the file has
+none). Everything a phone does is there (the app opened and left, the graphs
 looked at, each command and how it ended), with the run's own news, the database lost and found,
 and the alerts sent. A line said again within a minute is folded into one, with how often it was
 said. `TOWER_REMOTE_VERBOSE=1` says more.

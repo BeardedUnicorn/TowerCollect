@@ -18,6 +18,31 @@ test('an email and a password sign in', async () => {
   expect(ways.signIn).toHaveBeenCalledWith('me@example.com', 'secret-1');
 });
 
+test("Google's button is Google's own, and says it is at work without changing its words", async () => {
+  let done = () => {};
+  render(<SignIn onGoogle={() => new Promise<void>((finish) => { done = finish; })} byEmail={byEmail()} />);
+  const button = screen.getByRole('button', { name: 'Sign in with Google' }) as HTMLButtonElement;
+  // Its logo has its four colours.
+  expect([...button.querySelectorAll('path')].map((path) => path.getAttribute('fill'))).toEqual(['#EA4335', '#4285F4', '#FBBC05', '#34A853']);
+  expect(button.className).toBe('google');
+  await act(async () => { fireEvent.click(button); });
+  expect([button.className, button.disabled, button.getAttribute('aria-busy')]).toEqual(['google pressed', true, 'true']);
+  expect(button.textContent).toBe('Sign in with Google');
+  await act(async () => { done(); });
+  expect([button.className, button.disabled]).toEqual(['google', false]);
+});
+
+test('signing in by email does not set the Google button to work', async () => {
+  const ways = byEmail();
+  ways.signIn.mockImplementationOnce(() => new Promise(() => {}));
+  render(<SignIn onGoogle={async () => {}} byEmail={ways} />);
+  type('Email', 'me@example.com');
+  type('Password', 'secret-1');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in' })); });
+  const google = screen.getByRole('button', { name: 'Sign in with Google' }) as HTMLButtonElement;
+  expect([google.className, google.disabled]).toEqual(['google', true]);
+});
+
 test('an account is made, and a password forgotten is sent for', async () => {
   const ways = byEmail();
   render(<SignIn onGoogle={async () => {}} byEmail={ways} />);
