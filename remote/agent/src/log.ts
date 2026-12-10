@@ -100,7 +100,7 @@ export class Log {
   private write(area: Area, text: string, warning: boolean) {
     const at = this.clock();
     const line = logLine(at, area, text, warning);
-    this.print(this.options.colour ? paint(line, warning) : line);
+    this.print(this.options.colour ? paintedLine(at, area, text, warning) : line);
     this.keep(`${day(at)} ${line}\n`);
   }
 
@@ -131,10 +131,52 @@ function size(file: string): number {
   }
 }
 
-/// The time and the area dimmed, a warning in yellow.
-function paint(line: string, warning: boolean): string {
-  if (warning) return `\x1b[33m${line}\x1b[0m`;
-  return `\x1b[2m${line.slice(0, 21)}\x1b[0m${line.slice(21)}`;
+// MARK: - In colour
+//
+// For the terminal alone, in its own sixteen colours, so they suit whatever theme it has. A colour
+// says which part of the agent a line is of; yellow is trouble, whichever part it is of.
+
+/// What a phone did is cyan, the game and the tool that works it green, and the cloud magenta.
+const areaColours: Record<Area, string> = {
+  agent: '1',
+  phone: '1;36', command: '1;36',
+  tool: '1;32', run: '1;32', capture: '1;32', viewer: '1;32',
+  database: '1;35', push: '1;35', history: '1;35', 'sign-in': '1;35',
+};
+
+/// Text in a colour, and then `base`, the colour of what it is in the midst of.
+const inked = (codes: string, text: string, base = '') => `\x1b[${codes}m${text}\x1b[0m${base && `\x1b[${base}m`}`;
+
+/// The line as `logLine` has it, in colour.
+export function paintedLine(at: Date, area: Area, text: string, warning: boolean): string {
+  const line = logLine(at, area, text, warning);
+  const time = line.slice(0, 8), said = line.slice(21);
+  const mark = warning ? inked('1;33', '!') : ' ';
+  return `${inked('2', time)} ${mark} ${inked(areaColours[area], area)}${' '.repeat(21 - 11 - area.length)}${warning ? `\x1b[33m${wording(area, said, '33')}\x1b[0m` : wording(area, said, '')}`;
+}
+
+/// The words that matter in what is said: a command's name, how it ended, and the phone it is of.
+function wording(area: Area, text: string, base: string): string {
+  const phones = (part: string) => part.replace(/\bphone \w+/g, (phone) => inked('36', phone, base));
+  if (area !== 'command') return area === 'phone' ? phones(text) : text;
+  const [, name, rest] = /^(\S*)(.*)$/.exec(text)!;
+  let ended = false;
+  const told = rest.replace(/ (\{.*\})(?= from )| (done|failed|refused)\b|\bphone \w+/g, (all, args: string | undefined, how: string | undefined) => {
+    if (args) return ` ${inked('2', args, base)}`;
+    if (!how) return ended ? all : inked('36', all, base);
+    // (Once: what is said of it after may have the same word.)
+    if (ended) return all;
+    ended = true;
+    return ` ${inked(how === 'done' ? '32' : '1;31', how, base)}`;
+  });
+  return inked(base ? `1;${base}` : '1', name, base) + told;
+}
+
+/// Whether to say things in colour: in a terminal, unless it is told not to (NO_COLOR, TERM=dumb);
+/// FORCE_COLOR settles it either way.
+export function colourful(env: Record<string, string | undefined>, terminal: boolean): boolean {
+  if (env.FORCE_COLOR) return env.FORCE_COLOR !== '0';
+  return terminal && !env.NO_COLOR && env.TERM !== 'dumb';
 }
 
 /// A length of time in few characters, for a line of the log: "0.4s", "42s", "4m 12s", "3h 05m".

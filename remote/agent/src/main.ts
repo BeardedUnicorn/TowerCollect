@@ -28,7 +28,7 @@ import { connectAuthEmulator, initializeAuth, onIdTokenChanged, type Auth, type 
 import { connectDatabaseEmulator, get, getDatabase, ref, remove, set, type Database } from 'firebase/database';
 import { Agent } from './agent.ts';
 import { keepAwake, type Awake } from './awake.ts';
-import { Log } from './log.ts';
+import { Log, colourful } from './log.ts';
 import { askToSignIn, type WebConfig } from './login.ts';
 import { buildTool, realMachine, toolIsBuilt } from './machine.ts';
 import { askedFor, someoneListens } from './rules.ts';
@@ -50,7 +50,7 @@ const log = new Log({
   // (Trying it out on the emulators leaves the real log alone.)
   file: env.TOWER_REMOTE_LOG ?? (emulator ? undefined : `${support}/agent.log`),
   verbose: env.TOWER_REMOTE_VERBOSE === '1',
-  colour: process.stdout.isTTY === true && !env.NO_COLOR,
+  colour: colourful(env, process.stdout.isTTY === true),
 });
 // What Firebase itself would warn of is said here, where it is known what it means.
 setLogLevel('error');
