@@ -295,6 +295,16 @@ export interface WidgetRun {
   best?: number;
   /// Tells this battle from any other: its run's folder, and its number there.
   key?: string;
+  /// The game speed the run keeps to, and whether it may be told another (a run that drives the
+  /// game): the game speed widget's. Absent when not known or not so, and from an older agent.
+  speed?: number;
+  driving?: true;
+}
+
+/// What became of the last game speed asked for: the id of its command, and whether it was done.
+export interface WidgetAsked {
+  id: string;
+  done: boolean;
 }
 
 /// A battle as the battles widget lists it.
@@ -323,6 +333,8 @@ export interface WidgetSummary {
   week: Totals;
   /// The last battles, the newest first (absent from an agent too old to say, and when there are none).
   battles?: WidgetBattle[];
+  /// What became of the last game speed asked for during the run in hand.
+  asked?: WidgetAsked;
   /// Milliseconds since 1970, when the agent made it.
   at: number;
 }

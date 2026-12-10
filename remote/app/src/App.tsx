@@ -6,7 +6,8 @@ import { commandWords } from './labels';
 import { openedEvent, openedOn } from './native';
 import { RemoteContext, stillWaiting, useRemote, type Remote, type SentCommand, type Step } from './remote';
 import { situation, standing } from './standing';
-import { Mark, Sheet } from './ui';
+import { signInTrouble } from './signInWords';
+import { GoogleLogo, Mark, Notice, Sheet } from './ui';
 import { Graphs } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
@@ -42,7 +43,7 @@ function describe(command: SentCommand): string {
 }
 
 /// Whose app this is, behind a button: the account, its Mac, and the way out.
-function Account() {
+function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
   const { data, actions, user } = useRemote();
   const [open, setOpen] = useState(false);
   const host = data.agent?.host;
@@ -56,6 +57,9 @@ function Account() {
           <h3>{user?.email ?? 'Signed in'}</h3>
           {host && <p className="note">{situation(data).online ? `Connected to ${host}.` : `${host} can't be reached.`} The Mac has to be signed in to the same account.</p>}
         </div>
+        {data.speedWidget?.placed && data.speedWidget.possible && !data.speedWidget.allowed && (
+          <button type="button" className="button wide" onClick={() => { setOpen(false); onSpeedWidget(); }}>Set up the game speed widget</button>
+        )}
         <p>If you sign out, this phone gets no more alerts and its widgets are emptied.</p>
         <div className="sheet-buttons">
           <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>
@@ -66,9 +70,45 @@ function Account() {
   );
 }
 
+/// Lets the game speed widget change the speed. It works with the app closed, where the page's
+/// sign-in is out of its reach: the phone signs in for it, once.
+function SpeedWidgetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data, actions, user } = useRemote();
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const allowed = data.speedWidget?.allowed === true;
+  const close = () => { setTrouble(null); onClose(); };
+  const allow = async () => {
+    setBusy(true);
+    setTrouble(null);
+    try {
+      await actions.allowSpeedWidget();
+    } catch (problem) {
+      setTrouble(signInTrouble(problem));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open={open} onClose={close} label="game speed widget">
+      <h3>{allowed ? 'The widget is ready' : 'Change the speed from the home screen'}</h3>
+      <p>{allowed
+        ? 'Pick a speed with − and +, then tap Set. Nothing changes in the game until you do.'
+        : `The game speed widget works with the app closed, so it needs its own Google sign-in, once. Use ${user?.email ?? 'the same account'}.`}</p>
+      {trouble && <Notice tone="bad">{trouble}</Notice>}
+      {!allowed && (
+        <button type="button" className={'google' + (busy ? ' pressed' : '')} disabled={busy} aria-busy={busy} onClick={() => void allow()}>
+          <GoogleLogo /><span>Sign in with Google</span>
+        </button>
+      )}
+      <button type="button" className="button wide" onClick={close}>{allowed ? 'Close' : 'Not now'}</button>
+    </Sheet>
+  );
+}
+
 /// Where one is, and how the Mac and the capture stand. On Live the screen itself says how they
 /// stand, so the account is there instead.
-function Header({ title, live, onStatus }: { title: string; live: boolean; onStatus: () => void }) {
+function Header({ title, live, onStatus, onSpeedWidget }: { title: string; live: boolean; onStatus: () => void; onSpeedWidget: () => void }) {
   const { data } = useRemote();
   const now = standing(data);
   return (
@@ -76,7 +116,7 @@ function Header({ title, live, onStatus }: { title: string; live: boolean; onSta
       <Mark />
       <h1>{title}</h1>
       {live
-        ? <Account />
+        ? <Account onSpeedWidget={onSpeedWidget} />
         : <button type="button" className={'status ' + now.tone} onClick={onStatus} aria-label={`${now.text}. Open Live`}><i className="dot" /><span>{now.text}</span></button>}
     </header>
   );
@@ -151,6 +191,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
   const [tab, setTab] = useState<Tab>(initialTab);
   const [show, setShow] = useState<DashShow | null>(null);
   const stepOnce = useRef<Step | null>(null);
+  const [speedWidget, setSpeedWidget] = useState(false);
 
   // A home-screen widget opens the app on its own screen: the stats widget on History, the run
   // widget on Live. Asked once as the app starts, and again when the phone says a widget was
@@ -161,6 +202,11 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
       void openedOn().then((asked) => {
         const wanted = tabs.find((each) => each.id === asked);
         if (wanted && !gone) setTab(wanted.id);
+        // The speed widget, yet to be let change the speed, asks for that.
+        if (asked === 'speed' && !gone) {
+          setTab('live');
+          setSpeedWidget(true);
+        }
       });
     };
     take();
@@ -179,7 +225,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
     <RemoteContext.Provider value={remote}>
       <div className="app">
         <Gate>
-          <Header title={tabs.find((each) => each.id === tab)!.label} live={tab === 'live'} onStatus={() => setTab('live')} />
+          <Header title={tabs.find((each) => each.id === tab)!.label} live={tab === 'live'} onStatus={() => setTab('live')} onSpeedWidget={() => setSpeedWidget(true)} />
           <main>
             {tab === 'live' && <Live go={setTab} />}
             {tab === 'start' && <Start onStarted={() => setTab('live')} />}
@@ -187,6 +233,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
             {tab === 'graphs' && <Graphs show={show} setShow={setShow} stepOnce={stepOnce} />}
           </main>
           <Toasts />
+          <SpeedWidgetSheet open={speedWidget && remote.data.speedWidget !== null} onClose={() => setSpeedWidget(false)} />
           <nav className="tabbar" aria-label="screens">
             <div className="dock">
               {tabs.map((each) => (

@@ -268,6 +268,39 @@ test('a run that is paused or stuck is told of at once, and its waves once a min
   await agent.leave();
 });
 
+test('a game speed changed, set or refused is told of at once', async () => {
+  const all = await anAgent();
+  const { agent, socketFile, phone, tap } = all;
+  await phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  let before = all.pushed.length;
+  const told = () => all.pushed.slice(before).map((each) => { const { run, asked } = JSON.parse(each.widget); return [each.priority, run.speed, asked]; });
+  // The tool slows the game by itself.
+  await tool.say({ type: 'remoteStatus', status: { ...status, gameSpeed: 4.5 } });
+  assert.deepEqual(told(), [['high', 4.5, undefined]]);
+  // The phone asks for a speed: the tool says it is done, and its status has it a moment later.
+  before = all.pushed.length;
+  const done = await tap('setSpeed', { speed: 6 });
+  await tool.say({ type: 'reply', id: done, state: 'done', message: 'the game is at x6.0' });
+  assert.deepEqual(told(), []);
+  await tool.say({ type: 'remoteStatus', status: { ...status, gameSpeed: 6 } });
+  assert.deepEqual(told(), [['high', 6, { id: done, done: true }]]);
+  // One the tool could not set: the speed is as it was, and the phone that waits hears so.
+  await pause(1600);
+  before = all.pushed.length;
+  const failed = await tap('setSpeed', { speed: 5 });
+  await tool.say({ type: 'reply', id: failed, state: 'failed', message: 'the battle has ended' });
+  assert.deepEqual(told(), [['high', 6, { id: failed, done: false }]]);
+  // And one that came too late to be done at all.
+  before = all.pushed.length;
+  const late = await tap('setSpeed', { speed: 5 }, { createdAt: Date.now() - 120_000 });
+  await pause(5);
+  assert.deepEqual(told(), [['high', 6, { id: late, done: false }]]);
+  assert.equal(tool.heard.filter((each) => each.name === 'setSpeed').length, 2);
+  await agent.leave();
+});
+
 // MARK: - Coming and going
 
 test('a capture that fails says why in its own words, on the phone and in the log', async () => {

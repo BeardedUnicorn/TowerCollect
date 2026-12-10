@@ -158,21 +158,34 @@ export function PlayIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>;
 }
 
+/// The history entry of the last thing closed being taken away, which the browser does in its own time.
+let tidying: Promise<void> | null = null;
+
 /// While something is open over the screen: Escape closes it, and so does the phone's Back
 /// (a history entry is put under it for Back to take).
 export function useDismiss(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
+    let gone = false, under = false;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
     const onBack = () => close();
-    window.history.pushState({ sheet: true }, '');
+    const put = () => {
+      if (gone) return;
+      under = true;
+      window.history.pushState({ sheet: true }, '');
+      window.addEventListener('popstate', onBack);
+    };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('popstate', onBack);
+    // Opened by a button of one just closed: that one's going back is not the phone's Back.
+    if (tidying) void tidying.then(put); else put();
     return () => {
+      gone = true;
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('popstate', onBack);
       // Closed by a button: the entry put under it is taken away again.
-      if (window.history.state?.sheet) window.history.back();
+      if (!under || !window.history.state?.sheet) return;
+      tidying = new Promise((done) => window.addEventListener('popstate', () => { tidying = null; done(); }, { once: true }));
+      window.history.back();
     };
     // `close` is made anew on every render; the sheet's being open is what this follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps

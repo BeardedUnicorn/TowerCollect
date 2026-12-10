@@ -12,14 +12,16 @@ import org.json.JSONObject
  * The home-screen widgets: where each is declared, and how it is drawn. `whole` is for every size
  * it is drawn differently at; without it, the views are for its usual size alone.
  */
-enum class Widget(private val provider: Class<out AppWidgetProvider>, private val drawn: (Context, JSONObject?, Long, Boolean) -> RemoteViews) {
-    RUN(RunWidgetProvider::class.java, { context, summary, now, whole -> RunWidgetProvider.views(context, summary, now, whole) }),
-    STATS(StatsWidgetProvider::class.java, { context, summary, now, whole -> StatsWidgetProvider.views(context, summary, now, whole) }),
-    BATTLES(BattlesWidgetProvider::class.java, { context, summary, now, whole -> BattlesWidgetProvider.views(context, summary, now, whole) });
+enum class Widget(private val provider: Class<out AppWidgetProvider>, private val drawn: (Context, JSONObject?, Long, Boolean, Steering?) -> RemoteViews) {
+    RUN(RunWidgetProvider::class.java, { context, summary, now, whole, _ -> RunWidgetProvider.views(context, summary, now, whole) }),
+    STATS(StatsWidgetProvider::class.java, { context, summary, now, whole, _ -> StatsWidgetProvider.views(context, summary, now, whole) }),
+    BATTLES(BattlesWidgetProvider::class.java, { context, summary, now, whole, _ -> BattlesWidgetProvider.views(context, summary, now, whole) }),
+    SPEED(SpeedWidgetProvider::class.java, { context, summary, now, whole, steering -> SpeedWidgetProvider.views(context, summary, now, whole, steering ?: Steering.load(context, summary, now)) });
 
     fun name(context: Context) = ComponentName(context, provider)
 
-    fun draw(context: Context, summary: JSONObject?, now: Long, whole: Boolean = true): RemoteViews = drawn(context, summary, now, whole)
+    /** (`steering` is how the speed widget stands, where that is made up too.) */
+    fun draw(context: Context, summary: JSONObject?, now: Long, whole: Boolean = true, steering: Steering? = null): RemoteViews = drawn(context, summary, now, whole, steering)
 
     /** Draws the widgets of this kind that are on a home screen, from what is kept. */
     fun refresh(context: Context, manager: AppWidgetManager) {

@@ -91,4 +91,81 @@ class WidgetsTest {
         assertTrue(Regex("[A-Z][a-z]{2}").matches(WidgetStore.moment(noon - 16 * hour, noon, brief = true)))
         assertTrue(Regex("[A-Z][a-z]{2} \\d{1,2}").matches(WidgetStore.moment(noon - 8 * 24 * hour, noon)))
     }
+
+    // The game speed, from the widget.
+
+    private fun at(speed: Double, asked: String? = null, at: Long = now, run: String = "x#1", more: String = "\"state\":\"capturing\",\"driving\":true") =
+        JSONObject("""{"at":$at,"run":{$more,"key":"$run","speed":$speed}${asked?.let { ",\"asked\":$it" } ?: ""}}""")
+
+    private fun picked(speed: Double) = SpeedAsk(speed, SpeedAsk.Step.PICKED, now, "x#1")
+
+    @Test fun `only a run that takes a speed has one to change`() {
+        assertEquals(5.0, SpeedAsk.changeable(at(5.0), now)!!, 0.0)
+        assertEquals(5.0, SpeedAsk.changeable(at(5.0, more = """"state":"paused","driving":true"""), now)!!, 0.0)
+        assertNull(SpeedAsk.changeable(at(5.0, more = """"state":"capturing""""), now))
+        assertNull(SpeedAsk.changeable(at(5.0, more = """"state":"stopping","driving":true"""), now))
+        assertNull(SpeedAsk.changeable(at(5.0, at = now - 16 * minute), now))
+        assertNull(SpeedAsk.changeable(summary(run = null), now))
+        assertNull(SpeedAsk.changeable(null, now))
+    }
+
+    @Test fun `less and more step by halves and come back to nothing asked`() {
+        val up = SpeedAsk.pressed(null, up = true, at(5.0), now)!!
+        assertEquals(picked(5.5), up)
+        assertEquals(6.0, SpeedAsk.pressed(up, up = true, at(5.0), now + 1000)!!.speed, 0.0)
+        assertNull(SpeedAsk.pressed(up, up = false, at(5.0), now + 1000))
+        // Past the last there is, nothing; and one that is being sent is left to be sent.
+        assertNull(SpeedAsk.pressed(null, up = false, at(0.5), now))
+        assertEquals(picked(10.0), SpeedAsk.pressed(picked(10.0), up = true, at(5.0), now))
+        val sending = picked(6.0).copy(step = SpeedAsk.Step.SENDING)
+        assertEquals(sending, SpeedAsk.pressed(sending, up = true, at(5.0), now))
+        assertNull(SpeedAsk.pressed(null, up = true, null, now))
+    }
+
+    @Test fun `set sends what was picked within the minute, on the run it was picked for`() {
+        assertTrue(SpeedAsk.maySend(picked(6.0), at(5.0), now + 60_000))
+        assertFalse(SpeedAsk.maySend(picked(6.0), at(5.0), now + 60_001))
+        assertFalse(SpeedAsk.maySend(picked(6.0), at(6.0), now))
+        assertFalse(SpeedAsk.maySend(picked(6.0), at(5.0, run = "x#2"), now))
+        assertFalse(SpeedAsk.maySend(picked(6.0), at(5.0, at = now - 16 * minute), now))
+        assertFalse(SpeedAsk.maySend(picked(6.0), summary(run = null), now))
+        assertFalse(SpeedAsk.maySend(null, at(5.0), now))
+        // A clock put back does not make an old one new.
+        assertFalse(SpeedAsk.maySend(picked(6.0), at(5.0), now - 1))
+        // Tapped twice, it is sent once.
+        for (step in SpeedAsk.Step.entries) assertEquals(step == SpeedAsk.Step.PICKED, SpeedAsk.maySend(picked(6.0).copy(step = step), at(5.0), now))
+    }
+
+    @Test fun `a speed sent is asked for until the Mac says what became of it`() {
+        val sent = picked(6.0).copy(step = SpeedAsk.Step.SENT, id = "c2")
+        assertEquals(sent, SpeedAsk.settled(sent, at(5.0), now + minute))
+        assertEquals(sent, SpeedAsk.settled(sent, at(5.0, asked = """{"id":"c1","done":true}"""), now))
+        assertNull(SpeedAsk.settled(sent, at(6.0), now))
+        assertNull(SpeedAsk.settled(sent, at(5.5, asked = """{"id":"c2","done":true}"""), now))
+        assertEquals(SpeedAsk.Step.REFUSED, SpeedAsk.settled(sent, at(5.0, asked = """{"id":"c2","done":false}"""), now)!!.step)
+        // One the database never answered for is not taken for another's.
+        val unanswered = sent.copy(id = null)
+        assertEquals(unanswered, SpeedAsk.settled(unanswered, at(5.0, asked = """{"done":false}"""), now))
+        assertNull(SpeedAsk.settled(unanswered, at(6.0), now))
+        // Nothing said for a minute and a half is no; and that is said for a minute.
+        val late = now + 90_001
+        val refused = SpeedAsk.settled(sent, at(5.0), late)!!
+        assertEquals(SpeedAsk.Step.REFUSED, refused.step)
+        assertEquals(refused, SpeedAsk.settled(refused, at(5.0), late + minute))
+        assertNull(SpeedAsk.settled(refused, at(5.0), late + minute + 1))
+        // One whose sending was cut short was not sent.
+        assertEquals(SpeedAsk.Step.UNSENT, SpeedAsk.settled(picked(6.0).copy(step = SpeedAsk.Step.SENDING), at(5.0), now + 20_001)!!.step)
+    }
+
+    @Test fun `a command is as the database takes one`() {
+        val said = JSONObject(SpeedLink.command(5.5, "d1", now).toString())
+        assertEquals("setSpeed", said.getString("type"))
+        assertEquals("pending", said.getString("state"))
+        assertEquals("d1", said.getString("device"))
+        assertEquals(5.5, said.getJSONObject("args").getDouble("speed"), 0.0)
+        // (The server's own time: the rules take no other.)
+        assertEquals("timestamp", said.getJSONObject("createdAt").getString(".sv"))
+        assertEquals(now, said.getLong("askedAt"))
+        assertEquals(6, said.length())
+    }
 }

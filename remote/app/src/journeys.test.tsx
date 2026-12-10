@@ -31,7 +31,7 @@ let signedOut = 0;
 function remote(data: Partial<RemoteData>): Remote {
   return {
     data: { ...emptyData, access: 'ok', connected: true, hello, dashStatus, historyLoaded: true, ...data },
-    actions: { send: (type, args) => { sent.push([type, args]); }, requestView: (show, step) => { asked.push([show, step]); }, leaveView() {}, verifyAgain() {}, signOut: () => { signedOut += 1; } },
+    actions: { send: (type, args) => { sent.push([type, args]); }, requestView: (show, step) => { asked.push([show, step]); }, leaveView() {}, verifyAgain() {}, allowSpeedWidget: async () => {}, signOut: () => { signedOut += 1; } },
     user: null,
   };
 }

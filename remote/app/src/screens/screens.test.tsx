@@ -31,7 +31,7 @@ const widget: WidgetSummary = {
 
 const sent: Array<[string, unknown]> = [];
 function remote(data: Partial<RemoteData>): Remote {
-  const actions = { send(type: string, args?: unknown) { sent.push([type, args]); }, requestView() {}, leaveView() {}, verifyAgain() {}, signOut() {} };
+  const actions = { send(type: string, args?: unknown) { sent.push([type, args]); }, requestView() {}, leaveView() {}, verifyAgain() {}, async allowSpeedWidget() {}, signOut() {} };
   return { data: { ...emptyData, access: 'ok', connected: true, ...data }, actions, user: null };
 }
 

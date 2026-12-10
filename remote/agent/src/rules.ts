@@ -18,6 +18,7 @@ import {
   type Totals,
   type Trouble,
   type ViewRequest,
+  type WidgetAsked,
   type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
@@ -410,8 +411,9 @@ function known<T extends object>(said: T): T {
 }
 
 /// The figures the phone's widgets show. The run is null unless a capture is running and the
-/// status is a capture's own (not a replay's or a viewer's).
-export function widgetSummary(status: RemoteStatus | null, capture: CaptureState, runs: RunSummary[], now: number, dayStart = localMidnight(now)): WidgetSummary {
+/// status is a capture's own (not a replay's or a viewer's). `asked` is what became of the last
+/// game speed the phone asked for.
+export function widgetSummary(status: RemoteStatus | null, capture: CaptureState, runs: RunSummary[], now: number, dayStart = localMidnight(now), asked: WidgetAsked | null = null): WidgetSummary {
   const running = status !== null && status.mode === 'capture' && status.state !== 'stopped' && (capture === 'running' || capture === 'starting');
   const totals = periodTotals(runs, running ? status : null, now, dayStart);
   const battles = widgetBattles(runs, running ? status : null);
@@ -429,12 +431,15 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
           ...(trouble ? { trouble } : {}),
           ...(best !== undefined ? { best } : {}),
           key: `${status.folder.split('/').filter((part) => part !== '').at(-1) ?? ''}#${status.battle}`,
+          ...(status.gameSpeed !== null ? { speed: status.gameSpeed } : {}),
+          ...(status.driving ? { driving: true as const } : {}),
         }
       : null,
     today: totals.today,
     yesterday: totals.yesterday,
     week: totals.week,
     ...(battles.length > 0 ? { battles } : {}),
+    ...(running && asked ? { asked } : {}),
     at: now,
   };
 }
@@ -443,8 +448,8 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
 /// captured to the minute (it grows with every look at a running battle).
 export function widgetKey(summary: WidgetSummary): string {
   const minutes = (totals: Totals) => ({ ...totals, capturedMs: Math.floor(totals.capturedMs / 60_000) });
-  const { run, today, yesterday, week, battles } = summary;
-  return JSON.stringify({ run, today: minutes(today), yesterday: yesterday && minutes(yesterday), week: minutes(week), battles });
+  const { run, today, yesterday, week, battles, asked } = summary;
+  return JSON.stringify({ run, today: minutes(today), yesterday: yesterday && minutes(yesterday), week: minutes(week), battles, asked });
 }
 
 /// When a summary is pushed to the phones: at once when it is urgent (a battle started or

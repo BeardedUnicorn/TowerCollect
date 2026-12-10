@@ -318,7 +318,7 @@ test('the battle in hand lasts until now and earns what the status says, when th
 test('the widget has a run only while a capture runs', () => {
   const runs = [run([battle(now - hour, now - hour)], true)];
   const told = widgetSummary(status({ coinsEarnedText: '544.82M', coinsEarned: 544_820_000 }), 'running', runs, now, midnight);
-  assert.deepEqual(told.run, { state: 'capturing', tier: 7, wave: 320, battle: 1, coinsEarnedText: '544.82M', coinsPerHour: 1000, key: 'x#1' });
+  assert.deepEqual(told.run, { state: 'capturing', tier: 7, wave: 320, battle: 1, coinsEarnedText: '544.82M', coinsPerHour: 1000, key: 'x#1', speed: 5, driving: true });
   assert.equal(told.today.coins, 544_820_000);
   assert.equal(told.at, now);
   assert.equal(widgetSummary(status(), 'none', runs, now, midnight).run, null);
@@ -327,6 +327,18 @@ test('the widget has a run only while a capture runs', () => {
   assert.equal(widgetSummary(null, 'running', [], now, midnight).run, null);
   // A status from an older tool says nothing of what was earned.
   assert.equal(widgetSummary(status(), 'running', runs, now, midnight).run?.coinsEarnedText, null);
+});
+
+test('the speed widget is told the speed, whether it may be changed, and what became of one asked for', () => {
+  const told = (more: Partial<RemoteStatus>, asked: { id: string; done: boolean } | null = null) => widgetSummary(status(more), 'running', [], now, midnight, asked);
+  assert.equal(told({ gameSpeed: 4.5 }).run?.speed, 4.5);
+  assert.equal('speed' in told({ gameSpeed: null }).run!, false);
+  // A run that only watches takes no speed.
+  assert.equal('driving' in told({ driving: false }).run!, false);
+  assert.deepEqual(told({}, { id: 'c1', done: true }).asked, { id: 'c1', done: true });
+  assert.equal('asked' in widgetSummary(null, 'none', [], now, midnight, { id: 'c1', done: true }), false);
+  assert.notEqual(widgetKey(told({})), widgetKey(told({ gameSpeed: 4.5 })));
+  assert.notEqual(widgetKey(told({}, { id: 'c1', done: true })), widgetKey(told({}, { id: 'c1', done: false })));
 });
 
 test('a summary is the same until something but its time changes', () => {

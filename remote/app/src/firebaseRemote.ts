@@ -9,7 +9,7 @@ import {
   accountRoot, branch, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashPanels, type DashStatus,
   type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
-import { auth, database, pushToken, signOut, updateWidgets } from './firebase';
+import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, updateWidgets } from './firebase';
 import { deviceId, emptyData, list, parseFrame, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
 
 export function useUser(): User | null | undefined {
@@ -40,9 +40,12 @@ export function useFirebaseRemote(user: User | null): Remote {
   const clockOffset = useRef<number | null>(null);
   /// What the Graphs screen last asked for, while it is open: asked again when the app is shown again.
   const asked = useRef<Record<string, unknown> | null>(null);
+  /// Signing out: what is still heard meanwhile is not to fill the widgets again.
+  const leaving = useRef(false);
 
   useEffect(() => {
     setData(emptyData);
+    leaving.current = false;
     if (!user) return;
     let ended = false;
     const stops: Array<() => void> = [];
@@ -98,6 +101,7 @@ export function useFirebaseRemote(user: User | null): Remote {
     const present = () => {
       const shown = document.visibilityState !== 'hidden';
       update(here, { online: shown, seenAt: serverTimestamp() }).catch(() => {});
+      if (shown) void speedWidget(user, device, clockOffset.current ?? 0).then((standing) => patch({ speedWidget: standing }));
       if (!shown) remove(request).catch(() => {});
       else if (asked.current) set(request, { ...asked.current, updatedAt: serverTimestamp() }).catch(() => {});
     };
@@ -133,7 +137,7 @@ export function useFirebaseRemote(user: User | null): Remote {
       }));
       watch<WidgetSummary>(at(branch.widget), (widget) => {
         patch({ widget });
-        if (widget) void updateWidgets(widget);
+        if (widget && !leaving.current) void updateWidgets(widget);
       });
       watch<Record<string, Command>>(query(at(branch.commands), orderByChild('createdAt'), limitToLast(30)), (commands) => patch({
         commands: Object.entries(commands ?? {})
@@ -192,10 +196,15 @@ export function useFirebaseRemote(user: User | null): Remote {
     verifyAgain() {
       if (user) void sendEmailVerification(user).catch(() => {});
     },
+    async allowSpeedWidget() {
+      const standing = await allowSpeedWidget();
+      setData((before) => ({ ...before, speedWidget: standing }));
+    },
     /// The phone is nobody's after this: it is sent no more alerts, and its widgets are emptied.
     signOut() {
+      leaving.current = true;
       const here = at(`${branch.devices}/${device}`);
-      const gone = Promise.all([onDisconnect(here).cancel(), remove(here), remove(at(`${branch.views}/${device}`)), updateWidgets({})]);
+      const gone = Promise.all([onDisconnect(here).cancel(), remove(here), remove(at(`${branch.views}/${device}`)), updateWidgets({}), leaveSpeedWidget()]);
       // (Not waited for long: there may be no connection to say it over.)
       void Promise.race([gone, new Promise((done) => setTimeout(done, 2000))]).catch(() => {}).then(signOut);
     },

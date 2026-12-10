@@ -49,6 +49,21 @@
     <string name="widget_battles_name">"Recent battles"</string>
     <string name="widget_battles_description">"The last battles: how near each came to the best wave on its tier, and the coins it earned."</string>
     <string name="widget_no_battles">"No battles yet"</string>
+    <string name="widget_speed_name">"Game speed"</string>
+    <string name="widget_speed_description">"The game speed of the run in hand, and a way to change it."</string>
+    <string name="widget_speed_figure">"Game speed %1$s"</string>
+    <string name="widget_speed_less">"Slower"</string>
+    <string name="widget_speed_more">"Faster"</string>
+    <string name="widget_speed_set">"Set"</string>
+    <string name="widget_speed_set_to">"Set %1$s"</string>
+    <string name="widget_speed_set_says">"Set the game speed to %1$s"</string>
+    <string name="widget_speed_picked">"%1$s picked, not set yet. The game speed is %2$s"</string>
+    <string name="widget_speed_now">"now %1$s"</string>
+    <string name="widget_speed_asked">"asked %1$s"</string>
+    <string name="widget_speed_unsent">"not sent"</string>
+    <string name="widget_speed_refused">"not set"</string>
+    <string name="widget_speed_watching">"Watching only"</string>
+    <string name="widget_speed_set_up">"Tap to set up"</string>
     <string name="widget_going">"Live"</string>
     <string name="widget_row_best">"best"</string>
     <!-- The run's notification. Android asks for ten letters or fewer over a figure. -->

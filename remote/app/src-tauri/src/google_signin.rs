@@ -95,9 +95,43 @@ async fn opened_on<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, S
   }
 }
 
+/// Asks the Kotlin half for something of the speed widget's (GoogleSignInPlugin.kt).
+fn of_speed_widget<R: Runtime>(app: AppHandle<R>, what: &str, with: serde_json::Value) -> Result<serde_json::Value, String> {
+  #[cfg(target_os = "android")]
+  {
+    use tauri::Manager;
+    let plugin = app.state::<GoogleSignIn<R>>();
+    plugin.0.run_mobile_plugin::<serde_json::Value>(what, with).map_err(|error| error.to_string())
+  }
+  #[cfg(not(target_os = "android"))]
+  {
+    let _ = (app, what, with);
+    Err("home-screen widgets are only on Android".into())
+  }
+}
+
+/// The account the page is signed in with, for the speed widget (WidgetAccountArgs): how the widget
+/// stands, `{ "placed": true, "allowed": false, "possible": true }`.
+#[tauri::command]
+async fn widget_account<R: Runtime>(app: AppHandle<R>, account: serde_json::Value) -> Result<serde_json::Value, String> {
+  of_speed_widget(app, "widgetAccount", account)
+}
+
+/// Lets the speed widget send a speed: the phone's own side signs in, by the account picker.
+#[tauri::command]
+async fn allow_widget<R: Runtime>(app: AppHandle<R>, client_id: String, token: Option<String>) -> Result<serde_json::Value, String> {
+  of_speed_widget(app, "allowWidget", serde_json::json!({ "clientId": client_id, "token": token }))
+}
+
+/// Nobody is signed in on this phone any more: the speed widget sends nothing.
+#[tauri::command]
+async fn leave_widget<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+  of_speed_widget(app, "leaveWidget", serde_json::json!({})).map(|_| ())
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
   Builder::new("google-signin")
-    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets, opened_on])
+    .invoke_handler(tauri::generate_handler![sign_in, push_token, update_widgets, opened_on, widget_account, allow_widget, leave_widget])
     .setup(|_app, _api| {
       #[cfg(target_os = "android")]
       {
