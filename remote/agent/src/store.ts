@@ -1,0 +1,69 @@
+// The database, as the agent uses it: every read and write goes through here, so that one that
+// fails is said in the log and not lost. Paths are the branches of protocol.ts ('status',
+// 'commands/-Nx1'), under the place of the account that is signed in.
+
+import {
+  get, onChildAdded, onDisconnect, onValue, push, ref, remove, serverTimestamp, set, update, type Database,
+} from 'firebase/database';
+import type { Log } from './log.ts';
+
+export interface Store {
+  /// The database's own time, put in a value for it to fill in as it writes it.
+  readonly stamp: unknown;
+  /// What time it is by the database's clock.
+  serverNow(): number;
+  /// Each write says whether it was made; none throws.
+  set(path: string, value: unknown): Promise<boolean>;
+  update(path: string, value: object): Promise<boolean>;
+  /// The key it was added under, or null when it was not.
+  push(path: string, value: unknown): Promise<string | null>;
+  remove(path: string): Promise<boolean>;
+  /// Null when there is nothing there, or it could not be read.
+  get(path: string): Promise<unknown>;
+  /// Calls `take` with what is there now and at every change of it.
+  watch(path: string, take: (value: unknown) => void): void;
+  /// Calls `take` with each child there is, and each that is added.
+  watchAdded(path: string, take: (key: string, value: unknown) => void): void;
+  /// Calls `take` with whether the database is reached, as that changes.
+  onConnected(take: (up: boolean) => void): void;
+  /// What the database is to write by itself when this connection drops.
+  onAway(path: string, value: object): void;
+}
+
+const words = (problem: unknown) => (problem instanceof Error ? problem.message : String(problem));
+
+/// What is under `root`, as the account that is signed in may read and write it. `shutOut` is
+/// told when the database will no longer have the account read it.
+export function databaseStore(db: Database, root: string, log: Log, shutOut: () => void): Store {
+  let offset = 0;
+  onValue(ref(db, '.info/serverTimeOffset'), (snapshot) => { offset = Number(snapshot.val()) || 0; });
+  const at = (path: string) => ref(db, `${root}/${path}`);
+  // A command's id, a frame's phone: the same trouble with each is one trouble.
+  const named = (path: string) => path.split('/')[0];
+  const tried = async <T>(what: string, doing: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await doing();
+    } catch (problem) {
+      log.warn('database', `could not ${what}: ${words(problem)}`);
+      return null;
+    }
+  };
+  const made = async (what: string, doing: () => Promise<unknown>) => (await tried(what, async () => { await doing(); return true; })) === true;
+  const lost = (path: string) => (problem: Error) => {
+    log.warn('database', `may no longer read ${named(path)}: ${words(problem)}`);
+    shutOut();
+  };
+  return {
+    stamp: serverTimestamp(),
+    serverNow: () => Date.now() + offset,
+    set: (path, value) => made(`write ${named(path)}`, () => set(at(path), value)),
+    update: (path, value) => made(`update ${named(path)}`, () => update(at(path), value)),
+    push: (path, value) => tried(`add to ${named(path)}`, async () => (await push(at(path), value)).key),
+    remove: (path) => made(`remove from ${named(path)}`, () => remove(at(path))),
+    get: (path) => tried(`read ${named(path)}`, async () => (await get(at(path))).val() as unknown),
+    watch: (path, take) => { onValue(at(path), (snapshot) => take(snapshot.val()), lost(path)); },
+    watchAdded: (path, take) => { onChildAdded(at(path), (snapshot) => take(snapshot.key!, snapshot.val()), lost(path)); },
+    onConnected: (take) => { onValue(ref(db, '.info/connected'), (snapshot) => take(snapshot.val() === true)); },
+    onAway: (path, value) => { void made('leave word for when this Mac goes', () => onDisconnect(at(path)).update(value)); },
+  };
+}

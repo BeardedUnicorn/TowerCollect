@@ -20,6 +20,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* An app, not a page: a long press selects no text and brings up no menu. */
 html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 html, body, #root { height: 100%; }
 body { margin: 0; background: var(--canvas); color: var(--text); font: var(--fs-3)/1.45 var(--ui); font-variant-numeric: tabular-nums; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 button, select { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -325,6 +326,17 @@ details.more[open] summary::after { content: '−'; }
 .gate h1 span { color: var(--text-2); font-weight: 500; }
 .gate h2 { font: 600 24px/1.2 var(--display); }
 .gate p { color: var(--text-2); }
+.gate { overflow-y: auto; }
+.gate > :first-child { margin-top: auto; }
+.gate > :last-child { margin-bottom: auto; }
+.gate .or { display: flex; align-items: center; gap: var(--s-3); font-size: var(--fs-2); }
+.gate .or::before, .gate .or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+.sign-in { display: flex; flex-direction: column; gap: var(--s-3); }
+.sign-in label { display: flex; flex-direction: column; gap: var(--s-1); }
+.sign-in input { min-height: var(--touch); padding: 0 var(--s-3); font: 16px var(--ui); color: var(--text); background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-m); }
+.sign-in input:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.quiet { min-height: var(--touch); font-size: var(--fs-2); color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+.quiet:disabled { opacity: 0.5; }
 .gate .who { font-size: var(--fs-2); color: var(--text); }
 .mark { width: 64px; height: 64px; display: block; }
 .gate .mark.waiting { animation: pulse 1.4s ease-in-out infinite; }

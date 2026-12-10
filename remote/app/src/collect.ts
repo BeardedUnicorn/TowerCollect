@@ -1,6 +1,7 @@
 // What the run does in the game besides reading it, each switched off and on from Presets:
 // what --no-gems, --no-demon and --no-upgrades say when the tool is started by hand. A choice is
 // kept on the phone, and the next run started from it is started without what is switched off.
+// So is the upgrade preset it is to buy by.
 
 import { collects, type Collect, type RemoteStatus } from '@towercollect/protocol';
 
@@ -27,6 +28,17 @@ export function keepChoice(what: Collect, on: boolean): Collect[] {
   const without = collects.filter((each) => (each === what ? !on : readWithout().includes(each)));
   if (without.length > 0) localStorage.setItem(key, JSON.stringify(without)); else localStorage.removeItem(key);
   return without;
+}
+
+const presetKey = 'towercollect.upgradePreset';
+
+/// The upgrade preset the next run buys by, as last chosen here: "auto" is the card preset's own.
+export function readUpgradePreset(): string {
+  return localStorage.getItem(presetKey) || 'auto';
+}
+
+export function keepUpgradePreset(name: string) {
+  if (name === 'auto') localStorage.removeItem(presetKey); else localStorage.setItem(presetKey, name);
 }
 
 /// Whether the run in hand does it, as the tool says; undefined from a tool too old to say.

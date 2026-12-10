@@ -47,7 +47,7 @@ export const scenes: Record<string, Scene> = {
   }),
   'gate-loading': (data) => ({ ...data, access: 'loading' }),
   'gate-offline': (data) => ({ ...data, access: 'offline' }),
-  'gate-unclaimed': (data) => ({ ...data, access: 'unclaimed' }),
+  'gate-unverified': (data) => ({ ...data, access: 'unverified' }),
   'gate-denied': (data) => ({ ...data, access: 'denied' }),
 };
 

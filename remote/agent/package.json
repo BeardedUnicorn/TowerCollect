@@ -6,12 +6,12 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/main.ts",
-    "test": "tsx --test test/*.test.ts",
+    "test": "tsx --test --test-force-exit test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@towercollect/protocol": "workspace:*",
-    "firebase-admin": "^14.6.0"
+    "firebase": "^12"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

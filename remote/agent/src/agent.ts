@@ -1,0 +1,778 @@
+// What the agent does: it keeps a phone told of the run by way of the database, and brings the
+// phone's commands to the capture tool. Everything it touches is handed to it (main.ts): the
+// database (store.ts), the Mac (machine.ts), the pushes, and the log.
+
+import {
+  branch,
+  dashboardProtocolVersion,
+  remoteProtocolVersion,
+  type AgentState,
+  type CaptureState,
+  type Command,
+  type CommandState,
+  type DashHello,
+  type FromTool,
+  type OutboxNote,
+  type RemoteEvent,
+  type RemoteStatus,
+  type RunSummary,
+  type SocketHello,
+  type ToTool,
+  type ViewRequest,
+} from '@towercollect/protocol';
+import { basename } from 'node:path';
+import { lasted, type Log } from './log.ts';
+import type { Child, Ended, Machine } from './machine.ts';
+import {
+  PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
+  stepIsNew, tierAsked, toolCommandName, widgetKey, widgetSummary, withoutAsked,
+} from './rules.ts';
+import type { Store } from './store.ts';
+import { ToolSocket, type AttachedTool } from './toolSocket.ts';
+
+export interface Parts {
+  store: Store;
+  machine: Machine;
+  log: Log;
+  socketFile: string;
+  /// This Mac, by an id of its own: an account has one at a time.
+  machineId: string;
+  /// Another Mac is at work for this account: this one is to leave.
+  elsewhere(host: string): void;
+}
+
+interface Phone { online: boolean; since: number; token: string | null }
+
+const toolNames: Record<SocketHello['mode'], string> = { capture: 'a capture', replay: 'a replay', browse: 'a viewer of past runs' };
+const stepWords: Record<string, string> = {
+  battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the run in hand',
+};
+const minute = 60_000;
+
+/// Why a program ended, or null when it ended as it should.
+export function endedBadly(how: Ended): string | null {
+  if (how.error) return `it could not be started: ${how.error}`;
+  if (how.signal) return `it was stopped (${how.signal})`;
+  return how.code === 0 ? null : how.words ?? `it ended with status ${how.code}`;
+}
+
+export class Agent {
+  private store: Store;
+  private log: Log;
+  private machine: Machine;
+  private socket: ToolSocket;
+
+  /// Whether the database is reached, and since when it is not.
+  private up = false;
+  private everUp = false;
+  private lostAt = 0;
+  /// Whether the database has this Mac down as the account's.
+  private known = false;
+
+  /// A capture this agent started (`./capture`), and a viewer of past runs it started.
+  private capture: Child | null = null;
+  private viewer: Child | null = null;
+  private viewerNotBefore = 0;
+  private viewerIdle: NodeJS.Timeout | null = null;
+  private captureState: CaptureState = 'none';
+  private lastExit: string | null = null;
+  /// The upgrade preset last asked for from the phone, for a capture this agent started.
+  private presetWanted: string | null = null;
+  /// A startRun waiting for the capture it started to say hello.
+  private starting: { id: string; timer: NodeJS.Timeout } | null = null;
+  private switchingCards = false;
+
+  /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
+  private taken = new Map<string, { what: string; at: number }>();
+  private inHand = new Map<string, NodeJS.Timeout>();
+
+  private phones = new Map<string, Phone>();
+  private phonesHeard = false;
+  /// The view asked for last, of all the phones': the tool has one remote viewer.
+  private viewing: { device: string; request: ViewRequest } | null = null;
+  private requestsSeen = '';
+  private lookedAt = '';
+  private lastScopeSeq = new Map<string, number>();
+  /// A step to another run or battle asked for with no tool there yet to take it.
+  private stepWaiting: { message: ToTool; at: number } | null = null;
+  private homeTimer: NodeJS.Timeout | null = null;
+  /// Which run and battle the tool's frames are of: '' is the capture's own.
+  private scope = '';
+  private viewNames = new Map<number, string>();
+
+  /// What the tool last said of the run in hand, and the runs as the history was last read.
+  private status: RemoteStatus | null = null;
+  private statusSaid: RemoteStatus | null = null;
+  private waveSeen = '';
+  private runs: RunSummary[] = [];
+  private runsSaid = -1;
+  private historyRunning: Promise<string | null> | null = null;
+  private historyAgain = false;
+
+  private widgetWritten: string | null = null;
+  private widgetPace = new PushPace(minute);
+  /// The dashboard's frames are uploaded at most once every two seconds each, and only while a
+  /// phone is there to see them.
+  private frames: Throttle;
+  private timers: NodeJS.Timeout[] = [];
+  private left = false;
+
+  constructor(private parts: Parts) {
+    this.store = parts.store;
+    this.log = parts.log;
+    this.machine = parts.machine;
+    this.frames = new Throttle(2000, (key, value) => { if (this.up) void this.store.set(key, value); });
+    this.socket = new ToolSocket({
+      attached: (tool, again) => this.attached(tool, again),
+      message: (message, tool) => this.heard(message, tool),
+      gone: (tool, by) => this.toolGone(tool, by),
+      refused: (hello, by) => this.log.warn('tool', hello.mode === 'capture'
+        ? `a second capture (process ${hello.pid}) is running: it is left out while process ${by.hello.pid} has the line. Two tap the same game: stop one.`
+        : `${toolNames[hello.mode]} (process ${hello.pid}) is left out while ${toolNames[by.mode]} has the line`),
+      trouble: (what) => this.log.warn('tool', what),
+    });
+  }
+
+  private get tool(): AttachedTool | null { return this.socket.tool; }
+  private get online(): number { return [...this.phones.values()].filter((phone) => phone.online).length; }
+
+  /// Takes up its work. Rejects when it cannot listen for the tool.
+  async start() {
+    await this.socket.listen(this.parts.socketFile);
+    this.log.say('tool', `listening for the capture tool on ${this.parts.socketFile}`);
+    this.store.onConnected((up) => void this.connected(up));
+    this.timers.push(setTimeout(() => {
+      if (!this.everUp) this.log.warn('database', 'not reached yet: is this Mac online?');
+    }, 10_000));
+    this.every(60 * minute, () => void this.sweepCommands());
+    // Still here. (Said whole: a Mac once taken for gone is not left so.) And the day may have
+    // turned, which changes what "today" is with no run to say so.
+    this.every(minute, () => {
+      if (this.up && this.known) void this.store.update(branch.agent, { online: true, lastSeen: this.store.stamp });
+      this.tellWidget();
+    });
+    this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
+  }
+
+  /// Once this Mac is known to be the account's: what the phones say is heard from here on. (A
+  /// second Mac, told to leave, must not answer for what the first has in hand.)
+  private begin() {
+    this.tellPresets();
+    this.store.watch(branch.devices, (value) => this.phonesAre(value));
+    this.store.watch(branch.views, (value) => this.viewsAre(value));
+    this.store.watchAdded(branch.commands, (id, value) => {
+      this.take(id, value as Command | null).catch((problem) => this.finish(id, 'failed', String(problem)));
+    });
+    void this.sweepCommands();
+  }
+
+  /// Lets go of everything. A capture it started is the run's own business, and is left running.
+  async leave() {
+    if (this.left) return;
+    this.left = true;
+    for (const timer of this.timers) clearInterval(timer);
+    for (const timer of [this.viewerIdle, this.homeTimer, this.starting?.timer, ...this.inHand.values()]) if (timer) clearTimeout(timer);
+    this.frames.clear();
+    this.stopViewer();
+    this.socket.close();
+    for (const id of [...this.taken.keys()]) this.finish(id, 'failed', 'the agent on the Mac was stopped before it heard how this went');
+    if (this.up && this.known) await this.store.update(branch.agent, { online: false, lastSeen: this.store.stamp });
+  }
+
+  private every(ms: number, work: () => void) {
+    this.timers.push(setInterval(work, ms));
+  }
+
+  // MARK: - The database
+
+  private async connected(up: boolean) {
+    if (this.left) return;
+    const before = this.up;
+    this.up = up;
+    if (!up) {
+      if (before) {
+        this.lostAt = Date.now();
+        this.log.event('database', 'the connection is lost: phones see this Mac as offline until it is back', true);
+      }
+      return;
+    }
+    // Two Macs of one account would each do every command.
+    const other = otherMac((await this.store.get(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
+    if (this.left || !this.up) return;
+    if (other !== null) return this.parts.elsewhere(other);
+    const first = !this.known;
+    this.known = true;
+    // Said again on every connection: the database clears it when this one drops.
+    this.store.onAway(branch.agent, { online: false, lastSeen: this.store.stamp });
+    void this.store.set(branch.agent, { online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit, machine: this.parts.machineId });
+    this.log.event('database', this.everUp ? `connected again after ${lasted(Date.now() - this.lostAt)}` : 'connected');
+    if (this.everUp) {
+      // What changed meanwhile was not written: it is as it now stands that counts.
+      if (this.status) void this.store.set(branch.status, { ...this.status, updatedAt: this.store.stamp });
+      this.widgetWritten = null;
+      this.tellWidget();
+      this.frames.clear();
+      this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
+    }
+    this.everUp = true;
+    if (first) this.begin();
+  }
+
+  private setCapture(state: CaptureState, exit?: string | null) {
+    if (state === this.captureState && (exit === undefined || exit === this.lastExit)) return;
+    this.captureState = state;
+    if (exit !== undefined) this.lastExit = exit;
+    void this.store.update(branch.agent, { capture: state, lastExit: this.lastExit, lastSeen: this.store.stamp });
+    // The widgets say whether a capture is running: its start and its end go to them at once.
+    this.tellWidget(true);
+  }
+
+  private tellPresets() {
+    const upgradePresets = this.machine.presets();
+    if (upgradePresets.length > 0) void this.store.update(branch.catalog, { upgradePresets, updatedAt: this.store.stamp });
+  }
+
+  // MARK: - Pushes
+
+  /// A message to every phone, left for the Cloud Function that sends it (remote/firebase/functions).
+  /// One it does not take is taken back: an alert is not to come hours late.
+  private async push(note: Omit<OutboxNote, 'at'>) {
+    const phones = [...this.phones.values()].filter((phone) => phone.token).length;
+    if (phones === 0) {
+      if (note.title) this.log.event('push', `"${note.title}" was sent to nobody: no phone has signed up for notifications`, true);
+      return;
+    }
+    if (!this.up) return;
+    const key = await this.store.push(branch.outbox, { ...note, at: this.store.stamp });
+    if (key === null) return;
+    const said = `${phones} ${phones === 1 ? 'phone' : 'phones'}`;
+    if (note.title) this.log.event('push', `"${note.title}" sent on to ${said}`);
+    else this.log.detail('push', `the widgets' figures sent on to ${said}`);
+    const timer = setTimeout(() => void this.takeBack(`${branch.outbox}/${key}`), minute);
+    timer.unref();
+  }
+
+  private async takeBack(path: string) {
+    if (this.left || !this.up || (await this.store.get(path)) === null) return;
+    this.log.warn('push', 'messages are not reaching the phone: the Cloud Function that sends them is not deployed, or has failed');
+    void this.store.remove(path);
+  }
+
+  private summary() {
+    return widgetSummary(this.status, this.captureState, markLive(this.runs, this.liveFolder()), this.store.serverNow());
+  }
+
+  /// The folder being captured to, or null when nothing is.
+  private liveFolder(): string | null {
+    const status = this.status;
+    return this.captureState === 'running' && status?.mode === 'capture' && status.state !== 'stopped' ? basename(status.folder) : null;
+  }
+
+  /// The figures the phone's widgets show (tc/widget), made again when the status, the history
+  /// or the capture's state changes. Written when they differ from what was last written; pushed
+  /// to the phones at most once a minute, or at once when `urgent` (a battle started or ended,
+  /// the capture started or stopped).
+  private tellWidget(urgent = false) {
+    const summary = this.summary();
+    const key = widgetKey(summary);
+    if (this.up && key !== this.widgetWritten) {
+      this.widgetWritten = key;
+      void this.store.set(branch.widget, summary);
+    }
+    if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: 'normal' });
+  }
+
+  /// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
+  /// widgets' figures go with it.
+  private notify(title: string, body: string) {
+    void this.push({ title: title.slice(0, 200), body: body.slice(0, 1000), widget: JSON.stringify(this.summary()), priority: 'high' });
+  }
+
+  // MARK: - History
+
+  /// The runs under out/, as the tool reads them, into the database. Gives why not, if not.
+  refreshHistory(asked = false): Promise<string | null> {
+    if (this.historyRunning) {
+      this.historyAgain = true;
+      return this.historyRunning;
+    }
+    const reading = this.readHistory(asked).finally(() => {
+      this.historyRunning = null;
+      if (this.historyAgain) {
+        this.historyAgain = false;
+        void this.refreshHistory();
+      }
+    });
+    this.historyRunning = reading;
+    return reading;
+  }
+
+  private async readHistory(asked: boolean): Promise<string | null> {
+    try {
+      this.runs = (await this.machine.history()).slice(-200);
+    } catch (problem) {
+      const why = `the run history could not be read: ${problem instanceof Error ? problem.message : problem}`;
+      this.log.warn('history', why);
+      return why;
+    }
+    const live = markLive(this.runs, this.liveFolder());
+    const byKey = Object.fromEntries(live.map((run) => [safeKey(run.id), run]));
+    this.tellWidget();
+    if (!(await this.store.set(branch.history, byKey))) return 'the run history could not be written';
+    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} sent to the phone`;
+    if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
+    else this.log.detail('history', said);
+    this.runsSaid = this.runs.length;
+    return null;
+  }
+
+  // MARK: - The tool
+
+  private attached(tool: AttachedTool, again: boolean) {
+    const { mode, pid, folder } = tool.hello;
+    this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
+    this.scope = '';
+    if (mode === 'capture') {
+      // A viewer the agent started has nothing more to show: the capture has the runs too.
+      this.stopViewer();
+      this.setCapture('running', null);
+      if (this.starting) {
+        clearTimeout(this.starting.timer);
+        this.finish(this.starting.id, 'done', 'the capture has started');
+        this.starting = null;
+      }
+      // One ./capture started again after a crash has the preset it was first started with.
+      if (this.capture && this.presetWanted) this.sendPreset(tool, this.presetWanted);
+    } else if (this.captureState === 'none') {
+      this.setCapture('viewer');
+    }
+    tool.send({ type: 'ready', v: dashboardProtocolVersion });
+    if (this.viewing) tool.send({ type: 'show', show: this.viewing.request.show });
+    const step = this.stepWaiting;
+    this.stepWaiting = null;
+    if (step && this.viewing && Date.now() - step.at < minute) tool.send(step.message);
+  }
+
+  private sendPreset(tool: AttachedTool, name: string) {
+    tool.send({ type: 'cmd', name: 'setUpgradePreset', args: { name } });
+  }
+
+  private heard(message: Exclude<FromTool, SocketHello>, tool: AttachedTool) {
+    switch (message.type) {
+      case 'remoteStatus':
+        // A viewer of past runs is not the run in hand: the Live screen is not told of it.
+        if (tool.mode !== 'browse') this.statusIs(message.status, tool);
+        break;
+      case 'catalog': {
+        if (tool.mode === 'browse') return;
+        const { type: _type, ...catalog } = message;
+        const upgradePresets = catalog.upgradePresets.length > 0 ? catalog.upgradePresets : this.machine.presets();
+        const known = filled({ ...catalog, upgradePresets });
+        if (Object.keys(known).length > 0) void this.store.update(branch.catalog, { ...known, updatedAt: this.store.stamp });
+        break;
+      }
+      case 'event':
+        void this.tellEvent(message.event);
+        break;
+      case 'reply':
+        if (message.state === 'done' || message.state === 'failed') {
+          const timer = this.inHand.get(message.id);
+          if (timer) clearTimeout(timer);
+          this.inHand.delete(message.id);
+        }
+        this.finish(message.id, message.state, message.message ?? null);
+        break;
+      case 'hello':
+      case 'status':
+      case 'panels':
+      case 'view':
+      case 'detail': {
+        if (message.type === 'hello') this.namesAre(message);
+        if (message.type === 'status') {
+          this.scope = message.scope ?? '';
+          this.settleScope();
+        }
+        if (this.online === 0) return;
+        const line = JSON.stringify(message);
+        // The always-there frames, for the Live screen, when they are of the battle being captured:
+        // a past one opened in Graphs is told of in the same frames, and they say so by their scope.
+        const live = tool.mode !== 'browse' && this.scope === '';
+        if (live && message.type !== 'view' && message.type !== 'detail') this.frames.set(`${branch.dash}/${message.type}`, line);
+        if (this.viewing) this.frames.set(`${branch.views}/${this.viewing.device}/frame/${message.type}`, line);
+        break;
+      }
+    }
+  }
+
+  private namesAre(hello: DashHello) {
+    this.viewNames = new Map((hello.groups ?? []).flatMap((group) => (group.views ?? []).map((view) => [view.id, view.long] as const)));
+  }
+
+  private statusIs(status: RemoteStatus, tool: AttachedTool) {
+    const failing = this.status?.recogniserFailing ?? false;
+    this.status = { ...status, updatedAt: this.store.serverNow() };
+    if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
+    for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
+    this.statusSaid = status;
+    this.tellWidget();
+    if (status.recogniserFailing && !failing) {
+      this.notify('TowerCollect: text recognition is failing', 'The capture reads by glyph meanwhile and starts itself again if it does not come back.');
+    }
+    // A battle's first wave: its row is in the run's folder a moment later, and the run in the history.
+    const seen = status.wave != null && tool.mode === 'capture' ? `${status.folder}#${status.battle}` : this.waveSeen;
+    if (seen !== this.waveSeen) {
+      this.waveSeen = seen;
+      const timer = setTimeout(() => { if (!this.left) void this.refreshHistory(); }, 15_000);
+      timer.unref();
+    }
+  }
+
+  private async tellEvent(event: RemoteEvent) {
+    const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
+    this.log.event('run', event.title + where, event.kind === 'relaunched');
+    if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
+    if (event.kind === 'relaunched') this.notify('TowerCollect: the capture was started again', event.title);
+    // A battle's start and its end go to the widgets at once, and again when the history has them.
+    if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {
+      this.tellWidget(true);
+      void this.refreshHistory().then(() => this.tellWidget(true));
+    }
+    if ((await this.store.push(branch.events, event)) === null) return;
+    // The last hundred are kept.
+    const all = await this.store.get(branch.events);
+    const keys = Object.keys((all ?? {}) as object).sort();
+    for (const key of keys.slice(0, Math.max(0, keys.length - 100))) void this.store.remove(`${branch.events}/${key}`);
+  }
+
+  private toolGone(tool: AttachedTool, by: SocketHello | null) {
+    this.frames.clear();
+    for (const [id, timer] of this.inHand) {
+      clearTimeout(timer);
+      this.finish(id, 'failed', 'the capture tool went away before it answered');
+    }
+    this.inHand.clear();
+    if (this.left) return;
+    this.log.say('tool', `${toolNames[tool.mode]} has gone (process ${tool.hello.pid})` + (by ? `: ${toolNames[by.mode]} has taken its place` : ''));
+    if (by) return;
+    if (tool.mode === 'capture') {
+      // ./capture may start it again after a crash; if it does not, its exit says so below.
+      if (!this.capture) {
+        this.setCapture('none');
+        // A capture started by hand has no exit for the agent to see: its going is the news.
+        this.notify('TowerCollect: the capture has stopped', 'The capture tool is no longer running on the Mac.');
+      }
+      if (this.status) this.status = { ...this.status, state: 'stopped' };
+      this.statusSaid = null;
+      void this.store.update(branch.status, { state: 'stopped', updatedAt: this.store.stamp });
+      this.tellWidget(true);
+      void this.refreshHistory();
+    } else if (this.captureState === 'viewer') {
+      this.setCapture('none');
+    }
+  }
+
+  // MARK: - A viewer of past runs, and a capture
+
+  private stopViewer() {
+    if (this.viewerIdle) clearTimeout(this.viewerIdle);
+    this.viewerIdle = null;
+    const viewer = this.viewer;
+    this.viewer = null;
+    viewer?.stop();
+  }
+
+  /// A viewer of past runs, for a phone that asks for a graph while no capture runs. It reads the
+  /// runs' folders and taps nothing. One that ends by itself is tried again half a minute later.
+  private startViewer() {
+    if (this.tool || this.viewer || this.capture || this.left || Date.now() < this.viewerNotBefore) return;
+    const why = this.machine.noViewer();
+    if (why) {
+      this.viewerNotBefore = Date.now() + minute / 2;
+      this.log.warn('viewer', `a graph was asked for, but ${why}`);
+      return;
+    }
+    this.log.say('viewer', 'starting a viewer of the past runs (it taps nothing)');
+    const viewer = this.machine.startViewer();
+    this.viewer = viewer;
+    void viewer.ended.then((how) => {
+      if (this.viewer !== viewer) return;
+      this.viewer = null;
+      this.viewerNotBefore = Date.now() + minute / 2;
+      this.log.warn('viewer', `the viewer ended by itself: ${endedBadly(how) ?? 'it gave no reason'}. Trying again in half a minute, if a graph is still asked for.`);
+      setTimeout(() => this.settleViewer(), minute / 2 + 100).unref();
+    });
+  }
+
+  /// The viewer is let go a few minutes after the last phone has left.
+  private settleViewer() {
+    if (this.viewerIdle) clearTimeout(this.viewerIdle);
+    this.viewerIdle = null;
+    if (this.left) return;
+    if (this.viewing && this.online > 0) return this.startViewer();
+    if (!this.viewer) return;
+    this.viewerIdle = setTimeout(() => {
+      this.log.say('viewer', 'the viewer is let go: no phone has looked at the graphs for five minutes');
+      this.stopViewer();
+    }, 5 * minute);
+  }
+
+  private startCapture(id: string, asked: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: ReturnType<typeof dissonantAsked>; without: NonNullable<ReturnType<typeof withoutAsked>>; upgrades: unknown }) {
+    this.stopViewer();
+    const preset = presetAsked(asked.upgrades, this.machine.presets());
+    if (preset.missing) this.log.event('capture', `there is no upgrade preset named ${preset.missing} in upgrade-presets.json: the run goes by the card preset`, true);
+    // Kept for when buying is switched on later, or the capture is started again after a crash.
+    this.presetWanted = preset.name;
+    const args = captureArguments(this.parts.socketFile, { ...asked, dissonant: asked.dissonant ?? undefined, upgrades: preset.name });
+    this.log.event('capture', `starting ./capture ${args.slice(2).join(' ')}`);
+    this.setCapture('starting', null);
+    // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
+    // it is there to watch the game as it stands, and starts nothing.)
+    if (asked.tier !== null) this.machine.openGame();
+    const began = Date.now();
+    const capture = this.machine.startCapture(args);
+    this.capture = capture;
+    this.starting = {
+      id,
+      // The build, the game's start and the main menu can take a while.
+      timer: setTimeout(() => {
+        if (this.starting?.id !== id) return;
+        this.starting = null;
+        this.finish(id, 'failed', 'the capture did not start within five minutes: capture-launch.log on the Mac says why');
+      }, 5 * minute),
+    };
+    void capture.ended.then((how) => {
+      if (this.capture === capture) this.capture = null;
+      if (this.left) return;
+      const why = endedBadly(how);
+      this.log.event('capture', `the capture has ended after ${lasted(Date.now() - began)}` + (why ? `: ${why}` : ''), why !== null);
+      this.setCapture('none', why === null ? null : `The capture stopped: ${why}`);
+      if (why) this.notify('TowerCollect: the capture stopped', why);
+      if (this.starting?.id === id) {
+        clearTimeout(this.starting.timer);
+        this.starting = null;
+        this.finish(id, 'failed', why ?? 'the capture ended before it started a battle');
+      }
+      void this.refreshHistory();
+    });
+  }
+
+  // MARK: - Commands
+
+  /// Says what has become of a command, to the phone and, when it is over, in the log.
+  private finish(id: string, state: CommandState, message: string | null) {
+    if (state === 'done' || state === 'failed') {
+      const command = this.taken.get(id);
+      this.taken.delete(id);
+      const how = `${state} in ${command ? lasted(Date.now() - command.at) : 'the end'}${message ? `: ${message}` : ''}`;
+      if (command) this.log.event('command', `${command.what} ${how}`, state === 'failed');
+    }
+    void this.store.update(`${branch.commands}/${id}`, { state, message, updatedAt: this.store.stamp });
+  }
+
+  private async take(id: string, command: Command | null) {
+    if (!command || this.left) return;
+    if (command.state === 'accepted' || command.state === 'running') {
+      // Taken by an agent that is gone: nobody is left to say how it went.
+      if (!this.taken.has(id)) this.finish(id, 'failed', 'the agent on the Mac was started again before this was done');
+      return;
+    }
+    if (command.state !== 'pending') return;
+    const said = command.type + (command.args ? ' ' + JSON.stringify(command.args) : '') + ` from ${phoneName(command.device)}`;
+    const why = refusal(command, this.store.serverNow());
+    if (why) {
+      this.log.event('command', `${said} refused: ${why}`, true);
+      return this.finish(id, 'failed', why);
+    }
+    this.log.event('command', said);
+    this.taken.set(id, { what: command.type, at: Date.now() });
+    this.finish(id, 'accepted', null);
+    const fail = (message: string) => this.finish(id, 'failed', message);
+    const tool = this.tool?.mode === 'capture' ? this.tool : null;
+    const args = command.args ?? {};
+
+    switch (command.type) {
+      case 'refreshHistory': {
+        const problem = await this.refreshHistory(true);
+        return this.finish(id, problem ? 'failed' : 'done', problem);
+      }
+      case 'startRun': {
+        const tier = tierAsked(args.tier);
+        if (tier === null) return fail('a run needs a tier from 1 to 99');
+        const speed = args.speed === undefined ? null : speedAsked(args.speed);
+        if (args.speed !== undefined && speed === null) return fail('the speed asked for is not one the game has');
+        const dissonant = dissonantAsked(args.dissonant);
+        if (dissonant === null) return fail('a Dissonant run disables attack, defense, utility or weapons');
+        const without = withoutAsked(args.without);
+        if (without === null) return fail('a run is started without gems, demon or upgrades, and nothing else');
+        if (tool) {
+          // The battle in hand is ended first, and the run goes on: its preset is changed in passing.
+          if (args.upgrades !== undefined) {
+            const preset = presetAsked(args.upgrades, this.machine.presets());
+            if (!preset.missing) this.sendPreset(tool, preset.name ?? 'auto');
+          }
+          break;
+        }
+        if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
+        this.finish(id, 'running', 'building the tool and starting the capture');
+        return this.startCapture(id, { tier, autoRestart: args.on === true, speed, without, dissonant, upgrades: args.upgrades });
+      }
+      case 'startMonitor': {
+        if (tool) return fail('a capture is already running');
+        if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
+        const without = withoutAsked(args.without);
+        if (without === null) return fail('a run is started without gems, demon or upgrades, and nothing else');
+        this.finish(id, 'running', 'building the tool and starting a monitor: it records the battle in hand and starts none');
+        return this.startCapture(id, { tier: null, autoRestart: args.on === true, speed: null, without, upgrades: args.upgrades });
+      }
+      case 'setUpgradePreset':
+        if (this.capture && typeof args.name === 'string') this.presetWanted = args.name;
+        if (!tool && this.capture) return this.finish(id, 'done', `the capture is starting: it buys by ${args.name} from its first battle`);
+        break;
+      case 'setCardPreset':
+        // The game's card preset can be changed with no capture: the tool is run once to switch
+        // it from the main menu, and says how it went.
+        if (!tool && !this.capture) return this.switchCards(id, args.name);
+        break;
+      default:
+        break;
+    }
+
+    // Everything else is the running capture's to do.
+    if (!tool) return fail(this.capture ? 'the capture is still starting: try again when it has reached the game' : 'no capture is running on the Mac');
+    tool.send({ type: 'cmd', name: toolCommandName(command.type), id, args: command.args });
+    this.inHand.set(
+      id,
+      setTimeout(() => {
+        this.inHand.delete(id);
+        this.finish(id, 'failed', 'the capture tool did not answer within three minutes');
+      }, 3 * minute),
+    );
+  }
+
+  /// With no capture: the tool is run once to switch the card preset at the game's main menu.
+  private async switchCards(id: string, name: unknown) {
+    const fail = (message: string) => this.finish(id, 'failed', message);
+    if (typeof name !== 'string' || name.trim() === '') return fail('no preset was named');
+    if (this.switchingCards) return fail('another card preset is being switched');
+    this.switchingCards = true;
+    this.finish(id, 'running', 'switching the cards at the game\'s main menu');
+    try {
+      const said = await this.machine.switchCards(name.trim());
+      const news = filled({ cardPreset: said.cardPreset, cardPresets: said.presets.length >= 2 ? said.presets : [] });
+      if (Object.keys(news).length > 0) void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
+      this.finish(id, said.done ? 'done' : 'failed', said.message);
+    } finally {
+      this.switchingCards = false;
+    }
+  }
+
+  /// Finished commands are kept a day, for the phone to show what became of them.
+  private async sweepCommands() {
+    const all = (await this.store.get(branch.commands)) as Record<string, Command> | null;
+    const now = this.store.serverNow();
+    for (const [id, command] of Object.entries(all ?? {})) {
+      if (now - (command.updatedAt ?? command.createdAt ?? 0) > 24 * 60 * minute) void this.store.remove(`${branch.commands}/${id}`);
+    }
+  }
+
+  // MARK: - The phones, and what they are looking at
+
+  private phonesAre(value: unknown) {
+    if (this.left) return;
+    const before = this.phones;
+    const wasOnline = this.online;
+    const now = Date.now();
+    this.phones = new Map(Object.entries((value ?? {}) as Record<string, { online?: boolean; token?: string } | null>).map(([device, said]) => {
+      const online = said?.online === true;
+      const was = before.get(device);
+      return [device, { online, token: typeof said?.token === 'string' && said.token ? said.token : null, since: was && was.online === online ? was.since : now }];
+    }));
+    for (const [device, phone] of this.phones) {
+      const was = before.get(device);
+      if (phone.online && !was?.online) this.log.event('phone', `${phoneName(device)} ${this.phonesHeard ? 'opened the app' : 'has the app open'}`);
+      if (!phone.online && was?.online) this.log.event('phone', `${phoneName(device)} left the app after ${lasted(now - was.since)}`);
+      if (phone.token && !was?.token && this.phonesHeard) this.log.event('phone', `${phoneName(device)} can be sent notifications`);
+      if (phone.token && was?.token && phone.token !== was.token) this.log.event('phone', `${phoneName(device)} has a new address for its notifications`);
+      if (!phone.token && was?.token) this.log.event('phone', `${phoneName(device)} can no longer be sent notifications`);
+    }
+    for (const device of before.keys()) if (!this.phones.has(device)) this.log.event('phone', `${phoneName(device)} signed out`);
+    if (!this.phonesHeard) {
+      this.phonesHeard = true;
+      const signed = [...this.phones.values()].filter((phone) => phone.token).length;
+      this.log.say('phone', signed === 0 ? 'no phone has signed up for notifications yet' : `${signed} ${signed === 1 ? 'phone' : 'phones'} can be sent notifications`);
+    }
+    if (this.online > 0 && wasOnline === 0) {
+      // A phone has come: it is told everything again.
+      this.frames.clear();
+      this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
+      this.settleScope();
+    }
+    this.settleViewer();
+  }
+
+  private viewsAre(value: unknown) {
+    if (this.left) return;
+    const all = (value ?? {}) as Record<string, { request?: ViewRequest } | null>;
+    // The frames the agent writes are in there too: they are not news.
+    const requests = Object.entries(all).flatMap(([device, said]) => (said?.request?.show ? [{ device, request: said.request }] : []));
+    const key = JSON.stringify(requests);
+    if (key === this.requestsSeen) return;
+    this.requestsSeen = key;
+    // The newest request is the one shown: the tool has one remote viewer.
+    const newest = requests.reduce<typeof this.viewing>((most, each) => (!most || (each.request.updatedAt ?? 0) > (most.request.updatedAt ?? 0) ? each : most), null);
+    const before = this.viewing;
+    this.viewing = newest;
+    if (newest) {
+      const { device, request } = newest;
+      if (before?.device !== device) {
+        // Another phone, or the first: it is told everything again, the view it asks for included
+        // (the tool does not send again what it has already sent, and nobody was there to get it).
+        this.frames.clear();
+        this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
+        this.tool?.send({ type: 'show', show: request.show });
+      } else if (JSON.stringify(before.request.show) !== JSON.stringify(request.show)) {
+        this.tool?.send({ type: 'show', show: request.show });
+      }
+      this.looksAt(device, request);
+      // A step to another battle or run is made once for each change of its count.
+      if (stepIsNew(request, this.lastScopeSeq.get(device), this.store.serverNow())) this.step(device, request);
+      this.lastScopeSeq.set(device, request.scopeSeq ?? 0);
+    } else if (before) {
+      this.lookedAt = '';
+      this.log.event('phone', `${phoneName(before.device)} left the graphs`);
+    }
+    this.settleScope();
+    this.settleViewer();
+  }
+
+  private looksAt(device: string, request: ViewRequest) {
+    const name = this.viewNames.get(request.show.view);
+    const at = `${device} ${request.show.view} ${request.show.capture}`;
+    if (at === this.lookedAt) return;
+    this.lookedAt = at;
+    this.log.event('phone', `${phoneName(device)} is looking at ${name ? `the graph "${name}"` : 'the graphs'}`);
+  }
+
+  private step(device: string, request: ViewRequest) {
+    const opens = request.scope === 'open' && request.run;
+    this.log.event('phone', `${phoneName(device)} asks for ${opens ? `the run ${request.run}` : stepWords[request.scope!] ?? request.scope}`);
+    // A run opened by its id (History's rows), or the dashboard's own steps.
+    const message: ToTool = opens
+      ? { type: 'cmd', name: 'openRun', args: { name: request.run! } }
+      : { type: 'cmd', name: request.scope!, show: request.at ?? request.show };
+    if (this.tool) this.tool.send(message);
+    else this.stepWaiting = { message, at: Date.now() };
+  }
+
+  /// With nobody at the graphs any more but a phone still there, the tool goes back to the battle
+  /// being captured: its frames are what the Live screen is drawn from. (A moment is waited: a
+  /// phone taken up again says it is there before it says what it looks at.)
+  private settleScope() {
+    if (this.homeTimer) clearTimeout(this.homeTimer);
+    this.homeTimer = null;
+    if (this.left || this.viewing || this.online === 0 || this.scope === '' || this.tool?.mode !== 'capture') return;
+    this.homeTimer = setTimeout(() => {
+      if (!this.viewing && this.tool?.mode === 'capture') this.tool.send({ type: 'cmd', name: 'home' });
+    }, 1500);
+  }
+}

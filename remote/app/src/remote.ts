@@ -7,10 +7,9 @@ import type {
   DashViewFrame, RemoteStatus, RunSummary, ViewRequest, WidgetSummary,
 } from '@towercollect/protocol';
 
-/// "ok": this account is the owner. "denied": the database refused it (another account's, or
-/// no owner has been claimed and the rules cannot say which). "unclaimed": no owner yet.
-/// "offline": the database could not be reached to ask.
-export type Access = 'loading' | 'ok' | 'denied' | 'unclaimed' | 'offline';
+/// "ok": this account has been let in. "denied": it has not. "unverified": its email address has
+/// yet to be shown to be its own. "offline": the database could not be reached to ask.
+export type Access = 'loading' | 'ok' | 'denied' | 'unverified' | 'offline';
 
 export interface SentCommand extends Command { id: string }
 
@@ -43,12 +42,29 @@ export interface RemoteData {
   viewer: ViewerFrames;
 }
 
+/// How long a command is waited for: the Mac that took it may have gone before it could answer.
+const waitMs = 5 * 60_000;
+
+/// Whether a command has yet to be answered, and may still be.
+export function stillWaiting(command: SentCommand, now = Date.now()): boolean {
+  return command.state !== 'done' && command.state !== 'failed' && now - command.createdAt < waitMs;
+}
+
+/// A step to another battle or run: `run` is the one to open by its id, `at` the row picked.
+export interface Step {
+  scope: NonNullable<ViewRequest['scope']>;
+  run?: string;
+  at?: DashShow;
+}
+
 export interface RemoteActions {
   send(type: CommandType, args?: CommandArgs): void;
-  /// Asks for a view (and, with `scope`, another battle or run, or the picked row opened).
-  requestView(show: DashShow, scope?: ViewRequest['scope'], run?: string): void;
+  /// Asks for a view, and for a step to another battle or run on the way to it.
+  requestView(show: DashShow, step?: Step): void;
   /// Nobody is looking at the graphs: nothing more is to be sent for them.
   leaveView(): void;
+  /// Sends the email that shows the address to be this account's, again.
+  verifyAgain(): void;
   signOut(): void;
 }
 

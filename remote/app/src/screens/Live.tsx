@@ -7,7 +7,7 @@ import { runWords } from '../labels';
 import { useRemote } from '../remote';
 import { situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
-import { Chevron, ConfirmButton, EmptyState, HexBadge, Panel, PauseIcon, Pill, PlayIcon, Setting, Skeleton, Sparkline, Stat, Stepper, Switch } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Skeleton, Sparkline, Stat, Stepper, Switch } from '../ui';
 
 /// How the run stands, in one word or two and one tone: said once, at the top of the screen.
 function state(now: Situation): { tone: Tone; word: string } {
@@ -124,9 +124,11 @@ export function Live({ go }: { go: (tab: 'start' | 'presets') => void }) {
         </>
       )}
 
+      {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
+
       {status && !panels && <><Skeleton height={180} /><Skeleton height={140} /></>}
 
-      {panels && (
+      {status && panels && (
         <>
           <Panel title="This wave" aside={panels.modeNote}>
             {(panels.thisWave.chances ?? []).length > 0 && (

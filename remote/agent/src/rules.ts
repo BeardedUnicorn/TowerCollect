@@ -2,8 +2,10 @@
 
 import {
   collects,
+  inviteKey,
   commandMaxAgeMs,
   dissonantChoices,
+  type AgentState,
   type CaptureState,
   type Collect,
   type Command,
@@ -11,7 +13,9 @@ import {
   type DissonantChoice,
   type RemoteStatus,
   type RunSummary,
+  type SocketHello,
   type Totals,
+  type ViewRequest,
   type WidgetSummary,
 } from '@towercollect/protocol';
 
@@ -30,12 +34,14 @@ export class LineSplitter {
 /// Why a command must not be acted on, or null when it may be. A command that waited longer
 /// than a minute (the agent was away, the phone was offline) is refused: a tap in the game must
 /// never fire long after it was asked for. `now` is by the database server's clock, as
-/// `createdAt` is.
+/// `createdAt` is. A phone that was cut off sends its command when it is back, and the database
+/// stamps it then: when it was tapped (`askedAt`) is what counts, where the phone says.
 export function refusal(command: Partial<Command> | null, now: number): string | null {
   if (!command || typeof command.type !== 'string') return 'not a command';
   if (command.state !== 'pending') return 'already taken';
   if (typeof command.createdAt !== 'number') return 'the command does not say when it was sent';
-  const age = now - command.createdAt;
+  const asked = typeof command.askedAt === 'number' ? Math.min(command.askedAt, command.createdAt) : command.createdAt;
+  const age = now - asked;
   if (age > commandMaxAgeMs) return `sent ${Math.round(age / 1000)} seconds ago: too old to act on`;
   return null;
 }
@@ -104,13 +110,36 @@ export function withoutAsked(value: unknown): Collect[] | null {
   return collects.filter((each) => value.includes(each));
 }
 
+/// The upgrade presets' names, from upgrade-presets.json: an object of presets by name, in which
+/// what begins with _ or $ is a note (Upgrades.swift's `parsePresets` reads it the same way).
+export function presetNames(json: string): string[] {
+  try {
+    const said: unknown = JSON.parse(json);
+    if (typeof said !== 'object' || said === null || Array.isArray(said)) return [];
+    return Object.keys(said).filter((name) => !/^[_$]/.test(name));
+  } catch {
+    return [];
+  }
+}
+
+/// The upgrade preset a run is asked to buy by: null for the card preset's own ("auto"). One
+/// that is not in the file would end the run as it starts, so it is left out, and named in `missing`.
+export function presetAsked(value: unknown, names: string[]): { name: string | null; missing?: string } {
+  const key = (name: string) => name.trim().toLowerCase();
+  if (typeof value !== 'string' || key(value) === '' || key(value) === 'auto') return { name: null };
+  const found = names.find((name) => key(name) === key(value));
+  return found === undefined ? { name: null, missing: value.trim() } : { name: found };
+}
+
 /// The arguments `./capture` is started with. With a tier: a run on it, started from the main
 /// menu (a Dissonant run when one is asked for). With none: a monitor, which starts no battle
 /// and keeps the game at the speed it finds.
-export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[] }): string[] {
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null }): string[] {
   const said = ['--remote', socket, '--plain'];
   // What the phone's switches leave out: --no-gems, --no-demon, --no-upgrades.
   for (const each of args.without ?? []) said.push(`--no-${each}`);
+  // (A preset named beside --no-upgrades would be bought by all the same.)
+  if (args.upgrades && !args.without?.includes('upgrades')) said.push('--upgrades', args.upgrades);
   if (args.tier === null) {
     said.push('--keep-speed');
     if (args.autoRestart) said.push('--auto-restart');
@@ -121,6 +150,87 @@ export function captureArguments(socket: string, args: { tier: number | null; au
   if (args.autoRestart) said.push('--auto-restart');
   if (args.speed !== null) said.push('--speed', String(args.speed));
   return said;
+}
+
+/// Whether a tool that has said hello may have the socket, with `now` the one that has it. A
+/// capture comes before a replay, and a replay before a viewer of past runs; of two alike the
+/// first stays. (They all try again when they are let go: two that took the socket from one
+/// another did so every second, 2026-12-09.) The same tool come back is always let in.
+export function mayAttach(now: Pick<SocketHello, 'mode' | 'pid'> | null, came: Pick<SocketHello, 'mode' | 'pid'>): boolean {
+  const rank = { browse: 1, replay: 2, capture: 3 };
+  return now === null || now.pid === came.pid || rank[came.mode] > rank[now.mode];
+}
+
+/// Whether a request's step to another battle or run has yet to be taken: `seen` is the count of
+/// the last one taken for its phone. The first from a phone is taken if it was asked for within
+/// the minute: an older one was there when the agent started.
+export function stepIsNew(request: ViewRequest, seen: number | undefined, now: number): boolean {
+  if (!request.scope || request.scopeSeq === undefined) return false;
+  return seen !== undefined ? request.scopeSeq !== seen : now - request.updatedAt < commandMaxAgeMs;
+}
+
+/// What of a message is known: no nulls, and no empty lists. (A capture that is still waiting
+/// for a battle has no card presets to tell of yet: it must not take away the ones there are.)
+export function filled<T extends object>(said: T): Partial<T> {
+  return Object.fromEntries(Object.entries(said).filter(([, value]) => value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0))) as Partial<T>;
+}
+
+/// Why a capture ended, in its own words: the last line it printed (or the last error of a
+/// build), without its colours and what it says of the picture it kept.
+export function lastWords(printed: string): string | null {
+  const lines = printed.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  const last = lines.at(-1);
+  if (last === undefined) return null;
+  const error = lines.slice(-20).findLast((line) => /^error: /.test(line));
+  return (error ?? last).replace(/ \(The game's window as it was is kept as [^)]*\)$/, '').slice(0, 300);
+}
+
+/// The Mac that is at work for an account, by name, when it is not this one: it says it is
+/// there, and has within the last minutes. (One that was cut off is said to be gone by the database.)
+export function otherMac(agent: Partial<AgentState> | null, machine: string, now: number): string | null {
+  if (agent?.online !== true || !agent.machine || agent.machine === machine) return null;
+  return now - (agent.lastSeen ?? 0) < 150_000 ? agent.host || 'another Mac' : null;
+}
+
+/// What the agent was asked on its command line, or why it makes no sense.
+export type Asked = { what: 'run'; login: boolean } | { what: 'logout' } | { what: 'invite' | 'uninvite'; email: string } | { what: 'wrong'; why: string };
+
+export function askedFor(args: string[]): Asked {
+  const [first, second, ...more] = args.filter((arg) => arg !== '--');
+  if (first === undefined) return { what: 'run', login: false };
+  const alone = second === undefined;
+  if (first === '--login' && alone) return { what: 'run', login: true };
+  if (first === '--logout' && alone) return { what: 'logout' };
+  if (first === '--invite' || first === '--uninvite') {
+    if (second === undefined || second.startsWith('--') || more.length > 0) return { what: 'wrong', why: `${first} needs one email address` };
+    if (inviteKey(second) === null) return { what: 'wrong', why: `${second} is not an email address that can be let in` };
+    return { what: first === '--invite' ? 'invite' : 'uninvite', email: second.trim() };
+  }
+  return { what: 'wrong', why: `the agent does not know "${args.join(' ')}"` };
+}
+
+/// A phone, as the log names it: its id is long, and means nothing to anybody.
+export function phoneName(device: string | undefined): string {
+  return device ? `phone ${device.slice(0, 5)}` : 'a phone';
+}
+
+/// What has changed in a run that is worth a line of the log: how it stands, not how far it has got.
+export function statusNews(before: RemoteStatus | null, now: RemoteStatus): Array<{ text: string; warning: boolean }> {
+  const news: Array<{ text: string; warning: boolean }> = [];
+  const say = (text: string, warning = false) => news.push({ text, warning });
+  if (before?.state !== now.state) {
+    const where = now.tier !== null && now.tier !== undefined ? `: Tier ${now.tier}` + (now.wave != null ? `, wave ${now.wave}` : '') : '';
+    if (now.state === 'starting') say('waiting for a battle');
+    else if (now.state === 'capturing') say('capturing' + where);
+    else say(now.state);
+  }
+  if (now.recogniserFailing !== (before?.recogniserFailing ?? false)) {
+    say(now.recogniserFailing ? 'text recognition is failing' : 'text recognition is working again', now.recogniserFailing);
+  }
+  const quiet = before?.quiet ?? 0;
+  if (now.quiet > quiet) say(now.quiet >= 2 ? 'stalled: no new wave' : 'no new wave for a while', true);
+  else if (now.quiet === 0 && quiet > 0) say('waves are coming again');
+  return news;
 }
 
 /// Writes the newest value of each key at most once every `everyMs`: a frame that changes ten
@@ -175,6 +285,13 @@ export interface LiveEarnings {
   cellsEarned?: number | null;
 }
 
+/// The runs with the one being captured marked, by the folder the tool says it writes to.
+/// (`towercollect --history-json` reads the folders from outside: it cannot know.)
+export function markLive(runs: RunSummary[], folder: string | null): RunSummary[] {
+  const name = (folder ?? '').split('/').filter((part) => part !== '').at(-1);
+  return runs.map((run) => ({ ...run, live: name !== undefined && (run.folders ?? []).includes(name) }));
+}
+
 const dayMs = 24 * 60 * 60_000;
 
 /// Midnight, by this machine's clock, of the day `now` is in.
@@ -188,8 +305,8 @@ export function localMidnight(now: number): number {
 ///
 /// A battle counts toward a period when it was last seen inside it (`lastAt`): a battle that
 /// went past midnight is today's, whole, but for the time captured, which is only its part
-/// inside the period. With `live` (a capture is running), the live run's last battle is still
-/// going: it lasts until `now`, and its coins and cells are the status's when those are more.
+/// inside the period. With `live` (a capture is running), the live run's last battle, unless it
+/// has ended, is still going: it lasts until `now`, and its coins and cells are the status's when those are more.
 /// `dayStart` is today's midnight (the Mac's local day unless given).
 export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now: number, dayStart = localMidnight(now)): { today: Totals; week: Totals } {
   const today: Totals = { coins: 0, cells: 0, gems: 0, capturedMs: 0, battles: 0 };
@@ -199,7 +316,7 @@ export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now:
   for (const run of runs) {
     const battles = run.battles ?? [];
     battles.forEach((battle, index) => {
-      const going = live !== null && run.live && index === battles.length - 1;
+      const going = live !== null && run.live && index === battles.length - 1 && battle.endedAt == null;
       const lastAt = going ? Math.max(battle.lastAt, now) : battle.lastAt;
       const coins = Math.max(amount(battle.coinsValue), going ? amount(live.coinsEarned) : 0);
       const cells = Math.max(amount(battle.cellsValue), going ? amount(live.cellsEarned) : 0);

@@ -56,6 +56,23 @@ private final class WriteCount: Sendable {
     let count = Atomic<Int>(0)
 }
 
+/// How long a viewer of past runs waits for its agent. The agent starts one with no terminal
+/// (--browse --remote) and ends it itself; an agent that was killed could not, and the viewer
+/// went on trying the socket for ever, and took it from the next agent's capture.
+struct ViewerPatience {
+    static let seconds = 60.0
+    private var goneSince: Date?
+
+    /// `since` is when it began to look for its agent.
+    init(since: Date) { goneSince = since }
+
+    /// The agent has gone, or would not have it.
+    mutating func gone(at: Date) { if goneSince == nil { goneSince = at } }
+    /// The agent has said something: it is there, and this is the tool it talks to.
+    mutating func heard() { goneSince = nil }
+    func givenUp(at: Date) -> Bool { goneSince.map { at.timeIntervalSince($0) >= ViewerPatience.seconds } ?? false }
+}
+
 @MainActor
 final class RemoteLink {
     private let path: String
@@ -72,6 +89,7 @@ final class RemoteLink {
     private var saidHelloFor: String? = ""
     private var sent: [String: Data] = [:]
     private var timer: DispatchSourceTimer? = nil
+    private var patience = ViewerPatience(since: Date())
     private let writes = DispatchQueue(label: "remote writes")
     private let waiting = WriteCount()
     /// Events not yet sent because the agent was away: the newest few are told when it is back.
@@ -147,6 +165,7 @@ final class RemoteLink {
         // The writes in hand go to a closed socket and fail there; then it is let go.
         writes.async { close(descriptor) }
         guard from == generation else { return }
+        patience.gone(at: Date())
         socket = -1
         viewing = false
     }
@@ -155,6 +174,7 @@ final class RemoteLink {
 
     private func heard(_ line: Data, _ from: Int) {
         guard from == generation, let request = try? JSONDecoder().decode(RemoteRequest.self, from: line) else { return }
+        patience.heard()
         switch request.type {
         case "ready":
             // The frames are the dashboard's: an agent of another version of them is told the
@@ -225,6 +245,8 @@ final class RemoteLink {
     }
 
     private func tick() {
+        // A viewer nobody but the agent was shown, and no agent: there is nobody to be here for.
+        if dashboardModel.browsing, dashboardLink == nil, patience.givenUp(at: Date()) { requestStop() }
         if dirty || Date().timeIntervalSince(lastFlush) >= 1 { flush() }
     }
 

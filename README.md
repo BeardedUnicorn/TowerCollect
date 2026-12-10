@@ -405,20 +405,37 @@ and brings the phone's commands back.
 | The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the app share. The Swift copy is `RemoteProtocol.swift`. |
 | The agent | `remote/agent` | Node. Run it in a Terminal tab: `pnpm agent`. |
 | The app | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. |
-| The database's rules | `remote/firebase` | Only the owner may read; the app may only add commands and say what it is looking at. |
+| The database's rules | `remote/firebase` | Each account reads and writes its own data, and only once it has been let in. |
+| The alerts' sender | `remote/firebase/functions` | A Cloud Function: it sends the phone what the agent leaves for it. |
 
 **Setting it up, once.**
 
-1. The Firebase project is `towercollect-remote` (Realtime Database, Google sign-in). The agent
-   needs its service-account key: in the Firebase console, Project settings → Service accounts →
-   Generate new private key, saved as
-   `~/Library/Application Support/towercollect/service-account.json`.
-2. `pnpm install`, then `pnpm agent` in a Terminal tab, and leave it running. A capture it starts
-   has that terminal's Screen Recording and Accessibility grants.
-3. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
-   --target aarch64`, then `adb install` the APK it names.
-4. Sign in with Google on the phone. The first account to sign in becomes the owner: from then
-   on only it can read the run or send a command.
+1. The Firebase project is `towercollect-remote`: the Realtime Database, Authentication with Google
+   and Email/Password (`localhost` among its authorized domains, for the agent's sign-in window),
+   and the pay-as-you-go plan, which the Cloud Function needs.
+2. Its web app's settings go in `remote/app/.env` (`.env.example` says which). The agent reads them
+   there too, or from `~/Library/Application Support/towercollect/remote.json` (`apiKey`,
+   `authDomain`, `databaseURL`, `projectId`, `appId`). None of them is a secret.
+3. `firebase deploy --only database,functions` in `remote/firebase` (`npm install` in its
+   `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 21 or later.
+4. `pnpm install`, then `pnpm agent --login` in a Terminal tab, and leave it running. A capture it
+   starts has that terminal's Screen Recording and Accessibility grants.
+5. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
+   --target aarch64`, then `adb install` the APK it names. Sign in with the account the Mac has.
+
+**Signing in.**
+
+| Command | Does |
+|---|---|
+| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, and starts the agent. The sign-in is kept in the Mac's Keychain. |
+| `pnpm agent` | Starts the agent signed in as last time. |
+| `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is at the foot of Presets.) |
+| `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
+
+Each account has its own Mac, phone and data, under `/users/{uid}`, and can see no other's. (The
+owner of the Firebase project can see everybody's in its console.) An account has one Mac at a
+time: a second agent says where the first is and leaves. An address given with a password has to be
+shown to be one's own, by the link in an email, before it is let in.
 
 **What the app does.**
 
@@ -432,7 +449,9 @@ and brings the phone's commands back.
   `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`).
 - **Presets**: the card presets the game's export names, and your upgrade presets. Three switches
   say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
-  hand, and the next run started from the phone is started without what is switched off.
+  hand, and the next run started from the phone is started without what is switched off. The
+  upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
+  next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
 
 **Commands**, and what each does today:
 
@@ -448,9 +467,10 @@ and brings the phone's commands back.
 | end battle | Pauses the game (x0.0), opens its menu, taps EXIT BATTLE and then Surrender. The battle ends on GAME STATS at once: the game asks nothing more. With auto-restart on the next battle is started; off, the tool stops. If the battle does not end, the speed is put back. Refused in a tournament battle. |
 | card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle and the main menu showing, it is switched at once. |
 
-**Notifications.** The agent sends the phone a push notification when a battle ends, when the
+**Notifications.** The phone is sent a push notification when a battle ends, when the
 capture stops or is started again after a crash, and when text recognition starts failing. The
-app asks Android once whether it may show them.
+app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
+and the Cloud Function sends it; one not taken within a minute is taken back, and the log says so.
 
 **Widgets.** The app has two home-screen widgets (long-press the home screen, Widgets, TowerCollect
 Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
@@ -458,17 +478,40 @@ hour, or "No capture running". **Stats** shows today and the last seven days sid
 cells, gems and the time captured. "Today" is the Mac's own day, and a battle counts toward the
 day it ended. The same totals head the app's History screen.
 
-The figures come from the Mac, not from the phone asking: the agent sends them as a silent push
+The figures come from the Mac, not from the phone asking: they are sent as a silent push
 about once a minute while a capture runs, and at once when a battle starts or ends or the capture
 stops. Android may hold a push back while the phone sleeps, so each widget says when its figures
 are from ("as of 14:32"). Opening the app brings them up to date at once.
 
 A command older than a minute when the agent sees it is refused: a tap must never fire long after
-it was asked for. Every command is answered (accepted, running, done, or failed and why), and the
+it was asked for. (The phone says when it was tapped: one it could not send until later is as old
+as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.
 
-**Without the cloud.** `firebase emulators:start --only auth,database` in `remote/firebase`,
-`TOWER_REMOTE_EMULATOR=1 pnpm agent`, and `pnpm --filter @towercollect/app dev:emulator` run the
+**What the agent says.** One line to an event, in the terminal and in
+`~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):
+
+```
+22:15:09   command   startRun {"tier":7,"upgrades":"Push"} from phone dm0n4
+22:15:09   capture   starting ./capture --plain --upgrades Push --auto-start --tier 7
+22:15:25   run       capturing: Tier 7, wave 1
+22:16:02 ! command   endBattle from phone dm0n4 refused: sent 73 seconds ago: too old to act on
+```
+
+A `!` marks what went wrong. Everything a phone does is there (the app opened and left, the graphs
+looked at, each command and how it ended), with the run's own news, the database lost and found,
+and the alerts sent. A line said again within a minute is folded into one, with how often it was
+said. `TOWER_REMOTE_VERBOSE=1` says more.
+
+**Asleep.** The Mac is kept awake for as long as the agent runs, by macOS's own `caffeinate`
+(`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
+`TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
+
+**One tool at a time** has the agent's line. A capture takes it from a viewer of past runs; a second
+capture, or a viewer left over, is left out and that is said in the log.
+
+**Without the cloud.** `firebase emulators:start --only auth,database,functions` in
+`remote/firebase`, `TOWER_REMOTE_EMULATOR=1 pnpm agent --login`, and `pnpm --filter @towercollect/app dev:emulator` run the
 whole chain on this Mac; `towercollect --replay <run> --remote` gives it a run to show.
 `pnpm --filter @towercollect/app dev:fixture` shows the app alone, from the dashboard's test frames.
 The page's address chooses the state it is shown in (`#scene=paused&tab=presets`; the scenes are in
@@ -1837,8 +1880,8 @@ upgrade presets and the generated upgrade table. The tool makes no network reque
 `swift build` and `pnpm install` fetch their packages).
 
 The remote is the one exception, and only when you run it: the agent (`pnpm agent`) sends the
-run's figures, its graphs' data and the summaries of your past runs to a Firebase database of
-your own, which only the Google account you sign in with on the phone can read. No screenshot
+run's figures, its graphs' data and the summaries of your past runs to a Firebase database, which
+only the account you sign in with can read, and whoever owns the Firebase project. No screenshot
 leaves the Mac. Without the agent running, nothing does.
 
 ## License

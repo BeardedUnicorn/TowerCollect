@@ -83,6 +83,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
       if (found) setView({ ...found, show: { ...found.show, ...show } });
     },
     leaveView() {},
+    verifyAgain() {},
     signOut() {},
   }), []);
 
