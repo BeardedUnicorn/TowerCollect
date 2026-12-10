@@ -246,7 +246,7 @@ plain log.
 - **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
   real time (over the last ten minutes; the coins from the Coins Earned row read with every
   count), the battle's number in a run that has had several, time running. It turns yellow, then
-  red ("stalled"), when no new wave has been read for several wave-lengths, and says how far the
+  red ("stalled"), when no new wave has been read for two minutes and for five, and says how far the
   readers are behind the capture when they are. While an earlier battle or another run is being
   shown it says which, where the capture has got to meanwhile, and that `r` goes back.
 - **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,

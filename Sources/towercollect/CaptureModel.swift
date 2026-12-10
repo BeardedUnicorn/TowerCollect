@@ -860,12 +860,15 @@ final class CaptureModel {
         }
     }
 
-    /// How long it is since a new wave was read, against how long waves have been taking:
-    /// level 1 past three wave-lengths, level 2 (stalled) past ten.
+    /// How long it is since a new wave was read: level 1 past two minutes, level 2 (stalled) past
+    /// five, or past three and ten wave-lengths where waves take longer than that. (The tool's own
+    /// work keeps it from the waves: a battle's set-up, a visit to the upgrade panel, the end of a
+    /// battle. The longest between two of the 12,000 or so waves of 2026-12-08 to 10 was 81 seconds.
+    /// At three wave-lengths, and 15 seconds at the least, it was said whenever the tool was at work.)
     var quiet: (seconds: Double, level: Int) {
         guard !replaying, showsBattleInHand, status == .capturing, let last = lastWaveAt else { return (0, 0) }
         let seconds = now.timeIntervalSince(last), pace = max(recentPace ?? 10, 3)
-        return (seconds, seconds > 10 * pace ? 2 : seconds > max(3 * pace, 15) ? 1 : 0)
+        return (seconds, seconds > max(10 * pace, 300) ? 2 : seconds > max(3 * pace, 120) ? 1 : 0)
     }
 
     /// How each wave of the battle was read, squeezed to `cells` cells: 0 by glyph, 1 by vote,

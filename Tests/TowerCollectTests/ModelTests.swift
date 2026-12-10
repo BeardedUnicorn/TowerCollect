@@ -374,13 +374,37 @@ import Testing
         let last = model.lastWaveAt!
         model.now = last.addingTimeInterval(10)
         #expect(model.quiet.level == 0)
-        // Waves have been eight seconds apart.
-        model.now = last.addingTimeInterval(30)
-        #expect(model.quiet.level == 1)
+        // Waves have been eight seconds apart. The tool is at work for a minute and a half at times.
         model.now = last.addingTimeInterval(90)
+        #expect(model.quiet.level == 0)
+        model.now = last.addingTimeInterval(130)
+        #expect(model.quiet.level == 1)
+        model.now = last.addingTimeInterval(290)
+        #expect(model.quiet.level == 1)
+        model.now = last.addingTimeInterval(310)
         #expect(model.quiet.level == 2)
         model.replaying = true
         #expect(model.quiet.level == 0)
+    }
+
+    @Test func slowWavesAreGivenLonger() {
+        let model = CaptureModel()
+        // A minute to a wave.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        for number in 1...12 {
+            var wave = WaveRecord(tier: 1, wave: number)
+            wave.at = start.addingTimeInterval(Double(number) * 60)
+            model.record(wave)
+        }
+        let last = model.lastWaveAt!
+        model.now = last.addingTimeInterval(170)
+        #expect(model.quiet.level == 0)
+        model.now = last.addingTimeInterval(190)
+        #expect(model.quiet.level == 1)
+        model.now = last.addingTimeInterval(590)
+        #expect(model.quiet.level == 1)
+        model.now = last.addingTimeInterval(610)
+        #expect(model.quiet.level == 2)
     }
 }
 
