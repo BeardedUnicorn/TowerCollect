@@ -452,6 +452,32 @@ final class MadeUpRuns {
         #expect(other.dashStatus(live: live).state == "paused" && other.dashStatus(live: live).word == "another run · r returns")
     }
 
+    /// A battle the run's first folder saw begin is not begun again by the tool's being started again.
+    @Test func aBattleSeenToBeginBeforeTheToolWasStartedAgainIsNotAnother() {
+        /// The battles of a capture that carries on a run whose first folder saw its battle begin,
+        /// at its own first wave; `begun` is whether it started a battle itself before that.
+        func battles(wave: Int, begun: Bool) -> [String] {
+            let runs = MadeUpRuns()
+            let first = runs.folder(at: 36000, waves: Array(1...20), events: [runs.event(36002, "battleStarted", #""by":"BATTLE""#)])
+            let model = CaptureModel()
+            model.startedAt = Date()
+            // As `openRunLibrary` has it: the earlier folders first, and the seam at the first wave.
+            model.preload(replaySteps(folders: ["\(runs.root)/\(first)"]))
+            model.beforeFirstWave = { wave in model.joinSeam(tier: wave.tier, wave: wave.wave, startSeen: model.sawBattleStart) }
+            if begun { model.take(EventFacts(kind: "battleStarted", fields: ["by": "RETRY"], at: stampDate(MadeUpRuns.stamp(36250)))) }
+            for (index, number) in [wave, wave + 1].enumerated() {
+                var record = WaveRecord(tier: 7, wave: number)
+                record.at = stampDate(MadeUpRuns.stamp(36300 + 10 * index)) ?? Date()
+                model.record(record)
+            }
+            return model.battles.map { "\($0.firstWave)–\($0.lastWave)" }
+        }
+        #expect(battles(wave: 22, begun: false) == ["1–23"])
+        // One it started itself is another, at a wave as high as the last one reached too.
+        #expect(battles(wave: 22, begun: true) == ["1–20", "22–23"])
+        #expect(battles(wave: 1, begun: true) == ["1–20", "1–2"])
+    }
+
     @Test func aCaptureStartedAgainHasTheRunsEarlierFoldersPlayedInBeforeItsFirstWave() {
         let runs = MadeUpRuns()
         let first = runs.folder(at: 36000, waves: Array(1...20), events: [runs.event(36050, "adGems", #""claimed":1,"gemsBefore":10,"gemsAfter":13"#)])

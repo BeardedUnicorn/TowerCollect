@@ -459,7 +459,9 @@ extension CaptureModel {
         // The run's own count, and the battle in hand's.
         runTallies.take(facts)
         battleTallies[battleTallies.count - 1].take(facts)
-        if facts.kind == "battleStarted", waves.isEmpty { sawBattleStart = true }
+        // (Of this start of the tool's own: not one the run's earlier folders saw, played in before
+        // its first wave. Taken for its own, every start after a crash began another battle.)
+        if facts.kind == "battleStarted", !replaying, waves.isEmpty || beforeFirstWave != nil { sawBattleStart = true }
         if !battles.isEmpty { battles[battles.count - 1].take(facts) }
         if facts.kind == "relaunched" { relaunches = max(relaunches, facts.int("count") ?? 0) }
     }
