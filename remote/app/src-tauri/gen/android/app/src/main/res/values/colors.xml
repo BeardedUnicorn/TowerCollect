@@ -12,6 +12,7 @@
     <color name="idle">#FF8A8994</color>
     <color name="live">#FF3DDC84</color>
     <color name="paused">#FFFFB224</color>
+    <color name="bad">#FFFF5A6A</color>
     <color name="coins">#FFFFCF5A</color>
     <color name="gems">#FFC58BFF</color>
     <color name="info">#FF8FB4FF</color>

@@ -18,7 +18,6 @@ android {
     compileSdk = 37
     namespace = "com.towercollect.remote"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.towercollect.remote"
         minSdk = 24
         targetSdk = 37
@@ -27,7 +26,6 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

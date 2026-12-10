@@ -11,6 +11,9 @@
     <string name="widget_wave">"Wave"</string>
     <string name="widget_wave_at">"Wave at %1$s"</string>
     <string name="widget_wave_on">"Wave on %1$s"</string>
+    <string name="widget_best">"New best"</string>
+    <string name="widget_best_at">"New best at %1$s"</string>
+    <string name="widget_of_best">"best %1$s"</string>
     <string name="widget_wave_figure">"Wave %1$s"</string>
     <string name="widget_paused_at">"Paused at %1$s"</string>
     <string name="widget_capturing">"Capturing"</string>
@@ -18,9 +21,11 @@
     <string name="widget_starting">"Starting"</string>
     <string name="widget_stopping">"Stopping"</string>
     <string name="widget_running">"Running"</string>
+    <string name="widget_stalled">"Stalled"</string>
+    <string name="widget_reader">"Reader failing"</string>
     <string name="widget_out_of_date">"Out of date"</string>
     <string name="widget_idle">"No capture running"</string>
-    <string name="widget_unfilled">"Open the app once to fill this in"</string>
+    <string name="widget_unfilled">"Open the app to sign in"</string>
     <string name="widget_coins_earned">"Coins earned"</string>
     <string name="widget_coins_per_hour">"Coins / hour"</string>
     <string name="widget_rate">"%1$s/h"</string>
@@ -30,10 +35,25 @@
     <string name="widget_today_at">"today at %1$s"</string>
     <string name="widget_on_day">"on %1$s"</string>
     <string name="widget_no_coins">"No coins yet"</string>
-    <string name="widget_open_app">"Open the app once"</string>
     <string name="widget_earned">"Earned"</string>
     <string name="widget_today">"Today"</string>
+    <string name="widget_yesterday">"Yesterday %1$s"</string>
+    <plurals name="widget_battles">
+        <item quantity="one">"%1$d battle"</item>
+        <item quantity="other">"%1$d battles"</item>
+    </plurals>
     <string name="widget_week">"7 days"</string>
     <string name="widget_cells">"Cells"</string>
     <string name="widget_gems">"Gems"</string>
+    <string name="widget_battles_name">"Recent battles"</string>
+    <string name="widget_battles_description">"The last battles: how near each came to the best wave on its tier, and the coins it earned."</string>
+    <string name="widget_no_battles">"No battles yet"</string>
+    <string name="widget_going">"Live"</string>
+    <string name="widget_row_best">"best"</string>
+    <!-- The run's notification. Android asks for ten letters or fewer over a figure. -->
+    <string name="run_coins">"Coins"</string>
+    <string name="run_per_hour">"Per hour"</string>
+    <string name="run_best_seen">"best seen %1$s"</string>
+    <string name="run_new_best">"new best"</string>
+    <string name="run_last_heard">"Last heard at %1$s"</string>
 </resources>
