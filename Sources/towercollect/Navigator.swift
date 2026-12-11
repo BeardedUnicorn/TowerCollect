@@ -282,6 +282,8 @@ func backToStats() -> Bool {
 @discardableResult
 func takeGemsInSight(picture image: CGImage?, during: String) -> Bool {
     guard options.gems, !stopRequested, recogniser.failure == nil, let image = image else { return false }
+    // A sighting at home is answered by this look, whatever it finds (`GemWatch.takeSighting`).
+    _ = driver.gems.takeSighting()
     let floating = floatingGemShown(in: [image], atLeast: 1)
     let ad = driver.gems.claimsToday(Date()) < driver.gems.rules.adClaimsPerDay && claimInStrip(recognise(image, region: claimStrip))
     guard floating || ad else { return false }

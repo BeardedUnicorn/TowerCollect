@@ -33,7 +33,11 @@ let healthStripDown = 0.5715...0.5935
 /// "49.77B/3.04B" as its two halves, or nil when the text is not a health reading.
 func parseHealth(_ text: String) -> (current: String, max: String)? {
     let bare = text.replacingOccurrences(of: " ", with: "")
-    guard let m = firstMatch(#"^(\d+(?:\.\d+)?[KMBTqQsSOND]?)/(\d+(?:\.\d+)?[KMBTqQsSOND]?)$"#, in: bare, caseSensitive: true) else { return nil }
+    // Only the forms the bar writes: a figure with a letter has one to three digits and two
+    // decimals ("49.77B"), and one without has two decimals at most ("850"). Any number of
+    // decimals was taken, and a B read as an 8 ("3.04B" as "3.048") passed as a figure 10^9 low.
+    let figure = #"((?:[1-9]\d{0,2}|0)\.\d{2}[KMBTqQsSOND]|\d+(?:\.\d{1,2})?)"#
+    guard let m = firstMatch("^" + figure + "/" + figure + "$", in: bare, caseSensitive: true) else { return nil }
     return (m[1], m[2])
 }
 
@@ -522,7 +526,7 @@ func learnHealthGlyphs(from folder: String) {
     print("\(templates.count) drawings of \(Set(templates.map { $0.character }).sorted().joined()) (\(disputed) given two characters and left out)")
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    guard let data = try? encoder.encode(templates), FileManager.default.createFile(atPath: healthTemplatesPath, contents: data) else { fail("could not write \(healthTemplatesPath)") }
+    guard let data = try? encoder.encode(templates), (try? data.write(to: URL(fileURLWithPath: healthTemplatesPath), options: .atomic)) != nil else { fail("could not write \(healthTemplatesPath)") }
     print("written to \(healthTemplatesPath)")
     // Every picture again, by glyph, against what the recogniser agreed on.
     let index = indexed(templates)

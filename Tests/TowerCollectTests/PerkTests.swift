@@ -220,6 +220,9 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         let change = feed(&watch, 1320, 1403)
         #expect(change?.taken == 1 && change?.fromStart == false)
         #expect(change?.text.hasPrefix("perk (1 seen) taken") == true)
+        // A read a wave low (2996 read as 2995) is a misread, not a new battle.
+        #expect(feed(&watch, 1319, 1403) == nil)
+        #expect(watch.taken == 1 && !watch.fromStart && watch.lastWave == 1320)
         // A lower wave is a new battle: the count starts again.
         #expect(feed(&watch, 1, 192) == nil)
         #expect(watch.taken == 0 && watch.next == 192 && watch.fromStart)

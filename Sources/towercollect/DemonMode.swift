@@ -352,7 +352,11 @@ struct DemonWatch: Sendable {
         }
         healthUnreadSince = nil
         let fraction = current / max
-        guard fraction < 0.5 else {
+        // Under half for certain. The bar cuts its figures to two decimals: the tower's health is
+        // under the figure shown plus one in its last place, and its most at least the figure
+        // shown. Taken as shown, exactly half was under it whenever the most's last digit was odd
+        // (Second Wind leaves half of 3.0549B, shown 1.52B / 3.05B: 0.498).
+        guard current + lastDigit(of: health.current) <= max / 2 else {
             lastDip = nil
             return .hold
         }

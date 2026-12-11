@@ -764,7 +764,7 @@ func buildTemplates(from folder: String) {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     guard let data = try? encoder.encode(templates) else { fail("could not encode the templates") }
-    guard FileManager.default.createFile(atPath: templatesPath, contents: data) else { fail("could not write \(templatesPath)") }
+    guard (try? data.write(to: URL(fileURLWithPath: templatesPath), options: .atomic)) != nil else { fail("could not write \(templatesPath)") }
     print("Read \(used) screenshots (\(notFound) with no panel found); \(cells) values, \(miscounted) skipped because the glyph count did not match.")
     print("drawings kept per character, values: " + summary(templates.values))
     print("drawings kept per character, title:  " + summary(templates.title))

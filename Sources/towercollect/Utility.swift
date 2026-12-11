@@ -331,15 +331,21 @@ struct UtilityJob: Sendable {
     /// The title the driver read off the screenshot ("Tier6-Wave86"): the wave the counts are for.
     var title: String?
     var crop: CGRect?
-    var image: CGImage
+    var image: CGImage?
+    /// Where the screenshot waits while the readers are behind (`ReadPipeline.park`).
+    var parkedAt: String? = nil
 }
 
 extension ReadPipeline {
     /// The lane the Total Enemies screenshots are read on reads this too, in the order taken: the
     /// reading reaches the writer before the wave's end does.
-    func read(_ job: UtilityJob) {
+    func read(_ given: UtilityJob) {
+        var waiting = given
+        (waiting.image, waiting.parkedAt) = park(given.image, name: given.name)
+        let job = waiting
         statsLane.async {
-            var reading = timed("readUtility") { readUtility(job.image, title: job.title) }
+            guard let image = self.unpark(job.image, parkedAt: job.parkedAt) else { return }
+            var reading = timed("readUtility") { readUtility(image, title: job.title) }
             // Second Wind and Demon Mode, for the driver (DemonMode.swift).
             if !reading.counts.isEmpty {
                 let sighting = CountsSighting(secondWind: reading.counts[secondWindName].flatMap { Int($0) }, demonMode: reading.counts[demonModeName].flatMap { Int($0) },
@@ -348,7 +354,7 @@ extension ReadPipeline {
             }
             utilityState.watch.check(&reading)
             let read = reading
-            self.writer.async { utilityRead(read, name: job.name, crop: job.crop, image: job.image) }
+            self.writer.async { utilityRead(read, name: job.name, crop: job.crop, image: image) }
         }
     }
 }

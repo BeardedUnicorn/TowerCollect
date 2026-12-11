@@ -1016,7 +1016,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     if ifAffordable {
         let closed = closeModal()
         takeGemsInSight(closed, during: "upgrade visit")
-        if !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cash), plan.buys.isEmpty {
+        if !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cashSurely(cash)), plan.buys.isEmpty {
             state.lastVisitWave = wave
             state.lastVisitTrip = driver.tripsBegun
             state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }

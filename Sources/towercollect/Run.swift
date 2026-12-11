@@ -207,6 +207,10 @@ func toolCommit() -> String? {
 
 private let stampFormatter: DateFormatter = {
     let formatter = DateFormatter()
+    // A fixed format wants the POSIX locale: under another calendar (Buddhist, Japanese) or a
+    // 12-hour setting the user's own locale writes, and reads, another year or hour.
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
     return formatter
 }()
@@ -997,9 +1001,7 @@ func runMain() -> Never {
             }
         }
         if options.plain {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-            for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: formatter.string(from: step.wave.at), stale: nil, learned: 0, waiting: 0) }
+            for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: stamp(step.wave.at), stale: nil, learned: 0, waiting: 0) }
             exit(0)
         }
         outputView = .dashboard

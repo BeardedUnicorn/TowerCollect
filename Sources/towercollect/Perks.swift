@@ -351,7 +351,13 @@ struct PerkBarWatch: Sendable {
         // 2988 under a bar of 2990 / 3059, on the run of 2026-12-03 20:44, where a guard of
         // one wave either way let no read through). A misread first number is far from both.
         guard bar.wave >= wave - 1, bar.wave <= wave + 5 else { return nil }
-        if let last = lastWave, bar.wave < last { newBattle() }
+        // A lower wave is a new battle (the driver says so too: `PerkWatch.newBattle`). One a
+        // few waves lower is a digit misread (a 6 taken for a 5), which the guard above lets
+        // by: it is passed over, and the battle's count kept. It once started the count again.
+        if let last = lastWave, bar.wave < last {
+            guard bar.wave < last - 5 else { return nil }
+            newBattle()
+        }
         lastWave = bar.wave
         guard let known = next else {
             // The battle's first read. Before the first perk the bar shows where it comes.

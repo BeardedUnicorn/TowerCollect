@@ -185,9 +185,12 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                 tileRead = wave != nil
                 if let wave = wave {
                     nothingKnownSince = nil
-                    driver.titleSeenAt = now
                     home.tileWave = wave
                     if wave != driver.wave, wave != home.tileMisread, wave != home.passed { return .turned }
+                    // Only a tile that has not turned says the driver had the title: the read that
+                    // turns it is timed from the last that did not (`waveCycle`'s `away`, which
+                    // tells waves skipped from waves gone by while the driver was elsewhere).
+                    driver.titleSeenAt = now
                 }
             }
         }
@@ -281,6 +284,9 @@ func waveCycle(newWave: (String, Double) -> Void) {
     newWave(key, turnedAt.timeIntervalSince(driver.titleSeenAt))
     home.passed = nil
     driver.titleSeenAt = turnedAt
+    // The wave this cycle is for. `visitWaveInfo` moves the trip on when the title has turned
+    // again by the time it gets there, and the cycle that lost its wave so is an overrun.
+    let filmed = driver.wave
     filmStatsAtTurn(from: shot, ending: ended.map { ($0.trip, $0.seconds, driver.tripPassedBefore) })
     visitWaveInfo(count: false)
     // Back to the list's top for the next wave's film, while the modal is open.
@@ -288,7 +294,7 @@ func waveCycle(newWave: (String, Double) -> Void) {
         flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings)
         // Whether the cycle fitted the wave: the tile, once the modal is closed, already on another.
         let after = closeModalQuick().flatMap(tileWave)
-        home.overran = after.map { $0 > (driver.wave ?? $0) } ?? false
+        home.overran = driver.wave != filmed || (after.map { $0 > (filmed ?? $0) } ?? false)
         home.filmsSinceDuties += 1
         if !WavePass.keepsSpeed(at: speedNow()) {
             home.work = (home.work + [WaveWork(overran: home.overran, extra: home.extraThisWave)]).suffix(6)

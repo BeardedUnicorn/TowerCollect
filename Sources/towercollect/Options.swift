@@ -293,8 +293,12 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--dissonant":
             options.dissonant = "keep"
             if let next = args.first, !next.hasPrefix("--") {
-                guard DissonantTab(rawValue: next.lowercased()) != nil else { throw OptionError("--dissonant takes the tab to disable: attack, defense, utility or weapons (or none, to leave it as the game has it)") }
-                options.dissonant = args.removeFirst().lowercased()
+                let said = next.lowercased()
+                // "none" or "keep" is the same as no tab: the game's own choice is left (the error
+                // below offered "none", and the phone sends "keep").
+                guard said == "none" || said == "keep" || DissonantTab(rawValue: said) != nil else { throw OptionError("--dissonant takes the tab to disable: attack, defense, utility or weapons (or none, to leave it as the game has it)") }
+                args.removeFirst()
+                options.dissonant = said == "none" ? "keep" : said
             }
         case "--keep-speed": options.keepSpeed = true
         case "--auto-restart": options.autoRestart = true

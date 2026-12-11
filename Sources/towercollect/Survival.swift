@@ -129,12 +129,33 @@ struct SurvivalWatch: Sendable {
     private(set) var tier: Int? = nil
     private(set) var wave: Int? = nil
     private var doubts: [String: (value: Double, times: Int)] = [:]
+    /// A rise too steep for one wave, waiting for a second reading to say the same.
+    private var rises: [String: Double] = [:]
+
+    /// A total that rises this many times over at once, from a figure with a letter, has had its
+    /// letter misread ("48.60B" as "48.60T", or q, Q, s and S in the wrong case): a letter's step
+    /// is a thousand times. It is held until the next reading agrees. (Rises were taken
+    /// unquestioned, and the right readings after one were then left out as falls.)
+    static let steepRise = 500.0
 
     mutating func check(_ reading: inout SurvivalReading) {
         if let now = reading.wave, let before = wave, now < before || reading.tier != tier { self = SurvivalWatch() }
         if reading.wave != nil { (tier, wave) = (reading.tier, reading.wave) }
         for key in survivalKeys {
             guard let text = reading.texts[key], let value = panelAmount(text) else { continue }
+            if let held = last[key], let before = panelAmount(held), before >= 1000, value > before * Self.steepRise {
+                if let doubted = rises[key], value >= doubted / 2 {
+                    rises[key] = nil
+                } else {
+                    rises[key] = value
+                    reading.texts[key] = nil
+                    reading.voteRows.removeAll { $0 == key }
+                    reading.suspect.append("\(key): \(text) after \(held)")
+                    continue
+                }
+            } else {
+                rises[key] = nil
+            }
             guard let held = last[key], let before = panelAmount(held), value < before - lastDigit(of: text) - lastDigit(of: held) else {
                 last[key] = text
                 doubts[key] = nil
@@ -190,17 +211,23 @@ struct SurvivalJob: Sendable {
     var trip: Int
     var title: String?
     var crop: CGRect?
-    var image: CGImage
+    var image: CGImage?
+    /// Where the screenshot waits while the readers are behind (`ReadPipeline.park`).
+    var parkedAt: String? = nil
 }
 
 extension ReadPipeline {
     /// Read on the lane the Total Enemies screenshots are, after the visit's Utility picture.
-    func read(_ job: SurvivalJob) {
+    func read(_ given: SurvivalJob) {
+        var waiting = given
+        (waiting.image, waiting.parkedAt) = park(given.image, name: given.name)
+        let job = waiting
         statsLane.async {
-            var reading = timed("readSurvival") { readSurvival(job.image, title: job.title) }
+            guard let image = self.unpark(job.image, parkedAt: job.parkedAt) else { return }
+            var reading = timed("readSurvival") { readSurvival(image, title: job.title) }
             survivalState.watch.check(&reading)
             let read = reading
-            self.writer.async { survivalRead(read, name: job.name, crop: job.crop, image: job.image) }
+            self.writer.async { survivalRead(read, name: job.name, crop: job.crop, image: image) }
         }
     }
 }

@@ -125,6 +125,13 @@ struct GemWatch: Sendable {
     }
     /// The look that takes what was seen has been made.
     mutating func clearSighting() { sighted = nil }
+    /// What was seen, handed to the look that takes it, and forgotten: taken then, or not at all
+    /// (the next sighting asks again). Nothing else clears it, and a sighting left standing kept
+    /// `peekDue` true, and the ad gem said due now, for the rest of the run.
+    mutating func takeSighting() -> (ad: Bool, floating: Bool, at: Date)? {
+        defer { sighted = nil }
+        return sighted
+    }
     /// A floating gem was searched for because it was seen, and was not found.
     mutating func floatingSightingMissed(at now: Date) { ignoreFloatingSightingsUntil = now.addingTimeInterval(rules.falseSightingQuiet) }
 
@@ -149,6 +156,7 @@ struct GemWatch: Sendable {
     mutating func newBattle() {
         floatingTaken = 0
         firstOfRun = true
+        sighted = nil
     }
 }
 

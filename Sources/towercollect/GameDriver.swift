@@ -888,6 +888,13 @@ func setUpForStats(again: Bool = false) {
         say(paint("✓", .green) + " WAVE INFO screenshotted for this wave")
     } else if !again {
         pipeline.noWaveInfo(for: currentTrip)
+    } else {
+        // The new battle's table not read: the old battle's trip is ended all the same, and its
+        // last wave forgotten. Kept, the new battle's first wave is lower than it, and `newWave`
+        // counts the battle `restartBattle` has already counted a second time.
+        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds())
+        pipeline.battleBegins()
+        lastPanelKey = nil
     }
     let closed = closeModal()
     if seenWave == nil, let tile = closed?.tile, let m = firstMatch(#"Wave\s*(\d+)"#, in: tile.text) { seenWave = Int(m[1]) }
@@ -1075,13 +1082,14 @@ func restartBattle() -> Bool {
     // (By HOME, the click on BATTLE is `pauseAtOnce`'s, and so is the news of it.)
     if by == "RETRY" { recordEvent("battleStarted", ["by": by, "battle": driver.battles]) }
     keepExport(.start)
-    pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
-    if stopRequested { stopNow() }
-    setUpForStats(again: true)
-    // The new battle's counts start again, and so do the things counted by the battle.
+    // The new battle's counts start again, and so do the things counted by the battle: before
+    // the set-up, whose WAVE INFO row carries the battle's context (a tournament's, or not).
     driver.gems.newBattle()
     driver.perks.newBattle()
     driver.tournament.newBattle()
+    pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
+    if stopRequested { stopNow() }
+    setUpForStats(again: true)
     driver.waveSeenAt = Date()
     driver.stallChecks = 0
     statsSearchFailedAt = nil

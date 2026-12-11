@@ -138,6 +138,9 @@ import Testing
     @Test func aCardsSuffixReadAsASmallCyrillicLetterIsItsSuffix() {
         #expect(cardValue("403.80м")?.number == 403_800_000)
         #expect(cardValue("78.11฿")?.number == 78_110_000_000)
+        // The s suffix (10^21) before a unit; alone, an s is seconds.
+        #expect(cardValue("1.25s/sec")?.number == 1.25e21 && cardValue("1.25s/sec")?.unit == "/sec")
+        #expect(cardValue("5.55s")?.number == 5.55 && cardValue("5.55s")?.unit == "s")
         // Seconds are not the s suffix.
         #expect(cardValue("5.55 sec") == CardValue(number: 5.55, unit: "s"))
     }

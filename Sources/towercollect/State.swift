@@ -7,9 +7,10 @@
 
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// What the run was started with. Written while the program starts, on the main thread, before
-/// any other thread exists; only read after that.
+/// any other thread exists; only read after that, but for `options` (behind its lock).
 final class Settings: @unchecked Sendable {
     /// Whether a reading must also pass the cross-checks between cells. Off with --no-cross-checks.
     var crossChecksEnabled: Bool = true
@@ -22,7 +23,15 @@ final class Settings: @unchecked Sendable {
     /// the vote still reads whatever the matcher cannot. ("vote" was the default.)
     var readerKind: String = "auto"
     /// The options this run was started with. Set first thing, before anything reads them.
-    var options: Options = Options()
+    /// Unlike the rest they change during a run, on the driver thread (the phone's commands, the
+    /// speed it sets, a tier it is asked for), while the lanes and the writer read them: behind a
+    /// lock, so a reader never copies a String the driver is replacing. Only the driver writes, so
+    /// `options.x = y`'s read and write apart lose nothing.
+    var options: Options {
+        get { heldOptions.withLock { $0 } }
+        set { heldOptions.withLock { $0 = newValue } }
+    }
+    private let heldOptions = Mutex(Options())
     /// Whether the matcher learns from the vote. Off with --no-learning.
     var learningEnabled: Bool = true
     /// Whether what is learned is also written to `learnedPath`. On while capturing; off when old

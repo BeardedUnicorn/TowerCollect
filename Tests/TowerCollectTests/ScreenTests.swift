@@ -274,6 +274,20 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         #expect(!watch.peekDue(at: now, wave: 120))
     }
 
+    @Test func aSightingIsTakenOnceAndANewBattleForgetsIt() {
+        var watch = GemWatch()
+        watch.looked(at: start, claimed: 1)
+        watch.floatingLooked(at: start, wave: 100, tapped: true)
+        let now = start.addingTimeInterval(120)
+        watch.sight(ad: true, floating: false, at: now)
+        #expect(watch.takeSighting()?.ad == true)
+        #expect(watch.sighted == nil && !watch.peekDue(at: now, wave: 120))
+        #expect(watch.takeSighting() == nil)
+        watch.sight(ad: true, floating: false, at: now)
+        watch.newBattle()
+        #expect(watch.sighted == nil)
+    }
+
     @Test func aFloatingGemSeenAndThenNotFoundIsNotHeardOutForTwoMinutes() {
         var watch = GemWatch()
         watch.floatingSightingMissed(at: start)

@@ -413,7 +413,13 @@ func lateStatsLine(_ stats: StatsReading, battle: Int, tier: Int, wave: Int, sta
     var object: [String: Any] = ["kind": "lateStats", "battle": battle, "tier": tier, "wave": wave, "stats": stats.texts,
                                  "statsReader": stats.fromLayout ? "layout" : stats.byGlyph ? "glyph" : "vote", "statsAt": "end", "statsCapturedAt": statsAt]
     if let by = confirmedBy { object["confirmedBy"] = by }
-    if !stats.more.isEmpty { object["statsMore"] = stats.more }
+    // Folded onto the game's own names, as a row's are (`jsonLine`).
+    if !stats.more.isEmpty {
+        let names = stats.foldedMore
+        namesTally.withLock { $0.add(names) }
+        object["statsMore"] = names.rows
+        for (name, value) in nameFields(names, raw: "statsMoreRaw", flagged: "statsMoreFlagged", aside: "statsMoreAside") { object[name] = value }
+    }
     if !stats.moreUnread.isEmpty { object["statsMoreUnread"] = stats.moreUnread }
     if let seconds = waveSeconds { object["waveSeconds"] = (seconds * 100).rounded() / 100 }
     if let passed = passedOver, passed > 0 { object["wavesPassedOver"] = passed }
@@ -523,6 +529,10 @@ func confirmLastCount(total: Double, wave: Int?) {
     defer { unconfirmedCount = nil }
     guard let count = unconfirmedCount, count.stats.value("Total Enemies") == total, let tier = count.stats.tier,
           let counted = count.stats.wave, wave.map({ $0 == counted }) ?? true else { return }
+    // The battle is over, so no other reading of its last wave comes: its row, held for one, is
+    // written first, so the line that confirms its count comes after it (`readRun` looks back).
+    flushHeld()
+    writeReadyRows()
     append(lateStatsLine(count.stats, battle: max(1, battlesWritten), tier: tier, wave: counted, statsAt: count.at, waveSeconds: count.seconds,
                          confirmedBy: "roundStats"), to: jsonPath)
 }

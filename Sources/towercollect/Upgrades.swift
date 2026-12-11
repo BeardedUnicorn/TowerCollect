@@ -615,9 +615,14 @@ struct RunLevels: Sendable {
     }
 
     /// The upgrade's own info pop-up said its level ("Current Level 2009"): that is the level from
-    /// here on, whatever was counted, above it or below.
-    mutating func shown(_ key: UpgradeKey, level: Int) {
+    /// here on, whatever was counted, above it or below. A level the stat cannot have, below its
+    /// workshop level or above its most (`maxLevel`), is a misread and is not taken: taken, it
+    /// steered what was bought until the next export. False when it was not taken.
+    @discardableResult
+    mutating func shown(_ key: UpgradeKey, level: Int, maxLevel: Int? = nil) -> Bool {
+        guard level >= workshopLevel(key), maxLevel.map({ level <= $0 }) ?? true else { return false }
         seen[key] = level - (base[key] ?? 0) - boughtSince(key, baseAt)
+        return true
     }
 
     func boughtSince(_ key: UpgradeKey, _ date: Date) -> Int {

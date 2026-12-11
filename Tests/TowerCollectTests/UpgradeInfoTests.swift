@@ -136,6 +136,10 @@ private let table = UpgradeTable(upgrades: [
         // Bought on from there, the count goes on from it.
         levels.bought(key, levels: 5, at: Date(timeIntervalSince1970: 20))
         #expect(levels.level(key) == 1995)
+        // A level the stat cannot have is a misread, and the count stands.
+        let taken = levels.shown(key, level: 99_999, maxLevel: 6000)
+        #expect(!taken)
+        #expect(levels.level(key) == 1995)
     }
 
     @Test func theDashboardSaysTheLevelAndTheDetails() {

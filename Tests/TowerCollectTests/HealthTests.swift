@@ -29,6 +29,10 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(parseHealth("49.77b/3.04B") == nil)
         #expect(parseHealth("1375/1403/2") == nil)
         #expect(parseHealth("") == nil)
+        // A B read as an 8 makes a figure the bar never writes.
+        #expect(parseHealth("3.048/3.04B") == nil)
+        #expect(parseHealth("3.04B/3.0B") == nil)
+        #expect(parseHealth("1234.56B/3.04B") == nil)
     }
 
     @Test func theLooksWordsGiveTheBarOnlyFromItsOwnStrip() {

@@ -159,7 +159,7 @@ func noteUpgradeInfo(_ seen: Look, _ read: UpgradeInfoRead, expected: UpgradeInf
     if let upgrade = upgrade, let level = read.level, let state = driver.upgrades {
         let counted = state.levels.level(upgrade.key)
         if counted != level { fields["counted"] = counted }
-        state.levels.shown(upgrade.key, level: level)
+        if !state.levels.shown(upgrade.key, level: level, maxLevel: upgrade.maxLevel) { fields["levelRefused"] = true }
     }
     recordEvent("upgradeInfo", fields)
     // What the schedule goes by (`readScheduledInfo`).
