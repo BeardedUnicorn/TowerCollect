@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type DashStatus, type RunSummary } from '@towercollect/protocol';
-import { FakeStore, aTool, anAgent, pause, status } from './fakes.ts';
+import { FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
 
 const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
 const dashStatus = (scope: string, title = scope): Partial<DashStatus> => ({ type: 'status', scope, title });
@@ -248,6 +248,29 @@ test("the battle in hand counts toward today's totals as it goes", async () => {
   await tool.gone();
   await pause(20);
   assert.equal(store.at('history/2026-12-09T19-42-43/live'), false);
+  await agent.leave();
+});
+
+test('a capture under --no-stats, which knows no game speed, has its widget written', async () => {
+  const { agent, store, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status: watchingStatus });
+  assert.equal(store.at('widget/run/state'), 'capturing');
+  assert.equal(store.at('widget/run/speed'), undefined);
+  assert.equal(store.at('widget/run/driving'), undefined);
+  await agent.leave();
+});
+
+test('a widget that could not be written is written again, though nothing has changed', async () => {
+  const { agent, store, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  store.failWrites.add('widget');
+  await tool.say({ type: 'remoteStatus', status });
+  assert.equal(store.at('widget/run'), undefined);
+  store.failWrites.delete('widget');
+  // The same status again: the figures are those that were not written.
+  await tool.say({ type: 'remoteStatus', status });
+  assert.equal(store.at('widget/run/wave'), 320);
   await agent.leave();
 });
 

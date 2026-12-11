@@ -117,6 +117,7 @@ export class Agent {
   private historyAgain = false;
 
   private widgetWritten: string | null = null;
+  private widgetWriting: string | null = null;
   private widgetPace = new PushPace(minute);
   /// Since when, by the server's clock, the push messages have not been taken, and the alerts
   /// that were lost meanwhile; null while they are taken.
@@ -243,6 +244,7 @@ export class Agent {
       // What changed meanwhile was not written: it is as it now stands that counts.
       if (this.status) void this.store.set(branch.status, { ...this.status, updatedAt: this.store.stamp });
       this.widgetWritten = null;
+      this.widgetWriting = null;
       this.tellWidget();
       this.frames.clear();
       this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
@@ -333,9 +335,13 @@ export class Agent {
   private tellWidget(urgent = false) {
     const summary = this.summary();
     const key = widgetKey(summary);
-    if (this.up && key !== this.widgetWritten) {
-      this.widgetWritten = key;
-      void this.store.set(branch.widget, summary);
+    if (this.up && key !== this.widgetWritten && key !== this.widgetWriting) {
+      // Taken as written once it is: one the database refused is written again the next time.
+      this.widgetWriting = key;
+      void this.store.set(branch.widget, summary).then((made) => {
+        if (this.widgetWriting === key) this.widgetWriting = null;
+        if (made) this.widgetWritten = key;
+      });
     }
     if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: urgent ? 'high' : 'normal' });
   }

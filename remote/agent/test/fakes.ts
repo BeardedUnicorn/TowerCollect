@@ -15,10 +15,22 @@ export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 type Tree = { [key: string]: unknown };
 
+/// What the Firebase SDK does with a value that has `undefined` in it: it throws, and nothing is
+/// written ("set failed: value argument contains undefined in property 'widget.run.speed'").
+function refuseUndefined(what: string, value: unknown, at: string) {
+  if (value === undefined) throw new Error(`${what} failed: value argument contains undefined in property '${at}'`);
+  if (value === null || typeof value !== 'object') return;
+  for (const [key, each] of Object.entries(value)) refuseUndefined(what, each, `${at}.${key}`);
+}
+
 /// The database, in memory, with the rules of the real one that matter: no empty lists and no
-/// nulls are kept, and a watcher is told of every change under what it watches.
+/// nulls are kept, a value with `undefined` in it is refused as the SDK refuses it, and a watcher
+/// is told of every change under what it watches.
 export class FakeStore implements Store {
   tree: Tree = {};
+  /// Paths whose writes fail (the database said no), and whose reads fail.
+  failWrites = new Set<string>();
+  failReads = new Set<string>();
   readonly stamp = { '.sv': 'timestamp' };
   writes: string[] = [];
   private watchers: Array<{ path: string; take: (value: unknown) => void; last: string }> = [];
@@ -66,8 +78,17 @@ export class FakeStore implements Store {
     }
   }
 
-  async set(path: string, value: unknown) { this.writes.push(path); this.put(path, value); this.tell(); return true; }
+  async set(path: string, value: unknown) {
+    refuseUndefined('set', value, path.replaceAll('/', '.'));
+    if (this.failWrites.has(path)) return false;
+    this.writes.push(path);
+    this.put(path, value);
+    this.tell();
+    return true;
+  }
   async update(path: string, value: object) {
+    refuseUndefined('update', value, path.replaceAll('/', '.'));
+    if (this.failWrites.has(path)) return false;
     this.writes.push(path);
     for (const [key, each] of Object.entries(value)) this.put(`${path}/${key}`, each);
     this.tell();
@@ -79,7 +100,7 @@ export class FakeStore implements Store {
     return key;
   }
   async remove(path: string) { return this.set(path, null); }
-  async get(path: string) { return structuredClone(this.at(path) ?? null); }
+  async get(path: string) { return this.failReads.has(path) ? null : structuredClone(this.at(path) ?? null); }
   watch(path: string, take: (value: unknown) => void) {
     const now = JSON.stringify(this.at(path) ?? null);
     this.watchers.push({ path, take, last: now });
@@ -119,11 +140,20 @@ export class FakeMachine implements Machine {
   async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
 }
 
+/// A capture's status as the tool sends it. Swift's encoder leaves out a field that is nil: what
+/// is not known is absent here, never null.
 export const status: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: '/out/2026-12-09T19-42-43', startedAt: 1, updatedAt: 1, tier: 7, wave: 320, battle: 1,
-  cashText: null, coinsText: null, coinsPerHour: 1000, wavesPerHour: 400, gameSpeed: 5, autoRestart: true, cardPreset: null, upgradePreset: null,
+  coinsPerHour: 1000, wavesPerHour: 400, gameSpeed: 5, autoRestart: true,
   gemsGained: 0, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
 };
+
+/// The status of a capture under --no-stats: it reads the waves and drives nothing, and knows no
+/// game speed (absent, as Swift leaves it out).
+export const watchingStatus: RemoteStatus = (() => {
+  const { gameSpeed: _speed, coinsPerHour: _coins, wavesPerHour: _waves, ...rest } = status;
+  return { ...rest, driving: false };
+})();
 
 export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number } = {}) {
   const store = new FakeStore();

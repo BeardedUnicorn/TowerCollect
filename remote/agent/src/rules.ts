@@ -431,7 +431,8 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
           ...(trouble ? { trouble } : {}),
           ...(best !== undefined ? { best } : {}),
           key: `${status.folder.split('/').filter((part) => part !== '').at(-1) ?? ''}#${status.battle}`,
-          ...(status.gameSpeed !== null ? { speed: status.gameSpeed } : {}),
+          // (Absent, not null, from a tool that does not know it: Swift leaves out what is nil.)
+          ...(status.gameSpeed != null ? { speed: status.gameSpeed } : {}),
           ...(status.driving ? { driving: true as const } : {}),
         }
       : null,
