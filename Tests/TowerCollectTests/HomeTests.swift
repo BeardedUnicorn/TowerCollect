@@ -33,32 +33,63 @@ import Testing
 /// The game speed perk: the battle goes faster once it has it.
 @Suite struct SpeedPerkTests {
     @Test func theSpeedGoesUpOnceTheBattleHasThePerk() {
-        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: 5, keepSpeed: false) == 6)
-        #expect(SpeedPerk.target(taken: false, tries: 0, asked: 5, current: 5, keepSpeed: false) == nil)
+        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: 5) == 6)
+        #expect(SpeedPerk.target(taken: false, tries: 0, asked: 5, current: 5) == nil)
     }
 
     @Test func itIsTriedAFewTimesABattleAndNoMore() {
-        #expect(SpeedPerk.target(taken: true, tries: 2, asked: 5, current: 5, keepSpeed: false) == 6)
-        #expect(SpeedPerk.target(taken: true, tries: SpeedPerk.triesAtMost, asked: 5, current: 5, keepSpeed: false) == nil)
+        #expect(SpeedPerk.target(taken: true, tries: 2, asked: 5, current: 5) == 6)
+        #expect(SpeedPerk.target(taken: true, tries: SpeedPerk.triesAtMost, asked: 5, current: 5) == nil)
     }
 
     @Test func aRunAskedToGoSlowerIsLeftSo() {
-        // By --speed or the phone, or kept at the speed it was found at.
-        for speed in [1, 3, 4.5] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: speed, current: speed, keepSpeed: false) == nil) }
-        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: 5, keepSpeed: true) == nil)
+        // By --speed or the phone.
+        for speed in [1, 3, 4.5] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: speed, current: speed) == nil) }
         // Slowed further by the governor since.
-        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 4.5, current: 4, keepSpeed: false) == nil)
+        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 4.5, current: 4) == nil)
+    }
+
+    // 2026-12-11: a capture started into a T7 battle with the perk (start monitoring, then eight
+    // relaunches, all --keep-speed) found x5.0, or x4.5 after a governor's step, and kept it to the
+    // battle's end: wave 2,515 to 4,351 at x5.0 or less where x6.0 was there to be had.
+    @Test func aRunKeptAtTheSpeedItWasFoundAtIsRaisedFromAnySpeed() {
+        for found in [5, 4.5, 3, 1] {
+            let asked = SpeedPerk.asked(chosen: nil, current: found, keptAsFound: true)
+            #expect(SpeedPerk.target(taken: true, tries: 0, asked: asked, current: found) == 6)
+        }
+        // Slowed by the governor since it was found (which keeps the speed found as the chosen one).
+        let asked = SpeedPerk.asked(chosen: 4.5, current: 4, keptAsFound: true)
+        #expect(SpeedPerk.target(taken: true, tries: 0, asked: asked, current: 4) == 6)
+        // Not before the battle has the perk, and not past the tries.
+        #expect(SpeedPerk.target(taken: false, tries: 0, asked: asked, current: 4) == nil)
+        #expect(SpeedPerk.target(taken: true, tries: SpeedPerk.triesAtMost, asked: asked, current: 4) == nil)
+    }
+
+    @Test func aRunKeptAtItsSpeedIsHeldBySpeedTheUserAsks() {
+        // Asked from the phone since (`keptAsFound` false): the phone's speed is the one the perk goes by.
+        #expect(SpeedPerk.asked(chosen: 4, current: 4, keptAsFound: false) == 4)
+        #expect(SpeedPerk.target(taken: true, tries: 0, asked: 4, current: 4) == nil)
+        #expect(SpeedPerk.asked(chosen: 5, current: 4.5, keptAsFound: false) == 5)
+        // --speed, with no change since: what the run goes at.
+        #expect(SpeedPerk.asked(chosen: nil, current: 3, keptAsFound: false) == 3)
+    }
+
+    @Test func aRunFoundAtX6IsLeftThere() {
+        // Found with the perk taken (`FoundSpeed`): already as fast as it goes.
+        let kept = FoundSpeed.kept(6)!
+        let asked = SpeedPerk.asked(chosen: kept.laterBattles, current: kept.run, keptAsFound: true)
+        #expect(SpeedPerk.target(taken: true, tries: 0, asked: asked, current: kept.run) == nil)
     }
 
     // 2026-12-10: the perk was read at wave 2,750, the governor took x5.0 to x4.5 at 2,837 before
     // there was a second to raise it in, and from x4.5 it never was.
     @Test func aRunTheGovernorSlowedIsRaisedAllTheSame() {
-        for speed in [4.5, 4, 2] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: speed, keepSpeed: false) == 6) }
+        for speed in [4.5, 4, 2] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: speed) == 6) }
     }
 
     @Test func aRunThatGoesFasterIsLeftSo() {
         // Raised already, or set so from the phone (whose later battles begin at x5.0).
-        for speed in [5.5, 6] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: speed, keepSpeed: false) == nil) }
+        for speed in [5.5, 6] { #expect(SpeedPerk.target(taken: true, tries: 0, asked: 5, current: speed) == nil) }
     }
 
     @Test func thePerkIsKnownByTheListAndForgottenWithTheBattle() {
@@ -70,6 +101,28 @@ import Testing
         #expect(watch.has(SpeedPerk.index))
         watch.newBattle()
         #expect(!watch.has(SpeedPerk.index) && watch.speedTries == 0)
+    }
+}
+
+/// --keep-speed: the speed a battle is found at.
+@Suite struct FoundSpeedTests {
+    // 2026-12-11: a capture started into a battle at x6.0 (it had the perk) set it to x5.0.
+    @Test func aBattleFoundFasterThanX5HasThePerkAndKeepsItsSpeed() {
+        let kept = FoundSpeed.kept(6)
+        #expect(kept?.run == 6)
+        // The next battle has no perk yet: it starts at the fastest without it.
+        #expect(kept?.laterBattles == SpeedPerk.topWithout)
+    }
+
+    @Test func aBattleFoundAtX5OrSlowerGoesOnSo() {
+        for speed in [5, 4.5, 2, 1] {
+            let kept = FoundSpeed.kept(speed)
+            #expect(kept?.run == speed && kept?.laterBattles == nil)
+        }
+    }
+
+    @Test func aGameFoundPausedSaysNothingOfItsSpeed() {
+        #expect(FoundSpeed.kept(0) == nil)
     }
 }
 

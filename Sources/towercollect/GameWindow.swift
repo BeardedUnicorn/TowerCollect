@@ -760,6 +760,9 @@ func pickTier(_ wanted: Int) {
 /// clicks on "-" to reach zero from the speed shown (clicks past zero do nothing). The set-up
 /// that follows confirms the pause and finishes it step by step if the burst fell short.
 func pauseAtOnce(app: String, folder: String, foreground: Bool) {
+    // Read anew for each battle. Left unread here (the modal or a pop-up over the control), the
+    // set-up reads it.
+    speedFoundRead = false
     guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
     var waiting = false
     var nextStart = Date()
@@ -778,11 +781,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             clickMode = foreground ? .screen : .background
             clickWindow = window
             // --keep-speed: the game is put back to the speed it was found at.
-            if options.keepSpeed, speed.value > 0, speed.value != options.gameSpeed {
-                let found = speed.value
-                options.gameSpeed = found
-                onMain { dashboardModel.gameSpeed = found }
-            }
+            if options.keepSpeed { keepFoundSpeed(speed.value) }
             // The clicks are sent, and then the speed is read again: a battle the script has
             // just started may not be taking clicks yet, and the burst is lost. (It once was
             // sent and never checked: the set-up said "pause sent" over a game still running.)

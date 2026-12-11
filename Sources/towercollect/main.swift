@@ -133,7 +133,9 @@
 //                          utility or weapons) that tab is the one disabled; without, the game's
 //                          own last choice stands. Each battle after is started the same way, by
 //                          HOME and the main menu, not RETRY.
-//   --keep-speed           Keep the game at the speed it is found at, not at --speed's.
+//   --keep-speed           Keep the game at the speed it is found at, not at --speed's. Once
+//                          the battle has the Increase Max Game Speed perk it goes to x6.0 all
+//                          the same, unless the phone has asked for a speed since.
 //   --auto-restart         When a battle ends, click RETRY on its GAME STATS box,
 //                          set the new battle up, and carry on recording in the same folder. The
 //                          run goes on until it is stopped, or for --hours.
