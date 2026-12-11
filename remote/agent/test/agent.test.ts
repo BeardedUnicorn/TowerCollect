@@ -156,6 +156,31 @@ test('a command refused, or that fails, is marked', async () => {
   await agent.leave();
 });
 
+test('a reply that comes after the command was given up does not undo that, unless it says how it ended', async () => {
+  const { agent, store, tap, command, socketFile } = await anAgent(undefined, { toolWaitMs: 50 });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  const id = await tap('setSpeed', { speed: 6 });
+  await pause(80);
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /did not answer/);
+  // Too late to say it is under way: the phone has been told it failed.
+  await tool.say({ type: 'reply', id, state: 'running' });
+  assert.equal(command(id).state, 'failed');
+  // How it ended is news, and the speed widget that waits hears it too.
+  await tool.say({ type: 'reply', id, state: 'done', message: 'the game is at x6.0' });
+  assert.deepEqual([command(id).state, command(id).message], ['done', 'the game is at x6.0']);
+  await pause(1600);
+  assert.deepEqual(store.at('widget/asked'), { id, done: true });
+  // Said once: another reply is not heard.
+  await tool.say({ type: 'reply', id, state: 'failed', message: 'again' });
+  assert.equal(command(id).state, 'done');
+  // Nor is one for a command the agent never sent.
+  await tool.say({ type: 'reply', id: 'unknown', state: 'done' });
+  assert.equal(store.at('commands/unknown'), undefined);
+  await agent.leave();
+});
+
 test('a command an agent before this one took is said to have failed, not left as it was', async () => {
   const { agent, command } = await anAgent(({ store }) => {
     void store.set('commands/old', { type: 'setCollect', state: 'running', createdAt: Date.now() - 600_000, device: 'd' });

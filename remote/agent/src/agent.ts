@@ -17,6 +17,7 @@ import {
   type RemoteStatus,
   type RunSummary,
   type SocketHello,
+  type SocketReply,
   type ToTool,
   type ViewRequest,
   type WidgetAsked,
@@ -42,6 +43,8 @@ export interface Parts {
   elsewhere(host: string): void;
   /// How long a push message is left for the Cloud Function before it is taken back (a minute).
   pushWaitMs?: number;
+  /// How long the capture tool is given to say how a command went (three minutes).
+  toolWaitMs?: number;
 }
 
 interface Phone { online: boolean; since: number; token: string | null }
@@ -92,6 +95,9 @@ export class Agent {
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
   private taken = new Map<string, { what: string; at: number }>();
   private inHand = new Map<string, NodeJS.Timeout>();
+  /// Commands sent to the tool and given up on (it did not answer in time, or went away): how one
+  /// ended may still come, and is then said. Anything else of them is too late to hear.
+  private givenUp = new Map<string, { what: string; at: number }>();
   /// What became of the last game speed asked for: the widget that asked says so.
   private speedAsked: WidgetAsked | null = null;
 
@@ -445,14 +451,17 @@ export class Agent {
       case 'event':
         void this.tellEvent(message.event);
         break;
-      case 'reply':
+      case 'reply': {
+        const timer = this.inHand.get(message.id);
+        // Not waited for: the phone has been told it failed, or it is no command of the phone's.
+        if (!timer) return this.lateReply(message);
         if (message.state === 'done' || message.state === 'failed') {
-          const timer = this.inHand.get(message.id);
-          if (timer) clearTimeout(timer);
+          clearTimeout(timer);
           this.inHand.delete(message.id);
         }
         this.finish(message.id, message.state, message.message ?? null);
         break;
+      }
       case 'hello':
       case 'status':
       case 'panels':
@@ -522,7 +531,7 @@ export class Agent {
     this.frames.clear();
     for (const [id, timer] of this.inHand) {
       clearTimeout(timer);
-      this.finish(id, 'failed', 'the capture tool went away before it answered');
+      this.giveUp(id, 'the capture tool went away before it answered');
     }
     this.inHand.clear();
     if (this.left) return;
@@ -727,9 +736,33 @@ export class Agent {
       id,
       setTimeout(() => {
         this.inHand.delete(id);
-        this.finish(id, 'failed', 'the capture tool did not answer within three minutes');
-      }, 3 * minute),
+        this.giveUp(id, 'the capture tool did not answer within three minutes');
+      }, this.parts.toolWaitMs ?? 3 * minute),
     );
+  }
+
+  /// A command sent to the tool is said to have failed, with no answer from it.
+  private giveUp(id: string, why: string) {
+    const command = this.taken.get(id);
+    if (command) {
+      this.givenUp.set(id, command);
+      // (Kept for the last few only: a tool that never answers does not fill the agent up.)
+      for (const old of [...this.givenUp.keys()].slice(0, Math.max(0, this.givenUp.size - 50))) this.givenUp.delete(old);
+    }
+    this.finish(id, 'failed', why);
+  }
+
+  /// A reply for a command no longer waited for. How it ended is said in its place; that it is
+  /// under way is not (it would undo the "failed" the phone was told), nor is anything of a
+  /// command the agent did not send.
+  private lateReply(reply: SocketReply) {
+    const command = this.givenUp.get(reply.id);
+    if (!command || (reply.state !== 'done' && reply.state !== 'failed')) return;
+    this.givenUp.delete(reply.id);
+    const message = reply.message ?? null;
+    this.log.event('command', `${command.what} ${reply.state} after all, ${lasted(Date.now() - command.at)} after it was asked${message ? `: ${message}` : ''}`, reply.state === 'failed');
+    if (command.what === 'setSpeed') this.speedWas(reply.id, reply.state === 'done');
+    void this.store.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: this.store.stamp });
   }
 
   /// With no capture: the tool is run once to switch the card preset at the game's main menu.
