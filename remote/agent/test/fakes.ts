@@ -125,7 +125,7 @@ export const status: RemoteStatus = {
   gemsGained: 0, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true,
 };
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];
@@ -133,7 +133,7 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
   const socketFile = `${mkdtempSync(`${tmpdir()}/tc-agent-`)}/remote.sock`;
   prepare({ store, machine });
   const elsewhere: string[] = [];
-  const agent = new Agent({ store, machine, log, socketFile, machineId: 'this-mac', elsewhere: (host) => elsewhere.push(host) });
+  const agent = new Agent({ store, machine, log, socketFile, machineId: 'this-mac', elsewhere: (host) => elsewhere.push(host), ...more });
   await agent.start();
   await pause(5);
   let sent = 0;

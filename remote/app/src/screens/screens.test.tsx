@@ -4,6 +4,7 @@ import type { AgentState, RemoteStatus, WidgetSummary } from '@towercollect/prot
 import { standing } from '../App';
 import { RemoteContext, emptyData, type Remote, type RemoteData } from '../remote';
 import { History, TotalsCard } from './History';
+import { Live } from './Live';
 import { Presets } from './Presets';
 import { Start } from './Start';
 import { readWithout } from '../collect';
@@ -41,6 +42,20 @@ test('the header says how the Mac and the capture stand', () => {
   expect(standing({ ...emptyData, connected: true, agent: { ...agent, capture: 'none' } })).toEqual({ tone: 'idle', text: 'No capture running' });
   expect(standing({ ...emptyData, connected: true, agent, status })).toEqual({ tone: 'good', text: 'Tier 7 · Wave 1,383' });
   expect(standing({ ...emptyData, connected: true, agent, status: { ...status, state: 'paused' } }).tone).toBe('warn');
+});
+
+test('Live says how long alerts have not reached the phone, while the Mac is online to say it', () => {
+  const since = Date.now() - (8 * 3600_000 + 37 * 60_000);
+  const said = (state: Partial<AgentState>) => {
+    const { unmount } = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none', ...state } })}><Live go={() => {}} /></RemoteContext.Provider>);
+    const text = screen.queryByText(/^Alerts have not reached/)?.textContent ?? null;
+    unmount();
+    return text;
+  };
+  expect(said({ pushFailingSince: since })).toBe('Alerts have not reached this phone for 8h 37m. The Mac\'s log says why.');
+  expect(said({ pushFailingSince: null })).toBeNull();
+  expect(said({})).toBeNull();
+  expect(said({ online: false, pushFailingSince: since })).toBeNull();
 });
 
 test('the totals card shows today, yesterday and the week', () => {

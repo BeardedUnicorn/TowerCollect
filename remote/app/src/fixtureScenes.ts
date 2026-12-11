@@ -30,6 +30,7 @@ export const scenes: Record<string, Scene> = {
   stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
   fresh: (data) => ({ ...idle(data), status: null, hello: null, dashStatus: null, panels: null, catalog: null, widget: null, history: [], viewer: {} }),
   offline: (data) => ({ ...data, agent: data.agent && { ...data.agent, online: false, lastSeen: Date.now() - 135_000 } }),
+  unsent: (data) => ({ ...data, agent: data.agent && { ...data.agent, pushFailingSince: Date.now() - 8.6 * 3_600_000 } }),
   disconnected: (data) => ({ ...data, connected: false }),
   'panels-loading': (data) => ({ ...data, panels: null }),
   'history-loading': (data) => ({ ...data, history: [], historyLoaded: false }),

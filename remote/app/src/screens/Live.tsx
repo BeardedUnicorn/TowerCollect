@@ -148,6 +148,11 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
         </section>
       )}
 
+      {/* (While the Mac is offline that says more.) */}
+      {agent?.online && agent.pushFailingSince != null && (
+        <Notice>Alerts have not reached this phone for {duration(Date.now() - agent.pushFailingSince)}. The Mac's log says why.</Notice>
+      )}
+
       {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
 
       {status && (

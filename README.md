@@ -478,7 +478,11 @@ shown to be one's own, by the link in an email, before it is let in.
 **Notifications.** The phone is sent a push notification when a battle ends, when the
 capture stops or is started again after a crash, and when text recognition starts failing. The
 app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
-and the Cloud Function sends it; one not taken within a minute is taken back, and the log says so.
+and the Cloud Function sends it; one not taken within a minute is taken back. The log says so once,
+and again when they get through, with how long they did not and the alerts that were lost; Live
+says meanwhile how long alerts have not reached the phone. The function runs only while the
+project has an open billing account: on 2026-12-11 the account was closed, and from 03:14 nothing
+was sent (`firebase functions:log --only sendtophones` said "billing is disabled").
 
 **Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
 wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the

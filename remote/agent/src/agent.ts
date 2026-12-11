@@ -40,6 +40,8 @@ export interface Parts {
   machineId: string;
   /// Another Mac is at work for this account: this one is to leave.
   elsewhere(host: string): void;
+  /// How long a push message is left for the Cloud Function before it is taken back (a minute).
+  pushWaitMs?: number;
 }
 
 interface Phone { online: boolean; since: number; token: string | null }
@@ -116,6 +118,9 @@ export class Agent {
 
   private widgetWritten: string | null = null;
   private widgetPace = new PushPace(minute);
+  /// Since when, by the server's clock, the push messages have not been taken, and the alerts
+  /// that were lost meanwhile; null while they are taken.
+  private unsent: { since: number; lost: string[] } | null = null;
   /// The dashboard's frames are uploaded at most once every two seconds each, and only while a
   /// phone is there to see them.
   private frames: Throttle;
@@ -229,7 +234,10 @@ export class Agent {
     this.known = true;
     // Said again on every connection: the database clears it when this one drops.
     this.store.onAway(branch.agent, { online: false, lastSeen: this.store.stamp });
-    void this.store.set(branch.agent, { online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit, machine: this.parts.machineId });
+    void this.store.set(branch.agent, {
+      online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
+      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null,
+    });
     this.log.event('database', this.everUp ? `connected again after ${lasted(Date.now() - this.lostAt)}` : 'connected');
     if (this.everUp) {
       // What changed meanwhile was not written: it is as it now stands that counts.
@@ -260,7 +268,9 @@ export class Agent {
   // MARK: - Pushes
 
   /// A message to every phone, left for the Cloud Function that sends it (remote/firebase/functions).
-  /// One it does not take is taken back: an alert is not to come hours late.
+  /// One it does not take is taken back: an alert is not to come hours late. That they are not
+  /// taken is said once, and when they are again (on 2026-12-11 it was said every minute for
+  /// eight and a half hours, while the project's billing was off).
   private async push(note: Omit<OutboxNote, 'at'>) {
     const phones = [...this.phones.values()].filter((phone) => phone.token).length;
     if (phones === 0) {
@@ -273,14 +283,36 @@ export class Agent {
     const said = `${phones} ${phones === 1 ? 'phone' : 'phones'}`;
     if (note.title) this.log.event('push', `"${note.title}" sent on to ${said}`);
     else this.log.detail('push', `the widgets' figures sent on to ${said}`);
-    const timer = setTimeout(() => void this.takeBack(`${branch.outbox}/${key}`), minute);
+    const wait = this.parts.pushWaitMs ?? minute;
+    const timer = setTimeout(() => void this.takeBack(`${branch.outbox}/${key}`, note.title, wait), wait);
     timer.unref();
   }
 
-  private async takeBack(path: string) {
-    if (this.left || !this.up || (await this.store.get(path)) === null) return;
-    this.log.warn('push', 'messages are not reaching the phone: the Cloud Function that sends them is not deployed, or has failed');
+  private async takeBack(path: string, title: string | undefined, wait: number) {
+    if (this.left || !this.up) return;
+    const waiting = (await this.store.get(path)) !== null;
+    if (this.left) return;
+    if (!waiting) return this.pushesBack();
     void this.store.remove(path);
+    if (this.unsent) {
+      if (title) this.unsent.lost.push(title);
+      this.log.detail('push', title ? `"${title}" did not reach the phone either` : 'the widgets\' figures did not reach the phone either');
+      return;
+    }
+    this.unsent = { since: this.store.serverNow() - wait, lost: title ? [title] : [] };
+    void this.store.update(branch.agent, { pushFailingSince: this.unsent.since });
+    this.log.warn('push', 'messages are not reaching the phone: the Cloud Function left one unsent for a minute. It is not deployed, it is failing, or the Firebase project\'s billing is off: `firebase functions:log --only sendtophones` in remote/firebase says which. Said again when they get through.');
+  }
+
+  /// The Cloud Function takes the messages again.
+  private pushesBack() {
+    const unsent = this.unsent;
+    if (!unsent) return;
+    this.unsent = null;
+    void this.store.update(branch.agent, { pushFailingSince: null });
+    const { lost } = unsent;
+    const named = lost.slice(0, 5).map((title) => `"${title}"`).join(', ') + (lost.length > 5 ? ` and ${lost.length - 5} more` : '');
+    this.log.event('push', `messages reach the phone again, after ${lasted(this.store.serverNow() - unsent.since)}` + (lost.length > 0 ? `; ${lost.length === 1 ? 'this alert' : 'these alerts'} did not: ${named}` : ''));
   }
 
   private summary() {
