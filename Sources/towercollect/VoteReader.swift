@@ -624,6 +624,22 @@ let suffixPowers: [String: Int] = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 
 /// The same as numbers, written out so that each is the literal it always was (`pow` need not give it).
 let suffixUnits: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24, "O": 1e27, "N": 1e30, "D": 1e33]
 
+/// What the battle's "Boss health -X%, but boss speed +50%" perk leaves of the Boss's health
+/// (0.29 for -71.0%), from the game's list of perks as last read (Perks.swift); nil while it does
+/// not list the perk. The driver writes it, and the lanes' cross-checks read it (`cellsAgree`).
+let bossPerkKept = Mutex<Double?>(nil)
+
+/// The part of the Boss's health a list of perks, as read, says the Boss health perk leaves.
+/// Nil when no line is that perk, or its figure is not one the perk can have.
+func bossHealthKept(in lines: [String]) -> Double? {
+    for line in lines {
+        guard let m = firstMatch(#"boss\s*health\s*[-–—−]?\s*(\d{2}(?:\.\d+)?)\s*%"#, in: line), let cut = Double(m[1]),
+              (50...95).contains(cut) else { continue }
+        return 1 - cut / 100
+    }
+    return nil
+}
+
 struct Reading: Sendable {
     var tier: Int? = nil
     var panelWave: Int? = nil
@@ -856,13 +872,21 @@ struct Reading: Sendable {
     /// The Boss row has four forms, from two trade-off perks seen in one tier 1 run. "Boss health
     /// -70.3%, but boss speed +50%" (wave 1500) takes health from 20 times Basic to 5.93 times and
     /// speed from the Protector's to the Tank's. "Bosses have x8 health" (wave 5638) multiplies
-    /// either by eight. The -70.3% is that account's figure; another account's may differ.
+    /// either by eight. The -70.3% is that account's figure then, and the perk grows: by 2026-12-11
+    /// it was -71.0%, 46.31 times Basic at wave 3690 of a tier 7 run, which -70.3%'s 47.44 did
+    /// not let by. Every wave of that battle was then left to the vote, whose load hung text
+    /// recognition until the tool gave up. The perk's own figure, from the game's list of perks
+    /// (`bossPerkKept`), is let by as well.
     ///
     /// Ray's attack was Basic's in every reading up to game build 1301. From build 1320 (v30) it
     /// is twice Basic's: 3.65B beside 1.82B at wave 1505 and 3.75B beside 1.87B at wave 1521, on
     /// all 13 waves of the Tier 7 run of 2026-12-07 19:21. Either is taken, so a run recorded
     /// before the update still reads complete when it is read again.
-    var cellsAgree: Bool {
+    var cellsAgree: Bool { cellsAgree(bossHealthKept: bossPerkKept.withLock { $0 }) }
+
+    /// The same, with `bossHealthKept` the part of the Boss's health the battle's "Boss health
+    /// -X%" perk leaves (`bossPerkKept`), when the game's list of perks has it.
+    func cellsAgree(bossHealthKept: Double?) -> Bool {
         func cell(_ name: String, _ column: Int) -> String? {
             guard let values = enemies[name], values.count > column else { return nil }
             return values[column]
@@ -909,7 +933,7 @@ struct Reading: Sendable {
             guard let own = range("Ray", 2), let base = range("Basic", 2), base.low > 0 else { return false }
             return 2 * base.low * (1 - 1e-6) < own.high && 2 * base.high * (1 + 1e-6) > own.low
         }
-        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44])
+        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44] + (bossHealthKept.map { [20 * $0, 160 * $0] } ?? []))
             && multiple("Protector", [0.6]) && multiple("Vampire", [2])
             && massFractionsOfSaboteur.allSatisfy { massFraction($0.name, $0.fraction) }
     }

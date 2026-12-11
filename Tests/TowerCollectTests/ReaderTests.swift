@@ -192,6 +192,33 @@ func waveFifteenTwentyOne() -> Reading {
         }
     }
 
+    /// Tier 7, wave 3715 of 2026-12-11, with "Boss health -71.0%, but boss speed +50%" taken at
+    /// wave 3690: the Boss is 46.30 times Basic, which only the perk's own figure lets by.
+    @Test func aBossUnderTheBossHealthPerkAgreesByThePerksOwnFigure() {
+        var reading = Reading()
+        reading.tier = 7
+        reading.panelWave = 3715
+        reading.enemies = [
+            "Basic": ["40%", "256.79q", "50.33B", "3.96", "1.05"], "Fast": ["20%", "256.79q", "50.33B", "15.44", "1.05"],
+            "Tank": ["19%", "1.28Q", "50.33B", "2.38", "5.10"], "Ranged": ["17%", "256.79q", "151.00B", "4.75", "1.05"],
+            "Boss": ["0%", "11.89Q", "50.33B", "2.38", "13.00"], "Protector": ["4%", "154.07q", "50.33B", "1.58", "2.10"],
+            "Vampire": ["21%", "513.59q", "50.33B", "1.58", "200.00"], "Scatter": ["21%", "513.59q", "25.16B", "2.38", "200.00"],
+            "Ray": ["21%", "256.79q", "100.67B", "1.58", "500.00"], "Saboteur": ["0%", "5.13Q", "0.00", "8.32", "1000.00"],
+            "Commander": ["0%", "5.13Q", "0.00", "0.79", "1000.00"], "Overcharge": ["0%", "5.13Q", "500.92", "0.79", "1000.00"],
+        ]
+        #expect(!reading.cellsAgree(bossHealthKept: nil))
+        let kept = bossHealthKept(in: ["x1.60 Cash Bonus", "Boss health -71.0%, but boss speed +50%"])
+        #expect(kept.map { abs($0 - 0.29) < 1e-9 } == true)
+        #expect(reading.cellsAgree(bossHealthKept: kept))
+        // A Boss misread by a digit is still not let by.
+        reading.enemies["Boss"]![1] = "11.39Q"
+        #expect(!reading.cellsAgree(bossHealthKept: kept))
+        // No such perk listed, or a figure the perk cannot have.
+        #expect(bossHealthKept(in: ["x1.60 Damage", "Bounce Shot +2"]) == nil)
+        #expect(bossHealthKept(in: ["Boss health -7.10%, but boss speed +50%"]) == nil)
+        #expect(bossHealthKept(in: ["Boss health 70.3%, but boss speed +50%"]).map { abs($0 - 0.297) < 1e-9 } == true)
+    }
+
     @Test func aRayWhoseAttackIsNeitherBasicsNorTwiceItIsIncomplete() {
         var reading = waveFifteenTwentyOne()
         reading.enemies["Ray"]![2] = "3.15B"
