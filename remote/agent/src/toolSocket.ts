@@ -5,10 +5,10 @@
 // time; which of two it is, `mayAttach` says (rules.ts). Every tool tries again when it is let go.
 
 import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { createServer, type Server, type Socket } from 'node:net';
+import { connect, createServer, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
 import type { FromTool, SocketHello, ToTool } from '@towercollect/protocol';
-import { LineSplitter, mayAttach } from './rules.ts';
+import { LineSplitter, mayAttach, someoneListens } from './rules.ts';
 
 export interface AttachedTool {
   readonly hello: SocketHello;
@@ -48,16 +48,17 @@ export class ToolSocket {
 
   get tool(): AttachedTool | null { return this.now; }
 
-  /// Listens, in place of whatever file was left there. Rejects when it cannot.
-  listen(path: string): Promise<void> {
-    return new Promise((done, fail) => {
+  /// Listens, in place of a file left there by an agent that is gone. Rejects when it cannot, and
+  /// when an agent is listening there: two started together each found no other before they
+  /// signed in (main.ts), and the second would have taken the file from the first.
+  async listen(path: string): Promise<void> {
+    mkdirSync(dirname(path), { recursive: true });
+    if (existsSync(path)) {
+      if (await someoneListens(path, (at) => connect(at))) throw new Error(`another agent is already listening on ${path}: stop that one first`);
+      unlinkSync(path);
+    }
+    await new Promise<void>((done, fail) => {
       this.server.once('error', fail);
-      try {
-        mkdirSync(dirname(path), { recursive: true });
-        if (existsSync(path)) unlinkSync(path);
-      } catch (problem) {
-        return fail(problem);
-      }
       this.server.listen(path, () => {
         this.server.off('error', fail);
         this.server.on('error', (problem) => this.handlers.trouble(`the socket: ${problem.message}`));
@@ -67,7 +68,7 @@ export class ToolSocket {
   }
 
   close() {
-    this.server.close();
+    if (this.server.listening) this.server.close();
     this.now?.socket.destroy();
   }
 
