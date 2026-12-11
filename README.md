@@ -103,8 +103,8 @@ What has been screenshotted is read and written before it leaves. A `kill`, and 
 closing, stop it the same way.
 
 When the tool has driven the game, the last lines it prints account for its waves: how many were written, how many wave
-numbers the game never showed (its Wave Skip card), how many it showed that have no row, and how
-long the tool held the game paused.
+numbers the game never showed (its Wave Skip card), how many the tool passed over (see "What the
+tool does to the game"), how many the game showed that have no row, and how long the tool held the game paused.
 
 ## What it writes
 
@@ -115,7 +115,7 @@ own game and is kept out of git.
 |---|---|
 | `run.json` | What the run was made with, written once at its start: `schema`, the tool's `commit`, the `arguments`, the reader, the look interval, the game speed, the window's size, the start time with its zone, and the game's build (`gameVersion`, from its export), and `sdkVersion`, the TheTowerSDK the catalogs it names things by were written from. A start after a crash adds `relaunch` (`count`, `reason`) and, when the folder before it was written to within five minutes, `continues`: that folder's name, the run this one carries on. |
 | `continues` | Only in a folder started by hand in the middle of a battle the folder before it was in: that folder's name, written at the first wave, when the wave showed it (see "Runs and battles"). |
-| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`: a wave lower than the row before's begins the next; where the driver counts another, the one events, sweeps and export copies say, the row has it as `driverBattle` and the log says so) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). What the battle was: `tournament: true` in a tournament, with `heatBarWave` (the first number on the bar above the modal, which there is the heat's and not the wave: it is not held to the panel, and no row is called stale by it), `gameSpeed`, the speed the game's control last showed, and `coinMultiplier`, the coin multiplier the battle screen showed at the battle's set-up (see "The coin multiplier and All Coins Bonuses"). The tower's damage and regeneration as the battle screen showed them on the wave's look with the modal closed: `towerStrip` (`damage`, `regen`, each with its value, and `capturedAt`; see "The tower's stats"). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields; one with `"confirmedBy": "roundStats"` is a battle's last count that did not read completely and that the game's ROUND STATS gave the same Total Enemies for. A row whose wave was under way when the run stopped has `"statsAt": "stop"`: its count is part of the wave. |
+| `readings.jsonl` | One line per wave: tier, wave, every enemy's five values as the panel wrote them, active enemies, spawn rate, the two skip counters, `complete`, which reader read it, and `stats` (the STATS counts for that wave) when there are any, with `statsMore` (the other rows on that screenshot, under the game's own names; `statsMoreRaw` says which were changed, see "Names"). Where the wave stands: `battle` (1, 2, … under `--auto-restart`: a wave lower than the row before's begins the next; where the driver counts another, the one events, sweeps and export copies say, the row has it as `driverBattle` and the log says so) and `wavesSkippedBefore` (wave numbers the title jumped over to reach it, seen as it happened) or `wavesUnseenBefore` (wave numbers that went by while the tool was away from the title: skipped, or played unseen), and `wavesPassedOver` (waves after it the tool let by, which the row covers too: see "A wave number with no row"). When its figures were taken: `statsCapturedAt` (the count's screenshot, to the millisecond) and `waveSeconds` (how long the wave showed, less any pause the tool made). What the battle was: `tournament: true` in a tournament, with `heatBarWave` (the first number on the bar above the modal, which there is the heat's and not the wave: it is not held to the panel, and no row is called stale by it), `gameSpeed`, the speed the game's control last showed, and `coinMultiplier`, the coin multiplier the battle screen showed at the battle's set-up (see "The coin multiplier and All Coins Bonuses"). The tower's damage and regeneration as the battle screen showed them on the wave's look with the modal closed: `towerStrip` (`damage`, `regen`, each with its value, and `capturedAt`; see "The tower's stats"). And how the capture went: `tabVisitSeconds` (time away from STATS at WAVE INFO), `readerSeconds` (what the reader took), `readSeconds` (screenshot to written row, which waits for the wave to end) and `learned` (drawings learned so far). A count that was read after its wave's row had been written is a line of its own, `"kind": "lateStats"`, with the `battle`, `tier` and `wave` of its row and the row's `stats` fields; one with `"confirmedBy": "roundStats"` is a battle's last count that did not read completely and that the game's ROUND STATS gave the same Total Enemies for. A row whose wave was under way when the run stopped has `"statsAt": "stop"`: its count is part of the wave. |
 | `readings.csv` | The same waves as a table: the twelve chances, Basic's health, attack, speed and mass, the counters, and `battle` last. |
 | `stats.csv` | One STATS reading per wave, the one written with the wave (complete or not): Total Enemies, the twelve types, Summoned Enemies, and `battle` last. |
 | `utility.csv` | Unless `--no-stats`, one line per wave the Utility section was read for (the wave's row in `readings.jsonl` also has `counts`: the Counts section's Second Wind and Demon Mode, read on the same screenshot): `RecoveryPackages`, `FreeAttackUpgrade`, `FreeDefenseUpgrade`, `FreeUtilityUpgrade`, `EnemyAttackLevelsSkipped`, `EnemyHealthLevelsSkipped` (running counts for the battle, as written), with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `utility` (an object keyed by the game's row names), `utilityCapturedAt` (to the millisecond), `utilityReader` (`glyph` or `vote`), `utilityComplete`, `utilitySuspect` (counts left out, and why) and `utilitySkipsDiffer` (see "Utility, every wave"). A run made before 2026-12-05, when Utility was a visit away from Total Enemies, also has `utilityVisitSeconds` (how long the list was away for it) and `utilityOverran` (the wave turned meanwhile). It is a file of its own because these counts have their own screenshot and time; `stats.csv` stays one Total Enemies reading a line. |
@@ -172,9 +172,12 @@ for it.
 appears: the game goes from wave 3 to wave 5. Those are counted (`wavesSkippedBefore` on the next
 row). A jump the tool finds after a while without reading the wave (an upgrade visit, a perk read,
 a wave's cycle that ran long) is counted apart (`wavesUnseenBefore`): those waves were skipped, or were played
-while it was away, and the title cannot say which. A gap between two rows beyond both counts is a
-wave the game did show and the tool did not record; the closing lines and the Capture view say how
-many there were.
+while it was away, and the title cannot say which. Faster than x5.0 the tool lets some waves by
+(see "What the tool does to the game"): those are counted too, as `wavesPassedOver` on the row
+before. That row stands for them as well as its own wave: its count and its cash are as the last
+of them ended, its `waveSeconds` is the length of them all, and so are the lines of `health.csv`
+and `cash.csv` that say its wave. A gap between two rows beyond these counts is a wave the game did
+show and the tool did not record; the closing lines and the Capture view say how many there were.
 
 **A game that stands still.** The tool pauses the game for a battle's set-up, a visit to the
 upgrade panel and a perk choice, and sets its speed again afterwards whether or not it could read
@@ -306,7 +309,7 @@ plain log.
     tier, battles, best wave, waves, time, coins, coins an hour, cells, gems. `,` and `.` pick a
     run and Enter opens it (as `{` and `}` do from any view); the capture goes on meanwhile.
   - **Capture:** a strip with a cell for each wave showing how it was read (by glyph, by vote,
-    incomplete, not at all, or skipped by the game), for both tabs; the seconds each wave took;
+    incomplete, not at all, or skipped by the game or the tool), for both tabs; the seconds each wave took;
     the seconds the driver was away from STATS at WAVE INFO, against the wave's length; the
     seconds from a screenshot to its written row; the share of readings that needed the vote
     beside the drawings learned; and an account of the waves, the pauses and the disk.
@@ -681,10 +684,18 @@ from home, not paused: at most every three waves, never under x1, and the next b
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
 
 Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
-fastest it then goes by halves, and each pause of the tool's puts it back to that. It is slowed
-again as above if the cycles do not fit. The next battle starts at `--speed`. `gameSpeedRaised` in
-`events.jsonl` says when. A run that goes slower than x5.0, or is started with `--keep-speed` or
+fastest it then goes by halves (from x4.5 or less, if it had been slowed as above), and each pause
+of the tool's puts it back to that. The next battle starts at `--speed`. `gameSpeedRaised` in
+`events.jsonl` says when. A run asked to go slower than x5.0, or started with `--keep-speed` or
 `--no-perk-list`, is left at its speed.
+
+A wave at x6.0 lasts about six and a half seconds, which a cycle only just fits in. Faster than
+x5.0 the game is not slowed for it: **some waves are passed over** instead. One is when the cycle
+before ran into it, and one after four waves filmed with no second left over; never two running.
+The tool stays at home for it, with the health bar, the cash, gems, perks and upgrade visits as
+ever, and films the next. What only the film and WAVE INFO give (Second Wind's and Demon Mode's
+counts with them) then comes a wave later. At x5.0 or less a wave is passed over only for the list
+after a perk, when the waves have left no time to read it.
 
 - Clicks go to the game in the background: the mouse is left alone and the game window can sit
   behind other windows, but not minimised. `--click-probe` checks that this works on your system,

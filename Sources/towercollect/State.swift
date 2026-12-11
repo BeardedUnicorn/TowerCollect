@@ -140,6 +140,8 @@ final class Recording: @unchecked Sendable {
     var statsMeta: [String: (trip: Int, at: String)] = [:]
     /// How long the title showed each finished trip's wave, less the time the game stood paused.
     var tripSeconds: [Int: Double] = [:]
+    /// How many waves after its own each finished trip covers: those passed over (`WavePass`).
+    var tripPassedOver: [Int: Int] = [:]
     /// Rows written without their STATS reading because it had not come in time, by trip: the
     /// battle, tier and wave each was written as. A reading that comes later is written as a
     /// `lateStats` line. And whether that has been said this run.
@@ -238,8 +240,10 @@ final class Driver: @unchecked Sendable {
     /// place a wave begins comes here. One of them once left the last wave's count standing, and
     /// the new wave had fewer second looks, or none.)
     ///
-    /// `away` is how long the driver had not seen the title when this look showed the new wave.
-    func startNextTrip(_ key: String, away: Double = 0) {
+    /// `away` is how long the driver had not seen the title when this look showed the new wave, and
+    /// `passed` how many waves the tool let by on the way to it (`WavePass`): the tile's word, so no
+    /// more of them are counted than the title has jumped.
+    func startNextTrip(_ key: String, away: Double = 0, passed: Int = 0) {
         // A title that jumps a wave or more under the driver's eye: the game never showed the
         // ones between (the Wave Skip card). A jump found after a while without reading the wave
         // (an upgrade visit, a perk read, a wave's cycle that ran long) says less: the waves between were skipped or
@@ -248,14 +252,19 @@ final class Driver: @unchecked Sendable {
         // 689 to its 680 on 2026-12-03.) A lower wave is a new battle.
         tripSkippedBefore = 0
         tripUnseenBefore = 0
+        tripPassedBefore = 0
         if let before = wave, let now = titleWave(key) {
             if now > before + 1 {
-                if WaveJump.seen(away: away, speed: options.gameSpeed, interval: options.interval) {
-                    tripSkippedBefore = now - before - 1
+                tripPassedBefore = min(passed, now - before - 1)
+                wavesPassedOver += tripPassedBefore
+                if now - before - 1 == tripPassedBefore {
+                    // Every wave between was passed over.
+                } else if WaveJump.seen(away: away, speed: options.gameSpeed, interval: options.interval) {
+                    tripSkippedBefore = now - before - 1 - tripPassedBefore
                     wavesNotShown += tripSkippedBefore
                     wavesNotShownThisBattle += tripSkippedBefore
                 } else {
-                    tripUnseenBefore = now - before - 1
+                    tripUnseenBefore = now - before - 1 - tripPassedBefore
                     wavesUnseen += tripUnseenBefore
                     wavesUnseenThisBattle += tripUnseenBefore
                 }
@@ -264,7 +273,7 @@ final class Driver: @unchecked Sendable {
                 wavesUnseenThisBattle = 0
             }
         }
-        tripsBegun += 1
+        tripsBegun += 1 + tripPassedBefore
         lastTripSeconds = currentTrip > 0 ? tripSeconds() : nil
         tripBeganAt = Date()
         tripHeld = 0
@@ -282,8 +291,8 @@ final class Driver: @unchecked Sendable {
     /// How long the trip before this one lasted, less the tool's pauses: the last wave's length,
     /// timed whether or not anything watched it end.
     var lastTripSeconds: Double? = nil
-    /// Waves the title has shown (each is a trip), and wave numbers it jumped over: in the run,
-    /// and in the battle under way.
+    /// Waves the game has shown (each is a trip, but for those passed over), and wave numbers the
+    /// title jumped over: in the run, and in the battle under way.
     var tripsBegun: Int = 0
     /// Wave numbers the title jumped over to reach the wave of the trip under way.
     var tripSkippedBefore: Int = 0
@@ -294,6 +303,10 @@ final class Driver: @unchecked Sendable {
     var tripUnseenBefore: Int = 0
     var wavesUnseen: Int = 0
     var wavesUnseenThisBattle: Int = 0
+    /// Waves the tool let by unfilmed (`WavePass`): on the way to the trip under way, which the
+    /// trip before it covers, and in the run.
+    var tripPassedBefore: Int = 0
+    var wavesPassedOver: Int = 0
     /// When a look last showed the title.
     var titleSeenAt: Date = Date()
     /// Everything the tool has paused the game for this run, in seconds.
@@ -443,6 +456,7 @@ var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.fi
 var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
 var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
+var tripPassedOver: [Int: Int] { get { recording.tripPassedOver } set { recording.tripPassedOver = newValue } }
 var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }
 var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
 var unconfirmedCount: (stats: StatsReading, at: String, seconds: Double?)? { get { recording.unconfirmedCount } set { recording.unconfirmedCount = newValue } }

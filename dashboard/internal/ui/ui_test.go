@@ -211,8 +211,8 @@ func TestAStripCellTakesTheWorstOfItsWaves(t *testing.T) {
 	if len(row) != 100 || row[2] != '▒' || row[50] != '×' || row[99] != '█' {
 		t.Fatalf("%q", string(row))
 	}
-	// The counts are by wave, not by cell; a wave the game skipped is said only when there is one.
-	for _, piece := range []string{"█ 397 by glyph", "▒ 1 by vote", "× 1 incomplete", "· 0 no reading", "╌ 1 skipped by the game"} {
+	// The counts are by wave, not by cell; a skipped wave is said only when there is one.
+	for _, piece := range []string{"█ 397 by glyph", "▒ 1 by vote", "× 1 incomplete", "· 0 no reading", "╌ 1 skipped"} {
 		if !strings.Contains(text, piece) {
 			t.Errorf("no %q in %s", piece, text)
 		}

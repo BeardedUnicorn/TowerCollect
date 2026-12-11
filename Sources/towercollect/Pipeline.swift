@@ -239,9 +239,9 @@ final class ReadPipeline: @unchecked Sendable {
         statsLane.async { self.writer.async { confirmLastCount(total: total, wave: wave) } }
     }
 
-    func finishTrip(_ trip: Int, seconds: Double? = nil) {
+    func finishTrip(_ trip: Int, seconds: Double? = nil, passedOver: Int = 0) {
         // The wave's length is the driver's own figure and waits for no reading.
-        if let seconds = seconds { writer.async { tripLasted(trip, seconds: seconds) } }
+        if let seconds = seconds { writer.async { tripLasted(trip, seconds: seconds, passedOver: passedOver) } }
         statsLane.async { self.writer.async { tripFinished(trip) } }
     }
 

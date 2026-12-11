@@ -61,6 +61,35 @@ import Testing
         #expect(model.gains.first { $0.wave == 51 }?.spawnRate == 11)
     }
 
+    /// Faster than x5.0 a wave may go by unfilmed, and the count of the one before covers it.
+    @Test func wavesPassedOverAreNotMissedAndTheirEnemiesAreSpread() {
+        let model = CaptureModel()
+        // Waves 1 to 10 filmed, then every other one.
+        for wave in Array(1...10) + Array(stride(from: 11, through: 19, by: 2)) {
+            let passed = wave > 10 ? 1 : 0
+            var record = WaveRecord(tier: 1, wave: wave)
+            record.skippedBefore = 0
+            record.passedOver = passed
+            var stats = StatsRecord(wave: wave, atEnd: true)
+            stats.passedOver = passed
+            stats.counts = ["Total Enemies": 40 * Double(wave + passed), "Basic": 28 * Double(wave + passed)]
+            model.record(record, stats: stats)
+        }
+        #expect(model.gains.map { $0.wave } == Array(1...20))
+        #expect(model.gains.allSatisfy { $0.total == 40 })
+        #expect(model.passedOverThisBattle == 5)
+        #expect(model.unreadThisBattle == 0)
+        // None of them shows as a wave with no reading.
+        let health = model.health(cells: 100)
+        #expect(health.waveInfoCounts == [15, 0, 0, 0, 4])
+        #expect(health.statsCounts == [15, 0, 0, 0, 4])
+        // A wave that was shown and lost is still said.
+        var later = WaveRecord(tier: 1, wave: 22)
+        later.skippedBefore = 0
+        model.record(later)
+        #expect(model.unreadThisBattle == 1)
+    }
+
     @Test func aWaveShownEarlyTakesItsCountLaterWithoutBecomingANewWave() {
         // The dashboard is given a wave when it is read, and again with its count when it ends,
         // by which time the next wave is already showing.

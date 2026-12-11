@@ -263,12 +263,12 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
         if plainLastTotal == nil, stats.atEnd, stats.wave == 1 { plainLastTotal = (0, 0) }
         if let last = plainLastTotal, stats.wave > last.wave, total >= last.total {
             let amount = "+" + grouped(total - last.total)
-            let single = stats.wave - last.wave == 1
+            let single = stats.lastWave - last.wave == 1
             let during = stats.atEnd ? (single ? " in W\(stats.wave)" : " since W\(last.wave)") : (single ? " in W" : " since W") + String(last.wave)
             gain = paint(amount, .bold, .green) + paint(during, .dim) + String(repeating: " ", count: max(0, 14 - amount.count - during.count))
         }
         line += bar + padLeft(grouped(total), 7) + "  " + gain
-        plainLastTotal = (stats.wave, total)
+        plainLastTotal = (stats.lastWave, total)
         readers += "/" + (stats.byGlyph ? "glyph" : "vote")
     }
     line += bar + (readers.contains("vote") ? paint(readers, .yellow) : paint(readers, .dim))
@@ -284,6 +284,8 @@ private func plainLine(wave: WaveRecord, stats: StatsRecord?, capturedAt: String
     // Wave numbers the game never showed on the way to this one (its Wave Skip card).
     if let skipped = wave.skippedBefore, skipped > 0 { line += "  " + paint("⤼ \(skipped) skipped", .dim) }
     if let unseen = wave.unseenBefore, unseen > 0 { line += "  " + paint("⤼ \(unseen) not seen", .dim) }
+    // Waves after this one the tool let by unfilmed (`WavePass`).
+    if let passed = wave.passedOver, passed > 0 { line += "  " + paint("⤼ the next \(passed == 1 ? "" : "\(passed) ")passed over", .dim) }
     if !wave.complete { line += "  " + paint("✗ incomplete read", .bold, .red) }
     if let header = stale { line += "  " + paint("⚠ panel is stale: header shows \(header)", .magenta) }
     if wave.complete { plainPrevious = wave }

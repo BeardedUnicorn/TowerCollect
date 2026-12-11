@@ -385,7 +385,7 @@ export interface DashTable { cols: DashColumn[]; rows: DashRow[]; keep: 'head' |
 /// `pts` are [x, value] pairs: x is a wave unless the block's `x` says "battle".
 export interface DashSeries { name: string; c: string; pts: number[][] }
 export interface DashBar { name: string; c: string; cur: number; base: number }
-/// One state to a wave: 0 by glyph, 1 by vote, 2 incomplete, 3 no reading, 4 never shown.
+/// One state to a wave: 0 by glyph, 1 by vote, 2 incomplete, 3 no reading, 4 skipped (never shown, or passed over by the tool).
 export interface DashStripRow { label: string; states: number[] }
 export interface DashSectionRow { label: string; value: string; odd?: boolean }
 export interface DashSection { name: string; rows: DashSectionRow[] }

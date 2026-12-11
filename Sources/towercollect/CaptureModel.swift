@@ -55,6 +55,9 @@ struct WaveRecord: Sendable {
     /// Wave numbers the title was found past when the driver came back to it (from the upgrade
     /// panel, a sweep, a gem): skipped, or played unseen.
     var unseenBefore: Int? = nil
+    /// Waves after this one the tool passed over (`WavePass`): its length, its cash and its count
+    /// cover them too.
+    var passedOver: Int? = nil
     /// The cash and the coins at the wave's last reading of the top left (Cash.swift), as
     /// written and as numbers. Nil where a run did not record them.
     var cashText: String? = nil
@@ -75,6 +78,10 @@ struct StatsRecord: Sendable {
     /// Whether the count was read as the wave ended (the tool dwelling on STATS), and so includes
     /// that wave's enemies; false for one read as the wave began.
     var atEnd = false
+    /// Waves after `wave` the count covers too: those the tool passed over (`WavePass`).
+    var passedOver = 0
+    /// The last wave the count covers.
+    var lastWave: Int { wave + passedOver }
     /// The other sections' rows on the same screenshot, by "Section/Label", as written
     /// ("Coins/Coins Earned": "691.84M"). Not checked against anything.
     var more: [String: String] = [:]
@@ -695,15 +702,15 @@ final class CaptureModel {
         // The difference between two readings is what the waves between them added (which waves
         // depends on when the count was read: see below). A count that is lower than the last
         // is a new battle.
-        if let previous = latestStats, let before = previous.counts["Total Enemies"], reading.wave > previous.wave, total >= before {
-            let span = Double(reading.wave - previous.wave)
+        if let previous = latestStats, let before = previous.counts["Total Enemies"], reading.wave > previous.lastWave, total >= before {
+            let span = Double(reading.lastWave - previous.lastWave)
             var parts: [String: Double] = [:]
             for (name, count) in reading.counts where name != "Total Enemies" {
                 parts[name] = (count - (previous.counts[name] ?? 0)) / span
             }
             // A count read as a wave begins was added by the waves before it; one read as a wave
             // ends, by the waves up to and including it.
-            for wave in reading.atEnd ? Array((previous.wave + 1)...reading.wave) : Array(previous.wave..<reading.wave) {
+            for wave in reading.atEnd ? Array((previous.lastWave + 1)...reading.lastWave) : Array(previous.lastWave..<reading.lastWave) {
                 let rate = waves.last { $0.wave == wave }?.spawnRate ?? waves.last { $0.wave <= wave }?.spawnRate
                 gains.append(WaveGain(wave: wave, total: (total - before) / span, parts: parts, spawnRate: rate))
             }
@@ -872,7 +879,8 @@ final class CaptureModel {
     }
 
     /// How each wave of the battle was read, squeezed to `cells` cells: 0 by glyph, 1 by vote,
-    /// 2 incomplete, 3 no reading at all, 4 never shown by the game (its Wave Skip card). A cell that covers several waves takes the worst of them.
+    /// 2 incomplete, 3 no reading at all, 4 skipped: never shown by the game (its Wave Skip card), or
+    /// passed over by the tool. A cell that covers several waves takes the worst of them.
     /// The counts are by wave, in the same order.
     func health(cells: Int) -> (waveInfo: [Int], stats: [Int], from: Int, to: Int, per: Int, waveInfoCounts: [Int], statsCounts: [Int]) {
         // (The series are of the battle in hand only: a new battle starts them afresh.)
@@ -889,11 +897,12 @@ final class CaptureModel {
         }
         let per = max(1, (span + cells - 1) / cells)
         // A wave the title jumped over was never shown by the game (4): no reading was there to
-        // be made. It is the least of a cell's states, so a cell of several waves shows what
-        // became of the ones that were shown.
+        // be made. Nor was one of a wave the tool passed over. It is the least of a cell's states,
+        // so a cell of several waves shows what became of the ones that were shown.
         for wave in battle where wave.wave >= first && wave.wave <= last {
-            guard let skipped = wave.skippedBefore, skipped > 0 else { continue }
-            for number in max(first, wave.wave - skipped)..<wave.wave {
+            let before = max(first, wave.wave - (wave.skippedBefore ?? 0))..<wave.wave
+            let after = (wave.wave...min(last, wave.wave + (wave.passedOver ?? 0))).dropFirst()
+            for number in Array(before) + Array(after) {
                 if info[number - first] == 3 { info[number - first] = 4 }
                 if counted[number - first] == 3 { counted[number - first] = 4 }
             }

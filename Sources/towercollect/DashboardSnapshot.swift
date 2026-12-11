@@ -180,6 +180,8 @@ extension CaptureModel {
         if skipped > 0 || gameSkipped != nil {
             waveFacts.append(span("\(skipped) skipped by the game" + (gameSkipped.map { " (it says \($0))" } ?? ""), "muted"))
         }
+        let passed = passedOverThisBattle
+        if passed > 0 { waveFacts.append(span("\(passed) passed over", "muted")) }
         let unread = unreadThisBattle
         if unread > 0 { waveFacts.append(span("\(unread) shown and not read", "warn")) }
         if let share = pausedShare { waveFacts.append(span(String(format: "paused %.0f%% of the run", 100 * share), share > 0.2 ? "warn" : "muted")) }
@@ -268,10 +270,10 @@ extension CaptureModel {
         // The coins each wave earned, from the last few counts only: the whole series is the Coins view's.
         let coinsByWave: [Int: Double] = {
             guard let key = coinsKey else { return [:] }
-            let recent = stats.suffix(20).compactMap { reading in reading.more[key].flatMap(figureAmount).map { (wave: reading.wave, value: $0) } }
+            let recent = stats.suffix(20).compactMap { reading in reading.more[key].flatMap(figureAmount).map { (wave: reading.wave, last: reading.lastWave, value: $0) } }
             var out: [Int: Double] = [:]
             for (before, after) in zip(recent, recent.dropFirst()) where after.wave > before.wave && after.value >= before.value {
-                out[after.wave] = (after.value - before.value) / Double(after.wave - before.wave)
+                out[after.wave] = (after.value - before.value) / Double(max(1, after.last - before.last))
             }
             return out
         }()
@@ -287,7 +289,7 @@ extension CaptureModel {
                          span(gain.map { "+" + grouped($0.total) } ?? "", "good", bold: true)]
             cells += mainTypes.map { name in span(gain?.parts[name].map { "+" + grouped($0) } ?? "", typeColour(name)) }
             cells += [span(coinsByWave[wave.wave].flatMap { $0 > 0 ? "+" + abbreviated($0) : nil } ?? "", "warn"),
-                      span((wave.seconds ?? secondsByWave[wave.wave]).map { String(format: "%.1f", $0) } ?? "", "muted"),
+                      span((wave.seconds.map { $0 / Double(1 + (wave.passedOver ?? 0)) } ?? secondsByWave[wave.wave]).map { String(format: "%.1f", $0) } ?? "", "muted"),
                       span(wave.spawnRate.map(String.init) ?? "?")]
             let reader = statsReader[wave.wave]
             let tail = [span("  " + wave.reader + "/" + (reader ?? "—"), wave.reader == "vote" || !["glyph", nil].contains(reader) ? "warn" : "muted")] + marks(wave)
@@ -825,15 +827,16 @@ extension CaptureModel {
 
     /// What became of the battle's waves, what the tool paused the game for, and the disk.
     private func accountBlocks() -> [DashBlock] {
-        let skipped = skippedThisBattle, unread = unreadThisBattle
+        let skipped = skippedThisBattle, unread = unreadThisBattle, passed = passedOverThisBattle
         let told = waves.contains { $0.skippedBefore != nil }
         var out: [DashBlock] = [
             .line("waves of this battle: \(waves.count) read"
                 + (told ? " · \(skipped) the game never showed (its Wave Skip card)" + (unseenThisBattle > 0 ? " · \(unseenThisBattle) went by while the tool was away" : "")
+                        + (passed > 0 ? " · \(passed) the tool passed over" : "")
                         + (gameSkipped.map { "; the game's own count of skipped at the last sweep: \($0)" } ?? "")
                     : " · this run's rows do not say which wave numbers the game skipped"), nil),
             .line(unread > 0 ? "\(unread) wave\(unread == 1 ? "" : "s") the game showed \(unread == 1 ? "has" : "have") no row: lower --speed if this grows"
-                : told ? "every wave the game showed has a row" : "", unread > 0 ? "warn" : "good"),
+                : told ? "every wave the game showed has a row" + (passed > 0 ? ", but for those passed over" : "") : "", unread > 0 ? "warn" : "good"),
             .line("the game paused for the tool: \(pauses.sweeps) sweep\(pauses.sweeps == 1 ? "" : "s") of STATS, \(ageText(pauses.sweepSeconds))"
                 + " · \(pauses.visits) visit\(pauses.visits == 1 ? "" : "s") to the upgrade panel, \(ageText(pauses.visitSeconds))"
                 + (pausedShare.map { String(format: " · %.0f%% of the run", 100 * $0) } ?? "")),

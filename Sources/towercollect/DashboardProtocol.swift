@@ -88,7 +88,7 @@ struct DashBar: Codable, Sendable, Equatable {
 struct DashStripRow: Codable, Sendable, Equatable {
     var label: String
     /// One state to a wave, from the strip's first wave: 0 by glyph, 1 by vote, 2 incomplete,
-    /// 3 no reading, 4 never shown by the game.
+    /// 3 no reading, 4 skipped: never shown by the game, or passed over by the tool.
     var states: [Int]
 }
 

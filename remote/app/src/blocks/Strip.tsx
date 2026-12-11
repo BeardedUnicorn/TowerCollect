@@ -4,7 +4,7 @@ import { chrome } from '../theme';
 import { EmptyState } from '../ui';
 import { count } from './format';
 
-const names = ['by glyph', 'by vote', 'incomplete', 'no reading', 'skipped by the game'];
+const names = ['by glyph', 'by vote', 'incomplete', 'no reading', 'skipped'];
 const colours = [chrome.live, chrome.paused, chrome.bad, chrome.text3, chrome.rule2];
 /// Which state a cell of several waves shows: the worst of them (a wave the game skipped is none).
 const rank = (state: number) => (state === 4 ? -1 : state);
