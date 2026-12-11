@@ -7,6 +7,13 @@ import {
 } from 'firebase/database';
 import type { Log } from './log.ts';
 
+/// What a read found: a value, nothing there, or nothing known (it could not be read). The last
+/// two are not the same: a note not found was taken; one that could not be looked at may not be.
+export type Read = { found: 'value'; value: unknown } | { found: 'missing' } | { found: 'error' };
+
+/// The value read, or null when there is none or it could not be read.
+export const valueOf = (read: Read): unknown => (read.found === 'value' ? read.value : null);
+
 export interface Store {
   /// The database's own time, put in a value for it to fill in as it writes it.
   readonly stamp: unknown;
@@ -18,8 +25,8 @@ export interface Store {
   /// The key it was added under, or null when it was not.
   push(path: string, value: unknown): Promise<string | null>;
   remove(path: string): Promise<boolean>;
-  /// Null when there is nothing there, or it could not be read.
-  get(path: string): Promise<unknown>;
+  /// What is there; a read that fails is said in the log, and is no value.
+  read(path: string): Promise<Read>;
   /// Calls `take` with what is there now and at every change of it.
   watch(path: string, take: (value: unknown) => void): void;
   /// Calls `take` with each child there is, and each that is added.
@@ -60,7 +67,11 @@ export function databaseStore(db: Database, root: string, log: Log, shutOut: () 
     update: (path, value) => made(`update ${named(path)}`, () => update(at(path), value)),
     push: (path, value) => tried(`add to ${named(path)}`, async () => (await push(at(path), value)).key),
     remove: (path) => made(`remove from ${named(path)}`, () => remove(at(path))),
-    get: (path) => tried(`read ${named(path)}`, async () => (await get(at(path))).val() as unknown),
+    read: async (path) => {
+      const snapshot = await tried(`read ${named(path)}`, () => get(at(path)));
+      if (snapshot === null) return { found: 'error' };
+      return snapshot.exists() ? { found: 'value', value: snapshot.val() as unknown } : { found: 'missing' };
+    },
     watch: (path, take) => { onValue(at(path), (snapshot) => take(snapshot.val()), lost(path)); },
     watchAdded: (path, take) => { onChildAdded(at(path), (snapshot) => take(snapshot.key!, snapshot.val()), lost(path)); },
     onConnected: (take) => { onValue(ref(db, '.info/connected'), (snapshot) => take(snapshot.val() === true)); },

@@ -9,7 +9,7 @@ import { Agent } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, Machine } from '../src/machine.ts';
 import { LineSplitter } from '../src/rules.ts';
-import type { Store } from '../src/store.ts';
+import type { Read, Store } from '../src/store.ts';
 
 export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -28,9 +28,11 @@ function refuseUndefined(what: string, value: unknown, at: string) {
 /// is told of every change under what it watches.
 export class FakeStore implements Store {
   tree: Tree = {};
-  /// Paths whose writes fail (the database said no), and whose reads fail.
+  /// Paths whose writes fail (the database said no), and the branches whose reads fail (a path
+  /// and everything under it).
   failWrites = new Set<string>();
   failReads = new Set<string>();
+  private unreadable(path: string) { return [...this.failReads].some((each) => path === each || path.startsWith(`${each}/`)); }
   readonly stamp = { '.sv': 'timestamp' };
   writes: string[] = [];
   private watchers: Array<{ path: string; take: (value: unknown) => void; last: string }> = [];
@@ -100,7 +102,11 @@ export class FakeStore implements Store {
     return key;
   }
   async remove(path: string) { return this.set(path, null); }
-  async get(path: string) { return this.failReads.has(path) ? null : structuredClone(this.at(path) ?? null); }
+  async read(path: string): Promise<Read> {
+    if (this.unreadable(path)) return { found: 'error' };
+    const value = this.at(path);
+    return value === undefined ? { found: 'missing' } : { found: 'value', value: structuredClone(value) };
+  }
   watch(path: string, take: (value: unknown) => void) {
     const now = JSON.stringify(this.at(path) ?? null);
     this.watchers.push({ path, take, last: now });

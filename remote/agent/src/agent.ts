@@ -29,7 +29,7 @@ import {
   PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
   stepIsNew, tierAsked, toolCommandName, troubleOf, widgetKey, widgetSummary, withoutAsked,
 } from './rules.ts';
-import type { Store } from './store.ts';
+import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
 
 export interface Parts {
@@ -236,7 +236,7 @@ export class Agent {
       return;
     }
     // Two Macs of one account would each do every command.
-    const other = otherMac((await this.store.get(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
+    const other = otherMac(valueOf(await this.store.read(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
     if (this.left || !this.up) return;
     if (other !== null) return this.parts.elsewhere(other);
     const first = !this.known;
@@ -300,10 +300,13 @@ export class Agent {
 
   private async takeBack(path: string, title: string | undefined, wait: number) {
     if (this.left || !this.up) return;
-    const waiting = (await this.store.get(path)) !== null;
+    const read = await this.store.read(path);
     if (this.left) return;
-    if (!waiting) return this.pushesBack();
+    if (read.found === 'missing') return this.pushesBack();
+    // Taken back all the same: an alert is not to come late.
     void this.store.remove(path);
+    // Whether the Cloud Function took it is not known: the messages are as they were said to be.
+    if (read.found === 'error') return;
     if (this.unsent) {
       if (title) this.unsent.lost.push(title);
       this.log.detail('push', title ? `"${title}" did not reach the phone either` : 'the widgets\' figures did not reach the phone either');
@@ -522,8 +525,9 @@ export class Agent {
     }
     if ((await this.store.push(branch.events, event)) === null) return;
     // The last hundred are kept.
-    const all = await this.store.get(branch.events);
-    const keys = Object.keys((all ?? {}) as object).sort();
+    const all = await this.store.read(branch.events);
+    if (all.found === 'error') return;
+    const keys = Object.keys((valueOf(all) ?? {}) as object).sort();
     for (const key of keys.slice(0, Math.max(0, keys.length - 100))) void this.store.remove(`${branch.events}/${key}`);
   }
 
@@ -784,7 +788,7 @@ export class Agent {
 
   /// Finished commands are kept a day, for the phone to show what became of them.
   private async sweepCommands() {
-    const all = (await this.store.get(branch.commands)) as Record<string, Command> | null;
+    const all = valueOf(await this.store.read(branch.commands)) as Record<string, Command> | null;
     const now = this.store.serverNow();
     for (const [id, command] of Object.entries(all ?? {})) {
       if (now - (command.updatedAt ?? command.createdAt ?? 0) > 24 * 60 * minute) void this.store.remove(`${branch.commands}/${id}`);

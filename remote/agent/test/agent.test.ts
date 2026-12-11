@@ -497,6 +497,22 @@ test('messages the Cloud Function does not take are said once, and when they are
   await all.agent.leave();
 });
 
+test('a note that could not be looked at is not taken for one the Cloud Function took', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  await pause(100);
+  const since = all.store.at('agent/pushFailingSince');
+  assert.equal(typeof since, 'number');
+  // The outbox cannot be read (the line is bad): what became of the next note is not known.
+  all.store.failReads.add('outbox');
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(100);
+  assert.equal(all.store.at('agent/pushFailingSince'), since);
+  assert.equal(all.said.some((line) => /reach the phone again/.test(line)), false);
+  await all.agent.leave();
+});
+
 test('a Mac leaves an account that another is at work for, and does not say the other has gone', async () => {
   const { agent, store, elsewhere } = await anAgent(({ store }) => { void store.set('agent', { online: true, machine: 'another', host: 'studio.local', lastSeen: Date.now() }); void store.set('commands/theirs', { type: 'endBattle', state: 'running', createdAt: Date.now(), device: 'd' }); });
   await pause(5);
