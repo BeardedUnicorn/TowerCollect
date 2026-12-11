@@ -119,6 +119,18 @@ test('a viewer left over does not disturb a capture, its commands or the phone',
   await agent.leave();
 });
 
+test('a tool of another version of the remote protocol is said once, and is still heard', async () => {
+  const { agent, store, said, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture', 9, 2);
+  await tool.gone();
+  await aTool(socketFile, 'capture', 9, 2);
+  assert.equal(said.filter((line) => /^! tool .*process 9\) speaks version 2 of the remote protocol, and this agent 1/.test(line)).length, 1);
+  assert.equal(store.at('agent/capture'), 'running');
+  await aTool(socketFile, 'capture', 10);
+  assert.equal(said.filter((line) => /speaks version/.test(line)).length, 1);
+  await agent.leave();
+});
+
 // MARK: - Commands
 
 test('a command is logged as it comes, and as it ends', async () => {

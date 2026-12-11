@@ -223,7 +223,7 @@ export function statusNews(before: RemoteStatus | null, now: RemoteStatus): Arra
   const news: Array<{ text: string; warning: boolean }> = [];
   const say = (text: string, warning = false) => news.push({ text, warning });
   if (before?.state !== now.state) {
-    const where = now.tier !== null && now.tier !== undefined ? `: Tier ${now.tier}` + (now.wave != null ? `, wave ${now.wave}` : '') : '';
+    const where = now.tier != null ? `: Tier ${now.tier}` + (now.wave != null ? `, wave ${now.wave}` : '') : '';
     if (now.state === 'starting') say('waiting for a battle');
     else if (now.state === 'capturing') say('capturing' + where);
     else say(now.state);
@@ -417,7 +417,7 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
   const running = status !== null && status.mode === 'capture' && status.state !== 'stopped' && (capture === 'running' || capture === 'starting');
   const totals = periodTotals(runs, running ? status : null, now, dayStart);
   const battles = widgetBattles(runs, running ? status : null);
-  const best = running && status.tier !== null ? bestWaves(runs, inHand(runs)).get(status.tier) : undefined;
+  const best = running && status.tier != null ? bestWaves(runs, inHand(runs)).get(status.tier) : undefined;
   const trouble = running ? troubleOf(status) : null;
   return {
     run: running

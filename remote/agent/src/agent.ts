@@ -86,6 +86,8 @@ export class Agent {
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   private switchingCards = false;
+  /// The tools that said another version of the remote protocol: each is said once.
+  private otherVersions = new Set<number>();
 
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
   private taken = new Map<string, { what: string; at: number }>();
@@ -396,6 +398,11 @@ export class Agent {
     const { mode, pid, folder } = tool.hello;
     this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
     this.scope = '';
+    // Its lines are of the protocol it says: one of another may say what this agent cannot read.
+    if (tool.hello.v !== remoteProtocolVersion && !this.otherVersions.has(pid)) {
+      this.otherVersions.add(pid);
+      this.log.warn('tool', `${toolNames[mode]} (process ${pid}) speaks version ${tool.hello.v} of the remote protocol, and this agent ${remoteProtocolVersion}: build the tool and the agent from the same checkout`);
+    }
     if (mode === 'capture') {
       // A viewer the agent started has nothing more to show: the capture has the runs too.
       this.stopViewer();
@@ -475,7 +482,7 @@ export class Agent {
   private statusIs(status: RemoteStatus, tool: AttachedTool) {
     const failing = this.status?.recogniserFailing ?? false;
     // How the run stands, as a widget's colour says it, and the game speed one can set.
-    const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed}`;
+    const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed ?? null}`;
     const stood = this.status && standing(this.status);
     this.status = { ...status, updatedAt: this.store.serverNow() };
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });

@@ -190,7 +190,7 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
 }
 
 /// A capture tool on the agent's socket: what the agent has sent it, and saying things back.
-export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1) {
+export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1, v = 1) {
   const heard: ToTool[] = [];
   const lines = new LineSplitter();
   const socket: Socket = connect(socketFile);
@@ -198,6 +198,6 @@ export async function aTool(socketFile: string, mode: SocketHello['mode'], pid =
   socket.on('data', (chunk: string) => { for (const line of lines.push(chunk)) heard.push(JSON.parse(line) as ToTool); });
   socket.on('error', () => {});
   const say = async (message: object) => { socket.write(JSON.stringify(message) + '\n'); await pause(25); };
-  await say({ type: 'remoteHello', v: 1, pid, mode, folder: '/out/2026-12-09T19-42-43' });
+  await say({ type: 'remoteHello', v, pid, mode, folder: '/out/2026-12-09T19-42-43' });
   return { heard, say, gone: async () => { socket.destroy(); await pause(25); }, get closed() { return socket.destroyed; } };
 }
