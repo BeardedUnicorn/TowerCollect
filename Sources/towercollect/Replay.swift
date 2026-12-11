@@ -29,7 +29,9 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
                 var record = StatsRecord(wave: wave, byGlyph: (object["statsReader"] as? String) != "vote", atEnd: true)
                 for (name, value) in texts { record.take(name, value) }
                 record.more = object["statsMore"] as? [String: String] ?? [:]
+                record.passedOver = object["wavesPassedOver"] as? Int ?? 0
                 out[index].1 = record
+                if out[index].0.passedOver == nil { out[index].0.passedOver = object["wavesPassedOver"] as? Int }
                 if out[index].0.seconds == nil { out[index].0.seconds = object["waveSeconds"] as? Double }
             }
             continue
@@ -55,6 +57,7 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
         // A run made since the rows said so has the field's absence mean none; one made before has no rows that say.
         if object["battle"] != nil { wave.skippedBefore = object["wavesSkippedBefore"] as? Int ?? 0 }
         wave.unseenBefore = object["wavesUnseenBefore"] as? Int
+        wave.passedOver = object["wavesPassedOver"] as? Int
         wave.tournament = object["tournament"] as? Bool ?? false
         takeCash(object["cash"] as? [String: Any], into: &wave)
         if object["stale"] as? Bool == true { wave.stale = object["headerWave"] as? Int ?? waveNumber }
@@ -67,6 +70,7 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
             var record = StatsRecord(wave: waveNumber, byGlyph: (object["statsReader"] as? String) != "vote", atEnd: (object["statsAt"] as? String) == "end")
             for (name, value) in texts { record.take(name, value) }
             record.more = object["statsMore"] as? [String: String] ?? [:]
+            record.passedOver = wave.passedOver ?? 0
             stats = record
         }
         out.append((wave, stats))

@@ -22,6 +22,7 @@ extension SharedStateTests {
         statsByWave = [:]
         statsMeta = [:]
         tripSeconds = [:]
+        tripPassedOver = [:]
         rowsWithoutStats = [:]
         lateStatsSaid = false
         unconfirmedCount = nil
@@ -288,6 +289,41 @@ extension SharedStateTests {
         #expect(rows().last?["wavesSkippedBefore"] == nil)
         #expect(loadRun(outDir).last?.wave.unseenBefore == 2)
         #expect(waveAccount(rows: 80, shown: 80, notShown: 20, unseen: 3, held: 0, ran: 600, stats: true).first?.contains("3 more went by while the tool was away") == true)
+    }
+
+    @Test func aRowSaysHowManyWavesAfterItWerePassedOver() {
+        see(wave(3), trip: 1)
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "t", name: "n", path: nil)
+        tripLasted(1, seconds: 10.9, passedOver: 1)
+        tripFinished(1)
+        see(wave(5), trip: 2)
+        tripLasted(2, seconds: 5.5)
+        tripFinished(2)
+        #expect(rows().map { $0["wavesPassedOver"] as? Int } == [1, nil])
+        #expect(rows().first?["waveSeconds"] as? Double == 10.9)
+        #expect(rows().allSatisfy { $0["wavesSkippedBefore"] == nil && $0["wavesUnseenBefore"] == nil })
+        let run = loadRun(outDir)
+        #expect(run.map { $0.wave.passedOver } == [1, nil])
+        #expect(run.first?.stats?.lastWave == 4)
+        // Nothing is kept of a trip whose row is out.
+        #expect(tripPassedOver.isEmpty)
+        let account = waveAccount(rows: 60, shown: 80, notShown: 0, passedOver: 20, held: 0, ran: 600, stats: true)
+        #expect(account == ["60 waves written. 20 passed over, to keep the game at its speed or for a perk to be read."])
+    }
+
+    /// And a count that comes after its row says so in its own line.
+    @Test func aLateCountSaysTheWavesPassedOverToo() {
+        var row = Row(reading: wave(3), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w3.png", trip: 1)
+        row.queuedAt = Date().addingTimeInterval(-longestWaitForStats - 1)
+        queue(row)
+        #expect(lines().first?["wavesPassedOver"] == nil)
+        tripLasted(1, seconds: 10.9, passedOver: 1)
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "t", name: "n", path: nil)
+        tripFinished(1)
+        #expect(lines().last?["kind"] as? String == "lateStats")
+        #expect(lines().last?["wavesPassedOver"] as? Int == 1)
+        let run = loadRun(outDir)
+        #expect(run.first?.wave.passedOver == 1 && run.first?.stats?.lastWave == 4)
     }
 
     @Test func theRunsWavesAreAccountedForAtItsEnd() {

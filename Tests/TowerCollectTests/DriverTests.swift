@@ -405,6 +405,28 @@ extension SharedStateTests {
         #expect(driver.wavesNotShownThisBattle == 0 && driver.wavesUnseenThisBattle == 0)
         #expect(driver.wavesNotShown == 2 && driver.wavesUnseen == 1)
     }
+
+    @Test func wavesPassedOverAreNeitherSkippedNorUnseen() {
+        let driver = Driver()
+        driver.startNextTrip("Tier7-Wave2000")
+        driver.startNextTrip("Tier7-Wave2002", away: 0.5, passed: 1)
+        #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
+        // Shown all the same: a visit to the upgrade panel every twelve waves is still every twelve.
+        #expect(driver.tripsBegun == 3)
+        #expect(driver.currentTrip == 2)
+        // With the Wave Skip card's jump beside it, seen or not.
+        driver.startNextTrip("Tier7-Wave2005", away: 0.5, passed: 1)
+        #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 1 && driver.tripUnseenBefore == 0)
+        driver.startNextTrip("Tier7-Wave2008", away: 30, passed: 1)
+        #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 1)
+        // The tile was misread, and the title is at the next wave: none was passed over.
+        driver.startNextTrip("Tier7-Wave2009", away: 0.5, passed: 1)
+        #expect(driver.tripPassedBefore == 0 && driver.tripSkippedBefore == 0)
+        // Nor in a new battle.
+        driver.startNextTrip("Tier7-Wave1", away: 0.5, passed: 1)
+        #expect(driver.tripPassedBefore == 0)
+        #expect(driver.wavesPassedOver == 3 && driver.wavesNotShown == 1 && driver.wavesUnseen == 1)
+    }
 }
 }
 

@@ -129,6 +129,8 @@ interface Reading {
   enemies: Record<string, EnemyCell>
   wavesSkippedBefore?: number
   wavesUnseenBefore?: number
+  /** Waves after this one the tool let by unfilmed: the row's count and length cover them too. */
+  wavesPassedOver?: number
   stats?: Record<string, string>
   statsCapturedAt?: string
   utility?: Record<string, string>
@@ -266,7 +268,10 @@ function loadRun(dir: string): Run {
   }
   for (const line of late) {
     const row = rows.find(r => r.battle === line.battle && r.tier === line.tier && r.panelWave === line.wave)
-    if (row && !row.stats) Object.assign(row, { stats: line.stats, statsCapturedAt: line.statsCapturedAt })
+    if (row && !row.stats) {
+      Object.assign(row, { stats: line.stats, statsCapturedAt: line.statsCapturedAt })
+      if (typeof line.wavesPassedOver === 'number') row.wavesPassedOver = line.wavesPassedOver
+    }
   }
 
   // A run whose events do not name every battle its readings have: they are put in battles by time.
@@ -479,12 +484,15 @@ function fmt(value: number, digits = 2): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(digits)
 }
 
-/** The previous row of the same battle when it is the wave just before, with no wave skipped or unseen between. */
+/**
+ * The previous row of the same battle when it is the wave just before, with no wave skipped or unseen
+ * between. Null too for a row that covers waves passed over after its own: its count is not the wave's.
+ */
 function playedAfter(rows: readonly Reading[], index: number): Reading | null {
   const row = rows[index]!
   const previous = rows[index - 1]
   if (!previous) return null
-  if ((row.wavesSkippedBefore ?? 0) > 0 || (row.wavesUnseenBefore ?? 0) > 0) return null
+  if ((row.wavesSkippedBefore ?? 0) > 0 || (row.wavesUnseenBefore ?? 0) > 0 || (row.wavesPassedOver ?? 0) > 0) return null
   return row.panelWave === previous.panelWave + 1 ? previous : null
 }
 

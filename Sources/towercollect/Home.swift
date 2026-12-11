@@ -12,7 +12,8 @@
 //   - At the turn: the modal opened by the tile, the whole STATS list filmed from its top to its
 //     end with the game running (ListFilm.swift), stopping a moment on the survival sections, on
 //     Utility and on Total Enemies for a frame of each held still; WAVE INFO's screenshot; the
-//     list flung back to its top for the next wave; the modal closed.
+//     list flung back to its top for the next wave; the modal closed. (Faster than x5.0 a turn
+//     there is no time for is passed over, and the next one filmed: `WavePass`.)
 //   - Between turns, from home: an upgrade visit, a perk read or choice, a second WAVE INFO look.
 //
 // The film's stop frames go to the readers each section had (Total Enemies on the STATS lane,
@@ -54,6 +55,13 @@ struct HomeState {
     var hudAt = Date.distantPast, gemsAt = Date.distantPast, barAt = Date.distantPast
     /// A wave the tile was read as and the modal's title then said was not so: passed over.
     var tileMisread: Int? = nil
+    /// The wave the tile showed when a wave was last passed over (`WavePass`), since the last film.
+    /// The tile's word alone: the driver's wave is the modal's title's, and is left where it was.
+    var passed: Int? = nil
+    /// Whether the last film's cycle ran into the wave after it, and how many films have been made
+    /// since there was a second over for what else is due (`homeDuties`).
+    var overran = false
+    var filmsSinceDuties = 0
     /// Since when the battle screen has not been seen (`NotBattleClock`).
     var notBattle = NotBattleClock()
     /// The trip the bar was last written for (--no-health-trace writes it once a trip).
@@ -179,7 +187,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                     nothingKnownSince = nil
                     driver.titleSeenAt = now
                     home.tileWave = wave
-                    if wave != driver.wave, wave != home.tileMisread { return .turned }
+                    if wave != driver.wave, wave != home.tileMisread, wave != home.passed { return .turned }
                 }
             }
         }
@@ -228,8 +236,28 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     return .turn
 }
 
-/// The wave has turned: the modal opened by the tile (its title says the wave), the STATS list
-/// filmed, WAVE INFO screenshotted, the list flung back to its top, and the modal closed.
+/// The wave has turned, by the tile: it is passed over (`WavePass`), or its cycle is done. What the
+/// game speed perk waits for is done first, at home: late in a battle a wave's cycle leaves no
+/// second over for `homeDuties` (on 2026-12-10 the perk of wave 2,656 was not read off the list
+/// until 2,750, and at 2,837 the game was slowed with the speed still not set).
+func waveTurned(newWave: (String, Double) -> Void) {
+    if let speed = speedRaiseDue() { raiseGameSpeed(to: speed) }
+    let listWaits = recogniser.failure == nil && perkListDue()
+    guard WavePass.due(speed: speedNow(), overran: home.overran, filmsSinceDuties: home.filmsSinceDuties, listWaits: listWaits,
+                       passed: home.passed, tile: home.tileWave, wave: driver.wave) else {
+        waveCycle(newWave: newWave)
+        return
+    }
+    home.passed = home.tileWave
+    timings.add("home: a wave passed over", 0)
+    if listWaits {
+        home.extraThisWave = true
+        readPerksDuringRun(home: true)
+    }
+}
+
+/// A wave's cycle: the modal opened by the tile (its title says the wave), the STATS list filmed,
+/// WAVE INFO screenshotted, the list flung back to its top, and the modal closed.
 /// `newWave` starts the trip; the trip that ended is finished once its count has been sent.
 func waveCycle(newWave: (String, Double) -> Void) {
     let clock = TimedScope("wave: the cycle"); defer { clock.end() }
@@ -249,17 +277,22 @@ func waveCycle(newWave: (String, Double) -> Void) {
     }
     home.tileMisread = nil
     // The trip that ended: its count is the film's, so it is finished after the film.
-    let ending = driver.tripsBegun > 0 ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
+    let ended = driver.tripsBegun > 0 ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
     newWave(key, turnedAt.timeIntervalSince(driver.titleSeenAt))
+    home.passed = nil
     driver.titleSeenAt = turnedAt
-    filmStatsAtTurn(from: shot, ending: ending)
+    filmStatsAtTurn(from: shot, ending: ended.map { ($0.trip, $0.seconds, driver.tripPassedBefore) })
     visitWaveInfo(count: false)
     // Back to the list's top for the next wave's film, while the modal is open.
     if !stopRequested, let window = findWindow(owner: options.app) {
         flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings)
         // Whether the cycle fitted the wave: the tile, once the modal is closed, already on another.
         let after = closeModalQuick().flatMap(tileWave)
-        home.work = (home.work + [WaveWork(overran: after.map { $0 > (driver.wave ?? $0) } ?? false, extra: home.extraThisWave)]).suffix(6)
+        home.overran = after.map { $0 > (driver.wave ?? $0) } ?? false
+        home.filmsSinceDuties += 1
+        if !WavePass.keepsSpeed(at: speedNow()) {
+            home.work = (home.work + [WaveWork(overran: home.overran, extra: home.extraThisWave)]).suffix(6)
+        }
         home.extraThisWave = false
         home.wavesSinceSpeedChange += 1
     }
@@ -289,6 +322,8 @@ enum SpeedGovernor {
 /// The "Increase Max Game Speed" perk: a battle that has it goes faster than --speed's x5.0, which
 /// is all the game offers without it. Every pause of the tool's put the speed back to x5.0, so the
 /// perk did nothing (the T7 runs of 2026-12-09 and 2026-12-10 took it at waves 1,120 and 1,672).
+/// The game seems to go up by itself as the perk is taken, until the next such pause: on 2026-12-10
+/// waves went from 8.0 seconds to 6.6 at wave 2,656, with the control last read at x5.0.
 enum SpeedPerk {
     /// The perk's number in the game's catalog.
     static let index = 12
@@ -300,13 +335,58 @@ enum SpeedPerk {
     /// The times a battle's speed is tried: a pop-up over the control costs one.
     static let triesAtMost = 3
 
-    /// The speed to set now, or nil to leave it: once the battle has the perk, and only from the
-    /// fastest there is without it. A run asked to go slower (--speed, the phone), kept at the
-    /// speed it was found at (--keep-speed), or slowed by the governor is left as it is.
-    static func target(taken: Bool, tries: Int, current: Double, keepSpeed: Bool) -> Double? {
-        guard taken, tries < triesAtMost, !keepSpeed, abs(current - topWithout) < 0.001 else { return nil }
+    /// The speed to set now, or nil to leave it: once the battle has the perk, in a run asked to go
+    /// at the fastest there is without it (`asked`). A run asked to go slower (--speed, the phone) or
+    /// kept at the speed it was found at (--keep-speed) is left as it is; one the governor has slowed
+    /// is raised from where it is, for from here on waves are passed over instead (`WavePass`).
+    static func target(taken: Bool, tries: Int, asked: Double, current: Double, keepSpeed: Bool) -> Double? {
+        guard taken, tries < triesAtMost, !keepSpeed, abs(asked - topWithout) < 0.001, current < topWithout + 0.001 else { return nil }
         return topWithout + adds
     }
+}
+
+/// Which waves go by unfilmed (the user's choice, 2026-12-11). Faster than x5.0 a wave's cycle only
+/// just fits in the wave: at x6 a wave is six and a half seconds to the cycle's six. So a wave that
+/// the cycle before ran into is passed over, and one after each few that left no time for anything
+/// else: the tool stays at home, where the bar, the cash and the gems are read as ever and there is
+/// a second for what is due, and the wave after it is filmed. The game is not slowed
+/// (`SpeedGovernor`). At x5.0 or less a wave is passed over only for a perk's list that found no
+/// time between two waves: which perk it was may be the one for the speed.
+enum WavePass {
+    /// The films made in a row, at the most, without a second over for what else is due.
+    static let filmsAtMost = 4
+    /// How far past the driver's wave the tile's may be: the waves a cycle and the Wave Skip card
+    /// take it past. A wave further off, or a lower one, is a misread tile or a new battle, and the
+    /// modal's title is asked.
+    static let reach = 5
+
+    /// Whether the game goes faster than its waves' cycles can keep up with.
+    static func keepsSpeed(at speed: Double) -> Bool { speed > SpeedPerk.topWithout + 0.001 }
+
+    /// The speed the game goes at: what the run asks for, or less where the control showed less (a
+    /// speed asked for that the game does not offer). A control last read at x0.0 was a pause's.
+    static func speed(asked: Double, seen: Double?) -> Double {
+        guard let seen = seen, seen > 0 else { return asked }
+        return min(asked, seen)
+    }
+
+    /// Whether the wave the tile has turned to is passed over: `passed` is the one passed over since
+    /// the last film, if any (never two running), and `wave` the driver's.
+    static func due(speed: Double, overran: Bool, filmsSinceDuties: Int, listWaits: Bool, passed: Int?, tile: Int?, wave: Int?) -> Bool {
+        guard passed == nil, let tile = tile, let wave = wave, tile > wave, tile <= wave + reach else { return false }
+        return listWaits || keepsSpeed(at: speed) && (overran || filmsSinceDuties >= filmsAtMost)
+    }
+}
+
+/// The speed the game goes at now (`WavePass.speed`).
+func speedNow() -> Double { WavePass.speed(asked: options.gameSpeed, seen: driver.speedSeen) }
+
+/// The speed the battle's perk lets it be set to, when it is yet to be. Not while text recognition
+/// fails: the perk was read by it, and the speed's control is.
+func speedRaiseDue() -> Double? {
+    guard recogniser.failure == nil else { return nil }
+    return SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, asked: chosenGameSpeed ?? options.gameSpeed,
+                            current: options.gameSpeed, keepSpeed: options.keepSpeed)
 }
 
 /// The speed asked for (--speed): put back at each battle's set-up.
@@ -345,10 +425,10 @@ func raiseGameSpeed(to speed: Double) {
         return
     case .battleOver: return
     }
-    guard reached > from + 0.001 else {
+    guard reached > SpeedPerk.topWithout + 0.001 else {
         // The game does not offer it after all (a perk misread). Not tried again this battle.
         driver.perks.speedTries = SpeedPerk.triesAtMost
-        if reached < from - 0.001 { _ = setSpeedQuick(from) }
+        if abs(reached - from) > 0.001 { _ = setSpeedQuick(from) }
         return
     }
     driver.perks.speedTries = SpeedPerk.triesAtMost
@@ -357,7 +437,7 @@ func raiseGameSpeed(to speed: Double) {
     home.wavesSinceSpeedChange = 0
     home.work = []
     recordEvent("gameSpeedRaised", ["from": from, "to": reached, "wave": driver.wave ?? 0, "why": "the battle has the Increase Max Game Speed perk"])
-    print(timePrefix(stamp()) + paint(String(format: "⏫ game speed x%.1f → x%.1f: the battle has the game speed perk", from, reached), .bold, .green))
+    print(timePrefix(stamp()) + paint(String(format: "⏫ game speed x%.1f → x%.1f: the battle has the game speed perk. A wave there is no time for goes by unfilmed, to keep it.", from, reached), .bold, .green))
 }
 
 /// The game slowed a step, from home (the modal closed), for its waves to hold their cycles.
@@ -378,11 +458,11 @@ func lowerGameSpeed(to speed: Double) {
 }
 
 /// The STATS list filmed from its top, with the modal open on it: the stop frames sent to their
-/// readers, the trip that ended (`ending`) finished after its count, and the whole list read on the
-/// sweep lane and written as a line of stats-sections.jsonl.
-func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)?, paused: Bool = false) {
+/// readers, the trip that ended (`ending`, with the waves passed over in it) finished after its
+/// count, and the whole list read on the sweep lane and written as a line of stats-sections.jsonl.
+func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double, passedOver: Int)?, paused: Bool = false) {
     let clock = TimedScope("wave: STATS filmed"); defer { clock.end() }
-    defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds) } }
+    defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds, passedOver: ending.passedOver) } }
     guard let window = findWindow(owner: options.app) else { return }
     var image = shot.image
     var words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])
@@ -434,12 +514,17 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double)
 /// What is due from home, one at a time, each starting and ending on the battle screen.
 func homeDuties() {
     let trip = currentTrip
+    home.filmsSinceDuties = 0
     var didDuty = true
     defer { if currentTrip == trip, didDuty { home.extraThisWave = true } }
-    if let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {
+    if let speed = speedRaiseDue() {
+        raiseGameSpeed(to: speed)
+    } else if !WavePass.keepsSpeed(at: speedNow()),
+              let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {
         lowerGameSpeed(to: speed)
-    } else if driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
-        // The wave's WAVE INFO screenshot did not read completely: one more.
+    } else if home.passed == nil, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+        // The wave's WAVE INFO screenshot did not read completely: one more. (Not in a wave passed
+        // over, whose WAVE INFO is its own.)
         driver.extraLooks += 1
         if openModalQuick() != nil {
             visitWaveInfo(count: false)
@@ -447,8 +532,6 @@ func homeDuties() {
         }
     } else if recogniser.failure != nil {
         // Perks and upgrades are found and read by the recogniser: they wait for it.
-    } else if let speed = SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, current: options.gameSpeed, keepSpeed: options.keepSpeed) {
-        raiseGameSpeed(to: speed)
     } else if perkChoiceDue() {
         offerPerkChoice(home: true)
     } else if perkListDue() || heatReadDue() {

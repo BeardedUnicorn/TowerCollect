@@ -70,6 +70,7 @@ interface Row {
   enemies: Record<string, Cell>
   wavesSkippedBefore?: number
   wavesUnseenBefore?: number
+  wavesPassedOver?: number
   stats?: Record<string, string>
   statsAt?: string
   waveSeconds?: number | null
@@ -157,7 +158,7 @@ function loadRun(dir: string): Run {
   for (const late of lines.filter(line => line.kind === 'lateStats')) {
     const row = rows.find(r => r.battle === late.battle && r.panelWave === late.wave)
     if (!row || row.stats) continue
-    for (const [key, value] of Object.entries(late)) if (key.startsWith('stats')) (row as Json)[key] = value
+    for (const [key, value] of Object.entries(late)) if (key.startsWith('stats') || key === 'wavesPassedOver') (row as Json)[key] = value
   }
   const counts = new Map<string, { complete: boolean, total: string }>()
   const csv = path.join(dir, 'stats.csv')
@@ -334,7 +335,8 @@ function readingsOf(battle: Battle) {
 /**
  * Which waves of the range have no reading, and why. A wave the next row's `wavesSkippedBefore`
  * covers was skipped by the game and is not missing; one its `wavesUnseenBefore` covers went by
- * while the tool was away, skipped or played, and is. A gap the two counts do not account for has
+ * while the tool was away, skipped or played, and is, as is one the row before's `wavesPassedOver`
+ * covers, which the tool let by. A gap the counts do not account for has
  * waves the game showed and the tool did not record, and which they are is not known: all of it
  * is listed.
  */
@@ -342,8 +344,8 @@ function gapsOf(battle: Battle, kept: Map<number, Kept>, leftOut: { wave: number
   const skipped = new Set<number>()
   const why = new Map<number, string>()
   const unclear: string[] = []
-  /** How many gaps between two rows of a run were skipped, unseen, or neither wholly. */
-  const gaps = { skipped: 0, unseen: 0, unclear: 0 }
+  /** How many gaps between two rows of a run were skipped, unseen, passed over, or none wholly. */
+  const gaps = { skipped: 0, unseen: 0, passed: 0, unclear: 0 }
   let before: Part | undefined
   for (const part of battle.parts) {
     if (before) for (const wave of range(before.last + 1, part.first - 1)) why.set(wave, 'between')
@@ -353,16 +355,20 @@ function gapsOf(battle: Battle, kept: Map<number, Kept>, leftOut: { wave: number
         const gap = range(previous.panelWave + 1, row.panelWave - 1)
         const s = row.wavesSkippedBefore ?? 0
         const u = row.wavesUnseenBefore ?? 0
-        if (s === gap.length && u === 0) {
+        const p = previous.wavesPassedOver ?? 0
+        if (s === gap.length && u === 0 && p === 0) {
           for (const wave of gap) skipped.add(wave)
           gaps.skipped++
-        } else if (u === gap.length && s === 0) {
+        } else if (u === gap.length && s === 0 && p === 0) {
           for (const wave of gap) why.set(wave, 'unseen')
           gaps.unseen++
+        } else if (p === gap.length && s === 0 && u === 0) {
+          for (const wave of gap) why.set(wave, 'passed')
+          gaps.passed++
         } else {
           for (const wave of gap) why.set(wave, 'unclear')
           gaps.unclear++
-          const counted = [s ? `${s} skipped` : '', u ? `${u} unseen` : ''].filter(Boolean).join(' and ')
+          const counted = [s ? `${s} skipped` : '', u ? `${u} unseen` : '', p ? `${p} passed over` : ''].filter(Boolean).join(' and ')
           unclear.push(`${spans(gap)}, ${counted || 'none counted'} of ${gap.length}`)
         }
       }
@@ -595,7 +601,8 @@ function countsOf(battle: Battle, kept: Map<number, Kept>) {
       const byType = Object.fromEntries(COUNTED.map(name => [name, Number(row.stats![name])]))
       untyped = Math.max(untyped, total - Object.values(byType).reduce((a, b) => a + b, 0))
       const gap = before ? row.panelWave - before.wave - 1 : -1
-      const explained = before && (gap === 0 || (gap === (row.wavesSkippedBefore ?? 0) && !row.wavesUnseenBefore))
+      // A row that covers waves passed over after its own has their enemies in its count.
+      const explained = before && !row.wavesPassedOver && (gap === 0 || (gap === (row.wavesSkippedBefore ?? 0) && !row.wavesUnseenBefore))
       const gain = explained
         ? { total: total - before!.total, byType: Object.fromEntries(COUNTED.map(name => [name, byType[name]! - before!.byType[name]!])) }
         : null
@@ -603,6 +610,7 @@ function countsOf(battle: Battle, kept: Map<number, Kept>) {
         wave: row.panelWave,
         wavesSkippedBefore: row.wavesSkippedBefore ?? 0,
         wavesUnseenBefore: row.wavesUnseenBefore ?? 0,
+        ...(row.wavesPassedOver ? { wavesPassedOver: row.wavesPassedOver } : {}),
         spawnRate: kept.get(row.panelWave)?.row === row ? row.spawnRate : null,
         waveSeconds: row.waveSeconds ?? null,
         total,
@@ -753,9 +761,10 @@ function build(battle: Battle): Built {
     const told = [
       gaps.skipped ? `as skipped at ${gaps.skipped} (wavesSkippedBefore: TowerCollect saw the title jump)` : '',
       gaps.unseen ? `as unseen at ${gaps.unseen} (wavesUnseenBefore: it was away from the title)` : '',
-      gaps.unclear ? `as neither wholly at ${gaps.unclear}` : '',
+      gaps.passed ? `as passed over at ${gaps.passed} (wavesPassedOver on the row before: TowerCollect let the wave by)` : '',
+      gaps.unclear ? `as none of them wholly at ${gaps.unclear}` : '',
     ].filter(Boolean)
-    notes.push(`From one reading to the next the wave moves by ${usualStep} at ${stepCounts[0]![1]} of the ${steps.length} steps${others.length ? ` (by ${listed(others)})` : ''}. Of the gaps between two rows of one run, the next row counts the whole gap ${listed(told)}.${derived.waveSkipCard === false ? ' The card preset in use has no Wave Skip card.' : ''}`)
+    notes.push(`From one reading to the next the wave moves by ${usualStep} at ${stepCounts[0]![1]} of the ${steps.length} steps${others.length ? ` (by ${listed(others)})` : ''}. Of the gaps between two rows of one run, the rows count the whole gap ${listed(told)}.${derived.waveSkipCard === false ? ' The card preset in use has no Wave Skip card.' : ''}`)
   }
   if (kept.every(k => k.reading.boss === 100)) notes.push('Every reading shows the Boss row at 100%.')
   if (overlaps.length) {
@@ -773,8 +782,10 @@ function build(battle: Battle): Built {
     if (between.length) reasons.push(`${between.length} fell between two capture runs (${spans(between)})`)
     const unseen = of('unseen')
     if (unseen.length) reasons.push(`${unseen.length} went by while TowerCollect was away from the title (wavesUnseenBefore on the next row: skipped or played unseen, which the title cannot say)`)
+    const passed = of('passed')
+    if (passed.length) reasons.push(`${passed.length} TowerCollect let by unread, to keep the game at its speed (wavesPassedOver on the row before)`)
     const vague = of('unclear')
-    if (vague.length) reasons.push(`${vague.length} are in gaps the next row's counts do not wholly account for (${unclear.join('; ')}), whose other waves were shown and not recorded, and which waves those were is not known`)
+    if (vague.length) reasons.push(`${vague.length} are in gaps the rows' counts do not wholly account for (${unclear.join('; ')}), whose other waves were shown and not recorded, and which waves those were is not known`)
     for (const [key, text] of Object.entries(LEFT_OUT)) {
       const waves = of(key)
       if (waves.length) reasons.push(`${waves.length} ${waves.length === 1 ? 'was' : 'were'} read and left out because ${text} (${spans(waves)})`)
@@ -804,8 +815,8 @@ function build(battle: Battle): Built {
   const lookSeconds = [...new Set(battle.parts.map(part => part.run.info.lookSeconds))].filter(v => v != null)
   const countNotes = [
     `total and byType are the battle's running counts on the STATS tab: Total Enemies and the twelve type rows, under the game's names. Each is the last count read before the wave's title turned, so it includes the wave's own enemies and is short of the wave's end by up to one look${lookSeconds.length === 1 ? ` (${lookSeconds[0]} s)` : ''}. total can be more than the twelve rows together: by ${counted.untyped} at most here.`,
-    'gain is the change from the row before: given only where that row is the wave before, or every wave between was skipped (wavesSkippedBefore); otherwise null.',
-    'wavesSkippedBefore and wavesUnseenBefore are TowerCollect\'s: wave numbers it saw the title jump over to reach this wave, and wave numbers that went by while it was away from the title (skipped or played unseen). spawnRate is the panel\'s for the wave (null where that reading was left out); waveSeconds is how long the wave\'s title showed, less any pause the tool made.',
+    'gain is the change from the row before: given only where that row is the wave before, or every wave between was skipped (wavesSkippedBefore); otherwise null, as it is for a row with wavesPassedOver.',
+    'wavesSkippedBefore and wavesUnseenBefore are TowerCollect\'s: wave numbers it saw the title jump over to reach this wave, and wave numbers that went by while it was away from the title (skipped or played unseen). spawnRate is the panel\'s for the wave (null where that reading was left out); waveSeconds is how long the wave\'s title showed, less any pause the tool made. wavesPassedOver, on a row that has it, is how many waves after its own TowerCollect let by unread: the row\'s total, byType and waveSeconds cover them too.',
   ]
   if (leftText.length) countNotes.push(`Left out: ${leftText.join('; ')}.`)
 

@@ -161,10 +161,11 @@ func bars(block *proto.Block, width int) []string {
 
 // strip is one cell for each wave (or each few waves) of the battle, a row to a reader:
 // trouble shows as a stretch of colour, where it began and ended. A cell that covers several
-// waves takes the worst of them; a wave the game never showed is the least of a cell's states.
+// waves takes the worst of them; a wave skipped, by the game or by the tool, is the least of a cell's
+// states.
 func strip(block *proto.Block, width int) []string {
 	marks := []string{"█", "▒", "×", "·", "╌"}
-	names := []string{"by glyph", "by vote", "incomplete", "no reading", "skipped by the game"}
+	names := []string{"by glyph", "by vote", "incomplete", "no reading", "skipped"}
 	colours := []string{"good", "warn", "bad", "muted", "rule"}
 	span := 0
 	for _, row := range block.Strip {

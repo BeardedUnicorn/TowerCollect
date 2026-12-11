@@ -536,14 +536,16 @@ extension CaptureModel {
     var skippedThisBattle: Int { waves.reduce(0) { $0 + ($1.skippedBefore ?? 0) } }
     /// Wave numbers that went by while the tool was away from the title: skipped, or played unseen.
     var unseenThisBattle: Int { waves.reduce(0) { $0 + ($1.unseenBefore ?? 0) } }
+    /// Waves of this battle the tool passed over (`WavePass`).
+    var passedOverThisBattle: Int { waves.reduce(0) { $0 + ($1.passedOver ?? 0) } }
 
     /// Waves of this battle the game showed that have no row: a gap between two rows beyond
-    /// what the later one says the title jumped. Only rows that say are counted (a run made
+    /// what the later one says the title jumped and the earlier one that the tool passed over. Only rows that say are counted (a run made
     /// before they did cannot tell a skipped wave from a lost one).
     var unreadThisBattle: Int {
         zip(waves, waves.dropFirst()).reduce(0) { sum, pair in
             guard let skipped = pair.1.skippedBefore, pair.1.wave > pair.0.wave else { return sum }
-            return sum + max(0, pair.1.wave - pair.0.wave - 1 - skipped - (pair.1.unseenBefore ?? 0))
+            return sum + max(0, pair.1.wave - pair.0.wave - 1 - skipped - (pair.1.unseenBefore ?? 0) - (pair.0.passedOver ?? 0))
         }
     }
 

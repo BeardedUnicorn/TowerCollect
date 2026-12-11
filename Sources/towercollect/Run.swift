@@ -138,6 +138,8 @@ func sdkSource() -> String? {
 /// 3: `wavesSkippedBefore` no longer holds the wave numbers that went by while the tool was away
 /// from the title (`wavesUnseenBefore`); readings.jsonl may hold `lateStats` lines; the CSVs end
 /// in a `battle` column and every event says its battle.
+/// 4: a row with `wavesPassedOver` covers the waves after its own the tool let by (`WavePass`): its
+/// count, its `cash` and its `waveSeconds` are theirs too.
 func writeRunFile() {
     let path = "\(outDir)/run.json"
     guard !FileManager.default.fileExists(atPath: path) else { return }
@@ -145,7 +147,7 @@ func writeRunFile() {
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     iso.timeZone = .current
     var object: [String: Any] = [
-        "schema": 3,
+        "schema": 4,
         "tool": "towercollect",
         "startedAt": iso.string(from: Date()),
         "timeZone": TimeZone.current.identifier,
@@ -364,7 +366,7 @@ func runStats() -> Never {
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
     func newWave(_ key: String, away: Double) {
         let before = driver.wave
-        driver.startNextTrip(key, away: away)
+        driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : 1)
         // A lower wave than the last is a new battle: one the tool did not start (RETRY clicked by
         // hand, or by the game), else `restartBattle` counts it. It is counted as one, and its export
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
@@ -453,7 +455,7 @@ func runStats() -> Never {
             switch watchHome(for: 1.0) {
             case .turned:
                 lost = 0
-                waveCycle { key, away in newWave(key, away: away) }
+                waveTurned { key, away in newWave(key, away: away) }
             case .turn:
                 lost = 0
                 homeDuties()
@@ -577,15 +579,16 @@ func tellDashboardWhatIsNext(now: Date = Date()) {
 let lowDiskGigabytes = 2.0
 
 /// What became of the run's waves, in a line or two: how many were written, how many wave
-/// numbers the game never showed (its Wave Skip card), how many it showed that have no row, and
-/// how long the tool held the game paused.
-func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Double, ran: Double, stats: Bool) -> [String] {
+/// numbers the game never showed (its Wave Skip card), how many the tool passed over, how many the
+/// game showed that have no row, and how long the tool held the game paused.
+func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, passedOver: Int = 0, held: Double, ran: Double, stats: Bool) -> [String] {
     guard stats, shown > 0 || rows > 0 else { return [] }
     var lines: [String] = []
     var text = "\(rows) wave\(rows == 1 ? "" : "s") written."
     if notShown > 0 { text += " \(notShown) wave number\(notShown == 1 ? "" : "s") the game never showed (the Wave Skip card)." }
     if unseen > 0 { text += " \(unseen) more went by while the tool was away from the title (skipped, or played unseen)." }
-    let lost = max(0, shown - rows)
+    if passedOver > 0 { text += " \(passedOver) passed over, to keep the game at its speed or for a perk to be read." }
+    let lost = max(0, shown - rows - passedOver)
     if lost > 0 { text += " " + warning("\(lost) wave\(lost == 1 ? "" : "s") the game showed \(lost == 1 ? "has" : "have") no row.") }
     lines.append(text)
     if held >= 1, ran > 0 {
@@ -598,7 +601,7 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, held: Do
 func sayClosingSummary() {
     if options.stats { writeTowerStats(why: "stop") }
     print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
-    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, held: driver.heldInAll,
+    for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, passedOver: driver.wavesPassedOver, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     for line in utilityAccount() { print(line) }
     if let line = survivalAccount() { print(line) }
