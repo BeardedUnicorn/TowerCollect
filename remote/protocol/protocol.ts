@@ -73,6 +73,9 @@ export interface AgentState {
   lastExit?: string | null;
   /// Which Mac this is, by an id of its own: an account has one Mac at a time.
   machine?: string;
+  /// Since when (by the server's clock) the push messages the agent leaves have not reached the
+  /// phones; null or absent while they do.
+  pushFailingSince?: number | null;
 }
 
 export type RunState = 'starting' | 'capturing' | 'paused' | 'stopping' | 'stopped';

@@ -408,6 +408,35 @@ test('an alert is left for the phone, and said to be sent to nobody when there i
   await all.agent.leave();
 });
 
+test('messages the Cloud Function does not take are said once, and when they are taken again, with the alerts lost', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  // Nothing takes the outbox: the function is down. The capture's start and its end, and the alert.
+  await all.tap('startRun', { tier: 7 });
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(100);
+  const warnings = all.said.filter((line) => /^! push/.test(line));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /billing/);
+  assert.equal(all.pushed.length, 0);
+  const since = all.store.at('agent/pushFailingSince');
+  assert.equal(typeof since, 'number');
+  // It is kept through a connection that drops and comes back.
+  all.store.reach(false);
+  all.store.reach(true);
+  await pause(10);
+  assert.equal(all.store.at('agent/pushFailingSince'), since);
+  // The function takes the next one.
+  await all.tap('startRun', { tier: 7 });
+  assert.ok(all.pushed.length > 0);
+  await all.store.remove('outbox');
+  await pause(100);
+  assert.equal(all.said.filter((line) => /^! push/.test(line)).length, 1);
+  assert.ok(all.said.some((line) => /^ {2}push +messages reach the phone again, after .*; this alert did not: "TowerCollect: the capture stopped"$/.test(line)));
+  assert.equal(all.store.at('agent/pushFailingSince'), undefined);
+  await all.agent.leave();
+});
+
 test('a Mac leaves an account that another is at work for, and does not say the other has gone', async () => {
   const { agent, store, elsewhere } = await anAgent(({ store }) => { void store.set('agent', { online: true, machine: 'another', host: 'studio.local', lastSeen: Date.now() }); void store.set('commands/theirs', { type: 'endBattle', state: 'running', createdAt: Date.now(), device: 'd' }); });
   await pause(5);
