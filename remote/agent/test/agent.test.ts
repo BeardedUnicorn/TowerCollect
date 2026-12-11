@@ -271,6 +271,23 @@ const runOf = (id: string, more: object = {}): RunSummary => ({
   battles: [{ id: 1, tier: 7, firstWave: 1, lastWave: 9, rows: 9, skipped: 0, began: Date.now() - 30_000, lastAt: Date.now() - 20_000, gems: 0, upgradeLevels: 0, upgradeCost: 0, coinsValue: 10, ...more }],
 });
 
+test('the history asked for while it is being read is read again, and is answered when it has been', async () => {
+  const { agent, store, machine } = await anAgent();
+  machine.historyMs = 30;
+  machine.runs = [runOf('2026-12-08T00-00-00')];
+  const first = agent.refreshHistory();
+  // A battle ends while the history is read: what is asked for now is the history with it.
+  machine.runs = [runOf('2026-12-08T00-00-00'), runOf('2026-12-09T19-42-43')];
+  const again = agent.refreshHistory();
+  const third = agent.refreshHistory(true);
+  assert.equal(await again, null);
+  assert.equal(store.at('history/2026-12-09T19-42-43/id'), '2026-12-09T19-42-43');
+  assert.equal(await first, null);
+  // Those that ask while a reading waits share it.
+  assert.equal(third, again);
+  await agent.leave();
+});
+
 test("the battle in hand counts toward today's totals as it goes", async () => {
   const { agent, store, machine, socketFile } = await anAgent();
   machine.runs = [runOf('2026-12-09T19-42-43'), runOf('2026-12-08T00-00-00')];

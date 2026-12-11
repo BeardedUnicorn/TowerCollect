@@ -121,8 +121,11 @@ export class Agent {
   private waveSeen = '';
   private runs: RunSummary[] = [];
   private runsSaid = -1;
+  /// The reading of the history in hand, and the one to follow it, which those who asked
+  /// meanwhile wait for (what they asked for is the history as it is now, not as it was).
   private historyRunning: Promise<string | null> | null = null;
-  private historyAgain = false;
+  private historyNext: Promise<string | null> | null = null;
+  private historyAsked = false;
 
   private widgetWritten: string | null = null;
   private widgetWriting: string | null = null;
@@ -392,16 +395,22 @@ export class Agent {
 
   /// The runs under out/, as the tool reads them, into the database. Gives why not, if not.
   refreshHistory(asked = false): Promise<string | null> {
+    if (asked) this.historyAsked = true;
+    if (this.historyNext) return this.historyNext;
     if (this.historyRunning) {
-      this.historyAgain = true;
-      return this.historyRunning;
+      const after = () => this.readHistoryNow();
+      this.historyNext = this.historyRunning.then(after, after);
+      return this.historyNext;
     }
+    return this.readHistoryNow();
+  }
+
+  private readHistoryNow(): Promise<string | null> {
+    this.historyNext = null;
+    const asked = this.historyAsked;
+    this.historyAsked = false;
     const reading = this.readHistory(asked).finally(() => {
-      this.historyRunning = null;
-      if (this.historyAgain) {
-        this.historyAgain = false;
-        void this.refreshHistory();
-      }
+      if (this.historyRunning === reading) this.historyRunning = null;
     });
     this.historyRunning = reading;
     return reading;

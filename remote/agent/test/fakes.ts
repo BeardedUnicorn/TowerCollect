@@ -135,10 +135,16 @@ export class FakeMachine implements Machine {
   upgradePresets = ['Farm', 'Push'];
   runs: RunSummary[] = [];
   whyNoViewer: string | null = null;
+  /// How long the history takes to read (the tool reads every run's folder).
+  historyMs = 0;
   captures: Array<FakeChild & { args: string[] }> = [];
   viewers: FakeChild[] = [];
   presets() { return this.upgradePresets; }
-  async history() { return structuredClone(this.runs); }
+  async history() {
+    const runs = structuredClone(this.runs);
+    if (this.historyMs > 0) await pause(this.historyMs);
+    return runs;
+  }
   noViewer() { return this.whyNoViewer; }
   startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
   startCapture(args: string[]) { const child = Object.assign(new FakeChild(), { args }); this.captures.push(child); return child; }
