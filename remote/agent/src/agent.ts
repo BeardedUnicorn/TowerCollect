@@ -5,6 +5,7 @@
 import {
   branch,
   dashboardProtocolVersion,
+  outboxLimits,
   remoteProtocolVersion,
   type AgentState,
   type CaptureState,
@@ -17,6 +18,7 @@ import {
   type RemoteStatus,
   type RunSummary,
   type SocketHello,
+  type SocketReply,
   type ToTool,
   type ViewRequest,
   type WidgetAsked,
@@ -28,7 +30,7 @@ import {
   PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
   stepIsNew, tierAsked, toolCommandName, troubleOf, widgetKey, widgetSummary, withoutAsked,
 } from './rules.ts';
-import type { Store } from './store.ts';
+import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
 
 export interface Parts {
@@ -42,6 +44,8 @@ export interface Parts {
   elsewhere(host: string): void;
   /// How long a push message is left for the Cloud Function before it is taken back (a minute).
   pushWaitMs?: number;
+  /// How long the capture tool is given to say how a command went (three minutes).
+  toolWaitMs?: number;
 }
 
 interface Phone { online: boolean; since: number; token: string | null }
@@ -86,10 +90,15 @@ export class Agent {
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   private switchingCards = false;
+  /// The tools that said another version of the remote protocol: each is said once.
+  private otherVersions = new Set<number>();
 
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
   private taken = new Map<string, { what: string; at: number }>();
   private inHand = new Map<string, NodeJS.Timeout>();
+  /// Commands sent to the tool and given up on (it did not answer in time, or went away): how one
+  /// ended may still come, and is then said. Anything else of them is too late to hear.
+  private givenUp = new Map<string, { what: string; at: number }>();
   /// What became of the last game speed asked for: the widget that asked says so.
   private speedAsked: WidgetAsked | null = null;
 
@@ -113,10 +122,14 @@ export class Agent {
   private waveSeen = '';
   private runs: RunSummary[] = [];
   private runsSaid = -1;
+  /// The reading of the history in hand, and the one to follow it, which those who asked
+  /// meanwhile wait for (what they asked for is the history as it is now, not as it was).
   private historyRunning: Promise<string | null> | null = null;
-  private historyAgain = false;
+  private historyNext: Promise<string | null> | null = null;
+  private historyAsked = false;
 
   private widgetWritten: string | null = null;
+  private widgetWriting: string | null = null;
   private widgetPace = new PushPace(minute);
   /// Since when, by the server's clock, the push messages have not been taken, and the alerts
   /// that were lost meanwhile; null while they are taken.
@@ -227,7 +240,7 @@ export class Agent {
       return;
     }
     // Two Macs of one account would each do every command.
-    const other = otherMac((await this.store.get(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
+    const other = otherMac(valueOf(await this.store.read(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
     if (this.left || !this.up) return;
     if (other !== null) return this.parts.elsewhere(other);
     const first = !this.known;
@@ -238,11 +251,14 @@ export class Agent {
       online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
       machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null,
     });
+    // A note left while the line was down was never taken back: it is too late for it now.
+    void this.sweepOutbox();
     this.log.event('database', this.everUp ? `connected again after ${lasted(Date.now() - this.lostAt)}` : 'connected');
     if (this.everUp) {
       // What changed meanwhile was not written: it is as it now stands that counts.
       if (this.status) void this.store.set(branch.status, { ...this.status, updatedAt: this.store.stamp });
       this.widgetWritten = null;
+      this.widgetWriting = null;
       this.tellWidget();
       this.frames.clear();
       this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
@@ -290,10 +306,13 @@ export class Agent {
 
   private async takeBack(path: string, title: string | undefined, wait: number) {
     if (this.left || !this.up) return;
-    const waiting = (await this.store.get(path)) !== null;
+    const read = await this.store.read(path);
     if (this.left) return;
-    if (!waiting) return this.pushesBack();
+    if (read.found === 'missing') return this.pushesBack();
+    // Taken back all the same: an alert is not to come late.
     void this.store.remove(path);
+    // Whether the Cloud Function took it is not known: the messages are as they were said to be.
+    if (read.found === 'error') return;
     if (this.unsent) {
       if (title) this.unsent.lost.push(title);
       this.log.detail('push', title ? `"${title}" did not reach the phone either` : 'the widgets\' figures did not reach the phone either');
@@ -302,6 +321,29 @@ export class Agent {
     this.unsent = { since: this.store.serverNow() - wait, lost: title ? [title] : [] };
     void this.store.update(branch.agent, { pushFailingSince: this.unsent.since });
     this.log.warn('push', 'messages are not reaching the phone: the Cloud Function left one unsent for a minute. It is not deployed, it is failing, or the Firebase project\'s billing is off: `firebase functions:log --only sendtophones` in remote/firebase says which. Said again when they get through.');
+  }
+
+  /// The notes in the outbox older than the Cloud Function is given are taken away: an alert is
+  /// not to come late. (One is left there when the line drops before it is taken back, and by an
+  /// agent that was stopped.)
+  private async sweepOutbox() {
+    const read = await this.store.read(branch.outbox);
+    if (read.found !== 'value' || this.left) return;
+    const wait = this.parts.pushWaitMs ?? minute;
+    const now = this.store.serverNow();
+    const stale = Object.entries((read.value ?? {}) as Record<string, Partial<OutboxNote> | null>)
+      .filter(([, note]) => typeof note?.at !== 'number' || now - note.at > wait);
+    for (const [key] of stale) void this.store.remove(`${branch.outbox}/${key}`);
+    if (stale.length > 0) this.log.detail('push', `${stale.length} ${stale.length === 1 ? 'message' : 'messages'} left unsent in the outbox taken back`);
+  }
+
+  /// With no phone signed up for notifications, nothing is failing to reach one: what was said
+  /// of the messages no longer holds (and a phone that signs up again starts afresh).
+  private noPhoneToFail() {
+    if (!this.unsent) return;
+    this.unsent = null;
+    void this.store.update(branch.agent, { pushFailingSince: null });
+    this.log.event('push', 'no phone is signed up for notifications any more: the messages are no longer said to be failing');
   }
 
   /// The Cloud Function takes the messages again.
@@ -333,9 +375,13 @@ export class Agent {
   private tellWidget(urgent = false) {
     const summary = this.summary();
     const key = widgetKey(summary);
-    if (this.up && key !== this.widgetWritten) {
-      this.widgetWritten = key;
-      void this.store.set(branch.widget, summary);
+    if (this.up && key !== this.widgetWritten && key !== this.widgetWriting) {
+      // Taken as written once it is: one the database refused is written again the next time.
+      this.widgetWriting = key;
+      void this.store.set(branch.widget, summary).then((made) => {
+        if (this.widgetWriting === key) this.widgetWriting = null;
+        if (made) this.widgetWritten = key;
+      });
     }
     if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: urgent ? 'high' : 'normal' });
   }
@@ -343,23 +389,29 @@ export class Agent {
   /// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
   /// widgets' figures go with it.
   private notify(title: string, body: string) {
-    void this.push({ title: title.slice(0, 200), body: body.slice(0, 1000), widget: JSON.stringify(this.summary()), priority: 'high' });
+    void this.push({ title: title.slice(0, outboxLimits.title), body: body.slice(0, outboxLimits.body), widget: JSON.stringify(this.summary()), priority: 'high' });
   }
 
   // MARK: - History
 
   /// The runs under out/, as the tool reads them, into the database. Gives why not, if not.
   refreshHistory(asked = false): Promise<string | null> {
+    if (asked) this.historyAsked = true;
+    if (this.historyNext) return this.historyNext;
     if (this.historyRunning) {
-      this.historyAgain = true;
-      return this.historyRunning;
+      const after = () => this.readHistoryNow();
+      this.historyNext = this.historyRunning.then(after, after);
+      return this.historyNext;
     }
+    return this.readHistoryNow();
+  }
+
+  private readHistoryNow(): Promise<string | null> {
+    this.historyNext = null;
+    const asked = this.historyAsked;
+    this.historyAsked = false;
     const reading = this.readHistory(asked).finally(() => {
-      this.historyRunning = null;
-      if (this.historyAgain) {
-        this.historyAgain = false;
-        void this.refreshHistory();
-      }
+      if (this.historyRunning === reading) this.historyRunning = null;
     });
     this.historyRunning = reading;
     return reading;
@@ -390,6 +442,11 @@ export class Agent {
     const { mode, pid, folder } = tool.hello;
     this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
     this.scope = '';
+    // Its lines are of the protocol it says: one of another may say what this agent cannot read.
+    if (tool.hello.v !== remoteProtocolVersion && !this.otherVersions.has(pid)) {
+      this.otherVersions.add(pid);
+      this.log.warn('tool', `${toolNames[mode]} (process ${pid}) speaks version ${tool.hello.v} of the remote protocol, and this agent ${remoteProtocolVersion}: build the tool and the agent from the same checkout`);
+    }
     if (mode === 'capture') {
       // A viewer the agent started has nothing more to show: the capture has the runs too.
       this.stopViewer();
@@ -432,14 +489,17 @@ export class Agent {
       case 'event':
         void this.tellEvent(message.event);
         break;
-      case 'reply':
+      case 'reply': {
+        const timer = this.inHand.get(message.id);
+        // Not waited for: the phone has been told it failed, or it is no command of the phone's.
+        if (!timer) return this.lateReply(message);
         if (message.state === 'done' || message.state === 'failed') {
-          const timer = this.inHand.get(message.id);
-          if (timer) clearTimeout(timer);
+          clearTimeout(timer);
           this.inHand.delete(message.id);
         }
         this.finish(message.id, message.state, message.message ?? null);
         break;
+      }
       case 'hello':
       case 'status':
       case 'panels':
@@ -469,7 +529,7 @@ export class Agent {
   private statusIs(status: RemoteStatus, tool: AttachedTool) {
     const failing = this.status?.recogniserFailing ?? false;
     // How the run stands, as a widget's colour says it, and the game speed one can set.
-    const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed}`;
+    const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed ?? null}`;
     const stood = this.status && standing(this.status);
     this.status = { ...status, updatedAt: this.store.serverNow() };
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
@@ -500,8 +560,9 @@ export class Agent {
     }
     if ((await this.store.push(branch.events, event)) === null) return;
     // The last hundred are kept.
-    const all = await this.store.get(branch.events);
-    const keys = Object.keys((all ?? {}) as object).sort();
+    const all = await this.store.read(branch.events);
+    if (all.found === 'error') return;
+    const keys = Object.keys((valueOf(all) ?? {}) as object).sort();
     for (const key of keys.slice(0, Math.max(0, keys.length - 100))) void this.store.remove(`${branch.events}/${key}`);
   }
 
@@ -509,7 +570,7 @@ export class Agent {
     this.frames.clear();
     for (const [id, timer] of this.inHand) {
       clearTimeout(timer);
-      this.finish(id, 'failed', 'the capture tool went away before it answered');
+      this.giveUp(id, 'the capture tool went away before it answered');
     }
     this.inHand.clear();
     if (this.left) return;
@@ -714,9 +775,33 @@ export class Agent {
       id,
       setTimeout(() => {
         this.inHand.delete(id);
-        this.finish(id, 'failed', 'the capture tool did not answer within three minutes');
-      }, 3 * minute),
+        this.giveUp(id, 'the capture tool did not answer within three minutes');
+      }, this.parts.toolWaitMs ?? 3 * minute),
     );
+  }
+
+  /// A command sent to the tool is said to have failed, with no answer from it.
+  private giveUp(id: string, why: string) {
+    const command = this.taken.get(id);
+    if (command) {
+      this.givenUp.set(id, command);
+      // (Kept for the last few only: a tool that never answers does not fill the agent up.)
+      for (const old of [...this.givenUp.keys()].slice(0, Math.max(0, this.givenUp.size - 50))) this.givenUp.delete(old);
+    }
+    this.finish(id, 'failed', why);
+  }
+
+  /// A reply for a command no longer waited for. How it ended is said in its place; that it is
+  /// under way is not (it would undo the "failed" the phone was told), nor is anything of a
+  /// command the agent did not send.
+  private lateReply(reply: SocketReply) {
+    const command = this.givenUp.get(reply.id);
+    if (!command || (reply.state !== 'done' && reply.state !== 'failed')) return;
+    this.givenUp.delete(reply.id);
+    const message = reply.message ?? null;
+    this.log.event('command', `${command.what} ${reply.state} after all, ${lasted(Date.now() - command.at)} after it was asked${message ? `: ${message}` : ''}`, reply.state === 'failed');
+    if (command.what === 'setSpeed') this.speedWas(reply.id, reply.state === 'done');
+    void this.store.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: this.store.stamp });
   }
 
   /// With no capture: the tool is run once to switch the card preset at the game's main menu.
@@ -738,7 +823,7 @@ export class Agent {
 
   /// Finished commands are kept a day, for the phone to show what became of them.
   private async sweepCommands() {
-    const all = (await this.store.get(branch.commands)) as Record<string, Command> | null;
+    const all = valueOf(await this.store.read(branch.commands)) as Record<string, Command> | null;
     const now = this.store.serverNow();
     for (const [id, command] of Object.entries(all ?? {})) {
       if (now - (command.updatedAt ?? command.createdAt ?? 0) > 24 * 60 * minute) void this.store.remove(`${branch.commands}/${id}`);
@@ -766,6 +851,7 @@ export class Agent {
       if (!phone.token && was?.token) this.log.event('phone', `${phoneName(device)} can no longer be sent notifications`);
     }
     for (const device of before.keys()) if (!this.phones.has(device)) this.log.event('phone', `${phoneName(device)} signed out`);
+    if (![...this.phones.values()].some((phone) => phone.token)) this.noPhoneToFail();
     if (!this.phonesHeard) {
       this.phonesHeard = true;
       const signed = [...this.phones.values()].filter((phone) => phone.token).length;

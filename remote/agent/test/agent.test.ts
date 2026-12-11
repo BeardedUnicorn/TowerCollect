@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultShow, type DashStatus, type RunSummary } from '@towercollect/protocol';
-import { FakeStore, aTool, anAgent, pause, status } from './fakes.ts';
+import { defaultShow, outboxLimits, type DashStatus, type RunSummary } from '@towercollect/protocol';
+import { FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
 
 const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
 const dashStatus = (scope: string, title = scope): Partial<DashStatus> => ({ type: 'status', scope, title });
@@ -119,6 +119,18 @@ test('a viewer left over does not disturb a capture, its commands or the phone',
   await agent.leave();
 });
 
+test('a tool of another version of the remote protocol is said once, and is still heard', async () => {
+  const { agent, store, said, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture', 9, 2);
+  await tool.gone();
+  await aTool(socketFile, 'capture', 9, 2);
+  assert.equal(said.filter((line) => /^! tool .*process 9\) speaks version 2 of the remote protocol, and this agent 1/.test(line)).length, 1);
+  assert.equal(store.at('agent/capture'), 'running');
+  await aTool(socketFile, 'capture', 10);
+  assert.equal(said.filter((line) => /speaks version/.test(line)).length, 1);
+  await agent.leave();
+});
+
 // MARK: - Commands
 
 test('a command is logged as it comes, and as it ends', async () => {
@@ -141,6 +153,41 @@ test('a command refused, or that fails, is marked', async () => {
   assert.ok(said.some((line) => /^! command {3}endBattle from phone dk3j9 refused: sent 73 seconds ago/.test(line)));
   await tap('pause');
   assert.ok(said.some((line) => /^! command {3}pause failed in 0\.0s: no capture is running/.test(line)));
+  await agent.leave();
+});
+
+test('a reply that comes after the command was given up does not undo that, unless it says how it ended', async () => {
+  const { agent, store, tap, command, socketFile } = await anAgent(undefined, { toolWaitMs: 50 });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  const id = await tap('setSpeed', { speed: 6 });
+  await pause(80);
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /did not answer/);
+  // Too late to say it is under way: the phone has been told it failed.
+  await tool.say({ type: 'reply', id, state: 'running' });
+  assert.equal(command(id).state, 'failed');
+  // How it ended is news, and the speed widget that waits hears it too.
+  await tool.say({ type: 'reply', id, state: 'done', message: 'the game is at x6.0' });
+  assert.deepEqual([command(id).state, command(id).message], ['done', 'the game is at x6.0']);
+  await pause(1600);
+  assert.deepEqual(store.at('widget/asked'), { id, done: true });
+  // Said once: another reply is not heard.
+  await tool.say({ type: 'reply', id, state: 'failed', message: 'again' });
+  assert.equal(command(id).state, 'done');
+  // Nor is one for a command the agent never sent.
+  await tool.say({ type: 'reply', id: 'unknown', state: 'done' });
+  assert.equal(store.at('commands/unknown'), undefined);
+  await agent.leave();
+});
+
+test('a command whose arguments the tool could not read is refused, and not sent to it', async () => {
+  const { agent, tap, command, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  const id = await tap('setSpeed', { speed: '6' as never });
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /speed/);
+  assert.equal(tool.heard.some((each) => each.id === id), false);
   await agent.leave();
 });
 
@@ -234,6 +281,23 @@ const runOf = (id: string, more: object = {}): RunSummary => ({
   battles: [{ id: 1, tier: 7, firstWave: 1, lastWave: 9, rows: 9, skipped: 0, began: Date.now() - 30_000, lastAt: Date.now() - 20_000, gems: 0, upgradeLevels: 0, upgradeCost: 0, coinsValue: 10, ...more }],
 });
 
+test('the history asked for while it is being read is read again, and is answered when it has been', async () => {
+  const { agent, store, machine } = await anAgent();
+  machine.historyMs = 30;
+  machine.runs = [runOf('2026-12-08T00-00-00')];
+  const first = agent.refreshHistory();
+  // A battle ends while the history is read: what is asked for now is the history with it.
+  machine.runs = [runOf('2026-12-08T00-00-00'), runOf('2026-12-09T19-42-43')];
+  const again = agent.refreshHistory();
+  const third = agent.refreshHistory(true);
+  assert.equal(await again, null);
+  assert.equal(store.at('history/2026-12-09T19-42-43/id'), '2026-12-09T19-42-43');
+  assert.equal(await first, null);
+  // Those that ask while a reading waits share it.
+  assert.equal(third, again);
+  await agent.leave();
+});
+
 test("the battle in hand counts toward today's totals as it goes", async () => {
   const { agent, store, machine, socketFile } = await anAgent();
   machine.runs = [runOf('2026-12-09T19-42-43'), runOf('2026-12-08T00-00-00')];
@@ -248,6 +312,29 @@ test("the battle in hand counts toward today's totals as it goes", async () => {
   await tool.gone();
   await pause(20);
   assert.equal(store.at('history/2026-12-09T19-42-43/live'), false);
+  await agent.leave();
+});
+
+test('a capture under --no-stats, which knows no game speed, has its widget written', async () => {
+  const { agent, store, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status: watchingStatus });
+  assert.equal(store.at('widget/run/state'), 'capturing');
+  assert.equal(store.at('widget/run/speed'), undefined);
+  assert.equal(store.at('widget/run/driving'), undefined);
+  await agent.leave();
+});
+
+test('a widget that could not be written is written again, though nothing has changed', async () => {
+  const { agent, store, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  store.failWrites.add('widget');
+  await tool.say({ type: 'remoteStatus', status });
+  assert.equal(store.at('widget/run'), undefined);
+  store.failWrites.delete('widget');
+  // The same status again: the figures are those that were not written.
+  await tool.say({ type: 'remoteStatus', status });
+  assert.equal(store.at('widget/run/wave'), 320);
   await agent.leave();
 });
 
@@ -408,6 +495,17 @@ test('an alert is left for the phone, and said to be sent to nobody when there i
   await all.agent.leave();
 });
 
+test('an alert is cut to the lengths the database takes', async () => {
+  const all = await anAgent();
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  all.machine.captures[0].end({ code: 1, words: 'x'.repeat(5000) });
+  await pause(20);
+  const alert = all.pushed.find((each) => each.title)!;
+  assert.equal(alert.body!.length, outboxLimits.body);
+  await all.agent.leave();
+});
+
 test('messages the Cloud Function does not take are said once, and when they are taken again, with the alerts lost', async () => {
   const all = await anAgent(undefined, { pushWaitMs: 40 });
   await all.phone(true);
@@ -434,6 +532,53 @@ test('messages the Cloud Function does not take are said once, and when they are
   assert.equal(all.said.filter((line) => /^! push/.test(line)).length, 1);
   assert.ok(all.said.some((line) => /^ {2}push +messages reach the phone again, after .*; this alert did not: "TowerCollect: the capture stopped"$/.test(line)));
   assert.equal(all.store.at('agent/pushFailingSince'), undefined);
+  await all.agent.leave();
+});
+
+test('a note that could not be looked at is not taken for one the Cloud Function took', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  await pause(100);
+  const since = all.store.at('agent/pushFailingSince');
+  assert.equal(typeof since, 'number');
+  // The outbox cannot be read (the line is bad): what became of the next note is not known.
+  all.store.failReads.add('outbox');
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(100);
+  assert.equal(all.store.at('agent/pushFailingSince'), since);
+  assert.equal(all.said.some((line) => /reach the phone again/.test(line)), false);
+  await all.agent.leave();
+});
+
+test('with no phone left to send to, the messages are no longer said to be failing', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  await pause(100);
+  assert.equal(typeof all.store.at('agent/pushFailingSince'), 'number');
+  // The phone signs out of notifications: there is nothing left to fail.
+  await all.phone(true, 'dk3j9x0a1', null);
+  assert.equal(all.store.at('agent/pushFailingSince'), undefined);
+  // And a phone that signs up again starts afresh.
+  await all.phone(true);
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(100);
+  assert.equal(typeof all.store.at('agent/pushFailingSince'), 'number');
+  await all.agent.leave();
+});
+
+test('a note left in the outbox while the database was away is taken back when it is back', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  // The line drops before the note can be taken back.
+  all.store.reach(false);
+  await pause(100);
+  assert.ok(all.pushed.length > 0);
+  all.store.reach(true);
+  await pause(20);
+  assert.equal(all.pushed.length, 0);
   await all.agent.leave();
 });
 

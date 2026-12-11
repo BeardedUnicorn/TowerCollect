@@ -49,6 +49,12 @@ export function inviteKey(email: string): string | null {
   return /^[^\s@]+@[^\s@]+$/.test(key) && !/[#$/[\]\x00-\x1f]/.test(key) ? key : null;
 }
 
+/// The longest each of a note's texts may be (remote/firebase/database.rules.json holds the same).
+/// FCM takes 4096 bytes of data at most, keys and values together: the three at their longest
+/// are 3915 bytes of ASCII. (The agent's own words are ASCII but for a rare one; a widget's JSON
+/// is under 1200 characters at its largest.)
+export const outboxLimits = { title: 100, body: 600, widget: 3200 } as const;
+
 /// {account}/outbox/{pushId}: a message for every phone of the account. `widget` is a
 /// WidgetSummary as JSON; with a title it is an alert as well.
 export interface OutboxNote {
@@ -81,32 +87,35 @@ export interface AgentState {
 export type RunState = 'starting' | 'capturing' | 'paused' | 'stopping' | 'stopped';
 
 /// tc/status: the run in hand in plain figures, for the Live screen and for what to notify of.
+/// What the tool does not know is left out: Swift's encoder omits a field that is nil, so a
+/// field typed `?: T | null` comes absent (undefined), never null, from the tool. Test such a
+/// field with `== null` / `!= null`, never `=== null`; and the database refuses `undefined`.
 export interface RemoteStatus {
   v: number;
   mode: 'capture' | 'replay' | 'browse';
   state: RunState;
   folder: string;
   /// Milliseconds since 1970.
-  startedAt: number | null;
+  startedAt?: number | null;
   /// When the agent was last told (the tool does not say it).
   updatedAt: number;
-  tier: number | null;
-  wave: number | null;
+  tier?: number | null;
+  wave?: number | null;
   /// The battle of the run in hand (1 is the first).
   battle: number;
-  cashText: string | null;
-  coinsText: string | null;
-  coinsPerHour: number | null;
-  wavesPerHour: number | null;
-  gameSpeed: number | null;
+  cashText?: string | null;
+  coinsText?: string | null;
+  coinsPerHour?: number | null;
+  wavesPerHour?: number | null;
+  gameSpeed?: number | null;
   autoRestart: boolean;
-  cardPreset: string | null;
+  cardPreset?: string | null;
   /// A card preset asked for during a battle: taken at the main menu before the next battle.
   cardPresetNext?: string | null;
   /// The tab the Dissonant run in hand goes without ("Utility"; "on" when not known), or null for a usual battle.
   dissonant?: string | null;
-  upgradePreset: string | null;
-  gemsGained: number | null;
+  upgradePreset?: string | null;
+  gemsGained?: number | null;
   /// The coins the battle in hand has earned so far, as the game writes them ("544.82M") and as a number.
   coinsEarnedText?: string | null;
   coinsEarned?: number | null;
@@ -144,12 +153,13 @@ export interface RemoteEvent {
   tier?: number | null;
 }
 
-/// tc/catalog
+/// tc/catalog. Only what is known is written, and the database keeps no null and no empty list:
+/// each may be absent.
 export interface Catalog {
-  cardPresets: string[];
-  cardPreset: string | null;
-  upgradePresets: string[];
-  tier: number | null;
+  cardPresets?: string[];
+  cardPreset?: string | null;
+  upgradePresets?: string[];
+  tier?: number | null;
   updatedAt: number;
 }
 
@@ -227,7 +237,7 @@ export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', '
 
 // MARK: - History
 
-/// One battle (Swift's `BattleSummary`). Dates are milliseconds since 1970.
+/// One battle (Swift's `BattleSummary`). Dates (`began`, `lastAt`) are milliseconds since 1970.
 export interface BattleSummary {
   id: number;
   tier: number;
@@ -242,6 +252,7 @@ export interface BattleSummary {
   /// `coins` and `cells` as numbers (the tool reads the game's notation; nothing else does).
   coinsValue?: number | null;
   cellsValue?: number | null;
+  /// The wave the battle ended at (a wave number, not a date); absent while it goes on.
   endedAt?: number | null;
   endedBy?: string | null;
   gems: number;
@@ -288,10 +299,10 @@ export type Trouble = 'reader' | 'stalled';
 export interface WidgetRun {
   state: RunState;
   tier: number | null;
-  wave: number | null;
+  wave?: number | null;
   battle: number;
   coinsEarnedText: string | null;
-  coinsPerHour: number | null;
+  coinsPerHour?: number | null;
   /// Absent when nothing is wrong, and from an older agent.
   trouble?: Trouble;
   /// The highest wave the history has for another battle on this tier; absent when it has none.
@@ -539,7 +550,7 @@ export interface SocketEvent { type: 'event'; event: RemoteEvent }
 /// From towercollect: what became of a command.
 export interface SocketReply { type: 'reply'; id: string; state: CommandState; message?: string }
 /// From towercollect: the catalog's part it knows (the card presets, the upgrade presets).
-export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset: string | null; upgradePresets: string[]; tier: number | null }
+export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; upgradePresets: string[]; tier?: number | null }
 /// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
 /// "view", "detail"), as the dashboard is sent them.
 export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;

@@ -173,7 +173,19 @@ final class RemoteLink {
     // MARK: What the agent says
 
     private func heard(_ line: Data, _ from: Int) {
-        guard from == generation, let request = try? JSONDecoder().decode(RemoteRequest.self, from: line) else { return }
+        guard from == generation else { return }
+        let request: RemoteRequest
+        switch readRemoteLine(line) {
+        case .unreadable:
+            return
+        case .refused(let reply):
+            // The phone waits to hear how its command went: it is told, and not left to wait.
+            patience.heard()
+            send(dashboardLine(reply))
+            return
+        case .request(let read):
+            request = read
+        }
         patience.heard()
         switch request.type {
         case "ready":
@@ -312,7 +324,12 @@ final class RemoteLink {
                 var offset = 0
                 while offset < bytes.count {
                     let written = write(descriptor, bytes.baseAddress! + offset, bytes.count - offset)
-                    if written <= 0 { break }
+                    if written <= 0 {
+                        // The agent took nothing in for a while: it has hung. The line is cut, and
+                        // the connection with it (the read ends, and the socket is tried afresh).
+                        if written < 0, errno == EAGAIN || errno == EWOULDBLOCK { shutdown(descriptor, SHUT_RDWR) }
+                        break
+                    }
                     offset += written
                 }
             }
@@ -320,16 +337,50 @@ final class RemoteLink {
         }
     }
 
-    /// Ends the program where there is no dashboard to: the last lines are written first.
+    /// Ends the program where there is no dashboard to: the last lines are written first, for a
+    /// few seconds at most (an agent that has hung must not hold the tool up at its end).
     private func finish() -> Never {
         timer?.cancel()
-        writes.sync {}
+        _ = waitForWrites(writes, within: 3)
         finishAfterDashboard(screenRestored: true)
     }
 }
 
-/// A connection to a Unix socket, or nil when nothing listens there.
-func connectUnixSocket(_ path: String) -> Int32? {
+/// A line from the agent, as far as it can be read.
+enum RemoteLine {
+    case request(RemoteRequest)
+    /// A command of the phone's that could not be read (its arguments are not of the types this
+    /// build takes): the answer it is to be given, by its id.
+    case refused(RemoteReply)
+    /// Nothing that can be acted on or answered.
+    case unreadable
+}
+
+/// What a line from the agent is. A command whose arguments do not decode is not dropped: its
+/// id alone is read, and it is answered "failed" (the phone would otherwise wait for it).
+func readRemoteLine(_ line: Data) -> RemoteLine {
+    if let request = try? JSONDecoder().decode(RemoteRequest.self, from: line) { return .request(request) }
+    struct Named: Decodable {
+        var type: String?
+        var id: String?
+    }
+    guard let named = try? JSONDecoder().decode(Named.self, from: line), named.type == "cmd", let id = named.id else { return .unreadable }
+    return .refused(RemoteReply(id: id, state: "failed", message: "this build of the tool could not read the command's arguments: build the tool and the agent from the same checkout"))
+}
+
+/// Waits for what `queue` has in hand to be done, for `seconds` at most. False when it was not.
+func waitForWrites(_ queue: DispatchQueue, within seconds: Double) -> Bool {
+    let done = DispatchSemaphore(value: 0)
+    queue.async { done.signal() }
+    return done.wait(timeout: .now() + seconds) == .success
+}
+
+/// How long a write to the agent may wait for it to read.
+let remoteWriteSeconds = 5
+
+/// A connection to a Unix socket, or nil when nothing listens there. A write to it gives up
+/// after `writeSeconds`.
+func connectUnixSocket(_ path: String, writeSeconds: Int = remoteWriteSeconds) -> Int32? {
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { return nil }
     var address = sockaddr_un()
@@ -355,5 +406,9 @@ func connectUnixSocket(_ path: String) -> Int32? {
     // An agent that has gone is found by the read, not by a signal on the write.
     var on: Int32 = 1
     setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    // An agent that has hung is not waited for for ever: a write it has not taken in a few
+    // seconds fails (and so the tool can end, with the writes in hand let go).
+    var patience = timeval(tv_sec: writeSeconds, tv_usec: 0)
+    setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
     return descriptor
 }

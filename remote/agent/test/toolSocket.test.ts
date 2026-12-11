@@ -108,3 +108,19 @@ test('a line that is not JSON is said and passed over; one before the hello is n
   client.destroy();
   socket.close();
 });
+
+test('a second agent started at the same moment does not take the socket from the first', async () => {
+  const { path, said, socket } = await listening();
+  const capture = tool(path, 'capture', 1);
+  await pause(60);
+  const second = new ToolSocket({ attached() {}, message() {}, gone() {}, refused() {}, trouble() {} });
+  await assert.rejects(second.listen(path), /another agent is already listening/);
+  // The first still has its file, and its tool.
+  assert.equal(await someoneListens(path, (at) => connect(at)), true);
+  await pause(60);
+  assert.deepEqual(said, ['attached capture 1']);
+  assert.equal(capture.connections, 1);
+  capture.stop();
+  second.close();
+  socket.close();
+});

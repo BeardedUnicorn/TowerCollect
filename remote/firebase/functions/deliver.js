@@ -1,7 +1,10 @@
 // What becomes of a note an agent left in its account's outbox (OutboxNote in
 // remote/protocol/protocol.ts): it goes to every phone of the account that has signed up, and is
-// taken away. One that cannot be sent is left there: the agent finds it a minute later, says so in
-// its log, and takes it back.
+// taken away. One that cannot be sent, or that reached no phone, is left there: the agent finds it
+// a minute later, says so in its log, and takes it back.
+
+/// The faults that say a token is no good: the phone has let it go, or it was never one.
+const tokenGone = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
 
 /// An alert is not to come long after what it tells of.
 const oldestMs = 5 * 60_000;
@@ -19,10 +22,12 @@ export async function deliver(uid, id, note, io, now = Date.now()) {
     const sent = await io.send({ tokens: phones.map(([, phone]) => phone.token), data, android: { priority: note.priority === 'high' ? 'high' : 'normal' } });
     for (const [at, response] of sent.responses.entries()) {
       if (!response.error) continue;
-      // A token the phone has let go of is forgotten; any other fault may be the message's own.
-      if (response.error.code === 'messaging/registration-token-not-registered') await io.forget(uid, phones[at][0]);
+      // A token that is no good is forgotten; any other fault may be the message's own.
+      if (tokenGone.has(response.error.code)) await io.forget(uid, phones[at][0]);
       else io.warn(`a phone was not sent a message: ${response.error.code}`);
     }
+    // It reached no phone: it is left for the agent, which says the messages are not getting through.
+    if (sent.responses.length > 0 && sent.responses.every((response) => response.error)) return;
   }
   await io.takeAway(uid, id);
 }

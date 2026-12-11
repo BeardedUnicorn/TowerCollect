@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
-  phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
+  argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
 
@@ -182,6 +182,19 @@ test('what a command may ask for', () => {
   assert.equal(tierAsked(0), null);
   assert.equal(tierAsked(7.5), null);
   assert.equal(tierAsked(100), null);
+});
+
+test("a command's arguments are of the types the tool reads them as", () => {
+  assert.equal(argsProblem(undefined), null);
+  assert.equal(argsProblem({ speed: 4.5, on: true, name: 'Farm', what: 'gems', tier: 7, dissonant: 'keep', without: ['gems'], upgrades: 'auto' }), null);
+  // The tool reads a command whose arguments it cannot decode as no command at all.
+  assert.match(argsProblem({ speed: '6' }) ?? '', /speed/);
+  assert.match(argsProblem({ tier: 7.5 }) ?? '', /tier/);
+  assert.match(argsProblem({ on: 'yes' }) ?? '', /on/);
+  assert.match(argsProblem({ name: 5 }) ?? '', /name/);
+  assert.match(argsProblem({ without: 'gems' }) ?? '', /without/);
+  assert.match(argsProblem([1]) ?? '', /arguments/);
+  assert.match(refusal({ type: 'setSpeed', args: { speed: '6' } as never, state: 'pending', createdAt: now }, now) ?? '', /speed/);
 });
 
 test('what ./capture is started with', () => {

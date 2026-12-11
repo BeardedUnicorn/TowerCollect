@@ -25,6 +25,7 @@
         "widget": {},
         "views": {},
         "commands": {
+          ".indexOn": ["createdAt"],
           "$id": {
             ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && (data.exists() ? (newData.child('type').val() === data.child('type').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('state').val() !== 'pending') : (newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now))"
           }
@@ -34,9 +35,9 @@
             ".validate": "newData.hasChildren(['at', 'priority', 'widget'])",
             "at": { ".validate": "newData.val() === now" },
             "priority": { ".validate": "newData.val() === 'high' || newData.val() === 'normal'" },
-            "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
-            "body": { ".validate": "newData.isString() && newData.val().length <= 1000" },
-            "widget": { ".validate": "newData.isString() && newData.val().length <= 4000" },
+            "title": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "body": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "widget": { ".validate": "newData.isString() && newData.val().length <= 3200" },
             "$other": { ".validate": false }
           }
         },
