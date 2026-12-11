@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
+import { outboxLimits } from '@towercollect/protocol';
 import { connectDatabaseEmulator, get, getDatabase, goOffline, push, ref, remove, serverTimestamp, set, update, type Database } from 'firebase/database';
 
 const at = 'http://127.0.0.1:9000';
@@ -100,10 +101,29 @@ test('a note for the alerts is of its own shape and no longer than it need be', 
   await may(push(ref(db, 'users/boss/outbox'), { at: serverTimestamp(), priority: 'normal', widget: '{}' }));
   await mayNot(push(ref(db, 'users/boss/outbox'), note({ at: 5 })));
   await mayNot(push(ref(db, 'users/boss/outbox'), note({ priority: 'urgent' })));
-  await mayNot(push(ref(db, 'users/boss/outbox'), note({ title: 'x'.repeat(201) })));
-  await mayNot(push(ref(db, 'users/boss/outbox'), note({ body: 'x'.repeat(1001) })));
-  await mayNot(push(ref(db, 'users/boss/outbox'), note({ widget: 'x'.repeat(4001) })));
+  // The longest of each goes; one character more does not.
+  await may(push(ref(db, 'users/boss/outbox'), note({ title: 'x'.repeat(outboxLimits.title), body: 'x'.repeat(outboxLimits.body), widget: 'x'.repeat(outboxLimits.widget) })));
+  await mayNot(push(ref(db, 'users/boss/outbox'), note({ title: 'x'.repeat(outboxLimits.title + 1) })));
+  await mayNot(push(ref(db, 'users/boss/outbox'), note({ body: 'x'.repeat(outboxLimits.body + 1) })));
+  await mayNot(push(ref(db, 'users/boss/outbox'), note({ widget: 'x'.repeat(outboxLimits.widget + 1) })));
   await mayNot(push(ref(db, 'users/boss/outbox'), note({ tokens: ['another'] })));
+});
+
+test('a note at its longest still fits in a push message, and the rules say the lengths the agent keeps to', () => {
+  const rules = JSON.parse(readFileSync(new URL('../../firebase/database.rules.json', import.meta.url), 'utf8'));
+  const outbox = rules.rules.users.$uid.outbox.$id;
+  for (const field of ['title', 'body', 'widget'] as const) {
+    assert.match(outbox[field]['.validate'], new RegExp(`length <= ${outboxLimits[field]}\\b`), field);
+  }
+  // FCM takes 4096 bytes of data at most, keys and values together (deliver.js sends these three).
+  const longest = { widget: 'x'.repeat(outboxLimits.widget), title: 'x'.repeat(outboxLimits.title), body: 'x'.repeat(outboxLimits.body) };
+  const bytes = Object.entries(longest).reduce((sum, [key, value]) => sum + Buffer.byteLength(key) + Buffer.byteLength(value), 0);
+  assert.ok(bytes <= 4096, `${bytes} bytes`);
+});
+
+test('the phone asks for its last commands by when they were made, and the database has them so', () => {
+  const rules = JSON.parse(readFileSync(new URL('../../firebase/database.rules.json', import.meta.url), 'utf8'));
+  assert.deepEqual(rules.rules.users.$uid.commands['.indexOn'], ['createdAt']);
 });
 
 test('nothing is kept that the app and the agent do not know of', needed, async () => {

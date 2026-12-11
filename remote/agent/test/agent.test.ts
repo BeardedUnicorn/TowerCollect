@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultShow, type DashStatus, type RunSummary } from '@towercollect/protocol';
+import { defaultShow, outboxLimits, type DashStatus, type RunSummary } from '@towercollect/protocol';
 import { FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
 
 const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
@@ -178,6 +178,16 @@ test('a reply that comes after the command was given up does not undo that, unle
   // Nor is one for a command the agent never sent.
   await tool.say({ type: 'reply', id: 'unknown', state: 'done' });
   assert.equal(store.at('commands/unknown'), undefined);
+  await agent.leave();
+});
+
+test('a command whose arguments the tool could not read is refused, and not sent to it', async () => {
+  const { agent, tap, command, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  const id = await tap('setSpeed', { speed: '6' as never });
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /speed/);
+  assert.equal(tool.heard.some((each) => each.id === id), false);
   await agent.leave();
 });
 
@@ -482,6 +492,17 @@ test('an alert is left for the phone, and said to be sent to nobody when there i
   assert.deepEqual([alert.title, alert.body, alert.priority], ['TowerCollect: the capture stopped', 'no', 'high']);
   assert.equal(typeof JSON.parse(alert.widget).at, 'number');
   assert.ok(all.said.some((line) => /^ {2}push .*sent on to 1 phone/.test(line)));
+  await all.agent.leave();
+});
+
+test('an alert is cut to the lengths the database takes', async () => {
+  const all = await anAgent();
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  all.machine.captures[0].end({ code: 1, words: 'x'.repeat(5000) });
+  await pause(20);
+  const alert = all.pushed.find((each) => each.title)!;
+  assert.equal(alert.body!.length, outboxLimits.body);
   await all.agent.leave();
 });
 

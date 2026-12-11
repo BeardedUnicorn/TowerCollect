@@ -31,13 +31,22 @@ test('the widgets\' figures go without a title, and never wake the phone', async
   assert.equal(did.sent[0].android.priority, 'normal');
 });
 
-test('only a token the phone has let go of is forgotten', async () => {
-  const codes = { A: 'messaging/registration-token-not-registered', B: 'messaging/invalid-argument' };
-  const { did, io } = an(two, (token) => ({ error: { code: codes[token] } }));
+test('only a token the phone has let go of, or that is no token, is forgotten', async () => {
+  const three = { ...two, e: { token: 'E' } };
+  const codes = { A: 'messaging/registration-token-not-registered', B: 'messaging/invalid-argument', E: 'messaging/invalid-registration-token' };
+  const { did, io } = an(three, (token) => ({ error: { code: codes[token] } }));
   await deliver('u', 'n', note(), io, now);
-  assert.deepEqual(did.forgotten, ['u/a']);
+  assert.deepEqual(did.forgotten, ['u/a', 'u/e']);
   assert.deepEqual(did.warned, ['a phone was not sent a message: messaging/invalid-argument']);
-  assert.deepEqual(did.taken, ['u/n']);
+});
+
+test('a note that reached no phone is left for the agent to find; one that reached any is taken away', async () => {
+  const failed = an(two, () => ({ error: { code: 'messaging/internal-error' } }));
+  await deliver('u', 'n', note(), failed.io, now);
+  assert.deepEqual(failed.did.taken, []);
+  const some = an(two, (token) => (token === 'A' ? { error: { code: 'messaging/internal-error' } } : {}));
+  await deliver('u', 'n', note(), some.io, now);
+  assert.deepEqual(some.did.taken, ['u/n']);
 });
 
 test('an old alert, a note that is none, and an account with no phone send nothing', async () => {

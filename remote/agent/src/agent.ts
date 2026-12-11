@@ -5,6 +5,7 @@
 import {
   branch,
   dashboardProtocolVersion,
+  outboxLimits,
   remoteProtocolVersion,
   type AgentState,
   type CaptureState,
@@ -388,7 +389,7 @@ export class Agent {
   /// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
   /// widgets' figures go with it.
   private notify(title: string, body: string) {
-    void this.push({ title: title.slice(0, 200), body: body.slice(0, 1000), widget: JSON.stringify(this.summary()), priority: 'high' });
+    void this.push({ title: title.slice(0, outboxLimits.title), body: body.slice(0, outboxLimits.body), widget: JSON.stringify(this.summary()), priority: 'high' });
   }
 
   // MARK: - History

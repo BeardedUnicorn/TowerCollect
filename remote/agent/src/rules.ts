@@ -10,6 +10,7 @@ import {
   type CaptureState,
   type Collect,
   type Command,
+  type CommandArgs,
   type CommandType,
   type DissonantChoice,
   type RemoteStatus,
@@ -47,6 +48,30 @@ export function refusal(command: Partial<Command> | null, now: number): string |
   const asked = typeof command.askedAt === 'number' ? Math.min(command.askedAt, command.createdAt) : command.createdAt;
   const age = now - asked;
   if (age > commandMaxAgeMs) return `sent ${Math.round(age / 1000)} seconds ago: too old to act on`;
+  return argsProblem(command.args);
+}
+
+/// The type each of a command's arguments is read as (CommandArgs here, RemoteArgs in Swift).
+const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
+  speed: (value) => typeof value === 'number' && Number.isFinite(value),
+  on: (value) => typeof value === 'boolean',
+  what: (value) => typeof value === 'string',
+  without: (value) => Array.isArray(value) && value.every((each) => typeof each === 'string'),
+  upgrades: (value) => typeof value === 'string',
+  name: (value) => typeof value === 'string',
+  tier: (value) => typeof value === 'number' && Number.isInteger(value),
+  dissonant: (value) => typeof value === 'string',
+};
+
+/// What is wrong with a command's arguments, or null. The tool cannot decode a command one of
+/// whose arguments is of another type than it reads it as: it is refused here, and not sent.
+export function argsProblem(args: unknown): string | null {
+  if (args === undefined || args === null) return null;
+  if (typeof args !== 'object' || Array.isArray(args)) return 'its arguments are not a set of named values';
+  for (const [name, value] of Object.entries(args)) {
+    const fits = argTypes[name as keyof CommandArgs];
+    if (fits && value !== null && !fits(value)) return `its argument ${name} is not of the kind the tool takes (${JSON.stringify(value)})`;
+  }
   return null;
 }
 

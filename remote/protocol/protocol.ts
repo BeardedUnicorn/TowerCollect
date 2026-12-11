@@ -49,6 +49,12 @@ export function inviteKey(email: string): string | null {
   return /^[^\s@]+@[^\s@]+$/.test(key) && !/[#$/[\]\x00-\x1f]/.test(key) ? key : null;
 }
 
+/// The longest each of a note's texts may be (remote/firebase/database.rules.json holds the same).
+/// FCM takes 4096 bytes of data at most, keys and values together: the three at their longest
+/// are 3915 bytes of ASCII. (The agent's own words are ASCII but for a rare one; a widget's JSON
+/// is under 1200 characters at its largest.)
+export const outboxLimits = { title: 100, body: 600, widget: 3200 } as const;
+
 /// {account}/outbox/{pushId}: a message for every phone of the account. `widget` is a
 /// WidgetSummary as JSON; with a title it is an alert as well.
 export interface OutboxNote {
