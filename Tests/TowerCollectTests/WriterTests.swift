@@ -167,6 +167,16 @@ extension SharedStateTests {
         #expect(rows().count == 2)
     }
 
+    /// A count that came late is written with its row names folded, as a row's are.
+    @Test func aLateCountsNamesAreFolded() {
+        var late = stats(7, total: 70)
+        late.more = ["Damage/Urbs": "148.74q"]
+        let line = lateStatsLine(late, battle: 1, tier: 6, wave: 7, statsAt: "", waveSeconds: nil)
+        let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]) ?? [:]
+        #expect(object["statsMore"] as? [String: String] == ["Damage/Orbs": "148.74q"])
+        #expect((object["statsMoreRaw"] as? [String: String])?["Damage/Urbs"] == "Damage/Orbs")
+    }
+
     /// The run stops part way through a wave: its row says its count is not the wave's end.
     @Test func aCountTakenAsTheRunStopsIsMarkedSo() {
         see(wave(3), trip: 1)

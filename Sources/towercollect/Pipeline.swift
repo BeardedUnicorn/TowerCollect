@@ -219,7 +219,23 @@ final class ReadPipeline: @unchecked Sendable {
     /// Screenshots wait in memory. When the readers are this far behind, a new one is written to
     /// its file and waits there, so a long backlog costs disk and not memory.
     /// The writer's jobs hold their screenshots too, so they are counted.
-    private var crowded: Bool { behind + writer.waiting > 12 }
+    var crowded: Bool { behind + writer.waiting > 12 }
+
+    /// A Utility or survival screenshot handed to the STATS lane: in memory, or, the readers
+    /// being behind (`crowded`), in a file of its own until the lane comes to it. They were held
+    /// in memory whatever the backlog, a whole window's picture each (about 10 MB).
+    func park(_ image: CGImage?, name: String) -> (image: CGImage?, parkedAt: String?) {
+        guard let image = image, crowded else { return (image, nil) }
+        let path = "\(outDir)/waiting-\(name)"
+        return writePNG(image, to: path) ? (nil, path) : (image, nil)
+    }
+
+    /// The screenshot `park` gave, back in memory, and its file removed.
+    func unpark(_ image: CGImage?, parkedAt: String?) -> CGImage? {
+        guard let path = parkedAt else { return image }
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        return image ?? loadImage(path)
+    }
 
     /// Whether the Wave Info lane has asked for another screenshot of this trip's wave (its
     /// reading of the last one was incomplete). Asking clears the request.
@@ -347,7 +363,11 @@ final class ReadPipeline: @unchecked Sendable {
 
     private func readStatsTab(_ job: StatsJob) {
         defer { sayBehind() }
-        if job.endOfWave, endsRead.contains(job.trip) { return }
+        if job.endOfWave, endsRead.contains(job.trip) {
+            // Not read: a screenshot waiting in its file (`crowded`) is the job's to remove.
+            if job.image == nil { try? FileManager.default.removeItem(atPath: job.path) }
+            return
+        }
         guard let image = job.image ?? loadImage(job.path) else {
             try? FileManager.default.removeItem(atPath: job.path)
             return

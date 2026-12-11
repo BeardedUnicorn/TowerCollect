@@ -77,6 +77,9 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(watch.look(button: .enabled, health: bar("5.00B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
         // Overheal is above max, not under half.
         #expect(watch.look(button: .enabled, health: bar("434.98B", "29.95B"), knownMax: "29.95B", healthReadable: true, at: at) == .hold)
+        // Exactly half, cut to two decimals, is not under half (Second Wind leaves half of 3.0549B).
+        #expect(watch.look(button: .enabled, health: bar("1.52B", "3.05B"), knownMax: "3.05B", healthReadable: true, at: at) == .hold)
+        #expect(watch.look(button: .enabled, health: bar("1.52B", "3.05B"), knownMax: "3.05B", healthReadable: true, at: at) == .hold)
         #expect(watch.look(button: .enabled, health: bar("4.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .tap("health 49% (4.90B / 10.00B)"))
     }
 

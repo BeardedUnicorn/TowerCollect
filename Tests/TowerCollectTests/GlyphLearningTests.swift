@@ -232,6 +232,18 @@ private extension GlyphLearner {
         #expect(learner.waiting == 0)
     }
 
+    @Test func disagreementsOfWavesLongGoneAreLetGo() {
+        var learner = GlyphLearner()
+        let other = GlyphMatch(character: "8", distance: 0.03, margin: 0.2, template: drawing(squared))
+        _ = learner.lesson(drawing(ring), named: "6", wave: 4, match: other, templateIsLearned: false)
+        _ = learner.lesson(drawing(bar), named: "6", wave: 5, match: other, templateIsLearned: false)
+        #expect(learner.disputed.count == 2)
+        _ = learner.lesson(drawing(bar), named: "6", wave: 9, match: other, templateIsLearned: false)
+        #expect(learner.disputed.count == 1 && learner.disputed[drawing(bar)] == [9])
+        // The wave before is still asked of.
+        #expect(learner.lesson(drawing(bar), named: "6", wave: 9, match: other, templateIsLearned: false) == .disagreement(read: "8", firstThisWave: false, retire: false))
+    }
+
     @Test func aLearnedTemplateIsRetiredWhenTwoWavesContradictIt() {
         var learner = GlyphLearner()
         let template = drawing(squared)

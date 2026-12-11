@@ -35,6 +35,8 @@ import Testing
         #expect(try parseOptions(["--auto-start", "--dissonant", "--tier", "7"]).tier == 7)
         #expect(refused("--dissonant") != nil)
         #expect(refused("--auto-start", "--dissonant", "labs") != nil)
+        #expect(try parseOptions(["--auto-start", "--dissonant", "none"]).dissonant == "keep")
+        #expect(try parseOptions(["--auto-start", "--dissonant", "Keep"]).dissonant == "keep")
         #expect(try parseOptions(["--keep-speed"]).keepSpeed)
         #expect(try !parseOptions([]).keepSpeed)
     }

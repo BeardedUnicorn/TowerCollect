@@ -50,9 +50,12 @@ func cardValue(_ text: String) -> CardValue? {
     if unit == "x", let m = firstMatch(#"^(\d+(?:\.\d+)?)\s*/\s*m$"#, in: text, caseSensitive: true), let number = Double(m[1]) {
         return CardValue(number: number, unit: "x/m")
     }
-    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQSOND]?)\s*(%|m|/sec|/s|sec|s)?$"#, in: text, caseSensitive: true),
+    guard let m = firstMatch(#"^(\d+(?:\.\d+)?)([KMBTqQsSOND]?)\s*(%|m|/sec|/s|sec|s)?$"#, in: text, caseSensitive: true),
           let number = Double(m[1]), let scale = suffixes[m[2]] else { return nil }
     let after = m[3]
+    // A lone "s" after the figure is the seconds, as it always was read ("5.55s"); followed by
+    // more ("1.23s/sec", "1.23s%") it can only be the s suffix (10^21), which was not taken at all.
+    if m[2] == "s", after.isEmpty, unit.isEmpty { return CardValue(number: number, unit: "s") }
     if unit == "x" { return after.isEmpty ? CardValue(number: number * scale, unit: "x") : nil }
     switch after {
     case "%": return CardValue(number: number * scale, unit: "%")

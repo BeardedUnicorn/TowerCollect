@@ -572,7 +572,7 @@ func buildStatsTemplates(from folder: String) {
     templates.stats = made.sorted(by: templateOrder)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    guard let out = try? encoder.encode(templates), FileManager.default.createFile(atPath: templatesPath, contents: out) else { fail("could not write \(templatesPath)") }
+    guard let out = try? encoder.encode(templates), (try? out.write(to: URL(fileURLWithPath: templatesPath), options: .atomic)) != nil else { fail("could not write \(templatesPath)") }
     let summary = Dictionary(grouping: templates.stats, by: { $0.character }).sorted { $0.key < $1.key }.map { "\($0.key)×\($0.value.count)" }.joined(separator: " ")
     print("Read \(used) STATS screenshots; \(cellsUsed) counts, \(miscounted) skipped because the glyph count did not match.")
     print("STATS drawings kept per character: \(summary)")

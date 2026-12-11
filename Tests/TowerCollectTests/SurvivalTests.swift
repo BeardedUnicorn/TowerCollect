@@ -96,6 +96,26 @@ private func origin(headingAt rows: Double, pitch: Double = 0.0277) -> Double {
         watch.check(&next)
         #expect(next.texts["Damage Taken/Tower"] == "0")
     }
+
+    @Test func aRiseByALetterMisreadIsHeldUntilAnotherReadingSaysTheSame() {
+        var watch = SurvivalWatch()
+        var first = SurvivalReading(tier: 7, wave: 10, texts: ["Damage Taken/Tower": "48.60B"])
+        watch.check(&first)
+        var misread = SurvivalReading(tier: 7, wave: 11, texts: ["Damage Taken/Tower": "48.60T"])
+        watch.check(&misread)
+        #expect(misread.texts["Damage Taken/Tower"] == nil)
+        #expect(misread.suspect == ["Damage Taken/Tower: 48.60T after 48.60B"])
+        // The right reading after it is taken, not left out as a fall.
+        var right = SurvivalReading(tier: 7, wave: 12, texts: ["Damage Taken/Tower": "49.10B"])
+        watch.check(&right)
+        #expect(right.texts["Damage Taken/Tower"] == "49.10B" && right.suspect.isEmpty)
+        // Two readings in a row that say the same steep rise are believed.
+        var steep = SurvivalReading(tier: 7, wave: 13, texts: ["Damage Taken/Tower": "49.10T"])
+        watch.check(&steep)
+        var again = SurvivalReading(tier: 7, wave: 14, texts: ["Damage Taken/Tower": "49.20T"])
+        watch.check(&again)
+        #expect(again.texts["Damage Taken/Tower"] == "49.20T" && watch.last["Damage Taken/Tower"] == "49.20T")
+    }
 }
 
 /// The kept ROUND STATS page that shows all four sections: the same lettering as the STATS tab,

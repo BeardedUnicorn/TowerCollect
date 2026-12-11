@@ -13,8 +13,6 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
 /// the tool was started again and stopped before it read a wave).
 func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
     guard let text = try? String(contentsOfFile: "\(folder)/readings.jsonl", encoding: .utf8) else { return nil }
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
     func chance(_ text: String?) -> Double? { text.flatMap { $0.hasSuffix("%") ? Double($0.dropLast()) : nil } }
     var out: [(WaveRecord, StatsRecord?)] = []
     /// Each row's battle, where the row says it.
@@ -63,7 +61,7 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
         if object["stale"] as? Bool == true { wave.stale = object["headerWave"] as? Int ?? waveNumber }
         wave.complete = object["complete"] as? Bool ?? false
         wave.reader = (object["reader"] as? String) == "match" ? "glyph" : "vote"
-        if let at = (object["capturedAt"] as? String).flatMap({ formatter.date(from: $0) }) { wave.at = at }
+        if let at = (object["capturedAt"] as? String).flatMap({ $0.count == 19 ? stampDate($0) : nil }) { wave.at = at }
         var stats: StatsRecord? = nil
         if let texts = object["stats"] as? [String: String] {
             // Runs written before the row named its STATS reader count as read by glyph.

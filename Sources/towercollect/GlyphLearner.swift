@@ -117,6 +117,8 @@ struct GlyphLearner: Sendable {
     private(set) var disputed: [GlyphShape: Set<Int>] = [:]
     /// Learned templates a vote has contradicted, and at which waves.
     private(set) var doubted: [GlyphShape: Set<Int>] = [:]
+    /// The wave `disputed` was last cut back at: only the waves about now are asked of it.
+    private var disputedCutAt: Int? = nil
 
     /// Drawings a vote has named and that wait for a second sighting. One that votes have given
     /// two different characters can never be learned, so it is not waiting.
@@ -196,6 +198,15 @@ struct GlyphLearner: Sendable {
                 return match.sure ? .known : .alreadyTemplate
             }
         } else if match.distance <= glyphMaxDistance || match.sure {
+            // `disputed` only says whether a disagreement is the first of its wave. It was kept
+            // whole, every shape at every wave of a run, and grew for as long as the run went on.
+            if disputedCutAt != wave {
+                disputed = disputed.compactMapValues { waves in
+                    let near = waves.filter { $0 >= wave - 1 }
+                    return near.isEmpty ? nil : near
+                }
+                disputedCutAt = wave
+            }
             let first = disputed[shape, default: []].insert(wave).inserted
             var retire = false
             if templateIsLearned, let template = match.template {
@@ -400,7 +411,9 @@ struct Lessons {
     }
 }
 
-private func isoStamp() -> String { ISO8601DateFormatter().string(from: Date()) }
+/// The same text as `ISO8601DateFormatter`'s ("2026-12-11T12:00:00Z") by a value type, without
+/// a formatter made for each glyph taught (some three hundred a reading).
+private func isoStamp() -> String { Date().formatted(.iso8601) }
 
 /// Stops a set waiting on drawings its templates now read. The learning lock must be held.
 func settleWaiting(_ set: GlyphSet) {
