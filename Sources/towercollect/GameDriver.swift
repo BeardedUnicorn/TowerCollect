@@ -383,11 +383,13 @@ func speedShown(_ seen: Look) -> (value: Double, word: Word)? {
 }
 
 /// `must` is for the set-up, where a speed that cannot be read ends the run. During the run
-/// (a perk choice pauses the game) the outcome is given and the run carries on.
+/// (a perk choice pauses the game) the outcome is given and the run carries on. `firstSeen` is
+/// given the speed the control showed before any click.
 @discardableResult
-func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
+func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)? = nil) -> SpeedOutcome {
     let clock = TimedScope("setSpeed"); defer { clock.end() }
     var watch = SpeedWatch(), last: Double? = nil
+    var firstSeen = firstSeen
     /// How many clicks the last look was followed by.
     var sent = 1
     for _ in 0..<40 {
@@ -402,6 +404,7 @@ func setSpeed(_ target: Double, must: Bool = true) -> SpeedOutcome {
             Thread.sleep(forTimeInterval: 0.5); if watch.sawNothing() { break }; continue
         }
         driver.speedSeen = speed.value
+        if let report = firstSeen { firstSeen = nil; report(speed.value) }
         if abs(speed.value - target) < 0.001 { if must { say(paint("✓", .green) + " game speed x\(speed.value)") }; return .reached }
         if let before = last, (before - target) * (speed.value - target) < 0, sent == 1 {
             // One click took the speed from one side of the target to the other: the game has no
@@ -852,7 +855,15 @@ func setUpForStats(again: Bool = false) {
         driver.pauseReport = nil
     }
     if let seen = look(), seen.modalOpen { closeModal() }
-    setSpeed(0)
+    // --keep-speed, and the pause at once did not see the control: the modal or a pop-up was over
+    // it, as a capture stopped in the middle of a film leaves it. The speed is the first the pause
+    // reads. (On 2026-12-11 a battle at x6.0 was found under the modal and set to --speed's x5.0,
+    // and every capture after it found x5.0.)
+    let keepFirst: ((Double) -> Void)? = options.keepSpeed && !speedFoundRead ? { found in
+        keepFoundSpeed(found)
+        if found > 0 { say(paint("✓", .green) + " the game was found at x\(found): kept (--keep-speed)") }
+    } : nil
+    setSpeed(0, firstSeen: keepFirst)
     let opened = openModal()
     say(paint("✓", .green) + " modal open")
     // Say which wave the game was caught at, so a late start shows here and not later in the data.

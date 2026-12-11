@@ -342,12 +342,23 @@ enum SpeedPerk {
     static let triesAtMost = 3
 
     /// The speed to set now, or nil to leave it: once the battle has the perk, in a run asked to go
-    /// at the fastest there is without it (`asked`). A run asked to go slower (--speed, the phone) or
-    /// kept at the speed it was found at (--keep-speed) is left as it is; one the governor has slowed
-    /// is raised from where it is, for from here on waves are passed over instead (`WavePass`).
-    static func target(taken: Bool, tries: Int, asked: Double, current: Double, keepSpeed: Bool) -> Double? {
-        guard taken, tries < triesAtMost, !keepSpeed, abs(asked - topWithout) < 0.001, current < topWithout + 0.001 else { return nil }
+    /// at the fastest there is without it (`asked`). A run asked to go slower (--speed, the phone) is
+    /// left as it is; one the governor has slowed is raised from where it is, for from here on waves
+    /// are passed over instead (`WavePass`).
+    static func target(taken: Bool, tries: Int, asked: Double, current: Double) -> Double? {
+        guard taken, tries < triesAtMost, abs(asked - topWithout) < 0.001, current < topWithout + 0.001 else { return nil }
         return topWithout + adds
+    }
+
+    /// The speed the run was asked to go at: --speed's or the phone's, as it stood before the tool
+    /// slowed or raised the game (`chosen`, else `current`). A run kept at the speed it was found at
+    /// (--keep-speed), with no speed asked from the phone since, was asked for none: it is raised
+    /// with the perk from any speed, as a run the governor slowed is. The speed it was found at may
+    /// be the tool's own: a capture started again finds the step the governor took before it
+    /// stopped, or the x5.0 a set-up left (the user's choice, 2026-12-11, after a T7 battle went on
+    /// at x5.0 from wave 2,515 to its end at 4,351 with the perk held).
+    static func asked(chosen: Double?, current: Double, keptAsFound: Bool) -> Double {
+        keptAsFound ? topWithout : chosen ?? current
     }
 }
 
@@ -391,17 +402,46 @@ func speedNow() -> Double { WavePass.speed(asked: options.gameSpeed, seen: drive
 /// fails: the perk was read by it, and the speed's control is.
 func speedRaiseDue() -> Double? {
     guard recogniser.failure == nil else { return nil }
-    return SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, asked: chosenGameSpeed ?? options.gameSpeed,
-                            current: options.gameSpeed, keepSpeed: options.keepSpeed)
+    let asked = SpeedPerk.asked(chosen: chosenGameSpeed, current: options.gameSpeed, keptAsFound: options.keepSpeed && !speedChosenByPhone)
+    return SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, asked: asked, current: options.gameSpeed)
 }
 
 /// The speed asked for (--speed): put back at each battle's set-up.
 nonisolated(unsafe) var chosenGameSpeed: Double? = nil
 
+/// Whether the phone has asked for a speed in this run (`chooseSpeed`): under --keep-speed, it is
+/// the one the perk holds to.
+nonisolated(unsafe) var speedChosenByPhone = false
+
 /// The speed the run goes at from here: what each pause of the tool's puts the game back to.
 func runAtSpeed(_ speed: Double) {
     options.gameSpeed = speed
     onMain { dashboardModel.gameSpeed = speed }
+}
+
+/// --keep-speed: what the run makes of the speed the game was found at.
+///
+/// A battle found faster than the game goes without the perk has the perk: it goes on at that
+/// speed, and the battles after it, which have yet to take the perk, start at the fastest there is
+/// without it (as after `raiseGameSpeed`). A game found at x0.0 stood paused, which says nothing of
+/// its speed: the run goes at --speed's.
+enum FoundSpeed {
+    static func kept(_ found: Double) -> (run: Double, laterBattles: Double?)? {
+        guard found > 0 else { return nil }
+        return found > SpeedPerk.topWithout + 0.001 ? (found, SpeedPerk.topWithout) : (found, nil)
+    }
+}
+
+/// Whether the speed the battle was found at has been read: by the pause at once, or else by the
+/// set-up's first look at the control (`setUpForStats`).
+nonisolated(unsafe) var speedFoundRead = false
+
+/// --keep-speed: the speed the game was found at becomes the run's.
+func keepFoundSpeed(_ found: Double) {
+    speedFoundRead = true
+    guard let kept = FoundSpeed.kept(found) else { return }
+    runAtSpeed(kept.run)
+    if let later = kept.laterBattles, chosenGameSpeed == nil { chosenGameSpeed = later }
 }
 
 /// A new battle begins at the speed asked for, whatever the last was slowed or raised to: the
@@ -414,6 +454,7 @@ func startAtChosenSpeed() {
 /// without the perk goes.
 func chooseSpeed(_ speed: Double) {
     chosenGameSpeed = min(speed, SpeedPerk.topWithout)
+    speedChosenByPhone = true
 }
 
 /// The game set faster, from home, now that the battle has the perk for it.

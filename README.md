@@ -471,7 +471,7 @@ shown to be one's own, by the link in an email, before it is let in.
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
 | upgrade preset | Buys by another preset, or `auto` (the card preset's own). |
 | start run | With no capture running: starts one on the tier. With a battle in hand: ends it (as end battle does), goes by HOME to the main menu, sets the tier with the Difficulty arrows and starts the battle. The battle is the main menu's BATTLE, or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A run started Dissonant starts each later battle the same way, by HOME and the main menu, not RETRY. Refused in a tournament battle. |
-| start monitoring | With no capture running: starts one that records the battle the game is already in (`--keep-speed`, no `--auto-start`). It starts and ends no battle, does not open the game, and keeps the game at the speed it finds. From there it is a capture like any other, with everything on: it reads every wave (a short pause for its first reads, then the Tier / Wave panel each wave), takes the ad gem and floating gems, taps Demon Mode after Second Wind when the card preset has both cards, and buys in-run upgrades by the upgrade preset (`upgrade-presets.json`; `auto` follows the card preset). |
+| start monitoring | With no capture running: starts one that records the battle the game is already in (`--keep-speed`, no `--auto-start`). It starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). From there it is a capture like any other, with everything on: it reads every wave (a short pause for its first reads, then the Tier / Wave panel each wave), takes the ad gem and floating gems, taps Demon Mode after Second Wind when the card preset has both cards, and buys in-run upgrades by the upgrade preset (`upgrade-presets.json`; `auto` follows the card preset). |
 | end battle | Pauses the game (x0.0), opens its menu, taps EXIT BATTLE and then Surrender. The battle ends on GAME STATS at once: the game asks nothing more. With auto-restart on the next battle is started; off, the tool stops. If the battle does not end, the speed is put back. Refused in a tournament battle. |
 | card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle and the main menu showing, it is switched at once. |
 
@@ -690,8 +690,13 @@ from home, not paused: at most every three waves, never under x1, and the next b
 Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
 fastest it then goes by halves (from x4.5 or less, if it had been slowed as above), and each pause
 of the tool's puts it back to that. The next battle starts at `--speed`. `gameSpeedRaised` in
-`events.jsonl` says when. A run asked to go slower than x5.0, or started with `--keep-speed` or
-`--no-perk-list`, is left at its speed.
+`events.jsonl` says when. A run asked to go slower than x5.0 (by `--speed`, or from the phone), or
+started with `--no-perk-list`, is left at its speed. A run started with `--keep-speed` (start
+monitoring, and each time `./capture` starts it again) is raised from any speed it found: that may
+be the tool's own, a step the governor took before a relaunch or the x5.0 a set-up left, and a
+battle found at x6.0 goes on there. A speed asked from the phone since holds it, as `--speed` does.
+The speed is the one shown before the first pause, also when the modal or a pop-up was over the
+control: a capture stopped in the middle of a film leaves the modal open.
 
 A wave at x6.0 lasts about six and a half seconds, which a cycle only just fits in. Faster than
 x5.0 the game is not slowed for it: **some waves are passed over** instead. One is when the cycle

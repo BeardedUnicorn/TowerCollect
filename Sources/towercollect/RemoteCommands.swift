@@ -88,7 +88,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
     switch command.name {
     case "setSpeed":
         guard let speed = speedAsked(command.args.speed) else { return .failed("not a speed the game has") }
-        let before = options.gameSpeed, chosenBefore = chosenGameSpeed
+        let before = options.gameSpeed, chosenBefore = chosenGameSpeed, phoneBefore = speedChosenByPhone
         runAtSpeed(speed)
         chooseSpeed(speed)
         switch moment {
@@ -111,6 +111,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             case .unread:
                 runAtSpeed(before)
                 chosenGameSpeed = chosenBefore
+                speedChosenByPhone = phoneBefore
                 return .failed("the speed control could not be read: the speed may not be what it was")
             case .battleOver:
                 return .failed("the battle has ended")
