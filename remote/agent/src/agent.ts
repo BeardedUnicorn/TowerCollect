@@ -247,6 +247,8 @@ export class Agent {
       online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
       machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null,
     });
+    // A note left while the line was down was never taken back: it is too late for it now.
+    void this.sweepOutbox();
     this.log.event('database', this.everUp ? `connected again after ${lasted(Date.now() - this.lostAt)}` : 'connected');
     if (this.everUp) {
       // What changed meanwhile was not written: it is as it now stands that counts.
@@ -315,6 +317,29 @@ export class Agent {
     this.unsent = { since: this.store.serverNow() - wait, lost: title ? [title] : [] };
     void this.store.update(branch.agent, { pushFailingSince: this.unsent.since });
     this.log.warn('push', 'messages are not reaching the phone: the Cloud Function left one unsent for a minute. It is not deployed, it is failing, or the Firebase project\'s billing is off: `firebase functions:log --only sendtophones` in remote/firebase says which. Said again when they get through.');
+  }
+
+  /// The notes in the outbox older than the Cloud Function is given are taken away: an alert is
+  /// not to come late. (One is left there when the line drops before it is taken back, and by an
+  /// agent that was stopped.)
+  private async sweepOutbox() {
+    const read = await this.store.read(branch.outbox);
+    if (read.found !== 'value' || this.left) return;
+    const wait = this.parts.pushWaitMs ?? minute;
+    const now = this.store.serverNow();
+    const stale = Object.entries((read.value ?? {}) as Record<string, Partial<OutboxNote> | null>)
+      .filter(([, note]) => typeof note?.at !== 'number' || now - note.at > wait);
+    for (const [key] of stale) void this.store.remove(`${branch.outbox}/${key}`);
+    if (stale.length > 0) this.log.detail('push', `${stale.length} ${stale.length === 1 ? 'message' : 'messages'} left unsent in the outbox taken back`);
+  }
+
+  /// With no phone signed up for notifications, nothing is failing to reach one: what was said
+  /// of the messages no longer holds (and a phone that signs up again starts afresh).
+  private noPhoneToFail() {
+    if (!this.unsent) return;
+    this.unsent = null;
+    void this.store.update(branch.agent, { pushFailingSince: null });
+    this.log.event('push', 'no phone is signed up for notifications any more: the messages are no longer said to be failing');
   }
 
   /// The Cloud Function takes the messages again.
@@ -816,6 +841,7 @@ export class Agent {
       if (!phone.token && was?.token) this.log.event('phone', `${phoneName(device)} can no longer be sent notifications`);
     }
     for (const device of before.keys()) if (!this.phones.has(device)) this.log.event('phone', `${phoneName(device)} signed out`);
+    if (![...this.phones.values()].some((phone) => phone.token)) this.noPhoneToFail();
     if (!this.phonesHeard) {
       this.phonesHeard = true;
       const signed = [...this.phones.values()].filter((phone) => phone.token).length;

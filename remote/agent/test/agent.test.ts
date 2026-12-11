@@ -513,6 +513,37 @@ test('a note that could not be looked at is not taken for one the Cloud Function
   await all.agent.leave();
 });
 
+test('with no phone left to send to, the messages are no longer said to be failing', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  await pause(100);
+  assert.equal(typeof all.store.at('agent/pushFailingSince'), 'number');
+  // The phone signs out of notifications: there is nothing left to fail.
+  await all.phone(true, 'dk3j9x0a1', null);
+  assert.equal(all.store.at('agent/pushFailingSince'), undefined);
+  // And a phone that signs up again starts afresh.
+  await all.phone(true);
+  all.machine.captures[0].end({ code: 1, words: 'no' });
+  await pause(100);
+  assert.equal(typeof all.store.at('agent/pushFailingSince'), 'number');
+  await all.agent.leave();
+});
+
+test('a note left in the outbox while the database was away is taken back when it is back', async () => {
+  const all = await anAgent(undefined, { pushWaitMs: 40 });
+  await all.phone(true);
+  await all.tap('startRun', { tier: 7 });
+  // The line drops before the note can be taken back.
+  all.store.reach(false);
+  await pause(100);
+  assert.ok(all.pushed.length > 0);
+  all.store.reach(true);
+  await pause(20);
+  assert.equal(all.pushed.length, 0);
+  await all.agent.leave();
+});
+
 test('a Mac leaves an account that another is at work for, and does not say the other has gone', async () => {
   const { agent, store, elsewhere } = await anAgent(({ store }) => { void store.set('agent', { online: true, machine: 'another', host: 'studio.local', lastSeen: Date.now() }); void store.set('commands/theirs', { type: 'endBattle', state: 'running', createdAt: Date.now(), device: 'd' }); });
   await pause(5);
