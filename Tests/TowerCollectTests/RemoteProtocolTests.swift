@@ -238,3 +238,79 @@ extension SharedStateTests {
     }
 }
 }
+
+// MARK: - The socket to the agent (RemoteLink.swift)
+
+extension RemoteProtocolTests {
+    /// A Unix socket that is listened on and never read: an agent that has hung.
+    private func deafListener() -> (path: String, descriptor: Int32) {
+        let path = NSTemporaryDirectory() + "tc-deaf-\(getpid()).sock"
+        unlink(path)
+        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { raw in
+            for (index, byte) in path.utf8.enumerated() { raw[index] = byte }
+            raw[path.utf8.count] = 0
+        }
+        let bound = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        #expect(bound == 0)
+        listen(descriptor, 1)
+        return (path, descriptor)
+    }
+
+    /// An agent that does not read does not hold a write, and so the tool's end, for ever.
+    @Test func aWriteToAnAgentThatDoesNotReadGivesUp() throws {
+        let deaf = deafListener()
+        defer { close(deaf.descriptor); unlink(deaf.path) }
+        let descriptor = try #require(connectUnixSocket(deaf.path, writeSeconds: 1))
+        defer { close(descriptor) }
+        let ended = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            var chunk = [UInt8](repeating: 0, count: 65_536)
+            while write(descriptor, &chunk, chunk.count) > 0 {}
+            ended.signal()
+        }
+        let gaveUp = ended.wait(timeout: .now() + 15) == .success
+        #expect(gaveUp)
+        // (Without a timeout the write would block for ever: it is let go of here.)
+        if !gaveUp { shutdown(descriptor, SHUT_RDWR) }
+    }
+
+    /// The last lines are waited for at the end, but not for ever.
+    @Test func theLastWritesAreWaitedForAWhileOnly() {
+        let queue = DispatchQueue(label: "test writes")
+        let held = DispatchSemaphore(value: 0)
+        queue.async { held.wait() }
+        #expect(!waitForWrites(queue, within: 0.2))
+        held.signal()
+        #expect(waitForWrites(queue, within: 5))
+    }
+
+    /// A command whose arguments the tool cannot read is answered, by its id, and not dropped.
+    @Test func aCommandWhoseArgumentsCannotBeReadIsAnswered() {
+        let unreadable = Data(#"{"type":"cmd","name":"setSpeed","id":"c7","args":{"speed":"6"}}"#.utf8)
+        guard case .refused(let reply) = readRemoteLine(unreadable) else {
+            Issue.record("the command was not answered")
+            return
+        }
+        #expect(reply.id == "c7" && reply.state == "failed")
+        #expect(reply.message?.contains("arguments") == true)
+        // One that can be read is the request it says.
+        let good = Data(#"{"type":"cmd","name":"setSpeed","id":"c8","args":{"speed":6}}"#.utf8)
+        guard case .request(let request) = readRemoteLine(good) else {
+            Issue.record("the command was not read")
+            return
+        }
+        #expect(request.id == "c8" && request.args?.speed == 6)
+        // A line with no command's id has nobody to answer.
+        for line in [#"{"type":"cmd","name":"pause","args":{"tier":7.5}}"#, #"{"type":"show","show":5}"#, "not json"] {
+            guard case .unreadable = readRemoteLine(Data(line.utf8)) else {
+                Issue.record("\(line) was taken for something")
+                continue
+            }
+        }
+    }
+}
