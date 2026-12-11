@@ -161,18 +161,29 @@ export function PlayIcon() {
 /// The history entry of the last thing closed being taken away, which the browser does in its own time.
 let tidying: Promise<void> | null = null;
 
+/// Each sheet's own name in the history: sheets can be open over sheets.
+let sheets = 0;
+
+/// The sheets whose entries are in the history up to where it now is, the lowest first.
+function sheetsIn(state: unknown): number[] {
+  const ids = (state as { sheets?: unknown } | null)?.sheets;
+  return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : [];
+}
+
 /// While something is open over the screen: Escape closes it, and so does the phone's Back
-/// (a history entry is put under it for Back to take).
+/// (a history entry is put under it for Back to take). Each entry names every sheet open up to
+/// its own, so that going back past one closes that one, and no other.
 export function useDismiss(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
+    const id = ++sheets;
     let gone = false, under = false;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
-    const onBack = () => close();
+    const onBack = (event: PopStateEvent) => { if (!sheetsIn(event.state).includes(id)) close(); };
     const put = () => {
       if (gone) return;
       under = true;
-      window.history.pushState({ sheet: true }, '');
+      window.history.pushState({ sheets: [...sheetsIn(window.history.state), id] }, '');
       window.addEventListener('popstate', onBack);
     };
     window.addEventListener('keydown', onKey);
@@ -182,8 +193,8 @@ export function useDismiss(open: boolean, close: () => void) {
       gone = true;
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('popstate', onBack);
-      // Closed by a button: the entry put under it is taken away again.
-      if (!under || !window.history.state?.sheet) return;
+      // Closed by a button: the entry put under it is taken away again, while it is the one on top.
+      if (!under || sheetsIn(window.history.state).at(-1) !== id) return;
       tidying = new Promise((done) => window.addEventListener('popstate', () => { tidying = null; done(); }, { once: true }));
       window.history.back();
     };

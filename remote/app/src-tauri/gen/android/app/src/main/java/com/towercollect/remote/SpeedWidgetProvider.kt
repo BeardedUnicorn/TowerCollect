@@ -33,23 +33,30 @@ class SpeedWidgetProvider : AppWidgetProvider() {
     private fun press(context: Context, up: Boolean) {
         val now = System.currentTimeMillis()
         val summary = WidgetStore.load(context)
-        if (!isLocked(context) && SpeedLink.isAllowed(context)) keep(context, SpeedAsk.pressed(SpeedAsk.load(context, summary, now), up, summary, now))
+        if (!isLocked(context) && SpeedLink.isAllowed(context)) remind(context, SpeedAsk.update(context, summary, now) { SpeedAsk.pressed(it, up, summary, now) })
         redraw(context)
     }
 
     private fun set(context: Context) {
         val now = System.currentTimeMillis()
         val summary = WidgetStore.load(context)
-        val ask = SpeedAsk.load(context, summary, now)
-        if (ask == null || !SpeedAsk.maySend(ask, summary, now) || isLocked(context)) return redraw(context)
-        // Said before it is sent: a second tap finds nothing to send.
-        keep(context, ask.copy(step = SpeedAsk.Step.SENDING, at = now))
+        if (isLocked(context)) return redraw(context)
+        // Said before it is sent, in the same breath as it is read: a second tap finds nothing to send.
+        var ask: SpeedAsk? = null
+        val sending = SpeedAsk.update(context, summary, now) { kept ->
+            if (kept == null || !SpeedAsk.maySend(kept, summary, now)) kept else kept.copy(step = SpeedAsk.Step.SENDING, at = now).also { ask = kept }
+        }
+        val picked = ask
+        if (picked == null || sending == null) return redraw(context)
+        remind(context, sending)
         redraw(context)
         val pending = goAsync()
         thread {
             try {
-                val sent = SpeedLink.send(context, ask.speed)
-                keep(context, ask.copy(step = if (sent == null) SpeedAsk.Step.UNSENT else SpeedAsk.Step.SENT, at = System.currentTimeMillis(), id = sent?.id))
+                val sent = SpeedLink.send(context, picked.speed)
+                val after = picked.copy(step = if (sent == null) SpeedAsk.Step.UNSENT else SpeedAsk.Step.SENT, at = System.currentTimeMillis(), id = sent?.id)
+                // (Not where the phone signed out meanwhile.)
+                if (SpeedAsk.replace(context, sending, after)) remind(context, after)
                 redraw(context)
             } finally {
                 pending.finish()
@@ -77,9 +84,8 @@ class SpeedWidgetProvider : AppWidgetProvider() {
 
         private fun redraw(context: Context) = Widget.SPEED.refresh(context, AppWidgetManager.getInstance(context))
 
-        /** Keeps what is asked for, and has the widget drawn again when its time is up. */
-        private fun keep(context: Context, ask: SpeedAsk?) {
-            SpeedAsk.save(context, ask)
+        /** Has the widget drawn again when the time of what is asked for is up. */
+        private fun remind(context: Context, ask: SpeedAsk?) {
             val alarms = context.getSystemService(AlarmManager::class.java) ?: return
             val look = tap(context, LOOK)
             if (ask == null) alarms.cancel(look) else alarms.set(AlarmManager.RTC, ask.until + 500, look)

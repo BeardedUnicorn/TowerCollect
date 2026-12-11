@@ -48,6 +48,12 @@ object RunNotification {
         }
     }
 
+    /**
+     * Whether it stays, and cannot be swiped away: while the Mac is heard from. A Mac that dies
+     * mid-run sends nothing more, and a notification that stayed would stay until the app ran again.
+     */
+    fun isOngoing(summary: JSONObject?, now: Long): Boolean = !WidgetStore.isOld(summary, now)
+
     /** Swiped away: not shown again for this battle. */
     fun swiped(context: Context, battle: String) = WidgetStore.prefs(context).edit().putString(DISMISSED, battle).apply()
 
@@ -101,8 +107,8 @@ object RunNotification {
             .setStyle(figures)
             // When the figures are from. (A Live Update's own time is told only now and then.)
             .setSubText(WidgetStore.asOf(summary, now).takeIf { !WidgetStore.isOld(summary, now) })
-            .setRequestPromotedOngoing(true)
-            .setOngoing(true)
+            .setRequestPromotedOngoing(isOngoing(summary, now))
+            .setOngoing(isOngoing(summary, now))
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -123,7 +129,7 @@ object RunNotification {
             .setColor(ContextCompat.getColor(context, Standing.of(summary, now).color))
             .setContentTitle(title(context, summary, run, now))
             .setContentText(facts)
-            .setOngoing(true)
+            .setOngoing(isOngoing(summary, now))
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setWhen(at(summary, now))

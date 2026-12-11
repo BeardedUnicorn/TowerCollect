@@ -2,12 +2,15 @@ package com.towercollect.remote
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -19,10 +22,7 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class RemoteMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        val data = message.data
-        data["widget"]?.let { WidgetStore.save(this, it) }
-        val title = data["title"]
-        if (!title.isNullOrEmpty()) alert(title, data["body"] ?: "")
+        receive(message.data, SpeedLink.account(this), save = { WidgetStore.save(this, it) }, alert = ::alert)
     }
 
     /** Kept for the page, which registers the token with the agent the next time it asks for it. */
@@ -51,6 +51,30 @@ class RemoteMessagingService : FirebaseMessagingService() {
             NotificationManagerCompat.from(this).notify(title.hashCode(), notification)
         } catch (refused: SecurityException) {
             // Notifications were turned off between the check and the post.
+        }
+    }
+
+    companion object {
+        /**
+         * What a push does: keeps its figures and shows its alert, while an account is signed in on
+         * this phone. Signed out, nothing: a push still on its way, or a Mac that was never told,
+         * would fill the widgets again (perhaps with another account's figures).
+         */
+        fun receive(data: Map<String, String>, account: String?, save: (String) -> Unit, alert: (String, String) -> Unit) {
+            if (account.isNullOrEmpty()) return
+            data["widget"]?.let(save)
+            val title = data["title"]
+            if (!title.isNullOrEmpty()) alert(title, data["body"] ?: "")
+        }
+
+        /** Nobody is signed in any more: the push token goes, and the next account is given a new one. */
+        fun forgetToken(context: Context) {
+            WidgetStore.prefs(context).edit().remove("token").apply()
+            try {
+                if (RemoteApp.startFirebase(context)) FirebaseMessaging.getInstance().deleteToken()
+            } catch (error: Exception) {
+                Log.w("TowerCollect", "The push token could not be deleted: ${error.javaClass.simpleName}")
+            }
         }
     }
 }

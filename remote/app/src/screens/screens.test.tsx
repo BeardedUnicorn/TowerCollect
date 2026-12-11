@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { act } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { AgentState, RemoteStatus, WidgetSummary } from '@towercollect/protocol';
 import { standing } from '../App';
 import { RemoteContext, emptyData, type Remote, type RemoteData } from '../remote';
@@ -56,6 +57,22 @@ test('Live says how long alerts have not reached the phone, while the Mac is onl
   expect(said({ pushFailingSince: null })).toBeNull();
   expect(said({})).toBeNull();
   expect(said({ online: false, pushFailingSince: since })).toBeNull();
+});
+
+test('how long alerts have not reached the phone goes by the server\'s clock, and moves on by the minute', () => {
+  vi.useFakeTimers({ now });
+  try {
+    // The phone's clock is an hour behind the server's, which stamped when the alerts stopped.
+    const offset = 3600_000;
+    const data = { agent: { ...agent, capture: 'none' as const, pushFailingSince: now + offset - 12 * 60_000 }, clockOffset: offset };
+    render(<RemoteContext.Provider value={remote(data)}><Live go={() => {}} /></RemoteContext.Provider>);
+    const said = () => screen.queryByText(/^Alerts have not reached/)?.textContent;
+    expect(said()).toBe('Alerts have not reached this phone for 12m. The Mac\'s log says why.');
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(said()).toBe('Alerts have not reached this phone for 13m. The Mac\'s log says why.');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('the totals card shows today, yesterday and the week', () => {

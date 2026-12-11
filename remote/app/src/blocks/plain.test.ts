@@ -81,6 +81,21 @@ test('figures and times are written one way', () => {
   expect(gameTime('1m 44s')).toBe('1m 44s');
 });
 
+test('a figure that would be written as a thousand of one letter is the next letter\'s one', () => {
+  expect(figure(999)).toBe('999');
+  expect(figure(999.5)).toBe('999.50');
+  expect(figure(999.996)).toBe('1.00K');
+  expect(figure(1000)).toBe('1.00K');
+  expect(figure(999_990)).toBe('999.99K');
+  expect(figure(999_999)).toBe('1.00M');
+  expect(figure(1e6)).toBe('1.00M');
+  expect(figure(999_995_000)).toBe('1.00B');
+  expect(figure(-999_999)).toBe('-1.00M');
+  expect(figure(12.5e18)).toBe('12.50Q');
+  // Past the last letter there is none to carry to.
+  expect(figure(2e36)).toBe('2000.00D');
+});
+
 test('a row to open is named by its own battle or run, not by where it is in the table', () => {
   const col = (title: string) => ({ title, w: 6, right: false });
   const table = { cols: [col(''), col('battle'), col('tier')], keep: 'head' as const, rows: [{ cells: [{ t: '▸' }, { t: '2 ◂' }, { t: '1' }] }, { cells: [{ t: '' }, { t: '1' }, { t: '1' }] }] };

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DashEvent, DashPanels } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
-import { count, duration, figure, gained, speedText } from '../blocks/format';
+import { count, duration, figure, gained, hours, speedText } from '../blocks/format';
 import { keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { useRemote } from '../remote';
@@ -20,6 +20,15 @@ function state(now: Situation): { tone: Tone; word: string } {
   if (status.quiet >= 2) return { tone: 'bad', word: 'Stalled · no new wave' };
   if (status.quiet === 1) return { tone: 'warn', word: 'Capturing · no new wave' };
   return { tone: 'good', word: runWords.capturing };
+}
+
+/// Since when (by the database's clock) the Mac's alerts have not reached the phones: in whole
+/// minutes, said again as each goes by.
+function AlertsUnsent({ since, clockOffset }: { since: number; clockOffset: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, []);
+  const minutes = Math.max(0, Math.floor((now + clockOffset - since) / 60_000));
+  return <Notice>Alerts have not reached this phone for {hours(minutes * 60_000)}. The Mac's log says why.</Notice>;
 }
 
 /// The run in hand: how it stands, its tier and its wave, and how long it has been going.
@@ -149,9 +158,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
       )}
 
       {/* (While the Mac is offline that says more.) */}
-      {agent?.online && agent.pushFailingSince != null && (
-        <Notice>Alerts have not reached this phone for {duration(Date.now() - agent.pushFailingSince)}. The Mac's log says why.</Notice>
-      )}
+      {agent?.online && agent.pushFailingSince != null && <AlertsUnsent since={agent.pushFailingSince} clockOffset={data.clockOffset} />}
 
       {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
 

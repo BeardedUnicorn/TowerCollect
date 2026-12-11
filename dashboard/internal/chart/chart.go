@@ -13,7 +13,9 @@ import (
 
 // Bucket squeezes a series to at most count points, each the mean of the stretch it stands
 // for and placed at that stretch's first wave. (The capture tool's `buckets`.)
+// A point without both its figures (a malformed frame) is left out.
 func Bucket(pts [][]float64, count int) [][]float64 {
+	pts = whole(pts)
 	if count <= 0 || len(pts) <= count {
 		return pts
 	}
@@ -28,6 +30,22 @@ func Bucket(pts [][]float64, count int) [][]float64 {
 		out = append(out, []float64{pts[from][0], sum / float64(to-from)})
 	}
 	return out
+}
+
+// whole is the points that have both a wave and a value: the same slice when every one does.
+func whole(pts [][]float64) [][]float64 {
+	for index, point := range pts {
+		if len(point) < 2 {
+			kept := append([][]float64{}, pts[:index]...)
+			for _, point := range pts[index+1:] {
+				if len(point) >= 2 {
+					kept = append(kept, point)
+				}
+			}
+			return kept
+		}
+	}
+	return pts
 }
 
 // BucketValues is Bucket for values alone.

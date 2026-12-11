@@ -76,3 +76,21 @@ func TestAbbreviated(t *testing.T) {
 		}
 	}
 }
+
+func TestAPointWithoutBothFiguresIsLeftOut(t *testing.T) {
+	// A malformed frame: points with no value, or nothing at all.
+	pts := [][]float64{{1, 10}, {2}, {}, {3, 30}, nil, {4, 40}}
+	if got := Bucket(pts, 10); len(got) != 3 || got[1][0] != 3 || got[2][1] != 40 {
+		t.Fatalf("%v", got)
+	}
+	if got := Bucket(pts, 2); len(got) != 2 || got[0][1] != 10 || got[1][0] != 3 || got[1][1] != 35 {
+		t.Fatalf("%v", got)
+	}
+	if got := Bucket([][]float64{{1}, {}}, 1); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	rows := Lines([]proto.Series{{Pts: pts}, {Pts: [][]float64{{5}}}}, 30, 4, "", true)
+	if len(rows) != 4 {
+		t.Fatalf("%d rows", len(rows))
+	}
+}

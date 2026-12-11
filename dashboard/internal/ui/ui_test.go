@@ -342,3 +342,17 @@ func TestSixGroupsFitTheNarrowestTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestAChanceWithNoNameIsDrawnInANarrowPanel(t *testing.T) {
+	state := State{}
+	state.Panels.ThisWave.Chances = []proto.Chance{{Name: "", Text: "12%"}, {Name: "Elite", Text: "3%", Lit: true}}
+	// Too narrow for whole names: each is its first letter, and one with none has none.
+	// (Sliced past its end, an empty name can panic, or give a NUL that the terminal is sent.)
+	lines := thisWave(&state, 12, 3)
+	if len(lines) < 2 || strings.ContainsRune(strings.Join(lines, "\n"), 0) {
+		t.Fatalf("%q", lines)
+	}
+	if !strings.Contains(lines[1], "E") {
+		t.Fatalf("%q", lines[1])
+	}
+}

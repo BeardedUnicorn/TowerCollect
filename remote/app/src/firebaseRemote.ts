@@ -10,7 +10,7 @@ import {
   type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
 import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, stopSpeedWidget, updateWidgets } from './firebase';
-import { deviceId, emptyData, list, parseFrame, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
+import { deviceId, emptyData, frameReader, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
 
 export function useUser(): User | null | undefined {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -49,6 +49,7 @@ export function useFirebaseRemote(user: User | null): Remote {
     if (!user) return;
     let ended = false;
     const stops: Array<() => void> = [];
+    const frame = frameReader();
     const patch = (part: Partial<RemoteData>) => { if (!ended) setData((before) => ({ ...before, ...part })); };
     const watch = <T,>(place: DatabaseReference | ReturnType<typeof query>, take: (value: T | null) => void) => {
       heard.push(onValue(place, (snapshot) => take(snapshot.val() as T | null), shutOut));
@@ -65,7 +66,10 @@ export function useFirebaseRemote(user: User | null): Remote {
     stops.push(quiet);
 
     stops.push(onValue(ref(database, '.info/connected'), (snapshot) => patch({ connected: snapshot.val() === true })));
-    stops.push(onValue(ref(database, '.info/serverTimeOffset'), (snapshot) => { clockOffset.current = Number(snapshot.val()) || 0; }));
+    stops.push(onValue(ref(database, '.info/serverTimeOffset'), (snapshot) => {
+      clockOffset.current = Number(snapshot.val()) || 0;
+      patch({ clockOffset: clockOffset.current });
+    }));
 
     // An account that has not been let in is refused its own data: it is asked again, as it may
     // be let in at any time (or show its email address to be its own).
@@ -127,9 +131,9 @@ export function useFirebaseRemote(user: User | null): Remote {
       watch<AgentState>(at(branch.agent), (agent) => patch({ agent }));
       watch<RemoteStatus>(at(branch.status), (status) => patch({ status }));
       watch<Record<string, string>>(at(branch.dash), (dash) => patch({
-        hello: parseFrame<DashHello>(dash?.hello) ?? null,
-        dashStatus: parseFrame<DashStatus>(dash?.status) ?? null,
-        panels: parseFrame<DashPanels>(dash?.panels) ?? null,
+        hello: frame<DashHello>('hello', dash?.hello) ?? null,
+        dashStatus: frame<DashStatus>('status', dash?.status) ?? null,
+        panels: frame<DashPanels>('panels', dash?.panels) ?? null,
       }));
       watch<Partial<Catalog>>(at(branch.catalog), (catalog) => patch({ catalog: catalogOf(catalog) }));
       watch<Record<string, RunSummary>>(at(branch.history), (history) => patch({
@@ -145,11 +149,11 @@ export function useFirebaseRemote(user: User | null): Remote {
           .filter((command) => command.device === device)
           .sort((a, b) => b.createdAt - a.createdAt),
       }));
-      watch<Record<string, string>>(at(`${branch.views}/${device}/frame`), (frame) => patch({
+      watch<Record<string, string>>(at(`${branch.views}/${device}/frame`), (viewed) => patch({
         viewer: {
-          view: parseFrame<DashViewFrame>(frame?.view), detail: parseFrame<DashDetail>(frame?.detail),
-          status: parseFrame<DashStatus>(frame?.status), hello: parseFrame<DashHello>(frame?.hello),
-          panels: parseFrame<DashPanels>(frame?.panels),
+          view: frame<DashViewFrame>('viewer.view', viewed?.view), detail: frame<DashDetail>('viewer.detail', viewed?.detail),
+          status: frame<DashStatus>('viewer.status', viewed?.status), hello: frame<DashHello>('viewer.hello', viewed?.hello),
+          panels: frame<DashPanels>('viewer.panels', viewed?.panels),
         },
       }));
     };

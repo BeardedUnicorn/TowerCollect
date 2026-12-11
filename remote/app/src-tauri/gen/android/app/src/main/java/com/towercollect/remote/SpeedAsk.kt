@@ -85,14 +85,35 @@ data class SpeedAsk(val speed: Double, val step: Step, val at: Long, val run: St
 
         private const val KEPT = "speed_ask"
 
+        // The one kept is read and written again from more than one thread (a tap, Set's sending,
+        // the widgets drawn off the main thread): each of these does it whole, under the companion's lock.
+
         /** The one kept, as it stands now. */
+        @Synchronized
         fun load(context: Context, summary: JSONObject?, now: Long): SpeedAsk? {
             val kept = read(WidgetStore.prefs(context).getString(KEPT, null)) ?: return null
             return settled(kept, summary, now).also { if (it != kept) save(context, it) }
         }
 
+        @Synchronized
         fun save(context: Context, ask: SpeedAsk?) {
             WidgetStore.prefs(context).edit().putString(KEPT, ask?.json()).apply()
+        }
+
+        /** The one kept, changed: what `change` makes of it as it stands now, kept and given back. */
+        @Synchronized
+        fun update(context: Context, summary: JSONObject?, now: Long, change: (SpeedAsk?) -> SpeedAsk?): SpeedAsk? {
+            val next = change(load(context, summary, now))
+            save(context, next)
+            return next
+        }
+
+        /** Puts `with` in the place of `was`, if that is still the one kept: false when it has gone meanwhile (signed out). */
+        @Synchronized
+        fun replace(context: Context, was: SpeedAsk, with: SpeedAsk?): Boolean {
+            if (read(WidgetStore.prefs(context).getString(KEPT, null)) != was) return false
+            save(context, with)
+            return true
         }
 
         fun read(json: String?): SpeedAsk? = try {

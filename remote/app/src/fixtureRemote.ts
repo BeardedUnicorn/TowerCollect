@@ -94,7 +94,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
     access: 'ok', connected: true,
     agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: stopped ? 'none' : 'running' },
     status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, speedWidget: null, commands,
-    viewer: { view },
+    viewer: { view }, clockOffset: 0,
   };
   const shown = (scenes[scene] ?? scenes.running)(data);
   // A scene's own commands (its toasts) come before any sent while looking at it.

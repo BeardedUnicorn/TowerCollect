@@ -29,6 +29,9 @@ object SpeedLink {
     private const val CLOCK = "link_clock"
     private var onEmulator = false
 
+    /** The account the page last said it is signed in with: null once it has signed out. */
+    fun account(context: Context): String? = WidgetStore.prefs(context).getString(UID, null)
+
     /** Whether the widget may send: what it is drawn by, with no need to start Firebase. */
     fun isAllowed(context: Context): Boolean = WidgetStore.prefs(context).getBoolean(ALLOWED, false)
 
@@ -64,7 +67,7 @@ object SpeedLink {
         val uid = WidgetStore.prefs(context).getString(UID, null)
         val auth = auth(context)
         if (uid == null || auth == null) return done("The app is not signed in.")
-        auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).addOnCompleteListener { task ->
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).addOnCompleteListener(WidgetStore.work) { task ->
             val signedIn = if (task.isSuccessful) task.result?.user?.uid else null
             allow(context, signedIn == uid)
             if (signedIn != null && signedIn != uid) auth.signOut()

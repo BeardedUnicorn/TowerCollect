@@ -26,11 +26,38 @@ class WidgetsTest {
         assertTrue(WidgetStore.isNewer(kept, JSONObject()))
     }
 
+    @Test fun `a push is taken only while somebody is signed in`() {
+        val push = mapOf("widget" to summary().toString(), "title" to "Battle ended", "body" to "Wave 2,331")
+        fun heard(account: String?): List<String> = mutableListOf<String>().also { heard ->
+            RemoteMessagingService.receive(push, account, save = { heard += "save" }, alert = { title, _ -> heard += title })
+        }
+        assertEquals(listOf("save", "Battle ended"), heard("uid1"))
+        // Signed out: a push still on its way, or a Mac nobody told, fills nothing and says nothing.
+        assertEquals(emptyList<String>(), heard(null))
+        assertEquals(emptyList<String>(), heard(""))
+    }
+
+    @Test fun `the same summary again is not drawn again`() {
+        assertTrue(WidgetStore.isSame(summary(now), summary(now)))
+        assertFalse(WidgetStore.isSame(summary(now), summary(now + minute)))
+        assertFalse(WidgetStore.isSame(null, summary(now)))
+        // Signing out is always told.
+        assertFalse(WidgetStore.isSame(JSONObject(), JSONObject()))
+        assertFalse(WidgetStore.isSame(summary(now), JSONObject()))
+    }
+
     @Test fun `figures are old after a quarter of an hour`() {
         assertFalse(WidgetStore.isOld(summary(now - 15 * minute), now))
         assertTrue(WidgetStore.isOld(summary(now - 15 * minute - 1), now))
         assertTrue(WidgetStore.isOld(null, now))
         assertTrue(WidgetStore.isOld(JSONObject(), now))
+    }
+
+    @Test fun `the run's notification can be swiped away once its figures are old`() {
+        assertTrue(RunNotification.isOngoing(summary(now - 15 * minute), now))
+        // A Mac that died mid-run sends nothing more: the notification is not to stay for ever.
+        assertFalse(RunNotification.isOngoing(summary(now - 15 * minute - 1), now))
+        assertFalse(RunNotification.isOngoing(null, now))
     }
 
     @Test fun `a run stands as the app says it does`() {
@@ -80,6 +107,21 @@ class WidgetsTest {
         assertEquals("313", WidgetStore.brief("313"))
         assertEquals("12,483", WidgetStore.brief("12,483"))
         assertEquals("999.99K", WidgetStore.brief("999.99K"))
+    }
+
+    @Test fun `an amount carries to the next letter where it would be written as a thousand`() {
+        assertEquals("999", WidgetStore.amount(999.0))
+        assertEquals("1.00K", WidgetStore.amount(1000.0))
+        assertEquals("999.99K", WidgetStore.amount(999_990.0))
+        assertEquals("1.00M", WidgetStore.amount(999_999.0))
+        assertEquals("-1.00M", WidgetStore.amount(-999_999.0))
+        // Brief, it is a whole number past a hundred: 999.5K is no "1000K".
+        assertEquals("999K", WidgetStore.amount(999_400.0, brief = true))
+        assertEquals("1.00M", WidgetStore.amount(999_500.0, brief = true))
+        assertEquals("1.00M", WidgetStore.amount(999_990.0, brief = true))
+        assertEquals("99.9K", WidgetStore.amount(99_940.0, brief = true))
+        assertEquals("100K", WidgetStore.amount(99_950.0, brief = true))
+        assertEquals("+1.00B", WidgetStore.gained(999_700_000.0, brief = true))
     }
 
     @Test fun `a day is named while it is near, and dated after`() {

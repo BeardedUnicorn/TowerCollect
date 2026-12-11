@@ -279,6 +279,14 @@ func setUp(s *State, u *UI, width int) []string {
 
 // MARK: This wave
 
+// initial is a name's first letter: nothing for a name that is empty.
+func initial(name string) string {
+	for _, letter := range name {
+		return string(letter)
+	}
+	return ""
+}
+
 // thisWave is the wave's own figures in three lines and, where there are the rows, three on
 // the run: what the driver will do next, what has become of the waves, and the upgrades (or
 // the disk). The chances are one line, lit when one changes.
@@ -295,7 +303,7 @@ func thisWave(s *State, width, rows int) []string {
 	for _, chance := range t.Chances {
 		name := chance.Name
 		if !whole {
-			name = string([]rune(name)[:1])
+			name = initial(name)
 		}
 		colour := "text"
 		if chance.Zero {
