@@ -13,66 +13,57 @@ use tauri::{
 #[cfg(target_os = "android")]
 struct GoogleSignIn<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
-/// The Google ID token of the account the player picks: `{ "idToken": "…" }`.
-#[tauri::command]
-async fn sign_in<R: Runtime>(app: AppHandle<R>, client_id: String) -> Result<serde_json::Value, String> {
+/// Asks the Kotlin half for something, and waits for its answer without holding a thread: the
+/// account picker can stay open for as long as the player looks at it, and a push token may
+/// never come. `elsewhere` is what is said off Android, where there is no Kotlin half.
+async fn ask<R: Runtime>(app: AppHandle<R>, what: &str, with: serde_json::Value, elsewhere: &str) -> Result<serde_json::Value, String> {
   #[cfg(target_os = "android")]
   {
     use tauri::Manager;
+    let _ = elsewhere;
     let plugin = app.state::<GoogleSignIn<R>>();
     plugin
       .0
-      .run_mobile_plugin::<serde_json::Value>("signIn", serde_json::json!({ "clientId": client_id }))
+      .run_mobile_plugin_async::<serde_json::Value>(what, with)
+      .await
       .map_err(|error| error.to_string())
   }
   #[cfg(not(target_os = "android"))]
   {
-    let _ = (app, client_id);
-    Err("Google sign-in through the phone's account picker is only on Android".into())
+    let _ = (app, what, with);
+    Err(elsewhere.into())
   }
+}
+
+/// The Google ID token of the account the player picks: `{ "idToken": "…" }`.
+#[tauri::command]
+async fn sign_in<R: Runtime>(app: AppHandle<R>, client_id: String) -> Result<serde_json::Value, String> {
+  ask(
+    app,
+    "signIn",
+    serde_json::json!({ "clientId": client_id }),
+    "Google sign-in through the phone's account picker is only on Android",
+  )
+  .await
 }
 
 /// The phone's push token, for the Mac agent's notifications: `{ "token": "…" }`. The values
 /// are the Firebase project's Android app, as google-services.json has them.
 #[tauri::command]
 async fn push_token<R: Runtime>(app: AppHandle<R>, api_key: String, app_id: String, project_id: String, sender_id: String) -> Result<serde_json::Value, String> {
-  #[cfg(target_os = "android")]
-  {
-    use tauri::Manager;
-    let plugin = app.state::<GoogleSignIn<R>>();
-    plugin
-      .0
-      .run_mobile_plugin::<serde_json::Value>(
-        "pushToken",
-        serde_json::json!({ "apiKey": api_key, "appId": app_id, "projectId": project_id, "senderId": sender_id }),
-      )
-      .map_err(|error| error.to_string())
-  }
-  #[cfg(not(target_os = "android"))]
-  {
-    let _ = (app, api_key, app_id, project_id, sender_id);
-    Err("push notifications are only on Android".into())
-  }
+  ask(
+    app,
+    "pushToken",
+    serde_json::json!({ "apiKey": api_key, "appId": app_id, "projectId": project_id, "senderId": sender_id }),
+    "push notifications are only on Android",
+  )
+  .await
 }
 
 /// The figures the home-screen widgets show (a WidgetSummary as JSON), from the open page.
 #[tauri::command]
 async fn update_widgets<R: Runtime>(app: AppHandle<R>, summary: String) -> Result<(), String> {
-  #[cfg(target_os = "android")]
-  {
-    use tauri::Manager;
-    let plugin = app.state::<GoogleSignIn<R>>();
-    plugin
-      .0
-      .run_mobile_plugin::<serde_json::Value>("updateWidgets", serde_json::json!({ "summary": summary }))
-      .map(|_| ())
-      .map_err(|error| error.to_string())
-  }
-  #[cfg(not(target_os = "android"))]
-  {
-    let _ = (app, summary);
-    Err("home-screen widgets are only on Android".into())
-  }
+  ask(app, "updateWidgets", serde_json::json!({ "summary": summary }), "home-screen widgets are only on Android").await.map(|_| ())
 }
 
 /// The screen a home-screen widget opened the app on, once: `{ "tab": "history" }`, or a null
@@ -81,12 +72,7 @@ async fn update_widgets<R: Runtime>(app: AppHandle<R>, summary: String) -> Resul
 async fn opened_on<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
   #[cfg(target_os = "android")]
   {
-    use tauri::Manager;
-    let plugin = app.state::<GoogleSignIn<R>>();
-    plugin
-      .0
-      .run_mobile_plugin::<serde_json::Value>("openedOn", serde_json::json!({}))
-      .map_err(|error| error.to_string())
+    ask(app, "openedOn", serde_json::json!({}), "").await
   }
   #[cfg(not(target_os = "android"))]
   {
@@ -96,43 +82,34 @@ async fn opened_on<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, S
 }
 
 /// Asks the Kotlin half for something of the speed widget's (GoogleSignInPlugin.kt).
-fn of_speed_widget<R: Runtime>(app: AppHandle<R>, what: &str, with: serde_json::Value) -> Result<serde_json::Value, String> {
-  #[cfg(target_os = "android")]
-  {
-    use tauri::Manager;
-    let plugin = app.state::<GoogleSignIn<R>>();
-    plugin.0.run_mobile_plugin::<serde_json::Value>(what, with).map_err(|error| error.to_string())
-  }
-  #[cfg(not(target_os = "android"))]
-  {
-    let _ = (app, what, with);
-    Err("home-screen widgets are only on Android".into())
-  }
+async fn of_speed_widget<R: Runtime>(app: AppHandle<R>, what: &str, with: serde_json::Value) -> Result<serde_json::Value, String> {
+  ask(app, what, with, "home-screen widgets are only on Android").await
 }
 
 /// The account the page is signed in with, for the speed widget (WidgetAccountArgs): how the widget
 /// stands, `{ "placed": true, "allowed": false, "possible": true }`.
 #[tauri::command]
 async fn widget_account<R: Runtime>(app: AppHandle<R>, account: serde_json::Value) -> Result<serde_json::Value, String> {
-  of_speed_widget(app, "widgetAccount", account)
+  of_speed_widget(app, "widgetAccount", account).await
 }
 
 /// Lets the speed widget send a speed: the phone's own side signs in, by the account picker.
 #[tauri::command]
 async fn allow_widget<R: Runtime>(app: AppHandle<R>, client_id: String, token: Option<String>) -> Result<serde_json::Value, String> {
-  of_speed_widget(app, "allowWidget", serde_json::json!({ "clientId": client_id, "token": token }))
+  of_speed_widget(app, "allowWidget", serde_json::json!({ "clientId": client_id, "token": token })).await
 }
 
 /// The speed widget is to send nothing any more, until it is let again.
 #[tauri::command]
 async fn stop_widget<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
-  of_speed_widget(app, "stopWidget", serde_json::json!({}))
+  of_speed_widget(app, "stopWidget", serde_json::json!({})).await
 }
 
-/// Nobody is signed in on this phone any more: the speed widget sends nothing.
+/// Nobody is signed in on this phone any more: the speed widget sends nothing, and the phone's
+/// push token is deleted.
 #[tauri::command]
 async fn leave_widget<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-  of_speed_widget(app, "leaveWidget", serde_json::json!({})).map(|_| ())
+  of_speed_widget(app, "leaveWidget", serde_json::json!({})).await.map(|_| ())
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {

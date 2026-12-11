@@ -11,6 +11,8 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * What the widgets show, kept on the phone: the last WidgetSummary the Mac agent sent
@@ -24,13 +26,33 @@ object WidgetStore {
 
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Keeps a summary, if it is one, and shows it wherever it is shown. False for text that is not JSON. */
+    /**
+     * Where the widgets are drawn from the open app: every size of every one is drawn, which is
+     * too slow for the main thread. One at a time, so that summaries are kept in the order they came.
+     */
+    val work: ExecutorService = Executors.newSingleThreadExecutor()
+
+    /**
+     * Keeps a summary, if it is one, and shows it wherever it is shown. False for text that is not
+     * JSON. (One at a time: a push and the open page can both bring one at once.)
+     */
+    @Synchronized
     fun save(context: Context, json: String): Boolean {
         val came = read(json) ?: return false
-        if (!isNewer(load(context), came)) return true
+        val kept = load(context)
+        if (!isNewer(kept, came) || isSame(kept, came)) return true
         prefs(context).edit().putString(SUMMARY, json).apply()
         refresh(context)
         return true
+    }
+
+    /**
+     * The summary kept, come again: the page hears it each time it connects, and a push may bring
+     * what the page already had. It is made at one time, so that tells it. (Signing out is never this.)
+     */
+    fun isSame(kept: JSONObject?, came: JSONObject): Boolean {
+        val then = number(kept, "at") ?: return false
+        return number(came, "at") == then
     }
 
     /** The summary kept: null when there is none, or the phone is signed out (which leaves an empty one). */
@@ -94,8 +116,8 @@ object WidgetStore {
             rest /= 1000
             step += 1
         }
-        // 999.995K would be written "1000.00K": it is the next step's 1.00.
-        if (rest >= 999.995 && step < suffixes.size - 1) {
+        // 999.995K would be written "1000.00K", and 999.5K brief "1000K": it is the next step's 1.00.
+        if (rest >= (if (brief) 999.5 else 999.995) && step < suffixes.size - 1) {
             rest /= 1000
             step += 1
         }

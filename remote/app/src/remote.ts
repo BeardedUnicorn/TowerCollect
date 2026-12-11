@@ -50,6 +50,9 @@ export interface RemoteData {
   /// This phone's commands, the newest first.
   commands: SentCommand[];
   viewer: ViewerFrames;
+  /// How far the database's clock is ahead of the phone's (milliseconds): the agent's times are the
+  /// database's. Nought until it is known.
+  clockOffset: number;
 }
 
 /// How long a command is waited for: the Mac that took it may have gone before it could answer.
@@ -85,6 +88,7 @@ export interface RemoteActions {
 export const emptyData: RemoteData = {
   access: 'loading', connected: false, agent: null, status: null, hello: null, dashStatus: null, panels: null,
   catalog: null, history: [], historyLoaded: false, widget: null, speedWidget: null, commands: [], viewer: {},
+  clockOffset: 0,
 };
 
 export interface Remote { data: RemoteData; actions: RemoteActions; user: { name: string | null; email: string | null } | null }
@@ -105,6 +109,20 @@ export function parseFrame<T>(line: unknown): T | undefined {
   } catch {
     return undefined;
   }
+}
+
+/// Frames read as they are heard, where a line heard again gives what it gave before: the screens
+/// are handed the same object, and have nothing to draw again for it. (A snapshot of the frames
+/// comes whole each time one of them changes.)
+export function frameReader() {
+  const kept = new Map<string, { line: unknown; value: unknown }>();
+  return <T,>(place: string, line: unknown): T | undefined => {
+    const before = kept.get(place);
+    if (before && before.line === line) return before.value as T | undefined;
+    const value = parseFrame<T>(line);
+    kept.set(place, { line, value });
+    return value;
+  };
 }
 
 /// The database drops empty lists: a list that should be there is put back.

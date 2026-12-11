@@ -54,14 +54,22 @@ function Row({ row, per, cells }: { row: DashStripRow; per: number; cells: numbe
 /// the worst of them.
 export function Strip({ block }: { block: DashBlock }) {
   const rows = block.strip ?? [];
-  const holder = useRef<HTMLDivElement>(null);
+  // Measured once the figure is there (the first drawing may have none), and again whenever its
+  // width changes, by whatever cause: the phone turned, a fold opened, the fonts come in.
+  const [holder, setHolder] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(320);
   useEffect(() => {
-    const measure = () => setWidth(holder.current?.clientWidth || 320);
+    if (!holder) return;
+    const measure = () => setWidth(holder.clientWidth || 320);
     measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(holder);
+    return () => watcher.disconnect();
+  }, [holder]);
   const span = Math.max(0, ...rows.map((row) => row.states?.length ?? 0));
   if (span === 0) return <EmptyState compact>Not enough readings yet.</EmptyState>;
   // No cell narrower than two pixels.
@@ -69,7 +77,7 @@ export function Strip({ block }: { block: DashBlock }) {
   const per = Math.max(1, Math.ceil(span / room));
   const cells = Math.ceil(span / per);
   return (
-    <figure className="card chart" ref={holder}>
+    <figure className="card chart" ref={setHolder}>
       <figcaption className="block-title">
         {block.title}: a cell is {per > 1 ? `${per} waves and shows the worst of them` : 'one wave'}
       </figcaption>

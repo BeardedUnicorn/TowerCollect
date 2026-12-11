@@ -151,13 +151,17 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
      * The phone's push token, for the Mac agent to send a notification to (a battle ended, the
      * capture stopped). Android 13 and later ask the player once whether notifications may be
      * shown; the token is given either way, and a notification refused is simply not shown.
+     * (Asked once in the app's life, not each time the page asks for the token: the page does on
+     * every connection, and a no is to be left a no. The phone's settings can say yes later.)
      */
     @Command
     fun pushToken(invoke: Invoke) {
         val args = invoke.parseArgs(PushArgs::class.java)
         try {
-            if (Build.VERSION.SDK_INT >= 33 &&
+            val prefs = WidgetStore.prefs(activity)
+            if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean(ASKED_NOTIFICATIONS, false) &&
                 ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
                 ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
             }
             // Kept, so that a push can start the app with no page open (RemoteApp).
@@ -178,12 +182,14 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
 
     /**
      * The figures the home-screen widgets show, from the open page: kept, and all of them drawn
-     * again. (With the app closed the same figures come by push: RemoteMessagingService.)
+     * again, off the main thread. (With the app closed the same figures come by push: RemoteMessagingService.)
      */
     @Command
     fun updateWidgets(invoke: Invoke) {
         val args = invoke.parseArgs(WidgetArgs::class.java)
-        if (WidgetStore.save(activity, args.summary)) invoke.resolve() else invoke.reject("The summary for the widgets is not JSON.")
+        WidgetStore.work.execute {
+            if (WidgetStore.save(activity, args.summary)) invoke.resolve() else invoke.reject("The summary for the widgets is not JSON.")
+        }
     }
 
     private fun startFirebase(args: PushArgs) {
@@ -198,12 +204,15 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun widgetAccount(invoke: Invoke) {
         val args = invoke.parseArgs(WidgetAccountArgs::class.java)
-        startFirebase(args.firebase)
-        SpeedLink.keep(activity, args.uid, args.device, args.database, args.google, args.clock, args.emulator)
         val token = fresh
         fresh = null
-        if (token == null || !args.google || SpeedLink.isAllowed(activity)) return invoke.resolve(speedWidget())
-        SpeedLink.signIn(activity, token) { invoke.resolve(speedWidget()) }
+        // (Off the main thread: a change in whether the widget may send draws every widget again.)
+        WidgetStore.work.execute {
+            startFirebase(args.firebase)
+            SpeedLink.keep(activity, args.uid, args.device, args.database, args.google, args.clock, args.emulator)
+            if (token == null || !args.google || SpeedLink.isAllowed(activity)) invoke.resolve(speedWidget())
+            else SpeedLink.signIn(activity, token) { invoke.resolve(speedWidget()) }
+        }
     }
 
     /** Lets the speed widget send a speed, by the account picker. */
@@ -218,16 +227,25 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
     /** The speed widget is to send nothing any more, until it is let again. */
     @Command
     fun stopWidget(invoke: Invoke) {
-        SpeedLink.stop(activity)
-        invoke.resolve(speedWidget())
+        WidgetStore.work.execute {
+            SpeedLink.stop(activity)
+            invoke.resolve(speedWidget())
+        }
     }
 
-    /** The page has signed out: so has the speed widget. */
+    /** The page has signed out: so has the speed widget, and no push is to come to this phone. */
     @Command
     fun leaveWidget(invoke: Invoke) {
         fresh = null
-        SpeedLink.forget(activity)
-        invoke.resolve()
+        WidgetStore.work.execute {
+            SpeedLink.forget(activity)
+            RemoteMessagingService.forgetToken(activity)
+            invoke.resolve()
+        }
+    }
+
+    private companion object {
+        const val ASKED_NOTIFICATIONS = "asked_notifications"
     }
 
     private fun speedWidget() = JSObject().apply {
