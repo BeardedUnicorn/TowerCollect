@@ -457,19 +457,166 @@ func readHeatPicture(_ path: String) {
 
 // MARK: - Entering a tournament, and leaving its box
 
-/// Whether this build knows the main menu's way into a tournament: its button, its screen, the
-/// free ticket and the price of another. It does not yet: those screens are learned from pictures of
-/// them first, taken with the player watching (README, "Tournaments"). Until then a tournament asked
-/// for is said not to be possible, and nothing is tapped for it: no ticket used, nothing bought.
-let tournamentEntryKnown = false
+/// Whether this build knows the main menu's way into a tournament. It does: the screens were
+/// learned on 2026-12-12 with the player watching (Tests/Fixtures/main-menu-tournament-open.png,
+/// tournament-menu-no-ticket.png, tournament-buy-ticket.png), and a ticket bought for 20 gems
+/// entered the battle at once, with no box after it.
+let tournamentEntryKnown = true
 
-/// From the main menu, into a tournament: the free ticket, or one bought for at most `ticketGems`
-/// gems. Refused, tapping nothing, while the screens are not known (`tournamentEntryKnown`).
+// As the screens were kept on 2026-12-12, 1284 by 1902 with the window's own title bar, in
+// Vision's terms (the top is 1):
+//
+// - the main menu: a trophy at the top left, with "OPEN" under it (0.087 across, 0.769 up) while a
+//   tournament takes entries; the trophy itself is a fifteenth of the window above the word. The
+//   gems held are at the top, 0.433 across and 0.940 up, on every menu screen;
+// - the tournament's screen: "TOURNAMENT" at the top left (0.900 up, where the main menu says
+//   "BATTLE"), the league ("Gold League"), the board, the prizes, BATTLE low in the middle (0.189
+//   up), "Time left to join: 13m 20s" under it, and "Tap To Return To Game" at the foot (0.048 up);
+// - with no ticket, BATTLE opens "Buy Ticket" (0.635 up) with Cancel (0.362 across, 0.359 up) and
+//   the price beside a gem (0.633 across): 20 on the day's second extra ticket. There is no ad in
+//   the box. Its price is tapped to buy, and the battle starts at once.
+
+private func tournamentWord(_ pattern: String, in words: [Word], where test: (Word) -> Bool = { _ in true }) -> Word? {
+    words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
+}
+
+/// The main menu's "OPEN" under the trophy: a tournament takes entries. (Its other states, a time
+/// to the next, are not known yet: anything but OPEN is taken as closed.)
+func tournamentOpenWord(in words: [Word]) -> Word? {
+    tournamentWord(#"(?i)^OPEN$"#, in: words) { $0.box.midX < 0.2 && $0.box.midY > 0.7 }
+}
+
+/// How far above "OPEN" the trophy is, as a fraction of the window's height.
+let tournamentTrophyAbove: CGFloat = 0.068
+
+/// The main menu holds a battle: its button says RESUME BATTLE, not BATTLE.
+func battleInHand(_ words: [Word]) -> Bool {
+    tournamentWord(#"(?i)^RESUME\s*BATTLE$"#, in: words) { $0.box.midY < 0.3 } != nil
+}
+
+/// Whether the words are of the tournament's own screen.
+func isTournamentScreen(_ words: [Word]) -> Bool {
+    tournamentWord(#"^TOURNAMENT$"#, in: words) { $0.box.midY > 0.85 && $0.box.midX < 0.4 } != nil
+        && (tournamentWord(#"(?i)^Time\s*left\s*to\s*join"#, in: words) != nil || tournamentWord(#"(?i)^Tap\s*To\s*Return\s*To\s*Game$"#, in: words) != nil)
+}
+
+/// The tournament screen's BATTLE, low in the middle.
+func tournamentBattleButton(in words: [Word]) -> Word? {
+    guard isTournamentScreen(words) else { return nil }
+    return tournamentWord(#"^BATTLE$"#, in: words) { $0.box.midY < 0.3 && abs($0.box.midX - 0.5) < 0.15 }
+}
+
+/// "Tap To Return To Game", the tournament screen's way back to the main menu.
+func tournamentReturnButton(in words: [Word]) -> Word? {
+    tournamentWord(#"(?i)^Tap\s*To\s*Return\s*To\s*Game$"#, in: words)
+}
+
+/// "13m 20s" of "Time left to join: 13m 20s".
+func tournamentTimeLeft(in words: [Word]) -> String? {
+    words.lazy.compactMap { firstMatch(#"(?i)^Time\s*left\s*to\s*join\s*:?\s*(.+)$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }.first.map { $0[1] }
+}
+
+/// The league the tournament screen names ("Gold").
+func tournamentScreenLeague(in words: [Word]) -> String? {
+    words.lazy.compactMap { firstMatch(#"^(\w+)\s*League$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }.first.map { $0[1] }
+}
+
+/// The Buy Ticket box: its price in gems, the word to tap to buy, and its Cancel.
+struct TicketBox: Sendable {
+    var price: Int
+    var buy: Word
+    var cancel: Word
+}
+
+/// The Buy Ticket box, when the words are of one whose price was read.
+func ticketBox(in words: [Word]) -> TicketBox? {
+    guard let title = tournamentWord(#"(?i)^Buy\s*Ticket$"#, in: words),
+          let cancel = tournamentWord(#"(?i)^Cancel$"#, in: words, where: { $0.box.midY < title.box.midY }) else { return nil }
+    let row = words.filter { abs($0.box.midY - cancel.box.midY) < 0.02 && $0.box.midX > cancel.box.midX + 0.1 }
+    guard let buy = row.first(where: { firstMatch(#"^\D{0,2}\s*\d+\s*\D{0,2}$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }),
+          let m = firstMatch(#"(\d+)"#, in: buy.text), let price = Int(m[1]) else { return nil }
+    return TicketBox(price: price, buy: buy, cancel: cancel)
+}
+
+/// The gems held, as a menu screen's top bar writes them (0.433 across, 0.940 up). Nil when they
+/// are not a plain number there ("1.2K" is not: a purchase is then not checked against it).
+func menuGems(in words: [Word]) -> Int? {
+    let near = words.filter { $0.box.midY > 0.92 && $0.box.midY < 0.96 && $0.box.midX > 0.33 && $0.box.midX < 0.53 }
+    return near.lazy.compactMap { firstMatch(#"^\D{0,2}\s*(\d{1,5})$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }.compactMap { Int($0[1]) }.first
+}
+
+/// From the main menu, into a tournament: the trophy, its screen's BATTLE, and, with no ticket in
+/// hand, one bought for at most `ticketGems` gems (0: none is bought). Never with a battle in hand
+/// (the main menu's RESUME BATTLE): the tool ends a farm through its own end box first. The gems
+/// are read before and after a purchase and said; a price over the limit is cancelled and the
+/// screen left for the main menu, nothing bought.
 func enterTournament(ticketGems: Int) -> DriverOutcome {
-    guard tournamentEntryKnown else {
-        return .failed("entering a tournament from the main menu is not known to this build yet: its screens are learned from pictures of them first. No ticket was used and nothing was bought")
+    var gemsBefore: Int? = nil, league: String? = nil, timeLeft: String? = nil
+    var opened = 0, pressed = 0
+    var bought: Int? = nil
+    func leave(_ seen: Look) {
+        if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0) }
     }
-    return .failed("entering a tournament is not built")
+    for _ in 0..<20 where !stopRequested {
+        guard let seen = look() else { pause(0.5); continue }
+        if let box = ticketBox(in: seen.words) {
+            guard bought == nil else { pause(0.5); continue }
+            guard box.price <= ticketGems else {
+                tap(seen.point(box.cancel), wait: 0.8)
+                if let after = look() { leave(after) }
+                recordEvent("tournamentEntry", ["entered": false, "price": box.price, "allowed": ticketGems])
+                return .failed(ticketGems == 0
+                    ? "no ticket is in hand, and another costs \(box.price) gems: none was bought (none was allowed). Nothing was spent"
+                    : "another ticket costs \(box.price) gems, more than the \(ticketGems) allowed: none was bought")
+            }
+            if let held = gemsBefore, held < box.price {
+                tap(seen.point(box.cancel), wait: 0.8)
+                if let after = look() { leave(after) }
+                return .failed("another ticket costs \(box.price) gems and \(held) are held: none was bought")
+            }
+            bought = box.price
+            print(timePrefix(stamp()) + paint("🏆 buying a tournament ticket for \(box.price) gems" + (gemsBefore.map { " (\($0) held)" } ?? ""), .bold, .cyan))
+            tap(seen.point(box.buy), wait: 1.5)
+            continue
+        }
+        if case .battle = seen.screen, pressed > 0 {
+            var fields: [String: Any] = ["entered": true, "ticket": bought == nil ? "held" : "bought"]
+            if let price = bought { fields["price"] = price }
+            if let held = gemsBefore { fields["gemsBefore"] = held }
+            if let league = league { fields["league"] = league }
+            if let left = timeLeft { fields["timeLeft"] = left }
+            recordEvent("tournamentEntry", fields)
+            remoteFacts.withLock { $0.tournament = true }
+            return .did((bought.map { "entered with a ticket bought for \($0) gems" } ?? "entered with a ticket in hand")
+                        + (league.map { " (\($0) League)" } ?? ""))
+        }
+        if isTournamentScreen(seen.words) {
+            gemsBefore = gemsBefore ?? menuGems(in: seen.words)
+            league = league ?? tournamentScreenLeague(in: seen.words)
+            timeLeft = timeLeft ?? tournamentTimeLeft(in: seen.words)
+            guard let battle = tournamentBattleButton(in: seen.words), pressed < 3 else {
+                if pressed >= 3 { leave(seen); return .failed("the tournament's BATTLE did nothing") }
+                pause(0.5)
+                continue
+            }
+            pressed += 1
+            tap(seen.point(battle), wait: 1.2)
+            continue
+        }
+        if seen.screen == .mainMenu {
+            if pressed > 0 { pause(0.5); continue }
+            guard !battleInHand(seen.words) else { return .failed("a battle is in hand (the main menu says RESUME BATTLE): it is ended first. Nothing was spent") }
+            guard let open = tournamentOpenWord(in: seen.words) else { return .failed("no tournament is open (the main menu's trophy does not say OPEN). Nothing was spent") }
+            guard opened < 3 else { return .failed("the tournament's screen did not open") }
+            opened += 1
+            gemsBefore = gemsBefore ?? menuGems(in: seen.words)
+            tap(seen.point(open, up: tournamentTrophyAbove), wait: 1.2)
+            continue
+        }
+        pause(0.5)
+    }
+    if let price = bought { return .failed("a ticket was bought for \(price) gems, but the battle was not seen to start") }
+    return .failed("the tournament could not be entered from the main menu")
 }
 
 /// Closes a tournament's end box by its OK, for the main menu. True at the main menu. (Only when the

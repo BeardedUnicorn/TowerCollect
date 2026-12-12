@@ -1519,14 +1519,16 @@ at 00:00 UTC) and how long until the next.
 **Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
 `--auto-start --tournament`): with the free ticket, or with none, one bought for at most the gems
 the phone names (`--ticket-gems N`, asked first on the phone), never by an advert; after the battle
-in hand ends (the farm's), or in its place. This build of the tool cannot enter one yet: the main
-menu's way into a tournament, its screen, the free ticket and the price of another are learned from
-pictures of them first, taken with the player watching (`tournamentEntryKnown`, Tournament.swift).
-Until then a tournament asked for is refused and nothing is tapped: no ticket used, nothing bought
-(the phone's button says so, by `catalog.tournamentEntry`), and a tournament asked for after a farm's
-battle leaves the farm going on.
+in hand ends (the farm's), or in its place. From the main menu (never with a battle in hand: a
+farm's battle is ended through its own end box first) the tool taps the trophy while it says OPEN,
+then the tournament screen's BATTLE. With a ticket in hand that starts the battle. With none the
+game opens Buy Ticket with its price in gems (20 for the day's second extra ticket, 2026-12-12):
+the tool buys it only when the price is within the gems allowed and held, and the battle starts
+at once. Otherwise it presses Cancel and goes back to the main menu with nothing spent. The gems
+before, the price and the league are recorded (`tournamentEntry`). The screens were learned from
+pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`).
 
-**After it.** A tournament the tool entered from a farm (once it can) ends as below, and then its
+**After it.** A tournament the tool entered from a farm ends as below, and then its
 box is closed by its OK and the farm started again, its tier and kind as they were. Any other
 tournament's end ends the run, the box left for the player.
 

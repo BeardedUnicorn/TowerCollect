@@ -228,6 +228,20 @@ extension SharedStateTests {
         #expect(seen.word(#"^MORE\s*STATS$"#) != nil)
     }
 
+    /// The pictures kept on 2026-12-12, read as the driver reads them.
+    @Test func theKeptTournamentScreensAreRead() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
+        func seen(_ name: String) throws -> [Word] { recognise(try #require(loadImage(folder.appendingPathComponent(name).path))) }
+        let held = try seen("main-menu-tournament-open.png")
+        #expect(classify(held) == .mainMenu && tournamentOpenWord(in: held) != nil && battleInHand(held) && menuGems(in: held) == 292)
+        let free = try seen("main-menu-no-battle.png")
+        #expect(classify(free) == .mainMenu && tournamentOpenWord(in: free) != nil && !battleInHand(free))
+        let screen = try seen("tournament-menu-no-ticket.png")
+        #expect(isTournamentScreen(screen) && tournamentBattleButton(in: screen) != nil && tournamentScreenLeague(in: screen) == "Gold")
+        #expect(menuGems(in: screen) == 292 && tournamentTimeLeft(in: screen) != nil)
+        #expect(ticketBox(in: try seen("tournament-buy-ticket.png"))?.price == 20)
+    }
+
     /// A Wave Info panel of the Intro Sprint (W250, its bar "241 / 250"), read as the lane reads it.
     @Test(.enabled(if: root != nil)) func theKeptSprintPanelIsNotStale() {
         guard let root = Self.root, let image = loadImage("\(root)/2026-12-05T02-45-46/2026-12-05T02-45-49-643.png") else { return }

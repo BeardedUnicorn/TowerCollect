@@ -1,6 +1,6 @@
 // Tournaments for a phone and the Mac app: the account's from the game's export, a battle's league,
-// heat and rank, its end box's OK, and a start of one, which this build refuses, tapping nothing.
-// None of it reads a picture.
+// heat and rank, its end box's OK, and a start of one. None of it reads a picture (the kept
+// pictures of the tournament's screens are read in TournamentTests).
 
 import CoreGraphics
 import Foundation
@@ -86,29 +86,57 @@ private func words(_ given: [(String, Double, Double)]) -> [Word] {
         #expect(refused("--auto-start", "--tier", "5", "--ticket-gems", "10") == "--ticket-gems goes with --tournament")
     }
 
-    /// Until the tournament's screens are known, entering one is refused, and nothing is tapped or bought.
-    @Test func enteringOneIsRefusedUntilItsScreensAreKnown() {
-        #expect(!tournamentEntryKnown)
-        let entered = enterTournament(ticketGems: 50)
-        #expect(!entered.done && (entered.message ?? "").contains("No ticket was used and nothing was bought"))
-        #expect(RemoteCatalog().tournamentEntry == false)
+    /// The words of the tournament's screens as the game showed them on 2026-12-12 (middle x,
+    /// middle y from the bottom, as the recogniser gives them).
+    private func said(_ given: [(String, Double, Double)]) -> [Word] {
+        given.map { Word(text: $0.0, box: CGRect(x: $0.1 - 0.05, y: $0.2 - 0.01, width: 0.1, height: 0.02)) }
     }
+
+    @Test func theMainMenuSaysWhetherATournamentIsOpen() {
+        let menu = said([("292", 0.433, 0.940), ("BATTLE", 0.097, 0.900), ("OPEN", 0.087, 0.769), ("Highest Wave: 4351", 0.502, 0.373),
+                          ("RESUME BATTLE", 0.502, 0.183), ("Dissonant Run", 0.501, 0.115)])
+        #expect(classify(menu) == .mainMenu)
+        #expect(tournamentOpenWord(in: menu)?.text == "OPEN" && battleInHand(menu) && menuGems(in: menu) == 292)
+        let free = said([("BATTLE", 0.097, 0.900), ("Highest Wave: 4351", 0.502, 0.373), ("BATTLE", 0.502, 0.183)])
+        #expect(tournamentOpenWord(in: free) == nil && !battleInHand(free))
+        #expect(tournamentEntryKnown && RemoteCatalog().tournamentEntry)
+    }
+
+    @Test func theTournamentScreenAndItsTicketBoxAreRead() {
+        let screen = said([("292", 0.433, 0.940), ("TOURNAMENT", 0.156, 0.900), ("Gold League", 0.499, 0.769), ("BATTLE", 0.520, 0.189),
+                            ("Time left to join: 13m 20s", 0.499, 0.124), ("Tap To Return To Game", 0.500, 0.048)])
+        #expect(isTournamentScreen(screen) && classify(screen) != .mainMenu)
+        #expect(tournamentBattleButton(in: screen)?.box.midY ?? 0 < 0.2)
+        #expect(tournamentTimeLeft(in: screen) == "13m 20s" && tournamentScreenLeague(in: screen) == "Gold" && menuGems(in: screen) == 292)
+        #expect(tournamentReturnButton(in: screen) != nil)
+        let box = said([("Buy Ticket", 0.501, 0.635), ("Get another ticket to try again and", 0.499, 0.482), ("20", 0.633, 0.360), ("Cancel", 0.362, 0.359)])
+        let read = ticketBox(in: box)
+        #expect(read?.price == 20 && read?.buy.text == "20" && read?.cancel.text == "Cancel")
+        #expect(ticketBox(in: screen) == nil && !isTournamentScreen(box))
+        // A gem count that is not a plain number is not taken for one.
+        #expect(menuGems(in: said([("1.2K", 0.433, 0.940)])) == nil)
+    }
+
 }
 
 extension SharedStateTests {
-    /// A tournament asked for from the phone is refused while its screens are not known, and nothing
-    /// is changed by it: no battle queued, no start.
+    /// A tournament asked for from the phone with a farm in hand is queued for the farm's end, with
+    /// the farm kept to go back to; waiting for a battle, it is the battle started.
     @Suite struct TournamentStartTests {
-        @Test func aTournamentStartChangesNothingYet() {
-            let (optionsBefore, nextBefore, tournamentBefore) = (options, driver.nextTier, driver.nextTournament)
-            defer { (options, driver.nextTier, driver.nextTournament) = (optionsBefore, nextBefore, tournamentBefore) }
+        @Test func aTournamentStartIsQueuedForTheFarmsEnd() {
+            let (optionsBefore, nextBefore, tournamentBefore, farmBefore) = (options, driver.nextTier, driver.nextTournament, driver.farmAfterTournament)
+            defer { (options, driver.nextTier, driver.nextTournament, driver.farmAfterTournament) = (optionsBefore, nextBefore, tournamentBefore, farmBefore) }
             options = Options()
             options.stats = true
             driver.nextTournament = nil
             _ = takeDriverCommands()
             queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "tournament", when: "next", ticketGems: 30)))
             doDriverCommands(at: .battle)
-            #expect(driver.nextTournament == nil && !options.autoStart && !options.tournament)
+            #expect(driver.nextTournament == 30 && driver.farmAfterTournament != nil && !options.tournament)
+            driver.nextTournament = nil
+            queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "tournament", ticketGems: 20)))
+            doDriverCommands(at: .waitingForBattle)
+            #expect(options.autoStart && options.tournament && options.ticketGems == 20 && driver.nextTournament == nil)
         }
     }
 }

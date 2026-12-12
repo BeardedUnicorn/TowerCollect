@@ -343,8 +343,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
 /// A tournament asked for: entered from the main menu with the free ticket, or one bought for at most
 /// `ticketGems` gems. Waiting for a battle, it is the one started; with a farm in hand, it is entered
 /// when the farm's battle ends ("next"), or the farm's battle is ended first ("now"), and the farm
-/// is started again once the tournament has ended. While this build does not know the tournament's
-/// screens (`tournamentEntryKnown`), it is refused, tapping nothing.
+/// is started again once the tournament has ended.
 private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> DriverOutcome {
     guard tournamentEntryKnown else { return enterTournament(ticketGems: args.ticketGems ?? 0) }
     let gems = max(0, args.ticketGems ?? 0)
