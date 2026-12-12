@@ -155,6 +155,33 @@ func waveFifteenTwentyOne() -> Reading {
         #expect(!reading.complete)
     }
 
+    /// The panel rounds each chance: in the tournament of 2026-12-11 it wrote totals of 99 and
+    /// 101. Those stand only when the chances were read the same way twice (`chancesRoundOff`).
+    @Test func aTotalOffByRoundingStandsOnlyWhenReadTwice() {
+        var reading = waveThree()
+        reading.enemies["Basic"]![0] = "94%"
+        #expect(reading.ordinaryChancesTotal == 101)
+        #expect(!reading.complete)
+        #expect(!reading.tableStands)
+        reading.chancesRoundOff = true
+        #expect(reading.complete)
+        #expect(reading.tableStands)
+        reading.enemies["Basic"]![0] = "92%"
+        #expect(reading.complete)
+    }
+
+    /// Rounding moves five whole percents by 2 at most: a total further off is a misread, however
+    /// many times it was read.
+    @Test func aTotalBeyondRoundingIsIncompleteAnyway() {
+        var reading = waveThree()
+        reading.chancesRoundOff = true
+        reading.enemies["Basic"]![0] = "96%"
+        #expect(reading.ordinaryChancesTotal == 103)
+        #expect(!reading.complete)
+        reading.enemies["Basic"]![0] = "90%"
+        #expect(!reading.complete)
+    }
+
     @Test func aCellThatDisagreesWithItsRepeatsIsIncomplete() {
         var reading = waveThree()
         reading.enemies["Fast"]![1] = "4.47"

@@ -95,7 +95,7 @@ struct Options: Sendable {
     /// Taps a visit to the upgrade panel may make, so the game is not held paused for long.
     var upgradeTaps = 300
     /// Visits to the upgrade panel by the cash the top left shows (read on every look) are this
-    /// many waves shown apart at the least (a preset's `everyWaves` when it asks for more).
+    /// many waves shown apart at the least (and a preset's `everyWaves` wave numbers apart).
     /// 0: none, only when the export is written.
     var upgradeEvery = 3
     var upgradesProbe = false

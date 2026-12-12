@@ -1167,9 +1167,19 @@ func findTheWayBack() -> String? {
         // And MORE STATS opens ROUND STATS, the game's account of the whole battle. (A tournament's
         // box has its More Stats too; if what it opens is not ROUND STATS, that is said once.)
         if options.stats, !driver.roundStatsGivenUp, recogniser.failure == nil, !stopRequested, let again = look(), isGameStats(again.words) { readRoundStats(from: again) }
+        // A rank not shown yet gets one more look, on the box ROUND STATS hands back to: on the
+        // second entry of the tournament of 2026-12-11 the box still said "currently at rank: ..."
+        // after the ten seconds above. Its own line, since battleEnded is written by now.
+        if box == .tournament, said["rank"] == nil, recogniser.failure == nil, !stopRequested,
+           let later = look(), endBox(later.words) == .tournament, let rank = gameStats(later.words)["rank"] as? Int {
+            said["rank"] = rank
+            said["rankShown"] = nil
+            recordEvent("tournamentRank", ["rank": rank, "wave": said["wave"] ?? NSNull(), "by": "a later look at the box"])
+        }
         keepExport(.end)
         return "the game shows \(box.rawValue)" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
             + ((said["league"] as? String).map { ", \($0) League" } ?? "") + ((said["rank"] as? Int).map { ", at rank \($0)" } ?? "")
+            + (said["rankShown"] as? Bool == false ? " (the box had not shown the rank: \"currently at rank: ...\")" : "")
     case .mainMenu:
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
         driver.menuLooks += 1

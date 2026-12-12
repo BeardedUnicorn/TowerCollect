@@ -238,7 +238,7 @@ final class UpgradeState: @unchecked Sendable {
     /// found nothing to buy: where the preset's `everyWaves` counts from.
     var lastVisitWave: Int? = nil
     /// The driver's trip (`driver.tripsBegun`) at the last visit: visits by the cash are at least
-    /// `cashVisitEvery` waves shown apart.
+    /// --upgrade-every waves shown apart (`cashVisitAllowed`).
     var lastVisitTrip: Int? = nil
     /// The stats whose info pop-up has been read this battle: it is read again only when the
     /// card's price is not one the table has near the counted level, or says fewer.
@@ -1137,16 +1137,18 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
 }
 
 /// Whether to visit the panel now by the cash the top left shows (Cash.swift): read within the
-/// last two seconds, and buying some level of the preset now; and at least `cashVisitEvery` waves
-/// shown since the last visit. The modal is not closed to find out: the cash stands above it.
+/// last two seconds, and buying some level of the preset now; at least --upgrade-every waves
+/// shown since the last visit; and, for a preset with `everyWaves`, that many wave numbers since
+/// it (`cashVisitAllowed`). The modal is not closed to find out: the cash stands above it.
 /// (Until 2026-12-05 a battle was bought for only when the game wrote its export, every five
 /// minutes: on the farm of 2026-12-04 the next level was affordable two seconds after each visit,
 /// the median, and the cash waited 36 waves for the next.)
 func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
     guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(now: now), state.levelsKnown,
-          let every = cashVisitEvery(everyWaves: preset.everyWaves, option: options.upgradeEvery),
+          let every = cashVisitEvery(option: options.upgradeEvery),
           let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
-    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every) else { return false }
+    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every,
+                           wave: wave, lastVisitWave: state.lastVisitWave, everyWaves: preset.everyWaves) else { return false }
     return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
 }
 
@@ -1158,19 +1160,26 @@ func cashSurely(_ shown: Double) -> Double {
     return shown - pow(1000, (log10(shown) / 3).rounded(.down)) / 100
 }
 
-/// Waves shown at the least between two visits made by the cash: --upgrade-every (3 unless said),
-/// or the preset's `everyWaves` when it asks for more. Nil when --upgrade-every is 0: visits are
-/// made only when the export is written.
-func cashVisitEvery(everyWaves: Int?, option: Int) -> Int? {
-    guard option > 0 else { return nil }
-    return max(option, everyWaves ?? 0)
+/// Waves shown at the least between two visits made by the cash: --upgrade-every (3 unless said).
+/// Nil when --upgrade-every is 0: visits are made only when the export is written.
+func cashVisitEvery(option: Int) -> Int? {
+    option > 0 ? option : nil
 }
 
 /// Whether a visit by the cash may be made with `shown` waves shown so far, the last visit made at
-/// `lastVisitTrip` (nil: none this battle), `every` waves shown apart at the least.
-func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, every: Int) -> Bool {
-    guard let last = lastVisitTrip else { return true }
-    return shown - last >= every
+/// `lastVisitTrip` (nil: none this battle), `every` waves shown apart at the least; and, for a
+/// preset with `everyWaves`, at wave `wave` that many wave numbers after `lastVisitWave`, as
+/// `waveVisitDue` and the replay count them.
+///
+/// Until 2026-12-11 `everyWaves` was counted here in waves shown. Under Wave Skip a tournament
+/// shows about one wave number in ten until Second Wind, so the Tournament preset's 50 came to
+/// some 500 wave numbers: in the tournament of 2026-12-11 18:27 all 22 visits were made when the
+/// export was written (about every 100 wave numbers), none by the cash, and half as often as the
+/// replay that chose the preset bought.
+func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, every: Int, wave: Int = 0, lastVisitWave: Int? = nil, everyWaves: Int? = nil) -> Bool {
+    if let last = lastVisitTrip, shown - last < every { return false }
+    if let everyWaves = everyWaves, everyWaves > 0, let last = lastVisitWave, wave < last + everyWaves { return false }
+    return true
 }
 
 /// Whether to look at the cash now, by the preset's `everyWaves` (`waveVisitDue`), when the cash

@@ -180,6 +180,8 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         else if let by = by, by != "GAME STATS", by != "TOURNAMENT STATS" { text += " (\(by))" }
         if let league = fields["league"] as? String { text += " (\(league) League" + ((fields["rank"] as? Int).map { ", rank \($0)" } ?? "") + ")" }
         return GameEvent(text: text, wave: wave)
+    case "tournamentRank":
+        return (fields["rank"] as? Int).map { GameEvent(text: "the tournament rank: \($0)", wave: wave) }
     case "upgradeInfo":
         let details = (fields["details"] as? [[String: String]] ?? []).compactMap { row in row["label"].map { $0 + (row["value"].map { " \($0)" } ?? "") } }
         return GameEvent(text: "ⓘ " + ((fields["stat"] ?? fields["name"]) as? String ?? "an upgrade") + ": "
