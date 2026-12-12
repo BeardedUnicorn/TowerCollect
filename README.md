@@ -1523,8 +1523,9 @@ half before the tower dies: in the nine T14 battles of 2026-12-06 to 11 Demon Mo
 and on 2026-12-11 it was tapped at "health 0% (0 / 7.26B)". At level 1 Demon Mode lasts 180 s,
 about five T14 waves, so tapped a wave ahead the boss's hit falls inside it. The next boss is the
 first wave after the one Second Wind was seen at that the boss waves fall on, counted from the
-last three boss waves the panel showed, which must be 9 apart (one misread Chance does not set
-it; a boss wave the panel missed is stepped over). The tap's `reason` is "boss due at wave N".
+last three boss waves the panel showed, which must be whole steps of 9 apart (one misread Chance
+does not set it; a boss wave Wave Skip jumped or the panel missed is stepped over: the Rush run of
+2026-12-11 saw bosses at 54, 72 and 81). The tap's `reason` is "boss due at wave N".
 Tournaments, and tiers whose bosses come every 10 waves, keep the health rule alone: a T7 farm
 dies to Ranged and Basic, where the tap at 48% fired Demon Mode (2026-12-09).
 

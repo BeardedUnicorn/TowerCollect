@@ -305,11 +305,13 @@ struct DemonWatch: Sendable {
 
     /// The boss Demon Mode is to meet: the first wave after `after` that the battle's bosses fall
     /// on, when they come every `demonBossSpacing` waves. That takes the last three boss waves seen
-    /// to be that far apart (so one misread Chance cannot set it); a boss wave the panel was not
-    /// read for is stepped over by the spacing. Nil otherwise.
+    /// to be whole steps of the spacing apart (so one misread Chance cannot set it). A step may be
+    /// more than one: Wave Skip jumps boss waves (the Rush run of 2026-12-11 skipped W63 and W90,
+    /// and saw bosses at 54, 72, 81), and the panel can miss one. Nil otherwise.
     func nextBossWave(after: Int) -> Int? {
         let last = Array(bossWaves.sorted().suffix(3))
-        guard last.count == 3, last[1] - last[0] == demonBossSpacing, last[2] - last[1] == demonBossSpacing else { return nil }
+        let steps = zip(last, last.dropFirst()).map { $1 - $0 }
+        guard last.count == 3, steps.allSatisfy({ $0 > 0 && $0 % demonBossSpacing == 0 }) else { return nil }
         var next = last[2]
         while next <= after { next += demonBossSpacing }
         return next

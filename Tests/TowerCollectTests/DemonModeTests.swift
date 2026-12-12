@@ -152,6 +152,16 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(missed.look(button: .enabled, health: bar("40.00B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 71) == .tap("boss due at wave 72"))
     }
 
+    // The Rush run of 2026-12-11: Wave Skip jumped the W63 boss, so the boss waves seen were 54,
+    // 72 and 81 when Second Wind fired at W81 (seen at W82). Two steps of 9 count as one gap.
+    @Test func aBossWaveSkippedByWaveSkipStillLeavesTheSpacing() {
+        var watch = armedAt(82, bosses: [9, 18, 27, 36, 45, 54, 72, 81])
+        #expect(watch.nextBossWave(after: 82) == 90)
+        #expect(watch.look(button: .enabled, health: bar("40.00B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 89) == .tap("boss due at wave 90"))
+        // A gap that is no step of 9 still sets nothing.
+        #expect(armedAt(82, bosses: [54, 72, 80]).nextBossWave(after: 82) == nil)
+    }
+
     @Test func otherSpacingsTournamentsAndTooFewBossesKeepTheHealthRule() {
         let full = bar("40.00B", "7.00B")
         // Bosses every 10 waves (below Tier 14).
