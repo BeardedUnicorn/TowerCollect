@@ -292,6 +292,8 @@ final class Driver: @unchecked Sendable {
         lastPanelKey = key
         extraLooks = 0
         tableTaken = false
+        spineWave = nil
+        passedSinceTrip = 0
     }
     /// When the trip under way began, and the seconds of it the game stood paused for the tool
     /// (a visit to the upgrade panel, a perk choice): a wave's length is what is left.
@@ -386,6 +388,14 @@ final class Driver: @unchecked Sendable {
     var menuLooks: Int = 0
     /// The wave the title last showed.
     var wave: Int? { lastPanelKey.flatMap { firstMatch(#"Wave(\d+)$"#, in: $0) }.flatMap { Int($0[1]) } }
+    /// In a lean battle (Collection.swift): the wave the tile showed when a wave was last let by since
+    /// the last film, and how many were. `waveNow` is the wave the game is on, as far as is known: what
+    /// the run decides by (the perk bar, an export's, the upgrades, gems) goes by it, and the trips by `wave`.
+    var spineWave: Int? = nil
+    var passedSinceTrip = 0
+    var waveNow: Int? { spineWave.map { max($0, wave ?? 0) } ?? wave }
+    /// The waves shown so far, those let by since the last film among them.
+    var shownNow: Int { tripsBegun + passedSinceTrip }
     /// The gems taken, and when to look for the next (--gems).
     var gems = GemWatch()
     /// The in-run upgrades: levels, the preset, what has been bought (--upgrades).

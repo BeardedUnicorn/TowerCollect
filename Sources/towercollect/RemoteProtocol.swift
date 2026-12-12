@@ -73,6 +73,9 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var heatConditions: Int? = nil
     var heatChange: String? = nil
     var rank: Int? = nil
+    /// How much the battle is filmed: "full" or "lean" (Collection.swift), and why.
+    var collect: String? = nil
+    var collectWhy: String? = nil
     var recogniserFailing = false
     var relaunches = 0
     var quiet = 0
@@ -218,6 +221,9 @@ struct RemoteFacts: Sendable, Equatable {
     var heatChange: String? = nil
     var rank: Int? = nil
     var tournaments: RemoteTournament? = nil
+    /// Full or lean collection for the battle in hand, and why (Collection.swift).
+    var collect: String? = nil
+    var collectWhy: String? = nil
     var driving = false
     /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
     var dissonant: String? = nil
@@ -306,6 +312,10 @@ extension CaptureModel {
             said.heatConditions = facts.heatConditions
             said.heatChange = facts.heatChange
             said.rank = facts.rank
+        }
+        if facts.driving, !replaying {
+            said.collect = facts.collect
+            said.collectWhy = facts.collectWhy
         }
         said.recogniserFailing = next.recogniserFailing
         said.relaunches = next.relaunches

@@ -397,7 +397,7 @@ nonisolated(unsafe) var healthWritten = 0
 
 func recordHealth(_ read: HealthRead) {
     healthWritten += 1
-    let wave = driver.wave
+    let wave = driver.waveNow
     let (sample, change) = healthTrack.take(read, wave: wave, at: captureStamp().name)
     healthLog.note(sample, trip: currentTrip)
     if !FileManager.default.fileExists(atPath: healthCsvPath) { append(healthCsvHeader, to: healthCsvPath) }

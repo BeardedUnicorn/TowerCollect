@@ -228,3 +228,12 @@ test('History says a tournament battle\'s league and rank', () => {
   fireEvent.click(screen.getByRole('button', { name: /Gold League/ }));
   expect(screen.getByText(/Ended at wave 771 by Boss · Gold League, rank 7/)).toBeTruthy();
 });
+
+test('every wave is switched on from Live, and said why it is lean', () => {
+  sent.length = 0;
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, collect: 'lean', collectWhy: 'lean: a full film every 50 waves: Tier 7, build 1320 has 9 battles recorded in full' } })}><Live go={() => {}} /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: /More controls/ }));
+  expect(screen.getByText(/9 battles recorded in full/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: 'every wave' }));
+  expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
+});

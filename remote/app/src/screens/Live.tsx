@@ -204,6 +204,11 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
                 <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
                   <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
+                {status.collect != null && (
+                  <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
+                    <Switch label="every wave" on={status.collect === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                  </Setting>
+                )}
                 <button type="button" className="setting" onClick={() => go('start')}>
                   <div><b>Presets</b><small>Cards and upgrades</small></div>
                   <span className="value"><span>{presets}</span><Chevron /></span>

@@ -186,7 +186,7 @@ struct RemoteCommandTests {
 
     /// Every command the capture thread does is one the app can send (remote/protocol/protocol.ts).
     @Test func theDriverCommandsAreTheAppsOwn() {
-        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "start", "startRun"])
+        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "setCollection", "endBattle", "start", "startRun"])
     }
 }
 

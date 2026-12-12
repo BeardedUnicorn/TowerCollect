@@ -63,6 +63,11 @@ That is the whole run: everything is collected and done unless told otherwise (s
 | `--no-health-trace` | writing every change of the health bar (it is then written once a wave) |
 | `--no-tower-stats-pass` | filming the upgrade panel's three tabs at a battle's set-up |
 
+How much of each battle is filmed is its own switch (see "How much is filmed"): `--collect auto`
+(the default) films every wave of a tier that is not yet well recorded and goes lean on one that is;
+`--collect full`, or `--every-wave`, films every wave whatever; `--collect lean` films only what the
+run decides by, and a whole film every `--sample-every` waves (50).
+
 A one-off mode (`--replay`, `--perks-read`, `--stats-survey`, the probes and the like) does only
 what it says.
 
@@ -734,7 +739,8 @@ was. It is taken twice, a moment apart: the gap a Scatter's splits leave between
 the type rows is believed once two looks show it. Utility, Counts and the survival sections go to
 the wave they were read in.
 
-A wave's cycle (open, film, WAVE INFO, fling, close) takes four to five seconds. When two of the
+A wave's cycle (open, film, WAVE INFO, fling, close) takes about six seconds (5.97 s on average,
+6.66 s at the longest, over 579 cycles of the T7 run of 2026-12-12 at x5). When two of the
 last three waves with nothing else to do ended before their cycle did, the game is slowed a step
 from home, not paused: at most every three waves, never under x1, and the next battle starts at
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
@@ -773,6 +779,37 @@ after a perk, when the waves have left no time to read it.
 - If the battle screen does not show (no health bar and no tile) for two seconds, it looks for the
   way back. If the screen shows no modal, tile or speed control for a minute, it takes the battle
   to have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
+
+### How much is filmed
+
+Every wave's cycle feeds TheTowerSDK and the coach the battle as the game shows it, and it takes
+most of a wave (above). On a tier farmed for days that adds little to what is recorded of it, and
+each cycle loads the text recognition whose hangs restart the tool. So how much a battle is filmed
+is chosen (`Collection.swift`):
+
+- **full**: every wave, as above.
+- **lean**: the battle screen is watched as ever: the health bar on every frame, the cash and coins,
+  gems, the perk bar, the tower strip, the end. Everything decided from it is decided as before:
+  upgrades bought, gems taken, perks read and chosen, the speed raised to x6.0, the battle's end and
+  RETRY. The modal is opened for a whole film every `--sample-every` waves (50); at a battle's first
+  waves; when the tile goes lower (a new battle) or jumps more than ten (a misread, or a long time
+  away); and every wave while Demon Mode waits for Second Wind, whose count only the film reads (a
+  card preset without both cards, as farms have, does not). The film's row stands for the waves let
+  by since (`wavesPassedOver`, as for a wave passed over at x6): its count and its cash are as the
+  last of them ended, its `waveSeconds` the length of them all. `health.csv` and `cash.csv` still
+  have every reading, each with the wave the tile showed, so the battle's economy is there wave by
+  wave; `summary.json`'s curve is made from both.
+- **auto** (the default): full while this kind of battle (its tier, farm or tournament, on this
+  game build) has fewer than `--coverage` (3) battles of 300 rows or more recorded at full cadence
+  under `out/`, and always for a tournament; lean after. A new game build starts full again. The
+  battles are counted off the driver when the run starts; until they are, it films every wave.
+
+`--collect full` (or `--every-wave`) and `--collect lean` force one. The phone's Live (under More
+controls) and the Mac app's controls have an **Every wave** switch (`setCollection`: on is full, off
+is auto again), and Start a switch for the next run. Each battle's choice and each change is a
+`collectMode` event (`mode`, `why`, `asked`, `sampleEvery`, and `coverage`, the battles of its kind
+counted), run.json says what was asked (`collect`), the dashboard's header says "lean · film every
+50" while it is, and the phone's status has `collect` and `collectWhy`.
 
 ### Lists filmed
 
@@ -1948,7 +1985,7 @@ text as read, with the panel's provenance:
 | `tower-stats` | `towerStats`: each upgrade card's value and level | The composed stats every model starts from |
 | `coin-bonuses` | `coinBonuses`: the multiplier and All Coins Bonuses | `computeTotalCoinBonus` row by row |
 | `upgrade-info` | `upgradeInfo`: level, Max Level, OTHER DETAILS | The Death Wave health curve; Berserker |
-| `stats-sweeps` | `stats-sections.jsonl`, one sweep every 10 waves (`--sweep-every`) | Damage by source, coins by source, Killed With Effect Active |
+| `stats-sweeps` | `stats-sections.jsonl`, one sweep every 10 waves | Damage by source, coins by source, Killed With Effect Active |
 | `survival-rows` | each wave's `survival` | The survival model's hit curves and layers |
 | `round-stats` | `roundStats` at the battle's end | The export's battle record |
 | `perk-reads` | `perks`: the list of perks as read | `perkWaves`, trade-off perks |

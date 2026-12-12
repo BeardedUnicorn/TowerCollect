@@ -14,6 +14,7 @@ import {
   type CommandArgs,
   type CommandType,
   type DissonantChoice,
+  type CollectAsked,
   type StartKind,
   type StartWhen,
   type RemoteStatus,
@@ -67,6 +68,7 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   kind: (value) => typeof value === 'string',
   when: (value) => value === 'next' || value === 'now',
   ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0,
+  collect: (value) => value === 'auto' || value === 'full' || value === 'lean',
 };
 
 /// What is wrong with a command's arguments, or null. The tool cannot decode a command one of
@@ -183,6 +185,8 @@ export interface StartAsked {
   upgrades: unknown;
   /// A tournament's: the most gems a ticket may cost, with no free one (0: the free ticket only).
   ticketGems?: number;
+  /// How much it films, when not left to auto.
+  collect?: CollectAsked;
 }
 
 export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: CommandArgs, attached = false): StartAsked | string {
@@ -193,7 +197,7 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
   const without = withoutAsked(args.without);
   if (without === null) return 'a run is started without gems, demon or upgrades, and nothing else';
   const when: StartWhen = type === 'startRun' ? (attached ? 'now' : 'next') : args.when ?? 'next';
-  const base = { kind, when, autoRestart: args.on === true, without, upgrades: args.upgrades };
+  const base = { kind, when, autoRestart: args.on === true, without, upgrades: args.upgrades, ...(args.collect && args.collect !== 'auto' ? { collect: args.collect } : {}) };
   if (kind === 'inHand') return { ...base, tier: null, speed: null };
   if (kind === 'tournament') {
     const speed = args.speed === undefined ? null : speedAsked(args.speed);
@@ -212,8 +216,10 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
 /// menu (a Dissonant run when one is asked for); a battle the game is already in is recorded
 /// first and the one asked for started when it ends, or with `when` 'now' it is ended first. With
 /// none: the battle in hand, recorded as it stands at the speed it is found at, starting none.
-export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number }): string[] {
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string[] {
   const said = ['--remote', socket, '--plain'];
+  // How much it films, when not left to auto (Collection.swift).
+  if (args.collect && args.collect !== 'auto') said.push('--collect', args.collect);
   // What the phone's switches leave out: --no-gems, --no-demon, --no-upgrades.
   for (const each of args.without ?? []) said.push(`--no-${each}`);
   // (A preset named beside --no-upgrades would be bought by all the same.)

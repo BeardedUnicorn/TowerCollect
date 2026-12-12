@@ -232,7 +232,7 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         if options.gems, now.timeIntervalSince(home.gemsAt) >= 1 {
             home.gemsAt = now
             noteGemsInSight([image])
-            if driver.gems.peekDue(at: now, wave: driver.wave) { _ = takeGemsInSight(picture: image, during: "home") }
+            if driver.gems.peekDue(at: now, wave: driver.waveNow) { _ = takeGemsInSight(picture: image, during: "home") }
         }
         _ = camera.waitForFrame(after: number, timeout: 0.1)
     }
@@ -246,9 +246,20 @@ func watchHome(for seconds: Double) -> HomeOutcome {
 func waveTurned(newWave: (String, Double) -> Void) {
     if let speed = speedRaiseDue() { raiseGameSpeed(to: speed) }
     let listWaits = recogniser.failure == nil && perkListDue()
+    // How much this battle is filmed (Collection.swift): a lean one lets the wave by, but for its samples.
+    decideCollection()
+    if collection.mode == .lean, let tile = home.tileWave, !leanFilmDue(tile: tile) {
+        letLeanWaveBy(tile)
+        if listWaits {
+            home.extraThisWave = true
+            readPerksDuringRun(home: true)
+        }
+        return
+    }
     guard WavePass.due(speed: speedNow(), overran: home.overran, filmsSinceDuties: home.filmsSinceDuties, listWaits: listWaits,
                        passed: home.passed, tile: home.tileWave, wave: driver.wave) else {
         waveCycle(newWave: newWave)
+        if collection.mode == .lean { collection.nextFilm = (driver.wave ?? home.tileWave ?? 0) + options.sampleEvery }
         return
     }
     home.passed = home.tileWave

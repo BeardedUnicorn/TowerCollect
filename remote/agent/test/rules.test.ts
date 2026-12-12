@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
-  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, widgetSummary, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
@@ -214,6 +214,9 @@ test('what ./capture is started with', () => {
   // A tournament: entered from the main menu, the league its tier; the free ticket, or a capped price.
   assert.deepEqual(captureArguments('/s', { kind: 'tournament', tier: null, autoRestart: true, speed: null, ticketGems: 20 }), ['--remote', '/s', '--plain', '--auto-start', '--tournament', '--ticket-gems', '20', '--auto-restart']);
   assert.deepEqual(captureArguments('/s', { kind: 'tournament', tier: null, autoRestart: false, speed: null, ticketGems: 0, when: 'now' }), ['--remote', '/s', '--plain', '--auto-start', '--tournament', '--start-when', 'now']);
+  // Every wave, asked for: --collect full; auto is the tool's own choice, and said by nothing.
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, collect: 'full' }), ['--remote', '/s', '--plain', '--collect', 'full', '--auto-start', '--tier', '7']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, collect: 'auto' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: true, speed: null }), ['--remote', '/s', '--plain', '--keep-speed', '--auto-restart']);
   // What the phone's switches leave out, for a run and for a monitor, in the tool's own order.
   assert.deepEqual(captureArguments('/s', { tier: 3, autoRestart: false, speed: null, without: ['gems', 'upgrades'] }), ['--remote', '/s', '--plain', '--no-gems', '--no-upgrades', '--auto-start', '--tier', '3']);

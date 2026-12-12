@@ -158,7 +158,11 @@ func writeRunFile() {
         "stats": options.stats,
         "app": options.app,
     ]
-    if options.stats { object["gameSpeed"] = options.gameSpeed }
+    if options.stats {
+        object["gameSpeed"] = options.gameSpeed
+        // How much it films: auto, full or lean, as asked (each battle's choice is a `collectMode` event).
+        object["collect"] = options.collect
+    }
     // `./capture` started the tool again after a crash: this folder carries on the run the
     // folder before it was of, and says so, so the two are read as one run (RunLibrary.swift).
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
@@ -331,6 +335,15 @@ func runStats() -> Never {
         print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
     }
     print("")
+    // How much each battle is filmed (Collection.swift): the battles recorded so far are counted
+    // off the driver, for auto; until they are, it films every wave.
+    collection.asked = options.collect
+    if options.collect == "auto", !outDir.isEmpty {
+        countCoverage(root: (outDir as NSString).deletingLastPathComponent, live: (outDir as NSString).lastPathComponent)
+    }
+    print("  " + paint("collect", .dim) + "    " + (options.collect == "full" ? "every wave filmed (--collect full)"
+        : options.collect == "lean" ? "lean: a full film every \(options.sampleEvery) waves, and what the run decides by at home"
+        : "auto: every wave while this tier on this build has under \(options.coverageBattles) battles recorded in full (always for a tournament), lean after: a film every \(options.sampleEvery) waves"))
     // `./capture` started the tool again, after it crashed or its text recognition stopped
     // working (`RecogniserOutage`): the run's history says so.
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
@@ -370,7 +383,9 @@ func runStats() -> Never {
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
     func newWave(_ key: String, away: Double) {
         let before = driver.wave
-        driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : 1)
+        // The waves let by since the last film: one, passed over at a high speed (`WavePass`), or many,
+        // in a lean battle (Collection.swift).
+        driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : max(1, driver.passedSinceTrip))
         // A lower wave than the last is a new battle: one the tool did not start (RETRY clicked by
         // hand, or by the game), else `restartBattle` counts it. It is counted as one, and its export
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).

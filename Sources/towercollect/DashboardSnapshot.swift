@@ -85,6 +85,7 @@ extension CaptureModel {
         // Coins an hour of real time, from the coins read with every count.
         if let coins = coinsPerHour { facts.append("\(abbreviated(coins)) coins/h") }
         if battles.count > 1 { facts.append("battle \(battles.count)") }
+        if let note = collectNote { facts.append(note) }
         if !replaying { facts.append(clock(now.timeIntervalSince(startedAt))) }
         // The readers work apart from the capture: say when they have fallen behind it.
         if readingBehind > 1, status == .capturing { facts.append("reading \(readingBehind) behind") }

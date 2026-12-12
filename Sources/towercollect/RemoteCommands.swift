@@ -17,7 +17,7 @@ struct DriverCommand: Sendable, Equatable {
 }
 
 /// The commands the capture thread does. (The others are flags, or the viewer's.)
-let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "start", "startRun"]
+let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "setCollection", "endBattle", "start", "startRun"]
 
 private let waitingCommands = Mutex<[DriverCommand]>([])
 
@@ -201,6 +201,15 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         return .did(upgrades.preset.map { "buying by preset \($0.name) (\(upgrades.presetWhy))" } ?? "no preset to buy by now (\(upgrades.presetWhy))")
     case "start":
         return start(command, at: moment)
+    case "setCollection":
+        // "Every wave" from the phone or the Mac app (full), lean, or auto again (Collection.swift).
+        guard let asked = command.args.name?.lowercased(), ["auto", "full", "lean"].contains(asked) else { return .failed("auto, full or lean was not said") }
+        collection.asked = asked
+        if asked == "auto", coverageCounted.withLock({ $0 }) == nil, !outDir.isEmpty {
+            countCoverage(root: (outDir as NSString).deletingLastPathComponent, live: (outDir as NSString).lastPathComponent)
+        }
+        decideCollection(force: true)
+        return .did(collection.why)
     case "startRun":
         guard let tier = command.args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
         if let on = command.args.on {

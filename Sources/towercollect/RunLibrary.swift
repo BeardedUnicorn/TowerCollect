@@ -33,6 +33,10 @@ struct FolderDigest: Codable, Sendable, Equatable {
     /// Whether the folder saw its first battle begin (a battle met part way did not).
     var startSeen = false
     var battles: [BattleSummary] = []
+    /// The game's build it was made on, and how it collected (run.json's `collect`: auto, full or
+    /// lean; none before 2026-12-12, when every wave was filmed), for the coverage (Collection.swift).
+    var gameVersion: Int? = nil
+    var collect: String? = nil
 }
 
 /// A run: one folder, or several that carry on from one another.
@@ -254,6 +258,8 @@ func digestFolder(_ path: String) -> FolderDigest? {
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     guard let started = (run?["startedAt"] as? String).flatMap({ iso.date(from: $0) }) ?? stampDate(name) else { return nil }
     var digest = FolderDigest(name: name, started: started, app: run?["app"] as? String, lastAt: started)
+    digest.gameVersion = run?["gameVersion"] as? Int
+    digest.collect = run?["collect"] as? String
     if let relaunch = run?["relaunch"] as? [String: Any], let count = relaunch["count"] as? Int { digest.relaunch = count }
     // Which folder it carries on: said when it was started (after a crash), or when its first
     // wave showed it (started again by hand, in the file `continues`).
@@ -336,13 +342,24 @@ func digestFolder(_ path: String) -> FolderDigest? {
     return digest
 }
 
+/// Every folder's digest under `root` but `live`, from the library's cache where a folder has not
+/// changed (and read, and the cache written again, where it has). Off the main thread: a folder not
+/// in the cache is read whole.
+func folderDigests(under root: String, except live: String?, cacheFolder: String? = NSHomeDirectory() + "/Library/Caches/towercollect") -> [FolderDigest] {
+    let standard = (root as NSString).standardizingPath
+    let cachePath = cacheFolder.map { folder in
+        "\(folder)/run-index-\(SHA256.hash(data: Data(standard.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()).json"
+    }
+    return readFolders(under: standard, live: live, liveDigest: nil, cachePath: cachePath) { _ in }
+}
+
 // MARK: - The library
 
 /// The digests kept from one start of the tool to the next, by folder name, each with what its
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    var version = 3
+    var version = 4
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String
@@ -363,6 +380,8 @@ private func fingerprint(_ path: String) -> String {
 /// Every folder under `root` as its digest: from the cache where the folder's files are as they
 /// were, read otherwise (and `each` told what there is so far). The folder being captured is
 /// not read: its digest is the one given. The cache is written again when anything was read.
+///
+/// (`folderDigests` is the same, for whoever wants the folders in figures without a library.)
 private func readFolders(under root: String, live: String?, liveDigest: FolderDigest?, cachePath: String?, each: ([FolderDigest]) -> Void) -> [FolderDigest] {
     var cache = cachePath.flatMap { FileManager.default.contents(atPath: $0) }.flatMap { try? JSONDecoder().decode(DigestCache.self, from: $0) } ?? DigestCache()
     if cache.version != DigestCache().version { cache = DigestCache() }

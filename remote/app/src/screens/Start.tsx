@@ -63,6 +63,9 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
   const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
   const [when, setWhen] = useState<StartWhen>('next');
+  // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
+  const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
+  const chooseEveryWave = (on: boolean) => { setEveryWave(on); localStorage.setItem('towercollect.everyWave', on ? '1' : '0'); };
   // A tournament's ticket: the free one, or one bought for at most this many gems (kept here).
   const [ticketGems, setTicketGemsState] = useState(() => Number(localStorage.getItem(ticketKey) ?? 0) || 0);
   const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
@@ -89,11 +92,12 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
     : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
   const start = () => {
+    const collect = everyWave ? { collect: 'full' as const } : {};
     actions.send('start', kind === 'inHand'
-      ? { kind, on: autoRestart, ...byPresets() }
+      ? { kind, on: autoRestart, ...collect, ...byPresets() }
       : kind === 'tournament'
-        ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...byPresets() }
-        : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...byPresets() });
+        ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets() }
+        : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets() });
     onStarted?.();
   };
 
@@ -167,10 +171,13 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
           <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
         )}
 
-        <Fold label={kind === 'inHand' ? 'Restarts' : 'Speed and restarts'} value={kind === 'inHand' ? (autoRestart ? 'auto-restart' : 'one battle') : `${speedText(speed)} · ${autoRestart ? 'auto-restart' : 'one battle'}`}>
+        <Fold label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
           <div className="rows">
             <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'Start the same kind again each time a battle ends' : 'Retry the tier each time a battle ends'}>
               <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
+            </Setting>
+            <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
+              <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
             </Setting>
             {kind !== 'inHand' && (
               <Setting label="Game speed" hint="Set when the run starts">

@@ -94,6 +94,13 @@ function Controls() {
         <span className="label">Auto-restart</span>
         <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
       </div>
+      {status.collect != null && (
+        <div className="mac-control-row" title={status.collectWhy ?? ''}>
+          <span className="label">Every wave{status.collect === 'lean' ? ' (lean now)' : ''}</span>
+          <Switch label="every wave" on={status.collect === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+        </div>
+      )}
+      {status.collectWhy && <p className="note">{status.collectWhy}</p>}
       <div className="pair">
         {phase === 'paused'
           ? <button type="button" className="button go" onClick={() => actions.send('resume')}><PlayIcon />Resume (u)</button>

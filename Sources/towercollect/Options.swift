@@ -97,6 +97,12 @@ struct Options: Sendable {
     /// menu (`enterTournament`); --ticket-gems N: with no free ticket, one may be bought for at most N gems.
     var tournament = false
     var ticketGems = 0
+    /// --collect auto|full|lean (Collection.swift): how much a battle is filmed. --every-wave in a
+    /// driven run is full. --sample-every: a lean battle's film every that many waves; --coverage:
+    /// the battles recorded in full that auto wants of a kind before it collects lean.
+    var collect = "auto"
+    var sampleEvery = 50
+    var coverageBattles = 3
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
@@ -324,6 +330,16 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             }
         case "--keep-speed": options.keepSpeed = true
         case "--tournament": options.tournament = true
+        case "--collect":
+            let said = try value(flag).lowercased()
+            guard ["auto", "full", "lean"].contains(said) else { throw OptionError("--collect takes auto, full or lean") }
+            options.collect = said
+        case "--sample-every":
+            guard let every = Int(try value(flag)), every >= 2 else { throw OptionError("--sample-every takes a number of waves, 2 or more") }
+            options.sampleEvery = every
+        case "--coverage":
+            guard let enough = Int(try value(flag)), enough >= 0 else { throw OptionError("--coverage takes a number of battles") }
+            options.coverageBattles = enough
         case "--ticket-gems":
             guard let gems = Int(try value(flag)), gems >= 0 else { throw OptionError("--ticket-gems takes the most gems a ticket may cost (0: the free ticket only)") }
             options.ticketGems = gems
@@ -396,6 +412,11 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--summary-json", "--card-preset"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
+        // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).
+        if given.contains("--every-wave") {
+            if given.contains("--collect"), options.collect != "full" { throw OptionError("--every-wave does not go with --collect \(options.collect)") }
+            options.collect = "full"
+        }
         if !given.contains("--no-perk-list") { options.perkList = true }
         if options.upgrades == nil, !given.contains("--no-upgrades") { (options.upgrades, options.upgradesByDefault) = ("auto", true) }
         if !given.contains("--no-gems") { options.gems = true }
@@ -425,6 +446,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.tournament, !options.autoStart { throw OptionError("--tournament goes with --auto-start: the tournament is entered from the main menu") }
     if options.tournament, options.tier != nil || options.dissonant != nil { throw OptionError("--tournament does not go with --tier or --dissonant: the league is the tournament's tier") }
     if given.contains("--ticket-gems"), !options.tournament { throw OptionError("--ticket-gems goes with --tournament") }
+    for flag in ["--collect", "--sample-every", "--coverage"] where given.contains(flag) && !options.stats {
+        throw OptionError("\(flag) does not go with \(notDriving): it says how much a driven run films")
+    }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.

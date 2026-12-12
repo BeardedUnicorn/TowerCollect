@@ -27,7 +27,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
   setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
-  refreshHistory: 'Refresh history', setPhoneLink: 'Phone link',
+  refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
 };
 
 function describe(command: SentCommand): string {
@@ -41,6 +41,7 @@ function describe(command: SentCommand): string {
     case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
       : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
+    case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';
     default: return names[command.type] ?? command.type;
   }
 }

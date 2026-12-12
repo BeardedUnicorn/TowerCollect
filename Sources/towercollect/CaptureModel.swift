@@ -324,6 +324,8 @@ struct HundredRow: Sendable {
 @MainActor
 @Observable
 final class CaptureModel {
+    /// A lean battle's note for the header (Collection.swift): nil when every wave is filmed.
+    var collectNote: String? = nil
     // What the run is.
     var folder = ""
     var modeNote = ""

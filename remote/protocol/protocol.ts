@@ -130,6 +130,10 @@ export interface RemoteStatus {
   heatConditions?: number | null;
   heatChange?: string | null;
   rank?: number | null;
+  /// How much the battle in hand is filmed: every wave ('full') or a film every so many waves and what
+  /// the run decides by ('lean'), and why (auto chooses by the battles already recorded of its kind).
+  collect?: 'full' | 'lean' | null;
+  collectWhy?: string | null;
   recogniserFailing: boolean;
   relaunches: number;
   /// 0, or 1 and 2 as the capture goes longer without a new wave.
@@ -228,7 +232,9 @@ export type CommandType =
   | 'startMonitor'
   | 'refreshHistory'
   /// From the Mac app alone: turns the phone link (the database, the phones' commands, the alerts) on or off.
-  | 'setPhoneLink';
+  | 'setPhoneLink'
+  /// How much the run in hand films (`name`: 'auto', 'full' for every wave, or 'lean').
+  | 'setCollection';
 
 export interface CommandArgs {
   /// setSpeed, startRun
@@ -255,7 +261,12 @@ export interface CommandArgs {
   when?: StartWhen;
   /// start a tournament: with no free ticket, the most gems one may be bought for (0 or absent: the free ticket only).
   ticketGems?: number;
+  /// start: how much the run films ('auto' when absent; 'full' is every wave).
+  collect?: CollectAsked;
 }
+
+/// How much a run films: chosen by what is already recorded ('auto'), every wave ('full'), or lean.
+export type CollectAsked = 'auto' | 'full' | 'lean';
 
 /// What a start asks for: a battle on a tier, a Dissonant run on a tier, or the battle the game is
 /// already in, recorded as it stands, starting and ending none ('inHand': what monitoring was).

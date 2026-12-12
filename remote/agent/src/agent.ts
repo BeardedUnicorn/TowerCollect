@@ -913,7 +913,9 @@ export class Agent {
             const preset = presetAsked(args.upgrades, this.machine.presets());
             if (!preset.missing) this.sendPreset(tool, preset.name ?? 'auto');
           }
-          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems } = asked;
+          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems, collect } = asked;
+          // (Said with no id: it is the start's, which is what is answered.)
+          if (collect) tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
           return this.toTool(tool, id, 'start', {
             kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
             ...(ticketGems ? { ticketGems } : {}),
