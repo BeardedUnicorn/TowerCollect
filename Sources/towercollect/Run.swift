@@ -362,7 +362,7 @@ func runStats() -> Never {
         + (options.noHealthTrace ? " and written once a wave (--no-health-trace)" : ", and every change written"))
     if options.gems { print("  " + paint("gems", .dim) + "       the ad gem and floating gems are taken from home as they show") }
     print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read on each wave's film of STATS, and each time either fires is recorded with its wave"
-        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from home, and tapped once the tower is under half its health" : ""))
+        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from home, and tapped once the tower is under half its health, or, where bosses come every 9 waves, at the wave before the next boss" : ""))
     print("  " + paint("perks", .dim) + "      the bar is read each wave: a perk taken is recorded with its wave"
         + (options.perkList ? "; the game's list of perks is filmed after each" : " (without --no-perk-list, which ones)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
