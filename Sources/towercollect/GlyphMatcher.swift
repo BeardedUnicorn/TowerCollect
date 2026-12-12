@@ -718,6 +718,11 @@ func matchPanel(_ image: CGImage) -> Reading {
         FileHandle.standardError.write("title \(title.text) pieces \(glyphs.title.pieces.map { "\($0.x0)+\($0.width)x\($0.height)@\($0.y0)" }) top \(glyphs.title.top) unit \(glyphs.title.unit)\n".data(using: .utf8)!)
     }
     reading.panelBox = glyphs.box
+    // Each glyph of the five chances within the matcher's limits and margins: as sure a reading
+    // as a second look would give, so a total of 99 or 101 is the panel's rounding
+    // (`chancesTotalFits`). A glyph it was unsure of leaves the total held to 100.
+    reading.chancesRoundOff = !ordinaryChanceNames.contains { reading.unsettled.contains("\($0) chance") }
+        && !reading.ordinaryChances.contains(nil)
     guard repairsEnabled else { return reading }
     reading.settleSuffixCase()
     if crossChecksEnabled, enemyNames.allSatisfy({ rowIsWellFormed(reading.enemies[$0] ?? []) }), !reading.cellsAgree { reading.settleRepeatedCells() }

@@ -44,5 +44,19 @@ extension SharedStateTests {
         // The templates were cut from this window size: nearly everything should match.
         #expect(complete * 10 >= read * 9, "the matcher read only \(complete) of \(read) completely")
     }
+
+    /// Tier 5, wave 60 of the tournament of 2026-12-11 (out/2026-12-11T18-27-14), kept with the
+    /// tests: its chances are 73% 11% 10% 5% 2%, which total 101 as the panel rounds them. Until
+    /// then the matcher left every such wave to the vote, which held it incomplete as well.
+    @Test func aTournamentPanelWhoseChancesTotal101ReadsComplete() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/wave-info-tournament-101.png").path
+        let image = try #require(loadImage(path))
+        let reading = matchPanel(image)
+        #expect(reading.tier == 5 && reading.panelWave == 60)
+        #expect(reading.ordinaryChances == ["73%", "11%", "10%", "5%", "2%"])
+        #expect(reading.ordinaryChancesTotal == 101)
+        #expect(reading.chancesRoundOff)
+        #expect(reading.complete)
+    }
 }
 }

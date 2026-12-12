@@ -561,6 +561,8 @@ func splitMergedCells(_ token: String) -> [String] {
 
 let enemyNames = ["Basic", "Fast", "Tank", "Ranged", "Boss", "Protector", "Vampire", "Scatter", "Ray", "Saboteur", "Commander", "Overcharge"]
 let columnNames = ["chance", "health", "attack", "speed", "mass"]
+/// The enemies that share one draw: their chances total 100, give or take the panel's rounding.
+let ordinaryChanceNames = ["Basic", "Fast", "Tank", "Ranged", "Protector"]
 
 /// Digits the recogniser takes for one another in the game's font. Its 6 read as a 5 is by far
 /// the commonest ("2.61" as "2.51", wave "6672" as "6572"); the skip counters also show a 3 read
@@ -659,6 +661,9 @@ struct Reading: Sendable {
     var unsettled: [String] = []
     /// Which reader produced this: "vote" or "match".
     var reader = "vote"
+    /// The five ordinary chances were read the same way twice, independently (see
+    /// `chancesTotalFits`): a total of 99 or 101 is then the panel's rounding, not a misread.
+    var chancesRoundOff = false
     /// The part of the screenshot the panel's text covers, in the recogniser's fractions.
     var panelBox: CGRect? = nil
 
@@ -680,16 +685,29 @@ struct Reading: Sendable {
         return "\(tier ?? -1)|\(chances)|\(spawnRate ?? -1)"
     }
     /// Basic, Fast, Tank, Ranged and Protector share one draw, so their chances total 100. A total
-    /// that is off by one is a misread digit: the game's 6 has been read as a 5.
+    /// that is off by one is usually a misread digit: the game's 6 has been read as a 5. Not
+    /// always: the panel rounds each chance to a whole percent, and in the tournament of
+    /// 2026-12-11 it wrote 73% 11% 10% 5% 2% (101) at wave 60 and 89% 6% 1% 1% 2% (99) at wave 1,
+    /// 45 waves of two battles. In 43,000 readings of other battles it never did. See
+    /// `chancesTotalFits`.
     /// (Added up in hundredths, the panel's finest step: as doubles, chances with decimals that
     /// total 100 can come to a hair under or over it.)
     var ordinaryChancesTotal: Double? {
         var hundredths = 0.0
-        for name in ["Basic", "Fast", "Tank", "Ranged", "Protector"] {
+        for name in ordinaryChanceNames {
             guard let text = enemies[name]?.first, text.hasSuffix("%"), let value = Double(text.dropLast()) else { return nil }
             hundredths += (value * 100).rounded()
         }
         return hundredths / 100
+    }
+    /// The five ordinary chances, as written.
+    var ordinaryChances: [String?] { ordinaryChanceNames.map { enemies[$0]?.first } }
+    /// Whether the chances' total passes: exactly 100, or, when the chances were read the same way
+    /// twice by independent means (`chancesRoundOff`), within the rounding of five whole percents
+    /// (each off by under a half, so the total by at most 2).
+    var chancesTotalFits: Bool {
+        guard let total = ordinaryChancesTotal else { return false }
+        return total == 100 || (chancesRoundOff && abs(total - 100) <= 2)
     }
     /// q and Q are different suffixes, as are s and S, and the recogniser sometimes returns the
     /// wrong case ("4.14S" where the rows beside it read "4.14s"). The wrong case is a thousand
@@ -847,7 +865,7 @@ struct Reading: Sendable {
         // the chance, and a number with an optional K M B T q suffix for the rest.
         guard panelOpen, unsettled.isEmpty, spawnRate != nil, attackSkips != nil, healthSkips != nil else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
-        return ordinaryChancesTotal == 100 && (!crossChecksEnabled || cellsAgree)
+        return chancesTotalFits && (!crossChecksEnabled || cellsAgree)
     }
 
     /// Whether the title and the table passed their checks, whatever became of the footer. The
@@ -858,7 +876,7 @@ struct Reading: Sendable {
         let footer: Set<String> = ["spawn rate", "attack skips", "health skips"]
         guard panelOpen, unsettled.allSatisfy({ footer.contains($0) }) else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
-        return ordinaryChancesTotal == 100 && (!crossChecksEnabled || cellsAgree)
+        return chancesTotalFits && (!crossChecksEnabled || cellsAgree)
     }
 
     /// The panel repeats itself: several rows always show the same health, attack, speed or mass,
@@ -1114,7 +1132,12 @@ func readPanel(_ image: CGImage) -> Reading {
         return matched
     }
     readerCounts.vote += 1
-    let voted = votePanel(image)
+    var voted = votePanel(image)
+    // Two readers that share nothing (pictures of glyphs, and the text recogniser) giving the same
+    // five chances: a total of 99 or 101 is the panel's rounding (`chancesTotalFits`).
+    if !voted.chancesRoundOff, voted.ordinaryChances == matched.ordinaryChances, !voted.ordinaryChances.contains(nil) {
+        voted.chancesRoundOff = true
+    }
     // Said once a wave: the loop looks at the same wave several times.
     if voted.complete, let wave = voted.panelWave, wave != lastVoteSaidWave {
         lastVoteSaidWave = wave
@@ -1186,7 +1209,22 @@ func votePanel(_ image: CGImage) -> Reading {
     }
     for name in enemyNames where !rowIsWellFormed(reading.enemies[name] ?? []) { lookAgain(name) }
     if let total = reading.ordinaryChancesTotal, total != 100 {
-        for name in ["Basic", "Fast", "Tank", "Ranged", "Protector"] { lookAgain(name) }
+        // Each row's strip read alone is a second, independent look. When every one gives back
+        // the chance the vote had, the total is the panel's rounding (`chancesTotalFits`).
+        let before = reading.ordinaryChances
+        var again: [String?] = []
+        for name in ordinaryChanceNames {
+            if let band = bands[name], let values = rereadRow(shot, as: preparations[0], band: band, name: name) {
+                again.append(values.first)
+                if values != reading.enemies[name] {
+                    reading.enemies[name] = values
+                    if !reading.rowsReadAgain.contains(name) { reading.rowsReadAgain.append(name) }
+                }
+            } else {
+                again.append(nil)
+            }
+        }
+        reading.chancesRoundOff = again == before && !before.contains(nil)
     }
     reading.settleSuffixCase()
     if crossChecksEnabled, enemyNames.allSatisfy({ rowIsWellFormed(reading.enemies[$0] ?? []) }), !reading.cellsAgree {

@@ -149,7 +149,9 @@ copy is the first written during the battle). If no export is found the run says
 player's own account and are kept out of git.
 
 A reading is `complete` only if every cell is well-formed and the panel agrees with itself: the
-ordinary chances total 100, cells the panel repeats match, and the wave and counters follow on from
+ordinary chances total 100 (or 98 to 102 as the panel rounds them, when two independent reads gave
+the same chances: the glyph matcher sure of every glyph, the matcher and the vote alike, or each row
+read again alone; the tournament of 2026-12-11 wrote 73% 11% 10% 5% 2%), cells the panel repeats match, and the wave and counters follow on from
 the reading before. A STATS reading is complete only if its type rows add up to its total.
 
 **Which wave a count belongs to.** When the tool drives the game, the count written for a wave
