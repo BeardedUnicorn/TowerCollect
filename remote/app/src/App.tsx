@@ -27,7 +27,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
   setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', startRun: 'Start run', startMonitor: 'Start monitoring',
-  refreshHistory: 'Refresh history',
+  refreshHistory: 'Refresh history', setPhoneLink: 'Phone link',
 };
 
 function describe(command: SentCommand): string {
@@ -38,6 +38,7 @@ function describe(command: SentCommand): string {
     case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
+    case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     default: return names[command.type] ?? command.type;
   }
 }
@@ -126,7 +127,7 @@ function Header({ title, live, onStatus, onSpeedWidget }: { title: string; live:
 }
 
 /// What became of the last few commands: sent, received, working, done or failed.
-function Toasts() {
+export function Toasts() {
   const { data } = useRemote();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const now = Date.now();

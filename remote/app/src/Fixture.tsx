@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { App, type Tab } from './App';
 import { SignIn } from './SignIn';
 import { useFixtureRemote } from './fixtureRemote';
 import { readHash } from './fixtureScenes';
+
+const MacFixture = lazy(() => import('./mac/MacFixture'));
 
 function Scene({ scene, tab }: { scene: string; tab: Tab }) {
   return <App remote={useFixtureRemote(scene)} initialTab={tab} />;
@@ -17,6 +19,8 @@ export default function Fixture() {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const { scene, tab } = readHash(hash);
+  // The Mac app's window (#scene=mac, mac-off, mac-failed; &tab=dashboard, start, history, agent).
+  if (scene.startsWith('mac')) return <MacFixture key={scene + tab} scene={scene} tab={(['dashboard', 'start', 'history', 'agent'].includes(tab) ? tab : 'dashboard') as never} />;
   if (scene === 'signin') {
     const soon = () => new Promise((done) => setTimeout(done, 1200));
     return <SignIn onGoogle={soon} byEmail={{ signIn: soon, create: soon, reset: soon }} />;

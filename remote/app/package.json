@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "tauri": "tauri",
-    "dev:emulator": "VITE_USE_EMULATOR=1 vite --port 5184 --strictPort"
+    "dev:emulator": "VITE_USE_EMULATOR=1 vite --port 5184 --strictPort",
+    "dev:mac": "VITE_LOCAL=1 vite --port 5185 --strictPort"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

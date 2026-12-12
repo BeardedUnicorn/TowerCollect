@@ -1,0 +1,111 @@
+/* The Mac app: the terminal dashboard's layout in a window. The phone's tokens and pieces
+   (styles.css) are kept; what differs is room: a fixed frame, nothing scrolls but the panes, and
+   denser type, as a desktop app is read at arm's length with a pointer. */
+
+.mac-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; --touch: 32px; }
+html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
+.mac-app main.mac-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.mac-app .grow { flex: 1; }
+.mac-app .button { min-height: 32px; font-size: var(--fs-2); padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mac-app .button.small { min-height: 28px; padding: 0 10px; }
+.mac-app .chip { height: 28px; padding: 0 11px; font-size: var(--fs-1); }
+.mac-app .card { padding: var(--s-3); gap: var(--s-2); border-radius: var(--r-m); }
+.mac-app .card h3 { font-size: var(--fs-2); letter-spacing: 0.06em; color: var(--text-2); display: flex; align-items: center; gap: var(--s-2); }
+.mac-app .stepper button { width: 30px; height: 28px; font-size: 18px; }
+.mac-app .stepper output { min-width: 44px; font-size: var(--fs-2); }
+.mac-app .switch { width: 40px; height: 32px; padding: 6px 0; }
+.mac-app .switch i { top: 8px; width: 16px; height: 16px; }
+.mac-app .switch.on i { transform: translateX(18px); }
+kbd { font: 600 10px var(--mono); padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text-2); }
+
+/* The header: the screens, how the run stands, and the phone link */
+.mac-header { flex: none; height: 48px; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag; app-region: drag; }
+.mac-header > * { -webkit-app-region: no-drag; app-region: no-drag; }
+.mac-header .mark { width: 22px; height: 22px; }
+.mac-header h1 { font: 600 var(--fs-4)/1 var(--display); }
+.mac-tabs { display: flex; gap: 2px; margin-left: var(--s-3); }
+.mac-tabs button { height: 30px; padding: 0 12px; border-radius: var(--r-s); font: 500 var(--fs-2) var(--ui); color: var(--text-2); }
+.mac-tabs button.on { background: var(--surface-2); color: var(--text); }
+.mac-header .status { height: 28px; max-width: 32%; }
+.mac-link { display: flex; align-items: center; gap: var(--s-2); }
+.mac-link span { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.mac-link b { font: 500 var(--fs-2) var(--ui); }
+.mac-link small { font-size: var(--fs-1); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.mac-link small.bad { color: var(--paused); }
+.mac-link.on b { color: var(--live); }
+.mac-link.compact small { display: none; }
+.mac-link:not(.compact) small { white-space: normal; max-width: none; }
+.mac-banner { padding: var(--s-2) var(--s-4) 0; }
+
+.mac-gate { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; max-width: 460px; }
+.mac-gate .mark { width: 56px; height: 56px; }
+.mac-narrow { flex: 1; overflow-y: auto; }
+.mac-narrow > .screen { max-width: 760px; margin: 0 auto; padding: var(--s-4); }
+
+/* The dashboard */
+.mac-dashboard { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-2); }
+.mac-dashboard.empty { justify-content: center; }
+.mac-runs { flex: none; display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.mac-runs-list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; }
+.mac-run { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--r-s); font: 500 var(--fs-1) var(--mono); color: var(--text-3); white-space: nowrap; }
+.mac-run.shown { background: var(--info); color: var(--canvas); }
+.dot.live { background: var(--live); width: 6px; height: 6px; }
+.mac-statusbar { flex: none; display: flex; align-items: baseline; gap: var(--s-3); padding: 6px var(--s-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); flex-wrap: wrap; }
+.mac-statusbar .title { font: 600 var(--fs-4) var(--display); }
+.mac-statusbar .word { font-weight: 600; }
+.mac-statusbar .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-2); font-size: var(--fs-2); }
+.mac-statusbar .button { margin-left: auto; align-self: center; }
+
+.mac-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--s-2); }
+.mac-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-2); }
+.mac-controls .mac-control-row { display: flex; align-items: center; gap: var(--s-2); }
+.mac-controls .mac-control-row .label { flex: 1; }
+.mac-controls .pair { grid-template-columns: repeat(3, 1fr); }
+
+.mac-views { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--s-2) var(--s-3); }
+.mac-groups { display: flex; gap: 2px; flex-wrap: wrap; }
+.mac-groups button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--r-s); font: 600 var(--fs-2) var(--ui); color: var(--text-2); }
+.mac-groups button.on { background: var(--surface-3); color: var(--text); }
+.mac-viewtabs, .mac-inner, .mac-steps { display: flex; gap: 4px; flex-wrap: wrap; }
+.mac-view-context { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mac-view-body { flex: 1; min-height: 0; overflow: auto; }
+.mac-view-body .blocks { gap: var(--s-2); }
+.mac-view-body .block-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--s-2); }
+.mac-view-body .chart .recharts-responsive-container { min-height: 260px; }
+.mac-detail { position: absolute; inset: 44px var(--s-2) var(--s-2); z-index: 3; display: flex; flex-direction: column; gap: var(--s-2); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-m); padding: var(--s-3); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.mac-detail header { display: flex; align-items: center; gap: 6px; }
+.mac-detail .table-scroll { flex: 1; overflow: auto; }
+
+.mac-bottom { flex: none; height: 30vh; min-height: 180px; display: grid; grid-template-columns: 1fr 1.2fr 1.4fr 1.2fr; gap: var(--s-2); }
+.mac-bottom.single { grid-template-columns: 1fr; height: 40vh; }
+.mac-pane { min-height: 0; overflow: hidden; }
+.mac-pane.tall { flex: 1; }
+.mac-scroll { flex: 1; min-height: 0; overflow: auto; }
+.mac-log { flex: 1; min-height: 0; overflow: auto; font: 12px/1.5 var(--mono); color: var(--text-2); -webkit-user-select: text; user-select: text; }
+.mac-log p { white-space: pre-wrap; word-break: break-word; }
+.mac-log p.warning { color: var(--paused); }
+.mac-log p.problem { color: var(--bad); }
+.mac-log p.learned { color: var(--gems); }
+.mac-log p.vote { color: var(--info); }
+.mac-log time { color: var(--text-3); margin-right: 8px; }
+.mac-log em { font-style: normal; color: var(--info); margin-right: 8px; display: inline-block; min-width: 64px; }
+.mac-bottom .events li { grid-template-columns: 44px 1fr; font-size: 12px; }
+.mac-bottom .table { font-size: 12px; }
+.mac-footer { flex: none; display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: var(--fs-1); color: var(--text-2); padding: 0 var(--s-1); }
+.mac-help dl { display: grid; gap: 6px; }
+.mac-help dl div { display: grid; grid-template-columns: 110px 1fr; gap: var(--s-3); align-items: baseline; }
+
+/* The agent */
+.mac-agent { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(320px, 420px) 1fr; grid-template-rows: auto 1fr; gap: var(--s-2); padding: var(--s-3); }
+.mac-agent .tall { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Narrow windows: the side column goes over the views, and the bottom panes two to a row. */
+@media (max-width: 1100px) {
+  .mac-main { grid-template-columns: 1fr; overflow-y: auto; }
+  .mac-side { overflow: visible; }
+  .mac-bottom { grid-template-columns: 1fr 1fr; height: auto; }
+  .mac-bottom .mac-pane { height: 200px; }
+  .mac-agent { grid-template-columns: 1fr; }
+  .mac-agent .tall { grid-column: auto; grid-row: auto; min-height: 320px; }
+}

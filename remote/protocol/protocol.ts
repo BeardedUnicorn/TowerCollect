@@ -644,10 +644,11 @@ export type FromMac =
   | { op: 'write'; rid: number; kind: 'push'; path: string; value: unknown }
   /// The dashboard's own requests of the tool, as the terminal viewer's: ready, show, and the steps
   /// to other battles and runs (`macViewerSteps`).
-  | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow } };
+  | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow; args?: { name?: string } } };
 
-/// The dashboard's steps the Mac app may ask of the tool as its viewer. Nothing in them taps the game.
-export const macViewerSteps = ['battleBefore', 'battleAfter', 'runBefore', 'runAfter', 'open', 'home', 'replayPause', 'replayEnd'];
+/// The dashboard's steps the Mac app may ask of the tool as its viewer (and `openRun`, a run by its
+/// id, from History). Nothing in them taps the game.
+export const macViewerSteps = ['battleBefore', 'battleAfter', 'runBefore', 'runAfter', 'open', 'home', 'openRun', 'replayPause', 'replayEnd'];
 
 /// To the Mac app.
 export type ToMac =

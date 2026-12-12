@@ -1,0 +1,174 @@
+// The Mac app's line to the agent on this Mac (remote/agent/src/macLink.ts): a WebSocket on
+// 127.0.0.1, at the port and with the token the agent wrote to ui.json. It is the Mac's answer to
+// the database the phone reads: the same branches, watched; commands added; and, as the tool's
+// terminal viewer, the dashboard's frames and the run's log as they come.
+//
+// The line is kept: when the agent goes (stopped, or started again), it is looked for again every
+// second or two, and everything watched is watched again once it is back.
+
+import { macLinkVersion, type AgentLogLine, type DashLog, type FromMac, type MacLinkPlace, type SocketFrame, type ToMac } from '@towercollect/protocol';
+
+export type LinkState = { up: true } | { up: false; why: string };
+
+/// Where the agent listens: asked of the app's own side (the Mac app reads ui.json), or of the dev
+/// server (vite.config.ts, with VITE_LOCAL=1). Null while there is no agent.
+export type FindPlace = () => Promise<MacLinkPlace | null>;
+
+type ViewerAsk = Extract<FromMac, { op: 'viewer' }>['message'];
+
+export class MacConnection {
+  private socket: WebSocket | null = null;
+  private nextId = 1;
+  private watches = new Map<number, { path: string; kind: 'watch' | 'added'; take: (value: unknown, key?: string) => void }>();
+  private written = new Map<number, (result: { ok: boolean; key?: string | null; why?: string }) => void>();
+  private stateTakers = new Set<(state: LinkState) => void>();
+  private frameTakers = new Set<(frame: SocketFrame | DashLog) => void>();
+  private agentLogTakers = new Set<(lines: AgentLogLine[]) => void>();
+  private viewerReady: number | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private closed = false;
+  state: LinkState = { up: false, why: 'looking for the agent on this Mac' };
+
+  constructor(private find: FindPlace, private retryMs = 1500) {}
+
+  start() {
+    this.closed = false;
+    void this.connect();
+  }
+
+  close() {
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.socket?.close();
+    this.socket = null;
+  }
+
+  onState(take: (state: LinkState) => void): () => void {
+    this.stateTakers.add(take);
+    take(this.state);
+    return () => { this.stateTakers.delete(take); };
+  }
+  onFrame(take: (frame: SocketFrame | DashLog) => void): () => void {
+    this.frameTakers.add(take);
+    return () => { this.frameTakers.delete(take); };
+  }
+  onAgentLog(take: (lines: AgentLogLine[]) => void): () => void {
+    this.agentLogTakers.add(take);
+    return () => { this.agentLogTakers.delete(take); };
+  }
+
+  /// What is at `path` now and at every change; the function returned stops it.
+  watch(path: string, take: (value: unknown) => void): () => void {
+    return this.listen(path, 'watch', take);
+  }
+  /// Each child of `path`, there now and added.
+  added(path: string, take: (key: string, value: unknown) => void): () => void {
+    return this.listen(path, 'added', (value, key) => take(key!, value));
+  }
+
+  private listen(path: string, kind: 'watch' | 'added', take: (value: unknown, key?: string) => void): () => void {
+    const id = this.nextId++;
+    this.watches.set(id, { path, kind, take });
+    this.send({ op: kind, id, path });
+    return () => {
+      this.watches.delete(id);
+      this.send({ op: 'unwatch', id });
+    };
+  }
+
+  /// Adds a command. Gives whether the agent took it, and its key.
+  push(path: string, value: unknown): Promise<{ ok: boolean; key?: string | null; why?: string }> {
+    const rid = this.nextId++;
+    return new Promise((done) => {
+      if (!this.state.up) return done({ ok: false, why: 'the agent on this Mac is not reached' });
+      this.written.set(rid, done);
+      this.send({ op: 'write', rid, kind: 'push', path, value });
+    });
+  }
+
+  /// A request of the tool as its terminal viewer (ready, show, the steps between battles and runs).
+  viewer(message: ViewerAsk) {
+    if (message.type === 'ready') this.viewerReady = message.v ?? 0;
+    this.send({ op: 'viewer', message });
+  }
+
+  private send(message: FromMac) {
+    if (this.socket && this.socket.readyState === WebSocket.OPEN && this.state.up) this.socket.send(JSON.stringify(message));
+  }
+
+  private say(state: LinkState) {
+    this.state = state;
+    for (const take of this.stateTakers) take(state);
+  }
+
+  private again(why: string) {
+    if (this.closed) return;
+    if (this.state.up || (!this.state.up && this.state.why !== why)) this.say({ up: false, why });
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.connect(), this.retryMs);
+  }
+
+  private async connect() {
+    if (this.closed) return;
+    let place: MacLinkPlace | null = null;
+    try {
+      place = await this.find();
+    } catch {
+      place = null;
+    }
+    if (!place) return this.again('the agent on this Mac is not running');
+    if (place.v !== macLinkVersion) return this.again(`the agent speaks version ${place.v} of the Mac link, and this app ${macLinkVersion}: build both from one checkout`);
+    const socket = new WebSocket(`ws://127.0.0.1:${place.port}`);
+    this.socket = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ op: 'hello', token: place!.token, v: macLinkVersion } satisfies FromMac));
+    socket.onmessage = (event) => {
+      let message: ToMac;
+      try {
+        message = JSON.parse(String(event.data)) as ToMac;
+      } catch {
+        return;
+      }
+      this.heard(message);
+    };
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      for (const done of this.written.values()) done({ ok: false, why: 'the agent went away' });
+      this.written.clear();
+      this.again('the agent on this Mac has gone: looking for it again');
+    };
+    socket.onerror = () => {};
+  }
+
+  private heard(message: ToMac) {
+    switch (message.op) {
+      case 'welcome':
+        this.say({ up: true });
+        // Everything watched is watched again, and the tool told the viewer is there.
+        for (const [id, each] of this.watches) this.send({ op: each.kind, id, path: each.path });
+        if (this.viewerReady !== null) this.send({ op: 'viewer', message: { type: 'ready', v: this.viewerReady } });
+        break;
+      case 'refused':
+        this.again(message.why);
+        break;
+      case 'value':
+        this.watches.get(message.id)?.take(message.value);
+        break;
+      case 'child':
+        this.watches.get(message.id)?.take(message.value, message.key);
+        break;
+      case 'written': {
+        const done = this.written.get(message.rid);
+        this.written.delete(message.rid);
+        done?.({ ok: message.ok, key: message.key, why: message.why });
+        break;
+      }
+      case 'frame':
+        for (const take of this.frameTakers) take(message.frame);
+        break;
+      case 'agentLog':
+        for (const take of this.agentLogTakers) take(message.lines);
+        break;
+    }
+  }
+}

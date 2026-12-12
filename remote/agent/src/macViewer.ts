@@ -70,7 +70,11 @@ export class MacViewer {
         break;
       case 'cmd':
         if (!message.name || !macViewerSteps.includes(message.name)) return;
-        this.toTool({ type: 'cmd', name: message.name, ...(message.show ? { show: message.show } : {}) });
+        if (message.name === 'openRun' && typeof message.args?.name !== 'string') return;
+        this.toTool({
+          type: 'cmd', name: message.name, ...(message.show ? { show: message.show } : {}),
+          ...(message.name === 'openRun' ? { args: { name: message.args!.name } } : {}),
+        });
         break;
     }
   }

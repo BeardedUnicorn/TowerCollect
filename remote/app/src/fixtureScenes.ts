@@ -60,5 +60,7 @@ export function readHash(hash: string): { scene: string; tab: Tab } {
   const asked = new URLSearchParams(hash.replace(/^#/, ''));
   const scene = asked.get('scene') ?? 'running';
   const tab = asked.get('tab') as Tab | null;
+  // The Mac app's scenes have tabs of their own (mac/MacFixture.tsx).
+  if (scene.startsWith('mac')) return { scene, tab: (tab ?? 'dashboard') as Tab };
   return { scene: scene === 'signin' || scenes[scene] ? scene : 'running', tab: tab && tabNames.includes(tab) ? tab : 'live' };
 }
