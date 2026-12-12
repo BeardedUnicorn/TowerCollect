@@ -245,6 +245,7 @@ export function askedFor(args: string[]): Asked {
 
 /// A phone, as the log names it: its id is long, and means nothing to anybody.
 export function phoneName(device: string | undefined): string {
+  if (device === 'mac') return 'the Mac app';
   return device ? `phone ${device.slice(0, 5)}` : 'a phone';
 }
 

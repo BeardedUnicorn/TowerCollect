@@ -181,12 +181,14 @@ export type CommandType =
   | 'startRun'
   /// With no capture running: start one that records the battle in hand, starting and ending none.
   | 'startMonitor'
-  | 'refreshHistory';
+  | 'refreshHistory'
+  /// From the Mac app alone: turns the phone link (the database, the phones' commands, the alerts) on or off.
+  | 'setPhoneLink';
 
 export interface CommandArgs {
   /// setSpeed, startRun
   speed?: number;
-  /// setAutoRestart, setCollect, startRun
+  /// setAutoRestart, setCollect, startRun, setPhoneLink
   on?: boolean;
   /// setCollect: what is switched.
   what?: Collect;
@@ -577,3 +579,84 @@ export interface ToTool {
 }
 
 export const socketPath = (home: string) => `${home}/Library/Application Support/towercollect/remote.sock`;
+
+// MARK: - The Mac app's link to the agent
+//
+// The agent serves the Mac app on this Mac alone: a WebSocket on 127.0.0.1, at the port and with
+// the token in `macLinkFile` (readable by this user only). One JSON object to a message.
+//
+// The app says `hello` with the token first. It then watches parts of the agent's tree, under the
+// same branches as the database (`branch`, and `macBranch`), adds its commands to `commands` (as a
+// phone does, with `device: 'mac'`), and is the tool's terminal viewer: it asks for views as the
+// dashboard does (`viewer`), and is sent that viewer's frames and the run's log as they come.
+
+export const macLinkVersion = 1;
+export const macLinkFile = (home: string) => `${home}/Library/Application Support/towercollect/ui.json`;
+/// What `macLinkFile` holds.
+export interface MacLinkPlace { port: number; token: string; pid: number; v: number }
+
+/// The agent's own branches, kept on this Mac alone.
+export const macBranch = {
+  /// A MacAgentState.
+  agent: 'mac/agent',
+} as const;
+
+/// The device the Mac app's commands are said to come from.
+export const macDevice = 'mac';
+
+/// How the phone link stands: off; connecting (signing in, reaching the database); on; or failed,
+/// with why (it is then off).
+export type PhoneLinkStatus = 'off' | 'connecting' | 'on' | 'failed';
+export interface PhoneLinkState {
+  status: PhoneLinkStatus;
+  /// The account signed in, while on.
+  account?: string | null;
+  why?: string | null;
+}
+
+/// How the agent stands, for the Mac app's header.
+export interface MacAgentState {
+  host: string;
+  capture: CaptureState;
+  lastExit: string | null;
+  /// A capture this agent started is running or starting.
+  startedCapture: boolean;
+  /// What has the tool's line, if anything.
+  tool: SocketHello['mode'] | null;
+  /// The tool shown in the Mac app's dashboard (a capture or a replay of this version), if any.
+  shown: { mode: SocketHello['mode']; pid: number; folder: string } | null;
+  phoneLink: PhoneLinkState;
+  databaseUp: boolean;
+  phonesOnline: number;
+  updatedAt: number;
+}
+
+/// A line of the agent's log, for the Mac app's AGENT LOG.
+export interface AgentLogLine { at: number; area: string; text: string; warn?: boolean }
+
+/// From the Mac app.
+export type FromMac =
+  | { op: 'hello'; token: string; v: number }
+  | { op: 'watch'; id: number; path: string }
+  | { op: 'added'; id: number; path: string }
+  | { op: 'unwatch'; id: number }
+  /// Only `push` to `commands` is taken.
+  | { op: 'write'; rid: number; kind: 'push'; path: string; value: unknown }
+  /// The dashboard's own requests of the tool, as the terminal viewer's: ready, show, and the steps
+  /// to other battles and runs (`macViewerSteps`).
+  | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow } };
+
+/// The dashboard's steps the Mac app may ask of the tool as its viewer. Nothing in them taps the game.
+export const macViewerSteps = ['battleBefore', 'battleAfter', 'runBefore', 'runAfter', 'open', 'home', 'replayPause', 'replayEnd'];
+
+/// To the Mac app.
+export type ToMac =
+  | { op: 'welcome'; v: number; now: number }
+  | { op: 'refused'; why: string }
+  | { op: 'value'; id: number; value: unknown }
+  | { op: 'child'; id: number; key: string; value: unknown }
+  | { op: 'written'; rid: number; ok: boolean; key?: string | null; why?: string }
+  /// A frame of the tool's terminal viewer, as the dashboard program is sent it (the run's log among them).
+  | { op: 'frame'; frame: SocketFrame | DashLog }
+  /// The agent's log, the last lines first when the app comes, then each as it is said.
+  | { op: 'agentLog'; lines: AgentLogLine[] };

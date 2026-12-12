@@ -1,10 +1,13 @@
-// What the agent does: it keeps a phone told of the run by way of the database, and brings the
-// phone's commands to the capture tool. Everything it touches is handed to it (main.ts): the
-// database (store.ts), the Mac (machine.ts), the pushes, and the log.
+// What the agent does: it runs the capture tool, keeps the Mac app told of the run (its own tree,
+// localStore.ts, served by macLink.ts), and, while the phone link is on, a phone too by way of the
+// database; and it brings the commands of both to the tool. Everything it touches is handed to it
+// (main.ts): the database while the link is on (store.ts), the Mac (machine.ts), the pushes, the log.
 
 import {
   branch,
   dashboardProtocolVersion,
+  macBranch,
+  macDevice,
   outboxLimits,
   remoteProtocolVersion,
   type AgentState,
@@ -13,7 +16,9 @@ import {
   type CommandState,
   type DashHello,
   type FromTool,
+  type MacAgentState,
   type OutboxNote,
+  type PhoneLinkState,
   type RemoteEvent,
   type RemoteStatus,
   type RunSummary,
@@ -30,11 +35,17 @@ import {
   PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
   stepIsNew, tierAsked, toolCommandName, troubleOf, widgetKey, widgetSummary, withoutAsked,
 } from './rules.ts';
+import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
 
 export interface Parts {
-  store: Store;
+  /// The database, while the phone link is on (or later, by `useCloud`). None: the link is off.
+  store?: Store | null;
+  /// This Mac's own tree, which the Mac app is drawn from. One is made when none is given.
+  local?: LocalStore;
+  /// The phone link's standing, and its switch (main.ts), for the Mac app.
+  phoneLink?: PhoneLinkSwitch;
   machine: Machine;
   log: Log;
   socketFile: string;
@@ -46,17 +57,31 @@ export interface Parts {
   pushWaitMs?: number;
   /// How long the capture tool is given to say how a command went (three minutes).
   toolWaitMs?: number;
-  /// The agent's own screen (screen.ts), when it has one.
+  /// The tool's terminal viewer: the Mac app's dashboard (macViewer.ts), when there is one.
   terminal?: TerminalViewer;
 }
 
-/// The agent's own screen, as the agent tells it of the tool (screen.ts).
+/// The tool's terminal viewer, as the agent tells it of the tool (macViewer.ts).
 export interface TerminalViewer {
   /// The tool that has the line now, or null when none has.
   shown(tool: AttachedTool | null): void;
-  /// A frame the tool sent for the screen.
+  /// A frame the tool sent for the viewer.
   frame(frame: object, from: AttachedTool): void;
+  /// The tool the viewer shows, if any.
+  readonly showing?: AttachedTool | null;
+  /// Whether somebody is looking (the Mac app is open): a viewer of past runs is then wanted.
+  readonly watched?: boolean;
 }
+
+/// The phone link, as the agent sees it: how it stands, and the switch the Mac app throws.
+export interface PhoneLinkSwitch {
+  state(): PhoneLinkState;
+  /// Turns it on or off; gives why it could not be, or null.
+  set(on: boolean): Promise<string | null>;
+}
+
+/// Where a command came from: the Mac app (this Mac's tree) or a phone (the database).
+type Origin = 'mac' | 'phone';
 
 /// How the agent stands, for its screen's header.
 export interface AgentStanding {
@@ -85,7 +110,10 @@ export function endedBadly(how: Ended): string | null {
 }
 
 export class Agent {
-  private store: Store;
+  /// The database while the phone link is on; null while it is off.
+  private cloud: Store | null;
+  /// This Mac's own tree: always there.
+  private local: LocalStore;
   private log: Log;
   private machine: Machine;
   private socket: ToolSocket;
@@ -116,6 +144,10 @@ export class Agent {
 
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
   private taken = new Map<string, { what: string; at: number }>();
+  /// Where each command came from, the last few hundred: its answers are written back there.
+  private origins = new Map<string, Origin>();
+  /// The widget's figures as last written to this Mac's tree.
+  private macWidget: string | null = null;
   private inHand = new Map<string, NodeJS.Timeout>();
   /// Commands sent to the tool and given up on (it did not answer in time, or went away): how one
   /// ended may still come, and is then said. Anything else of them is too late to hear.
@@ -162,7 +194,8 @@ export class Agent {
   private left = false;
 
   constructor(private parts: Parts) {
-    this.store = parts.store;
+    this.cloud = parts.store ?? null;
+    this.local = parts.local ?? new LocalStore();
     this.log = parts.log;
     this.machine = parts.machine;
     this.frames = new Throttle(2000, (key, value) => { if (this.up) void this.store.set(key, value); });
@@ -178,34 +211,87 @@ export class Agent {
   }
 
   private get tool(): AttachedTool | null { return this.socket.tool; }
+  /// The database, or none (every write not made) while the phone link is off.
+  private get store(): Store { return this.cloud ?? noStore; }
   private get online(): number { return [...this.phones.values()].filter((phone) => phone.online).length; }
 
   /// Takes up its work. Rejects when it cannot listen for the tool.
   async start() {
     await this.socket.listen(this.parts.socketFile);
     this.log.say('tool', `listening for the capture tool on ${this.parts.socketFile}`);
-    this.store.onConnected((up) => void this.connected(up));
-    this.timers.push(setTimeout(() => {
-      if (!this.everUp) this.log.warn('database', 'not reached yet: is this Mac online?');
-    }, 10_000));
+    // The Mac app's commands, as a phone's come from the database.
+    this.local.watchAdded(branch.commands, (id, value) => {
+      this.take(id, value as Command | null, 'mac').catch((problem) => this.finish(id, 'failed', String(problem), 'mac'));
+    });
+    this.tellPresets();
+    this.tellMac();
+    if (this.cloud) this.watchCloud(this.cloud);
     this.every(60 * minute, () => void this.sweepCommands());
     // Still here. (Said whole: a Mac once taken for gone is not left so.) And the day may have
     // turned, which changes what "today" is with no run to say so.
     this.every(minute, () => {
       if (this.up && this.known) void this.store.update(branch.agent, { online: true, lastSeen: this.store.stamp });
       this.tellWidget();
+      this.tellMac();
     });
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
   }
 
+  /// The phone link is on: this is the database from now on. (One there before is let go first.)
+  async useCloud(store: Store) {
+    if (this.left) return;
+    if (this.cloud) await this.dropCloud();
+    this.cloud = store;
+    this.watchCloud(store);
+    this.tellMac();
+  }
+
+  /// The phone link is off: the database is told this Mac has gone, and is spoken to no more. The
+  /// phones are forgotten; the Mac app and the capture go on as before.
+  async dropCloud() {
+    const store = this.cloud;
+    if (!store) return;
+    if (this.up && this.known) await store.update(branch.agent, { online: false, lastSeen: store.stamp });
+    this.cloud = null;
+    this.up = false;
+    this.everUp = false;
+    this.known = false;
+    this.frames.clear();
+    this.phones.clear();
+    this.phonesHeard = false;
+    this.viewing = null;
+    this.requestsSeen = '';
+    this.lookedAt = '';
+    this.unsent = null;
+    this.widgetWritten = null;
+    this.widgetWriting = null;
+    this.settleScope();
+    this.settleViewer();
+    this.tellMac();
+  }
+
+  private watchCloud(store: Store) {
+    store.onConnected((up) => { if (this.cloud === store) void this.connected(up); });
+    const timer = setTimeout(() => {
+      if (this.cloud === store && !this.everUp) this.log.warn('database', 'not reached yet: is this Mac online?');
+    }, 10_000);
+    timer.unref();
+    this.timers.push(timer);
+  }
+
+  /// How the phone link stands changed (main.ts): the Mac app is told.
+  phoneLinkChanged() { this.tellMac(); }
+
   /// Once this Mac is known to be the account's: what the phones say is heard from here on. (A
   /// second Mac, told to leave, must not answer for what the first has in hand.)
   private begin() {
+    const store = this.store;
     this.tellPresets();
-    this.store.watch(branch.devices, (value) => this.phonesAre(value));
-    this.store.watch(branch.views, (value) => this.viewsAre(value));
-    this.store.watchAdded(branch.commands, (id, value) => {
-      this.take(id, value as Command | null).catch((problem) => this.finish(id, 'failed', String(problem)));
+    store.watch(branch.devices, (value) => { if (this.cloud === store) this.phonesAre(value); });
+    store.watch(branch.views, (value) => { if (this.cloud === store) this.viewsAre(value); });
+    store.watchAdded(branch.commands, (id, value) => {
+      if (this.cloud !== store) return;
+      this.take(id, value as Command | null, 'phone').catch((problem) => this.finish(id, 'failed', String(problem), 'phone'));
     });
     void this.sweepCommands();
   }
@@ -261,6 +347,7 @@ export class Agent {
       if (before) {
         this.lostAt = Date.now();
         this.log.event('database', 'the connection is lost: phones see this Mac as offline until it is back', true);
+        this.tellMac();
       }
       return;
     }
@@ -290,6 +377,7 @@ export class Agent {
     }
     this.everUp = true;
     if (first) this.begin();
+    this.tellMac();
   }
 
   private setCapture(state: CaptureState, exit?: string | null) {
@@ -299,11 +387,32 @@ export class Agent {
     void this.store.update(branch.agent, { capture: state, lastExit: this.lastExit, lastSeen: this.store.stamp });
     // The widgets say whether a capture is running: its start and its end go to them at once.
     this.tellWidget(true);
+    this.tellMac();
   }
 
   private tellPresets() {
     const upgradePresets = this.machine.presets();
-    if (upgradePresets.length > 0) void this.store.update(branch.catalog, { upgradePresets, updatedAt: this.store.stamp });
+    if (upgradePresets.length === 0) return;
+    void this.local.update(branch.catalog, { upgradePresets, updatedAt: this.local.stamp });
+    void this.store.update(branch.catalog, { upgradePresets, updatedAt: this.store.stamp });
+  }
+
+  /// How the agent stands, for the Mac app's header (mac/agent).
+  private tellMac() {
+    if (this.left) return;
+    const shown = this.parts.terminal?.showing ?? null;
+    const state: MacAgentState = {
+      host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
+      tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
+      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, updatedAt: Date.now(),
+    };
+    void this.local.set(macBranch.agent, state);
+  }
+
+  /// The Mac app has come or gone, or what it is shown has changed (macLink.ts).
+  macChanged() {
+    this.tellMac();
+    this.settleViewer();
   }
 
   // MARK: - Pushes
@@ -400,6 +509,10 @@ export class Agent {
   private tellWidget(urgent = false) {
     const summary = this.summary();
     const key = widgetKey(summary);
+    if (key !== this.macWidget) {
+      this.macWidget = key;
+      void this.local.set(branch.widget, summary);
+    }
     if (this.up && key !== this.widgetWritten && key !== this.widgetWriting) {
       // Taken as written once it is: one the database refused is written again the next time.
       this.widgetWriting = key;
@@ -453,8 +566,9 @@ export class Agent {
     const live = markLive(this.runs, this.liveFolder());
     const byKey = Object.fromEntries(live.map((run) => [safeKey(run.id), run]));
     this.tellWidget();
-    if (!(await this.store.set(branch.history, byKey))) return 'the run history could not be written';
-    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} sent to the phone`;
+    void this.local.set(branch.history, byKey);
+    if (this.cloud && !(await this.store.set(branch.history, byKey))) return 'the run history could not be written';
+    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (this.cloud ? ' and sent to the phone' : '');
     if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
     else this.log.detail('history', said);
     this.runsSaid = this.runs.length;
@@ -492,6 +606,7 @@ export class Agent {
     this.stepWaiting = null;
     if (step && this.viewing && Date.now() - step.at < minute) tool.send(step.message);
     this.parts.terminal?.shown(tool);
+    this.tellMac();
   }
 
   private sendPreset(tool: AttachedTool, name: string) {
@@ -513,7 +628,10 @@ export class Agent {
         const { type: _type, ...catalog } = message;
         const upgradePresets = catalog.upgradePresets.length > 0 ? catalog.upgradePresets : this.machine.presets();
         const known = filled({ ...catalog, upgradePresets });
-        if (Object.keys(known).length > 0) void this.store.update(branch.catalog, { ...known, updatedAt: this.store.stamp });
+        if (Object.keys(known).length > 0) {
+          void this.local.update(branch.catalog, { ...known, updatedAt: this.local.stamp });
+          void this.store.update(branch.catalog, { ...known, updatedAt: this.store.stamp });
+        }
         break;
       }
       case 'event':
@@ -562,6 +680,7 @@ export class Agent {
     const standing = (said: RemoteStatus) => `${said.state} ${troubleOf(said)} ${said.gameSpeed ?? null}`;
     const stood = this.status && standing(this.status);
     this.status = { ...status, updatedAt: this.store.serverNow() };
+    void this.local.set(branch.status, { ...status, updatedAt: this.local.stamp });
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
@@ -588,6 +707,10 @@ export class Agent {
       this.tellWidget(true);
       void this.refreshHistory().then(() => this.tellWidget(true));
     }
+    // The last hundred are kept, on this Mac as in the database.
+    await this.local.push(branch.events, event);
+    this.local.trim(branch.events, 100);
+    if (!this.cloud) return;
     if ((await this.store.push(branch.events, event)) === null) return;
     // The last hundred are kept.
     const all = await this.store.read(branch.events);
@@ -599,7 +722,10 @@ export class Agent {
   private toolGone(tool: AttachedTool, by: SocketHello | null) {
     this.frames.clear();
     // (A tool that took its place is shown as it is attached.)
-    if (!by) this.parts.terminal?.shown(null);
+    if (!by) {
+      this.parts.terminal?.shown(null);
+      this.tellMac();
+    }
     for (const [id, timer] of this.inHand) {
       clearTimeout(timer);
       this.giveUp(id, 'the capture tool went away before it answered');
@@ -617,6 +743,7 @@ export class Agent {
       }
       if (this.status) this.status = { ...this.status, state: 'stopped' };
       this.statusSaid = null;
+      void this.local.update(branch.status, { state: 'stopped', updatedAt: this.local.stamp });
       void this.store.update(branch.status, { state: 'stopped', updatedAt: this.store.stamp });
       this.tellWidget(true);
       void this.refreshHistory();
@@ -662,10 +789,11 @@ export class Agent {
     if (this.viewerIdle) clearTimeout(this.viewerIdle);
     this.viewerIdle = null;
     if (this.left) return;
-    if (this.viewing && this.online > 0) return this.startViewer();
+    // Asked for by a phone at the graphs, or by the Mac app's dashboard, open with no capture to show.
+    if ((this.viewing && this.online > 0) || this.parts.terminal?.watched === true) return this.startViewer();
     if (!this.viewer) return;
     this.viewerIdle = setTimeout(() => {
-      this.log.say('viewer', 'the viewer is let go: no phone has looked at the graphs for five minutes');
+      this.log.say('viewer', 'the viewer is let go: nobody has looked at the graphs for five minutes');
       this.stopViewer();
     }, 5 * minute);
   }
@@ -712,8 +840,10 @@ export class Agent {
 
   // MARK: - Commands
 
-  /// Says what has become of a command, to the phone and, when it is over, in the log.
-  private finish(id: string, state: CommandState, message: string | null) {
+  /// Says what has become of a command, where it came from (the phone, or the Mac app) and, when it
+  /// is over, in the log.
+  private finish(id: string, state: CommandState, message: string | null, from?: Origin) {
+    const where = (this.origins.get(id) ?? from ?? 'phone') === 'mac' ? this.local : this.store;
     if (state === 'done' || state === 'failed') {
       const command = this.taken.get(id);
       this.taken.delete(id);
@@ -721,7 +851,7 @@ export class Agent {
       if (command) this.log.event('command', `${command.what} ${how}`, state === 'failed');
       if (command?.what === 'setSpeed') this.speedWas(id, state === 'done');
     }
-    void this.store.update(`${branch.commands}/${id}`, { state, message, updatedAt: this.store.stamp });
+    void where.update(`${branch.commands}/${id}`, { state, message, updatedAt: where.stamp });
   }
 
   /// A game speed asked for was set, or was not: the widget that asked waits to hear. (The tool
@@ -731,16 +861,19 @@ export class Agent {
     setTimeout(() => { if (!this.left) this.tellWidget(true); }, done ? 1500 : 0).unref();
   }
 
-  private async take(id: string, command: Command | null) {
+  private async take(id: string, command: Command | null, from: Origin = 'phone') {
     if (!command || this.left) return;
+    this.origins.set(id, from);
+    for (const old of [...this.origins.keys()].slice(0, Math.max(0, this.origins.size - 500))) this.origins.delete(old);
     if (command.state === 'accepted' || command.state === 'running') {
       // Taken by an agent that is gone: nobody is left to say how it went.
       if (!this.taken.has(id)) this.finish(id, 'failed', 'the agent on the Mac was started again before this was done');
       return;
     }
     if (command.state !== 'pending') return;
-    const said = command.type + (command.args ? ' ' + JSON.stringify(command.args) : '') + ` from ${phoneName(command.device)}`;
-    const why = refusal(command, this.store.serverNow());
+    const said = command.type + (command.args ? ' ' + JSON.stringify(command.args) : '') + ` from ${from === 'mac' ? 'the Mac app' : phoneName(command.device)}`;
+    const why = from === 'phone' && command.device === macDevice ? 'a phone may not speak for the Mac app'
+      : refusal(command, from === 'mac' ? this.local.serverNow() : this.store.serverNow());
     if (why) {
       this.log.event('command', `${said} refused: ${why}`, true);
       if (command.type === 'setSpeed') this.speedWas(id, false);
@@ -754,6 +887,15 @@ export class Agent {
     const args = command.args ?? {};
 
     switch (command.type) {
+      case 'setPhoneLink': {
+        if (from !== 'mac') return fail('the phone link is switched on the Mac');
+        if (!this.parts.phoneLink) return fail('this agent has no phone link');
+        const on = args.on === true;
+        this.finish(id, 'running', on ? 'signing in and reaching the database' : 'letting the database go');
+        const problem = await this.parts.phoneLink.set(on);
+        this.tellMac();
+        return this.finish(id, problem ? 'failed' : 'done', problem ?? (on ? 'the phone link is on' : 'the phone link is off'));
+      }
       case 'refreshHistory': {
         const problem = await this.refreshHistory(true);
         return this.finish(id, problem ? 'failed' : 'done', problem);
@@ -833,7 +975,8 @@ export class Agent {
     const message = reply.message ?? null;
     this.log.event('command', `${command.what} ${reply.state} after all, ${lasted(Date.now() - command.at)} after it was asked${message ? `: ${message}` : ''}`, reply.state === 'failed');
     if (command.what === 'setSpeed') this.speedWas(reply.id, reply.state === 'done');
-    void this.store.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: this.store.stamp });
+    const where = this.origins.get(reply.id) === 'mac' ? this.local : this.store;
+    void where.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: where.stamp });
   }
 
   /// With no capture: the tool is run once to switch the card preset at the game's main menu.
@@ -846,7 +989,10 @@ export class Agent {
     try {
       const said = await this.machine.switchCards(name.trim());
       const news = filled({ cardPreset: said.cardPreset, cardPresets: said.presets.length >= 2 ? said.presets : [] });
-      if (Object.keys(news).length > 0) void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
+      if (Object.keys(news).length > 0) {
+        void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
+        void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
+      }
       this.finish(id, said.done ? 'done' : 'failed', said.message);
     } finally {
       this.switchingCards = false;
@@ -855,10 +1001,12 @@ export class Agent {
 
   /// Finished commands are kept a day, for the phone to show what became of them.
   private async sweepCommands() {
-    const all = valueOf(await this.store.read(branch.commands)) as Record<string, Command> | null;
-    const now = this.store.serverNow();
-    for (const [id, command] of Object.entries(all ?? {})) {
-      if (now - (command.updatedAt ?? command.createdAt ?? 0) > 24 * 60 * minute) void this.store.remove(`${branch.commands}/${id}`);
+    for (const store of [this.local, this.store]) {
+      const all = valueOf(await store.read(branch.commands)) as Record<string, Command> | null;
+      const now = store.serverNow();
+      for (const [id, command] of Object.entries(all ?? {})) {
+        if (now - (command.updatedAt ?? command.createdAt ?? 0) > 24 * 60 * minute) void store.remove(`${branch.commands}/${id}`);
+      }
     }
   }
 
@@ -889,6 +1037,7 @@ export class Agent {
       const signed = [...this.phones.values()].filter((phone) => phone.token).length;
       this.log.say('phone', signed === 0 ? 'no phone has signed up for notifications yet' : `${signed} ${signed === 1 ? 'phone' : 'phones'} can be sent notifications`);
     }
+    if (this.online !== wasOnline) this.tellMac();
     if (this.online > 0 && wasOnline === 0) {
       // A phone has come: it is told everything again.
       this.frames.clear();
