@@ -328,6 +328,9 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     if fields["battle"] == nil { fields["battle"] = driver.battles }
     let title = title ?? lastPanelKey
     append(eventLine(kind, fields, at: at ?? captureStamp().name, title: title), to: eventsPath)
+    // A battle's account is whole once the game has given it (ROUND STATS, a rank found later) or the
+    // next battle has begun: the run's summary.json is written again then (Summary.swift).
+    if ["roundStats", "tournamentRank", "battleStarted"].contains(kind) { summaryClock.tick(outDir, now: true) }
     // The dashboard shows the ones that are news. (A start after a crash is printed as a
     // warning, which is an event there already.)
     guard outputView == .dashboard else { return }

@@ -34,6 +34,9 @@
 //                          it for the phone when no capture is attached.
 //   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
 //                          oldest first, and exit. The agent reads the run history this way.
+//   --summary-json <dir>   Write summary.json in a run's folder (or in each run's under a folder
+//                          of runs, such as out): each battle in the figures a coach decides by.
+//                          A capture writes its own as it goes (Summary.swift).
 //   --browse [dir]         The dashboard on the runs there are, with no capture: it opens on the
 //                          newest run under out/ (or under <dir>; or on the run <dir> is a
 //                          folder of), whole and at once. { } go to the run before and after,

@@ -65,6 +65,8 @@ struct Options: Sendable {
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
     var historyJson = false
     var historyDir: String? = nil
+    /// --summary-json <folder>: a run's folder, or a folder of them, each given its summary.json (Summary.swift).
+    var summaryJson: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
@@ -270,6 +272,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--history-json":
             options.historyJson = true
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
+        case "--summary-json": options.summaryJson = try value(flag)
         case "--render":
             guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
             options.render = (parts[0], parts[1])
@@ -363,7 +366,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--card-preset"]
+                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--summary-json", "--card-preset"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         if !given.contains("--no-perk-list") { options.perkList = true }

@@ -434,6 +434,8 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        // The run's summary.json, every ten minutes, off the driver (Summary.swift).
+        summaryClock.tick(outDir)
         // Sweeps whose frames have been read since the last look (StatsSections.swift).
         if options.stats { takeFinishedSweeps() }
         // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
@@ -617,6 +619,8 @@ func sayClosingSummary() {
     if let line = countRisesLine() { print(line) }
     // Every run keeps its timings; the summary prints them when asked (TOWER_TIMING).
     if !outDir.isEmpty, !timings.all.isEmpty, !timings.write(to: timingsPath) { print(warning("the timings could not be written to \(timingsPath).")) }
+    // The battles in the figures a coach decides by, as the run's files now stand (Summary.swift).
+    if !outDir.isEmpty, !summaryClock.finish(outDir) { print(warning("the run's summary.json could not be written.")) }
     if timings.shown { for line in timings.lines { print(line) } }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
@@ -943,6 +947,12 @@ func runMain() -> Never {
 
     // --card-preset: the game's card preset switched from its main menu, with no capture.
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
+
+    // --summary-json: a finished run's summary.json (or every run's under a folder of them), without the game.
+    if let folder = options.summaryJson {
+        for line in summaryJSONCommand((folder as NSString).expandingTildeInPath) { print(line) }
+        exit(0)
+    }
 
     // --history-json: every run there is, as the agent reads them for the phone.
     if options.historyJson {
