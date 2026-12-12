@@ -362,6 +362,9 @@ final class Driver: @unchecked Sendable {
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil
     var nextCards: String? = nil
+    /// A start asked for with the battle in hand to be ended first (--start-when now): the battle
+    /// found at the start is ended once it is set up, and the one asked for started.
+    var endForStart = false
     var unknownSaved: Set<String> = []
     /// When the title last showed a new wave, and how many times since the driver has closed
     /// the modal to see whether the battle is over behind it (see `StallWatch`).

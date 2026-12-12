@@ -26,7 +26,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
-  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', startRun: 'Start run', startMonitor: 'Start monitoring',
+  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history', setPhoneLink: 'Phone link',
 };
 
@@ -38,6 +38,8 @@ function describe(command: SentCommand): string {
     case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
+    case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
+      : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     default: return names[command.type] ?? command.type;
   }

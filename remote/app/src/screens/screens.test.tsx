@@ -141,7 +141,7 @@ test('what the tool does in the game is switched while it runs, and remembered f
 
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent[0][0]).toBe('startRun');
+  expect(sent[0][0]).toBe('start');
   expect((sent[0][1] as { without?: string[] }).without).toEqual(['gems', 'demon']);
 });
 

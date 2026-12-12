@@ -66,23 +66,23 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
   tab('Start');
   expect(screen.getByRole('button', { name: /^Upgrades/ }).textContent).toContain('Push');
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent[0][0]).toBe('startRun');
-  expect((sent[0][1] as { upgrades?: string }).upgrades).toBe('Push');
+  expect(sent[0][0]).toBe('start');
+  expect(sent[0][1]).toMatchObject({ kind: 'battle', tier: 7, when: 'next', upgrades: 'Push' });
 });
 
-test('a monitor is started with it too, and "auto" asks for nothing', () => {
+test('the battle in hand is recorded with it too, and "auto" asks for nothing', () => {
   keepUpgradePreset('Push');
   const first = render(<App remote={remote(idle)} initialTab="start" />);
-  unfold('Monitor the battle in hand');
-  fireEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
-  expect(sent[0]).toEqual(['startMonitor', { on: false, upgrades: 'Push' }]);
+  fireEvent.click(screen.getByRole('button', { name: 'Battle in hand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Record the battle in hand' }));
+  expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true, upgrades: 'Push' }]);
   first.unmount();
   keepUpgradePreset('auto');
   sent = [];
   render(<App remote={remote(idle)} initialTab="start" />);
-  unfold('Monitor the battle in hand');
-  fireEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
-  expect(sent[0]).toEqual(['startMonitor', { on: false }]);
+  // (The kind chosen is kept.)
+  fireEvent.click(screen.getByRole('button', { name: 'Record the battle in hand' }));
+  expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true }]);
 });
 
 test('it is chosen with the Mac offline, and while a capture waits for a battle', () => {
@@ -126,9 +126,18 @@ test('a run started over the one in hand does not claim what it leaves out', () 
   // The run in hand takes gems, whatever the next is to be started without.
   expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('all on');
   expect(screen.getByText('for this run')).toBeTruthy();
+  // Asked for after the battle in hand: no question, and it goes to the run in hand.
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
+  expect(sent[0][1]).toMatchObject({ kind: 'battle', when: 'next' });
   expect(sent[0][1]).not.toHaveProperty('without');
+  // In its place: asked first. (A start shows Live: the Start screen is come back to.)
+  tab('Start');
+  fireEvent.click(screen.getByRole('button', { name: 'End it now' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent.length).toBe(1);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
+  expect(sent[1][1]).toMatchObject({ kind: 'battle', when: 'now' });
+  expect(sent[1][1]).not.toHaveProperty('without');
   first.unmount();
   render(<App remote={remote(idle)} initialTab="start" />);
   expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');

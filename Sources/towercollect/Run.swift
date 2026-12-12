@@ -426,6 +426,8 @@ func runStats() -> Never {
         waitWhilePaused()
         // What the phone asked for since the last look (RemoteCommands.swift).
         if !stopRequested { doDriverCommands(at: .battle) }
+        // A start that asked for the battle found in hand to be ended (--start-when now).
+        if !stopRequested { endForStartIfAsked(at: .battle) }
         // A Mac that slept since the last look: the game is where it was left, paused or not.
         // (After a pause of the player's own the game is theirs: the clocks are only read.)
         if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {

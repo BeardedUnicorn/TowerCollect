@@ -178,6 +178,9 @@ export type CommandType =
   /// Switches something the run does in the game off or on (what --no-gems, --no-demon and
   /// --no-upgrades say at the start), while it runs.
   | 'setCollect'
+  /// Starts a run (or asks the run in hand for its next battle): one command for every kind of
+  /// start, `kind` saying which. `startRun` and `startMonitor` are its older names, still taken.
+  | 'start'
   | 'startRun'
   /// With no capture running: start one that records the battle in hand, starting and ending none.
   | 'startMonitor'
@@ -203,7 +206,18 @@ export interface CommandArgs {
   /// startRun: a Dissonant run, with the upgrade tab to disable, or 'keep' for the one the game
   /// last had. Absent: a usual battle.
   dissonant?: DissonantChoice;
+  /// start: the battle asked for (`StartKind`).
+  kind?: StartKind;
+  /// start: with a battle in hand, whether the battle asked for comes after it ends ('next', the
+  /// default) or it is ended first ('now'; never a tournament's).
+  when?: StartWhen;
 }
+
+/// What a start asks for: a battle on a tier, a Dissonant run on a tier, or the battle the game is
+/// already in, recorded as it stands, starting and ending none ('inHand': what monitoring was).
+export type StartKind = 'battle' | 'dissonant' | 'inHand';
+export const startKinds: StartKind[] = ['battle', 'dissonant', 'inHand'];
+export type StartWhen = 'next' | 'now';
 
 /// What a run does in the game besides reading it, each of which can be left out: taking the
 /// ad gem and floating gems, tapping Demon Mode after Second Wind, buying upgrades.
@@ -236,7 +250,7 @@ export interface Command {
 export const commandMaxAgeMs = 60_000;
 
 /// The commands that click in the game (and so need a capture that drives it).
-export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', 'setSpeed', 'setCardPreset', 'startRun'];
+export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', 'setSpeed', 'setCardPreset', 'start', 'startRun'];
 
 // MARK: - History
 

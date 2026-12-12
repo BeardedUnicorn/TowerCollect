@@ -125,6 +125,10 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     var tier: Int? = nil
     /// startRun: a Dissonant run, and the tab to disable ("keep": as the game has it). Absent: a usual battle.
     var dissonant: String? = nil
+    /// start: "battle", "dissonant" or "inHand" (what the battle asked for is), and with a battle
+    /// in hand "next" (the asked one after it, the default) or "now" (it is ended first).
+    var kind: String? = nil
+    var when: String? = nil
 }
 
 /// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and

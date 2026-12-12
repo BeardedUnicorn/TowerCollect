@@ -209,6 +209,8 @@ test('what ./capture is started with', () => {
   assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: true, speed: 5, dissonant: 'utility' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant', 'utility', '--auto-restart', '--speed', '5']);
   assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, dissonant: 'keep' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: false, speed: 9 }), ['--remote', '/s', '--plain', '--keep-speed']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, when: 'now' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--start-when', 'now']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, when: 'next' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: true, speed: null }), ['--remote', '/s', '--plain', '--keep-speed', '--auto-restart']);
   // What the phone's switches leave out, for a run and for a monitor, in the tool's own order.
   assert.deepEqual(captureArguments('/s', { tier: 3, autoRestart: false, speed: null, without: ['gems', 'upgrades'] }), ['--remote', '/s', '--plain', '--no-gems', '--no-upgrades', '--auto-start', '--tier', '3']);

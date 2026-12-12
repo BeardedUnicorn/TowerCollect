@@ -90,6 +90,9 @@ struct Options: Sendable {
     var dissonant: String? = nil
     /// --keep-speed: the speed the game is found at is the speed the run keeps, not --speed's.
     var keepSpeed = false
+    /// --start-when: with --auto-start and a battle already in hand at the start, "next" (the
+    /// default) records it and starts the battle asked for when it ends; "now" ends it first.
+    var startWhen = "next"
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
@@ -316,6 +319,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 options.dissonant = said == "none" ? "keep" : said
             }
         case "--keep-speed": options.keepSpeed = true
+        case "--start-when":
+            let said = try value(flag).lowercased()
+            guard said == "next" || said == "now" else { throw OptionError("--start-when takes next (after the battle in hand ends) or now (it is ended first)") }
+            options.startWhen = said
         case "--auto-restart": options.autoRestart = true
         case "--tier":
             guard let v = Int(try value(flag)), v >= 1, v <= 99 else { throw OptionError("--tier needs a tier number, 1 or more") }
@@ -406,6 +413,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // The tier is picked on the main menu, which only --auto-start works.
     if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
+    if given.contains("--start-when"), !options.autoStart { throw OptionError("--start-when goes with --auto-start: it says when the battle asked for is started") }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.

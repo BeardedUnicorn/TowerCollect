@@ -186,7 +186,7 @@ struct RemoteCommandTests {
 
     /// Every command the capture thread does is one the app can send (remote/protocol/protocol.ts).
     @Test func theDriverCommandsAreTheAppsOwn() {
-        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "startRun"])
+        #expect(driverCommandNames == ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "endBattle", "start", "startRun"])
     }
 }
 
@@ -222,6 +222,60 @@ struct RemoteCommandTests {
 }
 
 extension SharedStateTests {
+/// One start for every kind (RemoteCommands.swift `start`), tried where it taps nothing: waiting for
+/// a battle, and asked for after the battle in hand.
+@Suite struct StartCommandTests {
+    private func started(_ args: RemoteArgs, at moment: DriverMoment, setUp: () -> Void = {}) -> (options: Options, nextTier: Int?, endForStart: Bool) {
+        let (optionsBefore, nextBefore, endBefore) = (options, driver.nextTier, driver.endForStart)
+        defer { (options, driver.nextTier, driver.endForStart) = (optionsBefore, nextBefore, endBefore) }
+        options = Options()
+        options.stats = true
+        driver.nextTier = nil
+        driver.endForStart = false
+        setUp()
+        _ = takeDriverCommands()
+        queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
+        doDriverCommands(at: moment)
+        return (options, driver.nextTier, driver.endForStart)
+    }
+
+    /// Waiting for a battle, the battle asked for is the one started from the main menu.
+    @Test func waitingItIsTheBattleStarted() {
+        let battle = started(RemoteArgs(on: true, tier: 9, kind: "battle"), at: .waitingForBattle)
+        #expect(battle.options.autoStart && battle.options.tier == 9 && battle.options.autoRestart && battle.options.dissonant == nil)
+        let dissonant = started(RemoteArgs(tier: 7, dissonant: "utility", kind: "dissonant"), at: .waitingForBattle)
+        #expect(dissonant.options.autoStart && dissonant.options.tier == 7 && dissonant.options.dissonant == "utility")
+    }
+
+    /// With a battle in hand, the battle asked for comes after it: by HOME and the main menu.
+    @Test func withABattleInHandItComesNext() {
+        let next = started(RemoteArgs(tier: 5, kind: "battle", when: "next"), at: .battle)
+        #expect(next.nextTier == 5 && !next.options.autoStart && !next.endForStart)
+    }
+
+    /// The battle in hand alone: nothing is started, and nothing asked for before is either.
+    @Test func theBattleInHandStartsNone() {
+        let waiting = started(RemoteArgs(kind: "inHand"), at: .waitingForBattle) { options.autoStart = true; options.tier = 7; driver.nextTier = 3 }
+        #expect(!waiting.options.autoStart && waiting.options.tier == nil && waiting.nextTier == nil)
+    }
+
+    /// A battle found in hand at the start, with one asked for: recorded, and the one asked for queued;
+    /// --start-when now asks for it to be ended once set up.
+    @Test func aBattleFoundAtTheStartIsRecordedFirst() {
+        let (optionsBefore, nextBefore, endBefore) = (options, driver.nextTier, driver.endForStart)
+        defer { (options, driver.nextTier, driver.endForStart) = (optionsBefore, nextBefore, endBefore) }
+        options = Options()
+        options.autoStart = true
+        options.tier = 7
+        queueAskedBattle(found: true)
+        #expect(driver.nextTier == 7 && options.tier == nil && !driver.endForStart)
+        options.tier = 8
+        options.startWhen = "now"
+        queueAskedBattle(found: true)
+        #expect(driver.nextTier == 8 && driver.endForStart)
+    }
+}
+
 /// The upgrade preset asked for from the phone before the run has read what buying needs.
 @Suite struct PresetAskedEarlyTests {
     private func asked(_ name: String, buying: Bool) -> (outcome: DriverOutcome, options: String?, kept: String?) {

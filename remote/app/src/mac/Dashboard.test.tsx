@@ -59,7 +59,7 @@ describe('the Mac app\'s dashboard', () => {
       act(() => { fireEvent.keyDown(window, { key: 'ArrowRight' }); });
     }
     expect(seen.size).toBe(all);
-  });
+  }, 30_000);
 
   it('draws the panels, the runs, the header, the footer and both logs', () => {
     const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);

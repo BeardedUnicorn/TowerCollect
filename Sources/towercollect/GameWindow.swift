@@ -780,6 +780,12 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if let speed = speedInStrip(image) {
             clickMode = foreground ? .screen : .background
             clickWindow = window
+            // A battle found in hand, with one asked for (--auto-start --tier, or a Dissonant run):
+            // this one is recorded, and the one asked for started when it ends, by HOME and the
+            // main menu (`restartBattle`); or, --start-when now, it is ended first.
+            if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil {
+                queueAskedBattle(found: true)
+            }
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }
             // The clicks are sent, and then the speed is read again: a battle the script has

@@ -146,6 +146,10 @@ import Testing
         #expect(try parseOptions(["--replay", "runs/one", "--remote", "/tmp/agent.sock"]).remote == "/tmp/agent.sock")
         #expect(refused("--once", "--remote") == "--remote does not go with --once")
         #expect(refused("--remote", "--no-remote") == "--no-remote does not go with --remote")
+        #expect(try parseOptions(["--auto-start", "--tier", "7", "--start-when", "now"]).startWhen == "now")
+        #expect(try parseOptions(["--auto-start", "--tier", "7"]).startWhen == "next")
+        #expect(refused("--start-when", "now") == "--start-when goes with --auto-start: it says when the battle asked for is started")
+        #expect(refused("--auto-start", "--start-when", "later") != nil)
         #expect(try parseOptions(["--no-remote"]).remote == nil)
         // --history-json prints the runs and exits: it drives nothing, and its folder is optional.
         let history = try parseOptions(["--history-json"])

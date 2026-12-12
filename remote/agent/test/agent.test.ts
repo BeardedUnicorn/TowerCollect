@@ -278,7 +278,44 @@ test('a run started in place of the one in hand takes the preset chosen', async 
   const tool = await aTool(socketFile, 'capture');
   await tap('startRun', { tier: 7, upgrades: 'push' });
   await pause(20);
-  assert.deepEqual(tool.heard.slice(-2).map((each) => [each.name, each.args?.name ?? each.args?.tier]), [['setUpgradePreset', 'Push'], ['startRun', 7]]);
+  assert.deepEqual(tool.heard.slice(-2).map((each) => [each.name, each.args?.name ?? each.args?.tier]), [['setUpgradePreset', 'Push'], ['start', 7]]);
+  // The older name, with a capture there, ends the battle in hand first, as the phone's confirm said.
+  assert.equal(tool.heard.at(-1)?.args?.when, 'now');
+  await agent.leave();
+});
+
+test('every start is one command to the tool: the battle asked for, after the battle in hand or in its place', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('start', { kind: 'battle', tier: 9, on: true });
+  await tap('start', { kind: 'dissonant', tier: 7, dissonant: 'utility', when: 'now', speed: 6 });
+  await tap('startMonitor', {});
+  await pause(20);
+  const starts = tool.heard.filter((each) => each.name === 'start').map((each) => each.args);
+  assert.deepEqual(starts, [
+    { kind: 'battle', when: 'next', on: true, tier: 9 },
+    { kind: 'dissonant', when: 'now', on: false, tier: 7, speed: 6, dissonant: 'utility' },
+    { kind: 'inHand', when: 'next', on: false },
+  ]);
+  await agent.leave();
+});
+
+test('with no capture, a start starts one: the tier asked for, or the battle in hand', async () => {
+  const { agent, machine, tap, command } = await anAgent();
+  await tap('start', { kind: 'battle', tier: 7, on: true, when: 'now' });
+  assert.deepEqual(machine.captures[0].args.slice(3), ['--auto-start', '--tier', '7', '--start-when', 'now', '--auto-restart']);
+  machine.captures[0].end({ code: 0 });
+  await pause(10);
+  // The older name with no capture: an older app said nothing of a battle in hand, so it is recorded first.
+  await tap('startRun', { tier: 5 });
+  assert.deepEqual(machine.captures[1].args.slice(3), ['--auto-start', '--tier', '5']);
+  machine.captures[1].end({ code: 0 });
+  await pause(10);
+  const key = await tap('start', { kind: 'inHand', on: true });
+  assert.deepEqual(machine.captures[2].args.slice(3), ['--keep-speed', '--auto-restart']);
+  assert.equal(command(key).state, 'running');
+  const wrong = await tap('start', { kind: 'battle' });
+  assert.match(command(wrong).message ?? '', /a tier from 1 to 99/);
   await agent.leave();
 });
 

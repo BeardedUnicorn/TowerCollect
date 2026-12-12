@@ -13,6 +13,7 @@ import {
   type AgentState,
   type CaptureState,
   type Command,
+  type CommandArgs,
   type CommandState,
   type DashHello,
   type FromTool,
@@ -32,8 +33,8 @@ import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
 import type { Child, Ended, Machine } from './machine.ts';
 import {
-  PushPace, Throttle, captureArguments, dissonantAsked, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, speedAsked, statusNews,
-  stepIsNew, tierAsked, toolCommandName, troubleOf, widgetKey, widgetSummary, withoutAsked,
+  PushPace, Throttle, captureArguments, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, startAsked, statusNews,
+  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type StartAsked,
 } from './rules.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -798,13 +799,13 @@ export class Agent {
     }, 5 * minute);
   }
 
-  private startCapture(id: string, asked: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: ReturnType<typeof dissonantAsked>; without: NonNullable<ReturnType<typeof withoutAsked>>; upgrades: unknown }) {
+  private startCapture(id: string, asked: StartAsked) {
     this.stopViewer();
     const preset = presetAsked(asked.upgrades, this.machine.presets());
     if (preset.missing) this.log.event('capture', `there is no upgrade preset named ${preset.missing} in upgrade-presets.json: the run goes by the card preset`, true);
     // Kept for when buying is switched on later, or the capture is started again after a crash.
     this.presetWanted = preset.name;
-    const args = captureArguments(this.parts.socketFile, { ...asked, dissonant: asked.dissonant ?? undefined, upgrades: preset.name });
+    const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
     this.log.event('capture', `starting ./capture ${args.slice(2).join(' ')}`);
     this.setCapture('starting', null);
     // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
@@ -900,34 +901,26 @@ export class Agent {
         const problem = await this.refreshHistory(true);
         return this.finish(id, problem ? 'failed' : 'done', problem);
       }
-      case 'startRun': {
-        const tier = tierAsked(args.tier);
-        if (tier === null) return fail('a run needs a tier from 1 to 99');
-        const speed = args.speed === undefined ? null : speedAsked(args.speed);
-        if (args.speed !== undefined && speed === null) return fail('the speed asked for is not one the game has');
-        const dissonant = dissonantAsked(args.dissonant);
-        if (dissonant === null) return fail('a Dissonant run disables attack, defense, utility or weapons');
-        const without = withoutAsked(args.without);
-        if (without === null) return fail('a run is started without gems, demon or upgrades, and nothing else');
+      case 'start':
+      case 'startRun':
+      case 'startMonitor': {
+        const asked = startAsked(command.type, args, tool !== null);
+        if (typeof asked === 'string') return fail(asked);
         if (tool) {
-          // The battle in hand is ended first, and the run goes on: its preset is changed in passing.
+          // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
+          // it first ('now'). Its preset is changed in passing.
           if (args.upgrades !== undefined) {
             const preset = presetAsked(args.upgrades, this.machine.presets());
             if (!preset.missing) this.sendPreset(tool, preset.name ?? 'auto');
           }
-          break;
+          const { kind, tier, when, autoRestart, speed, dissonant } = asked;
+          return this.toTool(tool, id, 'start', {
+            kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
+          });
         }
         if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
-        this.finish(id, 'running', 'building the tool and starting the capture');
-        return this.startCapture(id, { tier, autoRestart: args.on === true, speed, without, dissonant, upgrades: args.upgrades });
-      }
-      case 'startMonitor': {
-        if (tool) return fail('a capture is already running');
-        if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
-        const without = withoutAsked(args.without);
-        if (without === null) return fail('a run is started without gems, demon or upgrades, and nothing else');
-        this.finish(id, 'running', 'building the tool and starting a monitor: it records the battle in hand and starts none');
-        return this.startCapture(id, { tier: null, autoRestart: args.on === true, speed: null, without, upgrades: args.upgrades });
+        this.finish(id, 'running', asked.kind === 'inHand' ? 'building the tool and starting a capture of the battle in hand: it starts none' : 'building the tool and starting the capture');
+        return this.startCapture(id, asked);
       }
       case 'setUpgradePreset':
         if (this.capture && typeof args.name === 'string') this.presetWanted = args.name;
@@ -944,7 +937,12 @@ export class Agent {
 
     // Everything else is the running capture's to do.
     if (!tool) return fail(this.capture ? 'the capture is still starting: try again when it has reached the game' : 'no capture is running on the Mac');
-    tool.send({ type: 'cmd', name: toolCommandName(command.type), id, args: command.args });
+    this.toTool(tool, id, toolCommandName(command.type), command.args);
+  }
+
+  /// A command for the tool, waited on for three minutes.
+  private toTool(tool: AttachedTool, id: string, name: string, args?: CommandArgs) {
+    tool.send({ type: 'cmd', name, id, ...(args ? { args } : {}) });
     this.inHand.set(
       id,
       setTimeout(() => {
