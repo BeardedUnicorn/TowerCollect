@@ -1,8 +1,10 @@
 mod google_signin;
+#[cfg(desktop)]
+mod mac;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
+  let builder = tauri::Builder::default()
     .plugin(google_signin::init())
     .setup(|app| {
       if cfg!(debug_assertions) {
@@ -12,8 +14,16 @@ pub fn run() {
             .build(),
         )?;
       }
+      // The Mac app: the agent found or started, the menu bar item, the window kept (mac.rs).
+      #[cfg(desktop)]
+      mac::setup(app)?;
       Ok(())
-    })
-    .run(tauri::generate_context!())
-    .expect("error while building tauri application");
+    });
+  #[cfg(desktop)]
+  let builder = builder.invoke_handler(mac::commands());
+  let app = builder.build(tauri::generate_context!()).expect("error while building tauri application");
+  app.run(|_handle, _event| {
+    #[cfg(desktop)]
+    mac::reopened(_handle, &_event);
+  });
 }

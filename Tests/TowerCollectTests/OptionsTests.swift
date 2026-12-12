@@ -10,6 +10,28 @@ import Testing
         do { _ = try parseOptions(arguments); return nil } catch { return (error as? OptionError)?.message }
     }
 
+    /// A run by hand links to the agent when the agent's socket is there: a socket, not a file of the name.
+    @Test func aRunByHandLinksToTheAgentWhenItsSocketIsThere() throws {
+        let folder = NSTemporaryDirectory() + "tc-link-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/remote.sock"
+        #expect(!linkToTheAgent(path))
+        FileManager.default.createFile(atPath: path, contents: Data())
+        #expect(!linkToTheAgent(path))
+        try FileManager.default.removeItem(atPath: path)
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { close(listener) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { bytes in
+            for (index, byte) in path.utf8.prefix(bytes.count - 1).enumerated() { bytes[index] = byte }
+        }
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        #expect(bound == 0)
+        #expect(linkToTheAgent(path))
+    }
+
     /// Everything is collected unless told otherwise: a bare command line is the whole run, each
     /// part has its --no- switch, and a one-off mode is left as it was.
     @Test func everythingIsOnByDefault() throws {
@@ -123,6 +145,8 @@ import Testing
         #expect(try parseOptions(["--browse", "--remote"]).remote == defaultRemoteSocket)
         #expect(try parseOptions(["--replay", "runs/one", "--remote", "/tmp/agent.sock"]).remote == "/tmp/agent.sock")
         #expect(refused("--once", "--remote") == "--remote does not go with --once")
+        #expect(refused("--remote", "--no-remote") == "--no-remote does not go with --remote")
+        #expect(try parseOptions(["--no-remote"]).remote == nil)
         // --history-json prints the runs and exits: it drives nothing, and its folder is optional.
         let history = try parseOptions(["--history-json"])
         #expect(history.historyJson && history.historyDir == nil && !history.stats)

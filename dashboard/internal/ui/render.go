@@ -14,7 +14,7 @@ import (
 // Render is the whole dashboard as text: u.H rows of u.W cells.
 func Render(s *State, u *UI) string {
 	strip := stripRows(s, u.H)
-	l := Compute(u.W, u.H-strip, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen, s.Agent)
+	l := Compute(u.W, u.H-strip, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
 	if l.TooSmall {
 		return strings.Join(box([]string{
 			boldInk(" TowerCollect", "accent"),
@@ -27,25 +27,13 @@ func Render(s *State, u *UI) string {
 	if strip > 0 {
 		lines = append(lines, runStrip(s, w))
 	}
-	switch {
-	case s.Idle():
-		// The agent with no capture to show: its header, and its log filling the rest.
-		lines = append(lines, header(&State{Status: s.agentStatus()}, u, w))
-		if u.ShowHelp {
-			lines = append(lines, help(s, w)...)
-		}
-		lines = withAgentLog(s, lines, w, u.H-1)
-	case !s.Status.HasWaves:
-		lines = append(lines, header(s, u, w))
+	lines = append(lines, header(s, u, w))
+	if !s.Status.HasWaves {
 		lines = append(lines, setUp(s, u, w)...)
 		if u.ShowHelp {
 			lines = append(lines, help(s, w)...)
 		}
-		if s.Agent {
-			lines = withAgentLog(s, lines, w, u.H-1)
-		}
-	default:
-		lines = append(lines, header(s, u, w))
+	} else {
 		if l.Wide {
 			rows := l.top()
 			lines = append(lines, beside(box(thisWave(s, l.Left, l.ThisRows), l.Left, rows), box(totals(s, l.Right, l.TotalsRows, true), l.Right, rows), 1)...)
@@ -78,9 +66,6 @@ func Render(s *State, u *UI) string {
 		}
 		if l.LogOn {
 			lines = append(lines, box(logPanel(s, u, w, l.LogRows), w, l.LogRows+1)...)
-		}
-		if l.AgentOn {
-			lines = append(lines, box(agentLogPanel(s, w, l.AgentRows), w, l.AgentRows+1)...)
 		}
 	}
 	// The footer is the terminal's last row.
@@ -195,11 +180,6 @@ func footer(s *State, u *UI, width int) string {
 	f := &s.Status.Footer
 	// The keys are always shown; on a narrow terminal the counts give way to them.
 	keys := "? keys · ← → view · l log · q stop "
-	if s.Idle() {
-		// No capture: no counts, and the keys there are.
-		keys = "? keys · q stop the agent "
-		return pad(strings.Repeat(" ", max(0, width-cells(keys)))+muted(keys), width)
-	}
 	room := width - cells(keys) - cells(f.Head) - cells(f.Count.T) - 1
 	count := f.Count
 	if u.Lit["count"] {
@@ -235,13 +215,6 @@ func footer(s *State, u *UI, width int) string {
 
 // help is every key, over the view until any key is pressed.
 func help(s *State, width int) []string {
-	if s.Idle() {
-		out := []string{
-			pad(boldInk(" "+fit("q or Ctrl-C", 24, false), "accent")+ink("stop the agent; again to leave at once", "text"), width),
-			pad(boldInk(" "+fit("?", 24, false), "accent")+ink("these keys", "text"), width),
-		}
-		return append(out, pad(muted(" A capture started from the phone, or with --remote, is shown here with every key of its own. Any key closes this."), width))
-	}
 	var groups []string
 	for _, group := range s.Hello.Groups {
 		groups = append(groups, strings.ToLower(group.Long))
@@ -263,18 +236,11 @@ func help(s *State, width int) []string {
 		{"q or Ctrl-C", "stop. What has been screenshotted is read and written first; again to leave at once"},
 		{"?", "these keys"},
 	}
-	if s.Agent {
-		keys[len(keys)-2][1] = "stop the capture, which saves what it has read; the agent goes on. With none: the agent"
-	}
 	var out []string
 	for _, key := range keys {
 		out = append(out, pad(boldInk(" "+fit(key[0], 24, false), "accent")+ink(key[1], "text"), width))
 	}
-	said := " Everything said is also in " + s.Hello.Folder + "/capture.log"
-	if s.Agent && s.AgentState.LogFile != "" {
-		said += ", and the agent's own in " + s.AgentState.LogFile
-	}
-	return append(out, pad(muted(said+". Any key closes this."), width))
+	return append(out, pad(muted(" Everything said is also in "+s.Hello.Folder+"/capture.log. Any key closes this."), width))
 }
 
 // detail is every row of the WAVE INFO table for one wave: the newest, or one stepped back to.
@@ -614,74 +580,4 @@ func logLine(line proto.LogLine) string {
 		return ink(" "+text, "bad")
 	}
 	return muted(" " + text)
-}
-
-// MARK: The Mac agent's log
-
-// agentStatus is the header the agent asks for while there is no capture to show.
-func (s *State) agentStatus() proto.Status {
-	a := &s.AgentState
-	title := a.Title
-	if title == "" {
-		title = "TowerCollect agent"
-	}
-	return proto.Status{Title: title, Mark: a.Mark, Word: a.Word, Tone: a.Tone, Facts: a.Facts}
-}
-
-// withAgentLog is lines with the agent's log under them, filling height rows: at least three
-// of its lines, the lines above giving way to them where there is not the room.
-func withAgentLog(s *State, lines []string, width, height int) []string {
-	rows := max(3, height-len(lines)-1)
-	if rows+1 > height {
-		rows = max(1, height-1)
-	}
-	above := box(lines, width, max(0, height-rows-1))
-	return append(above, box(agentLogPanel(s, width, rows), width, rows+1)...)
-}
-
-// agentLogPanel is the tail of the Mac agent's own log under its heading, rows lines of it, as
-// the agent's terminal printed them before it showed this dashboard.
-func agentLogPanel(s *State, width, rows int) []string {
-	title := "AGENT LOG"
-	info := ""
-	if s.AgentState.LogFile != "" {
-		info = " " + s.AgentState.LogFile + " "
-	}
-	if cells(title)+cells(info)+6 > width {
-		info = ""
-	}
-	head := ink("─ ", "rule") + boldInk(title, "accent") + ink(" "+strings.Repeat("─", max(1, width-cells(title)-cells(info)-3)), "rule") + muted(info)
-	out := []string{pad(head, width)}
-	all := s.AgentLog
-	if len(all) == 0 {
-		return append(out, muted("  nothing said yet"))
-	}
-	for _, line := range all[max(0, len(all)-rows):] {
-		out = append(out, agentLine(line))
-	}
-	return out
-}
-
-// agentAreaColour is what the agent's terminal coloured each part of it: what a phone did cyan,
-// the game and the tool that works it green, the cloud magenta.
-var agentAreaColour = map[string]string{
-	"phone": "ranged", "command": "ranged",
-	"tool": "good", "run": "good", "capture": "good", "viewer": "good",
-	"database": "boss", "push": "boss", "history": "boss", "sign-in": "boss",
-}
-
-// agentLine is one line of the agent's log: the time, a "!" for what went wrong, the part of
-// the agent it is about, and what happened (in the colour of trouble when it is).
-func agentLine(line proto.AgentLine) string {
-	mark := " "
-	text := ink(line.Text, "text")
-	if line.Warn {
-		mark = boldInk("!", "warn")
-		text = ink(line.Text, "warn")
-	}
-	colour, ok := agentAreaColour[line.Area]
-	if !ok {
-		colour = "text"
-	}
-	return " " + muted(line.At) + " " + mark + " " + boldInk(fit(line.Area, 8, false), colour) + "  " + text
 }

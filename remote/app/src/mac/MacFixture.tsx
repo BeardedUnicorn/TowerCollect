@@ -38,7 +38,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
   const data: MacData = {
     link: { up: true }, agent,
     frames: { hello: frames.hello, status: frames.status, panels: frames.panels, view, detail: null },
-    log: frames.log?.lines ?? [], agentLog,
+    log: frames.log?.lines ?? [], agentLog, events: [],
   };
   const viewer = useMemo<MacViewer>(() => ({
     show: (show) => setView(fixtureView(show)),

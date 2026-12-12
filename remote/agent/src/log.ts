@@ -7,8 +7,8 @@
 // A line said again within a minute is folded: it is printed once, and how often it was said is
 // added when the minute is up. (On 2026-12-09 one line came every second for 48 seconds.)
 //
-// While the agent's screen (screen.ts) has the terminal, the lines go to it in place of the
-// terminal: its last panel, AGENT LOG. The file has them either way.
+// The Mac app is told every line as well (`listen`, macLink.ts): its AGENT LOG. The file has them
+// all, whoever else does.
 
 import { appendFileSync, renameSync, statSync } from 'node:fs';
 
@@ -27,7 +27,7 @@ export function logLine(at: Date, area: Area, text: string, warning: boolean): s
 /// "19:42:43".
 export const clockTime = (at: Date) => at.toTimeString().slice(0, 8);
 
-/// A line of the log, for the agent's screen to draw.
+/// A line of the log, for the Mac app to draw.
 export interface LogEntry { at: Date; area: Area; text: string; warning: boolean }
 
 /// Tells a line said again within `windowMs` of its first saying from one that is news.

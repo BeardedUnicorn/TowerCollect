@@ -243,8 +243,8 @@ object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the o
 copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
 decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
 everything once more; if it dies a second time, or was never built, the run carries on as the
-plain log. The Mac agent shows the same dashboard in its own terminal, with its log under it
-(see "The agent's screen").
+plain log. The Mac app shows the same dashboard in a window, every panel, view and key of it
+(see "The Mac app").
 
 - **Runs:** the first row names every run under `out/`, the oldest first, by when it started
   ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
@@ -388,33 +388,36 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
 | space, `e` | In a replay: pause, and jump to the end. |
-| `q`, Ctrl-C | Stop. Press again to leave at once. (In the agent's screen: stop the capture shown, and the agent goes on; with none, stop the agent.) |
+| `q`, Ctrl-C | Stop. Press again to leave at once. (Not in the Mac app, where Stop tool asks first.) |
 | `?` | The keys. |
 
 A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
 counts in the footer. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
 dashboard without any of it.
 
-## The remote: an Android companion
+## The Mac app, and the remote: an Android companion
 
-`remote/` holds a phone app that shows the run and steers it from anywhere, and the small agent on
-the Mac that keeps it in step:
+`remote/` holds the Mac app (TowerCollect's one window on the Mac), a phone app that shows the run
+and steers it from anywhere, and the agent on the Mac that runs the captures and keeps both in step:
 
 ```
-phone app  <->  Firebase Realtime Database  <->  agent (pnpm agent)  <->  towercollect --remote
+Mac app  <->  agent (on this Mac: 127.0.0.1)  <->  towercollect --remote
+phone app  <->  Firebase Realtime Database  <->  agent    (only while the phone link is on)
 ```
 
 The capture tool itself never touches the network. Under `--remote` it connects to the agent's
 Unix socket (`~/Library/Application Support/towercollect/remote.sock`) and talks to it as it does
 to the dashboard: the run in plain figures, the events that are news, and the dashboard's own
-frames, so the app draws the views the terminal does. The agent mirrors those into the database
-and brings the phone's commands back.
+frames, so the apps draw the views the terminal does. The agent keeps all of it on the Mac for the
+Mac app, mirrors it into the database while the phone link is on, and brings the commands of both
+back. A capture, replay or browse started by hand links to the agent by itself when its socket is
+there (`--no-remote` leaves it alone), so a run started in a terminal is in the Mac app too.
 
 | Part | Where | What it is |
 |---|---|---|
-| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the app share. The Swift copy is `RemoteProtocol.swift`. |
-| The agent | `remote/agent` | Node. Run it in a Terminal tab: `pnpm agent`. |
-| The app | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. |
+| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the apps share. The Swift copy is `RemoteProtocol.swift`. |
+| The agent | `remote/agent` | Node. The Mac app starts it; or run it in a Terminal tab: `pnpm agent`. |
+| The apps | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. One project: Android is the phone app, macOS the Mac app (`src/mac`, `src-tauri/src/mac.rs`). |
 | The database's rules | `remote/firebase` | Each account reads and writes its own data, and only once it has been let in. |
 | The alerts' sender | `remote/firebase/functions` | A Cloud Function: it sends the phone what the agent leaves for it. |
 
@@ -428,18 +431,25 @@ and brings the phone's commands back.
    `authDomain`, `databaseURL`, `projectId`, `appId`). None of them is a secret.
 3. `firebase deploy --only database,functions` in `remote/firebase` (`npm install` in its
    `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 21 or later.
-4. `pnpm install`, then `pnpm agent --login` in a Terminal tab, and leave it running. A capture it
-   starts has that terminal's Screen Recording and Accessibility grants.
+4. `pnpm install`, then open the Mac app (below), turn its **Phone link** on, and sign in in the
+   window the browser opens. (Or `pnpm agent --login` in a Terminal tab, and leave it running: a
+   capture it starts then has that terminal's Screen Recording and Accessibility grants.)
 5. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
    --target aarch64`, then `adb install` the APK it names. Sign in with the account the Mac has.
 
 **Signing in.**
 
+The agent runs signed out: the Mac app and the captures need no account. The **phone link** (the
+sign-in, the database, the phones' commands and alerts) is a switch: the Mac app's header has it,
+and the agent starts with it as it was left. Turned on with no sign-in kept, the agent opens a
+window in the browser to sign in; no window ever opens by itself. An account not let in, a sign-in
+that is no longer good, or another Mac already at work for the account turns it off again, and the
+Mac app says why; the agent goes on (it used to stop).
+
 | Command | Does |
 |---|---|
-| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, and starts the agent. The sign-in is kept in the Mac's Keychain. |
-| `pnpm agent` | Starts the agent signed in as last time. |
-| `pnpm agent --plain` | The same, with its log as plain lines in the terminal in place of the dashboard (`--login --plain` too). |
+| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, starts the agent and turns the phone link on. The sign-in is kept in the Mac's Keychain. |
+| `pnpm agent` | Starts the agent, the phone link as it was left (on, signed in as last time, or off). Its log is plain lines (`--plain` is still taken). |
 | `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is behind the account button on Live.) |
 | `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
 
@@ -532,26 +542,38 @@ it was asked for. (The phone says when it was tapped: one it could not send unti
 as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.
 
-**The agent's screen.** In a terminal the agent shows the dashboard a capture shows (`./capture`'s,
-"The dashboard"), every panel, view and key of it, with one more panel at the bottom, **AGENT LOG**:
-the agent's own lines, coloured as below. It shows the capture that has the agent's line, whether
-the phone started it or it was started by hand with `--remote` (which then has its own dashboard
-too), and a replay under `--remote`; a viewer of past runs started for the phone's Graphs is not
-shown. The screen is a viewer of its own, as the phone is: the view, run and battle it shows are
-its own, apart from the phone's and from those of the capture's own terminal.
+**The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
+in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
+(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view
+of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST WAVES, the run's
+log with its filter (`l`), AGENT LOG; the footer. The keys are the terminal's (`src/mac/keys.ts`,
+held to `dashboard/internal/ui/model_test.go`), but for `q`, which stops nothing. With no capture
+running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
+History open any other. Its other tabs are the phone's Start (with Presets) and History, and Agent:
+how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
+its own, apart from the phone's.
 
-With no capture running the screen is a header (signed in as, the phones online, the database
-when it is not reached) and AGENT LOG filling the rest. `q` and Ctrl-C stop the capture shown, as
-`q` does in the capture's own screen: it reads and writes what it has screenshotted, and the agent
-goes on. With none running they stop the agent. AGENT LOG keeps the last 500 lines; the file has
-every one.
+It finds the agent where the agent writes it listens (`ui.json`, beside `remote.sock`: a port on
+127.0.0.1 and a token made at each start, readable by this user alone; a page of another origin is
+refused). With no agent there it starts one, from `~/code/TowerCollect` (or the `repo` named in
+`mac-app.json` beside `ui.json`, or `TOWER_REPO`), with a login shell's `PATH`. The agent it starts
+is a process of the app's, so a capture the agent starts has the app's Screen Recording and
+Accessibility grants: grant them to TowerCollect once, and sign the app with one identity
+(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Closing
+the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
+stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
+or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
+itself, in the Notification Center: a battle ended, the capture stopped, the reader failing.
 
-The agent builds the dashboard's program as `./capture` does, when its sources are newer (Go is
-needed). Without it, with `--plain`, or with no terminal (a pipe, `TERM=dumb`), the agent writes its
-log as plain lines as before. If the dashboard dies it is started once more; a second time, the log
-goes on as plain lines (its own complaints are in `agent-dash.log` beside `agent.log`).
+```bash
+cd remote/app && pnpm tauri build --bundles app      # src-tauri/target/release/bundle/macos/TowerCollect.app
+pnpm --filter @towercollect/app dev:mac              # the same page in a browser, against a running agent (port 5185)
+```
 
-**What the agent says.** One line to an event, in the screen's AGENT LOG (or the terminal) and in
+The page shown in a browser on the sample frames is `pnpm --filter @towercollect/app dev:fixture`
+at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `agent`).
+
+**What the agent says.** One line to an event, in the Mac app's AGENT LOG, in the terminal it runs in and in
 `~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):
 
 ```
@@ -572,9 +594,8 @@ said. `TOWER_REMOTE_VERBOSE=1` says more.
 (`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
 `TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
 
-**Stopping the agent.** In its screen, `q` or Ctrl-C with no capture running (above). With `--plain`,
-or a Ctrl-C sent to it from elsewhere, Ctrl-C stops the capture the agent started, which saves what
-it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
+**Stopping the agent.** From the Mac app's menu bar item, or Ctrl-C in the terminal it was started
+in: Ctrl-C stops the capture the agent started, which saves what it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
 A capture started in a terminal of its own goes on, and so does any when the agent's terminal is
 closed; the log says so.
 
@@ -1990,10 +2011,11 @@ of your own game. `.gitignore` keeps them out of git, with the drawings learned 
 upgrade presets and the generated upgrade table. The tool makes no network requests (the first
 `swift build` and `pnpm install` fetch their packages).
 
-The remote is the one exception, and only when you run it: the agent (`pnpm agent`) sends the
-run's figures, its graphs' data and the summaries of your past runs to a Firebase database, which
-only the account you sign in with can read, and whoever owns the Firebase project. No screenshot
-leaves the Mac. Without the agent running, nothing does.
+The phone link is the one exception, and only while it is on: the agent sends the run's figures,
+its graphs' data and the summaries of your past runs to a Firebase database, which only the account
+you sign in with can read, and whoever owns the Firebase project. No screenshot leaves the Mac.
+With the link off (the Mac app's switch), the agent serves the Mac app on 127.0.0.1 alone, and
+nothing leaves the Mac.
 
 ## License
 

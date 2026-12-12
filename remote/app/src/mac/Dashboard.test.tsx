@@ -21,7 +21,7 @@ function data(view: MacData['frames']['view'] = null): MacData {
   return {
     link: { up: true }, agent: null,
     frames: { hello: frames.hello, status: frames.status, panels: frames.panels, view, detail: null },
-    log: frames.log?.lines ?? [], agentLog: [{ at: 0, area: 'agent', text: 'the agent is up' }],
+    log: frames.log?.lines ?? [], agentLog: [{ at: 0, area: 'agent', text: 'the agent is up' }], events: [],
   };
 }
 

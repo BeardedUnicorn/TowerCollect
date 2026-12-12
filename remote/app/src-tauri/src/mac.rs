@@ -1,0 +1,217 @@
+// The Mac app's own side: the agent found, or started, and the window kept with the menu bar.
+//
+// The agent (remote/agent) runs the captures and serves the window on 127.0.0.1, writing where to
+// ui.json (its port and a token). The page asks here where that is (`mac_link_place`): ui.json is
+// read and the port tried; with no agent there, one is started, as `pnpm agent` would be, from the
+// TowerCollect folder (~/code/TowerCollect, or the `repo` in mac-app.json beside ui.json, or
+// TOWER_REPO). It is started as a process of this app's, so a capture it starts has this app's
+// Screen Recording and Accessibility grants; and it is left running when the app quits (a capture
+// goes on with it), to be found again the next time. The menu bar's item can stop it.
+//
+// Closing the window hides it: the app, the agent and the capture go on, and the Dock or the menu
+// bar shows it again.
+
+use std::fs::{self, OpenOptions};
+use std::net::{SocketAddr, TcpStream};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, Runtime, State};
+
+/// What ui.json holds (remote/protocol: MacLinkPlace).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Place {
+  port: u16,
+  token: String,
+  pid: u32,
+  v: u32,
+}
+
+/// The agent this app started, and when: one is not started again within half a minute.
+#[derive(Default)]
+pub struct Agent {
+  started: Mutex<Option<(Child, Instant)>>,
+}
+
+fn home() -> PathBuf {
+  std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+}
+
+/// Where the agent keeps its files: its log, ui.json, the socket.
+fn support() -> PathBuf {
+  std::env::var_os("TOWER_REMOTE_SUPPORT").map(PathBuf::from).unwrap_or_else(|| home().join("Library/Application Support/towercollect"))
+}
+
+/// The TowerCollect folder the agent is run from.
+fn repo() -> PathBuf {
+  if let Some(given) = std::env::var_os("TOWER_REPO") {
+    return PathBuf::from(given);
+  }
+  #[derive(Deserialize)]
+  struct Settings {
+    repo: Option<String>,
+  }
+  if let Ok(text) = fs::read_to_string(support().join("mac-app.json")) {
+    if let Ok(Settings { repo: Some(repo) }) = serde_json::from_str::<Settings>(&text) {
+      return PathBuf::from(repo.replacen('~', &home().to_string_lossy(), 1));
+    }
+  }
+  home().join("code/TowerCollect")
+}
+
+/// The PATH a login shell has: an app started from the Finder has only the system's, and the
+/// agent and ./capture need node, pnpm's tools and Go.
+fn login_path() -> String {
+  let found = Command::new("/bin/zsh").args(["-lc", "printf %s \"$PATH\""]).output().ok().filter(|out| out.status.success()).map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+  found.filter(|path| !path.is_empty()).unwrap_or_else(|| "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string())
+}
+
+fn node(path: &str) -> Option<PathBuf> {
+  if let Some(given) = std::env::var_os("TOWER_NODE") {
+    return Some(PathBuf::from(given));
+  }
+  path.split(':').map(|dir| PathBuf::from(dir).join("node")).find(|candidate| candidate.is_file())
+}
+
+/// ui.json, when its agent answers on its port.
+fn place() -> Option<Place> {
+  let text = fs::read_to_string(support().join("ui.json")).ok()?;
+  let place: Place = serde_json::from_str(&text).ok()?;
+  let address = SocketAddr::from(([127, 0, 0, 1], place.port));
+  TcpStream::connect_timeout(&address, Duration::from_millis(300)).ok()?;
+  Some(place)
+}
+
+impl Agent {
+  /// Starts the agent unless this app started one in the last half minute that is still running.
+  fn start(&self) -> Result<(), String> {
+    let mut started = self.started.lock().map_err(|_| "the agent's lock is poisoned".to_string())?;
+    if let Some((child, at)) = started.as_mut() {
+      let running = matches!(child.try_wait(), Ok(None));
+      if running || at.elapsed() < Duration::from_secs(30) {
+        return Ok(());
+      }
+    }
+    let repo = repo();
+    let path = login_path();
+    let node = node(&path).ok_or_else(|| "node was not found (set TOWER_NODE, or install it with Homebrew)".to_string())?;
+    let tsx = repo.join("node_modules/tsx/dist/cli.mjs");
+    let main = repo.join("remote/agent/src/main.ts");
+    if !main.is_file() || !tsx.is_file() {
+      return Err(format!("the agent is not in {} (pnpm install there, or name the folder in mac-app.json)", repo.display()));
+    }
+    let _ = fs::create_dir_all(support());
+    let log = OpenOptions::new().create(true).append(true).open(support().join("agent-app.log")).map_err(|problem| problem.to_string())?;
+    let child = Command::new(node)
+      .arg(tsx)
+      .arg(main)
+      .current_dir(&repo)
+      .env("PATH", path)
+      .stdin(Stdio::null())
+      .stdout(log.try_clone().map_err(|problem| problem.to_string())?)
+      .stderr(log)
+      // Its own group: what is sent to this app is not sent to it, and it outlives the app.
+      .process_group(0)
+      .spawn()
+      .map_err(|problem| problem.to_string())?;
+    *started = Some((child, Instant::now()));
+    Ok(())
+  }
+}
+
+/// Where the agent listens, or null while there is none; with none, one is started.
+#[tauri::command]
+fn mac_link_place(agent: State<'_, Agent>) -> Result<Option<Place>, String> {
+  if let Some(found) = place() {
+    return Ok(Some(found));
+  }
+  agent.start()?;
+  Ok(None)
+}
+
+/// The menu bar item's title: how the run stands, in a few words.
+#[tauri::command]
+fn mac_tray<R: Runtime>(app: AppHandle<R>, text: String) {
+  if let Some(tray) = app.tray_by_id("main") {
+    let _ = tray.set_title(Some(text));
+  }
+}
+
+/// An alert in the Notification Center: a battle ended, the capture stopped, the reader is failing.
+#[tauri::command]
+fn mac_notify(title: String, body: String) {
+  let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+  let script = format!("display notification {} with title {}", quoted(&body), quoted(&title));
+  let _ = Command::new("/usr/bin/osascript").args(["-e", &script]).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+}
+
+fn show<R: Runtime>(app: &AppHandle<R>) {
+  if let Some(window) = app.get_webview_window("main") {
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+  }
+}
+
+/// The agent asked to leave (it stops a capture it started only on Ctrl-C, so a capture goes on).
+fn stop_agent() {
+  if let Ok(text) = fs::read_to_string(support().join("ui.json")) {
+    if let Ok(found) = serde_json::from_str::<Place>(&text) {
+      let _ = Command::new("/bin/kill").args(["-TERM", &found.pid.to_string()]).status();
+    }
+  }
+}
+
+pub fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+  tauri::generate_handler![mac_link_place, mac_tray, mac_notify]
+}
+
+/// The menu bar item, and the window that hides when it is closed.
+pub fn setup<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
+  app.manage(Agent::default());
+  let open = MenuItem::with_id(app, "show", "Show TowerCollect", true, None::<&str>)?;
+  let leave = MenuItem::with_id(app, "quit", "Quit (the agent and a capture go on)", true, None::<&str>)?;
+  let stop = MenuItem::with_id(app, "stop", "Stop the agent and quit", true, None::<&str>)?;
+  let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &leave, &stop])?;
+  let mut tray = TrayIconBuilder::with_id("main").menu(&menu).title("TowerCollect").tooltip("TowerCollect");
+  if let Some(icon) = app.default_window_icon() {
+    tray = tray.icon(icon.clone());
+  }
+  tray
+    .on_menu_event(|app, event| match event.id.as_ref() {
+      "show" => show(app),
+      "quit" => app.exit(0),
+      "stop" => {
+        stop_agent();
+        app.exit(0);
+      }
+      _ => {}
+    })
+    .build(app)?;
+  if let Some(window) = app.get_webview_window("main") {
+    let hidden = window.clone();
+    window.on_window_event(move |event| {
+      if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        api.prevent_close();
+        let _ = hidden.hide();
+      }
+    });
+  }
+  Ok(())
+}
+
+/// The Dock icon clicked with the window hidden shows it again.
+pub fn reopened<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
+  #[cfg(target_os = "macos")]
+  if let tauri::RunEvent::Reopen { .. } = event {
+    show(app);
+  }
+  #[cfg(not(target_os = "macos"))]
+  let _ = (app, event);
+}

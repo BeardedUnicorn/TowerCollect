@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   branch, dashboardProtocolVersion, macBranch, macDevice, type AgentLogLine, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashLogLine,
-  type DashPanels, type DashShow, type DashStatus, type DashViewFrame, type MacAgentState, type RemoteStatus, type RunSummary, type WidgetSummary,
+  type DashPanels, type DashShow, type DashStatus, type DashViewFrame, type MacAgentState, type RemoteEvent, type RemoteStatus, type RunSummary, type WidgetSummary,
 } from '@towercollect/protocol';
 import { emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
 import type { LinkState, MacConnection } from './link';
@@ -27,6 +27,8 @@ export interface MacData {
   /// The run's log (capture.log) as the viewer is sent it: of the run shown, from its start.
   log: DashLogLine[];
   agentLog: AgentLogLine[];
+  /// The run's events that are news (as the phone is told them), the newest last.
+  events: RemoteEvent[];
 }
 
 /// What the Mac app asks of the tool as its viewer: the view it shows, and the steps between battles and runs.
@@ -80,7 +82,7 @@ export function takeFrame(frames: MacFrames, log: DashLogLine[], frame: { type: 
 
 export function useMacRemote(connection: MacConnection): { remote: Remote; mac: MacData; viewer: MacViewer } {
   const [data, setData] = useState<RemoteData>({ ...emptyData, access: 'ok' });
-  const [mac, setMac] = useState<MacData>({ link: connection.state, agent: null, frames: emptyFrames, log: [], agentLog: [] });
+  const [mac, setMac] = useState<MacData>({ link: connection.state, agent: null, frames: emptyFrames, log: [], agentLog: [], events: [] });
 
   useEffect(() => {
     const patch = (part: Partial<RemoteData>) => setData((before) => ({ ...before, ...part }));
@@ -108,6 +110,10 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
           .slice(0, 30),
       })),
       connection.onFrame((frame) => setMac((before) => ({ ...before, ...takeFrame(before.frames, before.log, frame) }))),
+      connection.added(branch.events, (_key, value) => setMac((before) => {
+        const events = before.events.concat([value as RemoteEvent]);
+        return { ...before, events: events.length > 100 ? events.slice(events.length - 100) : events };
+      })),
       connection.onAgentLog((lines) => setMac((before) => {
         const all = before.agentLog.concat(lines);
         return { ...before, agentLog: all.length > agentLogKept ? all.slice(all.length - agentLogKept) : all };

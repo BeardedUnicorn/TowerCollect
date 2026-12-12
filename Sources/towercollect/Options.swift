@@ -58,8 +58,11 @@ struct Options: Sendable {
     var browse = false
     var browseDir: String? = nil
     /// --remote: the socket of the Mac agent (remote/agent) the run is told to and commanded
-    /// from, for the phone's companion app. Nil is no remote.
+    /// from, for the Mac app and the phone's. Nil is no remote. A capture, replay or browse run by
+    /// hand links to the agent by itself when its socket is there (`linkToTheAgent`), unless
+    /// --no-remote.
     var remote: String? = nil
+    var noRemote = false
     /// --card-preset NAME: switch the game's card preset from its main menu, and end.
     var cardPresetOnce: String? = nil
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
@@ -132,6 +135,14 @@ struct Options: Sendable {
     var noHealthTrace = false
 }
 
+
+/// Whether a run started without --remote links to the agent: its socket is there (the agent is
+/// running, or was), and the environment does not say otherwise (TOWER_NO_REMOTE=1, for tests).
+func linkToTheAgent(_ socket: String) -> Bool {
+    guard environment["TOWER_NO_REMOTE"] == nil else { return false }
+    var status = stat()
+    return lstat(socket, &status) == 0 && (status.st_mode & S_IFMT) == S_IFSOCK
+}
 
 func fail(_ message: String) -> Never {
     var message = message
@@ -265,6 +276,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The socket is optional: the agent's own place when none is named.
             options.remote = defaultRemoteSocket
             if let next = args.first, !next.hasPrefix("--") { options.remote = args.removeFirst() }
+        case "--no-remote": options.noRemote = true
         case "--card-preset":
             let name = try value(flag).trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { throw OptionError("--card-preset needs the name of a card preset") }
@@ -400,6 +412,12 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.remote != nil, let mode = arguments.first(where: { oneOff.contains($0) && !["--replay", "--browse"].contains($0) }) {
         throw OptionError("--remote does not go with \(mode)")
     }
+    if options.noRemote, options.remote != nil { throw OptionError("--no-remote does not go with --remote") }
+    // Run by hand, a capture (or a replay, or a browse) is shown in the Mac app: it links to the
+    // agent by itself when the agent's socket is there (a socket nobody answers on is tried now and
+    // then, as one the agent left).
+    let linkable = !given.contains("--once") && (given.isDisjoint(with: oneOff) || options.replay != nil || options.browse) && options.render == nil
+    if options.remote == nil, !options.noRemote, linkable, linkToTheAgent(defaultRemoteSocket) { options.remote = defaultRemoteSocket }
     // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
     // A driven run watches the battle screen on every frame (Home.swift); its interval, half a
     // second, is only how long the wave may go unread before a jump in it counts as unseen
