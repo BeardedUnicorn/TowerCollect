@@ -322,6 +322,8 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
         try? FileManager.default.removeItem(atPath: path)
         return
     }
+    // A boss wave, for Demon Mode's timing (DemonMode.swift); taken by the driver with the counts.
+    if options.stats, (waveRecord(reading).chances["Boss"] ?? 0) > 0 { bossSightings.withLock { $0.append(wave) } }
     if watchedWave == nil || watchedWave!.tier != tier || watchedWave!.wave != wave {
         flushHeld()
         watchedWave = (tier, wave)

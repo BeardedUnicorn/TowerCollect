@@ -116,6 +116,66 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(back.look(button: nil, health: nil, knownMax: nil, healthReadable: true, at: at.addingTimeInterval(4)) == .hold)
     }
 
+    /// Second Wind seen at `wave`, with these boss waves read off WAVE INFO.
+    private func armedAt(_ wave: Int, bosses: [Int]) -> DemonWatch {
+        var watch = DemonWatch()
+        for boss in bosses { watch.sawBoss(wave: boss) }
+        _ = watch.saw(sighting(0, 0, wave: wave - 1))
+        _ = watch.saw(sighting(1, 0, wave: wave))
+        return watch
+    }
+
+    // T14 (2026-12-11): bosses at 9, 18 ... 54; the W54 boss took the whole 42B buffer and Second
+    // Wind fired, seen at W55. The W63 boss is met by tapping as W62 begins, health full.
+    @Test func withBossesEveryNineWavesItIsTappedTheWaveBeforeTheNextBoss() {
+        var watch = armedAt(55, bosses: [9, 18, 27, 36, 45, 54])
+        #expect(watch.nextBossWave(after: 55) == 63)
+        let full = bar("42.38B", "6.95B")
+        #expect(watch.look(button: .enabled, health: full, knownMax: "6.95B", healthReadable: true, at: at, wave: 56) == .hold)
+        #expect(watch.look(button: .enabled, health: full, knownMax: "6.95B", healthReadable: true, at: at, wave: 61) == .hold)
+        #expect(watch.look(button: .enabled, health: full, knownMax: "6.95B", healthReadable: true, at: at, wave: 62) == .tap("boss due at wave 63"))
+        // Whichever comes first: a dip under half before then still taps.
+        var early = armedAt(55, bosses: [36, 45, 54])
+        #expect(early.look(button: .enabled, health: bar("2.00B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 57) == .tap("health 28% (2.00B / 7.00B)"))
+        // A disabled button is still waited for.
+        var disabled = armedAt(55, bosses: [36, 45, 54])
+        #expect(disabled.look(button: .disabled, health: full, knownMax: "6.95B", healthReadable: true, at: at, wave: 62) == .waiting)
+    }
+
+    // Second Wind seen on the boss wave itself, or the wave after, meets the boss after that; a
+    // boss wave the panel was not read for is stepped over.
+    @Test func theNextBossIsTheOneAfterTheSecondWind() {
+        #expect(armedAt(63, bosses: [36, 45, 54, 63]).nextBossWave(after: 63) == 72)
+        #expect(armedAt(64, bosses: [36, 45, 54]).nextBossWave(after: 64) == 72)
+        var missed = armedAt(64, bosses: [36, 45, 54])
+        #expect(missed.look(button: .enabled, health: bar("40.00B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 64) == .hold)
+        #expect(missed.look(button: .enabled, health: bar("40.00B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 71) == .tap("boss due at wave 72"))
+    }
+
+    @Test func otherSpacingsTournamentsAndTooFewBossesKeepTheHealthRule() {
+        let full = bar("40.00B", "7.00B")
+        // Bosses every 10 waves (below Tier 14).
+        var ten = armedAt(55, bosses: [30, 40, 50])
+        #expect(ten.nextBossWave(after: 55) == nil)
+        #expect(ten.look(button: .enabled, health: full, knownMax: "7.00B", healthReadable: true, at: at, wave: 59) == .hold)
+        // A tournament.
+        var tournament = armedAt(55, bosses: [36, 45, 54])
+        #expect(tournament.look(button: .enabled, health: full, knownMax: "7.00B", healthReadable: true, at: at, wave: 62, tournament: true) == .hold)
+        // Two boss waves are not enough, nor three with one misread among them.
+        #expect(armedAt(55, bosses: [45, 54]).nextBossWave(after: 55) == nil)
+        #expect(armedAt(55, bosses: [36, 45, 50]).nextBossWave(after: 55) == nil)
+        // No wave known.
+        var noWave = armedAt(55, bosses: [36, 45, 54])
+        #expect(noWave.look(button: .enabled, health: full, knownMax: "7.00B", healthReadable: true, at: at) == .hold)
+    }
+
+    @Test func aNewBattleForgetsTheBossWaves() {
+        var watch = armedAt(55, bosses: [36, 45, 54])
+        watch.newBattle()
+        #expect(watch.bossWaves.isEmpty)
+        #expect(watch.nextBossWave(after: 0) == nil)
+    }
+
     // Held for a health it cannot see, the battle could be lost with Demon Mode unused.
     @Test func aBarThatCannotBeReadDoesNotHoldItBack() {
         var none = armed()

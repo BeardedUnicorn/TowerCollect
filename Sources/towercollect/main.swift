@@ -147,7 +147,8 @@
 //   --demon-on-second-wind On by default (--no-demon: off). When Second Wind fires (its count in
 //                          STATS rises, read with Utility each wave), watch Demon Mode's button
 //                          from the battle screen and tap it once it is enabled and the health is
-//                          under half. Off for a battle whose card preset has no Second Wind or no
+//                          under half, or (bosses every 9 waves, as on Tier 14 and up, outside a
+//                          tournament) at the wave before the next boss. Off for a battle whose card preset has no Second Wind or no
 //                          Demon Mode, by the game's export.
 //   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
 //                          folder, and whether it is enabled.

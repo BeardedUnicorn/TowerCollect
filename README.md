@@ -12,7 +12,8 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-â
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - record a tournament's heat, which it has in place of perks (`--perk-list`);
 - record each time Second Wind and Demon Mode fire, and once Second Wind has, tap Demon Mode when
-  the tower's health falls under half (`--demon-on-second-wind`);
+  the tower's health falls under half, or where bosses come every 9 waves at the wave before the
+  next boss (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
 A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
@@ -1513,6 +1514,19 @@ cycle still opens the modal for its four or five seconds, when the bar is out of
 upgrade visit pauses the game, so the health cannot fall during it. `demonModeArmed` marks the
 watch's start. (Until 2026-12-05, when the tool stayed on STATS, the modal was kept closed for the
 watch and STATS, WAVE INFO, Utility, the sweeps, gems and perks waited.)
+
+**At the wave before a boss.** Where the battle's bosses come every 9 waves (Tier 14 and up: WAVE
+INFO shows Boss 100% at waves 9, 18, 27 ...), the button is also tapped, enabled, once the wave
+before the next boss begins; whichever of the two comes first. A T14 boss lands one hit and dies
+to Thorns, and that hit takes the whole overheal buffer at once, so the health never shows under
+half before the tower dies: in the nine T14 battles of 2026-12-06 to 11 Demon Mode never fired,
+and on 2026-12-11 it was tapped at "health 0% (0 / 7.26B)". At level 1 Demon Mode lasts 180 s,
+about five T14 waves, so tapped a wave ahead the boss's hit falls inside it. The next boss is the
+first wave after the one Second Wind was seen at that the boss waves fall on, counted from the
+last three boss waves the panel showed, which must be 9 apart (one misread Chance does not set
+it; a boss wave the panel missed is stepped over). The tap's `reason` is "boss due at wave N".
+Tournaments, and tiers whose bosses come every 10 waves, keep the health rule alone: a T7 farm
+dies to Ranged and Basic, where the tap at 48% fired Demon Mode (2026-12-09).
 
 The button is the square right of the Nuke's, with a demon's horns in it, and it is found by its
 frame's colour: a light pink in a magenta glow when it is enabled, a dull mauve when it is
