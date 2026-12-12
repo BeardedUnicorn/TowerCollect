@@ -204,6 +204,16 @@ extension SharedStateTests {
         #expect(read?.rows.map(\.name) == ["Skip Decay", "Skip Reduction - Multiply", "More Bosses"] && read?.rows.map(\.value) == [1, 1, 1])
     }
 
+    /// A rank the game has not fetched yet is said to be missing, not left out silently (the
+    /// second entry of the tournament of 2026-12-11, out/2026-12-11T20-22-00/battle-ended.png).
+    @Test func aRankNotShownYetIsSaidSo() {
+        func word(_ text: String, _ y: CGFloat) -> Word { Word(text: text, box: CGRect(x: 0.3, y: y, width: 0.4, height: 0.03)) }
+        let pending = gameStats([word("TOURNAMENT STATS", 0.78), word("Gold League", 0.72), word("currently at rank: ...", 0.57)])
+        #expect(pending["rank"] == nil && pending["rankShown"] as? Bool == false)
+        let shown = gameStats([word("TOURNAMENT STATS", 0.78), word("Gold League", 0.72), word("currently at rank: 5", 0.57)])
+        #expect(shown["rank"] as? Int == 5 && shown["rankShown"] == nil)
+    }
+
     /// The box the tournament battle of 2026-12-05 02:07 ended on, kept with the tests.
     @Test func theKeptTournamentEndBoxIsRead() throws {
         let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/tournament-stats.png").path

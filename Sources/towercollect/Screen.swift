@@ -186,6 +186,9 @@ func gameStats(_ words: [Word]) -> [String: Any] {
     if let killed = found(#"^Killed\s*By\b"#, in: words) { said["killedBy"] = killed.text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^Killed\s*By\s*"#, with: "", options: [.regularExpression, .caseInsensitive]) }
     if let m = words.lazy.compactMap({ firstMatch(#"^(\w+)\s*League$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }).first { said["league"] = m[1] }
     if let m = words.lazy.compactMap({ firstMatch(#"\brank\s*:?\s*(\d+)\s*$"#, in: $0.text) }).first, let rank = Int(m[1]) { said["rank"] = rank }
+    // "currently at rank: ...": the game has not fetched the rank yet. After a tournament's first
+    // battle it can stay so for longer than the driver waits (2026-12-11 21:28, a second entry).
+    else if words.contains(where: { firstMatch(#"\brank\s*:?\s*(\.{2,}|…)\s*$"#, in: $0.text) != nil }) { said["rankShown"] = false }
     if let coins = figureUnder(#"^coins\s*earned$"#, in: words) { said["coinsEarned"] = coins }
     if let coins = figureUnder(#"^ad\s*coins\s*earned$"#, in: words) { said["adCoinsEarned"] = coins }
     return said
