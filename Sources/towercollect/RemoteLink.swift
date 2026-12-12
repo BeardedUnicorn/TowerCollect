@@ -1,12 +1,13 @@
 // The line to the Mac agent (remote/agent), for the phone's companion app.
 //
 // Under --remote this tool connects to the agent's Unix socket and keeps it told: the run in
-// plain figures, the events that are news, and, for the viewer the agent speaks for, the same
-// frames the dashboard is sent (RemoteProtocol.swift). The agent's commands come back and are
-// acted on as the dashboard's keys are. The agent may not be there, or may go and come back:
-// the socket is tried again every few seconds, and a run is never held up for it.
+// plain figures, the events that are news, and, for the two viewers the agent speaks for (the
+// phone, and the agent's own screen in its terminal), the same frames the dashboard is sent
+// (RemoteProtocol.swift). The agent's screen is sent the run's log too. The agent's commands come
+// back and are acted on as the dashboard's keys are. The agent may not be there, or may go and
+// come back: the socket is tried again every few seconds, and a run is never held up for it.
 //
-// The viewer has a view, a run and a battle of its own, apart from the terminal's. (The run
+// Each viewer has a view, a run and a battle of its own, apart from the terminal's. (The run
 // library holds one opened run at a time: a terminal and a phone that each open a different
 // earlier run take it from one another, and the terminal, which asks ten times a second, keeps it.)
 
@@ -51,6 +52,29 @@ import Synchronization
     }
 }
 
+/// What one of the agent's viewers has asked for and been sent.
+struct RemoteViewer {
+    let name: RemoteViewerName
+    /// Whether the agent has asked for its frames ("ready").
+    var viewing = false
+    var show = DashShow()
+    var scope = ShownScope()
+    var saidHelloFor: String? = ""
+    /// The last line sent of each kind of frame: one that has not changed is not sent again.
+    var sent: [String: Data] = [:]
+    /// The last line of the run's log it was sent (the agent's screen alone is sent the log).
+    var loggedTo = -1
+
+    init(_ name: RemoteViewerName) { self.name = name }
+
+    /// Everything is sent again, from hello on.
+    mutating func startOver() {
+        sent = [:]
+        saidHelloFor = ""
+        loggedTo = -1
+    }
+}
+
 /// A count that threads share.
 private final class WriteCount: Sendable {
     let count = Atomic<Int>(0)
@@ -82,11 +106,9 @@ final class RemoteLink {
     /// Set by everything that changes the model (`modelChanged`).
     var dirty = true
     private var lastFlush = Date.distantPast
-    /// Whether the agent has asked for the dashboard's frames ("ready").
-    private var viewing = false
-    private var show = DashShow()
-    private var scope = ShownScope()
-    private var saidHelloFor: String? = ""
+    /// The phone's and the agent's screen's, by `RemoteViewerName`.
+    private var viewers = RemoteViewerName.allCases.map(RemoteViewer.init)
+    /// The run's figures last sent ("remoteStatus", "catalog"), which are no viewer's.
     private var sent: [String: Data] = [:]
     private var timer: DispatchSourceTimer? = nil
     private var patience = ViewerPatience(since: Date())
@@ -95,10 +117,10 @@ final class RemoteLink {
     /// Events not yet sent because the agent was away: the newest few are told when it is back.
     private var held: [RemoteEvent] = []
 
-    /// The run the viewer has opened, when it is not the capture's own.
-    var openRun: String? { scope.run }
+    /// A run a viewer has opened, when it is not the capture's own.
+    var openRun: String? { viewers.lazy.compactMap(\.scope.run).first }
 
-    private var shownModel: CaptureModel { scope.run.flatMap { runLibrary?.opened($0) } ?? dashboardModel }
+    private func shownModel(_ scope: ShownScope) -> CaptureModel { scope.run.flatMap { runLibrary?.opened($0) } ?? dashboardModel }
     private var homeRun: String? { runLibrary?.run(of: (dashboardModel.folder as NSString).lastPathComponent)?.id }
 
     init(path: String) {
@@ -151,9 +173,11 @@ final class RemoteLink {
     private func connected(_ descriptor: Int32, _ from: Int) {
         socket = descriptor
         generation = from
-        viewing = false
         sent = [:]
-        saidHelloFor = ""
+        for index in viewers.indices {
+            viewers[index].viewing = false
+            viewers[index].startOver()
+        }
         let model = dashboardModel
         send(dashboardLine(RemoteHello(pid: getpid(), mode: model.browsing ? "browse" : model.replaying ? "replay" : "capture", folder: model.folder)))
         for event in held { send(dashboardLine(RemoteEventLine(event: event))) }
@@ -167,7 +191,7 @@ final class RemoteLink {
         guard from == generation else { return }
         patience.gone(at: Date())
         socket = -1
-        viewing = false
+        for index in viewers.indices { viewers[index].viewing = false }
     }
 
     // MARK: What the agent says
@@ -187,16 +211,16 @@ final class RemoteLink {
             request = read
         }
         patience.heard()
+        let viewer = RemoteViewerName(asked: request.viewer).rawValue
         switch request.type {
         case "ready":
             // The frames are the dashboard's: an agent of another version of them is told the
             // run's figures and takes commands, and is sent no frames.
-            viewing = request.v == dashboardProtocolVersion
-            sent = sent.filter { $0.key == "remoteStatus" || $0.key == "catalog" }
-            saidHelloFor = ""
+            viewers[viewer].viewing = request.v == dashboardProtocolVersion
+            viewers[viewer].startOver()
             flush()
         case "show":
-            if let asked = request.show { show = asked }
+            if let asked = request.show { viewers[viewer].show = asked }
             flush()
         case "cmd":
             command(request)
@@ -208,6 +232,7 @@ final class RemoteLink {
 
     private func command(_ request: RemoteRequest) {
         let name = request.name ?? ""
+        let viewer = RemoteViewerName(asked: request.viewer).rawValue
         func reply(_ state: String, _ message: String? = nil) {
             if let id = request.id { send(dashboardLine(RemoteReply(id: id, state: state, message: message))) }
         }
@@ -219,13 +244,14 @@ final class RemoteLink {
                 reply("done", name == "pause" ? "the game is paused when the step in hand is done" : name == "stop" ? "the tool stops when the look in hand is done; the game is left as it is" : nil)
             }
         case "battleBefore", "battleAfter", "runBefore", "runAfter", "open", "home":
-            scope.apply(name, show: request.show ?? show, battles: shownModel.battles.count, runs: runLibrary?.runs ?? [], home: homeRun)
+            let battles = shownModel(viewers[viewer].scope).battles.count
+            viewers[viewer].scope.apply(name, show: request.show ?? viewers[viewer].show, battles: battles, runs: runLibrary?.runs ?? [], home: homeRun)
             reply("done")
         case "openRun":
             // A run by its id, from the phone's history: the capture's own run is "home".
             guard let id = request.args?.name, let run = runLibrary?.runs.first(where: { $0.id == id }) else { return reply("failed", "that run is not among the runs known") }
-            scope.run = run.id == homeRun ? nil : run.id
-            scope.battle = nil
+            viewers[viewer].scope.run = run.id == homeRun ? nil : run.id
+            viewers[viewer].scope.battle = nil
             reply("done")
         case _ where driverCommandNames.contains(name):
             // The capture thread's to do, between its steps (RemoteCommands.swift).
@@ -282,31 +308,64 @@ final class RemoteLink {
         sendChanged("remoteStatus", dashboardLine(RemoteStatusLine(status: live.remoteStatus(facts: facts))))
         sendChanged("catalog", dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets,
                                                            tier: live.latest?.tier)))
-        if viewing {
-            var model = live
-            if let run = scope.run {
-                if let opened = runLibrary?.open(run) { model = opened } else { scope.run = nil }
-            }
-            // (The terminal's own opened run is left to it.)
-            if scope.run == nil, dashboardLink?.openRun == nil { runLibrary?.close() }
-            model.now = live.now
-            scope.settle(battles: model.battles.count)
-            if saidHelloFor != scope.run {
-                saidHelloFor = scope.run
-                sent = sent.filter { $0.key == "remoteStatus" || $0.key == "catalog" }
-                send(dashboardLine(model.dashHello(motion: false)))
-            }
-            if let library = runLibrary {
-                model.runsKnown = library.known(shown: scope.run ?? homeRun, liveBattles: library.live == nil ? nil : live.battles)
-            }
-            model.withBattle(scope.battle) {
-                sendChanged("status", dashboardLine(model.dashStatus(live: live, scope: scope.text)))
-                sendChanged("panels", dashboardLine(model.dashPanels()))
-                sendChanged("view", dashboardLine(model.dashView(show)))
-                if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { sendChanged("detail", dashboardLine(detail)) }
-            }
+        for index in viewers.indices where viewers[index].viewing {
+            var viewer = viewers[index]
+            flush(&viewer, live: live, others: viewers.indices.contains { $0 != index && viewers[$0].scope.run != nil })
+            viewers[index] = viewer
         }
         if live.finished, dashboardLink == nil { finish() }
+    }
+
+    /// Sends one viewer what has changed for it. `others`: another of the agent's viewers has a
+    /// run of its own opened.
+    private func flush(_ viewer: inout RemoteViewer, live: CaptureModel, others: Bool) {
+        var model = live
+        if let run = viewer.scope.run {
+            if let opened = runLibrary?.open(run) { model = opened } else { viewer.scope.run = nil }
+        }
+        // (A run the terminal's own dashboard, or the agent's other viewer, has opened is left to it.)
+        if viewer.scope.run == nil, dashboardLink?.openRun == nil, !others { runLibrary?.close() }
+        model.now = live.now
+        viewer.scope.settle(battles: model.battles.count)
+        // The agent's screen has its frames inside a line of its own; the phone's go as they are.
+        let terminal = viewer.name == .terminal
+        func line<Frame: Encodable>(_ frame: Frame) -> Data {
+            terminal ? dashboardLine(RemoteTerminalFrame(frame: frame)) : dashboardLine(frame)
+        }
+        var sent = viewer.sent
+        func changed(_ kind: String, _ line: Data) {
+            guard sent[kind] != line else { return }
+            sent[kind] = line
+            send(line)
+        }
+        if viewer.saidHelloFor != viewer.scope.run {
+            // Another run is said hello for again: its folder, its log, and nothing of the last one's.
+            viewer.saidHelloFor = viewer.scope.run
+            sent = [:]
+            viewer.loggedTo = -1
+            // (The agent's screen moves as the capture's own does; the phone draws no motion.)
+            send(line(model.dashHello(motion: terminal && dashboardMotion)))
+        }
+        if terminal {
+            let lines = model.dashLog(after: viewer.loggedTo)
+            if let last = lines.last {
+                viewer.loggedTo = last.id
+                for start in stride(from: 0, to: lines.count, by: 500) {
+                    send(line(DashLog(lines: Array(lines[start..<min(lines.count, start + 500)]))))
+                }
+            }
+        }
+        if let library = runLibrary {
+            model.runsKnown = library.known(shown: viewer.scope.run ?? homeRun, liveBattles: library.live == nil ? nil : live.battles)
+        }
+        let show = viewer.show, scope = viewer.scope
+        model.withBattle(scope.battle) {
+            changed("status", line(model.dashStatus(live: live, scope: scope.text)))
+            changed("panels", line(model.dashPanels()))
+            changed("view", line(model.dashView(show)))
+            if show.detail >= 0, let detail = model.dashDetail(back: show.detail) { changed("detail", line(detail)) }
+        }
+        viewer.sent = sent
     }
 
     private func sendChanged(_ kind: String, _ line: Data) {

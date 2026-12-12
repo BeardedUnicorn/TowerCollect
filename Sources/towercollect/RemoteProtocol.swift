@@ -6,17 +6,20 @@
 //
 //   - the run in plain figures (`RemoteStatus`), what it can choose between (`RemoteCatalog`),
 //     the events that are news, and what became of each command;
-//   - the dashboard's own frames (hello, status, panels, view, detail), for a viewer of its own:
-//     the app draws the views the terminal does, from the same frames.
+//   - the dashboard's own frames (hello, status, panels, view, detail), for the agent's two
+//     viewers: the phone's, whose frames go as they are (the app draws the views the terminal
+//     does, from the same frames), and the agent's own screen in its terminal, whose frames go
+//     inside {"type":"terminal","frame":…} and with the run's log besides.
 //
 // What comes back is the dashboard's requests ("ready", "show", "cmd"), a command carrying the
-// id the phone gave it. The TypeScript copy of these shapes is remote/protocol/protocol.ts;
+// id the phone gave it, and a request of the agent's screen saying so (`viewer: "terminal"`). The TypeScript copy of these shapes is remote/protocol/protocol.ts;
 // `remoteProtocolVersion` goes up when a field changes its meaning.
 
 import Foundation
 import Synchronization
 
-let remoteProtocolVersion = 1
+/// 2: the agent's own screen is a viewer of its own (`viewer: "terminal"`, `RemoteTerminalFrame`).
+let remoteProtocolVersion = 2
 
 /// Where the agent listens unless --remote names another place.
 var defaultRemoteSocket: String { NSHomeDirectory() + "/Library/Application Support/towercollect/remote.sock" }
@@ -133,6 +136,24 @@ struct RemoteRequest: Codable, Sendable {
     var show: DashShow? = nil
     var id: String? = nil
     var args: RemoteArgs? = nil
+    /// Whose request it is: "terminal" for the agent's own screen; none is the phone's.
+    var viewer: String? = nil
+}
+
+/// The agent's viewers: the phone's (Graphs, and the Live screen's frames), and the agent's own
+/// screen in its terminal.
+enum RemoteViewerName: Int, CaseIterable, Sendable {
+    case phone = 0
+    case terminal = 1
+
+    /// Whose a request is, by its `viewer`.
+    init(asked: String?) { self = asked == "terminal" ? .terminal : .phone }
+}
+
+/// A frame for the agent's own screen: the line the dashboard would be sent, inside.
+struct RemoteTerminalFrame<Frame: Encodable>: Encodable {
+    var type = "terminal"
+    var frame: Frame
 }
 
 // MARK: - What the capture thread knows and the model does not

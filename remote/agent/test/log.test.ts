@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Log, RepeatFolder, colourful, logLine, paintedLine } from '../src/log.ts';
+import { Log, RepeatFolder, colourful, logLine, paintedLine, type LogEntry } from '../src/log.ts';
 
 const at = new Date(2026, 11, 9, 19, 42, 43);
 
@@ -120,4 +120,27 @@ test('a file that cannot be written does not stop the agent', () => {
   log.say('agent', 'still up');
   assert.equal(out.filter((line) => /up$/.test(line)).length, 2);
   assert.equal(out.filter((line) => /could not be written/.test(line)).length, 1);
+});
+
+test("while the agent's screen has the terminal, the lines go to it, those said before it first, and the file has them all", () => {
+  const folder = mkdtempSync(`${tmpdir()}/tc-log-`);
+  const printed: string[] = [];
+  let now = at;
+  const log = new Log({ file: `${folder}/agent.log`, verbose: false, colour: true, print: (line) => printed.push(line), clock: () => now });
+  log.event('sign-in', 'signed in as a@b.example');
+  const sunk: LogEntry[] = [];
+  log.divert((entry) => sunk.push(entry));
+  now = new Date(at.getTime() + 1000);
+  log.warn('database', 'the connection is lost:\n phones see this Mac as offline');
+  assert.equal(printed.length, 1);
+  assert.deepEqual(sunk.map(({ area, text, warning }) => [area, text, warning]), [
+    ['sign-in', 'signed in as a@b.example', false],
+    ['database', 'the connection is lost: | phones see this Mac as offline', true],
+  ]);
+  // What the terminal is given when it has the lines back is what it would have had: in colour here.
+  assert.equal(log.printed(sunk[1]), paintedLine(sunk[1].at, 'database', sunk[1].text, true));
+  log.divert(null);
+  log.say('agent', 'leaving');
+  assert.equal(printed.length, 2);
+  assert.equal(readFileSync(`${folder}/agent.log`, 'utf8').trim().split('\n').length, 3);
 });

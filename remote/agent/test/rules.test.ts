@@ -148,9 +148,14 @@ test('an account has one Mac at work at a time', () => {
 });
 
 test('what the agent is asked on its command line', () => {
-  assert.deepEqual(askedFor([]), { what: 'run', login: false });
-  assert.deepEqual(askedFor(['--login']), { what: 'run', login: true });
-  assert.deepEqual(askedFor(['--', '--login']), { what: 'run', login: true });
+  assert.deepEqual(askedFor([]), { what: 'run', login: false, plain: false });
+  assert.deepEqual(askedFor(['--login']), { what: 'run', login: true, plain: false });
+  assert.deepEqual(askedFor(['--', '--login']), { what: 'run', login: true, plain: false });
+  // The log as lines, as before the agent had a screen.
+  assert.deepEqual(askedFor(['--plain']), { what: 'run', login: false, plain: true });
+  assert.deepEqual(askedFor(['--login', '--plain']), { what: 'run', login: true, plain: true });
+  assert.deepEqual(askedFor(['--plain', '--login']), { what: 'run', login: true, plain: true });
+  assert.equal(askedFor(['--plain', '--logout']).what, 'wrong');
   assert.deepEqual(askedFor(['--logout']), { what: 'logout' });
   assert.deepEqual(askedFor(['--invite', 'a.friend@example.com']), { what: 'invite', email: 'a.friend@example.com' });
   assert.deepEqual(askedFor(['--uninvite', 'a@example.com']), { what: 'uninvite', email: 'a@example.com' });

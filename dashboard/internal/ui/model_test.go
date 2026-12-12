@@ -184,7 +184,7 @@ func TestTheLogKeyGoesThroughItsFilters(t *testing.T) {
 	if model.U.LogFilter != LogOff {
 		t.Fatalf("%+v", model.U)
 	}
-	if Compute(150, 44, true, model.U.LogFilter, true).LogOn {
+	if Compute(150, 44, true, model.U.LogFilter, true, false).LogOn {
 		t.Fatal("the log is drawn when it is off")
 	}
 	press(model, "l")

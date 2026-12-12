@@ -10,11 +10,13 @@
 //
 //   pnpm agent                       runs it, signed in as last time
 //   pnpm agent --login               signs in first, in a window of the browser
+//   pnpm agent --plain               runs it with its log as plain lines (also with --login)
 //   pnpm agent --logout              forgets the sign-in on this Mac
 //   pnpm agent --invite EMAIL        lets an account in (--uninvite EMAIL shuts it out): its owner only
 //
 // Run it from a Terminal tab, so a capture it starts has that terminal's Screen Recording and
-// Accessibility grants. This file puts it together; what it does is agent.ts.
+// Accessibility grants. In a terminal it shows the capture's own dashboard, with its log as the
+// last panel (screen.ts). This file puts it together; what it does is agent.ts.
 
 import { accountRoot, branch, inviteKey, invitesPath, socketPath } from '@towercollect/protocol';
 import { randomUUID } from 'node:crypto';
@@ -30,8 +32,9 @@ import { Agent } from './agent.ts';
 import { keepAwake, type Awake } from './awake.ts';
 import { Log, colourful } from './log.ts';
 import { askToSignIn, type WebConfig } from './login.ts';
-import { buildTool, realMachine, toolIsBuilt } from './machine.ts';
+import { buildDashboard, buildTool, dashboardBinary, dashboardIsCurrent, realMachine, toolIsBuilt } from './machine.ts';
 import { askedFor, someoneListens } from './rules.ts';
+import { Screen, dashboardProcess, restoreTerminal, type Standing } from './screen.ts';
 import { fileKeep, keychain, persistence, type Keep } from './session.ts';
 import { databaseStore } from './store.ts';
 
@@ -46,9 +49,10 @@ const emulator = env.TOWER_REMOTE_EMULATOR === '1';
 const signInEmulator = 'http://127.0.0.1:9099';
 
 mkdirSync(support, { recursive: true });
+// (Trying it out on the emulators leaves the real log alone.)
+const logFile = env.TOWER_REMOTE_LOG ?? (emulator ? undefined : `${support}/agent.log`);
 const log = new Log({
-  // (Trying it out on the emulators leaves the real log alone.)
-  file: env.TOWER_REMOTE_LOG ?? (emulator ? undefined : `${support}/agent.log`),
+  file: logFile,
   verbose: env.TOWER_REMOTE_VERBOSE === '1',
   colour: colourful(env, process.stdout.isTTY === true),
 });
@@ -177,9 +181,29 @@ async function invite({ db }: SignedIn, email: string, letIn: boolean): Promise<
   process.exit(0);
 }
 
+// MARK: - The screen
+
+/// Whether there is a terminal for the agent's screen to draw on.
+const terminal = process.stdin.isTTY === true && process.stdout.isTTY === true && env.TERM !== 'dumb';
+
+/// The dashboard's program, built when its sources are newer, or null when there is none to run.
+async function readyDashboard(): Promise<string | null> {
+  if (env.TOWER_REMOTE_NO_BUILD !== '1' && !dashboardIsCurrent(repo)) {
+    log.say('agent', 'building the dashboard (go build)');
+    const { seconds, why } = await buildDashboard(repo);
+    if (why) log.warn('agent', `the dashboard did not build (${seconds}s): ${why}`);
+    else log.say('agent', `the dashboard is built (${seconds}s)`);
+  }
+  const binary = dashboardBinary(repo);
+  return existsSync(binary) ? binary : null;
+}
+
+/// A path as it is short to read: the home folder as ~.
+const shortPath = (path: string) => (path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path);
+
 // MARK: - Start
 
-async function run(login_: boolean, config: WebConfig) {
+async function run(login_: boolean, plain: boolean, config: WebConfig) {
   // One agent to a Mac. Two would each do every command the phone sends: two captures started
   // and tapping the same game, two tools switching the cards at once (2026-12-09).
   if (existsSync(socketFile) && (await someoneListens(socketFile, (path) => connect(path)))) {
@@ -190,6 +214,8 @@ async function run(login_: boolean, config: WebConfig) {
   const why = login_ ? null : await notLetIn(account);
   if (why) stop(why, 2);
   log.event('sign-in', `signed in as ${named(account.user)}`);
+  const dashboard = !plain && terminal ? await readyDashboard() : null;
+  if (!plain && terminal && !dashboard) log.warn('agent', 'there is no dashboard to show (./capture builds it, and needs Go): the log goes on as plain lines');
 
   let awake: Awake | null = null;
   let leaving = false;
@@ -201,6 +227,7 @@ async function run(login_: boolean, config: WebConfig) {
     if (leaving) {
       // (One Ctrl-C can come twice: from the terminal, and from what ran this.)
       if (Date.now() - toldAt < 1000) return;
+      screen?.abandon();
       process.exit(130);
     }
     leaving = true;
@@ -213,7 +240,39 @@ async function run(login_: boolean, config: WebConfig) {
     awake?.stop();
     await Promise.race([agent.leave(), new Promise((done) => setTimeout(done, 2000))]);
     if (existsSync(socketFile)) unlinkSync(socketFile);
+    await screen?.close();
     process.exit(status);
+  };
+  // The capture's dashboard, in this terminal, with the agent's log under it.
+  const screen = dashboard === null ? null : new Screen({
+    log,
+    start: () => dashboardProcess(dashboard, `${support}/agent-dash.log`),
+    standing: () => standing(),
+    // q or Ctrl-C with no capture shown: one this agent started that is still starting is
+    // stopped; with none, the agent leaves.
+    nothingToStop() {
+      if (!agent.startedCapture) return void leave(0);
+      log.event('agent', 'stopping the capture that is starting (q); the agent goes on');
+      void agent.stopCapture();
+    },
+    logFile: logFile && shortPath(logFile),
+    errorLog: shortPath(`${support}/agent-dash.log`),
+    restoreTerminal,
+    print: (line) => console.log(line),
+  });
+  /// The header of the screen with no capture to show.
+  const standing = (): Standing => {
+    const now = agent.standing();
+    const facts = [`signed in as ${named(account.user)}`, now.phonesOnline === 0 ? 'no phone online' : `${now.phonesOnline} ${now.phonesOnline === 1 ? 'phone' : 'phones'} online`];
+    if (!now.databaseUp) facts.push('database not reached');
+    if (now.tool === 'capture' || now.tool === 'replay') {
+      // (Shown, this is the header for the moment before its own comes.)
+      const shown = screen?.showing !== null;
+      return { mark: '●', word: `${now.tool === 'replay' ? 'a replay' : 'a capture'} is running`, tone: 'good', facts: shown ? facts : [...facts, 'its tool is of another version: build both from one checkout to see it here'] };
+    }
+    if (now.tool === 'browse') facts.push('a viewer of past runs serves the phone');
+    if (now.startedCapture) return { mark: '◌', word: 'a capture is starting', tone: 'warn', facts };
+    return { mark: '○', word: 'no capture running', tone: 'muted', facts };
   };
   const agent = new Agent({
     store: databaseStore(account.db, accountRoot(account.user.uid), log, () => {
@@ -223,6 +282,7 @@ async function run(login_: boolean, config: WebConfig) {
     }),
     machine: realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' }),
     log, socketFile, machineId: machineId(),
+    ...(screen ? { terminal: screen } : {}),
     elsewhere(host) {
       log.warn('agent', `${host} is already running an agent for ${named(account.user)}. An account has one Mac at a time: two would each do every command. Stop that one first.`);
       void leave(1);
@@ -238,9 +298,10 @@ async function run(login_: boolean, config: WebConfig) {
   });
 
   log.start();
+  if (screen && !screen.start()) log.warn('agent', `the dashboard could not be started (${dashboard}): the log goes on as plain lines`);
   if (env.TOWER_REMOTE_ALLOW_SLEEP !== '1') awake = keepAwake(log, process.pid);
   await agent.start();
-  log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}; Ctrl-C stops it, and a capture it started`);
+  log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}; ` + (screen?.up ? 'q or Ctrl-C stops the capture shown, and with none the agent' : 'Ctrl-C stops it, and a capture it started'));
   if (env.TOWER_REMOTE_NO_BUILD !== '1') {
     // The history and the viewer are the tool's to give: it is built first (a capture started
     // from the phone builds the tool too, by ./capture). One that fails is gone on without.
@@ -255,7 +316,7 @@ async function run(login_: boolean, config: WebConfig) {
 async function main() {
   const asked = askedFor(process.argv.slice(2));
   if (asked.what === 'wrong') {
-    console.error(`${asked.why}\n\n  pnpm agent                  run it, signed in as last time\n  pnpm agent --login          sign in first, in a window of the browser\n  pnpm agent --logout         forget the sign-in on this Mac\n  pnpm agent --invite EMAIL   let an account in (--uninvite EMAIL shuts it out)`);
+    console.error(`${asked.why}\n\n  pnpm agent                  run it, signed in as last time\n  pnpm agent --login          sign in first, in a window of the browser\n  pnpm agent --plain          run it with its log as plain lines, not the dashboard (also with --login)\n  pnpm agent --logout         forget the sign-in on this Mac\n  pnpm agent --invite EMAIL   let an account in (--uninvite EMAIL shuts it out)`);
     process.exit(2);
   }
   if (asked.what === 'logout') {
@@ -265,7 +326,7 @@ async function main() {
   }
   const config = webConfig();
   if (!config) return stop(`the Firebase project's settings are not here: copy remote/app/.env.example to remote/app/.env and fill it in, or put them in ${support}/remote.json`, 2);
-  if (asked.what === 'run') return run(asked.login, config);
+  if (asked.what === 'run') return run(asked.login, asked.plain, config);
   await invite(await signedIn(config), asked.email, asked.what === 'invite');
 }
 

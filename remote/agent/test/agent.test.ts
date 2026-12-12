@@ -121,13 +121,33 @@ test('a viewer left over does not disturb a capture, its commands or the phone',
 
 test('a tool of another version of the remote protocol is said once, and is still heard', async () => {
   const { agent, store, said, socketFile } = await anAgent();
-  const tool = await aTool(socketFile, 'capture', 9, 2);
+  const tool = await aTool(socketFile, 'capture', 9, 1);
   await tool.gone();
-  await aTool(socketFile, 'capture', 9, 2);
-  assert.equal(said.filter((line) => /^! tool .*process 9\) speaks version 2 of the remote protocol, and this agent 1/.test(line)).length, 1);
+  await aTool(socketFile, 'capture', 9, 1);
+  assert.equal(said.filter((line) => /^! tool .*process 9\) speaks version 1 of the remote protocol, and this agent 2/.test(line)).length, 1);
   assert.equal(store.at('agent/capture'), 'running');
   await aTool(socketFile, 'capture', 10);
   assert.equal(said.filter((line) => /speaks version/.test(line)).length, 1);
+  await agent.leave();
+});
+
+test("the agent's screen is told which tool has the line, and is passed the frames it sends for it", async () => {
+  const shown: Array<string | null> = [];
+  const frames: object[] = [];
+  const { agent, socketFile } = await anAgent(() => {}, {
+    terminal: { shown: (tool) => shown.push(tool ? `${tool.mode} ${tool.hello.pid}` : null), frame: (frame, from) => frames.push({ ...frame, from: from.hello.pid }) },
+  });
+  const viewer = await aTool(socketFile, 'browse', 2);
+  const capture = await aTool(socketFile, 'capture', 3);
+  await capture.say({ type: 'terminal', frame: { type: 'hello', v: 3, folder: '/out/x' } });
+  await capture.say({ type: 'terminal', frame: { type: 'log', lines: [{ id: 1, kind: 'note', text: 'Waiting for a battle' }] } });
+  assert.deepEqual(frames, [{ type: 'hello', v: 3, folder: '/out/x', from: 3 }, { type: 'log', lines: [{ id: 1, kind: 'note', text: 'Waiting for a battle' }], from: 3 }]);
+  // A capture that takes the line from a viewer is shown at once, without going to nothing between.
+  assert.deepEqual(shown, ['browse 2', 'capture 3']);
+  await capture.gone();
+  assert.deepEqual(shown, ['browse 2', 'capture 3', null]);
+  assert.equal(viewer.closed, true);
+  assert.deepEqual(agent.standing(), { phonesOnline: 0, databaseUp: true, capture: 'none', startedCapture: false, tool: null });
   await agent.leave();
 });
 

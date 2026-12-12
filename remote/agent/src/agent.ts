@@ -46,6 +46,27 @@ export interface Parts {
   pushWaitMs?: number;
   /// How long the capture tool is given to say how a command went (three minutes).
   toolWaitMs?: number;
+  /// The agent's own screen (screen.ts), when it has one.
+  terminal?: TerminalViewer;
+}
+
+/// The agent's own screen, as the agent tells it of the tool (screen.ts).
+export interface TerminalViewer {
+  /// The tool that has the line now, or null when none has.
+  shown(tool: AttachedTool | null): void;
+  /// A frame the tool sent for the screen.
+  frame(frame: object, from: AttachedTool): void;
+}
+
+/// How the agent stands, for its screen's header.
+export interface AgentStanding {
+  phonesOnline: number;
+  databaseUp: boolean;
+  capture: CaptureState;
+  /// A capture this agent started is running or starting.
+  startedCapture: boolean;
+  /// What has the tool's line, if anything.
+  tool: SocketHello['mode'] | null;
 }
 
 interface Phone { online: boolean; since: number; token: string | null }
@@ -191,6 +212,10 @@ export class Agent {
 
   /// Whether a capture this agent started is running.
   get startedCapture(): boolean { return this.capture !== null; }
+
+  standing(): AgentStanding {
+    return { phonesOnline: this.online, databaseUp: this.up, capture: this.captureState, startedCapture: this.capture !== null, tool: this.tool?.mode ?? null };
+  }
 
   /// Stops the capture this agent started, if there is one: it saves what it has read, and ends.
   /// False when it has not ended in time. (One started in a terminal of its own is left alone.)
@@ -466,6 +491,7 @@ export class Agent {
     const step = this.stepWaiting;
     this.stepWaiting = null;
     if (step && this.viewing && Date.now() - step.at < minute) tool.send(step.message);
+    this.parts.terminal?.shown(tool);
   }
 
   private sendPreset(tool: AttachedTool, name: string) {
@@ -474,6 +500,10 @@ export class Agent {
 
   private heard(message: Exclude<FromTool, SocketHello>, tool: AttachedTool) {
     switch (message.type) {
+      case 'terminal':
+        // The agent's own screen's frames: passed to it as they are.
+        this.parts.terminal?.frame(message.frame, tool);
+        break;
       case 'remoteStatus':
         // A viewer of past runs is not the run in hand: the Live screen is not told of it.
         if (tool.mode !== 'browse') this.statusIs(message.status, tool);
@@ -568,6 +598,8 @@ export class Agent {
 
   private toolGone(tool: AttachedTool, by: SocketHello | null) {
     this.frames.clear();
+    // (A tool that took its place is shown as it is attached.)
+    if (!by) this.parts.terminal?.shown(null);
     for (const [id, timer] of this.inHand) {
       clearTimeout(timer);
       this.giveUp(id, 'the capture tool went away before it answered');
