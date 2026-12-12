@@ -1200,7 +1200,10 @@ could not be read back: with the game running, cash and levels move under the co
 **When the cash buys something.** The cash is read on every look (see "The cash and the coins"),
 so the tool knows at any moment whether it buys some level of the preset. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
 since the last visit, the panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's
-`"everyWaves"` holds those visits that many waves apart instead, when it asks for more;
+`"everyWaves"` also holds those visits that many wave numbers apart, as `--upgrades-replay` counts
+them (until 2026-12-11 it was counted in waves shown, and under Wave Skip a tournament shows about one
+wave number in ten: the Tournament preset's 50 came to some 500, and every visit of the tournament of
+2026-12-11 18:27 was made when the export was written);
 `--upgrade-every 0` visits only when the export is written. (Until 2026-12-05 a battle was bought
 for only when the game wrote its export: on the farm of 2026-12-04 the next level was affordable two
 seconds after each visit, the median, and the cash then waited 36 waves, five minutes, for the next.) A battle on a high tier

@@ -7,17 +7,25 @@ import Testing
 
 @Suite struct CashVisitTests {
     @Test func visitsByTheCashAreAtLeastThreeWavesShownApart() {
-        let every = cashVisitEvery(everyWaves: nil, option: 3)
+        let every = cashVisitEvery(option: 3)
         #expect(every == 3)
         #expect(cashVisitAllowed(shown: 40, lastVisitTrip: nil, every: 3))
         #expect(!cashVisitAllowed(shown: 42, lastVisitTrip: 40, every: 3))
         #expect(cashVisitAllowed(shown: 43, lastVisitTrip: 40, every: 3))
-        // A preset that asks for a visit every ten waves holds them ten apart; a smaller
-        // everyWaves does not bring them nearer than --upgrade-every.
-        #expect(cashVisitEvery(everyWaves: 10, option: 3) == 10)
-        #expect(cashVisitEvery(everyWaves: 1, option: 3) == 3)
         // --upgrade-every 0: no visits by the cash, only when the export is written.
-        #expect(cashVisitEvery(everyWaves: 10, option: 0) == nil)
+        #expect(cashVisitEvery(option: 0) == nil)
+    }
+
+    /// A preset's everyWaves counts wave numbers, as the replay does: under Wave Skip a tournament
+    /// shows one wave number in ten, and 50 waves shown would be 500 wave numbers.
+    @Test func everyWavesCountsWaveNumbersNotWavesShown() {
+        // Last visit at wave 100, trip 10; five waves shown since, ten wave numbers apart.
+        #expect(cashVisitAllowed(shown: 15, lastVisitTrip: 10, every: 3, wave: 150, lastVisitWave: 100, everyWaves: 50))
+        #expect(!cashVisitAllowed(shown: 14, lastVisitTrip: 10, every: 3, wave: 140, lastVisitWave: 100, everyWaves: 50))
+        // A smaller everyWaves does not bring visits nearer than --upgrade-every.
+        #expect(!cashVisitAllowed(shown: 12, lastVisitTrip: 10, every: 3, wave: 120, lastVisitWave: 100, everyWaves: 1))
+        // The first visit of a battle waits for neither.
+        #expect(cashVisitAllowed(shown: 1, lastVisitTrip: nil, every: 3, wave: 10, lastVisitWave: nil, everyWaves: 50))
     }
 }
 
