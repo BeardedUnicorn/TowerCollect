@@ -8,7 +8,8 @@ import (
 	"towercollect/dashboard/internal/proto"
 )
 
-// LinkClosed is the capture tool having gone; Bye is its saying the run has ended.
+// LinkClosed is the capture tool having gone; Bye is its saying the run has ended. (Under
+// --agent they are the agent's: a capture that ends there leaves the agent's screen up.)
 type (
 	LinkClosed struct{}
 	Bye        struct{}
@@ -90,6 +91,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.S.Detail = msg
 	case *proto.Log:
 		m.S.AddLog(&m.U, msg.Lines)
+	// From the Mac agent, under --agent: how it stands, and its own log.
+	case *proto.AgentState:
+		m.S.SetAgentState(&m.U, *msg)
+	case *proto.AgentLog:
+		m.S.AddAgentLog(msg.Lines)
 	case Bye, LinkClosed:
 		return m, tea.Quit
 	case tick:
@@ -162,7 +168,12 @@ func (m *Model) key(key string) {
 		return
 	}
 	if stop {
+		// (Under the agent, the agent says what a stop is: the capture's, or with none its own.)
 		m.Send(proto.Request{Type: "cmd", Name: "stop"})
+		return
+	}
+	if key == "?" {
+		u.ShowHelp = true
 		return
 	}
 	views := s.views()
@@ -178,7 +189,7 @@ func (m *Model) key(key string) {
 			at = index
 		}
 	}
-	l := Compute(u.W, u.H-stripRows(s, u.H), s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
+	l := Compute(u.W, u.H-stripRows(s, u.H), s.Status.HasWaves, u.LogFilter, u.LogFilterChosen, s.Agent)
 	scroll := func(by int) {
 		u.LogScroll = min(max(0, len(s.ShownLog(u.LogFilter))-l.LogRows), max(0, u.LogScroll+by))
 	}
@@ -200,8 +211,6 @@ func (m *Model) key(key string) {
 		return
 	}
 	switch key {
-	case "?":
-		u.ShowHelp = true
 	case "l":
 		// Everything, then only the votes and the training, then off.
 		u.LogFilter = (u.LogFilter + 1) % 3

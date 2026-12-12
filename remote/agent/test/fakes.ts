@@ -4,8 +4,8 @@
 import { mkdtempSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import type { Command, CommandArgs, CommandType, OutboxNote, RemoteStatus, RunSummary, SocketHello, ToTool } from '@towercollect/protocol';
-import { Agent } from '../src/agent.ts';
+import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
+import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, Machine } from '../src/machine.ts';
 import { LineSplitter } from '../src/rules.ts';
@@ -167,7 +167,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];
@@ -202,7 +202,7 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
 }
 
 /// A capture tool on the agent's socket: what the agent has sent it, and saying things back.
-export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1, v = 1) {
+export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1, v = remoteProtocolVersion) {
   const heard: ToTool[] = [];
   const lines = new LineSplitter();
   const socket: Socket = connect(socketFile);

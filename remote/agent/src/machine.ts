@@ -2,7 +2,7 @@
 // reads. The agent's own logic (agent.ts) is apart from it, so that it can be tested with none.
 
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { RunSummary } from '@towercollect/protocol';
 import { cardSwitchSaid, lastWords, presetNames } from './rules.ts';
@@ -71,6 +71,47 @@ export function buildTool(repo: string): Promise<{ seconds: number; why: string 
 
 /// Whether there is a tool at all to go on with.
 export const toolIsBuilt = (repo: string) => toolBinary(repo) !== null;
+
+/// The dashboard's program (dashboard/, in Go), where ./capture builds it. (TOWER_DASHBOARD_BIN names another.)
+export function dashboardBinary(repo: string): string {
+  return process.env.TOWER_DASHBOARD_BIN || `${repo}/.build/dash/towercollect-dash`;
+}
+
+/// When the dashboard's newest source was changed (its .go files, go.mod and go.sum).
+function newestDashboardSource(folder: string): number {
+  let newest = 0;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = `${folder}/${entry.name}`;
+    if (entry.isDirectory()) newest = Math.max(newest, newestDashboardSource(path));
+    else if (/\.go$|^go\.(mod|sum)$/.test(entry.name)) newest = Math.max(newest, statSync(path).mtimeMs);
+  }
+  return newest;
+}
+
+/// Whether the dashboard's program is newer than its sources (or is one named elsewhere).
+export function dashboardIsCurrent(repo: string): boolean {
+  const binary = dashboardBinary(repo);
+  if (process.env.TOWER_DASHBOARD_BIN) return true;
+  return existsSync(binary) && statSync(binary).mtimeMs >= newestDashboardSource(`${repo}/dashboard`);
+}
+
+/// Builds the dashboard's program for the agent's screen when its sources are newer than it, as
+/// ./capture does (`go build`; the first build fetches its libraries). Says why, if it fails;
+/// `built` is false when nothing needed building.
+export function buildDashboard(repo: string): Promise<{ seconds: number; built: boolean; why: string | null }> {
+  const binary = dashboardBinary(repo);
+  if (dashboardIsCurrent(repo)) return Promise.resolve({ seconds: 0, built: false, why: null });
+  return new Promise((done) => {
+    const began = Date.now();
+    execFile('go', ['build', '-C', `${repo}/dashboard`, '-o', binary, './cmd/towercollect-dash'], { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+      const seconds = Math.round((Date.now() - began) / 1000);
+      if (!error) return done({ seconds, built: true, why: null });
+      const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+      const said = (String(stdout) + String(stderr)).split('\n').filter((line) => line.trim() !== '').slice(0, 3).join(' | ');
+      done({ seconds, built: true, why: missing ? 'Go is needed to build it (brew install go)' : said || error.message.split('\n')[0] });
+    });
+  });
+}
 
 /// A program's end, heard whichever way it comes. `words` gives the last thing it printed.
 function ending(child: ChildProcess, words: () => string | null): Promise<Ended> {

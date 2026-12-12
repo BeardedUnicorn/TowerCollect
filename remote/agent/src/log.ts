@@ -6,16 +6,29 @@
 // The time, a "!" for what went wrong, what part of the agent it is about, and what happened.
 // A line said again within a minute is folded: it is printed once, and how often it was said is
 // added when the minute is up. (On 2026-12-09 one line came every second for 48 seconds.)
+//
+// While the agent's screen (screen.ts) has the terminal, the lines go to it in place of the
+// terminal: its last panel, AGENT LOG. The file has them either way.
 
 import { appendFileSync, renameSync, statSync } from 'node:fs';
 
 export type Area = 'agent' | 'database' | 'sign-in' | 'phone' | 'command' | 'tool' | 'run' | 'capture' | 'viewer' | 'history' | 'push';
 
-/// One line of the log. What it quotes may have lines of its own: they are joined.
-export function logLine(at: Date, area: Area, text: string, warning: boolean): string {
-  const one = text.split('\n').map((line) => line.trim()).filter((line) => line !== '').join(' | ');
-  return `${at.toTimeString().slice(0, 8)} ${warning ? '!' : ' '} ${area.padEnd(8)}  ${one}`;
+/// What is said, on one line: what it quotes may have lines of its own, and they are joined.
+export function oneLine(text: string): string {
+  return text.split('\n').map((line) => line.trim()).filter((line) => line !== '').join(' | ');
 }
+
+/// One line of the log.
+export function logLine(at: Date, area: Area, text: string, warning: boolean): string {
+  return `${clockTime(at)} ${warning ? '!' : ' '} ${area.padEnd(8)}  ${oneLine(text)}`;
+}
+
+/// "19:42:43".
+export const clockTime = (at: Date) => at.toTimeString().slice(0, 8);
+
+/// A line of the log, for the agent's screen to draw.
+export interface LogEntry { at: Date; area: Area; text: string; warning: boolean }
 
 /// Tells a line said again within `windowMs` of its first saying from one that is news.
 export class RepeatFolder {
@@ -65,11 +78,27 @@ export class Log {
   private filing: boolean;
   private print: (line: string) => void;
   private clock: () => Date;
+  private sink: ((entry: LogEntry) => void) | null = null;
+  /// The last lines said, for a sink that comes after them.
+  private recent: LogEntry[] = [];
 
   constructor(private options: LogOptions) {
     this.filing = options.file !== undefined;
     this.print = options.print ?? ((line) => console.log(line));
     this.clock = options.clock ?? (() => new Date());
+  }
+
+  /// From here on each line goes to `sink` in place of the terminal (the agent's screen has the
+  /// terminal), the last hundred said before it first; null gives them back to it. The file is
+  /// written as before.
+  divert(sink: ((entry: LogEntry) => void) | null) {
+    this.sink = sink;
+    if (sink) for (const entry of this.recent) sink(entry);
+  }
+
+  /// A line as the terminal is given it: in colour where it has colour.
+  printed({ at, area, text, warning }: LogEntry): string {
+    return this.options.colour ? paintedLine(at, area, text, warning) : logLine(at, area, text, warning);
   }
 
   /// Says how often the folded lines were said, as their minutes run out.
@@ -99,9 +128,12 @@ export class Log {
 
   private write(area: Area, text: string, warning: boolean) {
     const at = this.clock();
-    const line = logLine(at, area, text, warning);
-    this.print(this.options.colour ? paintedLine(at, area, text, warning) : line);
-    this.keep(`${day(at)} ${line}\n`);
+    const entry = { at, area, text: oneLine(text), warning };
+    this.recent.push(entry);
+    if (this.recent.length > 100) this.recent.shift();
+    if (this.sink) this.sink(entry);
+    else this.print(this.printed(entry));
+    this.keep(`${day(at)} ${logLine(at, area, text, warning)}\n`);
   }
 
   private keep(line: string) {

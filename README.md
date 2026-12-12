@@ -242,7 +242,8 @@ object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the o
 copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
 decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
 everything once more; if it dies a second time, or was never built, the run carries on as the
-plain log.
+plain log. The Mac agent shows the same dashboard in its own terminal, with its log under it
+(see "The agent's screen").
 
 - **Runs:** the first row names every run under `out/`, the oldest first, by when it started
   ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
@@ -386,7 +387,7 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
 | space, `e` | In a replay: pause, and jump to the end. |
-| `q`, Ctrl-C | Stop. Press again to leave at once. |
+| `q`, Ctrl-C | Stop. Press again to leave at once. (In the agent's screen: stop the capture shown, and the agent goes on; with none, stop the agent.) |
 | `?` | The keys. |
 
 A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
@@ -437,6 +438,7 @@ and brings the phone's commands back.
 |---|---|
 | `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, and starts the agent. The sign-in is kept in the Mac's Keychain. |
 | `pnpm agent` | Starts the agent signed in as last time. |
+| `pnpm agent --plain` | The same, with its log as plain lines in the terminal in place of the dashboard (`--login --plain` too). |
 | `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is behind the account button on Live.) |
 | `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
 
@@ -529,7 +531,26 @@ it was asked for. (The phone says when it was tapped: one it could not send unti
 as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.
 
-**What the agent says.** One line to an event, in the terminal and in
+**The agent's screen.** In a terminal the agent shows the dashboard a capture shows (`./capture`'s,
+"The dashboard"), every panel, view and key of it, with one more panel at the bottom, **AGENT LOG**:
+the agent's own lines, coloured as below. It shows the capture that has the agent's line, whether
+the phone started it or it was started by hand with `--remote` (which then has its own dashboard
+too), and a replay under `--remote`; a viewer of past runs started for the phone's Graphs is not
+shown. The screen is a viewer of its own, as the phone is: the view, run and battle it shows are
+its own, apart from the phone's and from those of the capture's own terminal.
+
+With no capture running the screen is a header (signed in as, the phones online, the database
+when it is not reached) and AGENT LOG filling the rest. `q` and Ctrl-C stop the capture shown, as
+`q` does in the capture's own screen: it reads and writes what it has screenshotted, and the agent
+goes on. With none running they stop the agent. AGENT LOG keeps the last 500 lines; the file has
+every one.
+
+The agent builds the dashboard's program as `./capture` does, when its sources are newer (Go is
+needed). Without it, with `--plain`, or with no terminal (a pipe, `TERM=dumb`), the agent writes its
+log as plain lines as before. If the dashboard dies it is started once more; a second time, the log
+goes on as plain lines (its own complaints are in `agent-dash.log` beside `agent.log`).
+
+**What the agent says.** One line to an event, in the screen's AGENT LOG (or the terminal) and in
 `~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):
 
 ```
@@ -550,9 +571,11 @@ said. `TOWER_REMOTE_VERBOSE=1` says more.
 (`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
 `TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
 
-**Ctrl-C** stops the capture the agent started, which saves what it has read, and then the agent. The
-game is left as it is. A second Ctrl-C leaves without waiting. A capture started in a terminal of
-its own goes on, and so does any when the agent's terminal is closed; the log says so.
+**Stopping the agent.** In its screen, `q` or Ctrl-C with no capture running (above). With `--plain`,
+or a Ctrl-C sent to it from elsewhere, Ctrl-C stops the capture the agent started, which saves what
+it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
+A capture started in a terminal of its own goes on, and so does any when the agent's terminal is
+closed; the log says so.
 
 **One tool at a time** has the agent's line. A capture takes it from a viewer of past runs; a second
 capture, or a viewer left over, is left out and that is said in the log.

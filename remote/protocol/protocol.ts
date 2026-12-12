@@ -10,7 +10,8 @@
 // dashboard does. In the database a frame is kept as its line of JSON (a string), because the
 // database drops empty lists and would change a frame's shape.
 
-export const remoteProtocolVersion = 1;
+/// 2: the agent's own screen is a viewer of its own (`viewer: 'terminal'`, `SocketTerminal`).
+export const remoteProtocolVersion = 2;
 /// The dashboard protocol the frames are of (`dashboardProtocolVersion` in Swift).
 export const dashboardProtocolVersion = 3;
 
@@ -505,6 +506,9 @@ export interface DashPanels {
 }
 export interface DashViewFrame { type: 'view'; show: DashShow; blocks: DashBlock[] }
 export interface DashDetail { type: 'detail'; back: number; head: DashSpan[]; table: DashTable }
+/// A line of the run's log (capture.log), for the agent's own screen alone.
+export interface DashLogLine { id: number; kind: string; text: string }
+export interface DashLog { type: 'log'; lines: DashLogLine[] }
 
 /// The dashboard's palette (dashboard/internal/theme): a colour's name, and what it looks like.
 export const palette: Record<string, string> = {
@@ -554,11 +558,14 @@ export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPre
 /// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
 /// "view", "detail"), as the dashboard is sent them.
 export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;
+/// From towercollect: a frame for the agent's own screen (its terminal viewer), as the dashboard
+/// is sent it, the run's log among them. Passed to the dashboard program as it is.
+export interface SocketTerminal { type: 'terminal'; frame: SocketFrame | DashLog }
 
-export type FromTool = SocketHello | SocketStatus | SocketEvent | SocketReply | SocketCatalog | SocketFrame;
+export type FromTool = SocketHello | SocketStatus | SocketEvent | SocketReply | SocketCatalog | SocketFrame | SocketTerminal;
 
 /// To towercollect: the dashboard's own requests ("ready", "show", "cmd"), with a command's id
-/// and arguments when it is one of the phone's.
+/// and arguments when it is one of the phone's. `viewer: 'terminal'` is the agent's own screen's.
 export interface ToTool {
   type: 'ready' | 'show' | 'cmd';
   v?: number;
@@ -566,6 +573,7 @@ export interface ToTool {
   show?: DashShow;
   id?: string;
   args?: CommandArgs;
+  viewer?: 'terminal';
 }
 
 export const socketPath = (home: string) => `${home}/Library/Application Support/towercollect/remote.sock`;

@@ -221,14 +221,19 @@ export function otherMac(agent: Partial<AgentState> | null, machine: string, now
   return now - (agent.lastSeen ?? 0) < 150_000 ? agent.host || 'another Mac' : null;
 }
 
-/// What the agent was asked on its command line, or why it makes no sense.
-export type Asked = { what: 'run'; login: boolean } | { what: 'logout' } | { what: 'invite' | 'uninvite'; email: string } | { what: 'wrong'; why: string };
+/// What the agent was asked on its command line, or why it makes no sense. `plain`: the log as
+/// lines in the terminal, as before the agent had a screen (--plain).
+export type Asked = { what: 'run'; login: boolean; plain: boolean } | { what: 'logout' } | { what: 'invite' | 'uninvite'; email: string } | { what: 'wrong'; why: string };
 
 export function askedFor(args: string[]): Asked {
-  const [first, second, ...more] = args.filter((arg) => arg !== '--');
-  if (first === undefined) return { what: 'run', login: false };
+  const given = args.filter((arg) => arg !== '--');
+  // (--plain goes with running it, signed in or signing in first.)
+  const plain = given.includes('--plain');
+  const [first, second, ...more] = given.filter((arg) => arg !== '--plain');
+  if (plain && first !== undefined && first !== '--login') return { what: 'wrong', why: `--plain goes with running the agent, not with ${first}` };
+  if (first === undefined) return { what: 'run', login: false, plain };
   const alone = second === undefined;
-  if (first === '--login' && alone) return { what: 'run', login: true };
+  if (first === '--login' && alone) return { what: 'run', login: true, plain };
   if (first === '--logout' && alone) return { what: 'logout' };
   if (first === '--invite' || first === '--uninvite') {
     if (second === undefined || second.startsWith('--') || more.length > 0) return { what: 'wrong', why: `${first} needs one email address` };

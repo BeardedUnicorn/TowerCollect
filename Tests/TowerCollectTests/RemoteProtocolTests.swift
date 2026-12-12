@@ -70,6 +70,22 @@ import Testing
         #expect(reply["type"] as? String == "reply" && reply["id"] as? String == "-Nabc" && reply["state"] as? String == "failed")
     }
 
+    /// The agent's own screen is a viewer of its own: its requests say so, and its frames go
+    /// inside a line of their own, each as the dashboard would be sent it.
+    @Test func theAgentsScreenIsAViewerOfItsOwn() throws {
+        let screen = try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"show","viewer":"terminal","show":{"view":4,"capture":0,"infoType":0,"trendSection":0,"detail":-1,"pick":0,"seq":2}}"#.utf8))
+        #expect(RemoteViewerName(asked: screen.viewer) == .terminal && screen.show?.view == 4)
+        let phone = try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"ready","v":3}"#.utf8))
+        #expect(RemoteViewerName(asked: phone.viewer) == .phone)
+        let hello = fixtureModel().dashHello(motion: false)
+        let line = object(dashboardLine(RemoteTerminalFrame(frame: hello)))
+        #expect(line["type"] as? String == "terminal" && line.count == 2)
+        #expect((line["frame"] as? NSDictionary) == (object(dashboardLine(hello)) as NSDictionary))
+        let log = object(dashboardLine(RemoteTerminalFrame(frame: DashLog(lines: [DashLogLine(id: 1, kind: "note", text: "Waiting for a battle")]))))
+        let frame = log["frame"] as? [String: Any] ?? [:]
+        #expect(frame["type"] as? String == "log" && (frame["lines"] as? [[String: Any]])?.first?["text"] as? String == "Waiting for a battle")
+    }
+
     /// What the battle in hand has earned, and the card preset waiting for the main menu.
     @Test func theStatusSaysWhatTheBattleHasEarned() {
         let model = CaptureModel()
