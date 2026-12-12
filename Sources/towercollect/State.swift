@@ -365,6 +365,16 @@ final class Driver: @unchecked Sendable {
     /// A start asked for with the battle in hand to be ended first (--start-when now): the battle
     /// found at the start is ended once it is set up, and the one asked for started.
     var endForStart = false
+    /// A tournament asked for after the battle in hand: the most gems a ticket may cost (0: the
+    /// free ticket only). And the farm it breaks into, started again once the tournament has ended.
+    var nextTournament: Int? = nil
+    var farmAfterTournament: Farm? = nil
+
+    /// A farm the tool started: its tier, and its Dissonant tab when it was a Dissonant run.
+    struct Farm: Equatable, Sendable {
+        var tier: Int?
+        var dissonant: String?
+    }
     var unknownSaved: Set<String> = []
     /// When the title last showed a new wave, and how many times since the driver has closed
     /// the modal to see whether the battle is over behind it (see `StallWatch`).

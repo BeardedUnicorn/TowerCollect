@@ -290,6 +290,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         options.autoStart = false
         return .did("waiting for a battle to record: none is started")
     }
+    if kind == "tournament" { return startTournament(args, at: moment) }
     guard kind == "battle" || kind == "dissonant" else { return .failed("this build of the tool does not start \(kind)") }
     guard let tier = args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
     if let speed = speedAsked(args.speed) {
@@ -328,4 +329,36 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     driver.nextTier = tier
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did("\(what) is started when the battle in hand ends")
+}
+
+/// A tournament asked for: entered from the main menu with the free ticket, or one bought for at most
+/// `ticketGems` gems. Waiting for a battle, it is the one started; with a farm in hand, it is entered
+/// when the farm's battle ends ("next"), or the farm's battle is ended first ("now"), and the farm
+/// is started again once the tournament has ended. While this build does not know the tournament's
+/// screens (`tournamentEntryKnown`), it is refused, tapping nothing.
+private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> DriverOutcome {
+    guard tournamentEntryKnown else { return enterTournament(ticketGems: args.ticketGems ?? 0) }
+    let gems = max(0, args.ticketGems ?? 0)
+    if moment == .waitingForBattle {
+        options.autoStart = true
+        options.tournament = true
+        options.ticketGems = gems
+        options.tier = nil
+        options.dissonant = nil
+        return .did("entering the tournament from the main menu")
+    }
+    guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand already") }
+    guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+    driver.farmAfterTournament = farmInHand()
+    driver.nextTournament = gems
+    if args.when == "now" {
+        let ended = surrenderBattle(paused: moment == .playerPause)
+        guard ended.done else {
+            driver.nextTournament = nil
+            return ended
+        }
+        return .did("the battle is ended: entering the tournament, and the farm after it")
+    }
+    recordEvent("startQueued", ["kind": "tournament", "when": "next", "ticketGems": gems])
+    return .did("the tournament is entered when the battle in hand ends, and the farm started again after it")
 }

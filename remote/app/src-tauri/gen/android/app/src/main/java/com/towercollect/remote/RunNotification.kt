@@ -64,7 +64,8 @@ object RunNotification {
         val best = WidgetStore.number(run, "best")
         return listOfNotNull(
             if (standing == Standing.LIVE) null else Standing.word(context, run),
-            WidgetStore.number(run, "tier")?.let { context.getString(R.string.widget_tier, it.toInt().toString()) },
+            WidgetStore.text(run, "league")?.let { context.getString(R.string.run_league, it) }
+                ?: (WidgetStore.text(run, "tierLabel") ?: WidgetStore.number(run, "tier")?.toInt()?.toString())?.let { context.getString(R.string.widget_tier, it) },
             when {
                 best == null -> null
                 Standing.gauge(WidgetStore.number(run, "wave"), best) == 1f -> context.getString(R.string.run_new_best)

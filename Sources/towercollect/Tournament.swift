@@ -454,3 +454,41 @@ func readHeatPicture(_ path: String) {
     }
     if files.count > 1 { print("\(shown) of \(files.count) pictures show the heat modal.") }
 }
+
+// MARK: - Entering a tournament, and leaving its box
+
+/// Whether this build knows the main menu's way into a tournament: its button, its screen, the
+/// free ticket and the price of another. It does not yet: those screens are learned from pictures of
+/// them first, taken with the player watching (README, "Tournaments"). Until then a tournament asked
+/// for is said not to be possible, and nothing is tapped for it: no ticket used, nothing bought.
+let tournamentEntryKnown = false
+
+/// From the main menu, into a tournament: the free ticket, or one bought for at most `ticketGems`
+/// gems. Refused, tapping nothing, while the screens are not known (`tournamentEntryKnown`).
+func enterTournament(ticketGems: Int) -> DriverOutcome {
+    guard tournamentEntryKnown else {
+        return .failed("entering a tournament from the main menu is not known to this build yet: its screens are learned from pictures of them first. No ticket was used and nothing was bought")
+    }
+    return .failed("entering a tournament is not built")
+}
+
+/// Closes a tournament's end box by its OK, for the main menu. True at the main menu. (Only when the
+/// run goes on: a run that stops leaves the box for the player, as it always has.)
+func closeTournamentBox() -> Bool {
+    for _ in 0..<8 where !stopRequested {
+        guard let seen = look() else { pause(0.5); continue }
+        if seen.screen == .mainMenu { return true }
+        // ROUND STATS left open over the box hides its OK.
+        if closePopUp(seen) { continue }
+        guard let ok = tournamentBoxOK(in: seen.words) else { pause(0.5); continue }
+        tap(seen.point(ok), wait: 1.5)
+    }
+    return false
+}
+
+/// The farm the battle in hand is: its tier (the title's), and its Dissonant tab. Nil in a tournament.
+func farmInHand() -> Driver.Farm? {
+    guard !driver.tournament.isTournament else { return nil }
+    let tier = firstMatch(#"Tier\s*(\d+)"#, in: lastPanelKey ?? "").flatMap { Int($0[1]) }
+    return Driver.Farm(tier: tier, dissonant: options.dissonant)
+}

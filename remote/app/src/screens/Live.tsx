@@ -42,12 +42,20 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
       <div className="pills">
         <Pill tone={tone} dot pulse={tone === 'good'}>{word}</Pill>
         {status.dissonant && <Pill tone="gems">Dissonant{status.dissonant !== 'on' ? ` · ${status.dissonant} disabled` : ''}</Pill>}
-        {status.tournament && <Pill tone="info">Tournament</Pill>}
+        {status.tournament && <Pill tone="info">{status.league ? `${status.league} League` : 'Tournament'}</Pill>}
       </div>
       <div className="hero-main">
-        <HexBadge label="Tier" value={status.tier ?? '–'} />
+        <HexBadge label="Tier" value={status.tier != null ? `${status.tier}${status.tournament ? '+' : ''}` : '–'} />
         <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
       </div>
+      {status.tournament && (status.heatNextWave != null || status.heatConditions != null || status.rank != null) && (
+        <p className="meta heat">
+          {status.rank != null && <span>Rank {status.rank}</span>}
+          {status.heatNextWave != null && <span>heat steps up at wave {count(status.heatNextWave)}</span>}
+          {status.heatConditions != null && <span>{status.heatConditions} {status.heatConditions === 1 ? 'condition' : 'conditions'}</span>}
+          {status.heatChange && <span>{status.heatChange}</span>}
+        </p>
+      )}
       <p className="meta">
         {status.battle > 1 && <span>Battle {status.battle}</span>}
         {status.startedAt && <span>running {duration(at - status.startedAt)}</span>}

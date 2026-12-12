@@ -54,6 +54,10 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     /// How it ended, when it has: the wave, and what killed the tower.
     var endedAt: Int? = nil
     var endedBy: String? = nil
+    /// A tournament battle: its league as its end box named it ("Gold"), and its rank there.
+    var tournament = false
+    var league: String? = nil
+    var rank: Int? = nil
     var gems = 0
     var upgradeLevels = 0
     var upgradeCost = 0.0
@@ -115,6 +119,12 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
         case "battleEnded":
             endedAt = facts.int("wave") ?? lastWave
             endedBy = facts.texts["killedBy"].flatMap { $0.isEmpty ? nil : $0 } ?? facts.texts["by"]
+            if let league = facts.texts["league"], !league.isEmpty { (tournament, self.league) = (true, league) }
+            if let rank = facts.int("rank") { (tournament, self.rank) = (true, rank) }
+        case "tournament":
+            tournament = true
+        case "tournamentRank":
+            if let rank = facts.int("rank") { self.rank = rank }
         case "roundStats":
             // The game's account of the battle that has just ended: the last word on its coins.
             take(report: facts.report, from: .roundStats)
@@ -473,6 +483,7 @@ extension CaptureModel {
         }
         let index = battles.count - 1
         battles[index].lastWave = max(battles[index].lastWave, wave.wave)
+        if wave.tournament { battles[index].tournament = true }
         battles[index].recorded(at: wave.at)
         battles[index].rows = waves.count
         battles[index].skipped = waves.reduce(0) { $0 + ($1.skippedBefore ?? 0) }

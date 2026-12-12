@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { CommandArgs, DissonantChoice, StartWhen } from '@towercollect/protocol';
-import { speedText } from '../blocks/format';
+import { nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { count, duration, speedText } from '../blocks/format';
 import { readUpgradePreset, readWithout } from '../collect';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
-import { ConfirmButton, Fold, HexBadge, Notice, Segmented, Setting, Stepper, Switch } from '../ui';
+import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
 import { Presets } from './Presets';
 
 const kindKey = 'towercollect.dissonant';
@@ -16,10 +16,38 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
   { id: 'keep', label: 'As last time' },
 ];
 
-/// What the one Start button asks for: a battle or a Dissonant run on a tier, or the battle the game
-/// is already in, recorded as it stands.
-type Kind = 'battle' | 'dissonant' | 'inHand';
+/// What the one Start button asks for: a battle or a Dissonant run on a tier, a tournament, or the
+/// battle the game is already in, recorded as it stands.
+type Kind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
 const kindsKey = 'towercollect.startKind';
+const ticketKey = 'towercollect.ticketGems';
+
+/// The account's tournaments: the league, whether one is open and for how long, whether a run has
+/// been entered in it, and the last results. From the game's export, by way of the tool.
+function TournamentCard({ standing, now }: { standing: TournamentStanding | null | undefined; now: number }) {
+  const open = tournamentOpenSince(now);
+  const next = nextTournamentOpening(now);
+  const results = (standing?.results ?? []).filter((result) => result.wave > 1).slice(-3).reverse();
+  return (
+    <div className="tournament-card">
+      <div className="rows">
+        <div className="setting static"><div><b>{standing?.league ? `${standing.league} League` : 'League not known yet'}</b><small>{standing?.highestLeague && standing.highestLeague !== standing.league ? `highest ${standing.highestLeague}` : 'from the game\'s export'}</small></div></div>
+        <div className="setting static">
+          <div>
+            <b>{open !== null ? 'A tournament is open' : 'No tournament open'}</b>
+            <small>{open !== null ? `since ${duration(now - open)} ago (Wednesdays and Saturdays, 00:00 UTC)` : `the next opens in ${duration(next - now)}`}</small>
+          </div>
+          {standing?.joined === true && <Pill tone="good">entered</Pill>}
+        </div>
+        {results.length > 0 && (
+          <div className="setting static">
+            <div><b>Last results</b><small>{results.map((result) => `#${result.number}: wave ${count(result.wave)}, rank ${result.rank}`).join(' · ')}</small></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function Start({ onStarted }: { onStarted?: () => void }) {
   const { data, actions } = useRemote();
@@ -35,6 +63,11 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
   const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
   const [when, setWhen] = useState<StartWhen>('next');
+  // A tournament's ticket: the free one, or one bought for at most this many gems (kept here).
+  const [ticketGems, setTicketGemsState] = useState(() => Number(localStorage.getItem(ticketKey) ?? 0) || 0);
+  const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(timer); }, []);
   const [kind, setKindState] = useState<Kind>(() => (localStorage.getItem(kindsKey) as Kind | null) ?? (localStorage.getItem(kindKey) ? 'dissonant' : 'battle'));
   const setKind = (next: Kind) => { setKindState(next); localStorage.setItem(kindsKey, next); };
   // The tab a Dissonant run goes without: as it was last chosen here.
@@ -48,14 +81,19 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
     const preset = readUpgradePreset();
     return { ...(without.length > 0 ? { without } : {}), ...(preset !== 'auto' ? { upgrades: preset } : {}) };
   };
-  const what = kind === 'dissonant' ? 'a Dissonant run' : 'a battle';
-  const label = kind === 'inHand' ? 'Record the battle in hand' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
+  const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
+  const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && kind !== 'inHand' && when === 'now';
+  // Asked first: a battle in hand ended, or gems spent on a ticket.
+  const question = ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
+    : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
   const start = () => {
     actions.send('start', kind === 'inHand'
       ? { kind, on: autoRestart, ...byPresets() }
-      : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...byPresets() });
+      : kind === 'tournament'
+        ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...byPresets() }
+        : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...byPresets() });
     onStarted?.();
   };
 
@@ -66,6 +104,8 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
       : now.phase === 'starting' && !now.attached ? 'A capture is starting. Wait for it to reach the game.'
       : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
       : kind === 'inHand' && now.attached ? 'The battle in hand is already being recorded.'
+      : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool cannot enter a tournament from the game\'s main menu yet: it learns the tournament\'s screens from pictures of them first. The league, the heat and the rank are shown meanwhile, for a tournament started in the game.'
       : null);
 
   return (
@@ -73,10 +113,18 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
       <section className="card">
         <Segmented
           label="what to start" value={kind}
-          options={[{ id: 'battle', label: 'Battle' }, { id: 'dissonant', label: 'Dissonant' }, { id: 'inHand', label: 'Battle in hand' }]}
+          options={[{ id: 'battle', label: 'Battle' }, { id: 'dissonant', label: 'Dissonant' }, { id: 'tournament', label: 'Tournament' }, { id: 'inHand', label: 'In hand' }]}
           onChange={setKind}
         />
-        {kind !== 'inHand' && (
+        {kind === 'tournament' && (
+          <>
+            <TournamentCard standing={catalog?.tournament} now={clock} />
+            <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
+              <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={200} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
+            </Setting>
+          </>
+        )}
+        {(kind === 'battle' || kind === 'dissonant') && (
           <div className="tier-pick" role="group" aria-label="tier">
             <div>
               <button type="button" className="round" onClick={() => pick(tier - 1)} disabled={tier <= 1} aria-label="less tier">−</button>
@@ -102,16 +150,17 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
           </div>
         )}
         {kind !== 'inHand' && (
-          <Setting label="With a battle in hand" hint={when === 'next' ? `It is recorded, and ${what} starts when it ends` : 'It is ended first, as if the tower had fallen'}>
+          <div className="stacked">
+            <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
             <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
-          </Setting>
+          </div>
         )}
 
         {reason && <Notice>{reason}</Notice>}
-        {ending ? (
+        {question ? (
           <ConfirmButton
             label={label} tone="warn" className="solid wide" disabled={!!reason}
-            question={`End the battle in hand and start ${what} on Tier ${tier}?`} confirm={label}
+            question={question} confirm={label}
             onConfirm={start}
           />
         ) : (

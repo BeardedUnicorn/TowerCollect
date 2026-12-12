@@ -71,6 +71,7 @@
     <string name="run_coins">"Coins"</string>
     <string name="run_per_hour">"Per hour"</string>
     <string name="run_best_seen">"best seen %1$s"</string>
+    <string name="run_league">"%1$s League"</string>
     <string name="run_new_best">"new best"</string>
     <string name="run_last_heard">"Last heard at %1$s"</string>
 </resources>

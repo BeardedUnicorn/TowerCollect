@@ -123,6 +123,13 @@ export interface RemoteStatus {
   /// The cells the battle in hand has earned so far.
   cellsEarned?: number | null;
   tournament: boolean;
+  /// In a tournament battle: its league ("Gold"), the wave the heat next steps up at, how many
+  /// conditions the heat has and their last change, and the rank once the end box gives it.
+  league?: string | null;
+  heatNextWave?: number | null;
+  heatConditions?: number | null;
+  heatChange?: string | null;
+  rank?: number | null;
   recogniserFailing: boolean;
   relaunches: number;
   /// 0, or 1 and 2 as the capture goes longer without a new wave.
@@ -161,7 +168,42 @@ export interface Catalog {
   cardPreset?: string | null;
   upgradePresets?: string[];
   tier?: number | null;
+  /// The account's tournaments, from the game's export.
+  tournament?: TournamentStanding | null;
+  /// Whether the tool can enter a tournament from the game's main menu yet.
+  tournamentEntry?: boolean;
   updatedAt: number;
+}
+
+/// The account's tournaments, as the game's export says them.
+export interface TournamentStanding {
+  league?: string | null;
+  highestLeague?: string | null;
+  /// The tournament under way, when the export names one, and whether a run has been entered in it.
+  number?: number | null;
+  joined?: boolean | null;
+  /// The last results, the newest last.
+  results?: Array<{ number: number; date: string; league?: string | null; wave: number; rank: number }>;
+}
+
+/// When the next tournament opens: every Wednesday and Saturday at 00:00 UTC (TheTowerSDK's oracle, the wiki).
+export function nextTournamentOpening(now: number): number {
+  const day = 86_400_000;
+  const midnight = Math.floor(now / day) * day;
+  for (let ahead = 1; ahead <= 7; ahead += 1) {
+    const at = midnight + ahead * day;
+    const weekday = new Date(at).getUTCDay();
+    if (weekday === 3 || weekday === 6) return at;
+  }
+  return midnight + 7 * day;
+}
+
+/// Since when the tournament now open has been, if one opened in the last day (Wednesday or Saturday 00:00 UTC).
+export function tournamentOpenSince(now: number): number | null {
+  const day = 86_400_000;
+  const midnight = Math.floor(now / day) * day;
+  const weekday = new Date(midnight).getUTCDay();
+  return weekday === 3 || weekday === 6 ? midnight : null;
 }
 
 // MARK: - Commands
@@ -211,12 +253,14 @@ export interface CommandArgs {
   /// start: with a battle in hand, whether the battle asked for comes after it ends ('next', the
   /// default) or it is ended first ('now'; never a tournament's).
   when?: StartWhen;
+  /// start a tournament: with no free ticket, the most gems one may be bought for (0 or absent: the free ticket only).
+  ticketGems?: number;
 }
 
 /// What a start asks for: a battle on a tier, a Dissonant run on a tier, or the battle the game is
 /// already in, recorded as it stands, starting and ending none ('inHand': what monitoring was).
-export type StartKind = 'battle' | 'dissonant' | 'inHand';
-export const startKinds: StartKind[] = ['battle', 'dissonant', 'inHand'];
+export type StartKind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
+export const startKinds: StartKind[] = ['battle', 'dissonant', 'tournament', 'inHand'];
 export type StartWhen = 'next' | 'now';
 
 /// What a run does in the game besides reading it, each of which can be left out: taking the
@@ -272,6 +316,10 @@ export interface BattleSummary {
   /// The wave the battle ended at (a wave number, not a date); absent while it goes on.
   endedAt?: number | null;
   endedBy?: string | null;
+  /// A tournament battle (absent for any other), its league and its rank.
+  tournament?: boolean | null;
+  league?: string | null;
+  rank?: number | null;
   gems: number;
   upgradeLevels: number;
   upgradeCost: number;
@@ -316,6 +364,9 @@ export type Trouble = 'reader' | 'stalled';
 export interface WidgetRun {
   state: RunState;
   tier: number | null;
+  /// In a tournament battle: its tier as the game writes it ("5+"), and its league.
+  tierLabel?: string;
+  league?: string;
   wave?: number | null;
   battle: number;
   coinsEarnedText: string | null;
@@ -341,6 +392,8 @@ export interface WidgetAsked {
 /// A battle as the battles widget lists it.
 export interface WidgetBattle {
   tier: number;
+  /// A tournament's: its tier as the game writes it ("5+").
+  tierLabel?: string;
   wave: number;
   /// What it earned, as the game writes it.
   coins?: string;
@@ -570,7 +623,7 @@ export interface SocketEvent { type: 'event'; event: RemoteEvent }
 /// From towercollect: what became of a command.
 export interface SocketReply { type: 'reply'; id: string; state: CommandState; message?: string }
 /// From towercollect: the catalog's part it knows (the card presets, the upgrade presets).
-export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; upgradePresets: string[]; tier?: number | null }
+export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; upgradePresets: string[]; tier?: number | null; tournament?: TournamentStanding | null; tournamentEntry?: boolean }
 /// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
 /// "view", "detail"), as the dashboard is sent them.
 export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;

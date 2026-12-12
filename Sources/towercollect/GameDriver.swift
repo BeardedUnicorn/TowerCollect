@@ -1054,6 +1054,16 @@ func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp(
 func restartBattle() -> Bool {
     var left = false
     var by = "RETRY"
+    // A tournament asked for after this battle: entered from the main menu. One that cannot be
+    // entered is said, and the run goes on as it was.
+    if let gems = driver.nextTournament {
+        driver.nextTournament = nil
+        guard goHome(), !stopRequested else { return false }
+        let entered = enterTournament(ticketGems: gems)
+        print(timePrefix(stamp()) + paint("tournament: " + (entered.message ?? (entered.done ? "entered" : "not entered")), entered.done ? .cyan : .yellow))
+        if entered.done { return true }
+        driver.farmAfterTournament = nil
+    }
     // (A Dissonant run is started from the main menu each time: RETRY is not known to keep the kind.)
     if driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil {
         // Asked for from the phone: another tier, or another card preset, and both are the main

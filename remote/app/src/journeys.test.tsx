@@ -73,7 +73,7 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
 test('the battle in hand is recorded with it too, and "auto" asks for nothing', () => {
   keepUpgradePreset('Push');
   const first = render(<App remote={remote(idle)} initialTab="start" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Battle in hand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'In hand' }));
   fireEvent.click(screen.getByRole('button', { name: 'Record the battle in hand' }));
   expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true, upgrades: 'Push' }]);
   first.unmount();

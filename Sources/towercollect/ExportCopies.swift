@@ -126,6 +126,13 @@ final class ExportKeeper: @unchecked Sendable {
                 if let preset = export.cardPreset { $0.cardPreset = preset }
             }
         }
+        // The account's tournaments, and the league a tournament battle in hand is of.
+        if let tournaments = export.tournaments {
+            remoteFacts.withLock {
+                $0.tournaments = tournaments
+                if $0.league == nil || !$0.tournament { $0.league = tournaments.league }
+            }
+        }
         return .saved(ExportCopy(why: why, battle: battle, file: file, exportedAt: export.exportedAt ?? isoTime(modified),
                                  ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count))
     }

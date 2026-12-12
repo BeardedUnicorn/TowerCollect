@@ -18,13 +18,15 @@ function killer(battle: BattleSummary): string | null {
 /// A battle's figures. `head` is left out for a run's only battle: the run's own line says it.
 /// `going` is the battle in hand.
 function Battle({ battle, head, tier, going }: { battle: BattleSummary; head: boolean; tier: boolean; going: boolean }) {
-  const ended = going ? 'Still going' : battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${killer(battle) ? ' by ' + killer(battle) : ''}` : 'Not seen to end';
+  const league = battle.tournament ? ` · ${battle.league ? `${battle.league} League` : 'tournament'}${battle.rank != null ? `, rank ${battle.rank}` : ''}` : '';
+  const ended = (going ? 'Still going' : battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${killer(battle) ? ' by ' + killer(battle) : ''}` : 'Not seen to end') + league;
   return (
     <li className="battle">
       {head && (
         <div className="battle-head">
           <b>Battle {battle.id}</b>
-          <span>{tier ? `Tier ${battle.tier} · ` : ''}waves {count(battle.firstWave)}–{count(battle.lastWave)}</span>
+          <span>{battle.tournament ? `${battle.league ? `${battle.league} League` : 'Tournament'} · ` : tier ? `Tier ${battle.tier} · ` : ''}waves {count(battle.firstWave)}–{count(battle.lastWave)}</span>
+          {battle.tournament && battle.rank != null && <Pill tone="info">Rank {battle.rank}</Pill>}
         </div>
       )}
       <div className="stats three flat">
@@ -95,7 +97,7 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
           const tiers = new Set(run.battles.map((battle) => battle.tier)).size > 1;
           const coins = earned(run);
           const facts = [
-            last ? `Tier ${last.tier}` : null,
+            last ? (last.tournament ? (last.league ? `${last.league} League` : 'Tournament') : `Tier ${last.tier}`) : null,
             one ? null : `${run.battles.length} battles`,
             last ? `${one ? 'wave' : 'best wave'} ${count(best)}` : null,
           ].filter(Boolean);

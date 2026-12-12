@@ -403,9 +403,23 @@ func runStats() -> Never {
             sayStanding(warning("the battle screen is not showing. Waiting for it."))
         }
         guard let why = findTheWayBack() else { return false }
-        if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
-            // Another tournament battle takes a ticket: that is the player's to spend.
-            print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
+        if driver.screenSeen == .battleEnded, driver.tournament.isTournament {
+            // A tournament the tool entered from a farm: its box is closed by OK (its rank recorded
+            // first), and the farm started again. Otherwise the run ends, and the box is left for the
+            // player: another tournament battle takes a ticket, which is theirs to spend.
+            if let farm = driver.farmAfterTournament, options.autoRestart || farm.tier != nil {
+                driver.farmAfterTournament = nil
+                print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Back to the farm" + (farm.tier.map { " on Tier \($0)" } ?? "") + ".", .bold, .cyan))
+                driver.nextTier = farm.tier
+                options.dissonant = farm.dissonant
+                if closeTournamentBox(), restartBattle() {
+                    lost = 0
+                    return false
+                }
+                print(timePrefix(stamp()) + paint("The TOURNAMENT STATS box did not close for the main menu. Stopping.", .bold, .yellow))
+                return true
+            }
+            print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so nothing is tapped. Stopping.", .bold, .yellow))
             return true
         } else if options.autoRestart || driver.nextTier != nil, driver.screenSeen == .battleEnded {
             print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))

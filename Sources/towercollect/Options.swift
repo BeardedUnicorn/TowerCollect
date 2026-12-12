@@ -93,6 +93,10 @@ struct Options: Sendable {
     /// --start-when: with --auto-start and a battle already in hand at the start, "next" (the
     /// default) records it and starts the battle asked for when it ends; "now" ends it first.
     var startWhen = "next"
+    /// --tournament: with --auto-start, the battle started is a tournament's, entered from the main
+    /// menu (`enterTournament`); --ticket-gems N: with no free ticket, one may be bought for at most N gems.
+    var tournament = false
+    var ticketGems = 0
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
@@ -319,6 +323,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 options.dissonant = said == "none" ? "keep" : said
             }
         case "--keep-speed": options.keepSpeed = true
+        case "--tournament": options.tournament = true
+        case "--ticket-gems":
+            guard let gems = Int(try value(flag)), gems >= 0 else { throw OptionError("--ticket-gems takes the most gems a ticket may cost (0: the free ticket only)") }
+            options.ticketGems = gems
         case "--start-when":
             let said = try value(flag).lowercased()
             guard said == "next" || said == "now" else { throw OptionError("--start-when takes next (after the battle in hand ends) or now (it is ended first)") }
@@ -414,6 +422,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if given.contains("--start-when"), !options.autoStart { throw OptionError("--start-when goes with --auto-start: it says when the battle asked for is started") }
+    if options.tournament, !options.autoStart { throw OptionError("--tournament goes with --auto-start: the tournament is entered from the main menu") }
+    if options.tournament, options.tier != nil || options.dissonant != nil { throw OptionError("--tournament does not go with --tier or --dissonant: the league is the tournament's tier") }
+    if given.contains("--ticket-gems"), !options.tournament { throw OptionError("--ticket-gems goes with --tournament") }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.

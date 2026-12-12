@@ -1469,6 +1469,30 @@ again that run.
 
 ## Tournaments
 
+**For the phone and the Mac app.** A tournament battle is shown by its league and its heat: Live
+has the league's hexagon ("Gold League", "5+") in place of the tier's, the wave the heat next steps
+up at, how many conditions it has and the last change of them, and the rank once the end box gives
+it; the widgets and the run's notification write the tier as the game does ("5+"), and History
+marks the battle with its league and rank (`tournament`, `league`, `rank` on each battle). From the
+game's export the catalog has the account's tournaments (`catalog.tournament`: the league, the
+highest, the tournament under way and whether a run has been entered in it, the last results), and
+Start's Tournament card has them, with whether one is open (they open every Wednesday and Saturday
+at 00:00 UTC) and how long until the next.
+
+**Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
+`--auto-start --tournament`): with the free ticket, or with none, one bought for at most the gems
+the phone names (`--ticket-gems N`, asked first on the phone), never by an advert; after the battle
+in hand ends (the farm's), or in its place. This build of the tool cannot enter one yet: the main
+menu's way into a tournament, its screen, the free ticket and the price of another are learned from
+pictures of them first, taken with the player watching (`tournamentEntryKnown`, Tournament.swift).
+Until then a tournament asked for is refused and nothing is tapped: no ticket used, nothing bought
+(the phone's button says so, by `catalog.tournamentEntry`), and a tournament asked for after a farm's
+battle leaves the farm going on.
+
+**After it.** A tournament the tool entered from a farm (once it can) ends as below, and then its
+box is closed by its OK and the farm started again, its tier and kind as they were. Any other
+tournament's end ends the run, the box left for the player.
+
 A tournament battle has no perks. The bar at the top of the screen is its heat: drawn in flames,
 it says the wave and the wave the heat next steps up at ("751 / 800"), and a tap on it opens the
 TOURNAMENT HEAT modal, not a list of perks. The modal has two tabs. Heat ("- Increasing Heat -")

@@ -186,3 +186,45 @@ test('the card preset is changed with no capture running, as long as the Mac is 
   unfold(/^Cards/);
   expect(card('DISSONANT').disabled).toBe(true);
 });
+
+// MARK: - Tournaments
+
+test('a tournament battle is shown by its league, its heat and its rank', () => {
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, tier: 5, tournament: true, league: 'Gold', heatNextWave: 800, heatConditions: 6, heatChange: 'Knockback Resistance 55 (was 50)', rank: 7 } })}><Live go={() => {}} /></RemoteContext.Provider>);
+  expect(screen.getByText('Gold League')).toBeTruthy();
+  expect(screen.getByText('5+')).toBeTruthy();
+  expect(screen.getByText('Rank 7')).toBeTruthy();
+  expect(screen.getByText('heat steps up at wave 800')).toBeTruthy();
+  expect(screen.getByText('6 conditions')).toBeTruthy();
+});
+
+test('a tournament is asked for from Start: refused while the tool cannot enter one, and asked first when gems may be spent', () => {
+  const tournament = { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] };
+  sent.length = 0;
+  const cannot = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, tournament, tournamentEntry: false, updatedAt: now } })}><Start /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Tournament' }));
+  expect(screen.getByText('Gold League')).toBeTruthy();
+  expect(screen.getByText(/#324: wave 702, rank 9/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Enter the tournament' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/cannot enter a tournament from the game's main menu yet/)).toBeTruthy();
+  cannot.unmount();
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, tournament, tournamentEntry: true, updatedAt: now } })}><Start /></RemoteContext.Provider>);
+  // (The kind chosen is kept.) The free ticket only: no question.
+  fireEvent.click(screen.getByRole('button', { name: 'Enter the tournament' }));
+  expect(sent.at(-1)).toEqual(['start', { kind: 'tournament', when: 'next', on: true, speed: 5 }]);
+  // Gems may be spent: asked first, with the most it may cost.
+  fireEvent.click(screen.getByRole('button', { name: 'more most gems for a ticket' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enter the tournament' }));
+  expect(sent.length).toBe(1);
+  expect(screen.getByText(/buy one for up to 10 gems/)).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Enter the tournament' }).at(-1)!);
+  expect(sent.at(-1)).toEqual(['start', { kind: 'tournament', when: 'next', on: true, speed: 5, ticketGems: 10 }]);
+});
+
+test('History says a tournament battle\'s league and rank', () => {
+  const battle = { id: 1, tier: 5, firstWave: 1, lastWave: 771, rows: 700, skipped: 0, began: now - 3_600_000, lastAt: now, endedAt: 771, endedBy: 'Boss', gems: 0, upgradeLevels: 0, upgradeCost: 0, tournament: true, league: 'Gold', rank: 7 };
+  render(<RemoteContext.Provider value={remote({ agent, history: [{ id: 'r', folders: ['r'], started: now - 3_600_000, lastAt: now, restarts: 0, live: false, battles: [battle] }], historyLoaded: true })}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  expect(screen.getByText(/Gold League · wave 771/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Gold League/ }));
+  expect(screen.getByText(/Ended at wave 771 by Boss · Gold League, rank 7/)).toBeTruthy();
+});

@@ -368,3 +368,12 @@ button.setting { width: 100%; text-align: left; }
 /* The tones: what a hue means. Last, so that a tone given to a thing is the one it takes. */
 .good { --tone: var(--live); } .warn { --tone: var(--paused); } .bad { --tone: var(--bad); }
 .gems { --tone: var(--gems); } .coins { --tone: var(--coins); } .info { --tone: var(--info); } .idle { --tone: var(--text-3); }
+
+/* A tournament: the account's league and its tournaments (Start), and the heat of one in hand (Live). */
+.tournament-card { border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--s-3); background: var(--surface-2); }
+.setting.static { cursor: default; }
+.meta.heat span:first-child { color: var(--info); font-weight: 600; }
+/* Four choices are two rows of two on a phone held upright; a choice set under its label, not beside it. */
+.segments:has(> button:nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 3px; }
+.segments button { padding: 0 var(--s-2); }
+.stacked { display: flex; flex-direction: column; gap: var(--s-2); }

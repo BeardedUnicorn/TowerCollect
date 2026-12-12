@@ -312,7 +312,7 @@ final class RemoteLink {
         let facts = remoteFacts.withLock { $0 }
         sendChanged("remoteStatus", dashboardLine(RemoteStatusLine(status: live.remoteStatus(facts: facts))))
         sendChanged("catalog", dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets,
-                                                           tier: live.latest?.tier)))
+                                                           tier: live.latest?.tier, tournament: facts.tournaments)))
         for index in viewers.indices where viewers[index].viewing {
             var viewer = viewers[index]
             flush(&viewer, live: live, others: viewers.indices.contains { $0 != index && viewers[$0].scope.run != nil })

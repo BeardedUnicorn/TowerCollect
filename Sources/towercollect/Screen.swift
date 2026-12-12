@@ -174,6 +174,11 @@ func retryButton(in words: [Word]) -> Word? {
     isGameStats(words) ? found(#"^RETRY$"#, in: words) : nil
 }
 
+/// The OK of a TOURNAMENT STATS box, when the words are of one: the box's only way on.
+func tournamentBoxOK(in words: [Word]) -> Word? {
+    endBox(words) == .tournament ? found(#"^OK$"#, in: words) : nil
+}
+
 /// What the box a battle ends on says of it: its wave, its tier, and what ended it; and on a
 /// tournament's, its league ("Gold"), the rank it holds, and the coins it earned, as written
 /// ("2.98M", and "1.49M" more by an ad).
@@ -335,8 +340,7 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     // warning, which is an event there already.)
     guard outputView == .dashboard else { return }
     // The phone is told the ones that are news to it (RemoteProtocol.swift).
-    if kind == "tournament" { remoteFacts.withLock { $0.tournament = true } }
-    if kind == "battleStarted" { remoteFacts.withLock { $0.tournament = false } }
+    remoteFacts.withLock { tellTournament(kind, fields, into: &$0) }
     if let told = remoteEvent(kind, fields, title: title) { onMain { remoteLink?.tell(told) } }
     var all = fields
     if let title = title { all["title"] = title }
@@ -345,6 +349,38 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     onMain { dashboardModel.take(facts) }
     guard kind != "relaunched" else { return }
     if let shown = gameEvent(kind, all) { onMain { dashboardModel.record(shown) } }
+}
+
+/// What an event says of a tournament battle, for a phone: that it is one, the heat's next step and
+/// its conditions, the rank. A new battle forgets the last one's.
+func tellTournament(_ kind: String, _ fields: [String: Any], into facts: inout RemoteFacts) {
+    switch kind {
+    case "battleStarted":
+        facts.tournament = false
+        (facts.heatNextWave, facts.heatConditions, facts.heatChange, facts.rank) = (nil, nil, nil, nil)
+    case "tournament":
+        facts.tournament = true
+    case "heatBar":
+        if let next = fields["next"] as? Int { facts.heatNextWave = next }
+    case "tournamentHeat":
+        if let heat = fields["heat"] as? [[String: Any]] { facts.heatConditions = heat.count }
+        let changed = (fields["changed"] as? [[String: Any]] ?? []).compactMap { change -> String? in
+            guard let name = change["name"] as? String else { return nil }
+            let level = change["level"] as? Int
+            return name + (level.map { " \($0)" } ?? "") + ((change["was"] as? Int).map { " (was \($0))" } ?? "")
+        }
+        if !changed.isEmpty { facts.heatChange = changed.joined(separator: ", ") }
+    case "battleEnded":
+        if let league = fields["league"] as? String, !league.isEmpty {
+            facts.tournament = true
+            facts.league = league
+        }
+        if let rank = fields["rank"] as? Int { facts.rank = rank }
+    case "tournamentRank":
+        if let rank = fields["rank"] as? Int { facts.rank = rank }
+    default:
+        break
+    }
 }
 
 /// A look showed `screen`. When that is not what the last one showed, the change is recorded; a

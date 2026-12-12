@@ -27,7 +27,11 @@ const widget: WidgetSummary = {
   at: now,
 };
 
-const catalog: Catalog = { cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now };
+const catalog: Catalog = {
+  cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now,
+  tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
+  tournamentEntry: false,
+};
 
 const history: RunSummary[] = [
   {

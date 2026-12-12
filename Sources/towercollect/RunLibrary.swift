@@ -281,6 +281,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
             }
             let index = battles.count - 1
             battles[index].lastWave = max(battles[index].lastWave, wave)
+            if tournament { battles[index].tournament = true }
             battles[index].recorded(at: at)
             if !again {
                 battles[index].rows += 1
@@ -316,7 +317,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
     for (index, coins) in rowCoins { battles[index].take(report: ["Coins Earned": coins], from: .rows) }
 
     // The events: how each battle ended, the game's account of it, its gems and upgrades.
-    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought"]
+    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "tournament", "tournamentRank"]
     for object in jsonLines("\(path)/events.jsonl", having: counted.map { "\"kind\":\"\($0)\"" }) {
         guard let kind = object["kind"] as? String else { continue }
         let facts = EventFacts(kind: kind, fields: object)
@@ -341,7 +342,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    var version = 2
+    var version = 3
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

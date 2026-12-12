@@ -913,9 +913,10 @@ export class Agent {
             const preset = presetAsked(args.upgrades, this.machine.presets());
             if (!preset.missing) this.sendPreset(tool, preset.name ?? 'auto');
           }
-          const { kind, tier, when, autoRestart, speed, dissonant } = asked;
+          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems } = asked;
           return this.toTool(tool, id, 'start', {
             kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
+            ...(ticketGems ? { ticketGems } : {}),
           });
         }
         if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
