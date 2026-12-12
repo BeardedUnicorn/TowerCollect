@@ -1009,7 +1009,8 @@ enum VisitEnd: Sendable { case stats, battle, home }
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
     let began = AwakeClock()
-    let wave = driver.wave ?? 0
+    // (In a lean battle the wave the game is on is the tile's, not the last film's: Collection.swift.)
+    let wave = driver.waveNow ?? 0
     var laps = Laps()
     driver.infoReadThisVisit = []
     driver.upgradeTabsFilmed = []
@@ -1018,7 +1019,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         takeGemsInSight(closed, during: "upgrade visit")
         if !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cashSurely(cash)), plan.buys.isEmpty {
             state.lastVisitWave = wave
-            state.lastVisitTrip = driver.tripsBegun
+            state.lastVisitTrip = driver.shownNow
             state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
             if !stopRequested, end == .stats { backToStats() }
             nothingKnownSince = nil
@@ -1032,7 +1033,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let paused = pauseForWork("upgrade visit")
     laps.lap("upgrade visit: pause")
     state.lastVisitWave = wave
-    state.lastVisitTrip = driver.tripsBegun
+    state.lastVisitTrip = driver.shownNow
     // Buying goes by a panel that stands still: with the game running, cash and free levels move
     // under the count (2026-12-03, 03:52: the cash fell by what fits no number of levels).
     var result: (levels: Int, cost: Double, lines: [[String: Any]]) = (0, 0, [])

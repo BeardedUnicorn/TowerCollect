@@ -104,6 +104,8 @@ extension SharedStateTests {
             for tile in 1001...1049 { letLeanWaveBy(tile) }
             #expect(driver.wave == 1000 && driver.waveNow == 1049 && driver.shownNow == 5 + 49)
             #expect(home.barDue && home.stripDue && home.passed == 1049)
+            // What happens meanwhile is said at the wave the game is on.
+            #expect(titleNow() == "Tier7-Wave1049")
             // The film at wave 1050: its trip begins, and the trip that ended stands for the 49 let by.
             driver.startNextTrip("Tier7-Wave1050", away: 0.2, passed: max(1, driver.passedSinceTrip))
             #expect(driver.tripPassedBefore == 49 && driver.wave == 1050 && driver.waveNow == 1050 && driver.passedSinceTrip == 0 && driver.spineWave == nil)

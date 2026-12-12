@@ -331,7 +331,7 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     // Which battle of the run it happened in, where the event does not say.
     var fields = fields
     if fields["battle"] == nil { fields["battle"] = driver.battles }
-    let title = title ?? lastPanelKey
+    let title = title ?? titleNow()
     append(eventLine(kind, fields, at: at ?? captureStamp().name, title: title), to: eventsPath)
     // A battle's account is whole once the game has given it (ROUND STATS, a rank found later) or the
     // next battle has begun: the run's summary.json is written again then (Summary.swift).
@@ -349,6 +349,13 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
     onMain { dashboardModel.take(facts) }
     guard kind != "relaunched" else { return }
     if let shown = gameEvent(kind, all) { onMain { dashboardModel.record(shown) } }
+}
+
+/// The title the game is at now, as the driver keeps titles ("Tier7-Wave1030"): the modal's last,
+/// or in a lean battle the tile's wave since the last film (Collection.swift).
+func titleNow() -> String? {
+    guard let key = lastPanelKey, let now = driver.spineWave, now > (driver.wave ?? now) else { return lastPanelKey }
+    return key.replacingOccurrences(of: #"Wave\d+$"#, with: "Wave\(now)", options: .regularExpression)
 }
 
 /// What an event says of a tournament battle, for a phone: that it is one, the heat's next step and
