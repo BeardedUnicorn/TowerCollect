@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { DashTable } from '@towercollect/protocol';
 import { EmptyState } from '../ui';
 import { colour } from '../theme';
@@ -19,6 +20,15 @@ export function rowName(table: DashTable | undefined, row: number, noun: string)
 /// the row in hand.
 export function Table({ table, onPick, picked }: { table: DashTable; onPick?: (row: number) => void; picked?: number }) {
   const rows = table.rows ?? [];
+  // The row picked is kept in sight, as the terminal keeps the row its keys are on.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!onPick || picked == null) return;
+    const row = box.current?.querySelector<HTMLElement>('tr.picked');
+    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+    // (Only a change of the row picked moves the table.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked, rows.length]);
   // The terminal marks the row its keys are on with an arrow in a column of its own. Here the
   // row that was tapped is lit instead, so that column is left out.
   const marked = !!onPick && isMarker(table);
@@ -26,7 +36,7 @@ export function Table({ table, onPick, picked }: { table: DashTable; onPick?: (r
   if (rows.length === 0) return <EmptyState compact>{table.empty ?? 'Nothing yet.'}</EmptyState>;
   const mark = picked ?? table.focus;
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" ref={box}>
       <table className="table">
         <thead>
           <tr>

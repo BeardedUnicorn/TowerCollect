@@ -17,7 +17,7 @@ function killer(battle: BattleSummary): string | null {
 
 /// A battle's figures. `head` is left out for a run's only battle: the run's own line says it.
 /// `going` is the battle in hand.
-function Battle({ battle, head, tier, going }: { battle: BattleSummary; head: boolean; tier: boolean; going: boolean }) {
+export function Battle({ battle, head, tier, going }: { battle: BattleSummary; head: boolean; tier: boolean; going: boolean }) {
   const league = battle.tournament ? ` · ${battle.league ? `${battle.league} League` : 'tournament'}${battle.rank != null ? `, rank ${battle.rank}` : ''}` : '';
   const ended = (going ? 'Still going' : battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${killer(battle) ? ' by ' + killer(battle) : ''}` : 'Not seen to end') + league;
   return (
@@ -70,7 +70,7 @@ export function TotalsCard({ widget, now = Date.now() }: { widget: WidgetSummary
 }
 
 /// What a run has earned: its battles' coins together, or null when none were read.
-function earned(run: RunSummary): string | null {
+export function earned(run: RunSummary): string | null {
   const coins = run.battles.reduce((sum, battle) => sum + (battle.coinsValue ?? 0), 0);
   return coins > 0 ? figure(coins) : null;
 }

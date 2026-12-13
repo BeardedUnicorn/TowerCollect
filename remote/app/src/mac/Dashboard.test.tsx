@@ -7,7 +7,7 @@ import type { DashShow } from '@towercollect/protocol';
 import text from '../../../../dashboard/testdata/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
-import { Dashboard } from './Dashboard';
+import { Dashboard, wordOf } from './Dashboard';
 import { fixtureView } from './MacFixture';
 import { takeFrame, type MacData, type MacViewer } from './macRemote';
 
@@ -17,21 +17,22 @@ function remote(): Remote {
   return { data: { ...emptyData, access: 'ok', connected: true }, actions: { send: vi.fn(), requestView: vi.fn(), leaveView: vi.fn(), verifyAgain: vi.fn(), allowSpeedWidget: vi.fn(), stopSpeedWidget: vi.fn(), signOut: vi.fn() }, user: null };
 }
 
-function data(view: MacData['frames']['view'] = null): MacData {
+function data(view: MacData['frames']['view'] = null, status = frames.status): MacData {
   return {
     link: { up: true }, agent: null,
-    frames: { hello: frames.hello, status: frames.status, panels: frames.panels, view, detail: null },
+    frames: { hello: frames.hello, status, panels: frames.panels, view, detail: null },
     log: frames.log?.lines ?? [], agentLog: [{ at: 0, area: 'agent', text: 'the agent is up' }], events: [],
   };
 }
 
 /// The dashboard drawn, with a viewer that answers each asking with the kept frame of the view.
-function drawn() {
+function drawn(statusOf: (status: typeof frames.status) => typeof frames.status = (status) => status) {
+  const status = statusOf(frames.status);
   const asked: DashShow[] = [];
   const steps: string[] = [];
-  const box = { data: data() };
+  const box = { data: data(null, status) };
   const viewer: MacViewer = {
-    show: (show) => { asked.push(show); box.data = data(fixtureView(show)); },
+    show: (show) => { asked.push(show); box.data = data(fixtureView(show), status); },
     step: (name) => steps.push(name),
     openRun: () => {},
   };
@@ -61,10 +62,11 @@ describe('the Mac app\'s dashboard', () => {
     expect(seen.size).toBe(all);
   }, 30_000);
 
-  it('draws the panels, the runs, the header, the footer and both logs', () => {
+  it('draws the panels, the runs, the header, the footer and the dock of waves and logs', () => {
     const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
     const here = within(container);
-    for (const title of ['THIS WAVE', 'TOTAL ENEMIES', 'EVENTS', 'LAST WAVES', 'AGENT LOG']) expect(here.getByText(title)).toBeTruthy();
+    for (const title of ['This wave', 'Total enemies']) expect(here.getByText(title)).toBeTruthy();
+    expect(here.getAllByRole('tab').map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual(['Last waves', 'Events', 'Run log', 'Votes & training', 'Agent log']);
     expect(container.querySelector('.mac-statusbar .title')?.textContent).toBe(frames.status.title);
     expect(container.querySelectorAll('.mac-run').length).toBe((frames.status.runs ?? []).length);
     expect(container.querySelector('.mac-footer')).not.toBeNull();
@@ -94,6 +96,81 @@ describe('the Mac app\'s dashboard', () => {
     act(() => { fireEvent.keyDown(window, { key: 'p' }); });
     act(() => { fireEvent.keyDown(window, { key: 'u' }); });
     expect((given.actions.send as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual(['pause', 'resume']);
+  });
+
+  it('has the logs in tabs, which l goes through, and a filter of the one showing', () => {
+    const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
+    const here = within(container);
+    const on = () => here.getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent);
+    expect(on()).toEqual(['Last waves', 'Run log']);
+    const all = container.querySelectorAll('.mac-log p').length;
+    expect(all).toBe((frames.log?.lines ?? []).length);
+    // The filter keeps the lines that have the text.
+    fireEvent.change(here.getByLabelText('filter the log'), { target: { value: 'matcher learned' } });
+    const kept = [...container.querySelectorAll('.mac-log p')].map((line) => line.textContent ?? '');
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(all);
+    expect(kept.every((line) => line.includes('matcher learned'))).toBe(true);
+    fireEvent.change(here.getByLabelText('filter the log'), { target: { value: '' } });
+    // l: the votes and the training, then the agent's log, then the run's again.
+    act(() => { fireEvent.keyDown(window, { key: 'l' }); });
+    expect(on()).toEqual(['Last waves', 'Votes & training']);
+    act(() => { fireEvent.keyDown(window, { key: 'l' }); });
+    expect(on()).toEqual(['Last waves', 'Agent log']);
+    expect(container.querySelector('.mac-log')?.textContent).toContain('the agent is up');
+    act(() => { fireEvent.keyDown(window, { key: 'l' }); });
+    expect(on()).toEqual(['Last waves', 'Run log']);
+    // The other pane's tabs are its own.
+    fireEvent.click(here.getByRole('tab', { name: /Events/ }));
+    expect(on().map((name) => name?.replace(/\d+$/, ''))).toEqual(['Events', 'Run log']);
+    expect(container.querySelector('.mac-dock .events')).not.toBeNull();
+  });
+
+  it('marks the agent\'s tab when it warns while another log shows', () => {
+    const given = remote();
+    const viewer = { show: () => {}, step: () => {}, openRun: () => {} };
+    const first = data();
+    const view = render(<RemoteContext.Provider value={given}><Dashboard data={first} viewer={viewer} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.tab-mark')).toBeNull();
+    const warned = { ...first, agentLog: [...first.agentLog, { at: 1, area: 'push', text: 'messages are not reaching the phone', warn: true }] };
+    view.rerender(<RemoteContext.Provider value={given}><Dashboard data={warned} viewer={viewer} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.tab-mark')).not.toBeNull();
+    fireEvent.click(within(view.container).getByRole('tab', { name: /Agent log/ }));
+    expect(view.container.querySelector('.tab-mark')).toBeNull();
+  });
+
+  it('opens the list of all runs on the run that is shown', () => {
+    const { asked, again } = drawn((status) => ({ ...status, runs: [{ name: 'a', shown: false, live: false }, { name: 'b', shown: true, live: false }, { name: 'c', shown: false, live: false }, { name: 'd', shown: false, live: true }] }));
+    const runsView = frames.hello.groups.flatMap((group) => group.views).find((each) => each.steps === 'pick' && /\bruns\b/i.test(each.long))!;
+    const group = frames.hello.groups.findIndex((each) => each.views.includes(runsView));
+    for (let press = 0; press < 8 && asked.at(-1)?.view !== runsView.id; press += 1) {
+      act(() => { fireEvent.keyDown(window, { key: String(group + 1) }); });
+      again();
+    }
+    again();
+    // The newest run is the list's first row: b is the third of four from there.
+    expect(asked.at(-1)).toMatchObject({ view: runsView.id, pick: 2 });
+  });
+
+  it('shows what the capture has earned, and not while another run is looked at', () => {
+    const given = remote();
+    given.data = { ...given.data, agent: { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'running' }, status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out', updatedAt: 0, battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, coinsEarnedText: '48.20K', coinsPerHour: 13_500, cellsEarned: 12, gemsGained: 5 } };
+    const viewer = { show: () => {}, step: vi.fn(), openRun: () => {} };
+    const view = render(<RemoteContext.Provider value={given}><Dashboard data={data()} viewer={viewer} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.mac-kpis')?.textContent).toBe('Coins earned48.20KCoins / hour13.50KCells12Gems+5');
+    const away = data();
+    away.frames = { ...away.frames, status: { ...frames.status, scope: 'another run' } };
+    view.rerender(<RemoteContext.Provider value={given}><Dashboard data={away} viewer={viewer} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.mac-kpis')).toBeNull();
+    fireEvent.click(within(view.container).getByRole('button', { name: /Back to the capture/ }));
+    expect(viewer.step).toHaveBeenCalledWith('home');
+  });
+
+  it('says how a run stands without the terminal\'s keys', () => {
+    expect(wordOf('a finished run · { } other runs · [ ] its battles')).toBe('a finished run');
+    expect(wordOf('another run · r returns')).toBe('another run');
+    expect(wordOf('capturing')).toBe('capturing');
+    expect(wordOf('paused · reader failing')).toBe('paused · reader failing');
   });
 
   it('keeps the run\'s log from a hello on, each line once', () => {

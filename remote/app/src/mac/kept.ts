@@ -1,0 +1,31 @@
+// What the window is left at, kept between openings: the screen, the dock's height and tabs.
+// In localStorage, which is the Mac app's own; a value that cannot be read is the first one.
+
+import { useCallback, useState } from 'react';
+
+const prefix = 'towercollect.mac.';
+
+export function readKept<T>(key: string, first: T, fits: (value: unknown) => boolean = () => true): T {
+  try {
+    const text = window.localStorage.getItem(prefix + key);
+    if (text == null) return first;
+    const value: unknown = JSON.parse(text);
+    return fits(value) ? (value as T) : first;
+  } catch {
+    return first;
+  }
+}
+
+/// A piece of state that is kept. `fits` refuses what an older build kept in another form.
+export function useKept<T>(key: string, first: T, fits?: (value: unknown) => boolean): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => readKept(key, first, fits));
+  const set = useCallback((next: T) => {
+    setValue(next);
+    try {
+      window.localStorage.setItem(prefix + key, JSON.stringify(next));
+    } catch {
+      // Nowhere to keep it: it lasts as long as the window.
+    }
+  }, [key]);
+  return [value, set];
+}
