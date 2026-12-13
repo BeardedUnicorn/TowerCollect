@@ -18,7 +18,8 @@
   },
   "bundle": {
     "macOS": {
-      "minimumSystemVersion": "15.0"
+      "minimumSystemVersion": "15.0",
+      "signingIdentity": "Apple Development: Michael Herold (5F3PFHW7B4)"
     }
   }
 }
