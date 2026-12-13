@@ -29,7 +29,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 pub struct Place {
   port: u16,
   token: String,
-  pid: u32,
+  pub(crate) pid: u32,
   v: u32,
 }
 
@@ -39,17 +39,17 @@ pub struct Agent {
   started: Mutex<Option<(Child, Instant)>>,
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
   std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// Where the agent keeps its files: its log, ui.json, the socket.
-fn support() -> PathBuf {
+pub(crate) fn support() -> PathBuf {
   std::env::var_os("TOWER_REMOTE_SUPPORT").map(PathBuf::from).unwrap_or_else(|| home().join("Library/Application Support/towercollect"))
 }
 
 /// The TowerCollect folder the agent is run from.
-fn repo() -> PathBuf {
+pub(crate) fn repo() -> PathBuf {
   if let Some(given) = std::env::var_os("TOWER_REPO") {
     return PathBuf::from(given);
   }
@@ -67,12 +67,12 @@ fn repo() -> PathBuf {
 
 /// The PATH a login shell has: an app started from the Finder has only the system's, and the
 /// agent and ./capture need node, pnpm's tools and Go.
-fn login_path() -> String {
+pub(crate) fn login_path() -> String {
   let found = Command::new("/bin/zsh").args(["-lc", "printf %s \"$PATH\""]).output().ok().filter(|out| out.status.success()).map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
   found.filter(|path| !path.is_empty()).unwrap_or_else(|| "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string())
 }
 
-fn node(path: &str) -> Option<PathBuf> {
+pub(crate) fn node(path: &str) -> Option<PathBuf> {
   if let Some(given) = std::env::var_os("TOWER_NODE") {
     return Some(PathBuf::from(given));
   }
@@ -80,7 +80,7 @@ fn node(path: &str) -> Option<PathBuf> {
 }
 
 /// ui.json, when its agent answers on its port.
-fn place() -> Option<Place> {
+pub(crate) fn place() -> Option<Place> {
   let text = fs::read_to_string(support().join("ui.json")).ok()?;
   let place: Place = serde_json::from_str(&text).ok()?;
   let address = SocketAddr::from(([127, 0, 0, 1], place.port));
@@ -125,6 +125,26 @@ impl Agent {
   }
 }
 
+impl Agent {
+  /// Stops the agent ui.json names (a capture it started goes on), and starts one of this app's:
+  /// its captures then have this app's privacy grants (mac_setup.rs).
+  pub(crate) fn restart(&self) -> Result<(), String> {
+    stop_agent();
+    let gone = Instant::now();
+    while place().is_some() && gone.elapsed() < Duration::from_secs(8) {
+      std::thread::sleep(Duration::from_millis(200));
+    }
+    if let Ok(mut started) = self.started.lock() {
+      if let Some((child, _)) = started.as_mut() {
+        let _ = child.kill();
+        let _ = child.wait();
+      }
+      *started = None;
+    }
+    self.start()
+  }
+}
+
 /// Where the agent listens, or null while there is none; with none, one is started.
 #[tauri::command]
 fn mac_link_place(agent: State<'_, Agent>) -> Result<Option<Place>, String> {
@@ -160,7 +180,7 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// The agent asked to leave (it stops a capture it started only on Ctrl-C, so a capture goes on).
-fn stop_agent() {
+pub(crate) fn stop_agent() {
   if let Ok(text) = fs::read_to_string(support().join("ui.json")) {
     if let Ok(found) = serde_json::from_str::<Place>(&text) {
       let _ = Command::new("/bin/kill").args(["-TERM", &found.pid.to_string()]).status();
@@ -169,7 +189,17 @@ fn stop_agent() {
 }
 
 pub fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
-  tauri::generate_handler![mac_link_place, mac_tray, mac_notify]
+  tauri::generate_handler![
+    mac_link_place,
+    mac_tray,
+    mac_notify,
+    crate::mac_setup::mac_setup,
+    crate::mac_setup::mac_setup_ask,
+    crate::mac_setup::mac_setup_open,
+    crate::mac_setup::mac_setup_reset,
+    crate::mac_setup::mac_setup_relaunch,
+    crate::mac_setup::mac_setup_restart_agent
+  ]
 }
 
 /// The menu bar item, and the window that hides when it is closed.

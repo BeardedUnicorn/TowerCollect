@@ -571,7 +571,14 @@ Screen Recording, Accessibility, and leave to read the game's export, which is i
 container and so another app's data (Full Disk Access, or App Data where System Settings lists it;
 macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
 them to TowerCollect once, and sign the app with one identity
-(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Closing
+(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Its **Setup** tab checks each of these
+from the app itself, every two seconds while it shows, and opens System Settings at the right
+pane; the app opens on it when a capture would be missing one. It also checks that the agent is
+this app's: an agent started in a terminal, or left running by a TowerCollect that has since quit
+(a rebuilt app opened again), is responsible for itself, and its captures have none of the app's
+grants whatever System Settings shows, so Setup offers to restart it here (a capture running goes
+on). An entry an older build left can show as on and count for nothing: Setup clears the app's own
+entries (`tccutil reset`) to be turned on again. Closing
 the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
 stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
 or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts

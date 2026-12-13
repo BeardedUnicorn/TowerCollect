@@ -1,8 +1,8 @@
 // The Mac app: TowerCollect's one window on the Mac. The dashboard in full (Dashboard.tsx), the
-// phone's own Start and History screens, and the agent: how it stands, its log, and the phone link,
-// which is switched here.
+// phone's own Start and History screens, the agent: how it stands, its log, and the phone link,
+// which is switched here; and the setup of this Mac's permissions (Setup.tsx).
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PhoneLinkState } from '@towercollect/protocol';
 import { Toasts } from '../App';
 import { RemoteContext, type Remote } from '../remote';
@@ -12,15 +12,18 @@ import { standing } from '../standing';
 import { EmptyState, Mark, Notice, Switch } from '../ui';
 import { Dashboard } from './Dashboard';
 import type { MacData, MacViewer } from './macRemote';
+import { Setup } from './Setup';
+import { stepsNeeded, useSetup, type SetupActions } from './permissions';
 import './mac.css';
 
-export type MacTab = 'dashboard' | 'start' | 'history' | 'agent';
+export type MacTab = 'dashboard' | 'start' | 'history' | 'agent' | 'setup';
 
 const tabs: Array<{ id: MacTab; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'start', label: 'Start' },
   { id: 'history', label: 'History' },
   { id: 'agent', label: 'Agent' },
+  { id: 'setup', label: 'Setup' },
 ];
 
 const linkWords: Record<PhoneLinkState['status'], string> = {
@@ -81,16 +84,30 @@ function AgentScreen({ remote, data }: { remote: Remote; data: MacData }) {
   );
 }
 
-export function MacApp({ remote, data, viewer, initialTab = 'dashboard' }: { remote: Remote; data: MacData; viewer: MacViewer; initialTab?: MacTab }) {
+export function MacApp({ remote, data, viewer, initialTab = 'dashboard', setup = null }: { remote: Remote; data: MacData; viewer: MacViewer; initialTab?: MacTab; setup?: SetupActions | null }) {
   const [tab, setTab] = useState<MacTab>(initialTab);
   const now = standing(remote.data);
+  // The capture running, for the setup's check of whose permissions it has.
+  const capturePid = data.agent?.shown?.mode === 'capture' ? data.agent.shown.pid : null;
+  const checks = useSetup(setup, capturePid, tab === 'setup' ? 2000 : 30_000);
+  const needed = checks.state ? stepsNeeded(checks.state) : [];
+  // Opened on the setup once, when the first check finds something a capture cannot do without.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !checks.state) return;
+    opened.current = true;
+    if (stepsNeeded(checks.state).length > 0) setTab('setup');
+  }, [checks.state]);
   let body: ReactNode;
-  if (!data.link.up) {
+  if (tab === 'setup' && setup) {
+    body = <Setup state={checks.state} failed={checks.failed} checkedAt={checks.checkedAt} actions={setup} onCheck={() => void checks.check()} onDone={() => setTab('dashboard')} />;
+  } else if (!data.link.up) {
     body = (
       <div className="mac-gate">
         <Mark className="waiting" />
         <h2>Looking for the agent on this Mac</h2>
         <p className="note">{data.link.why}</p>
+        {setup && <button type="button" className="button" onClick={() => setTab('setup')}>Open Setup</button>}
       </div>
     );
   } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} />;
@@ -104,8 +121,10 @@ export function MacApp({ remote, data, viewer, initialTab = 'dashboard' }: { rem
           <Mark />
           <h1>TowerCollect</h1>
           <nav className="mac-tabs" aria-label="screens">
-            {tabs.map((each) => (
-              <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} onClick={() => setTab(each.id)}>{each.label}</button>
+            {tabs.filter((each) => each.id !== 'setup' || setup).map((each) => (
+              <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} onClick={() => setTab(each.id)}>
+                {each.label}{each.id === 'setup' && needed.length > 0 && <i className="setup-dot" aria-label={`${needed.length} needed`} />}
+              </button>
             ))}
           </nav>
           <span className="grow" />
