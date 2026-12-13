@@ -153,5 +153,9 @@ func letLeanWaveBy(_ tile: Int) {
     home.stripDue = true
     home.stripReadAgain = 0
     home.barDue = true
+    // The battle goes on: the dashboard's (and the phone's) quiet clock goes by the waves the game
+    // turns to, not only the waves filmed.
+    driver.waveSeenAt = Date()
+    onMain { dashboardModel.waveLetBy(tile) }
     timings.add("home: a wave let by (lean)", 0)
 }

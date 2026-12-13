@@ -871,6 +871,16 @@ final class CaptureModel {
         }
     }
 
+    /// A wave the game turned to that lean collection let by, with no reading of its own: the battle
+    /// goes on, and the quiet clock starts again from it. (Counted from the readings alone, a lean
+    /// battle filmed every 50 waves, six minutes apart at x6, was said to have stalled before each
+    /// film: 2026-12-12 20:20 to 20:32.) A wave lower than the last reading's is not one: a new
+    /// battle starts with its own reading.
+    func waveLetBy(_ wave: Int, at: Date = Date()) {
+        guard let last = waves.last?.wave, wave > last else { return }
+        lastWaveAt = at
+    }
+
     /// How long it is since a new wave was read: level 1 past two minutes, level 2 (stalled) past
     /// five, or past three and ten wave-lengths where waves take longer than that. (The tool's own
     /// work keeps it from the waves: a battle's set-up, a visit to the upgrade panel, the end of a

@@ -416,6 +416,21 @@ import Testing
         #expect(model.quiet.level == 0)
     }
 
+    /// A lean battle lets waves by between its films: each is a wave seen, and nothing stalls.
+    @Test func wavesLetByInALeanBattleKeepItFromStalling() {
+        let model = CaptureModel()
+        play(model, waves: 1...20, withStats: false)
+        let last = model.lastWaveAt!
+        // Fifty waves let by, seven seconds apart at x6, before the next film.
+        for step in 1...50 { model.waveLetBy(20 + step, at: last.addingTimeInterval(Double(step) * 7)) }
+        model.now = last.addingTimeInterval(50 * 7 + 10)
+        #expect(model.quiet.level == 0)
+        // A lower wave is not one let by (a new battle's first reading says so).
+        model.waveLetBy(3, at: last.addingTimeInterval(50 * 7 + 200))
+        model.now = last.addingTimeInterval(50 * 7 + 200)
+        #expect(model.quiet.level == 1)
+    }
+
     @Test func slowWavesAreGivenLonger() {
         let model = CaptureModel()
         // A minute to a wave.
