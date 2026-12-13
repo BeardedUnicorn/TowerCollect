@@ -18,6 +18,10 @@ import Testing
         #expect(collectMode(asked: "auto", key: CoverageKey(tier: 5, tournament: true, build: 1320), coverage: [CoverageKey(tier: 5, tournament: true, build: 1320): 40], enough: 3, every: 50).0 == .full)
         // Not known yet: every wave.
         #expect(collectMode(asked: "auto", key: nil, coverage: [t7: 9], enough: 3, every: 50).0 == .full)
+        // No export read: the newest build recorded for the tier stands for the game's.
+        let unknown = collectMode(asked: "auto", key: CoverageKey(tier: 7, tournament: false, build: nil), coverage: [t7: 9, CoverageKey(tier: 7, tournament: false, build: 1301): 1], enough: 3, every: 50)
+        #expect(unknown.0 == .lean && unknown.1.contains("the newest recorded"))
+        #expect(collectMode(asked: "auto", key: CoverageKey(tier: 9, tournament: false, build: nil), coverage: [t7: 9], enough: 3, every: 50).0 == .full)
         #expect(collectMode(asked: "auto", key: t7, coverage: nil, enough: 3, every: 50).0 == .full)
         // Asked for, it is what was asked for.
         #expect(collectMode(asked: "full", key: t7, coverage: [t7: 99], enough: 3, every: 50).0 == .full)

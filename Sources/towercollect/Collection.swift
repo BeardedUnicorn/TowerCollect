@@ -84,8 +84,15 @@ func collectMode(asked: String, key: CoverageKey?, coverage: [CoverageKey: Int]?
     guard let key = key else { return (.full, "every wave, until the battle's tier is known") }
     if key.tournament { return (.full, "every wave: a tournament") }
     guard let coverage = coverage else { return (.full, "every wave, while the battles recorded are counted") }
-    let have = coverage[key] ?? 0
-    let kind = "Tier \(key.tier)" + (key.build.map { ", build \($0)" } ?? "")
+    // No export read yet (or none can be): the build is not known, and the newest build recorded for
+    // this kind stands for it. Counted against no build, every battle would be filmed in full.
+    var counted = key, guessed = false
+    if key.build == nil, let newest = coverage.keys.filter({ $0.tier == key.tier && $0.tournament == key.tournament }).compactMap(\.build).max() {
+        counted.build = newest
+        guessed = true
+    }
+    let have = coverage[counted] ?? 0
+    let kind = "Tier \(counted.tier)" + (counted.build.map { guessed ? ", build \($0) (the newest recorded: no export has said)" : ", build \($0)" } ?? "")
     if have < enough { return (.full, "every wave: \(kind) has \(have) of \(enough) battles recorded in full") }
     return (.lean, "\(lean): \(kind) has \(have) battles recorded in full")
 }

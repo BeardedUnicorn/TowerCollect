@@ -566,8 +566,11 @@ It finds the agent where the agent writes it listens (`ui.json`, beside `remote.
 127.0.0.1 and a token made at each start, readable by this user alone; a page of another origin is
 refused). With no agent there it starts one, from `~/code/TowerCollect` (or the `repo` named in
 `mac-app.json` beside `ui.json`, or `TOWER_REPO`), with a login shell's `PATH`. The agent it starts
-is a process of the app's, so a capture the agent starts has the app's Screen Recording and
-Accessibility grants: grant them to TowerCollect once, and sign the app with one identity
+is a process of the app's, so a capture the agent starts has the app's grants, not the terminal's:
+Screen Recording, Accessibility, and leave to read the game's export, which is in the game's
+container and so another app's data (Full Disk Access, or App Data where System Settings lists it;
+macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
+them to TowerCollect once, and sign the app with one identity
 (an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Closing
 the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
 stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)

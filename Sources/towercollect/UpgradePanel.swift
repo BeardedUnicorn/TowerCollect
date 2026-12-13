@@ -1105,7 +1105,8 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int? = nil) {
         // The battle has no export of its own yet, so the card preset is the last export's. One
         // written while the game ran (five minutes ago at most) is gone by; an older one is not.
         if state.presetIsStale(now: began) {
-            let age = state.presetExportAt.map { "written \(ageText(began.timeIntervalSince($0))) ago" } ?? "not there"
+            let refused = state.presetExportAt == nil && (state.exportPath ?? findGameExport()).map(exportReadRefused) == true
+            let age = state.presetExportAt.map { "written \(ageText(began.timeIntervalSince($0))) ago" } ?? (refused ? "not readable (\(exportRefusedText))" : "not there")
             say(paint("upgrades: the game's export is \(age), so the card preset in use is not known; buying waits for its next export", .dim))
             return
         }
