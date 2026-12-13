@@ -985,6 +985,12 @@ func runMain() -> Never {
         exit(0)
     }
 
+    // --catalog-json: the card presets and tournaments, from the game's latest export.
+    if options.catalogJson {
+        FileHandle.standardOutput.write(catalogJSON())
+        exit(0)
+    }
+
     // --history-json: every run there is, as the agent reads them for the phone.
     if options.historyJson {
         let root = options.historyDir ?? "\(packageFolder?.path ?? ".")/out"

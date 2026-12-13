@@ -432,6 +432,50 @@ func runsToList(_ runs: [RunSummary], now: Date = Date()) -> [RunSummary] {
     }
 }
 
+// MARK: - --catalog-json
+
+/// What the game's latest export says that the phone and the Mac app choose by: the card presets
+/// and the one in use, and the account's tournaments. The agent asks it when it starts, when the
+/// Mac app opens, and now and then with no capture attached (a capture sends its own as it reads
+/// the export), so the presets are there before any battle. With no export found, or one macOS
+/// refuses this process (another app's data: the Mac app's Setup), it says which.
+struct ExportCatalog: Encodable, Equatable {
+    var found = false
+    var refused = false
+    var path: String? = nil
+    var ageSeconds: Int? = nil
+    var cardPresets: [String] = []
+    var cardPreset: String? = nil
+    var tournament: RemoteTournament? = nil
+    var gameVersion: Int? = nil
+}
+
+func exportCatalog(path: String?, now: Date = Date()) -> ExportCatalog {
+    var said = ExportCatalog()
+    guard let path = path else { return said }
+    said.path = path
+    guard let export = readGameExport(path) else {
+        said.refused = exportReadRefused(path)
+        return said
+    }
+    said.found = true
+    said.ageSeconds = modifiedAt(path).map { max(0, Int(now.timeIntervalSince($0).rounded())) }
+    said.cardPresets = export.cardPresetNames
+    said.cardPreset = export.cardPreset
+    said.tournament = export.tournaments
+    said.gameVersion = export.gameVersion
+    return said
+}
+
+/// --catalog-json: `exportCatalog` of the export the tool would read, as one line of JSON.
+func catalogJSON() -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    var data = (try? encoder.encode(exportCatalog(path: findGameExport()))) ?? Data("{}".utf8)
+    data.append(Data("\n".utf8))
+    return data
+}
+
 /// --history-json: every run under a folder of runs, the oldest first, as one line of JSON.
 @MainActor func historyJSON(under root: String) -> Data {
     let library = RunLibrary(root: root)

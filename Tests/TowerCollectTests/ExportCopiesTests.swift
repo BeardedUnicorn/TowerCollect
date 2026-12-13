@@ -170,3 +170,22 @@ import Testing
     defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
     #expect(modifiedAt(path) != nil && exportReadRefused(path))
 }
+
+/// --catalog-json: the card presets and the one in use, and the tournaments, from an export; and
+/// which it is when there is none, or macOS refuses it.
+@Test func theCatalogIsReadFromTheExport() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appendingPathComponent("tool_export.json").path
+    let export: [String: Any] = ["PresetName": ["Push", "Farm", "Tournament"], "CurrentPreset": 1, "VersionNumber": 1320, "LeagueID": 2, "HighestLeague": 2]
+    try JSONSerialization.data(withJSONObject: export).write(to: URL(fileURLWithPath: path))
+    let said = exportCatalog(path: path)
+    #expect(said.found && !said.refused && said.cardPresets == ["Push", "Farm", "Tournament"] && said.cardPreset == "Farm" && said.gameVersion == 1320)
+    #expect(said.tournament?.league != nil && said.ageSeconds != nil)
+    #expect(exportCatalog(path: nil) == ExportCatalog())
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+    let refused = exportCatalog(path: path)
+    #expect(!refused.found && refused.refused && refused.cardPresets.isEmpty)
+}

@@ -331,6 +331,68 @@ test('the phone is told the presets there are, before any battle', async () => {
   await agent.leave();
 });
 
+test('the card presets and the one in use are read from the game\'s export when the agent starts', async () => {
+  const { agent, store, machine } = await anAgent(({ machine }) => {
+    machine.exported = { found: true, refused: false, ageSeconds: 120, cardPresets: ['Push', 'Farm', 'Tournament'], cardPreset: 'Farm', tournament: { league: 'Gold', joined: false }, gameVersion: 1320 };
+  });
+  // Read at the start, and again as the phone link comes on (the database is written then too).
+  assert.ok(machine.exportAsks >= 1);
+  assert.deepEqual(store.at('catalog/cardPresets'), ['Push', 'Farm', 'Tournament']);
+  assert.equal(store.at('catalog/cardPreset'), 'Farm');
+  assert.equal(store.at('catalog/tournament/league'), 'Gold');
+  assert.deepEqual(store.at('catalog/upgradePresets'), ['Farm', 'Push']);
+  await agent.leave();
+});
+
+test('a capture attached sends its own presets: the export is not read over it', async () => {
+  const { agent, store, machine, socketFile } = await anAgent(({ machine }) => {
+    machine.exported = { found: true, refused: false, cardPresets: ['Push', 'Farm'], cardPreset: 'Push' };
+  });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'catalog', cardPresets: ['Push', 'Farm'], cardPreset: 'Farm', upgradePresets: [] });
+  const asked = machine.exportAsks;
+  agent.macChanged();
+  await pause(5);
+  assert.equal(machine.exportAsks, asked);
+  assert.equal(store.at('catalog/cardPreset'), 'Farm');
+  await agent.leave();
+});
+
+test('an export macOS refuses is said once, and takes nothing away', async () => {
+  const { agent, store, said } = await anAgent(({ store, machine }) => {
+    void store.set('catalog', { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm' });
+    machine.exported = { found: false, refused: true, cardPresets: [] };
+  });
+  assert.equal(said.filter((line) => line.includes('macOS refuses it')).length, 1);
+  assert.equal(store.at('catalog/cardPreset'), 'Farm');
+  await agent.leave();
+});
+
+test('the Mac app opening reads the export again, at most once a minute', async () => {
+  const terminal = { watched: false, shown() {}, frame() {} };
+  const { agent, store, machine } = await anAgent(({ machine }) => {
+    machine.exported = { found: true, refused: false, cardPresets: ['Push', 'Farm'], cardPreset: 'Farm' };
+  }, { terminal });
+  const atStart = machine.exportAsks;
+  assert.ok(atStart >= 1);
+  // Within the minute of the start's read: not again.
+  terminal.watched = true;
+  agent.macChanged();
+  await pause(5);
+  assert.equal(machine.exportAsks, atStart);
+  // Closed, a minute on, opened again with the game switched to Push meanwhile.
+  terminal.watched = false;
+  agent.macChanged();
+  (agent as unknown as { exportReadAt: number }).exportReadAt -= 61_000;
+  machine.exported = { ...machine.exported, cardPreset: 'Push' };
+  terminal.watched = true;
+  agent.macChanged();
+  await pause(5);
+  assert.equal(machine.exportAsks, atStart + 1);
+  assert.equal(store.at('catalog/cardPreset'), 'Push');
+  await agent.leave();
+});
+
 // MARK: - Figures
 
 const runOf = (id: string, more: object = {}): RunSummary => ({
