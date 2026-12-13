@@ -18,3 +18,12 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.0", features = ["tray-icon"] }
 tauri-plugin-log = "2"
+
+# Not stripped: the Xcode linker of 2026-10 (ld-27106) and the strip a release build runs leave a
+# Mach-O whose link-edit strings dyld refuses ("mis-aligned LINKEDIT string pool"), so the build's
+# own proc-macros would not load and the app would not start (2026-12-12).
+[profile.release]
+strip = false
+
+[profile.release.build-override]
+strip = false
