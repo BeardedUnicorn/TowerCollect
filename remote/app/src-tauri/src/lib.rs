@@ -1,6 +1,8 @@
 mod google_signin;
 #[cfg(desktop)]
 mod mac;
+#[cfg(desktop)]
+mod mac_setup;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

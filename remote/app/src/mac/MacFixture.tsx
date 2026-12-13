@@ -9,6 +9,7 @@ import { readFixture } from '../fixtureFrames';
 import { useFixtureRemote } from '../fixtureRemote';
 import { MacApp, type MacTab } from './MacApp';
 import type { MacData, MacViewer } from './macRemote';
+import type { SetupActions, SetupState } from './permissions';
 
 const frames = readFixture(text);
 
@@ -48,8 +49,34 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
   return { data, viewer };
 }
 
+const ready: SetupState = {
+  screenRecording: true, accessibility: true, gameData: 'ok', exportPath: '/Users/player/Library/Containers/…/tool_export.json', exportAgeSeconds: 140,
+  gameInstalled: true, gameRunning: true, agent: 'here', agentPid: 4100, agentBy: null, capture: 'here',
+  repo: '/Users/player/code/TowerCollect', repoOk: true, node: true, swift: true, bundleId: 'com.towercollect.mac',
+};
+
+/// The setup's checks as a stand-in: #scene=mac-setup starts with the permissions missing and the
+/// agent another's, and each button does what macOS would (a grant asked for is given).
+export function fixtureSetup(start: SetupState): SetupActions {
+  let state = { ...start };
+  return {
+    check: async () => ({ ...state }),
+    ask: async (what) => {
+      if (what === 'screen') state = { ...state, screenRecording: true };
+      if (what === 'accessibility') state = { ...state, accessibility: true };
+    },
+    open: async (pane) => { if (pane === 'disk') state = { ...state, gameData: 'ok', exportAgeSeconds: 200 }; },
+    reset: async () => { state = { ...state, screenRecording: false, accessibility: false, gameData: 'refused' }; return 'ScreenCapture, Accessibility, SystemPolicyAllFiles'; },
+    relaunch: async () => {},
+    restartAgent: async () => { state = { ...state, agent: 'here', agentBy: null, agentPid: 4200 }; },
+  };
+}
+
 export default function MacFixture({ tab, scene }: { tab?: MacTab; scene: string }) {
   const remote = useFixtureRemote('running');
   const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on');
-  return <MacApp remote={remote} data={data} viewer={viewer} initialTab={tab} />;
+  const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'
+    ? { ...ready, screenRecording: false, accessibility: false, gameData: 'refused', agent: 'elsewhere', agentBy: 'node', capture: 'elsewhere' }
+    : ready), [scene]);
+  return <MacApp remote={remote} data={data} viewer={viewer} initialTab={tab} setup={setup} />;
 }

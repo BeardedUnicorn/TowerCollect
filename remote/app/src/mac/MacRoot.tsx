@@ -9,6 +9,7 @@ import { MacConnection, type FindPlace } from './link';
 import { MacApp } from './MacApp';
 import { useMacRemote } from './macRemote';
 import { isMacApp } from './platform';
+import { tauriSetup } from './permissions';
 
 
 const findPlace: FindPlace = async () => {
@@ -23,7 +24,7 @@ const findPlace: FindPlace = async () => {
 function Linked({ connection }: { connection: MacConnection }) {
   const { remote, mac, viewer } = useMacRemote(connection);
   useMacAlerts(remote.data, mac, isMacApp());
-  return <MacApp remote={remote} data={mac} viewer={viewer} />;
+  return <MacApp remote={remote} data={mac} viewer={viewer} setup={isMacApp() ? tauriSetup : null} />;
 }
 
 export default function MacRoot() {
