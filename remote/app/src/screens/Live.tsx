@@ -42,12 +42,20 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
       <div className="pills">
         <Pill tone={tone} dot pulse={tone === 'good'}>{word}</Pill>
         {status.dissonant && <Pill tone="gems">Dissonant{status.dissonant !== 'on' ? ` · ${status.dissonant} disabled` : ''}</Pill>}
-        {status.tournament && <Pill tone="info">Tournament</Pill>}
+        {status.tournament && <Pill tone="info">{status.league ? `${status.league} League` : 'Tournament'}</Pill>}
       </div>
       <div className="hero-main">
-        <HexBadge label="Tier" value={status.tier ?? '–'} />
+        <HexBadge label="Tier" value={status.tier != null ? `${status.tier}${status.tournament ? '+' : ''}` : '–'} />
         <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
       </div>
+      {status.tournament && (status.heatNextWave != null || status.heatConditions != null || status.rank != null) && (
+        <p className="meta heat">
+          {status.rank != null && <span>Rank {status.rank}</span>}
+          {status.heatNextWave != null && <span>heat steps up at wave {count(status.heatNextWave)}</span>}
+          {status.heatConditions != null && <span>{status.heatConditions} {status.heatConditions === 1 ? 'condition' : 'conditions'}</span>}
+          {status.heatChange && <span>{status.heatChange}</span>}
+        </p>
+      )}
       <p className="meta">
         {status.battle > 1 && <span>Battle {status.battle}</span>}
         {status.startedAt && <span>running {duration(at - status.startedAt)}</span>}
@@ -57,7 +65,7 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
   );
 }
 
-function Events({ events }: { events: DashEvent[] }) {
+export function Events({ events }: { events: DashEvent[] }) {
   return (
     <ul className="events rows">
       {events.map((event, index) => (
@@ -67,13 +75,10 @@ function Events({ events }: { events: DashEvent[] }) {
   );
 }
 
-/// What the run keeps for the record: the wave's own figures, the enemies it has counted, all that
-/// has happened, and the last waves one by one.
-function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string[]; report: string }) {
+/// The wave in hand: its chances, elites and fleets, speed, spawn rate and skips, and the run's lines.
+export function ThisWave({ panels, title = 'This wave' }: { panels: DashPanels; title?: string }) {
   return (
-    <>
-      {facts.length > 0 && <p className="meta">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p>}
-      <Panel title="This wave" aside={panels.modeNote}>
+      <Panel title={title} aside={panels.modeNote}>
         {(panels.thisWave.chances ?? []).length > 0 && (
           <div className="chances">
             {panels.thisWave.chances.map((chance) => (
@@ -99,8 +104,13 @@ function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string
         </dl>
         {(panels.notes ?? []).map(plain).filter((note) => note !== '').map((note, index) => <p key={index} className="note">{note}</p>)}
       </Panel>
+  );
+}
 
-      <Panel title="Enemies" aside={panels.totals.note}>
+/// The enemies the battle has counted, by type, with each type's share and what the last wave added.
+export function Enemies({ panels, report, title = 'Enemies' }: { panels: DashPanels; report: string; title?: string }) {
+  return (
+      <Panel title={title} aside={panels.totals.note}>
         {panels.totals.none ? <EmptyState compact>No STATS reading yet.</EmptyState> : (
           <>
             <p className="totals-head"><b>{panels.totals.total}</b><span>{panels.totals.gain}</span><span>{panels.totals.ratio}</span></p>
@@ -118,7 +128,17 @@ function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string
           </>
         )}
       </Panel>
+  );
+}
 
+/// What the run keeps for the record: the wave's own figures, the enemies it has counted, all that
+/// has happened, and the last waves one by one.
+function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string[]; report: string }) {
+  return (
+    <>
+      {facts.length > 0 && <p className="meta">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p>}
+      <ThisWave panels={panels} />
+      <Enemies panels={panels} report={report} />
       <Panel title="All events">
         {(panels.events ?? []).length === 0 ? <EmptyState compact>Nothing yet.</EmptyState> : <Events events={panels.events} />}
       </Panel>
@@ -184,6 +204,11 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
                 <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
                   <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
+                {status.collect != null && (
+                  <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
+                    <Switch label="every wave" on={status.collect === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                  </Setting>
+                )}
                 <button type="button" className="setting" onClick={() => go('start')}>
                   <div><b>Presets</b><small>Cards and upgrades</small></div>
                   <span className="value"><span>{presets}</span><Chevron /></span>

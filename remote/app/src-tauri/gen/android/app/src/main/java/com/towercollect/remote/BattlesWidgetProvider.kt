@@ -71,7 +71,8 @@ class BattlesWidgetProvider : AppWidgetProvider() {
             val standing = Standing.of(summary, now)
             val reached = WidgetStore.number(battle, "wave")
             val gauge = Standing.gauge(reached, WidgetStore.number(battle, "best"))
-            val tier = WidgetStore.number(battle, "tier")?.toInt()?.toString() ?: "–"
+            // A tournament's tier as the game writes it ("5+").
+            val tier = WidgetStore.text(battle, "tierLabel") ?: WidgetStore.number(battle, "tier")?.toInt()?.toString() ?: "–"
             val figure = reached?.let { WidgetStore.count(it) } ?: "–"
             RunWidgetProvider.show(views, R.id.battle_tier, art.hexagon(tier, hexagon, if (going) standing.color else R.color.text, gauge), Standing.tier(context, tier, gauge))
             RunWidgetProvider.show(views, R.id.battle_wave, art.figure(figure, wave, R.color.text), context.getString(R.string.widget_wave_figure, figure))

@@ -1009,7 +1009,8 @@ enum VisitEnd: Sendable { case stats, battle, home }
 func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false, returnTo end: VisitEnd = .stats) {
     let clock = TimedScope("upgrade visit"); defer { clock.end() }
     let began = AwakeClock()
-    let wave = driver.wave ?? 0
+    // (In a lean battle the wave the game is on is the tile's, not the last film's: Collection.swift.)
+    let wave = driver.waveNow ?? 0
     var laps = Laps()
     driver.infoReadThisVisit = []
     driver.upgradeTabsFilmed = []
@@ -1018,7 +1019,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
         takeGemsInSight(closed, during: "upgrade visit")
         if !stopRequested, let cash = closed?.upgradePanel.cash, let plan = state.plan(wave: wave, cash: cashSurely(cash)), plan.buys.isEmpty {
             state.lastVisitWave = wave
-            state.lastVisitTrip = driver.tripsBegun
+            state.lastVisitTrip = driver.shownNow
             state.waiting = plan.waitingFor.map { "\($0.name), \($0.levels) more" + ($0.cost.map { " for $\(abbreviated($0))" } ?? "") }
             if !stopRequested, end == .stats { backToStats() }
             nothingKnownSince = nil
@@ -1032,7 +1033,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     let paused = pauseForWork("upgrade visit")
     laps.lap("upgrade visit: pause")
     state.lastVisitWave = wave
-    state.lastVisitTrip = driver.tripsBegun
+    state.lastVisitTrip = driver.shownNow
     // Buying goes by a panel that stands still: with the game running, cash and free levels move
     // under the count (2026-12-03, 03:52: the cash fell by what fits no number of levels).
     var result: (levels: Int, cost: Double, lines: [[String: Any]]) = (0, 0, [])
@@ -1130,7 +1131,7 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int? = nil) {
 /// this battle's levels, and its cash buys something of the preset.
 func upgradesDue(_ state: UpgradeState) -> Bool {
     guard recogniser.failure == nil else { return false }
-    let (tier, wave) = titleTierWave(lastPanelKey)
+    let tier = titleTierWave(lastPanelKey).tier, wave = driver.waveNow
     guard state.refresh(tier: tier, wave: wave), let wave = wave, let cash = state.levels.export?.cash,
           let plan = state.plan(wave: wave, cash: cash) else { return false }
     return !plan.buys.isEmpty
@@ -1146,8 +1147,8 @@ func upgradesDue(_ state: UpgradeState) -> Bool {
 func upgradesDueByCash(_ state: UpgradeState, now: Date = Date()) -> Bool {
     guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(now: now), state.levelsKnown,
           let every = cashVisitEvery(option: options.upgradeEvery),
-          let wave = titleTierWave(lastPanelKey).wave, let cash = liveCash(within: 2, now: now) else { return false }
-    guard cashVisitAllowed(shown: driver.tripsBegun, lastVisitTrip: state.lastVisitTrip, every: every,
+          let wave = driver.waveNow, let cash = liveCash(within: 2, now: now) else { return false }
+    guard cashVisitAllowed(shown: driver.shownNow, lastVisitTrip: state.lastVisitTrip, every: every,
                            wave: wave, lastVisitWave: state.lastVisitWave, everyWaves: preset.everyWaves) else { return false }
     return !(state.plan(wave: wave, cash: cashSurely(cash))?.buys.isEmpty ?? true)
 }
@@ -1187,7 +1188,7 @@ func cashVisitAllowed(shown: Int, lastVisitTrip: Int?, every: Int, wave: Int = 0
 /// too old to buy by.
 func upgradesDueByWaves(_ state: UpgradeState) -> Bool {
     guard recogniser.failure == nil, let preset = state.preset, !state.presetIsStale(),
-          let wave = titleTierWave(lastPanelKey).wave else { return false }
+          let wave = driver.waveNow else { return false }
     return waveVisitDue(every: preset.everyWaves, wave: wave, lastVisitWave: state.lastVisitWave, levelsKnown: state.levelsKnown)
 }
 

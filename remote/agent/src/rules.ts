@@ -6,6 +6,7 @@ import {
   inviteKey,
   commandMaxAgeMs,
   dissonantChoices,
+  startKinds,
   type AgentState,
   type CaptureState,
   type Collect,
@@ -13,6 +14,9 @@ import {
   type CommandArgs,
   type CommandType,
   type DissonantChoice,
+  type CollectAsked,
+  type StartKind,
+  type StartWhen,
   type RemoteStatus,
   type RunSummary,
   type SocketHello,
@@ -61,6 +65,10 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   name: (value) => typeof value === 'string',
   tier: (value) => typeof value === 'number' && Number.isInteger(value),
   dissonant: (value) => typeof value === 'string',
+  kind: (value) => typeof value === 'string',
+  when: (value) => value === 'next' || value === 'now',
+  ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0,
+  collect: (value) => value === 'auto' || value === 'full' || value === 'lean',
 };
 
 /// What is wrong with a command's arguments, or null. The tool cannot decode a command one of
@@ -160,15 +168,70 @@ export function presetAsked(value: unknown, names: string[]): { name: string | n
   return found === undefined ? { name: null, missing: value.trim() } : { name: found };
 }
 
+/// A start as the agent takes it, whichever of its names it came by: `start` (with its kind),
+/// `startRun` (a battle or a Dissonant run on a tier: with a capture `attached`, the battle in hand
+/// is ended first, as the phone's confirm said; with none, an older app said nothing of one, and
+/// it is recorded first), or `startMonitor` (the battle in hand, recorded as it stands). Gives why
+/// it cannot be, instead.
+export interface StartAsked {
+  kind: StartKind;
+  /// The tier asked for; null for the battle in hand.
+  tier: number | null;
+  when: StartWhen;
+  autoRestart: boolean;
+  speed: number | null;
+  dissonant?: DissonantChoice;
+  without: Collect[];
+  upgrades: unknown;
+  /// A tournament's: the most gems a ticket may cost, with no free one (0: the free ticket only).
+  ticketGems?: number;
+  /// How much it films, when not left to auto.
+  collect?: CollectAsked;
+}
+
+export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: CommandArgs, attached = false): StartAsked | string {
+  const kind: StartKind = type === 'startMonitor' ? 'inHand'
+    : type === 'startRun' ? (args.dissonant ? 'dissonant' : 'battle')
+    : (args.kind ?? (args.dissonant ? 'dissonant' : args.tier !== undefined ? 'battle' : 'inHand'));
+  if (!(startKinds as string[]).includes(kind)) return `a start is of a battle, a Dissonant run or the battle in hand, not ${JSON.stringify(kind)}`;
+  const without = withoutAsked(args.without);
+  if (without === null) return 'a run is started without gems, demon or upgrades, and nothing else';
+  const when: StartWhen = type === 'startRun' ? (attached ? 'now' : 'next') : args.when ?? 'next';
+  const base = { kind, when, autoRestart: args.on === true, without, upgrades: args.upgrades, ...(args.collect && args.collect !== 'auto' ? { collect: args.collect } : {}) };
+  if (kind === 'inHand') return { ...base, tier: null, speed: null };
+  if (kind === 'tournament') {
+    const speed = args.speed === undefined ? null : speedAsked(args.speed);
+    return { ...base, tier: null, speed, ticketGems: Math.max(0, args.ticketGems ?? 0) };
+  }
+  const tier = tierAsked(args.tier);
+  if (tier === null) return 'a run needs a tier from 1 to 99';
+  const speed = args.speed === undefined ? null : speedAsked(args.speed);
+  if (args.speed !== undefined && speed === null) return 'the speed asked for is not one the game has';
+  const dissonant = kind === 'dissonant' ? dissonantAsked(args.dissonant ?? 'keep') : undefined;
+  if (dissonant === null) return 'a Dissonant run disables attack, defense, utility or weapons';
+  return { ...base, tier, speed, ...(dissonant ? { dissonant } : {}) };
+}
+
 /// The arguments `./capture` is started with. With a tier: a run on it, started from the main
-/// menu (a Dissonant run when one is asked for). With none: a monitor, which starts no battle
-/// and keeps the game at the speed it finds.
-export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null }): string[] {
+/// menu (a Dissonant run when one is asked for); a battle the game is already in is recorded
+/// first and the one asked for started when it ends, or with `when` 'now' it is ended first. With
+/// none: the battle in hand, recorded as it stands at the speed it is found at, starting none.
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string[] {
   const said = ['--remote', socket, '--plain'];
+  // How much it films, when not left to auto (Collection.swift).
+  if (args.collect && args.collect !== 'auto') said.push('--collect', args.collect);
   // What the phone's switches leave out: --no-gems, --no-demon, --no-upgrades.
   for (const each of args.without ?? []) said.push(`--no-${each}`);
   // (A preset named beside --no-upgrades would be bought by all the same.)
   if (args.upgrades && !args.without?.includes('upgrades')) said.push('--upgrades', args.upgrades);
+  if (args.kind === 'tournament') {
+    said.push('--auto-start', '--tournament');
+    if (args.ticketGems) said.push('--ticket-gems', String(args.ticketGems));
+    if (args.when === 'now') said.push('--start-when', 'now');
+    if (args.autoRestart) said.push('--auto-restart');
+    if (args.speed !== null) said.push('--speed', String(args.speed));
+    return said;
+  }
   if (args.tier === null) {
     said.push('--keep-speed');
     if (args.autoRestart) said.push('--auto-restart');
@@ -176,6 +239,7 @@ export function captureArguments(socket: string, args: { tier: number | null; au
   }
   said.push('--auto-start', '--tier', String(args.tier));
   if (args.dissonant) said.push(...(args.dissonant === 'keep' ? ['--dissonant'] : ['--dissonant', args.dissonant]));
+  if (args.when === 'now') said.push('--start-when', 'now');
   if (args.autoRestart) said.push('--auto-restart');
   if (args.speed !== null) said.push('--speed', String(args.speed));
   return said;
@@ -245,6 +309,7 @@ export function askedFor(args: string[]): Asked {
 
 /// A phone, as the log names it: its id is long, and means nothing to anybody.
 export function phoneName(device: string | undefined): string {
+  if (device === 'mac') return 'the Mac app';
   return device ? `phone ${device.slice(0, 5)}` : 'a phone';
 }
 
@@ -424,11 +489,11 @@ export function widgetBattles(runs: RunSummary[], live: RemoteStatus | null): Wi
   over.sort((a, b) => b.lastAt - a.lastAt);
   const said: WidgetBattle[] = [];
   if (going && live) {
-    said.push(known({ tier: going.tier, wave: Math.max(going.lastWave, live.wave ?? 0), coins: figureRead(live.coinsEarnedText ?? going.coins), best: best.get(going.tier), began: going.began }));
+    said.push(known({ tier: going.tier, tierLabel: live.tournament ? `${going.tier}+` : undefined, wave: Math.max(going.lastWave, live.wave ?? 0), coins: figureRead(live.coinsEarnedText ?? going.coins), best: best.get(going.tier), began: going.began }));
   }
   for (const battle of over.slice(0, battlesListed - said.length)) {
     said.push(known({
-      tier: battle.tier, wave: battle.lastWave, coins: figureRead(battle.coins), perHour: figureRead(battle.coinsPerHourGame),
+      tier: battle.tier, tierLabel: battle.tournament ? `${battle.tier}+` : undefined, wave: battle.lastWave, coins: figureRead(battle.coins), perHour: figureRead(battle.coinsPerHourGame),
       best: best.get(battle.tier), at: battle.lastAt, ms: Math.round(battleMs(battle) / 60_000) * 60_000,
     }));
   }
@@ -454,6 +519,8 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
       ? {
           state: status.state,
           tier: status.tier ?? null,
+          ...(status.tournament && status.tier != null ? { tierLabel: `${status.tier}+` } : {}),
+          ...(status.tournament && status.league ? { league: status.league } : {}),
           wave: status.wave ?? null,
           battle: status.battle,
           coinsEarnedText: status.coinsEarnedText ?? null,

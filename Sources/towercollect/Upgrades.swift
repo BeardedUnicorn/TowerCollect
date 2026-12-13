@@ -380,6 +380,9 @@ struct GameExport: Sendable {
     /// The utility tab's workshop enhancements (`EnhancementUtilityLevel`). The Cash one raises max
     /// interest, which the interest reserve does not count.
     var utilityEnhancements: [Int] = []
+    /// The account's tournaments (`LeagueID`, `HighestLeague`, `TournamentNumber`,
+    /// `TournamentJoined`, `TournamentRecords`): nil from an export that does not say.
+    var tournaments: RemoteTournament? = nil
 
     /// What an export says of the battle under way, as the `gameExport` event records it: the
     /// record of what the game itself counted, to set beside what the tool read off the screen.
@@ -485,6 +488,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.gameplayTime = number(field(root, "GameplayTimeThisRound"))
     export.cashEarned = number(field(root, "CashEarnedThisRound"))
     export.gameVersion = number(field(root, "VersionNumber")).map { Int($0) }
+    export.tournaments = tournamentsOf(root)
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
@@ -509,6 +513,24 @@ func captureStampName(_ date: Date) -> String {
 /// When the file was last written, or nil when it is not there.
 func modifiedAt(_ path: String) -> Date? {
     (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+}
+
+/// The account's tournaments as an export says them, the last five results the newest last.
+func tournamentsOf(_ root: [String: Any]) -> RemoteTournament? {
+    guard root["LeagueID"] != nil || root["TournamentRecords"] != nil else { return nil }
+    let int = { (value: Any?) -> Int? in (value as? NSNumber)?.intValue }
+    var said = RemoteTournament()
+    said.league = leagueName(int(root["LeagueID"]))
+    said.highestLeague = leagueName(int(root["HighestLeague"]))
+    said.number = int(root["TournamentNumber"]).flatMap { $0 > 0 ? $0 : nil }
+    said.joined = root["TournamentJoined"] as? Bool
+    let records = (root["TournamentRecords"] as? [[String: Any]] ?? []).compactMap { record -> RemoteTournament.Result? in
+        guard let number = int(record["TournamentNumber"]), let date = record["Date"] as? String,
+              let wave = int(record["Wave"]), let rank = int(record["Rank"]) else { return nil }
+        return RemoteTournament.Result(number: number, date: date, league: leagueName(int(record["LeagueID"])), wave: wave, rank: rank)
+    }
+    said.results = Array(records.suffix(5))
+    return said
 }
 
 func readGameExport(_ path: String) -> GameExport? {

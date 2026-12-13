@@ -631,7 +631,7 @@ func perkCatalog() -> PerkCatalog {
 /// A new wave's STATS screenshot (or the one after, when a new number waits to be seen twice):
 /// reads the bar behind the modal, and records the perk when its second number has moved.
 func watchPerkBar(in image: CGImage) {
-    guard let wave = driver.wave, recogniser.failure == nil else { return }
+    guard let wave = driver.waveNow, recogniser.failure == nil else { return }
     let words = perkBarWords(in: image)
     // A tournament has no perks: the bar is its heat (Tournament.swift).
     if driver.tournament.isTournament { watchHeatBar(words, wave: wave); return }

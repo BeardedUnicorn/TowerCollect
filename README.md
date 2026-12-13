@@ -63,6 +63,11 @@ That is the whole run: everything is collected and done unless told otherwise (s
 | `--no-health-trace` | writing every change of the health bar (it is then written once a wave) |
 | `--no-tower-stats-pass` | filming the upgrade panel's three tabs at a battle's set-up |
 
+How much of each battle is filmed is its own switch (see "How much is filmed"): `--collect auto`
+(the default) films every wave of a tier that is not yet well recorded and goes lean on one that is;
+`--collect full`, or `--every-wave`, films every wave whatever; `--collect lean` films only what the
+run decides by, and a whole film every `--sample-every` waves (50).
+
 A one-off mode (`--replay`, `--perks-read`, `--stats-survey`, the probes and the like) does only
 what it says.
 
@@ -123,6 +128,7 @@ own game and is kept out of git.
 | `survival.csv` | Unless `--no-stats`, one line per wave the survival sections were read for (see "The survival rows, every wave"): Damage Taken (`Tower`, `Wall`), Bonus Health Gained (`From Death Wave`), Health Regenerated (`Lifesteal`, `Tower Health Regen`, `Wall Health Regen`, `Recovery Packages`) and Damage Blocked (its eight layers; The Dome is there from game build 1320), running totals for the battle as written, each column named `Section.Row`, with `complete`, `reader` and `suspect`. The same goes into the wave's row of `readings.jsonl` as `survival` (keyed `Section/Row`), `survivalCapturedAt`, `survivalReader`, `survivalComplete` and `survivalSuspect`. (In a run made before 2026-12-05, a wave whose visit left the survival leg out for want of time has `survivalSkipped`.) |
 | `events.jsonl` | What happened that is not a wave's reading, one line each: the screen changed (`screen`, with `from` and `to`), a look for the ad gem (`gemLook`, `adGems`), each wave's film of the whole STATS list (`statsSweep`), the battle's end (`battleEnded`: `by` the box it ended on, GAME STATS or TOURNAMENT STATS, the `wave`, `tier` and `killedBy`, and on a tournament's box its `league`, `rank`, `coinsEarned` and `adCoinsEarned`, or `rankShown: false` when the box still said "currently at rank: ..."; a rank that a look after ROUND STATS finds is a `tournamentRank` line of its own), the upgrade preset chosen or changed (`upgradePreset`), a visit to the upgrade panel (`upgradeVisit`) and each upgrade bought on it (`upgradeBought`), what the game's export said of the battle (`gameExport`, every five minutes under `--upgrades`: the perks picked, the game's own count of waves skipped, every stat's level, its clocks), a look behind the modal at a wave that stood (`stallCheck`, with the speed it saw and whether it set it; until 2026-12-05), a Mac that slept (`slept`), an upgrade's info pop-up read (`upgradeInfo`: its `level`, `maxLevel`, the `wave`, the OTHER DETAILS rows as `details`, each figure with the recogniser's lookalikes put right ("x5,47" is x5.47, "xб.16" x6.16), a row whose figure is still none a card writes in `detailsMisread` as read, and `why` it was opened: "before buying", "found open", or "survey" for the schedule and `--info-survey`; see "Buying upgrades"), a perk taken (`perkBar`: the `wave` it was seen at, the wave it was due at as `before`, the wave the `next` comes at, and `taken`, the battle's count so far) and, with `--perk-list`, the game's list of the battle's perks (`perks`: `active`, each with the catalog's `perk`, `index` and `pool` and the row as it was `raw`; `new`, what the read before did not have or had with another value, then with `was`, and `by`, `auto` or `player`; and `autoPick`, the panel's box). In a tournament (see "Tournaments"): `tournament` once, when the battle is known to be one (its `tier`, "5+", and what showed it, `by`); `heatBar` for each step of the heat (the wave the `next` step comes at, and the one `before`); and with `--perk-list`, `tournamentHeat`, the heat modal as it was read (`heat`, each condition's `name`, `level` and `text`; `overheat`, each `name`, `wave` and `text`; `changed`, the conditions new since the last read or at another level, with `was`). Each time Second Wind or Demon Mode fires (see "Second Wind and Demon Mode"): `secondWind` and `demonMode`, with the battle's `count`, the `wave` of the reading that first showed it and the wave of the one before (`since`), `beforeWatching` for one the battle's first reading already showed, and for Demon Mode `byTool`; and with `--demon-on-second-wind`, `demonModeArmed` (Second Wind seen, the health watched from then), `demonModeTap` (each tap of the button, or the watch giving up, with how it showed before and after, the `reason`, the `health` read and `waitedSeconds`), `demonModeWaiting` (due, and the button disabled) and `demonModeOff` (the card preset in use lacks a card). When a battle ends on its GAME STATS box, `roundStats` has the game's own account of it: every section of the ROUND STATS panel as `sections` (Battle Report with the game and real time, coins and cells earned and per hour; Records; Damage; and the rest), with `wave`, `tier` and the kept pictures. A figure there that the recogniser read with its letter as a digit (`542.789` for `542.78q`: three decimals, which the panel never writes) is spelled from its glyphs instead; one the drawings cannot spell is left unread (`""`) and listed in `misread` with the text as read, since a letter guessed wrong is a figure a thousand times off. Every line says its `battle`. A `statsSweep` or `upgradeVisit` line has `pausedSeconds`, the part of its `seconds` the game stood paused for. A pause of yours (`p` to `u` on the dashboard) is `playerPause`: its `seconds`, whether the game was `paused` (then `pausedSeconds` too) and whether its speed was set again (`speedSet`). A `statsSweep` line's `rows` counts the rows under the game's own names (144 when the list is whole); `rowsRead` counts them as the recogniser wrote them, a misread name twice; and `missing` names the rows of the list the sweep lacks (in its line of `stats-sections.jsonl` too). A `statsSweep` line also has `wavesNotShown` (wave numbers the title has jumped over this battle, seen as it happened) and `wavesUnseen` (those that went by while the tool was away) beside `wavesSkipped` (the game's own count): the game's lies between the first and the two together. The tool's two are as of `wavesCountedTo`, the title it saw when the sweep was made, and the game's as of `sweepWave`, the sweep's own title, which can be a wave or two on. A visit to the upgrade panel made because the cash at the top left buys something is `upgradeVisit` with `why` "cash". Until 2026-12-05, `--health-trace` marked each window's start and end with `healthTrace`, and `survivalOff` said the survival rows were given up. The tower's stats as the upgrade cards showed them: `towerStats` (`why`: "set-up", "visit", "export", "battle end" or "stop"; `stats`, each upgrade by name with its `value` as written, its `number` and `unit`, `level` with `levelBy`, `counted`, `maxed`, `tab`, `wave` and `at`; see "The tower's stats"). At each battle's set-up, `coinBonuses` has the All Coins Bonuses pop-up as it was read, and a coin multiplier that changes later in the battle is a `coinMultiplierChanged` line (see "The coin multiplier and All Coins Bonuses"). |
 | `cash.csv` | Unless `--no-stats`: the cash and the coins at the top left of the screen, one line for every reading of them (see "The cash and the coins"): when, tier and wave, each as the game wrote it and as a number, how it was read (`crop` or `look`), and why a figure was set aside if it was. The wave's row in `readings.jsonl` has `cash`: the cash and coins at the wave's last reading (`cash`, `cashValue`, `coins`, `coinsValue`, `capturedAt`), `looks`, `setAside`, and `coinsGained` since the row before in the same battle. |
+| `summary.json` | Every run: each battle of the folder in the figures a coach plans by, worked out from the files here the same way each time (`Summary.swift`). Written at each battle's end (after ROUND STATS, a rank found later, or the next battle's start), every ten minutes of a battle (at background priority, off the driver), and when the run stops; whole or not at all. It has `schema` (1), the run's `commit`, `gameVersion`, `startedAt`, `continues`, and `battles`, one entry each: `tier`, `tournament` (with `league` and `heat`), `firstWave`, `lastWaveRead`, `wavesRead`, `wavesPassedOver`, `metPartWay`, `collect`, `end` (`wave`, `killedBy`, `by`, `league`, `rank`, `playerEnded`), `report` (the Battle Report from ROUND STATS, else the last pass through STATS, with times in seconds and figures as numbers, and its `source`), `realGameSpeed` (from the export's clocks), `gameBuild`, `cash` (earned, and per real minute over the battle and between the last two exports), `waveSkip` (the game's own count), `coinBonus`, `deathWaveHealth`, `enemiesPerWave`, `towerStats` (the cards as the battle showed them), `perks`, `survival`, `cardPreset`, `upgradePreset`, `gems`, `upgrades` (levels and cash by stat), `secondWind`, `demonMode`, `gameSpeedRaised`, a `curve` (a point every 100 waves: time, cash, coins, maximum health, enemies, the skip counters, free upgrades) and `warnings` (what was not read). The names are those of the tower-pro-coach skill's `towercollect_runs.py --json`. A battle carried over several folders is a piece in each, and the first piece's folder is named by the next's `continues`. `./capture --summary-json out/<run>` (or `--summary-json out`, every run) writes it for a run made before, without the game. |
 | `timings.json` | Every run: how long each part of the capture took (each label with its `count`, `seconds` in all, `meanMs` and `longestMs`), so runs can be set beside each other. See "How long things take". |
 | `health.csv` | Unless `--no-stats`: the tower's health bar, one line for every look that showed it (see "The tower's health"): when, tier and wave, current and max as the game wrote them and as numbers, which reader, and why the reading is suspect if it is. |
 | `health-trace.csv` (until 2026-12-05) | With `--health-trace K,M`: one line for each change of the tower's health bar while a window of the trace was open, read on every frame: `capturedAt`, the `wave` the perk bar said, `current` and `max` as the game wrote them and as numbers, and the `reader`. See "The health trace". |
@@ -242,8 +248,8 @@ object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the o
 copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
 decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
 everything once more; if it dies a second time, or was never built, the run carries on as the
-plain log. The Mac agent shows the same dashboard in its own terminal, with its log under it
-(see "The agent's screen").
+plain log. The Mac app shows the same dashboard in a window, every panel, view and key of it
+(see "The Mac app").
 
 - **Runs:** the first row names every run under `out/`, the oldest first, by when it started
   ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
@@ -387,33 +393,36 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
 | space, `e` | In a replay: pause, and jump to the end. |
-| `q`, Ctrl-C | Stop. Press again to leave at once. (In the agent's screen: stop the capture shown, and the agent goes on; with none, stop the agent.) |
+| `q`, Ctrl-C | Stop. Press again to leave at once. (Not in the Mac app, where Stop tool asks first.) |
 | `?` | The keys. |
 
 A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
 counts in the footer. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
 dashboard without any of it.
 
-## The remote: an Android companion
+## The Mac app, and the remote: an Android companion
 
-`remote/` holds a phone app that shows the run and steers it from anywhere, and the small agent on
-the Mac that keeps it in step:
+`remote/` holds the Mac app (TowerCollect's one window on the Mac), a phone app that shows the run
+and steers it from anywhere, and the agent on the Mac that runs the captures and keeps both in step:
 
 ```
-phone app  <->  Firebase Realtime Database  <->  agent (pnpm agent)  <->  towercollect --remote
+Mac app  <->  agent (on this Mac: 127.0.0.1)  <->  towercollect --remote
+phone app  <->  Firebase Realtime Database  <->  agent    (only while the phone link is on)
 ```
 
 The capture tool itself never touches the network. Under `--remote` it connects to the agent's
 Unix socket (`~/Library/Application Support/towercollect/remote.sock`) and talks to it as it does
 to the dashboard: the run in plain figures, the events that are news, and the dashboard's own
-frames, so the app draws the views the terminal does. The agent mirrors those into the database
-and brings the phone's commands back.
+frames, so the apps draw the views the terminal does. The agent keeps all of it on the Mac for the
+Mac app, mirrors it into the database while the phone link is on, and brings the commands of both
+back. A capture, replay or browse started by hand links to the agent by itself when its socket is
+there (`--no-remote` leaves it alone), so a run started in a terminal is in the Mac app too.
 
 | Part | Where | What it is |
 |---|---|---|
-| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the app share. The Swift copy is `RemoteProtocol.swift`. |
-| The agent | `remote/agent` | Node. Run it in a Terminal tab: `pnpm agent`. |
-| The app | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. |
+| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the apps share. The Swift copy is `RemoteProtocol.swift`. |
+| The agent | `remote/agent` | Node. The Mac app starts it; or run it in a Terminal tab: `pnpm agent`. |
+| The apps | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. One project: Android is the phone app, macOS the Mac app (`src/mac`, `src-tauri/src/mac.rs`). |
 | The database's rules | `remote/firebase` | Each account reads and writes its own data, and only once it has been let in. |
 | The alerts' sender | `remote/firebase/functions` | A Cloud Function: it sends the phone what the agent leaves for it. |
 
@@ -427,18 +436,25 @@ and brings the phone's commands back.
    `authDomain`, `databaseURL`, `projectId`, `appId`). None of them is a secret.
 3. `firebase deploy --only database,functions` in `remote/firebase` (`npm install` in its
    `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 21 or later.
-4. `pnpm install`, then `pnpm agent --login` in a Terminal tab, and leave it running. A capture it
-   starts has that terminal's Screen Recording and Accessibility grants.
+4. `pnpm install`, then open the Mac app (below), turn its **Phone link** on, and sign in in the
+   window the browser opens. (Or `pnpm agent --login` in a Terminal tab, and leave it running: a
+   capture it starts then has that terminal's Screen Recording and Accessibility grants.)
 5. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
    --target aarch64`, then `adb install` the APK it names. Sign in with the account the Mac has.
 
 **Signing in.**
 
+The agent runs signed out: the Mac app and the captures need no account. The **phone link** (the
+sign-in, the database, the phones' commands and alerts) is a switch: the Mac app's header has it,
+and the agent starts with it as it was left. Turned on with no sign-in kept, the agent opens a
+window in the browser to sign in; no window ever opens by itself. An account not let in, a sign-in
+that is no longer good, or another Mac already at work for the account turns it off again, and the
+Mac app says why; the agent goes on (it used to stop).
+
 | Command | Does |
 |---|---|
-| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, and starts the agent. The sign-in is kept in the Mac's Keychain. |
-| `pnpm agent` | Starts the agent signed in as last time. |
-| `pnpm agent --plain` | The same, with its log as plain lines in the terminal in place of the dashboard (`--login --plain` too). |
+| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, starts the agent and turns the phone link on. The sign-in is kept in the Mac's Keychain. |
+| `pnpm agent` | Starts the agent, the phone link as it was left (on, signed in as last time, or off). Its log is plain lines (`--plain` is still taken). |
 | `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is behind the account button on Live.) |
 | `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
 
@@ -452,8 +468,13 @@ shown to be one's own, by the link in an email, before it is let in.
 - **Live**: how the run stands, its tier and wave, what the battle has earned, and the game speed.
   The other controls are under More controls. The panels the dashboard always shows are under Wave
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
-- **Start**: a run on a tier. With no capture running the agent starts
-  `./capture --remote --plain --auto-start --tier N` (and `--auto-restart`, `--speed`). Its presets
+- **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
+  tier, or the **Battle in hand** (the battle the game is already in, recorded as it stands: what
+  monitoring was). With a battle in hand the one asked for comes **after it ends** (the default: it is
+  recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first;
+  never a tournament's). With no capture running the agent starts
+  `./capture --remote --plain --auto-start --tier N` (and `--start-when now`, `--auto-restart`,
+  `--speed`), or for the battle in hand `--keep-speed`. Its presets
   are the card presets the game's export names, and your upgrade presets. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
   hand, and the next run started from the phone is started without what is switched off. The
   upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
@@ -475,8 +496,7 @@ shown to be one's own, by the link in an email, before it is let in.
 | speed | Sets the game's speed and the speed the run keeps it at. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
 | upgrade preset | Buys by another preset, or `auto` (the card preset's own). |
-| start run | With no capture running: starts one on the tier. With a battle in hand: ends it (as end battle does), goes by HOME to the main menu, sets the tier with the Difficulty arrows and starts the battle. The battle is the main menu's BATTLE, or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A run started Dissonant starts each later battle the same way, by HOME and the main menu, not RETRY. Refused in a tournament battle. |
-| start monitoring | With no capture running: starts one that records the battle the game is already in (`--keep-speed`, no `--auto-start`). It starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). From there it is a capture like any other, with everything on: it reads every wave (a short pause for its first reads, then the Tier / Wave panel each wave), takes the ad gem and floating gems, taps Demon Mode after Second Wind when the card preset has both cards, and buys in-run upgrades by the upgrade preset (`upgrade-presets.json`; `auto` follows the card preset). |
+| start | One command for every kind of start (`start`; the phone's older `startRun` and `startMonitor` are still taken, as a start that ends the battle in hand when a capture has one, and as the battle in hand). With no capture running: starts one, which starts the battle asked for from the main menu, or records a battle the game is already in and starts the asked one when it ends (`--start-when now`: ends it first). With a capture: waiting for a battle, it is the one started; with a battle in hand, it comes next, by HOME and the main menu once the battle ends, auto-restart or not, or (when now) the battle is ended (as end battle does) and the asked one started. The battle is the main menu's BATTLE on the tier (the Difficulty arrows set it), or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A run started Dissonant starts each later battle the same way, by HOME and the main menu, not RETRY. The **battle in hand** (`--keep-speed`, no `--auto-start`) starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). Ending a tournament's battle is refused: ask for the battle after it. |
 | end battle | Pauses the game (x0.0), opens its menu, taps EXIT BATTLE and then Surrender. The battle ends on GAME STATS at once: the game asks nothing more. With auto-restart on the next battle is started; off, the tool stops. If the battle does not end, the speed is put back. Refused in a tournament battle. |
 | card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle and the main menu showing, it is switched at once. |
 
@@ -531,26 +551,38 @@ it was asked for. (The phone says when it was tapped: one it could not send unti
 as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.
 
-**The agent's screen.** In a terminal the agent shows the dashboard a capture shows (`./capture`'s,
-"The dashboard"), every panel, view and key of it, with one more panel at the bottom, **AGENT LOG**:
-the agent's own lines, coloured as below. It shows the capture that has the agent's line, whether
-the phone started it or it was started by hand with `--remote` (which then has its own dashboard
-too), and a replay under `--remote`; a viewer of past runs started for the phone's Graphs is not
-shown. The screen is a viewer of its own, as the phone is: the view, run and battle it shows are
-its own, apart from the phone's and from those of the capture's own terminal.
+**The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
+in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
+(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view
+of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST WAVES, the run's
+log with its filter (`l`), AGENT LOG; the footer. The keys are the terminal's (`src/mac/keys.ts`,
+held to `dashboard/internal/ui/model_test.go`), but for `q`, which stops nothing. With no capture
+running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
+History open any other. Its other tabs are the phone's Start (with Presets) and History, and Agent:
+how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
+its own, apart from the phone's.
 
-With no capture running the screen is a header (signed in as, the phones online, the database
-when it is not reached) and AGENT LOG filling the rest. `q` and Ctrl-C stop the capture shown, as
-`q` does in the capture's own screen: it reads and writes what it has screenshotted, and the agent
-goes on. With none running they stop the agent. AGENT LOG keeps the last 500 lines; the file has
-every one.
+It finds the agent where the agent writes it listens (`ui.json`, beside `remote.sock`: a port on
+127.0.0.1 and a token made at each start, readable by this user alone; a page of another origin is
+refused). With no agent there it starts one, from `~/code/TowerCollect` (or the `repo` named in
+`mac-app.json` beside `ui.json`, or `TOWER_REPO`), with a login shell's `PATH`. The agent it starts
+is a process of the app's, so a capture the agent starts has the app's Screen Recording and
+Accessibility grants: grant them to TowerCollect once, and sign the app with one identity
+(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Closing
+the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
+stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
+or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
+itself, in the Notification Center: a battle ended, the capture stopped, the reader failing.
 
-The agent builds the dashboard's program as `./capture` does, when its sources are newer (Go is
-needed). Without it, with `--plain`, or with no terminal (a pipe, `TERM=dumb`), the agent writes its
-log as plain lines as before. If the dashboard dies it is started once more; a second time, the log
-goes on as plain lines (its own complaints are in `agent-dash.log` beside `agent.log`).
+```bash
+cd remote/app && pnpm tauri build --bundles app      # src-tauri/target/release/bundle/macos/TowerCollect.app
+pnpm --filter @towercollect/app dev:mac              # the same page in a browser, against a running agent (port 5185)
+```
 
-**What the agent says.** One line to an event, in the screen's AGENT LOG (or the terminal) and in
+The page shown in a browser on the sample frames is `pnpm --filter @towercollect/app dev:fixture`
+at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `agent`).
+
+**What the agent says.** One line to an event, in the Mac app's AGENT LOG, in the terminal it runs in and in
 `~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):
 
 ```
@@ -571,9 +603,8 @@ said. `TOWER_REMOTE_VERBOSE=1` says more.
 (`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
 `TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
 
-**Stopping the agent.** In its screen, `q` or Ctrl-C with no capture running (above). With `--plain`,
-or a Ctrl-C sent to it from elsewhere, Ctrl-C stops the capture the agent started, which saves what
-it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
+**Stopping the agent.** From the Mac app's menu bar item, or Ctrl-C in the terminal it was started
+in: Ctrl-C stops the capture the agent started, which saves what it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
 A capture started in a terminal of its own goes on, and so does any when the agent's terminal is
 closed; the log says so.
 
@@ -708,7 +739,8 @@ was. It is taken twice, a moment apart: the gap a Scatter's splits leave between
 the type rows is believed once two looks show it. Utility, Counts and the survival sections go to
 the wave they were read in.
 
-A wave's cycle (open, film, WAVE INFO, fling, close) takes four to five seconds. When two of the
+A wave's cycle (open, film, WAVE INFO, fling, close) takes about six seconds (5.97 s on average,
+6.66 s at the longest, over 579 cycles of the T7 run of 2026-12-12 at x5). When two of the
 last three waves with nothing else to do ended before their cycle did, the game is slowed a step
 from home, not paused: at most every three waves, never under x1, and the next battle starts at
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
@@ -747,6 +779,37 @@ after a perk, when the waves have left no time to read it.
 - If the battle screen does not show (no health bar and no tile) for two seconds, it looks for the
   way back. If the screen shows no modal, tile or speed control for a minute, it takes the battle
   to have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
+
+### How much is filmed
+
+Every wave's cycle feeds TheTowerSDK and the coach the battle as the game shows it, and it takes
+most of a wave (above). On a tier farmed for days that adds little to what is recorded of it, and
+each cycle loads the text recognition whose hangs restart the tool. So how much a battle is filmed
+is chosen (`Collection.swift`):
+
+- **full**: every wave, as above.
+- **lean**: the battle screen is watched as ever: the health bar on every frame, the cash and coins,
+  gems, the perk bar, the tower strip, the end. Everything decided from it is decided as before:
+  upgrades bought, gems taken, perks read and chosen, the speed raised to x6.0, the battle's end and
+  RETRY. The modal is opened for a whole film every `--sample-every` waves (50); at a battle's first
+  waves; when the tile goes lower (a new battle) or jumps more than ten (a misread, or a long time
+  away); and every wave while Demon Mode waits for Second Wind, whose count only the film reads (a
+  card preset without both cards, as farms have, does not). The film's row stands for the waves let
+  by since (`wavesPassedOver`, as for a wave passed over at x6): its count and its cash are as the
+  last of them ended, its `waveSeconds` the length of them all. `health.csv` and `cash.csv` still
+  have every reading, each with the wave the tile showed, so the battle's economy is there wave by
+  wave; `summary.json`'s curve is made from both.
+- **auto** (the default): full while this kind of battle (its tier, farm or tournament, on this
+  game build) has fewer than `--coverage` (3) battles of 300 rows or more recorded at full cadence
+  under `out/`, and always for a tournament; lean after. A new game build starts full again. The
+  battles are counted off the driver when the run starts; until they are, it films every wave.
+
+`--collect full` (or `--every-wave`) and `--collect lean` force one. The phone's Live (under More
+controls) and the Mac app's controls have an **Every wave** switch (`setCollection`: on is full, off
+is auto again), and Start a switch for the next run. Each battle's choice and each change is a
+`collectMode` event (`mode`, `why`, `asked`, `sampleEvery`, and `coverage`, the battles of its kind
+counted), run.json says what was asked (`collect`), the dashboard's header says "lean · film every
+50" while it is, and the phone's status has `collect` and `collectWhy`.
 
 ### Lists filmed
 
@@ -1443,6 +1506,32 @@ again that run.
 
 ## Tournaments
 
+**For the phone and the Mac app.** A tournament battle is shown by its league and its heat: Live
+has the league's hexagon ("Gold League", "5+") in place of the tier's, the wave the heat next steps
+up at, how many conditions it has and the last change of them, and the rank once the end box gives
+it; the widgets and the run's notification write the tier as the game does ("5+"), and History
+marks the battle with its league and rank (`tournament`, `league`, `rank` on each battle). From the
+game's export the catalog has the account's tournaments (`catalog.tournament`: the league, the
+highest, the tournament under way and whether a run has been entered in it, the last results), and
+Start's Tournament card has them, with whether one is open (they open every Wednesday and Saturday
+at 00:00 UTC) and how long until the next.
+
+**Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
+`--auto-start --tournament`): with the free ticket, or with none, one bought for at most the gems
+the phone names (`--ticket-gems N`, asked first on the phone), never by an advert; after the battle
+in hand ends (the farm's), or in its place. From the main menu (never with a battle in hand: a
+farm's battle is ended through its own end box first) the tool taps the trophy while it says OPEN,
+then the tournament screen's BATTLE. With a ticket in hand that starts the battle. With none the
+game opens Buy Ticket with its price in gems (20 for the day's second extra ticket, 2026-12-12):
+the tool buys it only when the price is within the gems allowed and held, and the battle starts
+at once. Otherwise it presses Cancel and goes back to the main menu with nothing spent. The gems
+before, the price and the league are recorded (`tournamentEntry`). The screens were learned from
+pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`).
+
+**After it.** A tournament the tool entered from a farm ends as below, and then its
+box is closed by its OK and the farm started again, its tier and kind as they were. Any other
+tournament's end ends the run, the box left for the player.
+
 A tournament battle has no perks. The bar at the top of the screen is its heat: drawn in flames,
 it says the wave and the wave the heat next steps up at ("751 / 800"), and a tap on it opens the
 TOURNAMENT HEAT modal, not a list of perks. The modal has two tabs. Heat ("- Increasing Heat -")
@@ -1898,7 +1987,7 @@ text as read, with the panel's provenance:
 | `tower-stats` | `towerStats`: each upgrade card's value and level | The composed stats every model starts from |
 | `coin-bonuses` | `coinBonuses`: the multiplier and All Coins Bonuses | `computeTotalCoinBonus` row by row |
 | `upgrade-info` | `upgradeInfo`: level, Max Level, OTHER DETAILS | The Death Wave health curve; Berserker |
-| `stats-sweeps` | `stats-sections.jsonl`, one sweep every 10 waves (`--sweep-every`) | Damage by source, coins by source, Killed With Effect Active |
+| `stats-sweeps` | `stats-sections.jsonl`, one sweep every 10 waves | Damage by source, coins by source, Killed With Effect Active |
 | `survival-rows` | each wave's `survival` | The survival model's hit curves and layers |
 | `round-stats` | `roundStats` at the battle's end | The export's battle record |
 | `perk-reads` | `perks`: the list of perks as read | `perkWaves`, trade-off perks |
@@ -1989,10 +2078,11 @@ of your own game. `.gitignore` keeps them out of git, with the drawings learned 
 upgrade presets and the generated upgrade table. The tool makes no network requests (the first
 `swift build` and `pnpm install` fetch their packages).
 
-The remote is the one exception, and only when you run it: the agent (`pnpm agent`) sends the
-run's figures, its graphs' data and the summaries of your past runs to a Firebase database, which
-only the account you sign in with can read, and whoever owns the Firebase project. No screenshot
-leaves the Mac. Without the agent running, nothing does.
+The phone link is the one exception, and only while it is on: the agent sends the run's figures,
+its graphs' data and the summaries of your past runs to a Firebase database, which only the account
+you sign in with can read, and whoever owns the Firebase project. No screenshot leaves the Mac.
+With the link off (the Mac app's switch), the agent serves the Mac app on 127.0.0.1 alone, and
+nothing leaves the Mac.
 
 ## License
 

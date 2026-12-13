@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
-  LineSplitter, PushPace, Throttle, askedFor, captureArguments, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
@@ -209,6 +209,14 @@ test('what ./capture is started with', () => {
   assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: true, speed: 5, dissonant: 'utility' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant', 'utility', '--auto-restart', '--speed', '5']);
   assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, dissonant: 'keep' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--dissonant']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: false, speed: 9 }), ['--remote', '/s', '--plain', '--keep-speed']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, when: 'now' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7', '--start-when', 'now']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, when: 'next' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7']);
+  // A tournament: entered from the main menu, the league its tier; the free ticket, or a capped price.
+  assert.deepEqual(captureArguments('/s', { kind: 'tournament', tier: null, autoRestart: true, speed: null, ticketGems: 20 }), ['--remote', '/s', '--plain', '--auto-start', '--tournament', '--ticket-gems', '20', '--auto-restart']);
+  assert.deepEqual(captureArguments('/s', { kind: 'tournament', tier: null, autoRestart: false, speed: null, ticketGems: 0, when: 'now' }), ['--remote', '/s', '--plain', '--auto-start', '--tournament', '--start-when', 'now']);
+  // Every wave, asked for: --collect full; auto is the tool's own choice, and said by nothing.
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, collect: 'full' }), ['--remote', '/s', '--plain', '--collect', 'full', '--auto-start', '--tier', '7']);
+  assert.deepEqual(captureArguments('/s', { tier: 7, autoRestart: false, speed: null, collect: 'auto' }), ['--remote', '/s', '--plain', '--auto-start', '--tier', '7']);
   assert.deepEqual(captureArguments('/s', { tier: null, autoRestart: true, speed: null }), ['--remote', '/s', '--plain', '--keep-speed', '--auto-restart']);
   // What the phone's switches leave out, for a run and for a monitor, in the tool's own order.
   assert.deepEqual(captureArguments('/s', { tier: 3, autoRestart: false, speed: null, without: ['gems', 'upgrades'] }), ['--remote', '/s', '--plain', '--no-gems', '--no-upgrades', '--auto-start', '--tier', '3']);
@@ -471,4 +479,22 @@ test('an agent already listening is found, and a socket file nobody answers on i
   assert.equal(await someoneListens(path, (at) => connect(at)), true);
   await new Promise<void>((down) => server.close(() => down()));
   assert.equal(await someoneListens(path, (at) => connect(at)), false);
+});
+
+
+test('a start of every kind is read the same way, whatever name it came by', () => {
+  assert.deepEqual(startAsked('start', { kind: 'tournament', ticketGems: 30, when: 'now' }), { kind: 'tournament', when: 'now', autoRestart: false, without: [], upgrades: undefined, tier: null, speed: null, ticketGems: 30 });
+  assert.deepEqual(startAsked('startMonitor', { on: true }), { kind: 'inHand', when: 'next', autoRestart: true, without: [], upgrades: undefined, tier: null, speed: null });
+  assert.equal((startAsked('startRun', { tier: 7 }, true) as { when: string }).when, 'now');
+  assert.equal((startAsked('startRun', { tier: 7 }, false) as { when: string }).when, 'next');
+  assert.match(startAsked('start', { kind: 'weekly' as never }) as string, /not "weekly"/);
+});
+
+test('a tournament battle\'s widget has its tier as the game writes it, and its league', () => {
+  const live = { v: 1, mode: 'capture', state: 'capturing', folder: '/out/x', startedAt: 1, updatedAt: 1, tier: 5, wave: 700, battle: 1, autoRestart: false, tournament: true, league: 'Gold', recogniserFailing: false, relaunches: 0, quiet: 0, driving: true } as never;
+  const summary = widgetSummary(live, 'running', [], 2_000_000_000_000);
+  assert.equal(summary.run?.tierLabel, '5+');
+  assert.equal(summary.run?.league, 'Gold');
+  const farm = widgetSummary({ ...(live as object), tournament: false } as never, 'running', [], 2_000_000_000_000);
+  assert.equal(farm.run?.tierLabel, undefined);
 });

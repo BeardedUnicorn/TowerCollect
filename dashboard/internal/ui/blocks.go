@@ -308,7 +308,7 @@ func sections(u *UI, block *proto.Block, width, rows int) []string {
 // SectionPageCount is how many pages the Battle stats view has at this size, for the keys
 // that step through them.
 func SectionPageCount(s *State, u *UI) int {
-	l := Compute(u.W, u.H, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen, s.Agent)
+	l := Compute(u.W, u.H, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
 	frame, ok := s.Views[u.View(s)]
 	if !ok {
 		return 0

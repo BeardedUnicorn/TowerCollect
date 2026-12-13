@@ -158,7 +158,11 @@ func writeRunFile() {
         "stats": options.stats,
         "app": options.app,
     ]
-    if options.stats { object["gameSpeed"] = options.gameSpeed }
+    if options.stats {
+        object["gameSpeed"] = options.gameSpeed
+        // How much it films: auto, full or lean, as asked (each battle's choice is a `collectMode` event).
+        object["collect"] = options.collect
+    }
     // `./capture` started the tool again after a crash: this folder carries on the run the
     // folder before it was of, and says so, so the two are read as one run (RunLibrary.swift).
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
@@ -331,6 +335,15 @@ func runStats() -> Never {
         print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
     }
     print("")
+    // How much each battle is filmed (Collection.swift): the battles recorded so far are counted
+    // off the driver, for auto; until they are, it films every wave.
+    collection.asked = options.collect
+    if options.collect == "auto", !outDir.isEmpty {
+        countCoverage(root: (outDir as NSString).deletingLastPathComponent, live: (outDir as NSString).lastPathComponent)
+    }
+    print("  " + paint("collect", .dim) + "    " + (options.collect == "full" ? "every wave filmed (--collect full)"
+        : options.collect == "lean" ? "lean: a full film every \(options.sampleEvery) waves, and what the run decides by at home"
+        : "auto: every wave while this tier on this build has under \(options.coverageBattles) battles recorded in full (always for a tournament), lean after: a film every \(options.sampleEvery) waves"))
     // `./capture` started the tool again, after it crashed or its text recognition stopped
     // working (`RecogniserOutage`): the run's history says so.
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
@@ -370,7 +383,9 @@ func runStats() -> Never {
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
     func newWave(_ key: String, away: Double) {
         let before = driver.wave
-        driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : 1)
+        // The waves let by since the last film: one, passed over at a high speed (`WavePass`), or many,
+        // in a lean battle (Collection.swift).
+        driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : max(1, driver.passedSinceTrip))
         // A lower wave than the last is a new battle: one the tool did not start (RETRY clicked by
         // hand, or by the game), else `restartBattle` counts it. It is counted as one, and its export
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
@@ -403,9 +418,23 @@ func runStats() -> Never {
             sayStanding(warning("the battle screen is not showing. Waiting for it."))
         }
         guard let why = findTheWayBack() else { return false }
-        if options.autoRestart, driver.screenSeen == .battleEnded, driver.tournament.isTournament {
-            // Another tournament battle takes a ticket: that is the player's to spend.
-            print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so RETRY is not clicked. Stopping.", .bold, .yellow))
+        if driver.screenSeen == .battleEnded, driver.tournament.isTournament {
+            // A tournament the tool entered from a farm: its box is closed by OK (its rank recorded
+            // first), and the farm started again. Otherwise the run ends, and the box is left for the
+            // player: another tournament battle takes a ticket, which is theirs to spend.
+            if let farm = driver.farmAfterTournament, options.autoRestart || farm.tier != nil {
+                driver.farmAfterTournament = nil
+                print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Back to the farm" + (farm.tier.map { " on Tier \($0)" } ?? "") + ".", .bold, .cyan))
+                driver.nextTier = farm.tier
+                options.dissonant = farm.dissonant
+                if closeTournamentBox(), restartBattle() {
+                    lost = 0
+                    return false
+                }
+                print(timePrefix(stamp()) + paint("The TOURNAMENT STATS box did not close for the main menu. Stopping.", .bold, .yellow))
+                return true
+            }
+            print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so nothing is tapped. Stopping.", .bold, .yellow))
             return true
         } else if options.autoRestart || driver.nextTier != nil, driver.screenSeen == .battleEnded {
             print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
@@ -426,6 +455,8 @@ func runStats() -> Never {
         waitWhilePaused()
         // What the phone asked for since the last look (RemoteCommands.swift).
         if !stopRequested { doDriverCommands(at: .battle) }
+        // A start that asked for the battle found in hand to be ended (--start-when now).
+        if !stopRequested { endForStartIfAsked(at: .battle) }
         // A Mac that slept since the last look: the game is where it was left, paused or not.
         // (After a pause of the player's own the game is theirs: the clocks are only read.)
         if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
@@ -434,6 +465,8 @@ func runStats() -> Never {
         let started = Date()
         tellDashboardWhatIsNext(now: started)
         keepExportIfRewritten()
+        // The run's summary.json, every ten minutes, off the driver (Summary.swift).
+        summaryClock.tick(outDir)
         // Sweeps whose frames have been read since the last look (StatsSections.swift).
         if options.stats { takeFinishedSweeps() }
         // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
@@ -617,6 +650,8 @@ func sayClosingSummary() {
     if let line = countRisesLine() { print(line) }
     // Every run keeps its timings; the summary prints them when asked (TOWER_TIMING).
     if !outDir.isEmpty, !timings.all.isEmpty, !timings.write(to: timingsPath) { print(warning("the timings could not be written to \(timingsPath).")) }
+    // The battles in the figures a coach decides by, as the run's files now stand (Summary.swift).
+    if !outDir.isEmpty, !summaryClock.finish(outDir) { print(warning("the run's summary.json could not be written.")) }
     if timings.shown { for line in timings.lines { print(line) } }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
@@ -943,6 +978,12 @@ func runMain() -> Never {
 
     // --card-preset: the game's card preset switched from its main menu, with no capture.
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
+
+    // --summary-json: a finished run's summary.json (or every run's under a folder of them), without the game.
+    if let folder = options.summaryJson {
+        for line in summaryJSONCommand((folder as NSString).expandingTildeInPath) { print(line) }
+        exit(0)
+    }
 
     // --history-json: every run there is, as the agent reads them for the phone.
     if options.historyJson {

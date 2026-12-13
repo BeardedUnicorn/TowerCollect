@@ -126,6 +126,14 @@ final class ExportKeeper: @unchecked Sendable {
                 if let preset = export.cardPreset { $0.cardPreset = preset }
             }
         }
+        if let build = export.gameVersion { gameBuild = build }
+        // The account's tournaments, and the league a tournament battle in hand is of.
+        if let tournaments = export.tournaments {
+            remoteFacts.withLock {
+                $0.tournaments = tournaments
+                if $0.league == nil || !$0.tournament { $0.league = tournaments.league }
+            }
+        }
         return .saved(ExportCopy(why: why, battle: battle, file: file, exportedAt: export.exportedAt ?? isoTime(modified),
                                  ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count))
     }
@@ -170,7 +178,7 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         noteCardsInUse(export, ageSeconds: copy.ageSeconds)
         // A rewrite of the battle under way lists the perks it has taken: the bar's count is
         // set beside it. (With --upgrades the export has been read already; this is then a no-op.)
-        if copy.why == .rewrite, exportBelongs(export, battleBegan: nil, tier: nil, wave: driver.wave) {
+        if copy.why == .rewrite, exportBelongs(export, battleBegan: nil, tier: nil, wave: driver.waveNow) {
             reconcilePerks(with: export)
         }
     case .unchanged(let file, let age):

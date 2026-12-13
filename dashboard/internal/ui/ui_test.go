@@ -165,35 +165,25 @@ func TestTheLayoutNeverAsksForMoreRowsThanThereAre(t *testing.T) {
 			for _, hasWaves := range []bool{true, false} {
 				for filter := LogAll; filter <= LogOff; filter++ {
 					for _, chosen := range []bool{true, false} {
-						for _, agent := range []bool{false, true} {
-							l := Compute(width, height, hasWaves, filter, chosen, agent)
-							if l.TooSmall {
-								t.Fatalf("%dx%d is said to be too small", width, height)
-							}
-							if l.used() != height {
-								t.Fatalf("%dx%d (waves %v, log %d/%v, agent %v): %d rows are asked for: %+v", width, height, hasWaves, filter, chosen, agent, l.used(), l)
-							}
-							if l.GraphRows < 3 || l.BottomRows < 2 || l.Left+l.Right > width+width || (l.Wide && l.Left+1+l.Right != width) {
-								t.Fatalf("%dx%d: %+v", width, height, l)
-							}
-							if l.LogOn && (!hasWaves || filter == LogOff) {
-								t.Fatalf("%dx%d: the log is on when it is off: %+v", width, height, l)
-							}
-							if l.AgentOn != (agent && (l.AgentRows >= 1)) || (!agent && l.AgentRows != 0) {
-								t.Fatalf("%dx%d: the agent's log is %v with %d rows (agent %v)", width, height, l.AgentOn, l.AgentRows, agent)
-							}
-							// From 23 rows (an 80 by 24 terminal under the run strip) the agent's log has
-							// three lines at the least.
-							if agent && height >= 23 && l.AgentRows < 3 {
-								t.Fatalf("%dx%d: the agent's log has %d lines: %+v", width, height, l.AgentRows, l)
-							}
+						l := Compute(width, height, hasWaves, filter, chosen)
+						if l.TooSmall {
+							t.Fatalf("%dx%d is said to be too small", width, height)
+						}
+						if l.used() != height {
+							t.Fatalf("%dx%d (waves %v, log %d/%v): %d rows are asked for: %+v", width, height, hasWaves, filter, chosen, l.used(), l)
+						}
+						if l.GraphRows < 3 || l.BottomRows < 2 || l.Left+l.Right > width+width || (l.Wide && l.Left+1+l.Right != width) {
+							t.Fatalf("%dx%d: %+v", width, height, l)
+						}
+						if l.LogOn && (!hasWaves || filter == LogOff) {
+							t.Fatalf("%dx%d: the log is on when it is off: %+v", width, height, l)
 						}
 					}
 				}
 			}
 		}
 	}
-	if !Compute(59, 30, true, LogAll, false, false).TooSmall || !Compute(100, 15, true, LogAll, false, false).TooSmall {
+	if !Compute(59, 30, true, LogAll, false).TooSmall || !Compute(100, 15, true, LogAll, false).TooSmall {
 		t.Fatal("a terminal under 60 by 16 is not said to be too small")
 	}
 }

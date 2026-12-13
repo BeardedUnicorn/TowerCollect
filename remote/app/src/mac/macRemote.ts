@@ -1,0 +1,162 @@
+// The Mac app's data: what the phone's screens are drawn from (a `Remote`, so Start, Presets and
+// History are the phone's own), from the agent on this Mac in place of the database; and what the
+// Mac alone has, the dashboard in full: the tool's terminal viewer's frames, the run's log and the
+// agent's.
+
+import { useEffect, useMemo, useState } from 'react';
+import {
+  branch, dashboardProtocolVersion, macBranch, macDevice, type AgentLogLine, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashLogLine,
+  type DashPanels, type DashShow, type DashStatus, type DashViewFrame, type MacAgentState, type RemoteEvent, type RemoteStatus, type RunSummary, type WidgetSummary,
+} from '@towercollect/protocol';
+import { emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
+import type { LinkState, MacConnection } from './link';
+
+/// The dashboard's frames, as its terminal viewer is sent them.
+export interface MacFrames {
+  hello: DashHello | null;
+  status: DashStatus | null;
+  panels: DashPanels | null;
+  view: DashViewFrame | null;
+  detail: DashDetail | null;
+}
+
+export interface MacData {
+  link: LinkState;
+  agent: MacAgentState | null;
+  frames: MacFrames;
+  /// The run's log (capture.log) as the viewer is sent it: of the run shown, from its start.
+  log: DashLogLine[];
+  agentLog: AgentLogLine[];
+  /// The run's events that are news (as the phone is told them), the newest last.
+  events: RemoteEvent[];
+}
+
+/// What the Mac app asks of the tool as its viewer: the view it shows, and the steps between battles and runs.
+export interface MacViewer {
+  show(show: DashShow): void;
+  step(name: string, show?: DashShow): void;
+  openRun(id: string): void;
+}
+
+const emptyFrames: MacFrames = { hello: null, status: null, panels: null, view: null, detail: null };
+/// The lines kept of each log: what the panels can scroll back through.
+export const logKept = 2000;
+export const agentLogKept = 500;
+
+function catalogOf(value: Partial<Catalog> | null): Catalog | null {
+  if (!value) return null;
+  return {
+    cardPresets: list(value.cardPresets), cardPreset: value.cardPreset ?? null, upgradePresets: list(value.upgradePresets),
+    tier: value.tier ?? null, updatedAt: value.updatedAt ?? 0,
+    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true,
+  };
+}
+
+function runOf(value: RunSummary): RunSummary {
+  return { ...value, folders: list(value.folders), battles: list(value.battles) };
+}
+
+/// The agent as the phone's screens know one (AgentState), from what it tells the Mac app.
+export function agentOf(mac: MacAgentState | null, up: boolean): AgentState | null {
+  if (!mac) return null;
+  return { online: up, lastSeen: mac.updatedAt, host: mac.host, version: 2, capture: mac.capture, lastExit: mac.lastExit };
+}
+
+/// Takes a frame into what is shown: a hello is a new run or battle shown, whose log starts afresh.
+export function takeFrame(frames: MacFrames, log: DashLogLine[], frame: { type: string }): { frames: MacFrames; log: DashLogLine[] } {
+  switch (frame.type) {
+    case 'hello': return { frames: { ...emptyFrames, hello: frame as DashHello }, log: [] };
+    case 'status': return { frames: { ...frames, status: frame as DashStatus }, log };
+    case 'panels': return { frames: { ...frames, panels: frame as DashPanels }, log };
+    case 'view': return { frames: { ...frames, view: frame as DashViewFrame }, log };
+    case 'detail': return { frames: { ...frames, detail: frame as DashDetail }, log };
+    case 'log': {
+      const last = log.length > 0 ? log[log.length - 1].id : -1;
+      const fresh = ((frame as { lines?: DashLogLine[] }).lines ?? []).filter((line) => line.id > last);
+      if (fresh.length === 0) return { frames, log };
+      const all = log.concat(fresh);
+      return { frames, log: all.length > logKept ? all.slice(all.length - logKept) : all };
+    }
+    default: return { frames, log };
+  }
+}
+
+export function useMacRemote(connection: MacConnection): { remote: Remote; mac: MacData; viewer: MacViewer } {
+  const [data, setData] = useState<RemoteData>({ ...emptyData, access: 'ok' });
+  const [mac, setMac] = useState<MacData>({ link: connection.state, agent: null, frames: emptyFrames, log: [], agentLog: [], events: [] });
+
+  useEffect(() => {
+    const patch = (part: Partial<RemoteData>) => setData((before) => ({ ...before, ...part }));
+    const stops = [
+      connection.onState((link) => {
+        setMac((before) => ({ ...before, link, ...(link.up ? {} : { frames: emptyFrames, log: [] }) }));
+        patch({ connected: link.up });
+      }),
+      connection.watch(macBranch.agent, (value) => {
+        const agent = value as MacAgentState | null;
+        setMac((before) => ({ ...before, agent }));
+        patch({ agent: agentOf(agent, connection.state.up) });
+      }),
+      connection.watch(branch.status, (value) => patch({ status: value as RemoteStatus | null })),
+      connection.watch(branch.catalog, (value) => patch({ catalog: catalogOf(value as Partial<Catalog> | null) })),
+      connection.watch(branch.history, (value) => patch({
+        history: Object.values((value ?? {}) as Record<string, RunSummary>).map(runOf).sort((a, b) => b.started - a.started), historyLoaded: value !== null,
+      })),
+      connection.watch(branch.widget, (value) => patch({ widget: value as WidgetSummary | null })),
+      connection.watch(branch.commands, (value) => patch({
+        commands: Object.entries((value ?? {}) as Record<string, Command>)
+          .map(([id, command]): SentCommand => ({ ...command, id }))
+          .filter((command) => command.device === macDevice)
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .slice(0, 30),
+      })),
+      connection.onFrame((frame) => setMac((before) => ({ ...before, ...takeFrame(before.frames, before.log, frame) }))),
+      connection.added(branch.events, (_key, value) => setMac((before) => {
+        const events = before.events.concat([value as RemoteEvent]);
+        return { ...before, events: events.length > 100 ? events.slice(events.length - 100) : events };
+      })),
+      connection.onAgentLog((lines) => setMac((before) => {
+        const all = before.agentLog.concat(lines);
+        return { ...before, agentLog: all.length > agentLogKept ? all.slice(all.length - agentLogKept) : all };
+      })),
+    ];
+    // The dashboard is wanted: the tool sends its frames from here on (and again after a new hello).
+    connection.viewer({ type: 'ready', v: dashboardProtocolVersion });
+    return () => stops.forEach((stop) => stop());
+  }, [connection]);
+
+  // The agent's standing goes stale when the line drops: it is shown offline then.
+  useEffect(() => {
+    setData((before) => ({ ...before, agent: agentOf(mac.agent, mac.link.up) }));
+  }, [mac.agent, mac.link.up]);
+
+  const actions = useMemo<RemoteActions>(() => ({
+    send(type, args) {
+      const command: Record<string, unknown> = { type, askedAt: Date.now() };
+      if (args && Object.keys(args).length > 0) command.args = args;
+      void connection.push(branch.commands, command).then((result) => {
+        if (result.ok) return;
+        setData((before) => ({
+          ...before,
+          commands: [{ id: 'refused' + Date.now(), type, args, createdAt: Date.now(), state: 'failed', message: result.why ?? 'The agent did not take the command.', device: macDevice }, ...before.commands],
+        }));
+      });
+    },
+    // The Mac's views are its dashboard's (MacViewer), not the phone's Graphs.
+    requestView() {},
+    leaveView() {},
+    verifyAgain() {},
+    async allowSpeedWidget() {},
+    async stopSpeedWidget() {},
+    signOut() {},
+  }), [connection]);
+
+  const viewer = useMemo<MacViewer>(() => ({
+    show: (show) => connection.viewer({ type: 'show', show }),
+    step: (name, show) => connection.viewer({ type: 'cmd', name, ...(show ? { show } : {}) }),
+    openRun: (id) => connection.viewer({ type: 'cmd', name: 'openRun', args: { name: id } }),
+  }), [connection]);
+
+  const remote = useMemo<Remote>(() => ({ data, actions, user: null }), [data, actions]);
+  return { remote, mac, viewer };
+}

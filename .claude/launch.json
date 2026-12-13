@@ -20,6 +20,32 @@
         "dev:emulator"
       ],
       "port": 5184
+    },
+    {
+      "name": "mac-app-local",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@towercollect/app",
+        "dev:mac"
+      ],
+      "port": 5185
+    },
+    {
+      "name": "mac-app-fixture",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@towercollect/app",
+        "exec",
+        "env",
+        "VITE_FIXTURE=1",
+        "vite",
+        "--port",
+        "5186",
+        "--strictPort"
+      ],
+      "port": 5186
     }
   ]
 }

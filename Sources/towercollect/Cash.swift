@@ -533,8 +533,7 @@ let hudReader = HudReader()
 
 /// Where the driver is now, for a reading of the top left: its trip, the title's tier and wave, its battle.
 func hudPlace(at: String) -> HudReader.Where {
-    let (tier, wave) = titleTierWave(lastPanelKey)
-    return HudReader.Where(trip: currentTrip, tier: tier, wave: wave, battle: driver.battles, at: at)
+    return HudReader.Where(trip: currentTrip, tier: titleTierWave(lastPanelKey).tier, wave: driver.waveNow, battle: driver.battles, at: at)
 }
 
 // MARK: - --cash-read

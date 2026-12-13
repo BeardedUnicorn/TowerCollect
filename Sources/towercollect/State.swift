@@ -292,6 +292,8 @@ final class Driver: @unchecked Sendable {
         lastPanelKey = key
         extraLooks = 0
         tableTaken = false
+        spineWave = nil
+        passedSinceTrip = 0
     }
     /// When the trip under way began, and the seconds of it the game stood paused for the tool
     /// (a visit to the upgrade panel, a perk choice): a wave's length is what is left.
@@ -362,6 +364,19 @@ final class Driver: @unchecked Sendable {
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil
     var nextCards: String? = nil
+    /// A start asked for with the battle in hand to be ended first (--start-when now): the battle
+    /// found at the start is ended once it is set up, and the one asked for started.
+    var endForStart = false
+    /// A tournament asked for after the battle in hand: the most gems a ticket may cost (0: the
+    /// free ticket only). And the farm it breaks into, started again once the tournament has ended.
+    var nextTournament: Int? = nil
+    var farmAfterTournament: Farm? = nil
+
+    /// A farm the tool started: its tier, and its Dissonant tab when it was a Dissonant run.
+    struct Farm: Equatable, Sendable {
+        var tier: Int?
+        var dissonant: String?
+    }
     var unknownSaved: Set<String> = []
     /// When the title last showed a new wave, and how many times since the driver has closed
     /// the modal to see whether the battle is over behind it (see `StallWatch`).
@@ -373,6 +388,14 @@ final class Driver: @unchecked Sendable {
     var menuLooks: Int = 0
     /// The wave the title last showed.
     var wave: Int? { lastPanelKey.flatMap { firstMatch(#"Wave(\d+)$"#, in: $0) }.flatMap { Int($0[1]) } }
+    /// In a lean battle (Collection.swift): the wave the tile showed when a wave was last let by since
+    /// the last film, and how many were. `waveNow` is the wave the game is on, as far as is known: what
+    /// the run decides by (the perk bar, an export's, the upgrades, gems) goes by it, and the trips by `wave`.
+    var spineWave: Int? = nil
+    var passedSinceTrip = 0
+    var waveNow: Int? { spineWave.map { max($0, wave ?? 0) } ?? wave }
+    /// The waves shown so far, those let by since the last film among them.
+    var shownNow: Int { tripsBegun + passedSinceTrip }
     /// The gems taken, and when to look for the next (--gems).
     var gems = GemWatch()
     /// The in-run upgrades: levels, the preset, what has been bought (--upgrades).

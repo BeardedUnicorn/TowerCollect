@@ -7,8 +7,8 @@
 // A line said again within a minute is folded: it is printed once, and how often it was said is
 // added when the minute is up. (On 2026-12-09 one line came every second for 48 seconds.)
 //
-// While the agent's screen (screen.ts) has the terminal, the lines go to it in place of the
-// terminal: its last panel, AGENT LOG. The file has them either way.
+// The Mac app is told every line as well (`listen`, macLink.ts): its AGENT LOG. The file has them
+// all, whoever else does.
 
 import { appendFileSync, renameSync, statSync } from 'node:fs';
 
@@ -27,7 +27,7 @@ export function logLine(at: Date, area: Area, text: string, warning: boolean): s
 /// "19:42:43".
 export const clockTime = (at: Date) => at.toTimeString().slice(0, 8);
 
-/// A line of the log, for the agent's screen to draw.
+/// A line of the log, for the Mac app to draw.
 export interface LogEntry { at: Date; area: Area; text: string; warning: boolean }
 
 /// Tells a line said again within `windowMs` of its first saying from one that is news.
@@ -79,6 +79,8 @@ export class Log {
   private print: (line: string) => void;
   private clock: () => Date;
   private sink: ((entry: LogEntry) => void) | null = null;
+  /// Those told of every line as well, wherever it goes (the Mac app's AGENT LOG).
+  private listeners = new Set<(entry: LogEntry) => void>();
   /// The last lines said, for a sink that comes after them.
   private recent: LogEntry[] = [];
 
@@ -94,6 +96,14 @@ export class Log {
   divert(sink: ((entry: LogEntry) => void) | null) {
     this.sink = sink;
     if (sink) for (const entry of this.recent) sink(entry);
+  }
+
+  /// Tells `each` of every line from here on, the last hundred said before it first. The function
+  /// returned stops it.
+  listen(each: (entry: LogEntry) => void): () => void {
+    for (const entry of this.recent) each(entry);
+    this.listeners.add(each);
+    return () => { this.listeners.delete(each); };
   }
 
   /// A line as the terminal is given it: in colour where it has colour.
@@ -133,6 +143,7 @@ export class Log {
     if (this.recent.length > 100) this.recent.shift();
     if (this.sink) this.sink(entry);
     else this.print(this.printed(entry));
+    for (const each of this.listeners) each(entry);
     this.keep(`${day(at)} ${logLine(at, area, text, warning)}\n`);
   }
 

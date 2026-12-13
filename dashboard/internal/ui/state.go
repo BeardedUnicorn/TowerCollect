@@ -18,38 +18,6 @@ type State struct {
 	Views  map[int]proto.ViewFrame
 	Detail *proto.Detail
 	Log    []proto.LogLine
-
-	// Agent is a dashboard the Mac agent started (--agent): the agent's own log is its last
-	// panel, and with no capture to show, the agent's header and log are all there is.
-	Agent      bool
-	AgentState proto.AgentState
-	AgentLog   []proto.AgentLine
-}
-
-// agentLogLimit is how many of the agent's lines are kept: its file has every one.
-const agentLogLimit = 500
-
-// Idle is a dashboard under the agent with no capture to show (yet): the agent's header and log.
-func (s *State) Idle() bool {
-	return s.Agent && (!s.AgentState.Tool || len(s.Hello.Groups) == 0)
-}
-
-// SetAgentState takes how the agent stands. With no tool to show, what the last one sent is let go.
-func (s *State) SetAgentState(u *UI, state proto.AgentState) {
-	if !state.Tool {
-		s.Hello, s.Status, s.Panels = proto.Hello{}, proto.Status{}, proto.Panels{}
-		s.Views, s.Detail, s.Log = map[int]proto.ViewFrame{}, nil, nil
-		u.LogScroll, u.Detail = 0, -1
-	}
-	s.AgentState = state
-}
-
-// AddAgentLog takes new lines of the agent's log, keeping the newest.
-func (s *State) AddAgentLog(lines []proto.AgentLine) {
-	s.AgentLog = append(s.AgentLog, lines...)
-	if len(s.AgentLog) > agentLogLimit {
-		s.AgentLog = append([]proto.AgentLine(nil), s.AgentLog[len(s.AgentLog)-agentLogLimit:]...)
-	}
 }
 
 // The log panel's filters.

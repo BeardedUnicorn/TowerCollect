@@ -65,6 +65,17 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var coinsEarned: Double? = nil
     var cellsEarned: Double? = nil
     var tournament = false
+    /// In a tournament battle: its league ("Gold", from the game's export), the wave the heat next
+    /// steps up at, how many conditions the heat has and the last change of them ("Knockback
+    /// Resistance 50 → 55"), and the rank once the end box gives it.
+    var league: String? = nil
+    var heatNextWave: Int? = nil
+    var heatConditions: Int? = nil
+    var heatChange: String? = nil
+    var rank: Int? = nil
+    /// How much the battle is filmed: "full" or "lean" (Collection.swift), and why.
+    var collect: String? = nil
+    var collectWhy: String? = nil
     var recogniserFailing = false
     var relaunches = 0
     var quiet = 0
@@ -90,7 +101,34 @@ struct RemoteCatalog: Codable, Sendable, Equatable {
     var cardPreset: String? = nil
     var upgradePresets: [String] = []
     var tier: Int? = nil
+    /// The account's tournaments, from the game's export.
+    var tournament: RemoteTournament? = nil
+    /// Whether this build can enter a tournament from the main menu (`tournamentEntryKnown`).
+    var tournamentEntry = tournamentEntryKnown
 }
+
+/// The account's tournaments as the game's export says them: its league and its highest, the
+/// tournament now (its number, and whether a run has been entered in it), and the last results.
+struct RemoteTournament: Codable, Sendable, Equatable {
+    var league: String? = nil
+    var highestLeague: String? = nil
+    var number: Int? = nil
+    var joined: Bool? = nil
+    var results: [Result] = []
+
+    struct Result: Codable, Sendable, Equatable {
+        var number: Int
+        /// When it was held ("2026-12-09T00:00:00.000Z").
+        var date: String
+        var league: String? = nil
+        var wave: Int
+        var rank: Int
+    }
+}
+
+/// The leagues by the game's LeagueID, lowest first (TheTowerSDK: Copper to Mythic).
+let tournamentLeagues = ["Copper", "Silver", "Gold", "Platinum", "Champion", "Legend", "Mythic"]
+func leagueName(_ id: Int?) -> String? { id.flatMap { tournamentLeagues.indices.contains($0) ? tournamentLeagues[$0] : nil } }
 
 /// An event that is news to a phone: a battle begun or ended, a tier picked, a preset changed.
 struct RemoteEvent: Codable, Sendable, Equatable {
@@ -125,6 +163,12 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     var tier: Int? = nil
     /// startRun: a Dissonant run, and the tab to disable ("keep": as the game has it). Absent: a usual battle.
     var dissonant: String? = nil
+    /// start: "battle", "dissonant" or "inHand" (what the battle asked for is), and with a battle
+    /// in hand "next" (the asked one after it, the default) or "now" (it is ended first).
+    var kind: String? = nil
+    var when: String? = nil
+    /// start a tournament: the most gems a ticket may cost when the free one is used (0 or absent: the free ticket only).
+    var ticketGems: Int? = nil
 }
 
 /// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and
@@ -170,6 +214,16 @@ struct RemoteFacts: Sendable, Equatable {
     var upgradePresets: [String] = []
     var autoRestart = false
     var tournament = false
+    /// A tournament battle's league, heat and rank (`RemoteStatus`), and the account's tournaments (`RemoteCatalog`).
+    var league: String? = nil
+    var heatNextWave: Int? = nil
+    var heatConditions: Int? = nil
+    var heatChange: String? = nil
+    var rank: Int? = nil
+    var tournaments: RemoteTournament? = nil
+    /// Full or lean collection for the battle in hand, and why (Collection.swift).
+    var collect: String? = nil
+    var collectWhy: String? = nil
     var driving = false
     /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
     var dissonant: String? = nil
@@ -182,7 +236,7 @@ struct RemoteFacts: Sendable, Equatable {
 let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
-let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "cardPreset"]
+let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset"]
 
 /// An event as a phone is told it, or nil for one that is not news to it. `title` is the wave
 /// the driver was on ("Tier7-Wave743").
@@ -192,8 +246,11 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     switch kind {
     case "battleStarted": said = "A battle was started" + ((fields["by"] as? String).map { " (\($0))" } ?? "")
     case "battleEnded":
-        said = "The battle ended" + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
+        let league = (fields["league"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        said = (league.map { "The \($0) League battle ended" } ?? "The battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
         if let by = fields["killedBy"] as? String, !by.isEmpty { said += ", killed by \(by)" }
+        if let rank = fields["rank"] as? Int { said += ": rank \(rank)" }
+    case "tournamentRank": said = "The tournament rank: \((fields["rank"] as? Int).map(String.init) ?? "?")"
     case "tierPicked": said = "The main menu was set to Tier \((fields["tier"] as? Int).map(String.init) ?? "?")"
     case "upgradePreset":
         let to = fields["to"] as? String ?? ""
@@ -249,6 +306,17 @@ extension CaptureModel {
         said.upgradePreset = facts.upgradePreset
         said.gemsGained = replaying ? nil : gemsGained
         said.tournament = facts.tournament
+        if facts.tournament {
+            said.league = facts.league
+            said.heatNextWave = facts.heatNextWave
+            said.heatConditions = facts.heatConditions
+            said.heatChange = facts.heatChange
+            said.rank = facts.rank
+        }
+        if facts.driving, !replaying {
+            said.collect = facts.collect
+            said.collectWhy = facts.collectWhy
+        }
         said.recogniserFailing = next.recogniserFailing
         said.relaunches = next.relaunches
         said.quiet = replaying ? 0 : quiet.level
@@ -279,6 +347,10 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var cellsValue: Double? = nil
     var endedAt: Int? = nil
     var endedBy: String? = nil
+    /// A tournament battle (absent for any other), its league and its rank.
+    var tournament: Bool? = nil
+    var league: String? = nil
+    var rank: Int? = nil
     var gems: Int
     var upgradeLevels: Int
     var upgradeCost: Double
@@ -305,6 +377,11 @@ struct RemoteBattle: Codable, Sendable, Equatable {
         cellsValue = battle.cellsAmount
         endedAt = battle.endedAt
         endedBy = battle.endedBy
+        if battle.tournament {
+            tournament = true
+            league = battle.league
+            rank = battle.rank
+        }
         gems = battle.gems
         upgradeLevels = battle.upgradeLevels
         upgradeCost = battle.upgradeCost

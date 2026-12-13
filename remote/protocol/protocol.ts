@@ -123,6 +123,17 @@ export interface RemoteStatus {
   /// The cells the battle in hand has earned so far.
   cellsEarned?: number | null;
   tournament: boolean;
+  /// In a tournament battle: its league ("Gold"), the wave the heat next steps up at, how many
+  /// conditions the heat has and their last change, and the rank once the end box gives it.
+  league?: string | null;
+  heatNextWave?: number | null;
+  heatConditions?: number | null;
+  heatChange?: string | null;
+  rank?: number | null;
+  /// How much the battle in hand is filmed: every wave ('full') or a film every so many waves and what
+  /// the run decides by ('lean'), and why (auto chooses by the battles already recorded of its kind).
+  collect?: 'full' | 'lean' | null;
+  collectWhy?: string | null;
   recogniserFailing: boolean;
   relaunches: number;
   /// 0, or 1 and 2 as the capture goes longer without a new wave.
@@ -161,7 +172,42 @@ export interface Catalog {
   cardPreset?: string | null;
   upgradePresets?: string[];
   tier?: number | null;
+  /// The account's tournaments, from the game's export.
+  tournament?: TournamentStanding | null;
+  /// Whether the tool can enter a tournament from the game's main menu yet.
+  tournamentEntry?: boolean;
   updatedAt: number;
+}
+
+/// The account's tournaments, as the game's export says them.
+export interface TournamentStanding {
+  league?: string | null;
+  highestLeague?: string | null;
+  /// The tournament under way, when the export names one, and whether a run has been entered in it.
+  number?: number | null;
+  joined?: boolean | null;
+  /// The last results, the newest last.
+  results?: Array<{ number: number; date: string; league?: string | null; wave: number; rank: number }>;
+}
+
+/// When the next tournament opens: every Wednesday and Saturday at 00:00 UTC (TheTowerSDK's oracle, the wiki).
+export function nextTournamentOpening(now: number): number {
+  const day = 86_400_000;
+  const midnight = Math.floor(now / day) * day;
+  for (let ahead = 1; ahead <= 7; ahead += 1) {
+    const at = midnight + ahead * day;
+    const weekday = new Date(at).getUTCDay();
+    if (weekday === 3 || weekday === 6) return at;
+  }
+  return midnight + 7 * day;
+}
+
+/// Since when the tournament now open has been, if one opened in the last day (Wednesday or Saturday 00:00 UTC).
+export function tournamentOpenSince(now: number): number | null {
+  const day = 86_400_000;
+  const midnight = Math.floor(now / day) * day;
+  const weekday = new Date(midnight).getUTCDay();
+  return weekday === 3 || weekday === 6 ? midnight : null;
 }
 
 // MARK: - Commands
@@ -178,15 +224,22 @@ export type CommandType =
   /// Switches something the run does in the game off or on (what --no-gems, --no-demon and
   /// --no-upgrades say at the start), while it runs.
   | 'setCollect'
+  /// Starts a run (or asks the run in hand for its next battle): one command for every kind of
+  /// start, `kind` saying which. `startRun` and `startMonitor` are its older names, still taken.
+  | 'start'
   | 'startRun'
   /// With no capture running: start one that records the battle in hand, starting and ending none.
   | 'startMonitor'
-  | 'refreshHistory';
+  | 'refreshHistory'
+  /// From the Mac app alone: turns the phone link (the database, the phones' commands, the alerts) on or off.
+  | 'setPhoneLink'
+  /// How much the run in hand films (`name`: 'auto', 'full' for every wave, or 'lean').
+  | 'setCollection';
 
 export interface CommandArgs {
   /// setSpeed, startRun
   speed?: number;
-  /// setAutoRestart, setCollect, startRun
+  /// setAutoRestart, setCollect, startRun, setPhoneLink
   on?: boolean;
   /// setCollect: what is switched.
   what?: Collect;
@@ -201,7 +254,25 @@ export interface CommandArgs {
   /// startRun: a Dissonant run, with the upgrade tab to disable, or 'keep' for the one the game
   /// last had. Absent: a usual battle.
   dissonant?: DissonantChoice;
+  /// start: the battle asked for (`StartKind`).
+  kind?: StartKind;
+  /// start: with a battle in hand, whether the battle asked for comes after it ends ('next', the
+  /// default) or it is ended first ('now'; never a tournament's).
+  when?: StartWhen;
+  /// start a tournament: with no free ticket, the most gems one may be bought for (0 or absent: the free ticket only).
+  ticketGems?: number;
+  /// start: how much the run films ('auto' when absent; 'full' is every wave).
+  collect?: CollectAsked;
 }
+
+/// How much a run films: chosen by what is already recorded ('auto'), every wave ('full'), or lean.
+export type CollectAsked = 'auto' | 'full' | 'lean';
+
+/// What a start asks for: a battle on a tier, a Dissonant run on a tier, or the battle the game is
+/// already in, recorded as it stands, starting and ending none ('inHand': what monitoring was).
+export type StartKind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
+export const startKinds: StartKind[] = ['battle', 'dissonant', 'tournament', 'inHand'];
+export type StartWhen = 'next' | 'now';
 
 /// What a run does in the game besides reading it, each of which can be left out: taking the
 /// ad gem and floating gems, tapping Demon Mode after Second Wind, buying upgrades.
@@ -234,7 +305,7 @@ export interface Command {
 export const commandMaxAgeMs = 60_000;
 
 /// The commands that click in the game (and so need a capture that drives it).
-export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', 'setSpeed', 'setCardPreset', 'startRun'];
+export const tappingCommands: CommandType[] = ['pause', 'resume', 'endBattle', 'setSpeed', 'setCardPreset', 'start', 'startRun'];
 
 // MARK: - History
 
@@ -256,6 +327,10 @@ export interface BattleSummary {
   /// The wave the battle ended at (a wave number, not a date); absent while it goes on.
   endedAt?: number | null;
   endedBy?: string | null;
+  /// A tournament battle (absent for any other), its league and its rank.
+  tournament?: boolean | null;
+  league?: string | null;
+  rank?: number | null;
   gems: number;
   upgradeLevels: number;
   upgradeCost: number;
@@ -300,6 +375,9 @@ export type Trouble = 'reader' | 'stalled';
 export interface WidgetRun {
   state: RunState;
   tier: number | null;
+  /// In a tournament battle: its tier as the game writes it ("5+"), and its league.
+  tierLabel?: string;
+  league?: string;
   wave?: number | null;
   battle: number;
   coinsEarnedText: string | null;
@@ -325,6 +403,8 @@ export interface WidgetAsked {
 /// A battle as the battles widget lists it.
 export interface WidgetBattle {
   tier: number;
+  /// A tournament's: its tier as the game writes it ("5+").
+  tierLabel?: string;
   wave: number;
   /// What it earned, as the game writes it.
   coins?: string;
@@ -554,7 +634,7 @@ export interface SocketEvent { type: 'event'; event: RemoteEvent }
 /// From towercollect: what became of a command.
 export interface SocketReply { type: 'reply'; id: string; state: CommandState; message?: string }
 /// From towercollect: the catalog's part it knows (the card presets, the upgrade presets).
-export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; upgradePresets: string[]; tier?: number | null }
+export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; upgradePresets: string[]; tier?: number | null; tournament?: TournamentStanding | null; tournamentEntry?: boolean }
 /// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
 /// "view", "detail"), as the dashboard is sent them.
 export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;
@@ -577,3 +657,85 @@ export interface ToTool {
 }
 
 export const socketPath = (home: string) => `${home}/Library/Application Support/towercollect/remote.sock`;
+
+// MARK: - The Mac app's link to the agent
+//
+// The agent serves the Mac app on this Mac alone: a WebSocket on 127.0.0.1, at the port and with
+// the token in `macLinkFile` (readable by this user only). One JSON object to a message.
+//
+// The app says `hello` with the token first. It then watches parts of the agent's tree, under the
+// same branches as the database (`branch`, and `macBranch`), adds its commands to `commands` (as a
+// phone does, with `device: 'mac'`), and is the tool's terminal viewer: it asks for views as the
+// dashboard does (`viewer`), and is sent that viewer's frames and the run's log as they come.
+
+export const macLinkVersion = 1;
+export const macLinkFile = (home: string) => `${home}/Library/Application Support/towercollect/ui.json`;
+/// What `macLinkFile` holds.
+export interface MacLinkPlace { port: number; token: string; pid: number; v: number }
+
+/// The agent's own branches, kept on this Mac alone.
+export const macBranch = {
+  /// A MacAgentState.
+  agent: 'mac/agent',
+} as const;
+
+/// The device the Mac app's commands are said to come from.
+export const macDevice = 'mac';
+
+/// How the phone link stands: off; connecting (signing in, reaching the database); on; or failed,
+/// with why (it is then off).
+export type PhoneLinkStatus = 'off' | 'connecting' | 'on' | 'failed';
+export interface PhoneLinkState {
+  status: PhoneLinkStatus;
+  /// The account signed in, while on.
+  account?: string | null;
+  why?: string | null;
+}
+
+/// How the agent stands, for the Mac app's header.
+export interface MacAgentState {
+  host: string;
+  capture: CaptureState;
+  lastExit: string | null;
+  /// A capture this agent started is running or starting.
+  startedCapture: boolean;
+  /// What has the tool's line, if anything.
+  tool: SocketHello['mode'] | null;
+  /// The tool shown in the Mac app's dashboard (a capture or a replay of this version), if any.
+  shown: { mode: SocketHello['mode']; pid: number; folder: string } | null;
+  phoneLink: PhoneLinkState;
+  databaseUp: boolean;
+  phonesOnline: number;
+  updatedAt: number;
+}
+
+/// A line of the agent's log, for the Mac app's AGENT LOG.
+export interface AgentLogLine { at: number; area: string; text: string; warn?: boolean }
+
+/// From the Mac app.
+export type FromMac =
+  | { op: 'hello'; token: string; v: number }
+  | { op: 'watch'; id: number; path: string }
+  | { op: 'added'; id: number; path: string }
+  | { op: 'unwatch'; id: number }
+  /// Only `push` to `commands` is taken.
+  | { op: 'write'; rid: number; kind: 'push'; path: string; value: unknown }
+  /// The dashboard's own requests of the tool, as the terminal viewer's: ready, show, and the steps
+  /// to other battles and runs (`macViewerSteps`).
+  | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow; args?: { name?: string } } };
+
+/// The dashboard's steps the Mac app may ask of the tool as its viewer (and `openRun`, a run by its
+/// id, from History). Nothing in them taps the game.
+export const macViewerSteps = ['battleBefore', 'battleAfter', 'runBefore', 'runAfter', 'open', 'home', 'openRun', 'replayPause', 'replayEnd'];
+
+/// To the Mac app.
+export type ToMac =
+  | { op: 'welcome'; v: number; now: number }
+  | { op: 'refused'; why: string }
+  | { op: 'value'; id: number; value: unknown }
+  | { op: 'child'; id: number; key: string; value: unknown }
+  | { op: 'written'; rid: number; ok: boolean; key?: string | null; why?: string }
+  /// A frame of the tool's terminal viewer, as the dashboard program is sent it (the run's log among them).
+  | { op: 'frame'; frame: SocketFrame | DashLog }
+  /// The agent's log, the last lines first when the app comes, then each as it is said.
+  | { op: 'agentLog'; lines: AgentLogLine[] };

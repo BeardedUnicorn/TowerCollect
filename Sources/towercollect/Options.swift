@@ -58,13 +58,18 @@ struct Options: Sendable {
     var browse = false
     var browseDir: String? = nil
     /// --remote: the socket of the Mac agent (remote/agent) the run is told to and commanded
-    /// from, for the phone's companion app. Nil is no remote.
+    /// from, for the Mac app and the phone's. Nil is no remote. A capture, replay or browse run by
+    /// hand links to the agent by itself when its socket is there (`linkToTheAgent`), unless
+    /// --no-remote.
     var remote: String? = nil
+    var noRemote = false
     /// --card-preset NAME: switch the game's card preset from its main menu, and end.
     var cardPresetOnce: String? = nil
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
     var historyJson = false
     var historyDir: String? = nil
+    /// --summary-json <folder>: a run's folder, or a folder of them, each given its summary.json (Summary.swift).
+    var summaryJson: String? = nil
     var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
@@ -85,6 +90,19 @@ struct Options: Sendable {
     var dissonant: String? = nil
     /// --keep-speed: the speed the game is found at is the speed the run keeps, not --speed's.
     var keepSpeed = false
+    /// --start-when: with --auto-start and a battle already in hand at the start, "next" (the
+    /// default) records it and starts the battle asked for when it ends; "now" ends it first.
+    var startWhen = "next"
+    /// --tournament: with --auto-start, the battle started is a tournament's, entered from the main
+    /// menu (`enterTournament`); --ticket-gems N: with no free ticket, one may be bought for at most N gems.
+    var tournament = false
+    var ticketGems = 0
+    /// --collect auto|full|lean (Collection.swift): how much a battle is filmed. --every-wave in a
+    /// driven run is full. --sample-every: a lean battle's film every that many waves; --coverage:
+    /// the battles recorded in full that auto wants of a kind before it collects lean.
+    var collect = "auto"
+    var sampleEvery = 50
+    var coverageBattles = 3
     var autoRestart = false
     /// The tier --auto-start picks on the main menu before it clicks BATTLE.
     var tier: Int? = nil
@@ -130,6 +148,14 @@ struct Options: Sendable {
     var noHealthTrace = false
 }
 
+
+/// Whether a run started without --remote links to the agent: its socket is there (the agent is
+/// running, or was), and the environment does not say otherwise (TOWER_NO_REMOTE=1, for tests).
+func linkToTheAgent(_ socket: String) -> Bool {
+    guard environment["TOWER_NO_REMOTE"] == nil else { return false }
+    var status = stat()
+    return lstat(socket, &status) == 0 && (status.st_mode & S_IFMT) == S_IFSOCK
+}
 
 func fail(_ message: String) -> Never {
     var message = message
@@ -263,6 +289,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             // The socket is optional: the agent's own place when none is named.
             options.remote = defaultRemoteSocket
             if let next = args.first, !next.hasPrefix("--") { options.remote = args.removeFirst() }
+        case "--no-remote": options.noRemote = true
         case "--card-preset":
             let name = try value(flag).trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { throw OptionError("--card-preset needs the name of a card preset") }
@@ -270,6 +297,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--history-json":
             options.historyJson = true
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
+        case "--summary-json": options.summaryJson = try value(flag)
         case "--render":
             guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
             options.render = (parts[0], parts[1])
@@ -301,6 +329,24 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 options.dissonant = said == "none" ? "keep" : said
             }
         case "--keep-speed": options.keepSpeed = true
+        case "--tournament": options.tournament = true
+        case "--collect":
+            let said = try value(flag).lowercased()
+            guard ["auto", "full", "lean"].contains(said) else { throw OptionError("--collect takes auto, full or lean") }
+            options.collect = said
+        case "--sample-every":
+            guard let every = Int(try value(flag)), every >= 2 else { throw OptionError("--sample-every takes a number of waves, 2 or more") }
+            options.sampleEvery = every
+        case "--coverage":
+            guard let enough = Int(try value(flag)), enough >= 0 else { throw OptionError("--coverage takes a number of battles") }
+            options.coverageBattles = enough
+        case "--ticket-gems":
+            guard let gems = Int(try value(flag)), gems >= 0 else { throw OptionError("--ticket-gems takes the most gems a ticket may cost (0: the free ticket only)") }
+            options.ticketGems = gems
+        case "--start-when":
+            let said = try value(flag).lowercased()
+            guard said == "next" || said == "now" else { throw OptionError("--start-when takes next (after the battle in hand ends) or now (it is ended first)") }
+            options.startWhen = said
         case "--auto-restart": options.autoRestart = true
         case "--tier":
             guard let v = Int(try value(flag)), v >= 1, v <= 99 else { throw OptionError("--tier needs a tier number, 1 or more") }
@@ -363,9 +409,14 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--card-preset"]
+                               "--learn-survey", "--fold-names", "--mend", "--dry-run", "--history-json", "--summary-json", "--card-preset"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
+        // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).
+        if given.contains("--every-wave") {
+            if given.contains("--collect"), options.collect != "full" { throw OptionError("--every-wave does not go with --collect \(options.collect)") }
+            options.collect = "full"
+        }
         if !given.contains("--no-perk-list") { options.perkList = true }
         if options.upgrades == nil, !given.contains("--no-upgrades") { (options.upgrades, options.upgradesByDefault) = ("auto", true) }
         if !given.contains("--no-gems") { options.gems = true }
@@ -391,12 +442,25 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // The tier is picked on the main menu, which only --auto-start works.
     if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
+    if given.contains("--start-when"), !options.autoStart { throw OptionError("--start-when goes with --auto-start: it says when the battle asked for is started") }
+    if options.tournament, !options.autoStart { throw OptionError("--tournament goes with --auto-start: the tournament is entered from the main menu") }
+    if options.tournament, options.tier != nil || options.dissonant != nil { throw OptionError("--tournament does not go with --tier or --dissonant: the league is the tournament's tier") }
+    if given.contains("--ticket-gems"), !options.tournament { throw OptionError("--ticket-gems goes with --tournament") }
+    for flag in ["--collect", "--sample-every", "--coverage"] where given.contains(flag) && !options.stats {
+        throw OptionError("\(flag) does not go with \(notDriving): it says how much a driven run films")
+    }
     if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.
     if options.remote != nil, let mode = arguments.first(where: { oneOff.contains($0) && !["--replay", "--browse"].contains($0) }) {
         throw OptionError("--remote does not go with \(mode)")
     }
+    if options.noRemote, options.remote != nil { throw OptionError("--no-remote does not go with --remote") }
+    // Run by hand, a capture (or a replay, or a browse) is shown in the Mac app: it links to the
+    // agent by itself when the agent's socket is there (a socket nobody answers on is tried now and
+    // then, as one the agent left).
+    let linkable = !given.contains("--once") && (given.isDisjoint(with: oneOff) || options.replay != nil || options.browse) && options.render == nil
+    if options.remote == nil, !options.noRemote, linkable, linkToTheAgent(defaultRemoteSocket) { options.remote = defaultRemoteSocket }
     // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
     // A driven run watches the battle screen on every frame (Home.swift); its interval, half a
     // second, is only how long the wave may go unread before a jump in it counts as unseen

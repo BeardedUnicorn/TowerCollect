@@ -780,6 +780,12 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if let speed = speedInStrip(image) {
             clickMode = foreground ? .screen : .background
             clickWindow = window
+            // A battle found in hand, with one asked for (--auto-start --tier, or a Dissonant run):
+            // this one is recorded, and the one asked for started when it ends, by HOME and the
+            // main menu (`restartBattle`); or, --start-when now, it is ended first.
+            if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil {
+                queueAskedBattle(found: true)
+            }
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }
             // The clicks are sent, and then the speed is read again: a battle the script has
@@ -845,6 +851,16 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             if let button = button {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
+                if button.name == "BATTLE", options.tournament {
+                    // A tournament, entered from the main menu: a run of the wrong kind is worse than none.
+                    let entered = enterTournament(ticketGems: options.ticketGems)
+                    guard entered.done else { fail("--tournament: \(entered.message ?? "the tournament could not be entered"). No battle was started.") }
+                    recordEvent("battleStarted", ["by": "Tournament"])
+                    options.tournament = false
+                    nextStart = Date().addingTimeInterval(2)
+                    waiting = true
+                    continue
+                }
                 if button.name == "BATTLE", let tier = options.tier {
                     // The arrows first; then a fresh look, so BATTLE is clicked where it now is.
                     pickTier(tier)

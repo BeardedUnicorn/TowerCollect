@@ -71,7 +71,8 @@ class RunWidgetProvider : AppWidgetProvider() {
             val tall = shape.layout == R.layout.widget_run_tall
 
             views.setInt(android.R.id.background, "setBackgroundResource", look.background)
-            val tier = WidgetStore.number(run, "tier")?.toInt()?.toString() ?: "–"
+            // A tournament's tier as the game writes it ("5+").
+            val tier = WidgetStore.text(run, "tierLabel") ?: WidgetStore.number(run, "tier")?.toInt()?.toString() ?: "–"
             show(views, R.id.run_tier, art.hexagon(tier, shape.hexagon, look.color, gauge), Standing.tier(context, tier, gauge))
             val newBest = gauge == 1f && look == Standing.LIVE
             // What the wave is, as fully as there is room to say: the last is said in the least.

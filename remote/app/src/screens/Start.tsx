@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { CommandArgs, DissonantChoice } from '@towercollect/protocol';
-import { speedText } from '../blocks/format';
+import { nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { count, duration, speedText } from '../blocks/format';
 import { readUpgradePreset, readWithout } from '../collect';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
-import { ConfirmButton, Fold, HexBadge, Notice, Segmented, Setting, Stepper, Switch } from '../ui';
+import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
 import { Presets } from './Presets';
 
 const kindKey = 'towercollect.dissonant';
@@ -16,115 +16,179 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
   { id: 'keep', label: 'As last time' },
 ];
 
+/// What the one Start button asks for: a battle or a Dissonant run on a tier, a tournament, or the
+/// battle the game is already in, recorded as it stands.
+type Kind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
+const kindsKey = 'towercollect.startKind';
+const ticketKey = 'towercollect.ticketGems';
+
+/// The account's tournaments: the league, whether one is open and for how long, whether a run has
+/// been entered in it, and the last results. From the game's export, by way of the tool.
+function TournamentCard({ standing, now }: { standing: TournamentStanding | null | undefined; now: number }) {
+  const open = tournamentOpenSince(now);
+  const next = nextTournamentOpening(now);
+  const results = (standing?.results ?? []).filter((result) => result.wave > 1).slice(-3).reverse();
+  return (
+    <div className="tournament-card">
+      <div className="rows">
+        <div className="setting static"><div><b>{standing?.league ? `${standing.league} League` : 'League not known yet'}</b><small>{standing?.highestLeague && standing.highestLeague !== standing.league ? `highest ${standing.highestLeague}` : 'from the game\'s export'}</small></div></div>
+        <div className="setting static">
+          <div>
+            <b>{open !== null ? 'A tournament is open' : 'No tournament open'}</b>
+            <small>{open !== null ? `since ${duration(now - open)} ago (Wednesdays and Saturdays, 00:00 UTC)` : `the next opens in ${duration(next - now)}`}</small>
+          </div>
+          {standing?.joined === true && <Pill tone="good">entered</Pill>}
+        </div>
+        {results.length > 0 && (
+          <div className="setting static">
+            <div><b>Last results</b><small>{results.map((result) => `#${result.number}: wave ${count(result.wave)}, rank ${result.rank}`).join(' · ')}</small></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Start({ onStarted }: { onStarted?: () => void }) {
   const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
-  // A capture is attached: starting a run ends the battle it has in hand first.
-  const replaces = now.attached;
+  // A battle is in hand when a capture has one; with no capture the game may be in one too, which
+  // the capture finds as it starts. Either way: the battle asked for comes after it, or ends it.
+  const inHand = now.attached && !!status && status.state !== 'starting';
   const [tier, setTier] = useState(catalog?.tier ?? status?.tier ?? 1);
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
   const pick = (value: number) => { setTier(Math.min(99, Math.max(1, value))); setTouched(true); };
   const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
-  const [monitorOn, setMonitorOn] = useState(false);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
-  // The kind of run, and the tab a Dissonant run goes without: as they were last chosen here.
-  const [dissonant, setDissonant] = useState<DissonantChoice | null>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || null);
-  const choose = (kind: DissonantChoice | null) => {
-    setDissonant(kind);
-    if (kind) localStorage.setItem(kindKey, kind); else localStorage.removeItem(kindKey);
-  };
+  const [when, setWhen] = useState<StartWhen>('next');
+  // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
+  const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
+  const chooseEveryWave = (on: boolean) => { setEveryWave(on); localStorage.setItem('towercollect.everyWave', on ? '1' : '0'); };
+  // A tournament's ticket: the free one, or one bought for at most this many gems (kept here).
+  const [ticketGems, setTicketGemsState] = useState(() => Number(localStorage.getItem(ticketKey) ?? 0) || 0);
+  const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(timer); }, []);
+  const [kind, setKindState] = useState<Kind>(() => (localStorage.getItem(kindsKey) as Kind | null) ?? (localStorage.getItem(kindKey) ? 'dissonant' : 'battle'));
+  const setKind = (next: Kind) => { setKindState(next); localStorage.setItem(kindsKey, next); };
+  // The tab a Dissonant run goes without: as it was last chosen here.
+  const [dissonant, setDissonant] = useState<DissonantChoice>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || 'keep');
+  const chooseTab = (tab: DissonantChoice) => { setDissonant(tab); localStorage.setItem(kindKey, tab); };
   // What the presets below leave out of the run, and the upgrade preset chosen there when it is not
-  // left to the cards: as they stand when the run is asked for. (A run that takes the place of the
-  // one in hand leaves nothing out: the tool goes on, with its switches as they stand.)
+  // left to the cards: as they stand when the run is asked for. (A start the run in hand takes leaves
+  // nothing out: the tool goes on, with its switches as they stand.)
   const byPresets = (): CommandArgs => {
-    const without = replaces ? [] : readWithout();
+    const without = now.attached ? [] : readWithout();
     const preset = readUpgradePreset();
     return { ...(without.length > 0 ? { without } : {}), ...(preset !== 'auto' ? { upgrades: preset } : {}) };
   };
-  const what = dissonant ? 'a Dissonant run' : 'a battle';
-  const label = `Start ${dissonant ? 'Dissonant ' : ''}Tier ${tier}`;
+  const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
+  const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
+  const ending = inHand && kind !== 'inHand' && when === 'now';
+  // Asked first: a battle in hand ended, or gems spent on a ticket.
+  const question = ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
+    : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
-  const start = () => { actions.send('startRun', { tier, on: autoRestart, speed, ...(dissonant ? { dissonant } : {}), ...byPresets() }); onStarted?.(); };
-  const monitor = () => { actions.send('startMonitor', { on: monitorOn, ...byPresets() }); onStarted?.(); };
+  const start = () => {
+    const collect = everyWave ? { collect: 'full' as const } : {};
+    actions.send('start', kind === 'inHand'
+      ? { kind, on: autoRestart, ...collect, ...byPresets() }
+      : kind === 'tournament'
+        ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets() }
+        : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets() });
+    onStarted?.();
+  };
 
   const reason = unreachable(now)
     ?? (now.phase === 'stopping' ? 'The capture is stopping. Wait for it to end.'
       // A tool that is attached and waiting for a battle can be told to start one; only a
       // capture the agent is still launching has to be waited for.
       : now.phase === 'starting' && !now.attached ? 'A capture is starting. Wait for it to reach the game.'
-      : now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here.'
+      : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
+      : kind === 'inHand' && now.attached ? 'The battle in hand is already being recorded.'
+      : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool cannot enter a tournament from the game\'s main menu yet: it learns the tournament\'s screens from pictures of them first. The league, the heat and the rank are shown meanwhile, for a tournament started in the game.'
       : null);
 
   return (
     <div className="screen">
       <section className="card">
-        <div className="tier-pick" role="group" aria-label="tier">
-          <div>
-            <button type="button" className="round" onClick={() => pick(tier - 1)} disabled={tier <= 1} aria-label="less tier">−</button>
-            <HexBadge large label="Tier" value={<output>{tier}</output>} />
-            <button type="button" className="round" onClick={() => pick(tier + 1)} disabled={tier >= 99} aria-label="more tier">+</button>
-          </div>
-          {catalog?.tier != null && catalog.tier !== tier && (
-            <button type="button" className="chip" onClick={() => pick(catalog.tier!)}>Last: {catalog.tier}</button>
-          )}
-        </div>
-
         <Segmented
-          label="kind of run" value={dissonant ? 'dissonant' : 'normal'}
-          options={[{ id: 'normal', label: 'Normal' }, { id: 'dissonant', label: 'Dissonant' }]}
-          onChange={(kind) => choose(kind === 'normal' ? null : dissonant ?? 'keep')}
+          label="what to start" value={kind}
+          options={[{ id: 'battle', label: 'Battle' }, { id: 'dissonant', label: 'Dissonant' }, { id: 'tournament', label: 'Tournament' }, { id: 'inHand', label: 'In hand' }]}
+          onChange={setKind}
         />
-        {dissonant && (
+        {kind === 'tournament' && (
+          <>
+            <TournamentCard standing={catalog?.tournament} now={clock} />
+            <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
+              <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={200} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
+            </Setting>
+          </>
+        )}
+        {(kind === 'battle' || kind === 'dissonant') && (
+          <div className="tier-pick" role="group" aria-label="tier">
+            <div>
+              <button type="button" className="round" onClick={() => pick(tier - 1)} disabled={tier <= 1} aria-label="less tier">−</button>
+              <HexBadge large label="Tier" value={<output>{tier}</output>} />
+              <button type="button" className="round" onClick={() => pick(tier + 1)} disabled={tier >= 99} aria-label="more tier">+</button>
+            </div>
+            {catalog?.tier != null && catalog.tier !== tier && (
+              <button type="button" className="chip" onClick={() => pick(catalog.tier!)}>Last: {catalog.tier}</button>
+            )}
+          </div>
+        )}
+        {kind === 'inHand' && <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture.</p>}
+        {kind === 'dissonant' && (
           <div>
             <p className="label lead">One upgrade tab is disabled, for a boost. The tab to go without:</p>
             <div className="options" role="group" aria-label="tab to disable">
               {tabs.map((each) => (
-                <button key={each.id} type="button" className={(dissonant === each.id ? 'on' : '') + (each.boost ? '' : ' whole')} aria-pressed={dissonant === each.id} onClick={() => choose(each.id)}>
+                <button key={each.id} type="button" className={(dissonant === each.id ? 'on' : '') + (each.boost ? '' : ' whole')} aria-pressed={dissonant === each.id} onClick={() => chooseTab(each.id)}>
                   {each.label}{each.boost && <small>boosts {each.boost}</small>}
                 </button>
               ))}
             </div>
           </div>
         )}
+        {kind !== 'inHand' && (
+          <div className="stacked">
+            <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
+            <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+          </div>
+        )}
 
         {reason && <Notice>{reason}</Notice>}
-        {replaces ? (
+        {question ? (
           <ConfirmButton
             label={label} tone="warn" className="solid wide" disabled={!!reason}
-            question={`End the battle in hand and start ${what} on Tier ${tier}?`} confirm={label}
+            question={question} confirm={label}
             onConfirm={start}
           />
         ) : (
           <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
         )}
 
-        <Fold label="Speed and restarts" value={`${speedText(speed)} · ${autoRestart ? 'auto-restart' : 'one battle'}`}>
+        <Fold label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
           <div className="rows">
-            <Setting label="Auto-restart" hint={dissonant ? 'Start the same kind again each time a battle ends' : 'Retry the tier each time a battle ends'}>
+            <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'Start the same kind again each time a battle ends' : 'Retry the tier each time a battle ends'}>
               <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
             </Setting>
-            <Setting label="Game speed" hint="Set when the run starts">
-              <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+            <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
+              <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
             </Setting>
+            {kind !== 'inHand' && (
+              <Setting label="Game speed" hint="Set when the run starts">
+                <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+              </Setting>
+            )}
           </div>
         </Fold>
       </section>
 
       <Presets />
-
-      {now.phase === 'none' && (
-        <section className="card">
-          <Fold label="Monitor the battle in hand">
-            <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture.</p>
-            <Setting label="Carry on after this battle" hint="When it ends, start the next (RETRY)">
-              <Switch label="carry on after this battle" on={monitorOn} onChange={setMonitorOn} />
-            </Setting>
-            <button type="button" className="button wide" disabled={!!reason} onClick={monitor}>Start monitoring</button>
-          </Fold>
-        </section>
-      )}
     </div>
   );
 }

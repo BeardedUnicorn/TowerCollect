@@ -243,6 +243,11 @@ final class RemoteLink {
             } else {
                 reply("done", name == "pause" ? "the game is paused when the step in hand is done" : name == "stop" ? "the tool stops when the look in hand is done; the game is left as it is" : nil)
             }
+        case "replayPause", "replayEnd":
+            // A replay's space bar and e, from the Mac app's dashboard as from the terminal's.
+            guard dashboardModel.replaying else { return reply("failed", "nothing is being replayed") }
+            if name == "replayPause" { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) } else { replayToEnd.store(true, ordering: .relaxed) }
+            reply("done")
         case "battleBefore", "battleAfter", "runBefore", "runAfter", "open", "home":
             let battles = shownModel(viewers[viewer].scope).battles.count
             viewers[viewer].scope.apply(name, show: request.show ?? viewers[viewer].show, battles: battles, runs: runLibrary?.runs ?? [], home: homeRun)
@@ -307,7 +312,7 @@ final class RemoteLink {
         let facts = remoteFacts.withLock { $0 }
         sendChanged("remoteStatus", dashboardLine(RemoteStatusLine(status: live.remoteStatus(facts: facts))))
         sendChanged("catalog", dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets,
-                                                           tier: live.latest?.tier)))
+                                                           tier: live.latest?.tier, tournament: facts.tournaments)))
         for index in viewers.indices where viewers[index].viewing {
             var viewer = viewers[index]
             flush(&viewer, live: live, others: viewers.indices.contains { $0 != index && viewers[$0].scope.run != nil })

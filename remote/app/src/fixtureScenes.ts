@@ -20,7 +20,7 @@ export const scenes: Record<string, Scene> = {
   quiet: (data) => status(data, { quiet: 1 }),
   stalled: (data) => status(data, { quiet: 2 }),
   stopping: (data) => status(data, { state: 'stopping' }),
-  tournament: (data) => status(data, { tournament: true, dissonant: null }),
+  tournament: (data) => status(data, { tournament: true, dissonant: null, tier: 5, wave: 751, league: 'Gold', heatNextWave: 800, heatConditions: 6, heatChange: 'Knockback Resistance 55 (was 50)' }),
   normal: (data) => status(data, { dissonant: null }),
   watching: (data) => status(data, { driving: false, gems: false, demon: false, buying: false }),
   'collect-off': (data) => status(data, { gems: false, buying: false }),
@@ -60,5 +60,7 @@ export function readHash(hash: string): { scene: string; tab: Tab } {
   const asked = new URLSearchParams(hash.replace(/^#/, ''));
   const scene = asked.get('scene') ?? 'running';
   const tab = asked.get('tab') as Tab | null;
+  // The Mac app's scenes have tabs of their own (mac/MacFixture.tsx).
+  if (scene.startsWith('mac')) return { scene, tab: (tab ?? 'dashboard') as Tab };
   return { scene: scene === 'signin' || scenes[scene] ? scene : 'running', tab: tab && tabNames.includes(tab) ? tab : 'live' };
 }

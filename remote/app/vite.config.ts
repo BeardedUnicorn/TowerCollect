@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /// The Firebase project's web OAuth client id: Google sign-in on Android has its token made out
@@ -36,12 +37,33 @@ function androidFirebase(): { apiKey: string; appId: string; projectId: string; 
   }
 }
 
+/// The Mac app in a browser (VITE_LOCAL=1): where the agent on this Mac listens, read from its
+/// ui.json for the page, which cannot read a file (mac/MacRoot.tsx). The dev server's alone; another
+/// site's page cannot read it (no CORS header), and the agent still asks for the token and the origin.
+function macLink(): Plugin {
+  return {
+    name: 'towercollect-mac-link',
+    configureServer(server) {
+      server.middlewares.use('/__mac-link', (_request, response) => {
+        const support = process.env.TOWER_REMOTE_SUPPORT ?? `${homedir()}/Library/Application Support/towercollect`;
+        response.setHeader('content-type', 'application/json');
+        response.setHeader('cache-control', 'no-store');
+        try {
+          response.end(readFileSync(`${support}/ui.json`));
+        } catch {
+          response.end('null');
+        }
+      });
+    },
+  };
+}
+
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react()],
+    plugins: [react(), ...(env.VITE_LOCAL === '1' ? [macLink()] : [])],
     clearScreen: false,
     define: { __GOOGLE_WEB_CLIENT_ID__: JSON.stringify(googleWebClientId(env)), __ANDROID_FIREBASE__: JSON.stringify(androidFirebase()) },
     server: {

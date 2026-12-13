@@ -264,37 +264,6 @@ type Log struct {
 	Lines []LogLine `json:"lines"`
 }
 
-// AgentLine is a line of the Mac agent's own log (remote/agent): when it was said ("19:42:43"),
-// what part of the agent it is about ("command", "tool", "database"…), whether it is about
-// something that went wrong, and what happened.
-type AgentLine struct {
-	At   string `json:"at"`
-	Area string `json:"area"`
-	Warn bool   `json:"warn,omitempty"`
-	Text string `json:"text"`
-}
-
-// AgentLog is lines of the agent's log. The Mac agent alone sends it, to a dashboard it started
-// with --agent; the capture tool never does.
-type AgentLog struct {
-	Type  string      `json:"type"`
-	Lines []AgentLine `json:"lines"`
-}
-
-// AgentState is how the Mac agent stands, from the agent alone. Tool is whether a capture's
-// frames are being sent: with none, what the tool sent before is let go, and the header is
-// drawn from the rest. LogFile is where the agent keeps its log.
-type AgentState struct {
-	Type    string   `json:"type"`
-	Tool    bool     `json:"tool"`
-	Title   string   `json:"title"`
-	Mark    string   `json:"mark"`
-	Word    string   `json:"word"`
-	Tone    string   `json:"tone"`
-	Facts   []string `json:"facts"`
-	LogFile string   `json:"logFile,omitempty"`
-}
-
 // Request is a line from the dashboard to the capture tool.
 type Request struct {
 	Type string `json:"type"`
