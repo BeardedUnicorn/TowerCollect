@@ -4,7 +4,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
-import type { RunSummary } from '@towercollect/protocol';
+import type { RunSummary, TournamentStanding } from '@towercollect/protocol';
 import { cardSwitchSaid, lastWords, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
@@ -29,6 +29,8 @@ export interface Machine {
   presets(): string[];
   /// The runs there are. Rejects with why they could not be read.
   history(): Promise<RunSummary[]>;
+  /// What the game's latest export says of the card presets and tournaments (`--catalog-json`).
+  exportCatalog(): Promise<ExportCatalog>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
   noViewer(): string | null;
   startViewer(): Child;
@@ -36,6 +38,19 @@ export interface Machine {
   openGame(): void;
   /// Runs the tool once to switch the game's card preset at its main menu.
   switchCards(name: string): Promise<{ done: boolean; message: string; cardPreset?: string; presets: string[] }>;
+}
+
+/// The tool's --catalog-json: the export it would read, and what it says. `refused`: the export is
+/// there and macOS refuses it (another app's data: the Mac app's Setup says how to allow it).
+export interface ExportCatalog {
+  found: boolean;
+  refused: boolean;
+  path?: string;
+  ageSeconds?: number;
+  cardPresets: string[];
+  cardPreset?: string;
+  tournament?: TournamentStanding;
+  gameVersion?: number;
 }
 
 export interface Places {
@@ -120,6 +135,21 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
           if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
           try {
             done(JSON.parse(stdout) as RunSummary[]);
+          } catch (problem) {
+            fail(problem);
+          }
+        });
+      });
+    },
+
+    exportCatalog() {
+      const binary = toolBinary(repo);
+      if (!binary) return Promise.reject(new Error(notBuilt));
+      return new Promise((done, fail) => {
+        execFile(binary, ['--catalog-json'], { cwd: repo, timeout: 30_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
+          if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
+          try {
+            done(JSON.parse(stdout) as ExportCatalog);
           } catch (problem) {
             fail(problem);
           }

@@ -31,7 +31,7 @@ import {
 } from '@towercollect/protocol';
 import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
-import type { Child, Ended, Machine } from './machine.ts';
+import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
 import {
   PushPace, Throttle, captureArguments, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, startAsked, statusNews,
   stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type StartAsked,
@@ -130,6 +130,12 @@ export class Agent {
   private capture: Child | null = null;
   private viewer: Child | null = null;
   private viewerNotBefore = 0;
+  /// The game's export as last read for the catalog (readExport): when, what it said, and whether
+  /// macOS refusing it has been said; and whether the Mac app was open at the last word of it.
+  private exportReadAt = 0;
+  private exportTold = '';
+  private exportRefusedSaid = false;
+  private macWatched = false;
   private viewerIdle: NodeJS.Timeout | null = null;
   private captureState: CaptureState = 'none';
   /// A capture told to stop with the agent: however it ends, it was asked to.
@@ -225,6 +231,7 @@ export class Agent {
       this.take(id, value as Command | null, 'mac').catch((problem) => this.finish(id, 'failed', String(problem), 'mac'));
     });
     this.tellPresets();
+    void this.readExport('the agent started', true);
     this.tellMac();
     if (this.cloud) this.watchCloud(this.cloud);
     this.every(60 * minute, () => void this.sweepCommands());
@@ -236,6 +243,8 @@ export class Agent {
       this.tellMac();
     });
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
+    // The game writes its export every five minutes while it runs: read again as often.
+    this.every(5 * minute, () => void this.readExport('every five minutes'));
   }
 
   /// The phone link is on: this is the database from now on. (One there before is let go first.)
@@ -288,6 +297,7 @@ export class Agent {
   private begin() {
     const store = this.store;
     this.tellPresets();
+    void this.readExport('the phone link is on', true);
     store.watch(branch.devices, (value) => { if (this.cloud === store) this.phonesAre(value); });
     store.watch(branch.views, (value) => { if (this.cloud === store) this.viewsAre(value); });
     store.watchAdded(branch.commands, (id, value) => {
@@ -414,6 +424,44 @@ export class Agent {
   macChanged() {
     this.tellMac();
     this.settleViewer();
+    const watched = this.parts.terminal?.watched ?? false;
+    if (watched && !this.macWatched) void this.readExport('the Mac app opened');
+    this.macWatched = watched;
+  }
+
+  /// The card presets (the names, the one in use) and the account's tournaments, from the game's
+  /// latest export, so that the phone and the Mac app have them before any battle: when the agent
+  /// starts, when the Mac app opens, when the phone link comes on, and every five minutes. Not with
+  /// a capture attached: it sends its own as it reads the export. At most once a minute unless
+  /// `now`. An export macOS refuses is said once, until one is read.
+  private async readExport(why: string, now = false) {
+    if (this.tool?.mode === 'capture') return;
+    if (!now && Date.now() - this.exportReadAt < minute) return;
+    this.exportReadAt = Date.now();
+    let said: ExportCatalog;
+    try {
+      said = await this.machine.exportCatalog();
+    } catch (problem) {
+      this.log.detail('agent', `the game's export was not read (${why}): ${String(problem)}`);
+      return;
+    }
+    if (!said.found) {
+      if (said.refused && !this.exportRefusedSaid) {
+        this.exportRefusedSaid = true;
+        this.log.warn('agent', 'the game\'s export cannot be read: macOS refuses it (another app\'s data). The Mac app\'s Setup says how to allow it; until then the card presets are known only from a battle.');
+      }
+      return;
+    }
+    this.exportRefusedSaid = false;
+    const news = filled({ cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, tournament: said.tournament ?? null });
+    if (Object.keys(news).length === 0) return;
+    const told = JSON.stringify(news);
+    if (told === this.exportTold) return;
+    this.exportTold = told;
+    void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
+    void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
+    const age = said.ageSeconds == null ? '' : `, written ${lasted(said.ageSeconds * 1000)} ago`;
+    this.log.say('agent', `the game's export (${why}${age}): card preset ${said.cardPreset ?? 'not said'} of ${said.cardPresets.length}${said.tournament?.league ? `, ${said.tournament.league} league` : ''}`);
   }
 
   // MARK: - Pushes

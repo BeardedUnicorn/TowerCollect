@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
-import type { Child, Ended, Machine } from '../src/machine.ts';
+import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
 import { LineSplitter } from '../src/rules.ts';
 import type { Read, Store } from '../src/store.ts';
 
@@ -140,6 +140,10 @@ export class FakeMachine implements Machine {
   captures: Array<FakeChild & { args: string[] }> = [];
   viewers: FakeChild[] = [];
   presets() { return this.upgradePresets; }
+  /// What the game's export says (--catalog-json), and how often it was asked.
+  exported: ExportCatalog = { found: false, refused: false, cardPresets: [] };
+  exportAsks = 0;
+  async exportCatalog() { this.exportAsks += 1; return structuredClone(this.exported); }
   async history() {
     const runs = structuredClone(this.runs);
     if (this.historyMs > 0) await pause(this.historyMs);

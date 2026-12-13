@@ -475,7 +475,11 @@ shown to be one's own, by the link in an email, before it is let in.
   never a tournament's). With no capture running the agent starts
   `./capture --remote --plain --auto-start --tier N` (and `--start-when now`, `--auto-restart`,
   `--speed`), or for the battle in hand `--keep-speed`. Its presets
-  are the card presets the game's export names, and your upgrade presets. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
+  are the card presets the game's export names (and the one in use), and your upgrade presets
+  (`upgrade-presets.json` in the TowerCollect folder, read by the agent: nothing is bundled in the
+  apps). The agent reads the latest export when it starts, when the Mac app opens, when the phone
+  link comes on, and every five minutes with no capture attached (`towercollect --catalog-json`;
+  a capture sends its own), so they are there before any battle. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
   hand, and the next run started from the phone is started without what is switched off. The
   upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
   next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
