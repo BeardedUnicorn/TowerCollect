@@ -3,7 +3,12 @@
    pointer: a fixed frame where only the panes scroll, denser type, things that answer the pointer,
    scrollbars that show, and dialogs in the middle of the window. */
 
-.mac-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; --touch: 32px; --hover: rgba(255, 255, 255, 0.06); --press: rgba(255, 255, 255, 0.1); font-size: var(--fs-2); }
+.mac-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; --touch: 32px; --hover: rgba(255, 255, 255, 0.06); --press: rgba(255, 255, 255, 0.1); font-size: var(--fs-2);
+  /* The type's roles. Oxanium (--display) is for figures and titles alone; every control and tab is Geist (--ui). */
+  --t-label: 600 11px/1.3 var(--ui); --t-small: 500 12px/1.4 var(--ui); --t-body: 400 13px/1.45 var(--ui); --t-strong: 600 13px/1.3 var(--ui);
+  --t-emphasis: 600 15px/1.25 var(--display); --t-title: 600 22px/1.15 var(--display); --t-kpi: 600 28px/1.05 var(--display);
+  /* What is selected is a quiet fill; solid off-white is left to the one thing to press. */
+  --picked: var(--surface-3); --picked-edge: inset 0 0 0 1px var(--line-2); --side: 340px; }
 html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app main.mac-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: flex; flex-direction: column; }
 .mac-app .grow { flex: 1; }
@@ -28,10 +33,11 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .button.bad:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 12%, transparent); border-color: var(--bad); }
 .mac-app .button.solid.warn:hover:not(:disabled) { background: var(--paused); }
 .mac-app .button.solid.bad:hover:not(:disabled) { background: var(--bad); }
-.mac-app .button.pressed { background: var(--text); border-color: var(--text); color: var(--canvas); }
+.mac-app .button.pressed { background: var(--picked); border-color: var(--line-3); color: var(--text); }
 .mac-app .button svg { width: 15px; height: 15px; }
 .mac-app .chip { height: 26px; padding: 0 10px; font-size: var(--fs-1); transition: background 0.12s, color 0.12s; }
 .mac-app .chip:hover:not(:disabled):not(.on) { background: var(--hover); color: var(--text); }
+.mac-app .chip.on { background: var(--picked); border-color: var(--line-3); color: var(--text); }
 .mac-app .chip::after, .mac-app .status::after { content: none; }
 .mac-app .card { padding: var(--s-3); gap: var(--s-2); border-radius: var(--r-m); }
 .mac-app .card h3, .mac-section { font: 600 11px/1.3 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); display: flex; align-items: center; gap: var(--s-2); }
@@ -57,7 +63,9 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .setting b { font-size: var(--fs-2); }
 .mac-app .setting small { font-size: var(--fs-1); }
 .mac-app button.setting:hover { background: var(--hover); border-radius: var(--r-s); }
+.mac-app .segments { background: var(--canvas); }
 .mac-app .segments button { height: 30px; font-size: var(--fs-2); border-radius: 6px; }
+.mac-app .segments button.on { background: var(--picked); color: var(--text); box-shadow: var(--picked-edge); }
 .mac-app .segments button:hover:not(.on) { color: var(--text); background: var(--hover); }
 .mac-app .options button { min-height: 46px; font-size: var(--fs-2); border-radius: var(--r-s); }
 .mac-app .options button:hover:not(.on) { border-color: var(--line-3); }
@@ -69,7 +77,7 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .select:hover { border-color: var(--line-3); }
 kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text-2); background: rgba(255, 255, 255, 0.04); min-width: 18px; text-align: center; display: inline-block; }
 .mac-app .button kbd { margin-left: 2px; }
-.mac-app .button.solid kbd, .mac-app .button.go kbd, .mac-app .button.pressed kbd { border-color: rgba(0, 0, 0, 0.3); color: inherit; background: rgba(0, 0, 0, 0.08); }
+.mac-app .button.solid kbd, .mac-app .button.go kbd { border-color: rgba(0, 0, 0, 0.3); color: inherit; background: rgba(0, 0, 0, 0.08); }
 .icon-button { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 6px; color: var(--text-2); transition: background 0.12s, color 0.12s; }
 .icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .icon-button:disabled { opacity: 0.3; }
@@ -137,6 +145,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 
 /* The dashboard */
 .mac-dashboard { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3) 0; }
+.mac-dashboard.empty > .mac-dock { flex: none; }
 .mac-dashboard.empty { padding-bottom: var(--s-2); }
 .mac-dashboard.empty .mac-gate { flex: 1; justify-content: center; }
 
@@ -153,10 +162,9 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-run { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 6px; font: 500 var(--fs-1) var(--mono); color: var(--text-2); white-space: nowrap; transition: background 0.12s, color 0.12s; }
 .mac-run:hover:not(:disabled):not(.shown) { background: var(--hover); color: var(--text); }
 .mac-run:disabled { color: var(--text-3); }
-.mac-run.shown { background: var(--text); color: var(--canvas); font-weight: 600; }
-.mac-run.shown:disabled { color: var(--canvas); }
+.mac-run.shown { background: var(--picked); color: var(--text); font-weight: 600; box-shadow: var(--picked-edge); }
+.mac-run.shown:disabled { color: var(--text); }
 .dot.live { background: var(--live); width: 6px; height: 6px; animation: pulse 1.6s ease-in-out infinite; }
-.mac-run.shown .dot.live { background: #0a7a3c; }
 .mac-runs .chip { margin-left: var(--s-1); }
 
 /* How the run stands, and what it has earned */
@@ -180,8 +188,11 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-statusbar > .button { margin-left: auto; }
 .mac-statusbar .facts:not(:empty) + .button { margin-left: 0; }
 
-.mac-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--s-2); }
-.mac-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-2); padding-right: 2px; }
+/* The side column has the window's whole height; the views and the dock share what is beside it. */
+.mac-main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--s-2); }
+.mac-side { grid-column: 1; grid-row: 1 / span 2; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-2); padding-right: 2px; }
+.mac-views { grid-column: 2; grid-row: 1; }
+.mac-main > .mac-dock { grid-column: 2; grid-row: 2; }
 .mac-side > .card { flex: none; }
 .mac-controls .mac-control-row { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; }
 .mac-controls .mac-control-row .label { flex: 1; font-size: var(--fs-2); color: var(--text); }
@@ -194,7 +205,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-views { min-height: 0; display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .mac-groups { flex: none; display: flex; gap: 2px; padding: 0 var(--s-2); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .mac-groups::-webkit-scrollbar { display: none; }
-.mac-groups button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; font: 600 var(--fs-2) var(--display); letter-spacing: 0.02em; color: var(--text-2); transition: color 0.12s; }
+.mac-groups button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; font: var(--t-strong); color: var(--text-2); transition: color 0.12s; }
 .mac-groups button::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: transparent; transition: background 0.12s; }
 .mac-groups button:hover { color: var(--text); }
 .mac-groups button:hover::after { background: var(--line-2); }
@@ -204,10 +215,10 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-view-bar { flex: none; display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-2) var(--s-3); min-height: 44px; }
 .mac-view-which { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 28px; }
 .mac-view-tools { flex: none; display: flex; align-items: center; gap: 6px; }
-.mac-viewtabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--r-s); background: var(--surface-2); }
+.mac-viewtabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--r-s); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); }
 .mac-viewtabs button { height: 24px; padding: 0 10px; border-radius: 6px; font: 500 var(--fs-1) var(--ui); color: var(--text-2); white-space: nowrap; transition: background 0.12s, color 0.12s; }
 .mac-viewtabs button:hover:not(.on) { color: var(--text); background: var(--hover); }
-.mac-viewtabs button.on { background: var(--text); color: var(--canvas); font-weight: 600; }
+.mac-viewtabs button.on { background: var(--picked); color: var(--text); font-weight: 600; box-shadow: var(--picked-edge); }
 .mac-view-name { font: 600 var(--fs-2) var(--ui); color: var(--text); }
 .mac-stepper { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--line-2); border-radius: var(--r-s); overflow: hidden; flex: none; }
 .mac-stepper span { padding: 0 4px; font: 500 var(--fs-1) var(--ui); color: var(--text-2); }
@@ -242,7 +253,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-dock-pane > header { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 6px 0 4px; border-bottom: 1px solid var(--line); }
 .mac-dock.folded .mac-dock-pane > header { border-bottom-color: transparent; }
 .mac-dock-tabs { display: flex; height: 100%; }
-.mac-dock-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 10px; font: 600 11px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); white-space: nowrap; transition: color 0.12s; }
+.mac-dock-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 10px; font: var(--t-strong); color: var(--text-2); white-space: nowrap; transition: color 0.12s; }
 .mac-dock-tabs button::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: transparent; }
 .mac-dock-tabs button:hover { color: var(--text); }
 .mac-dock-tabs button.on { color: var(--text); }
@@ -363,8 +374,14 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .setup-checked { color: var(--text-3); font-size: var(--fs-1); }
 
 /* Narrow windows: the side column goes under the views' own scroll, and the dock's panes stay two. */
+@media (min-width: 1800px) { .mac-app { --side: 380px; } }
+/* A narrow window: the dock has the whole width again, under the side column and the views. */
+@media (max-width: 1199px) {
+  .mac-app { --side: 280px; }
+  .mac-side { grid-row: 1; }
+  .mac-main > .mac-dock { grid-column: 1 / -1; }
+}
 @media (max-width: 1100px) {
-  .mac-main { grid-template-columns: 280px minmax(0, 1fr); }
   .mac-statusbar .facts { display: none; }
   .mac-statusbar .facts + .button { margin-left: auto; }
   .mac-kpis { gap: var(--s-4); padding-left: var(--s-4); }
@@ -374,8 +391,4 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 }
 @media (max-width: 860px) {
   .mac-agent { grid-template-columns: minmax(0, 520px); }
-}
-/* A short window: the dock gives the views more of it. */
-@media (max-height: 720px) {
-  .mac-dock:not(.folded) { max-height: 34vh; }
 }

@@ -10,13 +10,14 @@ import { Start } from '../screens/Start';
 import { standing } from '../standing';
 import { EmptyState, Mark, Notice, Switch } from '../ui';
 import { Dashboard } from './Dashboard';
-import { clock } from './Dock';
+import { logClock as clock } from './clock';
 import { useKept } from './kept';
 import { logOff, startUi, type DashUi } from './keys';
 import { MacHistory, shownRunOf } from './MacHistory';
 import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
 import { Setup } from './Setup';
+import { useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
 import './mac.css';
 
@@ -101,6 +102,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null }: { rem
   // What the dashboard's keys have chosen is the window's, so another screen and back loses nothing.
   const dash = useState<DashUi>(startUi);
   const now = standing(remote.data);
+  useTextSize();
   // The capture running, for the setup's check of whose permissions it has.
   const capturePid = data.agent?.shown?.mode === 'capture' ? data.agent.shown.pid : null;
   const checks = useSetup(setup, capturePid, tab === 'setup' ? 2000 : 30_000);

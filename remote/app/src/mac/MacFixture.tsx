@@ -1,9 +1,10 @@
 // The Mac app on the kept sample (dashboard/testdata/play320.ndjson), with no agent: for looking
-// at it in a browser (pnpm dev:fixture, #scene=mac). The viewer answers each view asked for with
-// the sample's frame of it, as the tool would. Fixture builds only.
+// at it in a browser (pnpm dev:fixture, #scene=mac), in each state it has a screen for
+// (&state=paused: `macStates`). The viewer answers each view asked for with the sample's frame of
+// it, as the tool would. Fixture builds only.
 
 import { useMemo, useState } from 'react';
-import type { AgentLogLine, DashRunTab, DashShow, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
+import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
 import text from '../../../../dashboard/testdata/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { useFixtureRemote } from '../fixtureRemote';
@@ -53,20 +54,55 @@ const agentLog: AgentLogLine[] = [
   { at: Date.now() - 12_000, area: 'push', text: 'messages are not reaching the phone', warn: true },
 ];
 
-export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] = 'on'): { data: MacData; viewer: MacViewer } {
+/// How the run stands, for looking at each state the window has a screen for
+/// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the
+/// agent never found, `away` another run looked at while the capture goes on.
+export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'tournament', 'down', 'noagent'] as const;
+export type MacState = (typeof macStates)[number];
+
+/// The phone's scene (fixtureScenes.ts) each state is drawn over: the run's own status.
+const sceneOf: Record<MacState, string> = {
+  running: 'running', paused: 'paused', quiet: 'quiet', stalled: 'stalled', failing: 'failing', starting: 'starting', stopped: 'stopped', fresh: 'fresh',
+  away: 'running', tournament: 'tournament', down: 'running', noagent: 'running',
+};
+
+/// The tool's own words for a state (DashboardSnapshot.swift's `dashStatus`).
+function saidOf(state: MacState, status: DashStatus): DashStatus {
+  switch (state) {
+    case 'paused': return { ...status, state: 'paused', mark: '‖', word: 'paused · u carries on', tone: 'warn' };
+    case 'quiet': return { ...status, quiet: 1, word: 'capturing · no new wave for 0:48', tone: 'warn' };
+    case 'stalled': return { ...status, quiet: 2, word: 'stalled: no new wave for 2:14', tone: 'bad' };
+    case 'stopped': return { ...status, mark: '■', word: 'a finished run · { } other runs · [ ] its battles', tone: 'muted' };
+    case 'tournament': return { ...status, title: 'Tier 5 · Wave 751' };
+    default: return status;
+  }
+}
+
+export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] = 'on', state: MacState = 'running'): { data: MacData; viewer: MacViewer } {
   const [view, setView] = useState<DashViewFrame | null>(null);
   // The run shown, counted back from the newest: the strip's arrows and a run opened move it.
-  const [shownAt, setShownAt] = useState(0);
+  const [shownAt, setShownAt] = useState(state === 'away' ? 3 : 0);
+  const running = !['starting', 'stopped', 'fresh'].includes(state);
   const agent: MacAgentState = {
-    host: 'studio.local', capture: 'running', lastExit: null, startedCapture: true, tool: 'capture',
-    shown: { mode: 'capture', pid: 4242, folder: 'out/play320' },
+    host: 'studio.local', capture: state === 'starting' ? 'starting' : running ? 'running' : 'none',
+    lastExit: state === 'stopped' ? 'The game closed, and the capture ended with it.' : null, startedCapture: running || state === 'starting', tool: running ? 'capture' : state === 'stopped' ? 'browse' : null,
+    shown: running ? { mode: 'capture', pid: 4242, folder: 'out/play320' } : state === 'stopped' ? { mode: 'browse', pid: 4243, folder: 'out/play320' } : null,
     phoneLink: linkStatus === 'on' ? { status: 'on', account: 'player@example.com' } : linkStatus === 'failed' ? { status: 'failed', why: 'nobody is signed in on this Mac: turn the phone link on to sign in' } : { status: linkStatus },
     databaseUp: linkStatus === 'on', phonesOnline: linkStatus === 'on' ? 1 : 0, updatedAt: Date.now(),
   };
+  const nothing = state === 'starting' || state === 'fresh' || state === 'noagent';
+  const past = shownAt > 0 ? pastRuns[pastRuns.length - shownAt] : null;
+  const runs = fixtureRuns(shownAt).map((run) => (running ? run : { ...run, live: false }));
+  const status: DashStatus = past
+    ? { ...frames.status, title: `Tier ${past.battles[0].tier} · Wave ${past.battles[0].lastWave}`, mark: '◂', word: 'another run · the capture goes on: Tier 1 · Wave 320 · r returns', tone: 'accent', runs, scope: 'another run' }
+    : { ...saidOf(state, frames.status), runs, scope: '' };
   const data: MacData = {
-    link: { up: true }, agent,
-    frames: { hello: frames.hello, status: { ...frames.status, runs: fixtureRuns(shownAt), scope: shownAt === 0 ? '' : 'another run' }, panels: frames.panels, view, detail: null },
-    log: frames.log?.lines ?? [], agentLog, events: [],
+    link: state === 'down' ? { up: false, why: 'the agent on this Mac stopped answering' } : state === 'noagent' ? { up: false, why: 'looking for the agent on this Mac' } : { up: true },
+    agent: state === 'noagent' ? null : agent,
+    frames: nothing ? { hello: null, status: null, panels: null, view: null, detail: null } : { hello: frames.hello, status, panels: frames.panels, view, detail: null },
+    log: nothing ? [] : frames.log?.lines ?? [],
+    agentLog: state === 'noagent' ? [] : state === 'starting' ? agentLog.slice(0, 3) : state === 'fresh' ? agentLog.slice(0, 1) : agentLog,
+    events: [],
   };
   const viewer = useMemo<MacViewer>(() => ({
     show: (show) => setView(fixtureView(show)),
@@ -106,11 +142,14 @@ export function fixtureSetup(start: SetupState): SetupActions {
   };
 }
 
-export default function MacFixture({ tab, scene }: { tab?: MacTab; scene: string }) {
-  const given = useFixtureRemote('running');
-  // The sample's two runs, and three weeks of runs before them.
-  const remote = useMemo(() => ({ ...given, data: { ...given.data, history: [...given.data.history.filter((run) => run.live), ...[...pastRuns].reverse()] } }), [given]);
-  const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on');
+export default function MacFixture({ tab, scene, state = 'running' }: { tab?: MacTab; scene: string; state?: MacState }) {
+  const given = useFixtureRemote(sceneOf[state]);
+  // The sample's two runs, and three weeks of runs before them. (A fresh install has none.)
+  const remote = useMemo(() => {
+    const live = given.data.history.filter((run) => run.live).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
+    return { ...given, data: { ...given.data, connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
+  }, [given, state]);
+  const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on', state);
   const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'
     ? { ...ready, screenRecording: false, accessibility: false, gameData: 'refused', agent: 'elsewhere', agentBy: 'node', capture: 'elsewhere' }
     : ready), [scene]);

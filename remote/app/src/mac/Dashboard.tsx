@@ -321,6 +321,17 @@ export function Dashboard({ data, viewer, onStart, state }: {
 
   const setLogFilter = (logFilter: LogFilter) => setUi((before) => ({ ...before, logFilter }));
 
+  // The room the views and the dock share, so the dock can give way in a short window.
+  const main = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const box = main.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const watching = new ResizeObserver(() => setRoom(box.clientHeight));
+    watching.observe(box);
+    return () => watching.disconnect();
+  }, [hello != null && status != null]);
+
   if (!hello || !status) {
     const starting = data.agent?.capture === 'starting';
     return (
@@ -340,15 +351,15 @@ export function Dashboard({ data, viewer, onStart, state }: {
     <div className="mac-dashboard">
       <RunsStrip runs={runs} history={history} viewer={viewer} />
       <StatusBar data={data} viewer={viewer} />
-      <div className="mac-main">
+      <div className="mac-main" ref={main}>
         <aside className="mac-side">
           <Controls />
           {panels && <ThisWave panels={panels} title="This wave" />}
           {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, false)} title="Total enemies" />}
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />
+        <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} room={room} />
       </div>
-      <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} />
       <Footer data={data} onKeys={() => setHelp(true)} />
       {help && (
         <div className="sheet-back" onClick={() => setHelp(false)}>

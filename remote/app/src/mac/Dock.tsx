@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Table } from '../blocks/Table';
 import { Events } from '../screens/Live';
 import { Chevron, EmptyState } from '../ui';
+import { logClock as clock } from './clock';
 import { useKept } from './kept';
 import { logAll, logOff, logReaders, logShows, type LogFilter } from './keys';
 import type { MacData } from './macRemote';
@@ -21,14 +22,24 @@ const filterOf: Record<LogTab, LogFilter> = { run: logAll, votes: logReaders, ag
 const logNames: Record<LogTab, string> = { run: 'Run log', votes: 'Votes & training', agent: 'Agent log' };
 const waveNames: Record<WaveTab, string> = { waves: 'Last waves', events: 'Events' };
 
-export function clock(at: number): string {
-  return new Date(at).toTimeString().slice(0, 8);
-}
 
 interface Line { key: string | number; className?: string; plain: string; text: ReactNode }
 
 const minHeight = 140;
 const foldedHeight = 38;
+/// What the views are left, whatever the dock was dragged to: in a short window the dock gives
+/// way, and folds itself where it would have less than its least.
+export const viewsLeast = 240;
+const gap = 8;
+
+/// The dock's height in a place with `room` for the views and the dock together: as tall as it
+/// was left, while the views keep their least; folded where it would not have its own.
+export function dockHeight(kept: number, folded: boolean, room: number | undefined): { height: number; folded: boolean } {
+  if (folded) return { height: foldedHeight, folded: true };
+  if (room == null) return { height: kept, folded: false };
+  const most = room - viewsLeast - gap;
+  return most < minHeight ? { height: foldedHeight, folded: true } : { height: Math.min(kept, most), folded: false };
+}
 
 /// A log that keeps to its newest line, unless it has been scrolled back; then a button goes there.
 function LogLines({ lines, label, empty }: { lines: Line[]; label: string; empty: string }) {
@@ -76,10 +87,16 @@ function Tabs<T extends string>({ label, tabs, names, on, onPick, counts, marks 
   );
 }
 
-export function Dock({ data, logFilter, onLogFilter }: { data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void }) {
+export function Dock({ data, logFilter, onLogFilter, room }: {
+  data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void;
+  /// The height the views and the dock share, where it is known.
+  room?: number;
+}) {
   const { panels } = data.frames;
   const [height, setHeight] = useKept('dock.height', 250, (value) => typeof value === 'number' && value >= minHeight && value < 2000);
-  const [folded, setFolded] = useKept('dock.folded', false, (value) => typeof value === 'boolean');
+  const [keptFolded, setFolded] = useKept('dock.folded', false, (value) => typeof value === 'boolean');
+  const fits = dockHeight(height, keptFolded, room);
+  const folded = fits.folded;
   const [waveTab, setWaveTab] = useKept<WaveTab>('dock.waves', 'waves', (value) => value === 'waves' || value === 'events');
   const [find, setFind] = useState('');
   const [copied, setCopied] = useState(false);
@@ -119,7 +136,7 @@ export function Dock({ data, logFilter, onLogFilter }: { data: MacData; logFilte
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const from = event.clientY, was = folded ? foldedHeight : height;
-    const most = Math.max(minHeight, window.innerHeight * 0.7);
+    const most = Math.max(minHeight, room != null ? room - viewsLeast - gap : window.innerHeight * 0.7);
     let now = was;
     const moved = (move: PointerEvent) => {
       now = Math.round(Math.min(most, Math.max(foldedHeight, was + from - move.clientY)));
@@ -144,7 +161,7 @@ export function Dock({ data, logFilter, onLogFilter }: { data: MacData; logFilte
   const empty = find.trim() !== '' ? `No line has "${find.trim()}".`
     : logTab === 'agent' ? 'The agent has said nothing yet.' : logTab === 'votes' ? 'No vote or training yet.' : 'The run has logged nothing yet.';
   return (
-    <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${height}px, 44vh)` }} aria-label="waves and logs">
+    <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${fits.height}px, 44vh)` }} aria-label="waves and logs">
       <div className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!folded)} role="separator" aria-orientation="horizontal" aria-label="the dock's height" title="Drag to resize; double-click to fold" />
       <div className="mac-dock-pane waves">
         <header>

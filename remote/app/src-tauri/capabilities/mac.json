@@ -1,7 +1,14 @@
 {
   "identifier": "mac",
-  "description": "the Mac window is dragged by its own header (the title bar is drawn over it)",
-  "platforms": ["macOS"],
-  "windows": ["main"],
-  "permissions": ["core:window:allow-start-dragging"]
+  "description": "the Mac window is dragged by its own header (the title bar is drawn over it), and its text is made larger and smaller",
+  "platforms": [
+    "macOS"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:webview:allow-set-webview-zoom"
+  ]
 }
