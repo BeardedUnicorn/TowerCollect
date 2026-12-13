@@ -1,25 +1,25 @@
 // The terminal dashboard in a window: everything `./capture` draws, from the same frames, laid out
 // as the terminal lays it out. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES on
 // the left with the run's controls; the views in the middle, by their groups (keys 1 to 6), with a
-// wave's table over them (d); EVENTS, LAST WAVES, the run's log and the agent's along the bottom;
-// the footer. Its keys are the terminal's (keys.ts).
+// wave's table over them (d); the waves and the logs in the dock along the bottom (Dock.tsx); the
+// footer. Its keys are the terminal's (keys.ts).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { DashShow, DashViewName } from '@towercollect/protocol';
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
-import { speedText } from '../blocks/format';
+import { figure, gained, speedText } from '../blocks/format';
 import { keptReport, plain } from '../blocks/plain';
 import { useRemote } from '../remote';
-import { Enemies, Events, ThisWave } from '../screens/Live';
+import { Enemies, ThisWave } from '../screens/Live';
 import { situation } from '../standing';
 import { colour } from '../theme';
-import { ConfirmButton, EmptyState, PauseIcon, PlayIcon, Stepper, Switch } from '../ui';
-import { answered, dashKey, keyName, logReaders, logShows, showOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter } from './keys';
+import { Chevron, ConfirmButton, EmptyState, Mark, PauseIcon, PlayIcon, Stepper, Switch } from '../ui';
+import { Dock } from './Dock';
+import { answered, dashKey, keyName, logOff, showOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter } from './keys';
 import type { MacData, MacViewer } from './macRemote';
-
-const logWords: Record<LogFilter, string> = { 0: 'everything', 1: 'votes and training', 2: 'off' };
+import { RunsStrip } from './RunsStrip';
 
 const keysHelp: Array<[string, string]> = [
   ['1 – 6', 'A group of views; again for its next view'],
@@ -30,9 +30,10 @@ const keysHelp: Array<[string, string]> = [
   ['{ }', 'The run before and after'],
   ['Enter', 'Open the battle or run picked'],
   ['r', 'Back to the capture and its battle in hand'],
-  ['l', 'Log: everything, votes and training, off'],
+  ['l', 'The logs: the run\'s, its votes and training, the agent\'s'],
   ['p u', 'Pause, and carry on'],
   ['space e', 'In a replay: pause, and jump to the end'],
+  ['⌘1 – ⌘5', 'The screens: Dashboard, Start, History, Agent, Setup'],
   ['?', 'These keys'],
 ];
 
@@ -44,33 +45,38 @@ function forTheDashboard(event: KeyboardEvent): boolean {
   return !document.querySelector('[role="dialog"]');
 }
 
-function RunsRow({ data, viewer }: { data: MacData; viewer: MacViewer }) {
-  const runs = data.frames.status?.runs ?? [];
-  if (runs.length === 0) return null;
-  return (
-    <nav className="mac-runs" aria-label="runs">
-      <button type="button" className="chip" onClick={() => viewer.step('runBefore')} aria-label="the run before">{'{'}</button>
-      <div className="mac-runs-list">
-        {runs.map((run) => (
-          <span key={run.name} className={'mac-run' + (run.shown ? ' shown' : '')}>{run.live && <i className="dot live" />}{run.name}</span>
-        ))}
-      </div>
-      <button type="button" className="chip" onClick={() => viewer.step('runAfter')} aria-label="the run after">{'}'}</button>
-    </nav>
-  );
+/// How the run stands, without the terminal's keys the tool says with it ("a finished run · { }
+/// other runs · [ ] its battles", "another run · r returns"): the window has buttons for those.
+export function wordOf(word: string): string {
+  const parts = word.split(' · ');
+  const kept = parts.filter((part, index) => index === 0 || !/^(\{ \}|\[ \]|r) /.test(part.trim()));
+  return kept.join(' · ');
 }
 
+/// How the run shown stands, with what the capture has earned beside it. The figures are the
+/// capture's own, so they are left out while another run or battle is looked at.
 function StatusBar({ data, viewer }: { data: MacData; viewer: MacViewer }) {
+  const { data: remote } = useRemote();
   const status = data.frames.status;
   if (!status) return null;
   const away = status.scope !== '';
+  const run = away ? null : situation(remote).status;
   return (
     <div className={'mac-statusbar ' + (status.tone || '')}>
-      <span className="mark" style={{ color: colour(status.tone) }}>{status.mark}</span>
-      <b className="title">{status.title}</b>
-      <span className="word" style={{ color: colour(status.tone) }}>{status.word}</span>
-      <span className="facts">{(status.facts ?? []).map((fact) => <span key={fact}>{plain(fact)}</span>)}</span>
-      {away && <button type="button" className="button small" onClick={() => viewer.step('home')}>Back to the capture (r)</button>}
+      <div className="mac-standing">
+        <b className="title">{status.title}</b>
+        <span className="word" style={{ color: colour(status.tone) }}><i className="dot" style={{ background: colour(status.tone) }} />{wordOf(status.word)}</span>
+      </div>
+      {run && (
+        <dl className="mac-kpis" aria-label="what the run has earned">
+          <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
+          <div className="coins"><dt>Coins / hour</dt><dd>{run.coinsPerHour != null ? figure(run.coinsPerHour) : '–'}</dd></div>
+          <div><dt>Cells</dt><dd>{run.cellsEarned != null ? figure(run.cellsEarned) : '–'}</dd></div>
+          <div className="gems"><dt>Gems</dt><dd>{run.gemsGained != null ? gained(run.gemsGained) : '–'}</dd></div>
+        </dl>
+      )}
+      <span className="facts">{(status.facts ?? []).map(plain).filter((fact) => fact !== '').map((fact) => <span key={fact}>{fact}</span>)}</span>
+      {away && <button type="button" className="button small" onClick={() => viewer.step('home')}>{(status.runs ?? []).some((each) => each.live) ? 'Back to the capture' : 'Back to the latest run'}<kbd>r</kbd></button>}
     </div>
   );
 }
@@ -86,9 +92,9 @@ function Controls() {
   return (
     <section className="card mac-controls" aria-label="the run's controls">
       <div className="mac-control-row">
-        <span className="label">Game speed{changed ? ` (now ${speedText(status.gameSpeed!)})` : ''}</span>
+        <span className="label">Game speed{changed && <small> now {speedText(status.gameSpeed!)}</small>}</span>
+        {changed && <button type="button" className="button small solid" disabled={!driving} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
         <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
-        {changed && <button type="button" className="button small" disabled={!driving} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
       </div>
       <div className="mac-control-row">
         <span className="label">Auto-restart</span>
@@ -96,15 +102,16 @@ function Controls() {
       </div>
       {status.collect != null && (
         <div className="mac-control-row" title={status.collectWhy ?? ''}>
-          <span className="label">Every wave{status.collect === 'lean' ? ' (lean now)' : ''}</span>
+          <span className="label">Every wave{status.collect === 'lean' && <small> lean now</small>}</span>
           <Switch label="every wave" on={status.collect === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
         </div>
       )}
       {status.collectWhy && <p className="note">{status.collectWhy}</p>}
-      <div className="pair">
+      {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
+      <div className="mac-actions">
         {phase === 'paused'
-          ? <button type="button" className="button go" onClick={() => actions.send('resume')}><PlayIcon />Resume (u)</button>
-          : <button type="button" className="button" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause (p)</button>}
+          ? <button type="button" className="button go" onClick={() => actions.send('resume')}><PlayIcon />Resume<kbd>u</kbd></button>
+          : <button type="button" className="button" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause<kbd>p</kbd></button>}
         <ConfirmButton
           label="End battle" tone="warn" disabled={!driving || status.tournament}
           question="End the battle in the game now? The round is over as if the tower had fallen." confirm="End the battle"
@@ -120,6 +127,9 @@ function Controls() {
   );
 }
 
+/// What , and . step through in a view, in a word.
+const stepNouns: Record<string, string> = { type: 'Enemy', section: 'Section', pick: 'Row' };
+
 function ViewArea({ data, ui, setUi, viewer, current, shown }: {
   data: MacData; ui: DashUi; setUi: (ui: DashUi) => void; viewer: MacViewer; current: DashViewName | undefined; shown: DashShow;
 }) {
@@ -130,107 +140,115 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
   const frame = view && view.show.view === shown.view ? view : null;
   const picking = current?.steps === 'pick' ? { picked: ui.pick, onPick: (row: number) => setUi({ ...ui, pick: row }) } : undefined;
   const firstTable = frame?.blocks.find((block) => block.table)?.table ?? frame?.blocks.flatMap((block) => block.children ?? []).find((block) => block.table)?.table;
+  const noun = current?.steps ? stepNouns[current.steps] : undefined;
   const step = (by: number) => {
     if (current?.steps === 'type') setUi({ ...ui, infoType: ui.infoType + by });
     else if (current?.steps === 'section') setUi({ ...ui, trendSection: Math.max(0, ui.trendSection + by) });
     else if (current?.steps === 'pick') setUi({ ...ui, pick: Math.max(0, ui.pick + by) });
   };
+  const views = groups[at]?.views ?? [];
+  const sole = frame != null && frame.blocks.length === 1 && frame.blocks[0].k === 'chart';
   return (
     <section className="mac-views" aria-label="views">
       <nav className="mac-groups" aria-label="groups of views">
         {groups.map((group, index) => (
-          <button key={group.long} type="button" className={index === at ? 'on' : ''} onClick={() => setUi({ ...ui, chosen: group.views[0]?.id ?? ui.chosen, capture: 0, detail: -1 })}>
+          <button key={group.long} type="button" className={index === at ? 'on' : ''} aria-current={index === at ? 'true' : undefined} onClick={() => setUi({ ...ui, chosen: group.views[0]?.id ?? ui.chosen, capture: 0, detail: -1 })}>
             <kbd>{index + 1}</kbd>{group.long}
           </button>
         ))}
       </nav>
-      {(groups[at]?.views ?? []).length > 1 && (
-        <nav className="mac-viewtabs" aria-label="views of the group">
-          {(groups[at]?.views ?? []).map((each) => (
-            <button key={each.id} type="button" className={'chip' + (each.id === shown.view ? ' on' : '')} onClick={() => setUi({ ...ui, chosen: each.id, capture: 0, detail: -1 })}>{each.long}</button>
-          ))}
-        </nav>
-      )}
-      <div className="mac-view-context">
-        {inner.length > 0 && (
-          <nav className="mac-inner" aria-label="graphs of this view">
-            {inner.map((label, index) => (
-              <button key={label} type="button" className={'chip' + (index === ui.capture ? ' on' : '')} onClick={() => setUi({ ...ui, capture: index })}>{label}</button>
+      <div className="mac-view-bar">
+        <div className="mac-view-which">
+        {views.length > 1 && (
+          <nav className="mac-viewtabs" aria-label="views of the group">
+            {views.map((each) => (
+              <button key={each.id} type="button" className={each.id === shown.view ? 'on' : ''} onClick={() => setUi({ ...ui, chosen: each.id, capture: 0, detail: -1 })}>{each.long}</button>
             ))}
           </nav>
         )}
-        {(current?.steps === 'type' || current?.steps === 'section' || current?.steps === 'pick') && (
-          <span className="mac-steps">
-            <button type="button" className="chip" onClick={() => step(-1)}>‹ ,</button>
-            <button type="button" className="chip" onClick={() => step(1)}>. ›</button>
+        {views.length <= 1 && inner.length === 0 && <span className="mac-view-name">{current?.long}</span>}
+        {inner.length > 0 && (
+          <nav className="mac-viewtabs mac-inner" aria-label="graphs of this view">
+            {inner.map((label, index) => (
+              <button key={label} type="button" className={index === ui.capture ? 'on' : ''} onClick={() => setUi({ ...ui, capture: index })}>{label}</button>
+            ))}
+          </nav>
+        )}
+        </div>
+        <div className="mac-view-tools">
+        {noun && (current?.steps !== 'pick' || firstTable) && (
+          <span className="mac-stepper" role="group" aria-label={`another ${noun.toLowerCase()}`}>
+            <button type="button" onClick={() => step(-1)} aria-label={`the ${noun.toLowerCase()} before`} title={`The ${noun.toLowerCase()} before  ,`}><Chevron back /></button>
+            <span>{noun}</span>
+            <button type="button" onClick={() => step(1)} aria-label={`the ${noun.toLowerCase()} after`} title={`The ${noun.toLowerCase()} after  .`}><Chevron /></button>
           </span>
         )}
-        {current?.steps === 'pick' && (
-          <button type="button" className="chip on" onClick={() => viewer.step('open', { ...shown, seq: 0 })}>
-            Open {rowName(firstTable, ui.pick, 'battle') ?? `row ${ui.pick + 1}`} (Enter)
+        {current?.steps === 'pick' && firstTable && (
+          <button type="button" className="button small solid" onClick={() => viewer.step('open', { ...shown, seq: 0 })}>
+            Open {rowName(firstTable, ui.pick, 'battle') ?? rowName(firstTable, ui.pick, 'run') ?? `row ${ui.pick + 1}`}<kbd>↵</kbd>
           </button>
         )}
-        <span className="grow" />
-        <button type="button" className="chip" onClick={() => viewer.step('battleBefore')}>[ Earlier battle</button>
-        <button type="button" className="chip" onClick={() => viewer.step('battleAfter')}>Later battle ]</button>
-        {status?.hasWaves && <button type="button" className="chip" onClick={() => setUi({ ...ui, detail: ui.detail >= 0 ? -1 : 0 })}>A wave's table (d)</button>}
-      </div>
-      <div className="mac-view-body">
-        {frame
-          ? <BlockRenderer blocks={frame.blocks} picking={picking} />
-          : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
-      </div>
-      {ui.detail >= 0 && (
-        <div className="mac-detail" role="region" aria-label="a wave's table">
-          <header>
-            <b>{data.frames.detail ? <Spans spans={data.frames.detail.head} /> : 'A wave\'s table'}</b>
-            <span className="grow" />
-            <button type="button" className="chip" onClick={() => setUi({ ...ui, detail: ui.detail + 1 })}>‹ older (,)</button>
-            <button type="button" className="chip" onClick={() => setUi({ ...ui, detail: Math.max(0, ui.detail - 1) })}>newer (.) ›</button>
-            <button type="button" className="chip" onClick={() => setUi({ ...ui, detail: -1 })}>Close (Esc)</button>
-          </header>
-          {data.frames.detail ? <Table table={data.frames.detail.table} /> : <EmptyState asking>Asking for the wave's rows…</EmptyState>}
+        <span className="mac-stepper" role="group" aria-label="another battle">
+          <button type="button" onClick={() => viewer.step('battleBefore')} aria-label="the battle before" title="The battle before  ["><Chevron back /></button>
+          <span>Battle</span>
+          <button type="button" onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
+        </span>
+        {status?.hasWaves && (
+          <button type="button" className={'button small' + (ui.detail >= 0 ? ' pressed' : '')} aria-pressed={ui.detail >= 0} onClick={() => setUi({ ...ui, detail: ui.detail >= 0 ? -1 : 0 })} title="Every row of one wave's table">
+            Wave table<kbd>d</kbd>
+          </button>
+        )}
         </div>
-      )}
+      </div>
+      <div className="mac-view-stage">
+        <div className={'mac-view-body' + (sole ? ' sole' : '')}>
+          {frame
+            ? <BlockRenderer blocks={frame.blocks} picking={picking} />
+            : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
+        </div>
+        {ui.detail >= 0 && (
+          <div className="mac-detail" role="region" aria-label="a wave's table">
+            <header>
+              <b>{data.frames.detail ? <Spans spans={data.frames.detail.head} /> : 'A wave\'s table'}</b>
+              <span className="grow" />
+              <span className="mac-stepper" role="group" aria-label="another wave">
+                <button type="button" onClick={() => setUi({ ...ui, detail: ui.detail + 1 })} aria-label="an older wave" title="An older wave  ,"><Chevron back /></button>
+                <span>Wave</span>
+                <button type="button" disabled={ui.detail === 0} onClick={() => setUi({ ...ui, detail: Math.max(0, ui.detail - 1) })} aria-label="a newer wave" title="A newer wave  ."><Chevron /></button>
+              </span>
+              <button type="button" className="button small" onClick={() => setUi({ ...ui, detail: -1 })}>Close<kbd>esc</kbd></button>
+            </header>
+            {data.frames.detail ? <Table table={data.frames.detail.table} /> : <EmptyState asking>Asking for the wave's rows…</EmptyState>}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
 
-/// A log that keeps to its newest line, unless it has been scrolled back.
-function LogLines({ lines, label }: { lines: Array<{ key: string | number; className?: string; text: React.ReactNode }>; label: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const stuck = useRef(true);
-  useEffect(() => {
-    const element = box.current;
-    if (element && stuck.current) element.scrollTop = element.scrollHeight;
-  }, [lines]);
-  return (
-    <div className="mac-log" ref={box} aria-label={label} onScroll={(event) => {
-      const element = event.currentTarget;
-      stuck.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
-    }}>
-      {lines.map((line) => <p key={line.key} className={line.className}>{line.text}</p>)}
-    </div>
-  );
-}
-
-function Footer({ data }: { data: MacData }) {
+function Footer({ data, onKeys }: { data: MacData; onKeys: () => void }) {
   const footer = data.frames.status?.footer;
-  if (!footer) return null;
-  const parts = [footer.head, footer.readers, footer.disputed, footer.waiting, footer.gems].filter((part): part is string => !!part);
+  const parts = footer ? [footer.head, footer.readers, footer.disputed, footer.waiting, footer.gems].map((part) => (part ? plain(part).replace(/^[\s·]+|[\s·]+$/g, '') : '')).filter((part) => part !== '') : [];
   return (
     <footer className="mac-footer">
-      <Spans spans={[footer.count]} />
-      {footer.learned && <span><Spans spans={[footer.learned]} /></span>}
-      {parts.map((part) => <span key={part}>{plain(part)}</span>)}
+      {footer && <Spans spans={[footer.count]} />}
+      {footer?.learned && <span><Spans spans={[footer.learned]} /></span>}
+      {parts.map((part) => <span key={part}>{part}</span>)}
+      <span className="grow" />
+      <button type="button" className="text-button" onClick={onKeys}>Keys<kbd>?</kbd></button>
     </footer>
   );
 }
 
-export function Dashboard({ data, viewer }: { data: MacData; viewer: MacViewer }) {
-  const { actions } = useRemote();
+export function Dashboard({ data, viewer, onStart, state }: {
+  data: MacData; viewer: MacViewer; onStart?: () => void;
+  /// What the keys have chosen, where the window keeps it (MacApp); else the dashboard's own.
+  state?: [DashUi, Dispatch<SetStateAction<DashUi>>];
+}) {
+  const { actions, data: { history } } = useRemote();
   const { hello, status, panels } = data.frames;
-  const [ui, setUi] = useState<DashUi>(startUi);
+  const own = useState<DashUi>(startUi);
+  const [ui, setUi] = state ?? own;
   const [help, setHelp] = useState(false);
   const seq = useRef(0);
   const asked = useRef('');
@@ -290,47 +308,48 @@ export function Dashboard({ data, viewer }: { data: MacData; viewer: MacViewer }
     return () => window.removeEventListener('keydown', pressed);
   }, [viewer, actions]);
 
-  const runLog = useMemo(() => data.log.filter((line) => logShows(ui.logFilter, line)).map((line) => ({ key: line.id, className: line.kind, text: line.text })), [data.log, ui.logFilter]);
-  const agentLog = useMemo(() => data.agentLog.map((line, index) => ({
-    key: `${line.at}-${index}`, className: line.warn ? 'warning' : '',
-    text: <><time>{new Date(line.at).toTimeString().slice(0, 8)}</time><em>{line.area}</em>{line.text}</>,
-  })), [data.agentLog]);
+  // The list of all runs opens on the run that is shown, not on its first row.
+  const runs = status?.runs ?? [];
+  const shownRun = runs.findIndex((run) => run.shown);
+  const listsRuns = current?.steps === 'pick' && /\bruns\b/i.test(current.long);
+  useEffect(() => {
+    if (!listsRuns || shownRun < 0) return;
+    // (The newest is the list's first row.)
+    setUi((before) => ({ ...before, pick: runs.length - 1 - shownRun }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listsRuns, shownRun]);
+
+  const setLogFilter = (logFilter: LogFilter) => setUi((before) => ({ ...before, logFilter }));
 
   if (!hello || !status) {
+    const starting = data.agent?.capture === 'starting';
     return (
       <div className="mac-dashboard empty">
-        <EmptyState title={data.agent?.capture === 'starting' ? 'A capture is starting' : 'Nothing to show yet'} asking={data.link.up}>
-          {data.agent?.capture === 'starting' ? 'Waiting for the tool to say where the game is.' : 'The agent starts a viewer of the past runs; with a capture running, its battle is shown here.'}
-        </EmptyState>
-        <section className="mac-bottom single">
-          <div className="card mac-pane"><h3>AGENT LOG</h3><LogLines lines={agentLog} label="the agent's log" /></div>
-        </section>
+        <div className="mac-gate">
+          <Mark className={data.link.up ? 'waiting' : ''} />
+          <h2>{starting ? 'A capture is starting' : 'Nothing to show yet'}</h2>
+          <p className="note">{starting ? 'Waiting for the tool to say where the game is.' : 'The agent starts a viewer of the past runs; with a capture running, its battle is shown here.'}</p>
+          {!starting && onStart && <button type="button" className="button solid" onClick={onStart}>Start a run</button>}
+        </div>
+        <Dock data={data} logFilter={logOff} onLogFilter={() => {}} />
       </div>
     );
   }
 
   return (
     <div className="mac-dashboard">
-      <RunsRow data={data} viewer={viewer} />
+      <RunsStrip runs={runs} history={history} viewer={viewer} />
       <StatusBar data={data} viewer={viewer} />
       <div className="mac-main">
         <aside className="mac-side">
           <Controls />
-          {panels && <ThisWave panels={panels} title="THIS WAVE" />}
-          {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, false)} title="TOTAL ENEMIES" />}
+          {panels && <ThisWave panels={panels} title="This wave" />}
+          {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, false)} title="Total enemies" />}
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />
       </div>
-      <section className="mac-bottom">
-        <div className="card mac-pane"><h3>EVENTS</h3>{(panels?.events ?? []).length > 0 ? <div className="mac-scroll"><Events events={panels!.events} /></div> : <EmptyState compact>Nothing yet.</EmptyState>}</div>
-        <div className="card mac-pane"><h3>LAST WAVES</h3>{panels ? <div className="mac-scroll"><Table table={panels.lastWaves} /></div> : null}</div>
-        <div className="card mac-pane">
-          <h3>LOG <button type="button" className="chip" onClick={() => setUi({ ...ui, logFilter: ((ui.logFilter + 1) % 3) as LogFilter })}>{logWords[ui.logFilter]} (l)</button></h3>
-          {ui.logFilter === 2 ? <EmptyState compact>The log is off.</EmptyState> : <LogLines lines={runLog} label={ui.logFilter === logReaders ? 'the votes and the training' : 'the run\'s log'} />}
-        </div>
-        <div className="card mac-pane"><h3>AGENT LOG</h3><LogLines lines={agentLog} label="the agent's log" /></div>
-      </section>
-      <Footer data={data} />
+      <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} />
+      <Footer data={data} onKeys={() => setHelp(true)} />
       {help && (
         <div className="sheet-back" onClick={() => setHelp(false)}>
           <div className="sheet mac-help" role="dialog" aria-modal="true" aria-label="the keys" onClick={(event) => event.stopPropagation()}>

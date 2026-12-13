@@ -146,8 +146,8 @@ export function GoogleLogo() {
   );
 }
 
-export function Chevron({ down }: { down?: boolean }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={down ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} /></svg>;
+export function Chevron({ down, back }: { down?: boolean; back?: boolean }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={down ? 'M6 9l6 6 6-6' : back ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} /></svg>;
 }
 
 export function PauseIcon() {
