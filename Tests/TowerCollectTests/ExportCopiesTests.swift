@@ -156,3 +156,17 @@ import Testing
         #expect(copy.fields["cardPreset"] == nil)
     }
 }
+
+/// A file that is there but may not be read is told from one that is not there, or half written.
+@Test func anExportMacOSRefusesIsToldApart() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appendingPathComponent("tool_export.json").path
+    try Data("{\"half".utf8).write(to: URL(fileURLWithPath: path))
+    #expect(!exportReadRefused(path))
+    #expect(!exportReadRefused(folder.appendingPathComponent("none.json").path))
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+    #expect(modifiedAt(path) != nil && exportReadRefused(path))
+}

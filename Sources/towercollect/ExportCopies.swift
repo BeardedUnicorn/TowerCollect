@@ -94,7 +94,7 @@ final class ExportKeeper: @unchecked Sendable {
         }
         guard let data = FileManager.default.contents(atPath: path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return .failed("the game's export could not be read as JSON")
+            return .failed(exportReadRefused(path) ? exportRefusedText : "the game's export could not be read as JSON")
         }
         let age = max(0, Int(now.timeIntervalSince(modified).rounded()))
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

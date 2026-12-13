@@ -533,6 +533,20 @@ func tournamentsOf(_ root: [String: Any]) -> RemoteTournament? {
     return said
 }
 
+/// Whether macOS refuses this process the export's contents, though the file is there: the game's
+/// container is another app's data, and the app responsible for the tool (the terminal, or the Mac
+/// app that started it) needs leave to read it (Privacy & Security). The file's date is still
+/// given, so it is found; only reading it fails, with EPERM (2026-12-12, the Mac app's first runs).
+func exportReadRefused(_ path: String) -> Bool {
+    let handle = open(path, O_RDONLY)
+    if handle >= 0 { close(handle); return false }
+    return errno == EPERM || errno == EACCES
+}
+
+/// What is said when it is.
+let exportRefusedText = "macOS refuses to let the game's export be read (it is another app's data): in System Settings, "
+    + "Privacy & Security, give the app that started the tool (TowerCollect, or the terminal) App Data or Full Disk Access, and start it again"
+
 func readGameExport(_ path: String) -> GameExport? {
     guard let at = modifiedAt(path), let data = FileManager.default.contents(atPath: path),
           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
