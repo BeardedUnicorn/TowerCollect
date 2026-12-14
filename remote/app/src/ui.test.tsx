@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { act } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
-import { Sheet } from './ui';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ConfirmButton, Sheet } from './ui';
 
 afterEach(cleanup);
 
@@ -56,4 +56,26 @@ test('the phone\'s Back closes the upper of two sheets, then the lower', async (
   window.history.back();
   await settle();
   expect(open()).toEqual([]);
+});
+
+test('a sheet takes the keyboard: the focus goes to Cancel, stays inside, and goes back when it closes', async () => {
+  const onConfirm = vi.fn();
+  render(<ConfirmButton label="Stop tool" title="Stop TowerCollect?" question="The capture ends." confirm="Stop the tool" tone="bad" onConfirm={onConfirm} />);
+  const opener = screen.getByRole('button', { name: 'Stop tool' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'Stop TowerCollect?' });
+  expect(within(dialog).getByRole('heading').textContent).toBe('Stop TowerCollect?');
+  expect(document.activeElement?.textContent).toBe('Cancel');
+  // Tab goes to the other button, and round to the first again: never out of the sheet.
+  fireEvent.keyDown(window, { key: 'Tab' });
+  expect(document.activeElement?.textContent).toBe('Stop the tool');
+  fireEvent.keyDown(window, { key: 'Tab' });
+  expect(document.activeElement?.textContent).toBe('Cancel');
+  fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement?.textContent).toBe('Stop the tool');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.activeElement).toBe(opener);
+  expect(onConfirm).not.toHaveBeenCalled();
 });

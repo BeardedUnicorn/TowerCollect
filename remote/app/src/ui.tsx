@@ -1,6 +1,6 @@
 // The pieces the screens share.
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chrome } from './theme';
 import type { Tone } from './standing';
 
@@ -203,34 +203,82 @@ export function useDismiss(open: boolean, close: () => void) {
   }, [open]);
 }
 
-/// What comes up from the bottom of the screen, over it.
-export function Sheet({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+/// What comes up from the bottom of the screen, over it. The keyboard goes with it: the focus is
+/// put inside (on what is marked `data-autofocus`, else its first button), Tab stays inside, and
+/// the focus goes back where it was when it closes.
+export function Sheet({ open, onClose, label, children, className }: { open: boolean; onClose: () => void; label: string; children: ReactNode; className?: string }) {
   useDismiss(open, onClose);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const inside = () => [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, [tabindex="0"]') ?? [])];
+    (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? inside()[0])?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      // (A sheet opened over this one has the keyboard, not this one.)
+      if (event.key !== 'Tab' || box.current?.querySelector('[role="dialog"]')) return;
+      const all = inside();
+      if (all.length === 0) return;
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = event.shiftKey ? (at <= 0 ? all.length - 1 : at - 1) : (at < 0 || at === all.length - 1 ? 0 : at + 1);
+      event.preventDefault();
+      all[next].focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (before && document.contains(before)) before.focus();
+    };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="sheet-back" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(event) => event.stopPropagation()}>{children}</div>
+      <div ref={box} className={'sheet' + (className ? ' ' + className : '')} role="dialog" aria-modal="true" aria-label={label} onClick={(event) => event.stopPropagation()}>{children}</div>
     </div>
   );
 }
 
-/// A button whose first press asks and whose second, on the sheet, does.
-export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled, className }: {
-  label: string; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean; className?: string;
+/// A button whose first press asks and whose second, on the sheet, does. The sheet says what is
+/// asked in a title (`title`, else the button's own words) and what comes of it under that; the
+/// focus is on Cancel, so a key pressed without looking does nothing.
+export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled, className, title, busy }: {
+  label: ReactNode; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean; className?: string; title?: string;
+  /// What was asked has yet to be answered: the button waits.
+  busy?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  const name = title ?? (typeof label === 'string' ? label : confirm);
   return (
     <>
-      <button type="button" className={'button ' + (tone ?? '') + (className ? ' ' + className : '')} disabled={disabled} onClick={() => setAsking(true)}>{label}</button>
-      <Sheet open={asking} onClose={() => setAsking(false)} label={label}>
+      <button type="button" className={'button ' + (tone ?? '') + (className ? ' ' + className : '') + (busy ? ' busy' : '')} disabled={disabled || busy} aria-busy={busy || undefined} onClick={() => setAsking(true)}>{label}</button>
+      <Sheet open={asking} onClose={() => setAsking(false)} label={name}>
+        <h3>{name}</h3>
         <p>{question}</p>
         <div className="sheet-buttons">
-          <button type="button" className="button" onClick={() => setAsking(false)}>Cancel</button>
+          <button type="button" className="button" data-autofocus onClick={() => setAsking(false)}>Cancel</button>
           <button type="button" className={'button solid ' + (tone ?? '')} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button>
         </div>
       </Sheet>
     </>
   );
+}
+
+/// A small sign beside a word, drawn with one stroke: what a button does, at a glance.
+const iconPaths: Record<string, string> = {
+  stop: 'M7 7h10v10H7z',
+  flag: 'M6 21V4m0 1h11l-2 4 2 4H6',
+  filter: 'M4 6h16M7 12h10M10 18h4',
+  copy: 'M9 9h10v10H9zM5 15V5h10',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  external: 'M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5',
+  log: 'M5 6h14M5 12h14M5 18h9',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  back: 'M9 6l-6 6 6 6M3 12h12a6 6 0 0 1 6 6',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17.2v.3',
+};
+export type IconName = keyof typeof iconPaths;
+export function Icon({ name }: { name: IconName }) {
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
 }
 
 /// What each of the last waves added, as a line.

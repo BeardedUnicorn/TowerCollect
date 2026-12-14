@@ -3,7 +3,11 @@
 // own 12 or 24 hours. The logs are apart: their lines are the tool's, written to the second on
 // 24 hours, and the agent's log is written to match them (`logClock`).
 
+/// The tests' own say on 12 or 24 hours, so that what they read does not turn on the machine's.
+export const clockSetting: { twelve: boolean | null } = { twelve: null };
+
 function systemTwelve(): boolean {
+  if (clockSetting.twelve !== null) return clockSetting.twelve;
   try {
     return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true;
   } catch {

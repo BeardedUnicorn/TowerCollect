@@ -1,12 +1,14 @@
 // The dock along the bottom of the dashboard: what the terminal has in four panels, in two panes
 // of tabs. On the left the waves (LAST WAVES, and the EVENTS); on the right the logs (the run's,
 // its votes and training alone, and the agent's), with a filter, a copy, and a way back to the
-// newest line. Its height is dragged, it folds away, and it is left as it was.
+// newest line. Its height is dragged (or stepped by the arrow keys on its edge), it folds away,
+// and it is left as it was. A log with warnings not yet seen has a mark on its tab.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { AgentLogLine } from '@towercollect/protocol';
 import { Table } from '../blocks/Table';
 import { Events } from '../screens/Live';
-import { Chevron, EmptyState } from '../ui';
+import { Chevron, EmptyState, Icon } from '../ui';
 import { logClock as clock } from './clock';
 import { useKept } from './kept';
 import { logAll, logOff, logReaders, logShows, type LogFilter } from './keys';
@@ -20,10 +22,15 @@ type WaveTab = 'waves' | 'events';
 export const logTabOf: Record<LogFilter, LogTab> = { [logAll]: 'run', [logReaders]: 'votes', [logOff]: 'agent' } as Record<LogFilter, LogTab>;
 const filterOf: Record<LogTab, LogFilter> = { run: logAll, votes: logReaders, agent: logOff };
 const logNames: Record<LogTab, string> = { run: 'Run log', votes: 'Votes & training', agent: 'Agent log' };
+const logHints: Record<LogTab, string> = {
+  run: 'Everything the capture logged for the run shown  ·  l goes through the logs',
+  votes: 'Only where a vote settled a reading, and what the matcher learned  ·  l goes through the logs',
+  agent: 'The agent on this Mac: commands, the phone link, captures started  ·  l goes through the logs',
+};
 const waveNames: Record<WaveTab, string> = { waves: 'Last waves', events: 'Events' };
+const waveHints: Record<WaveTab, string> = { waves: 'The newest waves, each as it was read', events: 'What has happened in the battle, by wave' };
 
-
-interface Line { key: string | number; className?: string; plain: string; text: ReactNode }
+export interface Line { key: string | number; className?: string; plain: string; text: ReactNode }
 
 const minHeight = 140;
 const foldedHeight = 38;
@@ -41,8 +48,18 @@ export function dockHeight(kept: number, folded: boolean, room: number | undefin
   return most < minHeight ? { height: foldedHeight, folded: true } : { height: Math.min(kept, most), folded: false };
 }
 
+/// The agent's lines as a log draws them.
+export function agentLines(log: AgentLogLine[]): Line[] {
+  return log.map((line, index) => ({
+    key: `${line.at}-${index}`, className: line.warn ? 'warning' : '', plain: `${clock(line.at)} ${line.area} ${line.text}`,
+    text: <><time>{clock(line.at)}</time><em>{line.area}</em>{line.text}</>,
+  }));
+}
+
 /// A log that keeps to its newest line, unless it has been scrolled back; then a button goes there.
-function LogLines({ lines, label, empty }: { lines: Line[]; label: string; empty: string }) {
+/// `reveal`, when it is not the one `revealed` has (the last one answered, kept by whoever shows
+/// the log, so that a log drawn afresh answers it too), brings the newest warning into sight.
+export function LogLines({ lines, label, empty, reveal, revealed }: { lines: Line[]; label: string; empty: string; reveal?: number; revealed?: { current: number | undefined } }) {
   const box = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const [back, setBack] = useState(false);
@@ -57,6 +74,17 @@ function LogLines({ lines, label, empty }: { lines: Line[]; label: string; empty
     stuck.current = true;
     setBack(false);
   };
+  useEffect(() => {
+    if (!revealed || reveal === revealed.current) return;
+    revealed.current = reveal;
+    const warned = [...(box.current?.querySelectorAll<HTMLElement>('p.warning, p.problem') ?? [])].at(-1);
+    if (warned && typeof warned.scrollIntoView === 'function') {
+      warned.scrollIntoView({ block: 'center' });
+      warned.classList.add('found');
+      setTimeout(() => warned.classList.remove('found'), 1600);
+    } else toEnd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal]);
   return (
     <div className="mac-log-wrap">
       <div className="mac-log" ref={box} role="log" aria-label={label} tabIndex={0} onScroll={(event) => {
@@ -71,26 +99,73 @@ function LogLines({ lines, label, empty }: { lines: Line[]; label: string; empty
   );
 }
 
-function Tabs<T extends string>({ label, tabs, names, on, onPick, counts, marks }: {
-  label: string; tabs: T[]; names: Record<T, string>; on: T; onPick: (tab: T) => void; counts?: Partial<Record<T, number>>; marks?: Partial<Record<T, boolean>>;
+/// The filter of a log and the copy of what it shows: the dock's, and the agent screen's.
+export function LogTools({ find, onFind, lines }: { find: string; onFind: (text: string) => void; lines: Line[] }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(lines.map((line) => line.plain).join('\n')).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {});
+  };
+  return (
+    <>
+      <label className="mac-find">
+        <Icon name="filter" />
+        <input type="search" placeholder="Filter" aria-label="filter the log" value={find} onChange={(event) => onFind(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { onFind(''); event.currentTarget.blur(); } }} />
+      </label>
+      <button type="button" className="text-button" onClick={copy} disabled={lines.length === 0} title="Copy the lines shown">{copied ? <><Icon name="check" />Copied</> : <><Icon name="copy" />Copy</>}</button>
+    </>
+  );
+}
+
+/// The lines a filter keeps.
+export function found(lines: Line[], find: string): Line[] {
+  const wanted = find.trim().toLowerCase();
+  return wanted === '' ? lines : lines.filter((line) => line.plain.toLowerCase().includes(wanted));
+}
+
+function Tabs<T extends string>({ label, tabs, names, hints, on, onPick, counts, marks }: {
+  label: string; tabs: T[]; names: Record<T, string>; hints: Record<T, string>; on: T; onPick: (tab: T) => void; counts?: Partial<Record<T, number>>; marks?: Partial<Record<T, boolean>>;
 }) {
   return (
     <div className="mac-dock-tabs" role="tablist" aria-label={label}>
       {tabs.map((tab) => (
-        <button key={tab} type="button" role="tab" aria-selected={on === tab} className={on === tab ? 'on' : ''} onClick={() => onPick(tab)}>
+        <button key={tab} type="button" role="tab" aria-selected={on === tab} className={on === tab ? 'on' : ''} title={hints[tab]} onClick={() => onPick(tab)}>
           {names[tab]}
           {counts?.[tab] != null && counts[tab]! > 0 && <small>{counts[tab]}</small>}
-          {marks?.[tab] && <i className="tab-mark" aria-label="new warnings" />}
+          {marks?.[tab] && <i className="tab-mark" role="img" aria-label="new warnings" />}
         </button>
       ))}
     </div>
   );
 }
 
-export function Dock({ data, logFilter, onLogFilter, room }: {
+/// Whether warnings have come to a log since it was last the one showing.
+function useNews(count: number, warnsFrom: (from: number) => boolean, showing: boolean): boolean {
+  const seen = useRef(count);
+  const [news, setNews] = useState(false);
+  useEffect(() => {
+    if (showing) {
+      seen.current = count;
+      setNews(false);
+    } else if (count < seen.current) {
+      seen.current = count;
+    } else if (warnsFrom(seen.current)) setNews(true);
+    // (Only more lines, or another log showing, change it.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count, showing]);
+  return news;
+}
+
+export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hints }: {
   data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void;
   /// The height the views and the dock share, where it is known.
   room?: number;
+  /// When it changes: the dock is opened and the log showing goes to its newest warning.
+  reveal?: number;
+  /// What the last waves' headings mean, for their hover.
+  waveHints?: Record<string, string>;
 }) {
   const { panels } = data.frames;
   const [height, setHeight] = useKept('dock.height', 250, (value) => typeof value === 'number' && value >= minHeight && value < 2000);
@@ -99,47 +174,37 @@ export function Dock({ data, logFilter, onLogFilter, room }: {
   const folded = fits.folded;
   const [waveTab, setWaveTab] = useKept<WaveTab>('dock.waves', 'waves', (value) => value === 'waves' || value === 'events');
   const [find, setFind] = useState('');
-  const [copied, setCopied] = useState(false);
   const logTab = logTabOf[logFilter];
 
-  // The agent's warnings said while its log was not the one showing: a mark on its tab until it is.
-  const seenAgent = useRef(data.agentLog.length);
-  const [agentNews, setAgentNews] = useState(false);
+  // Asked to show the log (the status bar's "See the log"): the dock opens.
+  const opened = useRef(reveal);
+  // (The log answers it for itself, once it is drawn: `revealed` is what it has answered.)
+  const revealed = useRef(reveal);
   useEffect(() => {
-    if (logTab === 'agent' && !folded) {
-      seenAgent.current = data.agentLog.length;
-      setAgentNews(false);
-    } else if (data.agentLog.length < seenAgent.current) {
-      seenAgent.current = data.agentLog.length;
-    } else if (data.agentLog.slice(seenAgent.current).some((line) => line.warn)) setAgentNews(true);
-  }, [data.agentLog, logTab, folded]);
+    if (reveal === opened.current) return;
+    opened.current = reveal;
+    if (keptFolded) setFolded(false);
+  }, [reveal, keptFolded, setFolded]);
 
-  const lines = useMemo<Line[]>(() => {
-    const wanted = find.trim().toLowerCase();
-    const all: Line[] = logTab === 'agent'
-      ? data.agentLog.map((line, index) => ({
-        key: `${line.at}-${index}`, className: line.warn ? 'warning' : '', plain: `${clock(line.at)} ${line.area} ${line.text}`,
-        text: <><time>{clock(line.at)}</time><em>{line.area}</em>{line.text}</>,
-      }))
-      : data.log.filter((line) => logShows(filterOf[logTab], line)).map((line) => ({ key: line.id, className: line.kind, plain: line.text, text: line.text }));
-    return wanted === '' ? all : all.filter((line) => line.plain.toLowerCase().includes(wanted));
-  }, [data.agentLog, data.log, logTab, find]);
+  // Warnings said while their log was not the one showing: a mark on its tab until it is.
+  const agentNews = useNews(data.agentLog.length, (from) => data.agentLog.slice(from).some((line) => line.warn), logTab === 'agent' && !folded);
+  const runNews = useNews(data.log.length, (from) => data.log.slice(from).some((line) => line.kind === 'warning' || line.kind === 'problem'), logTab === 'run' && !folded);
 
-  const copy = () => {
-    void navigator.clipboard?.writeText(lines.map((line) => line.plain).join('\n')).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }).catch(() => {});
-  };
+  const lines = useMemo<Line[]>(() => found(
+    logTab === 'agent' ? agentLines(data.agentLog)
+      : data.log.filter((line) => logShows(filterOf[logTab], line)).map((line) => ({ key: line.id, className: line.kind, plain: line.text, text: line.text })),
+    find,
+  ), [data.agentLog, data.log, logTab, find]);
 
+  const most = () => Math.max(minHeight, room != null ? room - viewsLeast - gap : window.innerHeight * 0.7);
   // The edge between the views and the dock is dragged to give either more room.
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const from = event.clientY, was = folded ? foldedHeight : height;
-    const most = Math.max(minHeight, room != null ? room - viewsLeast - gap : window.innerHeight * 0.7);
+    const from = event.clientY, was = folded ? foldedHeight : fits.height;
+    const top = most();
     let now = was;
     const moved = (move: PointerEvent) => {
-      now = Math.round(Math.min(most, Math.max(foldedHeight, was + from - move.clientY)));
+      now = Math.round(Math.min(top, Math.max(foldedHeight, was + from - move.clientY)));
       const dock = document.querySelector<HTMLElement>('.mac-dock');
       if (dock) dock.style.height = `${Math.max(now, foldedHeight)}px`;
     };
@@ -156,21 +221,37 @@ export function Dock({ data, logFilter, onLogFilter, room }: {
     window.addEventListener('pointermove', moved);
     window.addEventListener('pointerup', done);
   };
+  // By the keys, with the edge in focus: the arrows a step taller and shorter, Enter folds and opens.
+  const edgeKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      setFolded(!keptFolded);
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (keptFolded) return setFolded(false);
+      setHeight(Math.round(Math.min(most(), Math.max(minHeight, fits.height + (event.key === 'ArrowUp' ? 24 : -24)))));
+    }
+  };
 
   const events = panels?.events ?? [];
   const empty = find.trim() !== '' ? `No line has "${find.trim()}".`
     : logTab === 'agent' ? 'The agent has said nothing yet.' : logTab === 'votes' ? 'No vote or training yet.' : 'The run has logged nothing yet.';
   return (
     <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${fits.height}px, 44vh)` }} aria-label="waves and logs">
-      <div className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!folded)} role="separator" aria-orientation="horizontal" aria-label="the dock's height" title="Drag to resize; double-click to fold" />
+      <div
+        className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!keptFolded)} onKeyDown={edgeKey} tabIndex={0}
+        role="separator" aria-orientation="horizontal" aria-label="the dock's height" aria-valuenow={folded ? 0 : Math.round(fits.height)} aria-valuemin={0} aria-valuemax={Math.round(most())}
+        title="Drag to resize; double-click to fold. With the keyboard: ↑ ↓, and Enter to fold"
+      />
       <div className="mac-dock-pane waves">
         <header>
-          <Tabs label="the waves" tabs={['waves', 'events']} names={waveNames} on={waveTab} onPick={(tab) => { setWaveTab(tab); setFolded(false); }} counts={{ events: events.length }} />
+          <Tabs label="the waves" tabs={['waves', 'events']} names={waveNames} hints={waveHints} on={waveTab} onPick={(tab) => { setWaveTab(tab); setFolded(false); }} counts={{ events: events.length }} />
         </header>
         {!folded && (
           <div className="mac-scroll" role="tabpanel" aria-label={waveNames[waveTab]}>
             {waveTab === 'waves'
-              ? (panels ? <Table table={panels.lastWaves} /> : <EmptyState compact>No wave yet.</EmptyState>)
+              ? (panels ? <Table table={panels.lastWaves} hints={hints} /> : <EmptyState compact>No wave yet.</EmptyState>)
               : (events.length > 0 ? <Events events={events} /> : <EmptyState compact>Nothing has happened yet.</EmptyState>)}
           </div>
         )}
@@ -178,20 +259,14 @@ export function Dock({ data, logFilter, onLogFilter, room }: {
       <div className="mac-dock-pane logs">
         <header>
           <Tabs
-            label="the logs" tabs={['run', 'votes', 'agent']} names={logNames} on={logTab} marks={{ agent: agentNews }}
+            label="the logs" tabs={['run', 'votes', 'agent']} names={logNames} hints={logHints} on={logTab} marks={{ agent: agentNews, run: runNews }}
             onPick={(tab) => { onLogFilter(filterOf[tab]); setFolded(false); }}
           />
-          <kbd title="l goes through the logs">l</kbd>
           <span className="grow" />
-          {!folded && (
-            <>
-              <input className="mac-find" type="search" placeholder="Filter" aria-label="filter the log" value={find} onChange={(event) => setFind(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setFind(''); event.currentTarget.blur(); } }} />
-              <button type="button" className="text-button" onClick={copy} disabled={lines.length === 0}>{copied ? 'Copied' : 'Copy'}</button>
-            </>
-          )}
-          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!folded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
+          {!folded && <LogTools find={find} onFind={setFind} lines={lines} />}
+          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!keptFolded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
         </header>
-        {!folded && <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} />}
+        {!folded && <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />}
       </div>
     </section>
   );

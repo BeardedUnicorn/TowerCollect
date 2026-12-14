@@ -130,12 +130,16 @@ function Header({ title, live, onStatus, onSpeedWidget }: { title: string; live:
 }
 
 /// What became of the last few commands: sent, received, working, done or failed.
-export function Toasts() {
+export function Toasts({ only }: {
+  /// Which commands are said here at all: where a control says for itself that it is waiting (the
+  /// Mac app), only what it cannot say (a failure, an answer in words).
+  only?: (command: SentCommand) => boolean;
+}) {
   const { data } = useRemote();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const now = Date.now();
   const shown = data.commands
-    .filter((command) => !hidden.has(command.id))
+    .filter((command) => !hidden.has(command.id) && (!only || only(command)))
     .filter((command) => stillWaiting(command, now) || command.state === 'done' && now - (command.updatedAt ?? command.createdAt) < 12_000 || command.state === 'failed' && now - command.createdAt < 120_000)
     .slice(0, 3);
   // Each goes when its time is up, though nothing else on the screen changes.

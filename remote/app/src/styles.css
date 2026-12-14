@@ -288,6 +288,7 @@ button.setting { width: 100%; text-align: left; }
 .graphs .blocks > .chart:only-child .plot { height: clamp(220px, calc(100dvh - 425px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 560px); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-1); margin-bottom: var(--s-2); }
 .legend li { display: flex; align-items: center; gap: 6px; }
+.legend b { font-weight: 600; color: var(--text-2); }
 .legend i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
 .axis-note { text-align: center; font-size: var(--fs-1); color: var(--text-3); margin-top: 2px; }
 .bars { display: flex; align-items: stretch; }

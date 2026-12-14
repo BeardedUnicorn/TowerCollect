@@ -26,13 +26,16 @@ export function Chart({ block }: { block: DashBlock }) {
   const from = block.from ?? data[0]?.x ?? 0;
   const to = block.to ?? data[data.length - 1]?.x ?? 1;
   const dots = data.length <= 2;
+  // Each series' newest value, beside its name: what the line has come to, without the pointer.
+  const latest = (points: number[][] | undefined) => [...(points ?? [])].reverse().find(([x, value]) => Number.isFinite(x) && Number.isFinite(value))?.[1];
+  const said = (value: number) => (percent ? `${Number.isInteger(value) ? value : value.toFixed(1)}%` : abbreviated(value));
 
   return (
     <figure className="card chart">
       {block.title && <figcaption className="block-title">{plain(block.title)}</figcaption>}
       <ul className="legend">
         {series.map((each, index) => (
-          <li key={index}><i style={{ background: colour(each.c) }} />{each.name}</li>
+          <li key={index}><i style={{ background: colour(each.c) }} />{each.name}{latest(each.pts) != null && <b>{said(latest(each.pts)!)}</b>}</li>
         ))}
       </ul>
       {data.length === 0 ? (
@@ -41,15 +44,15 @@ export function Chart({ block }: { block: DashBlock }) {
         <div className="plot">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 240 }}>
             <LineChart data={data} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke={chrome.rule} vertical={false} />
+              <CartesianGrid stroke={chrome.line} vertical={false} />
               <XAxis
                 dataKey="x" type="number" domain={[from, Math.max(to, from + 1)]} allowDecimals={false} tickCount={5}
-                tick={{ fill: chrome.text2, fontSize: 11 }} stroke={chrome.rule2} tickLine={false} tickFormatter={(value: number) => count(value)}
+                tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule2} tickLine={false} tickFormatter={(value: number) => count(value)}
               />
               <YAxis
                 hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, 100] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
                 tickFormatter={(value: number) => (percent ? `${Math.round(value)}%` : abbreviated(value))}
-                tick={{ fill: chrome.text2, fontSize: 11 }} stroke={chrome.rule} tickLine={false} axisLine={false}
+                tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule} tickLine={false} axisLine={false}
               />
               {block.zero && !percent && <ReferenceLine y={0} stroke={chrome.rule2} />}
               <Tooltip

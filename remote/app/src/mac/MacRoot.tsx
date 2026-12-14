@@ -24,7 +24,7 @@ const findPlace: FindPlace = async () => {
 function Linked({ connection }: { connection: MacConnection }) {
   const { remote, mac, viewer } = useMacRemote(connection);
   useMacAlerts(remote.data, mac, isMacApp());
-  return <MacApp remote={remote} data={mac} viewer={viewer} setup={isMacApp() ? tauriSetup : null} />;
+  return <MacApp remote={remote} data={mac} viewer={viewer} setup={isMacApp() ? tauriSetup : null} onRetry={() => connection.retry()} />;
 }
 
 export default function MacRoot() {

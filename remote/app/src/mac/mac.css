@@ -3,10 +3,10 @@
    pointer: a fixed frame where only the panes scroll, denser type, things that answer the pointer,
    scrollbars that show, and dialogs in the middle of the window. */
 
-.mac-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; --touch: 32px; --hover: rgba(255, 255, 255, 0.06); --press: rgba(255, 255, 255, 0.1); font-size: var(--fs-2);
+.mac-app { position: relative; height: 100vh; display: flex; flex-direction: column; overflow: hidden; --touch: 32px; --hover: rgba(255, 255, 255, 0.06); --press: rgba(255, 255, 255, 0.1); font-size: var(--fs-2);
   /* The type's roles. Oxanium (--display) is for figures and titles alone; every control and tab is Geist (--ui). */
   --t-label: 600 11px/1.3 var(--ui); --t-small: 500 12px/1.4 var(--ui); --t-body: 400 13px/1.45 var(--ui); --t-strong: 600 13px/1.3 var(--ui);
-  --t-emphasis: 600 15px/1.25 var(--display); --t-title: 600 22px/1.15 var(--display); --t-kpi: 600 28px/1.05 var(--display);
+  --t-emphasis: 600 15px/1.25 var(--display); --t-title: 600 22px/1.15 var(--display); --t-kpi: 600 26px/1.05 var(--display);
   /* What is selected is a quiet fill; solid off-white is left to the one thing to press. */
   --picked: var(--surface-3); --picked-edge: inset 0 0 0 1px var(--line-2); --side: 340px; }
 html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
@@ -35,6 +35,17 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .button.solid.bad:hover:not(:disabled) { background: var(--bad); }
 .mac-app .button.pressed { background: var(--picked); border-color: var(--line-3); color: var(--text); }
 .mac-app .button svg { width: 15px; height: 15px; }
+.icon { width: 15px; height: 15px; flex: none; }
+.mac-app .button svg.icon { fill: none; }
+/* A control whose command has yet to be answered waits where it was pressed. */
+.mac-app .button.busy { cursor: progress; opacity: 1; color: var(--text-2); }
+.mac-app .button.busy > svg { display: none; }
+.mac-app .button.busy::before { content: ''; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: turn 0.7s linear infinite; }
+.mac-app .busy .switch { animation: pulse 1s ease-in-out infinite; }
+/* What ends something is there to be found, and takes its colour when the pointer is on it. */
+.mac-app .button.quiet { background: none; border-color: var(--line-2); color: var(--text-2); font-weight: 500; }
+.mac-app .button.quiet.warn:hover:not(:disabled) { color: var(--paused); }
+.mac-app .button.quiet.bad:hover:not(:disabled) { color: var(--bad); }
 .mac-app .chip { height: 26px; padding: 0 10px; font-size: var(--fs-1); transition: background 0.12s, color 0.12s; }
 .mac-app .chip:hover:not(:disabled):not(.on) { background: var(--hover); color: var(--text); }
 .mac-app .chip.on { background: var(--picked); border-color: var(--line-3); color: var(--text); }
@@ -104,8 +115,11 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-app .sheet { width: min(440px, calc(100vw - 48px)); border: 1px solid var(--line-2); border-radius: var(--r-l); padding: var(--s-5); gap: var(--s-4); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); font-size: var(--fs-3); animation: rise 0.14s ease-out; }
 .mac-app .sheet-buttons { grid-template-columns: 1fr 1fr; }
 .mac-app .sheet .button { min-height: 36px; }
+.mac-app .sheet h3, .mac-app .card .sheet h3 { font: 600 var(--fs-4)/1.25 var(--display); letter-spacing: 0; text-transform: none; color: var(--text); }
+.mac-app .sheet h3 + p { color: var(--text-2); margin-top: calc(-1 * var(--s-2)); line-height: 1.5; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
-.mac-app .toasts { left: auto; right: var(--s-4); bottom: 40px; width: min(380px, calc(100vw - 32px)); }
+/* Under the header, where it covers neither the log nor the footer. */
+.mac-app .toasts { left: auto; right: var(--s-3); top: 54px; bottom: auto; width: min(380px, calc(100vw - 32px)); }
 .mac-app .toasts li { grid-template-columns: 8px 1fr auto 32px; padding: 8px 0 8px 12px; border-radius: var(--r-m); font-size: var(--fs-2); }
 .mac-app .toasts button { margin: -8px 0; border-radius: 0 var(--r-m) var(--r-m) 0; }
 .mac-app .toasts button:hover { background: var(--hover); color: var(--text); }
@@ -140,18 +154,42 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-gate h2 { font: 600 var(--fs-5)/1.2 var(--display); }
 .mac-gate .note { font-size: var(--fs-3); }
 .mac-gate .button { margin-top: var(--s-2); }
+.mac-gate .note.quiet { font: var(--fs-1) var(--mono); color: var(--text-3); }
+.mac-gate-buttons { display: flex; gap: var(--s-2); }
+.mac-gate-buttons:empty { display: none; }
+/* A capture on its way: how far it has got */
+.mac-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 0; margin: var(--s-1) 0; }
+.mac-steps li { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: var(--fs-3); }
+.mac-steps li i { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1.5px solid var(--rule-2); display: grid; place-items: center; }
+.mac-steps li i .icon { width: 11px; height: 11px; stroke-width: 3.2; }
+.mac-steps li.done { color: var(--text-2); }
+.mac-steps li.done i { background: var(--live); border-color: var(--live); color: var(--on-live); }
+.mac-steps li.doing { color: var(--text); font-weight: 600; }
+.mac-steps li.doing i { border-color: var(--text); animation: pulse 1.2s ease-in-out infinite; }
+.mac-said { font: var(--fs-1) var(--mono); color: var(--text-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What to do first, and what to look at when the agent does not come up: a name to a line */
+.mac-how, .mac-checks { list-style: none; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: var(--s-3) var(--s-4); margin: var(--s-1) 0; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); font-size: var(--fs-2); color: var(--text-2); line-height: 1.5; }
+.mac-how { counter-reset: how; }
+.mac-how li { counter-increment: how; display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; }
+.mac-how li::before { content: counter(how); grid-row: 1 / span 2; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-3); color: var(--text); font: 600 12px/22px var(--mono); text-align: center; }
+.mac-how b, .mac-checks b { display: block; color: var(--text); font-weight: 600; }
+.mac-checks li { word-break: break-word; }
 .mac-narrow { flex: 1; overflow-y: auto; }
 .mac-narrow > .screen { max-width: 760px; margin: 0 auto; padding: var(--s-4); }
 
 /* The dashboard */
 .mac-dashboard { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-3) 0; }
 .mac-dashboard.empty > .mac-dock { flex: none; }
+/* The agent is not reached: what is shown is what was last heard, and is drawn as that. */
+.mac-dashboard.stale > :not(.mac-runs) { opacity: 0.6; transition: opacity 0.2s; }
 .mac-dashboard.empty { padding-bottom: var(--s-2); }
 .mac-dashboard.empty .mac-gate { flex: 1; justify-content: center; }
 
 /* The runs: the one shown lit and in sight, the rest a click away */
 .mac-runs { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; height: 28px; }
-.mac-runs-count { font: 600 11px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin-right: var(--s-1); white-space: nowrap; }
+.mac-runs-count { height: 24px; padding: 0 6px; border-radius: 6px; font: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; display: inline-flex; align-items: center; }
+button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
+.mac-run-day { flex: none; align-self: center; width: 1px; height: 14px; margin: 0 5px; background: var(--rule-2); }
 .mac-runs-fade { position: relative; flex: 0 1 auto; min-width: 0; display: flex; }
 .mac-runs-fade::before, .mac-runs-fade::after { content: ''; position: absolute; top: 0; bottom: 0; width: 36px; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 1; }
 .mac-runs-fade::before { left: 0; background: linear-gradient(to right, var(--canvas), transparent); }
@@ -159,7 +197,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-runs-fade.before::before, .mac-runs-fade.after::after { opacity: 1; }
 .mac-runs-list { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; position: relative; }
 .mac-runs-list::-webkit-scrollbar { display: none; }
-.mac-run { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 6px; font: 500 var(--fs-1) var(--mono); color: var(--text-2); white-space: nowrap; transition: background 0.12s, color 0.12s; }
+.mac-run { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 6px; font: var(--t-small); color: var(--text-2); white-space: nowrap; transition: background 0.12s, color 0.12s; }
 .mac-run:hover:not(:disabled):not(.shown) { background: var(--hover); color: var(--text); }
 .mac-run:disabled { color: var(--text-3); }
 .mac-run.shown { background: var(--picked); color: var(--text); font-weight: 600; box-shadow: var(--picked-edge); }
@@ -168,38 +206,74 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-runs .chip { margin-left: var(--s-1); }
 
 /* How the run stands, and what it has earned */
-.mac-statusbar { flex: none; display: flex; align-items: center; gap: var(--s-2) var(--s-5); padding: var(--s-2) var(--s-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); flex-wrap: wrap; min-height: 52px; }
+.mac-statusbar { flex: none; display: flex; align-items: center; gap: var(--s-2) var(--s-5); padding: var(--s-2) var(--s-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); flex-wrap: wrap; min-height: 60px; }
 .mac-statusbar.good { border-color: color-mix(in srgb, var(--live) 28%, var(--line)); }
 .mac-statusbar.warn { border-color: color-mix(in srgb, var(--paused) 40%, var(--line)); }
 .mac-statusbar.bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-.mac-standing { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mac-statusbar .title { font: 600 var(--fs-5)/1.1 var(--display); letter-spacing: 0.005em; white-space: nowrap; }
-.mac-statusbar .word { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-1) var(--ui); }
+.mac-statusbar.away { border-color: color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 6%, var(--surface-1)); }
+/* Another run is looked at: which, that it is not the capture, and the way back */
+.mac-away { flex: 1 0 100%; display: flex; align-items: center; gap: var(--s-2); padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid color-mix(in srgb, var(--info) 28%, transparent); color: var(--info); font-size: var(--fs-2); }
+.mac-away > span { flex: 1; min-width: 0; }
+.mac-away b { color: var(--text); font-weight: 600; }
+.mac-away small { font-size: inherit; color: var(--text-2); }
+.mac-standing { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mac-statusbar .title { font: var(--t-title); letter-spacing: 0.005em; white-space: nowrap; }
+.mac-statusbar .word { display: inline-flex; align-items: center; gap: 6px; font: var(--t-strong); font-size: var(--fs-1); }
 .mac-statusbar .word .dot { width: 7px; height: 7px; }
 .mac-statusbar.good .word .dot { animation: pulse 1.6s ease-in-out infinite; }
-.mac-kpis { display: flex; gap: var(--s-5); margin: 0; padding-left: var(--s-5); border-left: 1px solid var(--line); }
-.mac-kpis div { display: flex; flex-direction: column; gap: 2px; }
-.mac-kpis dt { font: 500 11px var(--ui); color: var(--text-2); white-space: nowrap; }
-.mac-kpis dd { font: 600 var(--fs-4)/1.1 var(--display); color: var(--tone, var(--text)); white-space: nowrap; }
-.mac-statusbar .facts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-left: auto; justify-content: flex-end; }
-.mac-statusbar .facts span { font: 500 var(--fs-1) var(--mono); color: var(--text-2); padding: 3px 8px; border-radius: 6px; background: var(--surface-2); white-space: nowrap; }
-.mac-statusbar .button { flex: none; }
-.mac-statusbar .facts + .button { margin-left: 0; }
-.mac-statusbar > .button { margin-left: auto; }
-.mac-statusbar .facts:not(:empty) + .button { margin-left: 0; }
+/* What the run has earned leads; how it is going is one quiet line under it. */
+.mac-earned { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s-5); min-width: 0; padding-left: var(--s-5); border-left: 1px solid var(--line); }
+.mac-kpis { display: flex; gap: var(--s-5); margin: 0; }
+.mac-kpis div { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; column-gap: var(--s-2); row-gap: 1px; }
+.mac-kpis dt { grid-column: 1 / -1; font: var(--t-small); color: var(--text-2); white-space: nowrap; }
+.mac-kpis dd { font: var(--t-kpi); color: var(--tone, var(--text)); white-space: nowrap; }
+.mac-kpis dd.beside { font: 600 var(--fs-1)/1 var(--ui); color: var(--text-2); cursor: help; }
+.mac-kpis dd.beside.good { color: var(--live); }
+.mac-kpis dd.beside.warn { color: var(--paused); }
+.mac-statusbar .facts { display: flex; flex-wrap: wrap; margin-left: auto; font: 500 var(--fs-1)/1.4 var(--mono); color: var(--text-2); }
+.mac-statusbar .facts span { white-space: nowrap; }
+.mac-statusbar .facts span + span::before { content: '·'; margin: 0 8px; color: var(--text-3); }
+/* Something is wrong: why, and the log */
+.mac-trouble { display: flex; align-items: center; gap: var(--s-2); max-width: 46%; padding: 6px 6px 6px 10px; border-radius: var(--r-s); font-size: var(--fs-1); line-height: 1.4; color: var(--text);
+  background: color-mix(in srgb, var(--tone) 10%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent); }
+.mac-trouble > .icon { color: var(--tone); }
+.mac-trouble > span { flex: 1; min-width: 0; }
+.mac-trouble .button { flex: none; }
 
-/* The side column has the window's whole height; the views and the dock share what is beside it. */
 .mac-main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--s-2); }
-.mac-side { grid-column: 1; grid-row: 1 / span 2; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-2); padding-right: 2px; }
+.mac-side { grid-column: 1; grid-row: 1 / span 2; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
 .mac-views { grid-column: 2; grid-row: 1; }
 .mac-main > .mac-dock { grid-column: 2; grid-row: 2; }
-.mac-side > .card { flex: none; }
+.mac-side > .card { flex: none; padding: var(--s-2) var(--s-3); gap: 6px; }
+.mac-side .rows > * { padding: 3px 0; }
+.mac-side .chances span { padding: 4px 8px; gap: 1px; }
+.mac-side .totals-head b { font-size: var(--fs-4); }
+.mac-side .card .note { font-size: var(--fs-1); line-height: 1.4; }
 .mac-controls .mac-control-row { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; }
 .mac-controls .mac-control-row .label { flex: 1; font-size: var(--fs-2); color: var(--text); }
 .mac-controls .mac-control-row .label small { color: var(--text-3); font-size: var(--fs-1); }
-.mac-controls .note { font-size: var(--fs-1); }
-.mac-actions { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.mac-control-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); }
+.mac-control-pair label { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; font-size: var(--fs-2); min-width: 0; }
+.mac-control-pair label > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mac-control-pair label small { color: var(--text-3); font-size: var(--fs-1); }
+.mac-actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding-top: var(--s-2); border-top: 1px solid var(--line); }
 .mac-actions .button { padding: 0 6px; min-width: 0; }
+/* While another run is looked at, the controls say whose they are. */
+.mac-controls.away { border-color: color-mix(in srgb, var(--live) 30%, var(--line)); }
+.mac-app .card h3.mac-controls-of { color: var(--text); gap: 6px; }
+.mac-controls-of small { margin-left: auto; font: var(--t-small); letter-spacing: 0; text-transform: none; color: var(--text-2); }
+/* No capture: the one thing to do */
+.mac-app .mac-controls.idle h3 { font: var(--t-emphasis); letter-spacing: 0; text-transform: none; color: var(--text); }
+/* This wave, in the column's width */
+.mac-pairs { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--s-4); margin: 0; }
+.mac-pairs div { display: flex; justify-content: space-between; gap: var(--s-2); padding: 3px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-2); }
+.mac-pairs dt { color: var(--text-2); white-space: nowrap; }
+.mac-pairs dd { text-align: right; white-space: nowrap; }
+.mac-pairs dd.lit { color: var(--info); }
+.mac-lines { display: flex; flex-direction: column; gap: 3px; margin: 0; }
+.mac-lines div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-1); line-height: 1.45; }
+.mac-lines dt { color: var(--text-2); }
+.mac-lines dd { overflow-wrap: anywhere; }
 
 /* The views: the groups, a group's views, and what steps through them */
 .mac-views { min-height: 0; display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
@@ -236,9 +310,15 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 /* A view that is one chart has the whole of the stage. */
 .mac-view-body.sole { display: flex; overflow: hidden; }
 .mac-view-body.sole .blocks { flex: 1; min-height: 0; }
-.mac-view-body.sole .chart { flex: 1; min-height: 0; }
+/* No card inside the pane for the one thing in it. */
+.mac-view-body.sole .chart { flex: 1; min-height: 0; background: none; border: 0; border-radius: 0; padding: 0 0 var(--s-1); }
 .mac-view-body.sole .plot { flex: 1; min-height: 160px; height: auto; }
-.mac-view-body .empty { margin: auto; }
+.mac-view-body > .empty { margin: auto; max-width: 440px; }
+.mac-view-body:has(> .empty) { display: flex; }
+/* The view before, while the one asked for is on its way */
+.mac-view-body.waiting { opacity: 0.45; transition: opacity 0.15s 0.1s; pointer-events: none; }
+/* Sections folded keep their own height beside one that is open. */
+.mac-view-body .sections { align-items: start; }
 .mac-detail { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: var(--s-2); background: var(--surface-1); border-top: 1px solid var(--line-2); padding: var(--s-2) var(--s-3) var(--s-3); animation: rise 0.12s ease-out; }
 .mac-detail header { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .mac-detail header b { font: 600 var(--fs-3) var(--display); }
@@ -261,9 +341,13 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-dock.folded .mac-dock-tabs button.on::after { background: transparent; }
 .mac-dock-tabs small { font: 500 10px var(--mono); letter-spacing: 0; padding: 1px 5px; border-radius: 8px; background: var(--surface-3); color: var(--text-2); }
 .tab-mark { width: 6px; height: 6px; border-radius: 50%; background: var(--paused); }
-.mac-find { width: 150px; height: 24px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--canvas); color: var(--text); font: var(--fs-1) var(--ui); }
-.mac-find::placeholder { color: var(--text-3); }
-.mac-find:focus-visible { outline: 2px solid var(--info); outline-offset: 0; }
+.mac-find { display: inline-flex; align-items: center; gap: 6px; width: 160px; height: 24px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--canvas); color: var(--text-3); }
+.mac-find .icon, .text-button .icon { width: 13px; height: 13px; }
+.mac-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: var(--fs-1) var(--ui); }
+.mac-find input::placeholder { color: var(--text-3); }
+.mac-find:focus-within { outline: 2px solid var(--info); outline-offset: 0; }
+.mac-dock-edge:focus-visible { outline: none; }
+.mac-dock-edge:focus-visible::after { opacity: 1; background: var(--info); }
 .mac-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--s-1) var(--s-3) var(--s-2); }
 .mac-scroll .table { font-size: 12px; }
 .mac-scroll .events li { grid-template-columns: 48px 1fr; font-size: var(--fs-2); padding: 3px 0; gap: var(--s-3); }
@@ -272,7 +356,9 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-log { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2) var(--s-3); font: 12px/1.55 var(--mono); color: var(--text-2); -webkit-user-select: text; user-select: text; }
 .mac-log:focus-visible { outline: none; }
 .mac-log.static { padding: 0; overflow: visible; }
-.mac-log p { white-space: pre-wrap; word-break: break-word; padding: 0 4px; border-radius: 3px; }
+/* A line that wraps stays under its own text. */
+.mac-log p { white-space: pre-wrap; word-break: break-word; padding: 0 4px 0 calc(4px + 3ch); text-indent: -3ch; border-radius: 3px; }
+.mac-log p.found { background: color-mix(in srgb, var(--paused) 20%, transparent); transition: background 0.4s; }
 .mac-log p:hover { background: var(--hover); }
 .mac-log p.warning { color: var(--paused); }
 .mac-log p.problem { color: var(--bad); }
@@ -281,14 +367,16 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-log p.quiet-line { color: var(--text-3); font-family: var(--ui); }
 .mac-log p.quiet-line:hover { background: none; }
 .mac-log time { color: var(--text-3); margin-right: 10px; }
-.mac-log em { font-style: normal; color: var(--info); margin-right: 10px; display: inline-block; min-width: 62px; }
+.mac-log em { font-style: normal; color: var(--info); margin-right: 10px; display: inline-block; min-width: 62px; text-indent: 0; }
 .mac-log-latest { position: absolute; right: 16px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 12px; border-radius: var(--r-pill); background: var(--text); color: var(--canvas); font: 600 var(--fs-1) var(--ui); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 .mac-log-latest:hover { filter: brightness(1.08); }
 
-.mac-footer { flex: none; display: flex; align-items: center; gap: 16px; height: 30px; white-space: nowrap; overflow: hidden; font: var(--fs-1) var(--mono); color: var(--text-3); padding: 0 var(--s-1); }
+.mac-footer { flex: none; display: flex; align-items: center; gap: 12px; height: 28px; white-space: nowrap; overflow: hidden; font: var(--fs-1) var(--mono); color: var(--text-3); padding: 0 var(--s-1); }
 .mac-footer > span { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .mac-footer > span:first-child, .mac-footer > .grow { flex: none; }
 .mac-footer > .grow { flex: 1; }
+.mac-footer > span[title] { cursor: help; }
+.mac-footer > span:not(.grow) + span:not(.grow)::before { content: '·'; margin-right: 12px; color: var(--rule-2); }
 .mac-footer .text-button { font-family: var(--ui); flex: none; }
 .mac-help { width: min(560px, calc(100vw - 48px)) !important; }
 .mac-help dl { display: grid; gap: 8px; font-size: var(--fs-2); }
@@ -382,12 +470,12 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
   .mac-main > .mac-dock { grid-column: 1 / -1; }
 }
 @media (max-width: 1100px) {
-  .mac-statusbar .facts { display: none; }
-  .mac-statusbar .facts + .button { margin-left: auto; }
-  .mac-kpis { gap: var(--s-4); padding-left: var(--s-4); }
+  .mac-kpis { gap: var(--s-4); }
+  .mac-earned { padding-left: var(--s-4); }
+  .mac-trouble { max-width: none; flex: 1 0 100%; margin-left: 0; }
   .mac-history { grid-template-columns: 320px minmax(0, 1fr); }
   .mac-start > .screen { columns: 1; max-width: 640px; }
-  .mac-find { width: 110px; }
+  .mac-find { width: 120px; }
 }
 @media (max-width: 860px) {
   .mac-agent { grid-template-columns: minmax(0, 520px); }

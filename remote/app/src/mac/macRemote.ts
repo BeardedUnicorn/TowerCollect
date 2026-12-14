@@ -89,7 +89,9 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
     const patch = (part: Partial<RemoteData>) => setData((before) => ({ ...before, ...part }));
     const stops = [
       connection.onState((link) => {
-        setMac((before) => ({ ...before, link, ...(link.up ? {} : { frames: emptyFrames, log: [] }) }));
+        // What was last heard stays on the screen while the agent is looked for again (the window
+        // says it is not reached); the tool's next hello starts the frames and the log afresh.
+        setMac((before) => ({ ...before, link }));
         patch({ connected: link.up });
       }),
       connection.watch(macBranch.agent, (value) => {

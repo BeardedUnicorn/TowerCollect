@@ -93,7 +93,42 @@ function AgentScreen({ remote, data, onLog }: { remote: Remote; data: MacData; o
   );
 }
 
-export function MacApp({ remote, data, viewer, initialTab, setup = null }: { remote: Remote; data: MacData; viewer: MacViewer; initialTab?: MacTab; setup?: SetupActions | null }) {
+/// The agent is not found, and nothing has been heard from one yet. It is looked for every moment
+/// or two; when that has gone on a while, the screen says what to look at.
+function NoAgent({ why, onSetup, onRetry }: { why?: string; onSetup?: () => void; onRetry?: () => void }) {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), 15_000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="mac-gate">
+      <Mark className="waiting" />
+      <h2>{long ? 'The agent is not answering' : 'Looking for the agent on this Mac'}</h2>
+      <p className="note">{long ? 'TowerCollect starts its agent by itself, and it has not come up. It still tries every moment or two.' : 'TowerCollect starts one by itself in a moment.'}</p>
+      {long && (
+        <ul className="mac-checks">
+          {why && <li><b>What it says</b>{capitalised(why)}.</li>}
+          <li><b>The folder and its tools</b>The agent runs from the TowerCollect folder with Node.js: Setup shows whether both are found.</li>
+          <li><b>Its own log</b>~/Library/Application Support/towercollect/agent-app.log has what the agent said as it started.</li>
+        </ul>
+      )}
+      {!long && why && <p className="note quiet">{capitalised(why)}</p>}
+      <div className="mac-gate-buttons">
+        {onSetup && <button type="button" className={'button' + (long ? ' solid' : '')} onClick={onSetup}>Open Setup</button>}
+        {long && onRetry && <button type="button" className="button" onClick={onRetry}>Try again now</button>}
+      </div>
+    </div>
+  );
+}
+
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/\.$/, '');
+
+export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry }: {
+  remote: Remote; data: MacData; viewer: MacViewer; initialTab?: MacTab; setup?: SetupActions | null;
+  /// Looks for the agent again at once (it is looked for every moment or two as it is).
+  onRetry?: () => void;
+}) {
   // The screen is left as it was; one asked for by name (the fixture's, a test's) is opened on instead.
   const [kept, keep] = useKept<MacTab>('screen', 'dashboard', (value) => tabs.some((each) => each.id === value));
   const [asked, setAsked] = useState<MacTab | null>(initialTab ?? null);
@@ -101,8 +136,14 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null }: { rem
   const setTab = useCallback((next: MacTab) => { setAsked(null); keep(next); }, [keep]);
   // What the dashboard's keys have chosen is the window's, so another screen and back loses nothing.
   const dash = useState<DashUi>(startUi);
-  const now = standing(remote.data);
+  // (The phone's words for a lost line are of a database and a phone's connection.)
+  const now = data.link.up ? standing(remote.data) : { tone: 'bad' as const, text: 'Agent not reached' };
   useTextSize();
+  // Whether anything has been heard from an agent: with the link lost after that, the screens stay
+  // as they were last heard, and say so.
+  const heard = data.agent != null || data.frames.hello != null || remote.data.historyLoaded;
+  const lost = !data.link.up && heard;
+  const why = data.link.up ? undefined : data.link.why;
   // The capture running, for the setup's check of whose permissions it has.
   const capturePid = data.agent?.shown?.mode === 'capture' ? data.agent.shown.pid : null;
   const checks = useSetup(setup, capturePid, tab === 'setup' ? 2000 : 30_000);
@@ -136,16 +177,9 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null }: { rem
   let body: ReactNode;
   if (tab === 'setup' && setup) {
     body = <Setup state={checks.state} failed={checks.failed} checkedAt={checks.checkedAt} actions={setup} onCheck={() => void checks.check()} onDone={() => setTab('dashboard')} />;
-  } else if (!data.link.up) {
-    body = (
-      <div className="mac-gate">
-        <Mark className="waiting" />
-        <h2>Looking for the agent on this Mac</h2>
-        <p className="note">{data.link.why ?? 'TowerCollect starts one by itself in a moment.'}</p>
-        {setup && <button type="button" className="button" onClick={() => setTab('setup')}>Open Setup</button>}
-      </div>
-    );
-  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} onStart={() => setTab('start')} />;
+  } else if (!data.link.up && !heard) {
+    body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
+  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
   else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start onStarted={() => setTab('dashboard')} /></div>;
   else if (tab === 'history') body = <MacHistory shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else body = <AgentScreen remote={remote} data={data} onLog={toAgentLog} />;
@@ -163,14 +197,21 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null }: { rem
             ))}
           </nav>
           <span className="grow" data-tauri-drag-region />
-          <button type="button" className={'status ' + now.tone} onClick={() => setTab('dashboard')} title="Open the dashboard"><i className="dot" /><span>{now.text}</span></button>
+          {/* (The dashboard says how the run stands itself, at more length.) */}
+          {tab !== 'dashboard' && <button type="button" className={'status ' + now.tone} onClick={() => setTab('dashboard')} title="Open the dashboard"><i className="dot" /><span>{now.text}</span></button>}
           <PhoneLink remote={remote} data={data} compact />
         </header>
-        {data.agent?.phoneLink.status === 'failed' && data.agent.phoneLink.why && tab !== 'agent' && (
+        {lost && tab !== 'setup' && (
+          <div className="mac-banner" role="status">
+            <Notice tone="warn"><b>Reconnecting to the agent…</b> What is shown is what it last said{why ? ` (${why})` : ''}. Nothing can be asked of the run until it answers.</Notice>
+          </div>
+        )}
+        {!lost && data.agent?.phoneLink.status === 'failed' && data.agent.phoneLink.why && tab !== 'agent' && (
           <div className="mac-banner"><Notice tone="warn">The phone link is off: {data.agent.phoneLink.why}</Notice></div>
         )}
-        <main className="mac-body">{body}</main>
-        <Toasts />
+        <main className={'mac-body' + (lost ? ' lost' : '')}>{body}</main>
+        {/* A control says for itself that it is waiting: only a failure, or an answer in words, is said here. */}
+        <Toasts only={(command) => command.state === 'failed' || (command.state === 'done' && !!command.message)} />
       </div>
     </RemoteContext.Provider>
   );

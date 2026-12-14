@@ -18,7 +18,11 @@ export function rowName(table: DashTable | undefined, row: number, noun: string)
 
 /// A table. `onPick` makes its rows tappable (a view whose rows are picked from); `picked` is
 /// the row in hand.
-export function Table({ table, onPick, picked }: { table: DashTable; onPick?: (row: number) => void; picked?: number }) {
+export function Table({ table, onPick, picked, hints }: {
+  table: DashTable; onPick?: (row: number) => void; picked?: number;
+  /// What a column's terse title means, said on hover: by the title as the tool writes it.
+  hints?: Record<string, string>;
+}) {
   const rows = table.rows ?? [];
   // The row picked is kept in sight, as the terminal keeps the row its keys are on.
   const box = useRef<HTMLDivElement>(null);
@@ -41,7 +45,7 @@ export function Table({ table, onPick, picked }: { table: DashTable; onPick?: (r
         <thead>
           <tr>
             {cols.map(({ col, at: index }) => (
-              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: `${Math.min(col.w, 18)}ch` }}>{col.title}</th>
+              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title}</th>
             ))}
             {table.tailTitle !== undefined && <th>{table.tailTitle}</th>}
           </tr>

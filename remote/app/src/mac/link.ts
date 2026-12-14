@@ -27,12 +27,20 @@ export class MacConnection {
   private viewerReady: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  private finding = false;
   state: LinkState = { up: false, why: 'looking for the agent on this Mac' };
 
   constructor(private find: FindPlace, private retryMs = 1500) {}
 
   start() {
     this.closed = false;
+    void this.connect();
+  }
+
+  /// Looks for the agent now, not at the next try (it is looked for every moment or two as it is).
+  retry() {
+    if (this.closed || this.state.up || this.finding || this.socket) return;
+    if (this.timer) clearTimeout(this.timer);
     void this.connect();
   }
 
@@ -111,11 +119,14 @@ export class MacConnection {
   private async connect() {
     if (this.closed) return;
     let place: MacLinkPlace | null = null;
+    this.finding = true;
     try {
       place = await this.find();
     } catch {
       place = null;
     }
+    this.finding = false;
+    if (this.closed) return;
     if (!place) return this.again('the agent on this Mac is not running');
     if (place.v !== macLinkVersion) return this.again(`the agent speaks version ${place.v} of the Mac link, and this app ${macLinkVersion}: build both from one checkout`);
     const socket = new WebSocket(`ws://127.0.0.1:${place.port}`);
