@@ -72,6 +72,32 @@ describe('the Mac app\'s history', () => {
     expect(rows().length).toBe(5);
   });
 
+  it('sets a run beside the others of its kind: a Dissonant run, a tournament', () => {
+    const at = (day: number) => Date.UTC(2026, 10, day, 8);
+    const of = (id: string, day: number, more: object, wave = 2000): RunSummary => ({ id, folders: [id], started: at(day), lastAt: at(day) + 4 * 3_600_000, restarts: 0, live: false, battles: [{ ...battle(1, wave, 1000), began: at(day), ...more }] });
+    const kinds = [
+      of('d2', 9, { dissonant: 'Utility' }), of('d1', 8, { dissonant: 'Utility' }), of('a', 7, { dissonant: 'Attack' }), of('u', 6, {}),
+      of('t2', 5, { tournament: true, league: 'Gold', rank: 9, tier: 5 }, 700), of('t1', 4, { tournament: true, league: 'Gold', rank: 5, tier: 5 }, 913),
+    ];
+    const given = remote();
+    given.data = { ...given.data, history: kinds };
+    render(<RemoteContext.Provider value={given}><MacHistory shown={null} onOpen={() => {}} /></RemoteContext.Provider>);
+    const rows = within(screen.getByRole('list', { name: 'runs' })).getAllByRole('button');
+    const detail = () => screen.getByLabelText('the run picked');
+    // The Dissonant run without Utility has one other like it: not the one without Attack, nor the usual battle.
+    expect(rows[0].textContent).toContain('Dissonant Tier 7');
+    expect(detail().textContent).toContain('beside 1 other Dissonant run on Tier 7 without Utility');
+    fireEvent.click(rows[3]);
+    expect(detail().textContent).not.toContain('beside');
+    // A tournament has its rank and its wave, and the best of each.
+    fireEvent.click(rows[4]);
+    expect(detail().textContent).toContain('Gold League');
+    expect(within(detail()).getByText('best 5 in Gold')).toBeTruthy();
+    expect(within(detail()).getByText('best 913')).toBeTruthy();
+    fireEvent.click(rows[5]);
+    expect(within(detail()).getAllByText(/your best/).length).toBe(2);
+  });
+
   it('knows the run the dashboard shows by its tab, else the one being captured', () => {
     const data = (runs: Array<{ name: string; shown: boolean; live: boolean }> | null): MacData => ({
       link: { up: true }, agent: null, log: [], agentLog: [], events: [],

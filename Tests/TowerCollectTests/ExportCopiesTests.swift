@@ -124,6 +124,21 @@ import Testing
         #expect(saved(keeper.poll(battle: 1, now: began.addingTimeInterval(2))) != nil)
     }
 
+    @Test func theEventSaysTheBattlesKindWhenTheExportDoes() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        func kept(_ text: String, _ after: Double) throws -> [String: Any] {
+            FileManager.default.createFile(atPath: bench.export, contents: Data(text.utf8))
+            try? FileManager.default.setAttributes([.modificationDate: began.addingTimeInterval(after - 30)], ofItemAtPath: bench.export)
+            return try #require(saved(keeper.keep(.rewrite, battle: 1, now: began.addingTimeInterval(after)))).fields
+        }
+        #expect(try kept(#"{"CurrentWave":1,"RoundActiveBool":true,"DissonanceActive":true,"DissonanceSelected":3}"#, 0)["dissonant"] as? String == "Utility")
+        #expect(try kept(#"{"CurrentWave":2,"RoundActiveBool":true,"DissonanceActive":false,"DissonanceSelected":3}"#, 60)["dissonant"] as? Bool == false)
+        // With no battle on, the word is of the battle before; an older game's export has none.
+        #expect(try kept(#"{"CurrentWave":3,"RoundActiveBool":false,"DissonanceActive":true,"DissonanceSelected":3}"#, 120)["dissonant"] == nil)
+        #expect(try kept(#"{"CurrentWave":4,"RoundActiveBool":true}"#, 180)["dissonant"] == nil)
+    }
+
     @Test func theEventLineSaysWhatWasKept() throws {
         let bench = Bench()
         let keeper = ExportKeeper(folder: bench.run, path: bench.export)

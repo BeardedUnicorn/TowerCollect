@@ -58,6 +58,10 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     var tournament = false
     var league: String? = nil
     var rank: Int? = nil
+    /// A Dissonant run: the upgrade tab it goes without ("Utility"). Nil for a usual battle, and
+    /// for one no copy of the game's export has spoken of (`kindSaid` tells the two apart).
+    var dissonant: String? = nil
+    var kindSaid: Bool? = nil
     var gems = 0
     var upgradeLevels = 0
     var upgradeCost = 0.0
@@ -125,6 +129,13 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
             tournament = true
         case "tournamentRank":
             if let rank = facts.int("rank") { self.rank = rank }
+        case "exportSaved":
+            // The game's export, copied in this battle, says whether it is a Dissonant run. The
+            // first word stands: a copy made as the next battle starts comes before that
+            // battle's first wave, and is not of this one.
+            guard kindSaid != true else { return }
+            if let tab = facts.texts["dissonant"] { (dissonant, kindSaid) = (tab, true) }
+            else if facts.flags["dissonant"] == false { (dissonant, kindSaid) = (nil, true) }
         case "roundStats":
             // The game's account of the battle that has just ended: the last word on its coins.
             take(report: facts.report, from: .roundStats)

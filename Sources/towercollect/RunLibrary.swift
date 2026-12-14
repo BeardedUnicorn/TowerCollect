@@ -153,6 +153,7 @@ extension BattleSummary {
         enemies = later.enemies ?? enemies
         endedAt = later.endedAt
         endedBy = later.endedBy
+        if kindSaid != true { (dissonant, kindSaid) = (later.dissonant, later.kindSaid) }
         gems += later.gems
         upgradeLevels += later.upgradeLevels
         upgradeCost += later.upgradeCost
@@ -323,7 +324,8 @@ func digestFolder(_ path: String) -> FolderDigest? {
     for (index, coins) in rowCoins { battles[index].take(report: ["Coins Earned": coins], from: .rows) }
 
     // The events: how each battle ended, the game's account of it, its gems and upgrades.
-    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "tournament", "tournamentRank"]
+    var copiesRead: [Int: Int] = [:]
+    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "tournament", "tournamentRank", "exportSaved"]
     for object in jsonLines("\(path)/events.jsonl", having: counted.map { "\"kind\":\"\($0)\"" }) {
         guard let kind = object["kind"] as? String else { continue }
         let facts = EventFacts(kind: kind, fields: object)
@@ -333,6 +335,19 @@ func digestFolder(_ path: String) -> FolderDigest? {
         case "battleStarted":
             if let at = facts.at, let first = battles.first, at <= first.began { digest.startSeen = true }
             if battles.isEmpty { digest.startSeen = true }
+        case "exportSaved":
+            guard let at = facts.at, let index = battle(at: at), battles[index].kindSaid != true else { continue }
+            if object["dissonant"] == nil {
+                // A copy kept before the event said the battle's kind (2026-12-13): the copy
+                // itself says it. One is read for a battle, and the digest is kept.
+                // (Three at the most: an older game's export never says, and each is 380 kB.)
+                guard copiesRead[index, default: 0] < 3, let file = object["file"] as? String else { continue }
+                copiesRead[index, default: 0] += 1
+                guard let said = readGameExport("\(path)/\(file)")?.battleKindSaid else { continue }
+                (battles[index].dissonant, battles[index].kindSaid) = (said.isEmpty ? nil : said, true)
+            } else {
+                battles[index].take(facts)
+            }
         default:
             guard let at = facts.at, let index = battle(at: at) else { continue }
             battles[index].take(facts)
@@ -359,7 +374,7 @@ func folderDigests(under root: String, except live: String?, cacheFolder: String
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    var version = 4
+    var version = 5
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

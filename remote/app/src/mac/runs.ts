@@ -2,7 +2,7 @@
 // for the comparisons the window draws (the dashboard's "vs usual", the history's chart and its
 // differences, Start's "what to expect"). Coins an hour are of real time, as the dashboard's are.
 
-import type { RunSummary } from '@towercollect/protocol';
+import type { BattleSummary, RunSummary, TournamentStanding } from '@towercollect/protocol';
 
 const hourMs = 3_600_000;
 /// A run shorter than this says nothing of what a tier earns an hour.
@@ -42,21 +42,67 @@ export function perHourOf(run: RunSummary): number | null {
   return coins == null || length < shortRunMs ? null : coins / (length / hourMs);
 }
 
-export interface Usual { runs: number; perHour: number | null; coins: number | null; cells: number | null; gems: number | null; length: number | null; bestWave: number; lastAt: number }
+// MARK: - The kind of a run
+
+/// The upgrade tab a Dissonant run goes without, as the app's Start names them.
+export type Tab = 'attack' | 'defense' | 'utility' | 'weapons';
+const tabNames: Record<Tab, string> = { attack: 'Attack', defense: 'Defense', utility: 'Utility', weapons: 'Ultimate Weapons' };
+
+/// A tab from any of the ways it is said: the tool's ("Utility", "Ultimate Weapons"), Start's
+/// ('utility', 'weapons'). Null for none said ("on", 'keep': a Dissonant run, its tab not known).
+export function tabOf(said: string | null | undefined): Tab | null {
+  const word = (said ?? '').trim().toLowerCase();
+  if (word.startsWith('ultimate') || word === 'weapons') return 'weapons';
+  return word === 'attack' || word === 'defense' || word === 'utility' ? word : null;
+}
+export const tabName = (tab: Tab) => tabNames[tab];
+
+/// What a run is: a usual battle, a Dissonant run (and the tab it goes without, where known), or a
+/// tournament (and its league). The figures of one kind are never set beside another's.
+export interface Kind { kind: 'battle' | 'dissonant' | 'tournament'; tab?: Tab | null; league?: string | null }
+
+export function kindOfBattle(battle: Pick<BattleSummary, 'tournament' | 'league' | 'dissonant'> | undefined): Kind {
+  if (battle?.tournament) return { kind: 'tournament', league: battle.league ?? null };
+  if (battle?.dissonant) return { kind: 'dissonant', tab: tabOf(battle.dissonant) };
+  return { kind: 'battle' };
+}
+
+/// A run's kind: its last battle's (a run is started as one kind).
+export const kindOf = (run: RunSummary): Kind => kindOfBattle(run.battles[run.battles.length - 1]);
+
+/// Whether a run is of the kind asked for. A Dissonant run asked for with no tab is any of them.
+function isOf(run: RunSummary, asked: Kind): boolean {
+  const kind = kindOf(run);
+  if (kind.kind !== asked.kind) return false;
+  return asked.kind !== 'dissonant' || asked.tab == null || kind.tab === asked.tab;
+}
+
+/// A kind and its tier in a few words: "Tier 6"; "Dissonant Tier 6 without Utility" in full,
+/// "Dissonant Tier 6" plainly, "Dissonant T6" where there is little room.
+export function kindWords(kind: Kind, tier: number | null, how: 'full' | 'plain' | 'short' = 'full'): string {
+  if (kind.kind === 'tournament') return kind.league ? `${kind.league} League` : 'Tournament';
+  if (kind.kind !== 'dissonant') return tier != null ? `Tier ${tier}` : '';
+  const on = tier != null ? (how === 'short' ? `T${tier}` : `Tier ${tier}`) : '';
+  return ['Dissonant', on, how === 'full' && kind.tab ? `without ${tabName(kind.tab)}` : ''].filter(Boolean).join(' ');
+}
+
+export interface Usual { runs: number; perHour: number | null; coins: number | null; cells: number | null; gems: number | null; length: number | null; bestWave: number; bestAt: number | null; lastAt: number }
 
 const mean = (values: number[]) => (values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length);
 
-/// What the finished runs on a tier come to, taken together; null where there is none. `except`
-/// is a run left out (the one being compared with the rest).
-export function usualOn(history: RunSummary[], tier: number | null, except?: string): Usual | null {
-  if (tier == null) return null;
-  const runs = history.filter((run) => !run.live && run.id !== except && tierOf(run) === tier && !run.battles.some((battle) => battle.tournament));
+/// What the finished runs of one kind on a tier come to, taken together; null where there is none.
+/// `kind` is a usual battle unless said. `except` is a run left out (the one being compared with
+/// the rest).
+export function usualOn(history: RunSummary[], tier: number | null, { kind = { kind: 'battle' }, except }: { kind?: Kind; except?: string } = {}): Usual | null {
+  if (tier == null || kind.kind === 'tournament') return null;
+  const runs = history.filter((run) => !run.live && run.id !== except && tierOf(run) === tier && !run.battles.some((battle) => battle.tournament) && isOf(run, kind));
   if (runs.length === 0) return null;
+  const best = runs.reduce((most, run) => (bestWaveOf(run) > bestWaveOf(most) ? run : most));
   const numbers = <T,>(of: (run: RunSummary) => T | null) => runs.map(of).filter((value): value is T => value != null) as number[];
   return {
     runs: runs.length,
     perHour: mean(numbers(perHourOf)), coins: mean(numbers(coinsOf)), cells: mean(runs.map(cellsOf)), gems: mean(runs.map(gemsOf)), length: mean(runs.map(lengthOf)),
-    bestWave: runs.reduce((most, run) => Math.max(most, bestWaveOf(run)), 0),
+    bestWave: bestWaveOf(best), bestAt: bestWaveOf(best) > 0 ? best.started : null,
     lastAt: runs.reduce((latest, run) => Math.max(latest, run.started), 0),
   };
 }
@@ -79,4 +125,54 @@ export function differenceOf(value: number | null | undefined, usual: number | n
 /// The tiers the history has runs on, the lowest first.
 export function tiersIn(history: RunSummary[]): number[] {
   return [...new Set(history.map(tierOf).filter((tier): tier is number => tier != null))].sort((a, b) => a - b);
+}
+
+// MARK: - Tournaments
+
+/// The leagues, the lowest first (the game's LeagueID order: the tool's `tournamentLeagues`).
+export const leagues = ['Copper', 'Silver', 'Gold', 'Platinum', 'Champion', 'Legend', 'Mythic'];
+const leagueRank = (league: string | null | undefined) => (league ? leagues.findIndex((each) => each.toLowerCase() === league.toLowerCase()) : -1);
+
+export interface TournamentBest {
+  /// The highest league reached.
+  league: string | null;
+  /// The best (lowest) rank in the league now played in, or in the highest with a rank known.
+  rank: { rank: number; league: string | null } | null;
+  /// The highest wave reached in a tournament, and the league it was in.
+  wave: { wave: number; league: string | null } | null;
+  /// How many tournaments are known of, and when the last recorded one was played.
+  entered: number;
+  lastAt: number | null;
+}
+
+/// The wave a battle got to: where it ended, or the last wave read.
+const reached = (battle: BattleSummary) => Math.max(battle.endedAt ?? 0, battle.lastWave);
+
+/// The best of the tournaments known: those the game's export lists (`standing.results`) and those
+/// recorded here. One in both (the same league and wave) is counted once. Null where none is known.
+export function tournamentBest(history: RunSummary[], standing?: TournamentStanding | null): TournamentBest | null {
+  const recorded = history.flatMap((run) => run.battles).filter((battle) => battle.tournament);
+  const entries: Array<{ league: string | null; wave: number; rank: number | null }> = (standing?.results ?? []).map((result) => ({ league: result.league ?? null, wave: result.wave, rank: result.rank > 0 ? result.rank : null }));
+  for (const battle of recorded) {
+    const wave = reached(battle), league = battle.league ?? null;
+    const same = entries.find((entry) => entry.wave === wave && (entry.league == null || league == null || leagueRank(entry.league) === leagueRank(league)));
+    if (same) { same.rank ??= battle.rank ?? null; same.league ??= league; }
+    else entries.push({ league, wave, rank: battle.rank ?? null });
+  }
+  const named = [standing?.highestLeague, standing?.league, ...entries.map((entry) => entry.league)].filter((league): league is string => leagueRank(league) >= 0);
+  if (entries.length === 0 && named.length === 0) return null;
+  const league = named.reduce<string | null>((best, each) => (leagueRank(each) > leagueRank(best) ? each : best), null);
+  // Ranks are of a league: the best is looked for in the one played in now, then down from the highest.
+  const ranked = entries.filter((entry): entry is { league: string | null; wave: number; rank: number } => entry.rank != null);
+  const inOrder = [standing?.league ?? null, ...[...leagues].reverse(), null];
+  const where = inOrder.find((each) => ranked.some((entry) => leagueRank(entry.league) === leagueRank(each)));
+  const rank = where === undefined ? null : ranked.filter((entry) => leagueRank(entry.league) === leagueRank(where)).reduce((best, entry) => (entry.rank < best.rank ? entry : best));
+  const wave = entries.length === 0 ? null : entries.reduce((best, entry) => (entry.wave > best.wave ? entry : best));
+  return {
+    league,
+    rank: rank ? { rank: rank.rank, league: rank.league } : null,
+    wave: wave && wave.wave > 0 ? { wave: wave.wave, league: wave.league } : null,
+    entered: entries.length,
+    lastAt: recorded.length === 0 ? null : recorded.reduce((latest, battle) => Math.max(latest, battle.began), 0),
+  };
 }

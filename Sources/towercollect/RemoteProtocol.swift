@@ -351,6 +351,8 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var tournament: Bool? = nil
     var league: String? = nil
     var rank: Int? = nil
+    /// A Dissonant run: the tab it goes without ("Utility"). Absent for any other battle.
+    var dissonant: String? = nil
     var gems: Int
     var upgradeLevels: Int
     var upgradeCost: Double
@@ -382,6 +384,7 @@ struct RemoteBattle: Codable, Sendable, Equatable {
             league = battle.league
             rank = battle.rank
         }
+        dissonant = battle.dissonant
         gems = battle.gems
         upgradeLevels = battle.upgradeLevels
         upgradeCost = battle.upgradeCost

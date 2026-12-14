@@ -547,6 +547,16 @@ func exportReadRefused(_ path: String) -> Bool {
 let exportRefusedText = "macOS refuses to let the game's export be read (it is another app's data): in System Settings, "
     + "Privacy & Security, give the app that started the tool (TowerCollect, or the terminal) App Data or Full Disk Access, and start it again"
 
+extension GameExport {
+    /// What the export says of the kind of the battle it was written in: the tab a Dissonant run
+    /// goes without ("Utility"), "" for a usual battle, nil where it does not say (an older game's
+    /// export, or one written with no battle on, whose word is of the battle before).
+    var battleKindSaid: String? {
+        guard saysDissonance, roundActive != false else { return nil }
+        return dissonant?.name ?? ""
+    }
+}
+
 func readGameExport(_ path: String) -> GameExport? {
     guard let at = modifiedAt(path), let data = FileManager.default.contents(atPath: path),
           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
