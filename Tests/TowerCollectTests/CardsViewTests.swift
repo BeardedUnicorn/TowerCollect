@@ -126,6 +126,22 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
         #expect(model.battles[1].exports == ["/runs/b/exports/b2-start.json"])
     }
 
+    @Test func aRewriteInTheNextBattlesSetUpAndItsCardsAreTheNextBattles() {
+        let model = CaptureModel()
+        model.folder = "/runs/a"
+        model.take(EventFacts(kind: "upgradePreset", fields: ["to": "Farm", "cardPreset": "Farm"]))
+        play(model, waves: 1...10)
+        model.take(EventFacts(kind: "battleEnded", fields: ["wave": 11, "killedBy": "Boss"]))
+        saved(model, "end", "exports/b1-end.json")
+        // The phone switched the cards; the game rewrote its export in the next battle's set-up.
+        model.take(EventFacts(kind: "exportSaved", fields: ["why": "rewrite", "battle": 2, "file": "exports/b2-rewrite.json", "cardPreset": "Push"]))
+        model.battleBegins()
+        play(model, waves: 1...5)
+        #expect(model.battles.count == 2)
+        #expect(model.battles[0].exports == ["/runs/a/exports/b1-end.json"] && model.battles[1].exports == ["/runs/a/exports/b2-rewrite.json"])
+        #expect(model.battles[0].cardPreset == "Farm" && model.battles[1].cardPreset == "Push")
+    }
+
     @Test func aStartCopyOfABattleCarriedOnStaysWithIt() {
         let model = CaptureModel()
         model.folder = "/runs/a"

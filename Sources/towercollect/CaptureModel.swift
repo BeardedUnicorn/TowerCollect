@@ -422,6 +422,8 @@ final class CaptureModel {
     var battles: [BattleSummary] = []
     /// Copies of the game's export taken before the wave that says which battle they are of.
     var exportsAhead: [String] = []
+    /// The card preset said before the next battle's first wave: that battle's, once it has one.
+    var cardsAhead: String? = nil
     /// The copies of the export the Cards and Perks view has read, by path (CardsView.swift).
     var exportCache: [String: GameExport] = [:]
     /// The catalogs the view names cards and perks by: cards.json's and perks.json's (a test gives its own).

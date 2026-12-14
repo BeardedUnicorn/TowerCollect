@@ -521,11 +521,27 @@ extension CaptureModel {
         if !battles.isEmpty { battles[battles.count - 1].take(facts) }
         if facts.kind == "exportSaved", let path = facts.texts["path"] ?? facts.texts["file"].map({ folder.isEmpty ? $0 : "\(folder)/\($0)" }) {
             // A copy taken as a battle starts comes before that battle's first wave: it waits for
-            // the wave, which says whether it is of a new battle or of the one carried on.
-            if facts.texts["why"] == "start" || battles.isEmpty { exportsAhead.append(path) }
+            // the wave, which says whether it is of a new battle or of the one carried on. So does
+            // any copy but the end's once the battle in hand has ended (a rewrite in the next
+            // battle's set-up is of the next battle).
+            if aheadOfNextBattle(facts) { exportsAhead.append(path) }
             else { battles[battles.count - 1].exports = (battles[battles.count - 1].exports ?? []) + [path] }
         }
+        // The card preset in use, as an export or the choice of upgrades says it: the newest word
+        // stands. The game changes it only between battles, so a word once a battle has ended is
+        // the next battle's.
+        if ["exportSaved", "gameExport", "upgradePreset"].contains(facts.kind), let cards = facts.texts["cardPreset"], !cards.isEmpty {
+            if battles.isEmpty || facts.texts["why"] == "start" || battles[battles.count - 1].endedAt != nil { cardsAhead = cards }
+            else { battles[battles.count - 1].cardPreset = cards }
+        }
         if facts.kind == "relaunched" { relaunches = max(relaunches, facts.int("count") ?? 0) }
+    }
+
+    /// Whether an export copy waits for the next first wave: a start copy, any copy with no battle
+    /// yet, and any but the end's once the battle in hand has ended.
+    private func aheadOfNextBattle(_ facts: EventFacts) -> Bool {
+        let why = facts.texts["why"]
+        return why == "start" || battles.isEmpty || (battles[battles.count - 1].endedAt != nil && why != "end")
     }
 
     /// A wave has been recorded (or given again with its count): the battle it is of takes it.
@@ -537,6 +553,10 @@ extension CaptureModel {
         if !exportsAhead.isEmpty {
             battles[index].exports = (battles[index].exports ?? []) + exportsAhead
             exportsAhead = []
+        }
+        if let cards = cardsAhead {
+            battles[index].cardPreset = cards
+            cardsAhead = nil
         }
         battles[index].lastWave = max(battles[index].lastWave, wave.wave)
         if wave.tournament { battles[index].tournament = true }

@@ -201,6 +201,23 @@ final class MadeUpRuns {
         #expect(charted.course.map(\.wave) == [1, 50, 100, 150, 200, 210] && charted.cardPreset == "Push")
     }
 
+    @Test func aCardPresetSwitchedBetweenBattlesIsTheNextBattles() throws {
+        let runs = MadeUpRuns()
+        // Two battles, their rows at 10:00:10 to :30 and :40 to :60. The phone switched the cards
+        // between them: the end copy says the first battle's, the start copy and the upgrades the
+        // second's, and all three come after the first battle's last row.
+        let name = runs.folder(at: 36000, waves: [1, 2, 3, 1, 2, 3], events: [
+            runs.event(36015, "exportSaved", #""why":"rewrite","cardPreset":"Farm","file":"exports/b1-rewrite.json""#),
+            runs.event(36032, "battleEnded", #""wave":4,"by":"GAME STATS""#),
+            runs.event(36033, "exportSaved", #""why":"end","cardPreset":"Farm","file":"exports/b1-end.json""#),
+            runs.event(36035, "exportSaved", #""why":"start","cardPreset":"Push","file":"exports/b2-start.json""#),
+            runs.event(36036, "upgradePreset", #""cardPreset":"Push","to":"Push""#),
+        ])
+        let battles = try #require(digestFolder("\(runs.root)/\(name)")?.battles)
+        #expect(battles.count == 2)
+        #expect(battles.first?.cardPreset == "Farm" && battles.last?.cardPreset == "Push")
+    }
+
     @Test func aLongTimeWithNothingRecordedIsAGap() {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: [1])

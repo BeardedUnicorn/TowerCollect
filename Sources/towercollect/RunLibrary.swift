@@ -334,7 +334,12 @@ func digestFolder(_ path: String) -> FolderDigest? {
         let facts = EventFacts(kind: kind, fields: object)
         if let at = facts.at { digest.lastAt = max(digest.lastAt, at) }
         // The card preset in use, as the export or the choice of upgrades by it says: the newest word stands.
-        if let cards = object["cardPreset"] as? String, !cards.isEmpty, let at = facts.at, let index = battle(at: at) { battles[index].cardPreset = cards }
+        // The game changes the preset only between battles, so a word after a battle's last row is
+        // the next battle's (its start copy and its choice of upgrades come before its first row).
+        if let cards = object["cardPreset"] as? String, !cards.isEmpty, let at = facts.at, var index = battle(at: at) {
+            if index + 1 < battles.count, at >= battles[index].lastAt { index += 1 }
+            battles[index].cardPreset = cards
+        }
         switch kind {
         case "gameExport", "upgradePreset": continue
         case "relaunched": digest.relaunch = max(digest.relaunch, facts.int("count") ?? 0)
