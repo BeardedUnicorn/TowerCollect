@@ -21,6 +21,21 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
 type Kind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
 const kindsKey = 'towercollect.startKind';
 const ticketKey = 'towercollect.ticketGems';
+/// The tier, the auto-restart and the game speed a run was last asked for with here: kept, as the
+/// kind and the tab are, so the screen is as it was left when the app is opened again. (With no
+/// capture there is nothing to read them from: it fell back to Tier 1 with auto-restart on.)
+const lastTierKey = 'towercollect.startTier';
+const restartKey = 'towercollect.startAutoRestart';
+const speedKey = 'towercollect.startSpeed';
+function keptNumber(key: string, least: number, most: number): number | null {
+  const kept = localStorage.getItem(key);
+  const said = Number(kept);
+  return kept != null && kept !== '' && Number.isFinite(said) && said >= least && said <= most ? said : null;
+}
+function keptSwitch(key: string): boolean | null {
+  const kept = localStorage.getItem(key);
+  return kept === '1' ? true : kept === '0' ? false : null;
+}
 
 /// The account's tournaments: the league, whether one is open and for how long, whether a run has
 /// been entered in it, and the last results. From the game's export, by way of the tool.
@@ -64,10 +79,17 @@ export function Start({ onStarted, roomy = false, expect }: {
   // A battle is in hand when a capture has one; with no capture the game may be in one too, which
   // the capture finds as it starts. Either way: the battle asked for comes after it, or ends it.
   const inHand = now.attached && !!status && status.state !== 'starting';
-  const [tier, setTier] = useState(catalog?.tier ?? status?.tier ?? 1);
-  const [touched, setTouched] = useState(false);
+  // The tier last chosen here, else the last one the tool was started on. (One chosen here is not
+  // moved by what the tool says later: a viewer of past runs says Tier 1, having been given none.)
+  const [tier, setTier] = useState(() => keptNumber(lastTierKey, 1, 99) ?? catalog?.tier ?? status?.tier ?? 1);
+  const [touched, setTouched] = useState(() => keptNumber(lastTierKey, 1, 99) != null);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
-  const pick = (value: number) => { setTier(Math.min(99, Math.max(1, value))); setTouched(true); };
+  const pick = (value: number) => {
+    const chosen = Math.min(99, Math.max(1, value));
+    setTier(chosen);
+    setTouched(true);
+    localStorage.setItem(lastTierKey, String(chosen));
+  };
   // By the keys, with the tier in focus: the arrows a tier down and up, and a number typed is the tier.
   const typed = useRef({ text: '', at: 0 });
   const tierKey = (event: React.KeyboardEvent) => {
@@ -89,8 +111,14 @@ export function Start({ onStarted, roomy = false, expect }: {
     window.addEventListener(keptEvent, again);
     return () => window.removeEventListener(keptEvent, again);
   }, []);
-  const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
-  const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
+  // As the capture has them while one runs, else as they were last set (here, or on the capture).
+  const [autoRestart, setAutoRestartState] = useState(() => status?.autoRestart ?? keptSwitch(restartKey) ?? true);
+  const setAutoRestart = (on: boolean) => { setAutoRestartState(on); localStorage.setItem(restartKey, on ? '1' : '0'); };
+  const [speed, setSpeedState] = useState(() => status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
+  const setSpeed = (value: number) => { setSpeedState(value); localStorage.setItem(speedKey, String(value)); };
+  // A capture's own are remembered too: its auto-restart may be turned off on the dashboard, not here.
+  useEffect(() => { if (status?.autoRestart != null) localStorage.setItem(restartKey, status.autoRestart ? '1' : '0'); }, [status?.autoRestart]);
+  useEffect(() => { if (status?.gameSpeed != null) localStorage.setItem(speedKey, String(status.gameSpeed)); }, [status?.gameSpeed]);
   const [when, setWhen] = useState<StartWhen>('next');
   // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
   const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');

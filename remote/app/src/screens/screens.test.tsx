@@ -281,3 +281,28 @@ test('where there is room, Start has everything open, says what its button start
   fireEvent.click(within(document.querySelector('.choices.upgrades') as HTMLElement).getByRole('button', { name: /^Push/ }));
   expect(summary()).toContain('Push upgrades');
 });
+
+test('Start is as it was left when the app is opened again: its tier, auto-restart and game speed', () => {
+  const idle = () => remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 1, updatedAt: now } });
+  sent.length = 0;
+  // Nothing kept, and no capture to read them from: what the tool last said (Tier 1), auto-restart on.
+  const first = render(<RemoteContext.Provider value={idle()}><Start roomy /></RemoteContext.Provider>);
+  expect(screen.getByRole('button', { name: 'Start Tier 1' })).toBeTruthy();
+  for (let step = 0; step < 6; step += 1) fireEvent.click(screen.getByRole('button', { name: 'more tier' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'auto-restart' }));
+  fireEvent.click(screen.getByRole('button', { name: 'more game speed' }));
+  first.unmount();
+  // Opened again, with the tool (a viewer of past runs) still saying Tier 1.
+  render(<RemoteContext.Provider value={idle()}><Start roomy /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5.5 }]);
+});
+
+test('Start remembers the auto-restart a capture was left with, turned off on the dashboard', () => {
+  const running = remote({ agent, status: { ...status, autoRestart: false, gameSpeed: 4 } });
+  render(<RemoteContext.Provider value={running}><Start roomy /></RemoteContext.Provider>).unmount();
+  sent.length = 0;
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } })}><Start roomy /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4 }]);
+});
