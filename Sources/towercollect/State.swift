@@ -151,6 +151,8 @@ final class Recording: @unchecked Sendable {
     var tripSeconds: [Int: Double] = [:]
     /// How many waves after its own each finished trip covers: those passed over (`WavePass`).
     var tripPassedOver: [Int: Int] = [:]
+    /// When each trip was said to have ended (`tripLasted`): its row waits for its count from then.
+    var tripEndedAt: [Int: Date] = [:]
     /// Rows written without their STATS reading because it had not come in time, by trip: the
     /// battle, tier and wave each was written as. A reading that comes later is written as a
     /// `lateStats` line. And whether that has been said this run.
@@ -412,7 +414,9 @@ final class Driver: @unchecked Sendable {
     /// Whether the battle is a tournament, and what its heat has been read as (Tournament.swift).
     var tournament = TournamentWatch()
     /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
-    var rowContext: RowContext { RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value, battle: battles) }
+    var rowContext: RowContext {
+        RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value, battle: battles, lean: collection.mode == .lean)
+    }
     /// The coin multiplier the battle screen shows, as read this battle (CoinBonuses.swift).
     var coinMultiplier = CoinMultiplierWatch()
     /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
@@ -489,6 +493,7 @@ var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { re
 var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
 var tripPassedOver: [Int: Int] { get { recording.tripPassedOver } set { recording.tripPassedOver = newValue } }
+var tripEndedAt: [Int: Date] { get { recording.tripEndedAt } set { recording.tripEndedAt = newValue } }
 var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }
 var lateStatsSaid: Bool { get { recording.lateStatsSaid } set { recording.lateStatsSaid = newValue } }
 var unconfirmedCount: (stats: StatsReading, at: String, seconds: Double?)? { get { recording.unconfirmedCount } set { recording.unconfirmedCount = newValue } }

@@ -326,6 +326,9 @@ struct DemonWatch: Sendable {
     var visitAt: Date? = nil
     /// The waves of this battle whose WAVE INFO showed a boss.
     private(set) var bossWaves: Set<Int> = []
+    /// A Second Wind the battle had spent before the tool was watching, seen while Demon Mode's own
+    /// count was not read: Demon Mode falls due once a reading says it is still at 0.
+    private(set) var spentBeforeWatching: (wave: Int?, count: Int)? = nil
 
     mutating func sawBoss(wave: Int) { bossWaves.insert(wave) }
 
@@ -368,14 +371,31 @@ struct DemonWatch: Sendable {
                 due = ("second wind seen", sighting.wave, rise.count)
             } else if counts.count(demonModeName) == 0 {
                 due = ("second wind before the tool was watching", sighting.wave, rise.count)
+            } else if counts.count(demonModeName) == nil {
+                spentBeforeWatching = (sighting.wave, rise.count)
             }
-            if due != nil {
-                taps = 0
-                (armedAt, waitingSaid, resumeAfter) = (nil, false, nil)
-                restartTimers()
-            }
+            if due != nil { newlyDue() }
+        }
+        // Demon Mode's count read for the first time at 0, after a Second Wind spent before watching.
+        if due == nil, taps == 0, let spent = spentBeforeWatching, counts.count(demonModeName) == 0 {
+            spentBeforeWatching = nil
+            due = ("second wind before the tool was watching", sighting.wave ?? spent.wave, spent.count)
+            newlyDue()
+        }
+        // The Second Wind that made it due was a misread, taken back (three readings lower): it is due
+        // no more. (It was tapped all the same, and the real Second Wind later found it spent.)
+        if let made = due, taps == 0, let count = counts.count(secondWindName), count < made.secondWind {
+            due = nil
+            (armedAt, waitingSaid) = (nil, false)
         }
         return rises
+    }
+
+    /// Demon Mode has just fallen due: the watch starts afresh.
+    private mutating func newlyDue() {
+        taps = 0
+        (armedAt, waitingSaid, resumeAfter) = (nil, false, nil)
+        restartTimers()
     }
 
     /// One picture of the watch: the button's state (nil: none found) and the bar's reading (nil:
@@ -599,7 +619,7 @@ func armDemonWatch(first: CGImage?) {
 func demonModeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window: GameWindow, at now: Date) -> Bool {
     let button = findDemonButton(pixels)
     switch driver.demon.look(button: button?.state, health: health, knownMax: healthTrack.accepted?.text, healthReadable: !healthTemplates.isEmpty, at: now,
-                             wave: driver.wave, tournament: driver.tournament.isTournament) {
+                             wave: driver.waveNow, tournament: driver.tournament.isTournament) {
     case .tap(let reason):
         guard let button = button else { return false }
         tapDemonMode(button, in: window, picture: image, reason: reason, health: health)

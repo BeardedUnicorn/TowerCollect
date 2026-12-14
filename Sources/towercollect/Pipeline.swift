@@ -148,6 +148,8 @@ struct RowContext: Sendable {
     /// The battle of the run as the driver counts it (`driver.battles`). A row counts its own, by
     /// its panel's wave, and says the driver's beside it where the two differ (`rowBattle`).
     var battle: Int? = nil
+    /// Filmed in a lean battle (Collection.swift): its trip ends only at the next film, many waves on.
+    var lean = false
 }
 
 /// A screenshot of the STATS tab for the STATS lane.
@@ -167,6 +169,9 @@ struct StatsJob: Sendable {
     /// Taken by the film just after the wave turned (Home.swift): the count as the trip's wave
     /// ended. Its title shows the next wave; it is put down as the trip's own.
     var endOfWave: Bool = false
+    /// The wave that ended, as the driver's title said it: what the count is put down as when the
+    /// WAVE INFO reading did not settle the trip's wave.
+    var endedWave: (tier: Int, wave: Int)? = nil
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -377,7 +382,7 @@ final class ReadPipeline: @unchecked Sendable {
         let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
         var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) },
                                                   regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
-        if job.endOfWave, let expected = expected { (read.tier, read.wave) = (expected.tier, expected.wave) }
+        if job.endOfWave, let ended = expected ?? job.endedWave { (read.tier, read.wave) = (ended.tier, ended.wave) }
         let stats = read
         if job.endOfWave, stats.complete {
             endsRead.insert(job.trip)

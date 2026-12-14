@@ -383,6 +383,9 @@ func runStats() -> Never {
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
     func newWave(_ key: String, away: Double) {
         let before = driver.wave
+        // A lower wave is a new battle: the last one's tower stats are written while the title is
+        // still its own (`startNextTrip` moves it to the new battle's).
+        if let before = before, let wave = titleWave(key), wave < before { writeTowerStats(why: "battle end") }
         // The waves let by since the last film: one, passed over at a high speed (`WavePass`), or many,
         // in a lean battle (Collection.swift).
         driver.startNextTrip(key, away: away, passed: home.passed == nil ? 0 : max(1, driver.passedSinceTrip))
@@ -390,8 +393,10 @@ func runStats() -> Never {
         // hand, or by the game), else `restartBattle` counts it. It is counted as one, and its export
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
         if let before = before, let wave = driver.wave, wave < before {
-            writeTowerStats(why: "battle end")
             driver.battles += 1
+            // Before the new battle's export is read: it says the new battle's cards (as in
+            // `restartBattle`). Reset after it, the cards it said were lost until the next rewrite.
+            driver.demon.newBattle()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()
             driver.towerStats.newBattle()
@@ -408,7 +413,6 @@ func runStats() -> Never {
             driver.perks.newBattle()
             startAtChosenSpeed()
             driver.tournament.newBattle()
-            driver.demon.newBattle()
         }
     }
     /// Neither the modal nor the battle screen as it should be: the way back is looked for, and a

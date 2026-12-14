@@ -250,7 +250,8 @@ func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Boo
     let file = "peek-\(captureStamp().name).png"
     let kept = keepPicture(seen.image, to: "\(outDir)/\(file)")
     var now = seen
-    if let wave = driver.wave, floatingDue || (floatingSeen && driver.gems.floatingGemPossible(wave: wave)) {
+    // (The wave the game is on: in a lean battle the last filmed one may be fifty waves behind.)
+    if let wave = driver.waveNow, floatingDue || (floatingSeen && driver.gems.floatingGemPossible(wave: wave)) {
         let result = tapFloatingGem()
         var fields: [String: Any] = ["found": result.found, "taps": result.taps, "wave": wave]
         if kept { fields["file"] = file }
@@ -306,7 +307,7 @@ func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Boo
 /// Whether pictures of the battle screen show the floating gem, in `atLeast` of them, where the
 /// game's limits allow one and a picture got wrong lately is not being heard out (`GemWatch`).
 func floatingGemShown(in pictures: [CGImage], atLeast: Int) -> Bool {
-    guard let wave = driver.wave, driver.gems.floatingGemPossible(wave: wave), driver.gems.floatingSightingsHeard(at: Date()) else { return false }
+    guard let wave = driver.waveNow, driver.gems.floatingGemPossible(wave: wave), driver.gems.floatingSightingsHeard(at: Date()) else { return false }
     var found = 0
     for picture in pictures {
         guard let pixels = Pixels(picture), findFloatingGem(pixels) != nil else { continue }
@@ -344,7 +345,7 @@ func noteGemsInSight(_ pictures: [CGImage]) {
     guard ad || floating else { return }
     driver.gems.sight(ad: ad, floating: floating, at: now)
     var fields: [String: Any] = ["ad": ad, "floating": floating]
-    if let wave = driver.wave { fields["wave"] = wave }
+    if let wave = driver.waveNow { fields["wave"] = wave }
     recordEvent("gemSighted", fields)
 }
 

@@ -548,8 +548,9 @@ func menuGems(in words: [Word]) -> Int? {
 /// From the main menu, into a tournament: the trophy, its screen's BATTLE, and, with no ticket in
 /// hand, one bought for at most `ticketGems` gems (0: none is bought). Never with a battle in hand
 /// (the main menu's RESUME BATTLE): the tool ends a farm through its own end box first. The gems
-/// are read before and after a purchase and said; a price over the limit is cancelled and the
-/// screen left for the main menu, nothing bought.
+/// are read before a purchase and said; a price over the limit (or over the gems held) is cancelled
+/// and the screen left for the main menu, nothing bought. Only a box the tool's own BATTLE opened is
+/// bought from, at a price read as more than 0.
 func enterTournament(ticketGems: Int) -> DriverOutcome {
     var gemsBefore: Int? = nil, league: String? = nil, timeLeft: String? = nil
     var opened = 0, pressed = 0
@@ -561,6 +562,15 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
         guard let seen = look() else { pause(0.5); continue }
         if let box = ticketBox(in: seen.words) {
             guard bought == nil else { pause(0.5); continue }
+            // Gems are spent only from a box the tool's own BATTLE opened, at a price it has read: a
+            // box left open before (or a price read as 0, which no box shows) is cancelled.
+            guard pressed > 0, box.price > 0 else {
+                tap(seen.point(box.cancel), wait: 0.8)
+                if let after = look() { leave(after) }
+                recordEvent("tournamentEntry", ["entered": false, "price": box.price, "allowed": ticketGems])
+                return .failed(pressed == 0 ? "a ticket box the tool did not open was showing: it was cancelled. Nothing was spent"
+                                            : "the ticket's price could not be read: none was bought. Nothing was spent")
+            }
             guard box.price <= ticketGems else {
                 tap(seen.point(box.cancel), wait: 0.8)
                 if let after = look() { leave(after) }

@@ -34,6 +34,7 @@ extension SharedStateTests {
         statsByWave = [:]
         statsMeta = [:]
         tripSeconds = [:]
+        tripEndedAt = [:]
         battlesWritten = 1
         lastRowWave = nil
         rowsWritten = 0

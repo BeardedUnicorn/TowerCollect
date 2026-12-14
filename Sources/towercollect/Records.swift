@@ -306,8 +306,13 @@ struct Row: Sendable {
     var context = RowContext()
 }
 
-/// A row waits this long for its STATS reading, then is written without one.
+/// A row waits this long for its STATS reading, from when its trip ended (or, before that, from
+/// when it was queued), then is written without one.
 let longestWaitForStats = 90.0
+/// A lean battle's row waits for its trip to end, at the next film many waves on, at most this long.
+/// (It was held to the 90 seconds above from when it was queued, and nearly every lean count came
+/// after its row had gone: a `lateStats` line, which the summary and the dashboard do not read.)
+let longestWaitForLeanTrip = 1800.0
 
 func flushHeld() {
     if let held = heldIncomplete { queue(held) }
@@ -362,8 +367,10 @@ func queue(_ row: Row) {
 /// finish in. `force` writes everything: the run is ending.
 func writeReadyRows(force: Bool = false) {
     while let first = waitingRows.first {
+        let ended = first.trip.flatMap { tripEndedAt[$0] }
+        let waited = Date().timeIntervalSince(ended ?? first.queuedAt)
         let ready = force || first.trip == nil || (finishedTrips.contains(first.trip!) && !visitsUnderWay.contains(first.trip!))
-            || Date().timeIntervalSince(first.queuedAt) > longestWaitForStats
+            || waited > (first.context.lean && ended == nil ? longestWaitForLeanTrip : longestWaitForStats)
         guard ready else { return }
         waitingRows.removeFirst()
         var stats: StatsReading? = nil
@@ -392,6 +399,7 @@ func writeReadyRows(force: Bool = false) {
             visitSeconds = visitSeconds.filter { $0.key > trip }
             tripSeconds = tripSeconds.filter { $0.key > trip }
             tripPassedOver = tripPassedOver.filter { $0.key > trip }
+            tripEndedAt = tripEndedAt.filter { $0.key > trip }
         }
         record(first.reading, capturedAt: first.capturedAt, path: first.path, stats: stats, visit: visit, image: first.image,
                statsAt: stats == nil ? nil : statsAt, waveSeconds: seconds, readerSeconds: first.readerSeconds, skippedBefore: first.skippedBefore,
@@ -518,6 +526,7 @@ func tripFinished(_ trip: Int, seconds: Double? = nil) {
 /// went without it.
 func tripLasted(_ trip: Int, seconds: Double, passedOver: Int = 0) {
     tripSeconds[trip] = seconds
+    tripEndedAt[trip] = Date()
     if passedOver > 0 { tripPassedOver[trip] = passedOver }
 }
 

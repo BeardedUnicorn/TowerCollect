@@ -31,6 +31,21 @@ import Testing
         #expect(summaryAmount(nil) == nil)
     }
 
+    @Test func enemiesPerWaveSpreadsAGainOverTheWavesPassedOver() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [])
+        let folder = "\(runs.root)/\(name)"
+        // Forty enemies a wave. The row for wave 4 has the next two passed over: its count is wave 6's.
+        func row(_ wave: Int, total: Int, passed: Int = 0) -> String {
+            #"{"capturedAt":"\#(MadeUpRuns.stamp(36000 + 8 * wave))","tier":7,"panelWave":\#(wave),"battle":1,"complete":true,"statsAt":"end","stats":{"Total Enemies":"\#(total)"}"#
+                + (passed > 0 ? #","wavesPassedOver":\#(passed)}"# : "}")
+        }
+        write(folder, "readings.jsonl", [row(1, total: 40), row(2, total: 80), row(3, total: 120), row(4, total: 240, passed: 2), row(7, total: 280), row(8, total: 320)])
+        let battle = try #require((folderSummary(folder)?["battles"] as? [[String: Any]])?.first)
+        let perWave = try #require(battle["enemiesPerWave"] as? [String: Any])
+        #expect(perWave["median"] as? Double == 40 && perWave["waves"] as? Int == 5)
+    }
+
     @Test func aBattleIsSummedUpAsTheCoachReadsIt() throws {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: [], run: ["gameVersion": 1320, "commit": "abc1234", "startedAt": "2026-12-02T10:00:00-07:00"])

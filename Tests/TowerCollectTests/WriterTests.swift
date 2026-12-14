@@ -22,6 +22,7 @@ extension SharedStateTests {
         statsByWave = [:]
         statsMeta = [:]
         tripSeconds = [:]
+        tripEndedAt = [:]
         tripPassedOver = [:]
         rowsWithoutStats = [:]
         lateStatsSaid = false
@@ -260,8 +261,10 @@ extension SharedStateTests {
     @Test func aCountThatComesAfterItsRowIsWrittenAsALineOfItsOwn() {
         var row = Row(reading: wave(3), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w3.png", trip: 1)
         row.queuedAt = Date().addingTimeInterval(-longestWaitForStats - 1)
-        // The wave's length comes straight from the driver, ahead of the wave's screenshots.
+        // The wave's length comes straight from the driver, ahead of the wave's screenshots, and
+        // the wait for its count is counted from then.
         tripLasted(1, seconds: 7.512)
+        tripEndedAt[1] = Date().addingTimeInterval(-longestWaitForStats - 1)
         queue(row)
         #expect(lines().count == 1)
         #expect(lines()[0]["stats"] == nil)
@@ -319,6 +322,24 @@ extension SharedStateTests {
         #expect(tripPassedOver.isEmpty)
         let account = waveAccount(rows: 60, shown: 80, notShown: 0, passedOver: 20, held: 0, ran: 600, stats: true)
         #expect(account == ["60 waves written. 20 passed over, to keep the game at its speed or for a perk to be read."])
+    }
+
+    /// A lean battle's row waits for its trip, which ends only at the next film many waves on, and
+    /// then for its count: it is not written without one when it has waited 90 seconds.
+    @Test func aLeanRowWaitsForItsTripAndItsCount() {
+        var row = Row(reading: wave(3), capturedAt: "2026-01-01T00-00-00", path: "\(outDir)/w3.png", trip: 1)
+        row.context.lean = true
+        row.queuedAt = Date().addingTimeInterval(-6 * 60)
+        queue(row)
+        #expect(lines().isEmpty)
+        // The next film: the trip is said to have ended, and its count comes a moment later.
+        tripLasted(1, seconds: 360, passedOver: 49)
+        writeReadyRows()
+        #expect(lines().isEmpty)
+        statsRead(stats(3, total: 42), trip: 1, capturedAt: "t", name: "n", path: nil)
+        tripFinished(1)
+        #expect(lines().count == 1)
+        #expect((lines()[0]["stats"] as? [String: String])?["Total Enemies"] == "42" && lines()[0]["wavesPassedOver"] as? Int == 49)
     }
 
     /// And a count that comes after its row says so in its own line.

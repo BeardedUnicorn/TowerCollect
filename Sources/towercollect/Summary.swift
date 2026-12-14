@@ -307,12 +307,18 @@ func summariseBattle(_ part: SummaryPart, folder: String, first: Bool, runFacts:
         out["bonusHealthFromDeathWave"] = sections["Bonus Health Gained"]?["From Death Wave"]
     }
 
-    // Enemies per played wave, from the count each wave ended on.
-    var counts: [Int: Double] = [:]
+    // Enemies per played wave, from the count each wave ended on. A row with waves passed over
+    // after it (`wavesPassedOver`) has the count the last of them ended on: its gain is spread over
+    // them all.
+    var counts: [Int: (total: Double, span: Int)] = [:]
     for row in rows where row["statsAt"] as? String == "end" {
-        if let wave = row["panelWave"] as? Int, let total = summaryAmount((row["stats"] as? [String: Any])?["Total Enemies"]) { counts[wave] = total }
+        guard let wave = row["panelWave"] as? Int, let total = summaryAmount((row["stats"] as? [String: Any])?["Total Enemies"]) else { continue }
+        let passed = max(0, row["wavesPassedOver"] as? Int ?? 0)
+        counts[wave + passed] = (total, passed + 1)
     }
-    let gains = counts.compactMap { wave, total in counts[wave - 1].flatMap { total >= $0 ? total - $0 : nil } }
+    let gains = counts.compactMap { end, count in
+        counts[end - count.span].flatMap { count.total >= $0.total ? (count.total - $0.total) / Double(count.span) : nil }
+    }
     if let middle = median(gains) { out["enemiesPerWave"] = ["median": middle, "waves": gains.count] } else { out["enemiesPerWave"] = NSNull() }
 
     // The upgrade cards as the game showed them: in-battle values, every card, module and lab applied.

@@ -138,6 +138,9 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     clickWindow = window
     // A trip that ended on STATS, or the modal opened by hand: closed.
     if let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
+    // What the Demon Mode watch times (no button, the bar unread) starts again with each stretch at
+    // home: the time away (a wave's film, a visit, a pop-up closed) was not watched.
+    driver.demon.restartTimers()
     if demonWatchOn { armDemonWatch(first: nil) }
     let began = Date()
     var frame: Int? = nil, seen = false
@@ -292,13 +295,24 @@ func waveCycle(newWave: (String, Double) -> Void) {
     home.tileMisread = nil
     // The trip that ended: its count is the film's, so it is finished after the film.
     let ended = driver.tripsBegun > 0 ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
+    // The wave that ended, as its title said it: its count is put down as that wave's even when
+    // its WAVE INFO did not read completely (the film's title shows the next wave).
+    let endedWave: (tier: Int, wave: Int)? = {
+        if case let (tier?, wave?) = titleTierWave(lastPanelKey) { return (tier, wave) }
+        return nil
+    }()
+    // A lower wave is a new battle the tool did not start (RETRY by hand): the film shows the new
+    // battle's counts, which are not the last wave's. That trip is finished with no count, ahead of
+    // the new battle on the lanes (`newWave` tells them of it).
+    let newBattle = titleTierWave(key).wave.flatMap { now in driver.wave.map { now < $0 } } ?? false
+    if newBattle, let ended = ended { pipeline.finishTrip(ended.trip, seconds: ended.seconds) }
     newWave(key, turnedAt.timeIntervalSince(driver.titleSeenAt))
     home.passed = nil
     driver.titleSeenAt = turnedAt
     // The wave this cycle is for. `visitWaveInfo` moves the trip on when the title has turned
     // again by the time it gets there, and the cycle that lost its wave so is an overrun.
     let filmed = driver.wave
-    filmStatsAtTurn(from: shot, ending: ended.map { ($0.trip, $0.seconds, driver.tripPassedBefore) })
+    filmStatsAtTurn(from: shot, ending: newBattle ? nil : ended.map { ($0.trip, $0.seconds, driver.tripPassedBefore, endedWave) })
     visitWaveInfo(count: false)
     // Back to the list's top for the next wave's film, while the modal is open.
     if !stopRequested, let window = findWindow(owner: options.app) {
@@ -518,7 +532,7 @@ func lowerGameSpeed(to speed: Double) {
 /// The STATS list filmed from its top, with the modal open on it: the stop frames sent to their
 /// readers, the trip that ended (`ending`, with the waves passed over in it) finished after its
 /// count, and the whole list read on the sweep lane and written as a line of stats-sections.jsonl.
-func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double, passedOver: Int)?, paused: Bool = false) {
+func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double, passedOver: Int, wave: (tier: Int, wave: Int)?)?, paused: Bool = false) {
     let clock = TimedScope("wave: STATS filmed"); defer { clock.end() }
     defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds, passedOver: ending.passedOver) } }
     guard let window = findWindow(owner: options.app) else { return }
@@ -538,7 +552,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
         case "Total Enemies":
             guard let ending = ending else { return }
             pipeline.read(StatsJob(path: "\(outDir)/\(name)-stats.png", capturedAt: capturedAt, name: "\(name)-stats.png", trip: ending.trip, crop: statsCropBox,
-                                   image: frame, moves: nil, endOfWave: true))
+                                   image: frame, moves: nil, endOfWave: true, endedWave: ending.wave))
             // Two more frames, each about 40 ms on, the list still held there: a gap between Total
             // Enemies and the type rows (a Scatter's splits) is taken once two looks show it (11 of
             // 33 counts were left incomplete on one look, on the run of 2026-12-05 21:01). The gap
@@ -552,7 +566,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
                 guard let again = picture(of: window) else { break }
                 let (at, next) = captureStamp()
                 pipeline.read(StatsJob(path: "\(outDir)/\(next)-stats.png", capturedAt: at, name: "\(next)-stats.png", trip: ending.trip, crop: statsCropBox,
-                                       image: again, moves: nil, endOfWave: true))
+                                       image: again, moves: nil, endOfWave: true, endedWave: ending.wave))
             }
         case "Utility":
             pipeline.read(UtilityJob(capturedAt: capturedAt, name: "\(name)-utility.png", trip: trip, title: key, crop: statsCropBox, image: frame))

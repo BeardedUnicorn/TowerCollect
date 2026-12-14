@@ -46,6 +46,29 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
 }
 
 @Suite struct DemonWatchTests {
+    @Test func aSecondWindSpentBeforeWatchingIsActedOnOnceDemonModeIsReadAtNought() {
+        var watch = DemonWatch()
+        // The first reading missed the Demon Mode row: Second Wind is already 1.
+        _ = watch.saw(sighting(1, nil, wave: 400))
+        #expect(watch.due == nil)
+        // Demon Mode read at last, at 0: it is still there to use.
+        _ = watch.saw(sighting(1, 0, wave: 401))
+        #expect(watch.due?.secondWind == 1 && watch.armed)
+    }
+
+    @Test func aSecondWindTakenBackAsAMisreadLeavesDemonModeNotDue() {
+        var watch = DemonWatch()
+        _ = watch.saw(sighting(0, 0, wave: 299))
+        _ = watch.saw(sighting(1, 0, wave: 300))
+        #expect(watch.due != nil)
+        // Three readings say 0: the 1 was the misread.
+        for wave in 301...303 { _ = watch.saw(sighting(0, 0, wave: wave)) }
+        #expect(watch.due == nil && !watch.armed)
+        // The real one, later, makes it due as ever.
+        _ = watch.saw(sighting(1, 0, wave: 900))
+        #expect(watch.due?.wave == 900)
+    }
+
 
     private let at = Date(timeIntervalSince1970: 1_000_000)
     private func bar(_ current: String, _ max: String) -> HealthRead { HealthRead(current: current, max: max, reader: "glyph", corroborated: false) }
