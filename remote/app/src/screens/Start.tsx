@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { maxTicketGems, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
 import { count, duration, speedText } from '../blocks/format';
 import { keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { useRemote } from '../remote';
@@ -124,7 +124,7 @@ export function Start({ onStarted, roomy = false, expect }: {
   const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
   const chooseEveryWave = (on: boolean) => { setEveryWave(on); localStorage.setItem('towercollect.everyWave', on ? '1' : '0'); };
   // A tournament's ticket: the free one, or one bought for at most this many gems (kept here).
-  const [ticketGems, setTicketGemsState] = useState(() => Number(localStorage.getItem(ticketKey) ?? 0) || 0);
+  const [ticketGems, setTicketGemsState] = useState(() => Math.min(maxTicketGems, Math.max(0, Number(localStorage.getItem(ticketKey) ?? 0) || 0)));
   const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
   const [clock, setClock] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(timer); }, []);
@@ -199,7 +199,7 @@ export function Start({ onStarted, roomy = false, expect }: {
             <TournamentCard standing={catalog?.tournament} now={clock} />
             {expect?.(tier, 'tournament')}
             <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
-              <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={200} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
+              <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={maxTicketGems} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
             </Setting>
           </>
         )}

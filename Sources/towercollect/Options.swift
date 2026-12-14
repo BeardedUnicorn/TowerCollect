@@ -354,7 +354,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             guard let enough = Int(try value(flag)), enough >= 0 else { throw OptionError("--coverage takes a number of battles") }
             options.coverageBattles = enough
         case "--ticket-gems":
-            guard let gems = Int(try value(flag)), gems >= 0 else { throw OptionError("--ticket-gems takes the most gems a ticket may cost (0: the free ticket only)") }
+            guard let gems = Int(try value(flag)), gems >= 0, gems <= maxTicketGems else { throw OptionError("--ticket-gems takes the most gems a ticket may cost, from 0 (the free ticket only) to \(maxTicketGems)") }
             options.ticketGems = gems
         case "--start-when":
             let said = try value(flag).lowercased()

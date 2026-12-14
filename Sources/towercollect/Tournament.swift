@@ -545,6 +545,33 @@ func menuGems(in words: [Word]) -> Int? {
     return near.lazy.compactMap { firstMatch(#"^\D{0,2}\s*(\d{1,5})$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) }.compactMap { Int($0[1]) }.first
 }
 
+/// The most gems that may be allowed for a ticket, whoever asks: --ticket-gems, the phone's Start
+/// (its stepper stops here) and the agent (`maxTicketGems` in remote/protocol/protocol.ts) all
+/// refuse more. A limit asked for by mistake, or by a client that checks nothing, stops here.
+let maxTicketGems = 200
+
+/// Whether the ticket in the box may be bought, or why not. The price is read on two looks and
+/// they must say the same (`again` is the second; nil when the box could not be read again): one
+/// reading that drops a digit ("50" for "500") is under the limit, and a ticket would be bought
+/// for ten times what was allowed. `opened` is whether the tool's own BATTLE opened the box.
+enum TicketVerdict: Equatable {
+    case buy
+    case refuse(String)
+}
+
+func ticketVerdict(price: Int, again: Int?, allowed: Int, held: Int?, opened: Bool) -> TicketVerdict {
+    guard opened else { return .refuse("a ticket box the tool did not open was showing: it was cancelled. Nothing was spent") }
+    guard price > 0 else { return .refuse("the ticket's price could not be read: none was bought. Nothing was spent") }
+    guard price <= min(allowed, maxTicketGems) else {
+        return .refuse(allowed == 0 ? "no ticket is in hand, and another costs \(price) gems: none was bought (none was allowed). Nothing was spent"
+                                    : "another ticket costs \(price) gems, more than the \(min(allowed, maxTicketGems)) allowed: none was bought")
+    }
+    if let held = held, held < price { return .refuse("another ticket costs \(price) gems and \(held) are held: none was bought") }
+    guard let again = again else { return .refuse("the ticket's price was read as \(price) gems once and could not be read again: none was bought. Nothing was spent") }
+    guard again == price else { return .refuse("the ticket's price was read as \(price) gems and then as \(again): none was bought. Nothing was spent") }
+    return .buy
+}
+
 /// From the main menu, into a tournament: the trophy, its screen's BATTLE, and, with no ticket in
 /// hand, one bought for at most `ticketGems` gems (0: none is bought). Never with a battle in hand
 /// (the main menu's RESUME BATTLE): the tool ends a farm through its own end box first. The gems
@@ -562,27 +589,26 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
         guard let seen = look() else { pause(0.5); continue }
         if let box = ticketBox(in: seen.words) {
             guard bought == nil else { pause(0.5); continue }
-            // Gems are spent only from a box the tool's own BATTLE opened, at a price it has read: a
-            // box left open before (or a price read as 0, which no box shows) is cancelled.
-            guard pressed > 0, box.price > 0 else {
-                tap(seen.point(box.cancel), wait: 0.8)
-                if let after = look() { leave(after) }
-                recordEvent("tournamentEntry", ["entered": false, "price": box.price, "allowed": ticketGems])
-                return .failed(pressed == 0 ? "a ticket box the tool did not open was showing: it was cancelled. Nothing was spent"
-                                            : "the ticket's price could not be read: none was bought. Nothing was spent")
+            // Gems are spent only from a box the tool's own BATTLE opened, at a price it has read
+            // twice the same, within the limit and the gems held (`ticketVerdict`): a box left
+            // open before, a price read as 0 (which no box shows) or two ways, is cancelled.
+            var box = box, seen = seen
+            var again: Int? = nil
+            if pressed > 0, box.price > 0, box.price <= ticketGems {
+                pause(0.3)
+                if let second = look(), let read = ticketBox(in: second.words) {
+                    again = read.price
+                    // The box as it is now is the one tapped: its buttons where they now stand.
+                    (seen, box) = (second, TicketBox(price: box.price, buy: read.buy, cancel: read.cancel))
+                }
             }
-            guard box.price <= ticketGems else {
+            if case .refuse(let why) = ticketVerdict(price: box.price, again: again, allowed: ticketGems, held: gemsBefore, opened: pressed > 0) {
                 tap(seen.point(box.cancel), wait: 0.8)
                 if let after = look() { leave(after) }
-                recordEvent("tournamentEntry", ["entered": false, "price": box.price, "allowed": ticketGems])
-                return .failed(ticketGems == 0
-                    ? "no ticket is in hand, and another costs \(box.price) gems: none was bought (none was allowed). Nothing was spent"
-                    : "another ticket costs \(box.price) gems, more than the \(ticketGems) allowed: none was bought")
-            }
-            if let held = gemsBefore, held < box.price {
-                tap(seen.point(box.cancel), wait: 0.8)
-                if let after = look() { leave(after) }
-                return .failed("another ticket costs \(box.price) gems and \(held) are held: none was bought")
+                var fields: [String: Any] = ["entered": false, "price": box.price, "allowed": ticketGems]
+                if let again = again, again != box.price { fields["priceAgain"] = again }
+                recordEvent("tournamentEntry", fields)
+                return .failed(why)
             }
             bought = box.price
             print(timePrefix(stamp()) + paint("🏆 buying a tournament ticket for \(box.price) gems" + (gemsBefore.map { " (\($0) held)" } ?? ""), .bold, .cyan))
@@ -593,6 +619,13 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             var fields: [String: Any] = ["entered": true, "ticket": bought == nil ? "held" : "bought"]
             if let price = bought { fields["price"] = price }
             if let held = gemsBefore { fields["gemsBefore"] = held }
+            // What a ticket bought took, by the gems the battle screen shows: said when it is not the price.
+            if let price = bought, let held = gemsBefore, let after = seen.gemsShown {
+                fields["gemsAfter"] = after
+                if held - after != price {
+                    print(timePrefix(stamp()) + warning("the ticket was \(price) gems and the gems went from \(held) to \(after)."))
+                }
+            }
             if let league = league { fields["league"] = league }
             if let left = timeLeft { fields["timeLeft"] = left }
             recordEvent("tournamentEntry", fields)

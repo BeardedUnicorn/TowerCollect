@@ -1,6 +1,7 @@
 // The agent's rules that need no database and no socket, so they can be tested alone.
 
 import {
+  maxTicketGems,
   type BattleSummary,
   collects,
   inviteKey,
@@ -67,7 +68,7 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   dissonant: (value) => typeof value === 'string',
   kind: (value) => typeof value === 'string',
   when: (value) => value === 'next' || value === 'now',
-  ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0,
+  ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maxTicketGems,
   collect: (value) => value === 'auto' || value === 'full' || value === 'lean',
 };
 
@@ -201,6 +202,7 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
   if (kind === 'inHand') return { ...base, tier: null, speed: null };
   if (kind === 'tournament') {
     const speed = args.speed === undefined ? null : speedAsked(args.speed);
+    if ((args.ticketGems ?? 0) > maxTicketGems) return `no more than ${maxTicketGems} gems may be allowed for a ticket`;
     return { ...base, tier: null, speed, ticketGems: Math.max(0, args.ticketGems ?? 0) };
   }
   const tier = tierAsked(args.tier);

@@ -520,3 +520,12 @@ test('a recognition outage is news when it begins and when it is over, not at ea
   // A start after an outage the agent never saw begin (it was started meanwhile) is its beginning.
   assert.equal(outageNews(null, 'relaunched', t0).say, 'out');
 });
+
+test('no more gems may be allowed for a ticket than the limit, whoever asks', () => {
+  assert.equal(argsProblem({ kind: 'tournament', ticketGems: 200 }), null);
+  assert.match(argsProblem({ kind: 'tournament', ticketGems: 201 }) ?? '', /ticketGems is not of the kind/);
+  assert.match(argsProblem({ kind: 'tournament', ticketGems: 5000 }) ?? '', /ticketGems/);
+  const asked = startAsked('start', { kind: 'tournament', ticketGems: 200 }, false);
+  assert.equal(typeof asked === 'string' ? null : asked.ticketGems, 200);
+  assert.match(String(startAsked('start', { kind: 'tournament', ticketGems: 500 }, false)), /no more than 200 gems/);
+});

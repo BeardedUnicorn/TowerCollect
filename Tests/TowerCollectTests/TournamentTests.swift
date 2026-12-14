@@ -175,6 +175,28 @@ private let overheatTabWords: [(String, Double, Double)] = [
         #expect(said["tournament"] as? String == "5+")
         #expect(gameStats(wordsUp([("GAME STATS", 0.5, 0.76), ("Tier 13", 0.5, 0.615), ("HOME", 0.7, 0.3)]))["tournament"] == nil)
     }
+
+    /// A ticket is bought only from a box the tool opened, at a price read the same on two looks,
+    /// within the gems allowed (and the most that may be allowed) and the gems held.
+    @Test func aTicketIsBoughtOnlyAtAPriceReadTwiceTheSame() {
+        #expect(ticketVerdict(price: 50, again: 50, allowed: 50, held: 292, opened: true) == .buy)
+        #expect(ticketVerdict(price: 50, again: 50, allowed: 100, held: nil, opened: true) == .buy)
+        func refused(_ verdict: TicketVerdict, _ piece: String) -> Bool { if case .refuse(let why) = verdict { return why.contains(piece) } else { return false } }
+        // A digit dropped on one look and not on the other: "50" and then "500".
+        #expect(refused(ticketVerdict(price: 50, again: 500, allowed: 100, held: 900, opened: true), "read as 50 gems and then as 500"))
+        #expect(refused(ticketVerdict(price: 50, again: nil, allowed: 100, held: 900, opened: true), "could not be read again"))
+        // The checks there were before.
+        #expect(refused(ticketVerdict(price: 50, again: 50, allowed: 100, held: 900, opened: false), "did not open"))
+        #expect(refused(ticketVerdict(price: 0, again: 0, allowed: 100, held: 900, opened: true), "could not be read"))
+        #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 50, held: 900, opened: true), "more than the 50 allowed"))
+        #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 0, held: 900, opened: true), "none was allowed"))
+        #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 100, held: 40, opened: true), "40 are held"))
+        // No more than the most that may be allowed, whatever limit was asked for.
+        #expect(refused(ticketVerdict(price: 250, again: 250, allowed: 5000, held: 9000, opened: true), "more than the 200 allowed"))
+        #expect(maxTicketGems == 200)
+        #expect(throws: OptionError.self) { _ = try parseOptions(["--auto-start", "--tournament", "--ticket-gems", "201"]) }
+        #expect((try? parseOptions(["--auto-start", "--tournament", "--ticket-gems", "200"]))?.ticketGems == 200)
+    }
 }
 
 /// Against the kept pictures of the runs of 2026-12-04, when TOWER_FIXTURES_ROOT names their folder.

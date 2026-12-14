@@ -351,8 +351,10 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
 /// when the farm's battle ends ("next"), or the farm's battle is ended first ("now"), and the farm
 /// is started again once the tournament has ended.
 private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> DriverOutcome {
-    guard tournamentEntryKnown else { return enterTournament(ticketGems: args.ticketGems ?? 0) }
+    // (Whoever asks: the app's stepper stops at the limit, and a client that is not the app may not.)
+    guard (args.ticketGems ?? 0) <= maxTicketGems else { return .failed("no more than \(maxTicketGems) gems may be allowed for a ticket: \(args.ticketGems ?? 0) were asked for, and nothing was done") }
     let gems = max(0, args.ticketGems ?? 0)
+    guard tournamentEntryKnown else { return enterTournament(ticketGems: gems) }
     if moment == .waitingForBattle {
         options.autoStart = true
         options.tournament = true

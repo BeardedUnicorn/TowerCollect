@@ -241,6 +241,11 @@ export type CommandType =
   /// How much the run in hand films (`name`: 'auto', 'full' for every wave, or 'lean').
   | 'setCollection';
 
+
+/// The most gems that may be allowed for a tournament ticket (`ticketGems`). The app's stepper
+/// stops here, the agent refuses a start that asks for more, and so does the tool (`maxTicketGems`
+/// in Tournament.swift): a limit asked for by mistake, or by a client that checks nothing, stops here.
+export const maxTicketGems = 200;
 export interface CommandArgs {
   /// setSpeed, startRun
   speed?: number;
