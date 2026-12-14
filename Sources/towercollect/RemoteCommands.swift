@@ -14,6 +14,16 @@ struct DriverCommand: Sendable, Equatable {
     var id: String? = nil
     var name: String
     var args = RemoteArgs()
+    /// When the agent gives it up (`RemoteRequest.notAfter`): the capture thread takes its
+    /// commands between its steps, and a step can be long. One it comes to after this is not done:
+    /// the phone has been told it failed, and a tap in the game must not follow minutes later.
+    var notAfter: Date? = nil
+
+    /// Whether it has waited too long to be done, and for how long past its time.
+    func tooLate(now: Date = Date()) -> TimeInterval? {
+        guard let last = notAfter, now > last else { return nil }
+        return now.timeIntervalSince(last)
+    }
 }
 
 /// The commands the capture thread does. (The others are flags, or the viewer's.)
@@ -94,6 +104,12 @@ func endForStartIfAsked(at moment: DriverMoment) {
 func doDriverCommands(at moment: DriverMoment) {
     for command in takeDriverCommands() {
         let id = command.id
+        if let late = command.tooLate() {
+            let why = "it waited too long for the tool to come to it (\(Int(late.rounded())) s past its time): nothing was done"
+            print(timePrefix(stamp()) + paint("remote: \(command.name) not done: \(why)", .yellow))
+            if let id = id { onMain { remoteLink?.answer(id, state: "failed", message: why) } }
+            continue
+        }
         if let id = id { onMain { remoteLink?.answer(id, state: "running", message: nil) } }
         let outcome = perform(command, at: moment)
         print(timePrefix(stamp()) + paint("remote: \(command.name) " + (outcome.done ? "done" : "not done") + (outcome.message.map { ": \($0)" } ?? ""), outcome.done ? .dim : .yellow))

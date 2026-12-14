@@ -183,7 +183,9 @@ export function useFirebaseRemote(user: User | null): Remote {
       const command: Record<string, unknown> = { type, createdAt: serverTimestamp(), state: 'pending', device };
       // (Cut off from the database, the phone keeps this and sends it when it is back, stamped then:
       // the Mac is told when it was tapped, so that it does not do it an hour late.)
-      if (clockOffset.current !== null) command.askedAt = Math.round(Date.now() + clockOffset.current);
+      // (By the database's clock where the phone has heard it; else by the phone's own, which is
+      // near enough: a command that does not say is refused, by the rules and by the agent.)
+      command.askedAt = Math.round(Date.now() + (clockOffset.current ?? 0));
       if (args && Object.keys(args).length > 0) command.args = args;
       push(at(branch.commands), command).catch(() => {
         // (On the database's clock, as the commands it holds are.)

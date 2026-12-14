@@ -574,6 +574,16 @@ it was asked for. (The phone says when it was tapped: one it could not send unti
 as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
 app shows the answer.
 
+Since 2026-12-14 three more things hold a command to that. It must say when it was tapped
+(`askedAt`): the database's rules take no command without it, and the agent refuses one, since a
+command queued on a phone that was cut off is stamped as new when the phone is back. Each command
+the capture thread is to do goes to the tool with the time the agent gives it up (`notAfter`, three
+minutes on): a command the tool only comes to after that is answered "too late" and not done. And
+a step of the viewer (to another battle or run) is one of six names and nothing else: its name
+goes to the tool as a command's, and `endBattle` asked for as a step was done unchecked. The
+rules' change takes effect when they are deployed (`firebase deploy --only database`, in
+`remote/firebase`).
+
 **The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
 in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
 (game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view

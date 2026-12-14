@@ -19,10 +19,10 @@ test('a line may come in pieces, and several at once', () => {
 
 test('a command older than a minute is refused, and one already taken', () => {
   const now = 1_000_000;
-  assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 5_000 }, now), null);
-  assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 60_000 }, now), null);
-  assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 61_000 }, now) ?? '', /61 seconds ago/);
-  assert.equal(refusal({ type: 'pause', state: 'done', createdAt: now }, now), 'already taken');
+  assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 5_000, askedAt: now - 5_000 }, now), null);
+  assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 60_000, askedAt: now - 60_000 }, now), null);
+  assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 61_000, askedAt: now - 61_000 }, now) ?? '', /61 seconds ago/);
+  assert.equal(refusal({ type: 'pause', state: 'done', createdAt: now, askedAt: now }, now), 'already taken');
   assert.equal(refusal({ type: 'pause', state: 'pending' }, now), 'the command does not say when it was sent');
   assert.equal(refusal(null, now), 'not a command');
 });
@@ -34,8 +34,9 @@ test('a command is as old as its tap, however late the phone could send it', () 
   assert.equal(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200, askedAt: now - 900 }, now), null);
   // A phone whose clock runs ahead does not make a command any newer than the database had it.
   assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 90_000, askedAt: now + 50_000 }, now) ?? '', /90 seconds ago/);
-  // An older app does not say.
-  assert.equal(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200 }, now), null);
+  // A command that does not say when it was tapped is not done: queued on a phone that was cut
+  // off, it would be stamped as new when the phone came back.
+  assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 200 }, now) ?? '', /does not say when it was asked for/);
 });
 
 test('one tool at a time: a capture before a replay before a viewer, and the first of two alike', () => {
@@ -90,6 +91,13 @@ test('a step to another battle or run is taken once, and an old one is not', () 
   assert.equal(stepIsNew(request, 11, now), true);
   assert.equal(stepIsNew(request, 12, now), false);
   assert.equal(stepIsNew({ show: defaultShow, updatedAt: now }, 11, now), false);
+  // A step is one of the viewer's own and nothing else: its name goes to the tool as a command's.
+  for (const scope of ['endBattle', 'stop', 'pause', 'resume', 'setSpeed', 'start']) {
+    assert.equal(stepIsNew({ ...request, scope: scope as never }, undefined, now), false, scope);
+    assert.equal(stepIsNew({ ...request, scope: scope as never }, 11, now), false, scope);
+  }
+  // The first is not one from the future: the time is the phone's own word.
+  assert.equal(stepIsNew({ ...request, updatedAt: now + 3_600_000 }, undefined, now), false);
 });
 
 test('what the catalog does not know yet takes nothing away', () => {
@@ -199,7 +207,7 @@ test("a command's arguments are of the types the tool reads them as", () => {
   assert.match(argsProblem({ name: 5 }) ?? '', /name/);
   assert.match(argsProblem({ without: 'gems' }) ?? '', /without/);
   assert.match(argsProblem([1]) ?? '', /arguments/);
-  assert.match(refusal({ type: 'setSpeed', args: { speed: '6' } as never, state: 'pending', createdAt: now }, now) ?? '', /speed/);
+  assert.match(refusal({ type: 'setSpeed', args: { speed: '6' } as never, state: 'pending', createdAt: now, askedAt: now }, now) ?? '', /speed/);
 });
 
 test('what ./capture is started with', () => {

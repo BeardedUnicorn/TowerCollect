@@ -184,6 +184,9 @@ struct RemoteRequest: Codable, Sendable {
     var show: DashShow? = nil
     var id: String? = nil
     var args: RemoteArgs? = nil
+    /// With a command the capture thread is to do: the time (in milliseconds since 1970, by this
+    /// Mac's clock) past which the agent has given it up. It is not done after that.
+    var notAfter: Double? = nil
     /// Whose request it is: "terminal" for the agent's own screen; none is the phone's.
     var viewer: String? = nil
 }

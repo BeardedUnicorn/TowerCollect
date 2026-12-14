@@ -1040,13 +1040,16 @@ export class Agent {
 
   /// A command for the tool, waited on for three minutes.
   private toTool(tool: AttachedTool, id: string, name: string, args?: CommandArgs) {
-    tool.send({ type: 'cmd', name, id, ...(args ? { args } : {}) });
+    const wait = this.parts.toolWaitMs ?? 3 * minute;
+    // The tool is told how long the command stands (`notAfter`, by this Mac's clock, which is the
+    // tool's too): past that it is given up here, and the tool must not then do it after all.
+    tool.send({ type: 'cmd', name, id, notAfter: Date.now() + wait, ...(args ? { args } : {}) });
     this.inHand.set(
       id,
       setTimeout(() => {
         this.inHand.delete(id);
         this.giveUp(id, 'the capture tool did not answer within three minutes');
-      }, this.parts.toolWaitMs ?? 3 * minute),
+      }, wait),
     );
   }
 

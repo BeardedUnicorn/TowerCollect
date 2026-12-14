@@ -383,4 +383,16 @@ extension RemoteProtocolTests {
             }
         }
     }
+
+    /// A command the capture thread comes to after the agent has given it up is not done.
+    @Test func aCommandPastItsTimeIsNotDone() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(DriverCommand(name: "endBattle").tooLate(now: now) == nil)
+        #expect(DriverCommand(name: "endBattle", notAfter: now.addingTimeInterval(1)).tooLate(now: now) == nil)
+        #expect(DriverCommand(name: "endBattle", notAfter: now.addingTimeInterval(-45)).tooLate(now: now) == 45)
+        // The agent's line says the time in milliseconds, by this Mac's clock.
+        let request = try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"cmd","name":"endBattle","id":"c1","notAfter":1800000180000}"#.utf8))
+        #expect(request.notAfter == 1_800_000_180_000)
+        #expect(try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"cmd","name":"pause"}"#.utf8)).notAfter == nil)
+    }
 }

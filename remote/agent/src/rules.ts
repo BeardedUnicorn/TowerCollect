@@ -45,12 +45,17 @@ export class LineSplitter {
 /// than a minute (the agent was away, the phone was offline) is refused: a tap in the game must
 /// never fire long after it was asked for. `now` is by the database server's clock, as
 /// `createdAt` is. A phone that was cut off sends its command when it is back, and the database
-/// stamps it then: when it was tapped (`askedAt`) is what counts, where the phone says.
+/// stamps it then: when it was tapped (`askedAt`) is what counts.
 export function refusal(command: Partial<Command> | null, now: number): string | null {
   if (!command || typeof command.type !== 'string') return 'not a command';
   if (command.state !== 'pending') return 'already taken';
   if (typeof command.createdAt !== 'number') return 'the command does not say when it was sent';
-  const asked = typeof command.askedAt === 'number' ? Math.min(command.askedAt, command.createdAt) : command.createdAt;
+  // When it was tapped is what its age is counted from, and a command must say it: one that does
+  // not, queued on a phone that was cut off, is stamped by the database only when the phone is
+  // back, and would be done an hour late as if it were new. (An app older than 2026-12-14 leaves
+  // it out when it has not yet heard the database's clock: such a command is refused.)
+  if (typeof command.askedAt !== 'number') return 'the command does not say when it was asked for: update the app that sent it';
+  const asked = Math.min(command.askedAt, command.createdAt);
   const age = now - asked;
   if (age > commandMaxAgeMs) return `sent ${Math.round(age / 1000)} seconds ago: too old to act on`;
   return argsProblem(command.args);
@@ -259,10 +264,20 @@ export function mayAttach(now: Pick<SocketHello, 'mode' | 'pid'> | null, came: P
 /// Whether a request's step to another battle or run has yet to be taken: `seen` is the count of
 /// the last one taken for its phone. The first from a phone is taken if it was asked for within
 /// the minute: an older one was there when the agent started.
+///
+/// A step is one of `viewSteps` and nothing else: its name goes to the tool as a command's, and
+/// the tool does whatever command it is given by name ("endBattle" asked for as a step ended the
+/// battle, with no age checked and no command recorded). And the first is not one from the
+/// future: `updatedAt` is the phone's own word, and one set ahead was taken at every start.
 export function stepIsNew(request: ViewRequest, seen: number | undefined, now: number): boolean {
-  if (!request.scope || request.scopeSeq === undefined) return false;
-  return seen !== undefined ? request.scopeSeq !== seen : now - request.updatedAt < commandMaxAgeMs;
+  if (!request.scope || request.scopeSeq === undefined || !(viewSteps as readonly string[]).includes(request.scope)) return false;
+  if (seen !== undefined) return request.scopeSeq !== seen;
+  const age = now - request.updatedAt;
+  return age < commandMaxAgeMs && age > -commandMaxAgeMs;
 }
+
+/// The steps a viewer may ask of what is shown: to another battle or run, a row opened, the run in hand.
+export const viewSteps = ['battleBefore', 'battleAfter', 'runBefore', 'runAfter', 'open', 'home'] as const;
 
 /// What of a message is known: no nulls, and no empty lists. (A capture that is still waiting
 /// for a battle has no card presets to tell of yet: it must not take away the ones there are.)

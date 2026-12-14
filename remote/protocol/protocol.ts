@@ -304,7 +304,9 @@ export interface Command {
   /// When the database got it, by the database's clock. A command sent while the phone was cut
   /// off is kept on the phone and written when it is back: this is then much later than the tap.
   createdAt: number;
-  /// When it was tapped, by the phone's clock set to the database's. Absent from an older app.
+  /// When it was tapped, by the phone's clock set to the database's. A command that does not say
+  /// is refused, by the database's rules and by the agent (an app older than 2026-12-14 leaves it
+  /// out when it has not heard the database's clock: that app's command is then not done).
   askedAt?: number;
   state: CommandState;
   message?: string | null;
@@ -687,6 +689,9 @@ export interface ToTool {
   show?: DashShow;
   id?: string;
   args?: CommandArgs;
+  /// With a command the capture thread is to do: the time (ms, by this Mac's clock) past which
+  /// the agent has given it up, and the tool must not do it after all.
+  notAfter?: number;
   viewer?: 'terminal';
 }
 

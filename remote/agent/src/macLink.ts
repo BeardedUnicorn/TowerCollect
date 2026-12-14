@@ -109,11 +109,18 @@ export class MacLink {
       // Anything but an object is let go: "null" read as a message threw, and took the agent with
       // it, before any token was asked for.
       if (!message || typeof message !== 'object' || Array.isArray(message)) return;
-      if (!client.ready) {
-        clearTimeout(silent);
-        return this.hello(client, message);
+      // What a message leads to may throw (a shape nobody thought of has, twice): it is said, and
+      // the agent goes on. The page is let go, so that it starts again from a clean state.
+      try {
+        if (!client.ready) {
+          clearTimeout(silent);
+          this.hello(client, message);
+        } else {
+          this.heard(client, message);
+        }
+      } catch (problem) {
+        this.failed(socket, problem);
       }
-      this.heard(client, message);
     });
     socket.on('close', () => {
       clearTimeout(silent);
@@ -127,6 +134,16 @@ export class MacLink {
       }
     });
     socket.on('error', () => {});
+  }
+
+  /// A message from the Mac app that threw as it was acted on: said, and the page let go.
+  private failed(socket: WebSocket, problem: unknown) {
+    this.parts.log.warn('agent', `a message from the Mac app could not be acted on: ${problem instanceof Error ? problem.message : String(problem)}`);
+    try {
+      socket.close(4005, 'a message failed');
+    } catch {
+      // It has gone already.
+    }
   }
 
   private hello(client: Client, message: FromMac) {
@@ -165,7 +182,7 @@ export class MacLink {
         client.watches.delete(message.id);
         break;
       case 'write':
-        void this.write(client, message);
+        this.write(client, message).catch((problem) => this.failed(client.socket, problem));
         break;
       case 'viewer':
         if (message.message && typeof message.message.type === 'string') this.viewer.ask(message.message);

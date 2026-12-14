@@ -27,7 +27,7 @@
         "commands": {
           ".indexOn": ["createdAt"],
           "$id": {
-            ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && (data.exists() ? (newData.child('type').val() === data.child('type').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('state').val() !== 'pending') : (newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now))"
+            ".validate": "newData.hasChildren(['type', 'createdAt', 'state']) && newData.child('type').isString() && (data.exists() ? (newData.child('type').val() === data.child('type').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('state').val() !== 'pending') : (newData.child('state').val() === 'pending' && newData.child('createdAt').val() === now && newData.child('askedAt').isNumber()))"
           }
         },
         "outbox": {

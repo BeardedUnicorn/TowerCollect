@@ -26,7 +26,7 @@ function as(uid: string | null, email?: string, verified = true): Database {
 }
 const may = async (doing: PromiseLike<unknown>) => { await doing; };
 const mayNot = (doing: PromiseLike<unknown>) => assert.rejects(Promise.resolve(doing), /permission.denied/i);
-const command = (more: object = {}) => ({ type: 'pause', state: 'pending', createdAt: serverTimestamp(), device: 'd', ...more });
+const command = (more: object = {}) => ({ type: 'pause', state: 'pending', createdAt: serverTimestamp(), askedAt: Date.now(), device: 'd', ...more });
 
 before(async () => {
   if (!there) return;
@@ -83,6 +83,9 @@ test('a command is sent once: as it is tapped, and never again', needed, async (
   await mayNot(set(mine, command({ state: 'done' })));
   await mayNot(set(mine, command({ createdAt: Date.now() - 1000 })));
   await mayNot(set(mine, { type: 'pause', state: 'pending' }));
+  // A command says when it was tapped, or it is not taken.
+  await mayNot(set(mine, { type: 'pause', state: 'pending', createdAt: serverTimestamp(), device: 'd' }));
+  await mayNot(set(mine, command({ askedAt: 'now' })));
   await may(set(mine, command({ askedAt: Date.now() })));
   // The agent says how it goes.
   await may(update(mine, { state: 'accepted', updatedAt: serverTimestamp() }));

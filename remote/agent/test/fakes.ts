@@ -190,7 +190,7 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
     /// The phone taps something: the command's id.
     async tap(type: CommandType, args?: CommandArgs, more: Partial<Command> = {}): Promise<string> {
       const id = `c${++sent}`;
-      await store.set(`commands/${id}`, { type, ...(args ? { args } : {}), createdAt: Date.now(), state: 'pending', device: 'dk3j9x0a1', ...more });
+      await store.set(`commands/${id}`, { type, ...(args ? { args } : {}), createdAt: Date.now(), askedAt: Date.now(), state: 'pending', device: 'dk3j9x0a1', ...more });
       await pause(5);
       return id;
     },

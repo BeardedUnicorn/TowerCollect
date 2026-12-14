@@ -207,7 +207,7 @@ async function anAgentOnTheMac(link: PhoneLinkState = { status: 'off' }) {
   return {
     agent, local, machine, said, socketFile, switched,
     async tap(type: string, args?: object) {
-      const key = await local.push('commands', { type, ...(args ? { args } : {}), createdAt: Date.now(), state: 'pending', device: 'mac', n: ++sent });
+      const key = await local.push('commands', { type, ...(args ? { args } : {}), createdAt: Date.now(), askedAt: Date.now(), state: 'pending', device: 'mac', n: ++sent });
       await pause(10);
       return key!;
     },
@@ -261,8 +261,8 @@ test('a phone may not switch the link, nor speak as the Mac app', async () => {
   });
   await agent.start();
   await pause(5);
-  await store.set('commands/c1', { type: 'setPhoneLink', args: { on: false }, createdAt: Date.now(), state: 'pending', device: 'dk3j9' });
-  await store.set('commands/c2', { type: 'pause', createdAt: Date.now(), state: 'pending', device: 'mac' });
+  await store.set('commands/c1', { type: 'setPhoneLink', args: { on: false }, createdAt: Date.now(), askedAt: Date.now(), state: 'pending', device: 'dk3j9' });
+  await store.set('commands/c2', { type: 'pause', createdAt: Date.now(), askedAt: Date.now(), state: 'pending', device: 'mac' });
   await pause(10);
   assert.deepEqual(switched, []);
   assert.equal((store.at('commands/c1') as { state: string }).state, 'failed');
@@ -329,7 +329,7 @@ test('a phone\'s command is answered in the database, and the Mac app\'s on this
   await agent.useCloud(store);
   await pause(10);
   const tool = await aTool(socketFile, 'capture');
-  await store.set('commands/c1', { type: 'pause', createdAt: Date.now(), state: 'pending', device: 'dk3j9' });
+  await store.set('commands/c1', { type: 'pause', createdAt: Date.now(), askedAt: Date.now(), state: 'pending', device: 'dk3j9' });
   const key = await tap('resume');
   await pause(10);
   const sent = tool.heard.filter((each) => each.type === 'cmd' && each.id);
