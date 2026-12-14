@@ -9,7 +9,8 @@
 # process: see RecogniserOutage in VoteReader.swift). Three such starts inside ten minutes and it
 # gives up. Stopping it (q, Ctrl-C, Escape) or an error it reports itself ends the run.
 set -e
-here="$(cd "$(dirname "$0")" && pwd)"
+# (CDPATH cleared: with it set, cd prints the folder it went to, and that went into $here too.)
+here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 swift build -c release --package-path "$here" >&2
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
@@ -18,9 +19,12 @@ tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 dash="$here/.build/dash/towercollect-dash"
 if [ ! -x "$dash" ] || [ -n "$(find "$here/dashboard" -newer "$dash" \( -name '*.go' -o -name 'go.mod' -o -name 'go.sum' \) -print -quit)" ]; then
     if command -v go >/dev/null 2>&1; then
+        # A build that fails leaves the old program where it was, and the tool would start it:
+        # one older than the tool's frames. It is taken away, so the run is the plain log as said.
         go build -C "$here/dashboard" -o "$dash" ./cmd/towercollect-dash >&2 \
-            || echo "capture: the dashboard did not build; the run will be shown as the plain log." >&2
+            || { rm -f "$dash"; echo "capture: the dashboard did not build; the run will be shown as the plain log." >&2; }
     else
+        rm -f "$dash"
         echo "capture: Go is needed to build the dashboard (brew install go); the run will be shown as the plain log." >&2
     fi
 fi
