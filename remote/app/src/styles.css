@@ -203,6 +203,9 @@ button.setting { width: 100%; text-align: left; }
 /* Gems are violet wherever they are said; what the tool does every wave is set back, so the news is seen. */
 .events li.gem { color: var(--gems); }
 .events li.routine { color: var(--text-3); }
+/* A long event is folded to two lines, and opened by a press. */
+.events li .said { text-align: left; font: inherit; color: inherit; -webkit-user-select: text; user-select: text; }
+.events li .said.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* Tables */
 .table-scroll { --table-bg: var(--surface-1); overflow-x: auto; margin: 0 calc(-1 * var(--s-4)); padding: 0 var(--s-4); scrollbar-width: none;

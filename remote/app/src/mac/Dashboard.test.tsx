@@ -168,6 +168,15 @@ describe('the Mac app\'s dashboard', () => {
     expect(viewer.step).toHaveBeenCalledWith('home');
   });
 
+  it('does not call a capture that is starting by the last one\'s word', () => {
+    const stopped = data(null, { ...frames.status, word: 'stopped', tone: 'muted' });
+    const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={stopped} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.mac-statusbar .word')?.textContent).toBe('stopped');
+    const starting = { ...stopped, agent: { host: 'mac', capture: 'starting' } as MacData['agent'] };
+    view.rerender(<RemoteContext.Provider value={remote()}><Dashboard data={starting} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.mac-statusbar .word')?.textContent).toBe('a capture is starting');
+  });
+
   /// A capture going, as the phone's screens know one.
   function capturing(part: Partial<NonNullable<Remote['data']['status']>> = {}): Remote {
     const given = remote();
