@@ -128,7 +128,9 @@ let runJoinGapSeconds = 1800.0
 /// the folder's last row, on ROUND STATS.)
 let runClockMarginSeconds = 120.0
 /// How soon after a folder's last line a start after a crash must come to carry it on.
-let runRelaunchGapSeconds = 300.0
+/// (`./capture` starts the tool again in two seconds after a crash, and waits up to five minutes
+/// before a start after a recognition outage: seven minutes covers that wait and the start.)
+let runRelaunchGapSeconds = 420.0
 
 extension BattleSummary {
     /// Whether a folder whose first battle is `next` carries this battle on: the same tier, not
@@ -687,9 +689,45 @@ final class RunLibrary {
     if library.liveJoins == true { model.joinSeam(tier: wave.tier, wave: wave.wave, startSeen: model.sawBattleStart) }
 }
 
+/// What the run a start after a crash carries on had already done, of what the options ask for
+/// once: `./capture` starts the tool again with the options of the first start.
+struct DoneBefore: Equatable {
+    /// The tool had started a battle itself (BATTLE, a Dissonant run, a tournament, RETRY): the
+    /// battle --tier or --dissonant asks for is in hand, or over.
+    var battleStarted = false
+    /// A tournament had been entered: its ticket is used, or was bought.
+    var tournamentEntered = false
+}
+
+/// What the run `folder` carries on had done: read from the events of the folder before it, and
+/// of the folder that one carried on, and so on back to the run's first. Nil where no folder is
+/// carried on: what was done is then not known.
+func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
+    guard var before = folderCarriedOn(by: folder, now: now) else { return nil }
+    let root = ((folder as NSString).standardizingPath as NSString).deletingLastPathComponent
+    var done = DoneBefore()
+    for _ in 0..<100 {
+        for event in jsonLines("\(root)/\(before)/events.jsonl", having: ["\"battleStarted\"", "\"tournamentEntry\""]) {
+            switch event["kind"] as? String {
+            case "battleStarted":
+                done.battleStarted = true
+                if event["by"] as? String == "Tournament" { done.tournamentEntered = true }
+            case "tournamentEntry":
+                if event["entered"] as? Bool == true { done.tournamentEntered = true }
+            default: break
+            }
+        }
+        guard let run = FileManager.default.contents(atPath: "\(root)/\(before)/run.json").flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+              let earlier = run["continues"] as? String, earlier < before else { break }
+        before = earlier
+    }
+    return done
+}
+
 /// The folder a start of the tool after a crash carries on: the newest of the folders beside
-/// its own, when that one was last written to within five minutes. `./capture` starts the tool
-/// again within seconds, so the folder before is the run it was in.
+/// its own, when that one was last written to within seven minutes (`runRelaunchGapSeconds`).
+/// `./capture` starts the tool again within seconds of a crash, and within five minutes of a
+/// recognition outage, so the folder before is the run it was in.
 func folderCarriedOn(by folder: String, now: Date = Date()) -> String? {
     let path = (folder as NSString).standardizingPath, name = (path as NSString).lastPathComponent, root = (path as NSString).deletingLastPathComponent
     let files = FileManager.default

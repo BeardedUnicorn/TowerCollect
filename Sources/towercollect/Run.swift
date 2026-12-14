@@ -315,6 +315,12 @@ func sayStanding(_ text: String) {
     standingProblem = (text, Date())
     print(timePrefix(stamp()) + text)
 }
+/// How long the game's window may be gone before a run that drives it ends.
+enum WindowGone {
+    static let patience: TimeInterval = 600
+    static func ends(since: Date, now: Date = Date()) -> Bool { now.timeIntervalSince(since) >= patience }
+}
+
 func noWindowText() -> String { warning("no window owned by \"\(options.app)\" is on screen") }
 let captureFailedText = paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red)
 
@@ -362,6 +368,8 @@ func runStats() -> Never {
     // films STATS and screenshots WAVE INFO (Home.swift). Reading is the lanes' work (Pipeline.swift).
     var lost = 0
     var ended = false
+    /// When the game's window was first found gone, until it is back (`WindowGone`).
+    var windowGoneSince: Date? = nil
     driver.extraLooks = 0
     driver.waveSeenAt = Date()
     var outageSaid = false
@@ -490,7 +498,20 @@ func runStats() -> Never {
         autoreleasepool {
         if findWindow(owner: options.app) == nil {
             sayStanding(noWindowText())
+            // The game is not there to look at: it is looked for twice a second (this turn of the
+            // loop had nothing else to wait on, and ran a core flat out), and a window gone for
+            // ten minutes ends the run, so that whoever watches it is told.
+            let since = windowGoneSince ?? Date()
+            windowGoneSince = since
+            if WindowGone.ends(since: since) {
+                print(timePrefix(stamp()) + paint("✗ the game's window has been gone for \(Int(WindowGone.patience / 60)) minutes. Ending the run.", .bold, .red))
+                recordEvent("windowGone", ["seconds": Int(Date().timeIntervalSince(since))])
+                ended = true
+            } else {
+                pause(0.5)
+            }
         } else {
+            windowGoneSince = nil
             // At home on the battle screen until the wave turns (Home.swift).
             standingProblem = nil
             switch watchHome(for: 1.0) {
@@ -567,6 +588,22 @@ var runBegan: Date { launched }
 /// measured. They belong to the capture thread.
 nonisolated(unsafe) private var nextTold = NextDue()
 nonisolated(unsafe) private var diskMeasuredAt: Date? = nil
+
+/// Whether this start of the tool made its run's folder (and so may take it away again).
+nonisolated(unsafe) var runFolderMadeHere = false
+
+/// Takes a run's folder away when nothing was written into it but the readings table's header:
+/// no row, no event, no picture, no log.
+func removeRunFolderIfEmpty(_ folder: String) {
+    guard !folder.isEmpty, let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return }
+    let kept = names.filter { $0 != ".DS_Store" }
+    guard kept.allSatisfy({ $0 == "readings.csv" }) else { return }
+    if kept.contains("readings.csv") {
+        guard let text = try? String(contentsOfFile: "\(folder)/readings.csv", encoding: .utf8),
+              text.split(separator: "\n", omittingEmptySubsequences: true).count <= 1 else { return }
+    }
+    try? FileManager.default.removeItem(atPath: folder)
+}
 
 /// Megabytes a folder's files hold (not those of folders inside it).
 func folderMegabytes(_ path: String) -> Double? {
@@ -1100,8 +1137,25 @@ func runMain() -> Never {
     outDir = options.outDir ?? "\(packageFolder?.path ?? ".")/out/\(options.workshopSurvey ? "workshop-" : "")\(stamp())"
     learningPersists = true
     capturing = true
+    // A folder this start makes and writes nothing into (a probe, a start that finds no window, a
+    // run stopped before its first reading) is taken away again as the program ends: 55 of the 142
+    // folders of 2026-12-08 to -14 held a table's header and nothing else.
+    runFolderMadeHere = !FileManager.default.fileExists(atPath: outDir)
     do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
+    if runFolderMadeHere { atexit { removeRunFolderIfEmpty(outDir) } }
     if !options.workshopSurvey, !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
+    // `./capture` started the tool again: what the first start's options asked for once is not
+    // done a second time (Options.swift).
+    if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
+        let asked = options
+        options = optionsOnRelaunch(asked, done: doneBefore(outDir))
+        if asked.tournament, !options.tournament {
+            print(warning("started again by ./capture: no tournament is entered and no ticket is bought a second time. The battle the game is in is recorded."))
+        }
+        if asked.startWhen == "now" {
+            print(warning("started again by ./capture: the battle in hand is not ended (--start-when now was for the first start)."))
+        }
+    }
     deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
 
     if options.captureCheck {

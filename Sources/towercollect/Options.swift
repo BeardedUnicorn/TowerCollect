@@ -99,6 +99,10 @@ struct Options: Sendable {
     /// menu (`enterTournament`); --ticket-gems N: with no free ticket, one may be bought for at most N gems.
     var tournament = false
     var ticketGems = 0
+    /// Set on a start by `./capture` after a crash or an outage (`optionsOnRelaunch`), never by an
+    /// option: the battle --tier or --dissonant asks for was started by the run this start
+    /// carries on, so a battle found in hand is that one or one after it, and none is queued.
+    var askedBattleDone = false
     /// --collect auto|full|lean (Collection.swift): how much a battle is filmed. --every-wave in a
     /// driven run is full. --sample-every: a lean battle's film every that many waves; --coverage:
     /// the battles recorded in full that auto wants of a kind before it collects lean.
@@ -216,7 +220,13 @@ struct OptionError: Error, Equatable {
 /// The program's own command line. A mistake in it is said, and the program ends.
 func parseOptions() -> Options {
     do {
-        return try parseOptions(Array(CommandLine.arguments.dropFirst()))
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        // --help, anywhere on the line: the list is printed and nothing else is done.
+        if arguments.contains("--help") || arguments.contains("-h") {
+            Swift.print(usageText)
+            exit(0)
+        }
+        return try parseOptions(arguments)
     } catch {
         fail((error as? OptionError)?.message ?? "\(error)")
     }
@@ -400,6 +410,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 throw OptionError("--reopen needs four fractions between 0 and 1: closeX,closeY,openX,openY")
             }
             options.reopen = parts
+        case "--help": break
         case let flag where gone[flag] != nil: throw OptionError("\(flag) is no more: \(gone[flag]!).")
         default: throw OptionError("unknown option: \(flag)")
         }
@@ -424,6 +435,17 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         if options.upgrades == nil, !given.contains("--no-upgrades") { (options.upgrades, options.upgradesByDefault) = ("auto", true) }
         if !given.contains("--no-gems") { options.gems = true }
         if !given.contains("--no-demon") { options.demonOnSecondWind = true }
+    }
+    // An option and the switch that leaves it out say opposite things: neither is taken for the
+    // other. (--gems --no-gems took the gems, and --upgrades auto --no-upgrades bought.)
+    for (on, off) in [("--gems", "--no-gems"), ("--upgrades", "--no-upgrades"), ("--perk-list", "--no-perk-list"),
+                      ("--demon-on-second-wind", "--no-demon"), ("--speed", "--keep-speed")] where given.contains(on) && given.contains(off) {
+        throw OptionError("\(on) does not go with \(off)")
+    }
+    // --dry-run by itself was a run that recorded (it is in the one-off modes, and nothing but
+    // --mend and --fold-names asks whether it was given).
+    if given.contains("--dry-run"), !given.contains("--mend"), !given.contains("--fold-names") {
+        throw OptionError("--dry-run goes with --mend or --fold-names: it says to print what they would write")
     }
     // An option that would do nothing as the command line stands is refused, not passed over.
     // One that works the game does nothing where the game is not driven, and its refusal names
@@ -469,5 +491,29 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // second, is only how long the wave may go unread before a jump in it counts as unseen
     // (`WaveJump`).
     if options.everyWave, !options.intervalGiven { options.interval = options.stats ? 0.5 : 2 }
+    return options
+}
+
+/// The options of a start by `./capture` after a crash or a recognition outage. It is given the
+/// options of the run's first start, and what those asked to be done once is not done twice:
+///
+///   - `--start-when now` ended the battle in hand for the one asked for. The battle in hand now
+///     may be the one asked for, so none is ended: it is "next".
+///   - `--tournament` entered a tournament, with a ticket bought for up to `--ticket-gems`. Where
+///     the run had entered one (or what it had done is not known: `done` is nil), none is entered
+///     again and no gems are spent; and no battle of another kind is started in its place, which
+///     would be a run of the wrong kind. The tool records the battle it finds, or waits for one.
+///   - the battle `--tier` or `--dissonant` asks for, where the run had started a battle itself,
+///     is in hand or over (`askedBattleDone`): a battle found in hand has none queued after it.
+///     (Not known: it is queued after the battle in hand, as a first start would.)
+func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
+    var options = given
+    options.startWhen = "next"
+    if options.tournament, done?.tournamentEntered ?? true {
+        options.tournament = false
+        options.ticketGems = 0
+        options.autoStart = false
+    }
+    options.askedBattleDone = done?.battleStarted ?? false
     return options
 }

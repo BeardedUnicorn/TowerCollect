@@ -167,4 +167,56 @@ import Testing
         let options = try parseOptions(["--no-setup", "--foreground-clicks", "--speed", "1.5"])
         #expect(options.noSetup && options.foregroundClicks && options.gameSpeed == 1.5)
     }
+
+    /// An option and the switch that leaves it out are refused together, and --dry-run by itself.
+    @Test func anOptionAndItsOppositeAreRefused() throws {
+        #expect(refused("--gems", "--no-gems") == "--gems does not go with --no-gems")
+        #expect(refused("--upgrades", "auto", "--no-upgrades") == "--upgrades does not go with --no-upgrades")
+        #expect(refused("--perk-list", "--no-perk-list") == "--perk-list does not go with --no-perk-list")
+        #expect(refused("--demon-on-second-wind", "--no-demon") == "--demon-on-second-wind does not go with --no-demon")
+        #expect(refused("--speed", "5", "--keep-speed") == "--speed does not go with --keep-speed")
+        #expect(refused("--no-gems", "--no-upgrades", "--no-demon", "--no-perk-list") == nil)
+        #expect(refused("--dry-run")?.hasPrefix("--dry-run goes with --mend or --fold-names") == true)
+        #expect(refused("--mend", "out", "--dry-run") == nil)
+        #expect(refused("--help") == nil)
+    }
+
+    /// The list --help prints names every option the parser takes: the parser's own source is
+    /// read for them, so an option added there and not to the list fails here.
+    @Test func theOptionListNamesEveryOptionTheParserTakes() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/towercollect/Options.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        // The parser's cases, from where it begins to take the flags up to where it has done.
+        let cases = text.components(separatedBy: "while !args.isEmpty {").dropFirst().first?.components(separatedBy: "default: throw OptionError(\"unknown option").first ?? ""
+        let taken = Set(cases.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("case \"--") }
+            .flatMap { line in line.components(separatedBy: "\"").filter { $0.hasPrefix("--") } })
+        #expect(taken.count > 60)
+        // (An option that is no more is refused with what took its place: it is not in the list.)
+        let missing = taken.filter { flag in !usageText.contains("  \(flag)") && refused(flag)?.contains("is no more") != true }
+        #expect(missing.isEmpty, "not in the option list (Usage.swift): \(missing.sorted())")
+    }
+
+    /// A start by ./capture after a crash does not do again what the first start's options asked for once.
+    @Test func whatWasAskedForOnceIsNotDoneAgainOnAStartAfterACrash() throws {
+        // --start-when now: the battle in hand may be the one that was asked for. It is not ended.
+        let ended = try parseOptions(["--auto-start", "--tier", "8", "--start-when", "now", "--auto-restart"])
+        let again = optionsOnRelaunch(ended, done: DoneBefore(battleStarted: true))
+        #expect(again.startWhen == "next" && again.askedBattleDone && again.autoStart && again.tier == 8 && again.autoRestart)
+        // The run had not started the battle asked for yet: it is still queued after the one in hand.
+        #expect(!optionsOnRelaunch(ended, done: DoneBefore()).askedBattleDone)
+        #expect(optionsOnRelaunch(ended, done: DoneBefore()).startWhen == "next")
+        // A tournament entered is not entered again, no gems are spent, and no battle of another kind is started for it.
+        let tournament = try parseOptions(["--auto-start", "--tournament", "--ticket-gems", "50"])
+        let entered = optionsOnRelaunch(tournament, done: DoneBefore(battleStarted: true, tournamentEntered: true))
+        #expect(!entered.tournament && entered.ticketGems == 0 && !entered.autoStart)
+        // Not known what the run had done: as if it had been entered.
+        let unknown = optionsOnRelaunch(tournament, done: nil)
+        #expect(!unknown.tournament && unknown.ticketGems == 0 && !unknown.autoStart && !unknown.askedBattleDone)
+        // The crash came before the tournament was entered: it is entered as asked.
+        let before = optionsOnRelaunch(tournament, done: DoneBefore())
+        #expect(before.tournament && before.ticketGems == 50 && before.autoStart)
+        // A run that asked for nothing of the kind is as it was.
+        let plain = try parseOptions(["--auto-restart", "--keep-speed"])
+        #expect(optionsOnRelaunch(plain, done: nil).autoRestart && optionsOnRelaunch(plain, done: nil).keepSpeed)
+    }
 }

@@ -164,6 +164,24 @@ private let tile = ("Wave 5", 0.582, 0.568)
         var still = PauseCheck()
         #expect(still.after(0) == .paused && still.bursts == 0)
     }
+
+    /// The speed is as it was read: one with its point dropped, or no number at all, is a burst
+    /// of the most a burst may be, never hundreds of clicks or a trap.
+    @Test func aMisreadSpeedIsNoMoreThanTheMostClicksABurstMakes() {
+        var check = PauseCheck()
+        #expect(check.after(50) == .burst(burstLimit))
+        #expect(check.after(1e300) == .burst(burstLimit))
+        #expect(check.after(.infinity) == .burst(burstLimit))
+        #expect(check.after(9.5) == .burst(40))
+        #expect(burstLimit == 40)
+    }
+
+    /// The game's window gone for ten minutes ends a run; less than that is waited out.
+    @Test func aWindowGoneForTenMinutesEndsTheRun() {
+        let since = Date(timeIntervalSince1970: 1_000_000)
+        #expect(!WindowGone.ends(since: since, now: since.addingTimeInterval(599)))
+        #expect(WindowGone.ends(since: since, now: since.addingTimeInterval(600)))
+    }
 }
 
 @Suite struct SpeedReadingTests {

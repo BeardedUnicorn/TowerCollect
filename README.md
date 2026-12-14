@@ -81,6 +81,12 @@ RETRY under `--auto-restart`), writes a new `out/<start time>`, and records a `r
 there. Three crashes inside ten minutes and it gives up. Running `.build/release/towercollect`
 by hand does not start it again.
 
+What the options asked to be done once is not done again by such a start (since 2026-12-14). The
+battle in hand is never ended for the one asked for (`--start-when now` is for the first start).
+A tournament the run had entered is not entered again and no ticket is bought; where the tool
+cannot tell what the run had done, it takes it that the tournament was entered. A battle the run
+had started itself is the one `--tier` or `--dissonant` asked for, and none is queued after it.
+
 The folders of one sitting are one run to the dashboard: a start after a crash carries on the
 run the folder before it was of, and so does a start by hand in the middle of a battle (see
 "Runs and battles").
@@ -89,8 +95,21 @@ It does the same when the tool's text recognition has stopped working for a minu
 when a request to it has not come back for 15 seconds, or when it has begun to fail three times
 within two minutes though it answered in between (see "When readings are incomplete"): the
 tool writes what it has and ends itself with status 75, and `./capture` starts it again, with
-`"reason": "recognition"` on the `relaunched` event. These starts count towards the same three in
-ten minutes.
+`"reason": "recognition"` on the `relaunched` event. For this it never gives up (since
+2026-12-14; until then these starts counted towards the three in ten minutes, and a farm stood
+for hours on 2026-12-10 and -13 with nobody to start it). It waits longer before each start while
+the outage lasts (2 s, 30 s, 2 minutes, then 5 minutes each time; a tool that read for ten minutes
+begins the waits again), and the start after an outage reads on the CPU
+(`TOWER_RECOGNISER_CPU=1`), which is where a new process's recogniser answered on 2026-12-13. The
+phone is told once that text recognition is out and once that the tool reads again, not at each
+start. `tools/capture-loop-test.sh` runs the loop against a stand-in for the tool.
+
+A game whose window is gone (quit, or minimised) is looked for twice a second; after ten minutes
+without it the run ends with a `windowGone` event. A folder a start makes and writes nothing into
+(a probe, a start that finds no game) is taken away again when the tool ends.
+
+`./capture --help` prints the option list. An option given with the switch that leaves it out
+(`--gems --no-gems`) is refused, and so is `--dry-run` without `--mend` or `--fold-names`.
 
 Start it before a battle, or during one:
 

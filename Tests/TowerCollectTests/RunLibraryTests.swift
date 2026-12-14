@@ -609,4 +609,53 @@ final class MadeUpRuns {
         #expect(runName("/x/out/2026-12-05T12-13-20") == "12-05 12:13")
         #expect(runName("out/play320") == "play320" && runName("") == "this run")
     }
+
+    /// A start by ./capture after a crash reads what the run it carries on had done: from the
+    /// folder before it, and the folders that one carried on.
+    @Test func whatTheRunBeforeHadDoneIsReadBackThroughItsFolders() {
+        let runs = MadeUpRuns()
+        // The first start entered a tournament; the second (a start after an outage) found the
+        // battle in hand and started nothing; the third reads both.
+        let first = runs.folder(at: 36000, waves: [1, 2], events: [
+            runs.event(36001, "tournamentEntry", #""entered":true,"ticket":"bought","price":50"#),
+            runs.event(36002, "battleStarted", #""by":"Tournament""#),
+        ])
+        let second = runs.folder(at: 36100, waves: [9], events: [runs.event(36101, "relaunched", #""count":1,"reason":"recognition""#)],
+                                 run: ["continues": first, "relaunch": ["count": 1, "reason": "recognition"]])
+        let live = "\(runs.root)/\(MadeUpRuns.stamp(36200))"
+        #expect(doneBefore(live) == DoneBefore(battleStarted: true, tournamentEntered: true))
+        // A ticket refused is not a tournament entered, and a battle found in hand is not one started.
+        let others = MadeUpRuns()
+        others.folder(at: 36000, waves: [5], events: [
+            others.event(36001, "tournamentEntry", #""entered":false,"price":90,"allowed":50"#),
+            others.event(36002, "startQueued", #""kind":"battle","tier":8,"when":"next""#),
+        ])
+        #expect(doneBefore("\(others.root)/\(MadeUpRuns.stamp(36200))") == DoneBefore())
+        // No folder carried on (none there, or the one there last written to too long ago): not known.
+        #expect(doneBefore("\(MadeUpRuns().root)/\(MadeUpRuns.stamp(36200))") == nil)
+        #expect(doneBefore(live, now: Date().addingTimeInterval(runRelaunchGapSeconds + 60)) == nil)
+        _ = second
+    }
+
+    /// A folder a start made and wrote nothing into is taken away; one with anything in it stays.
+    @Test func aRunFolderWithNothingWrittenIsTakenAway() throws {
+        let root = NSTemporaryDirectory() + "towercollect-empty-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        func made(_ name: String, _ files: [String: String]) throws -> String {
+            let path = "\(root)/\(name)"
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            for (file, text) in files { try text.write(toFile: "\(path)/\(file)", atomically: true, encoding: .utf8) }
+            return path
+        }
+        let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
+        let bare = try made("bare", [:]), header = try made("header", ["readings.csv": csvHeader + "\n"])
+        let row = try made("row", ["readings.csv": csvHeader + "\n2026-12-14T00-00-00,7,1\n"])
+        let event = try made("event", ["readings.csv": csvHeader + "\n", "events.jsonl": "{}\n"])
+        for path in [bare, header, row, event] { removeRunFolderIfEmpty(path) }
+        #expect(!exists(bare) && !exists(header))
+        #expect(exists(row) && exists(event))
+        // Nothing named, or a folder that is not there: nothing is done.
+        removeRunFolderIfEmpty("")
+        removeRunFolderIfEmpty("\(root)/none")
+    }
 }

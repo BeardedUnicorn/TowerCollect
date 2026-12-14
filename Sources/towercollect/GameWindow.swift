@@ -668,12 +668,16 @@ private func clickUnpooled(at point: CGPoint, press: Double, watch: Bool) {
     }
 }
 
+/// The most clicks one burst makes, whatever is asked: no control of the game's takes more than
+/// the speed's forty steps (`speedClicks`), and a count worked out from a misread figure stops here.
+let burstLimit = 40
+
 /// Several quick clicks on one spot, for a button that steps a value (the game's speed). In the
 /// background the clicks go in one session: the notices and the corner click before the first
 /// press and after the last, not around each of them (nine clicks take the speed from x5.0 to
 /// x0.0, and a change of speed was most of a second).
 func burst(_ point: CGPoint, count: Int, quick: Bool = false) {
-    let clicks = max(0, count)
+    let clicks = min(burstLimit, max(0, count))
     guard clicks > 0 else { return }
     if clickMode == .background, let window = clickWindow {
         // `quick`: each press and each gap only a little longer than a frame (the game draws sixty a
@@ -730,8 +734,11 @@ struct PauseCheck {
         if speed <= 0 { return .paused }
         guard bursts < 5 else { return .unconfirmed }
         bursts += 1
-        // A step is half a unit or less; clicks past zero do nothing.
-        return .burst(Int((speed / 0.25).rounded(.up)) + 2)
+        // A step is half a unit or less; clicks past zero do nothing. Forty at the most, and the
+        // limit is put on before the figure is made a whole number: the speed is as it was read,
+        // and a point dropped from it ("x50") was two hundred clicks, a run of digits a trap.
+        let clicks = (speed / 0.25).rounded(.up) + 2
+        return .burst(clicks.isFinite ? Int(min(Double(burstLimit), clicks)) : burstLimit)
     }
 }
 
@@ -792,7 +799,9 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             // this one is recorded, and the one asked for started when it ends, by HOME and the
             // main menu (`restartBattle`); or, --start-when now, it is ended first.
             if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil {
-                queueAskedBattle(found: true)
+                // (A start after a crash, of a run that had started the battle asked for: this is
+                // that battle or one after it, and nothing is queued behind it.)
+                if options.askedBattleDone { options.tier = nil } else { queueAskedBattle(found: true) }
             }
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }
