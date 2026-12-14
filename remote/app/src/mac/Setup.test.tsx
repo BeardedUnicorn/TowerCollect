@@ -57,7 +57,8 @@ describe('the setup screen', () => {
     const given = actions();
     const onCheck = vi.fn();
     const { container } = render(<Setup state={missing} failed={null} checkedAt={Date.now()} actions={given} onCheck={onCheck} />);
-    expect(screen.getByText('2 of 6')).toBeTruthy();
+    // (Seven steps are listed while a capture runs, and each is counted.)
+    expect(screen.getByText('2 of 7')).toBeTruthy();
     const step = (id: string) => within(container.querySelector(`[data-step="${id}"]`) as HTMLElement);
     expect(container.querySelector('[data-step="screen"]')?.className).toContain('needed');
     // (One at a time: the buttons wait while macOS is asked.)

@@ -16,7 +16,7 @@ import { dayOf, whenOf } from './clock';
 import { useKept } from './kept';
 import type { MacData } from './macRemote';
 import { runOfTab } from './RunsStrip';
-import { bestWaveOf, cellsOf, coinsOf, differenceOf, gemsOf, lengthOf, perHourOf, tierOf, tiersIn, usualOn, type Difference } from './runs';
+import { asItStands, bestWaveOf, cellsOf, coinsOf, differenceOf, gemsOf, lengthOf, perHourOf, tierOf, tiersIn, usualOn, type Difference } from './runs';
 
 /// The run the dashboard is showing, as the history knows it: by its tab among the runs, else the
 /// one being captured.
@@ -44,6 +44,8 @@ const charted = 60;
 /// is lit, and a bar picks its run.
 function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: string | null; onPick: (id: string) => void; now: number }) {
   const data = useMemo(() => [...runs].slice(0, charted).reverse().map((run) => ({ id: run.id, perHour: perHourOf(run) ?? 0, started: run.started, tier: tierOf(run), live: run.live })), [runs]);
+  // A day is named once along the bottom, under the first of its runs.
+  const days = useMemo(() => data.filter((each, index) => index === 0 || dayOf(each.started, now) !== dayOf(data[index - 1].started, now)).map((each) => each.started), [data, now]);
   if (data.filter((each) => each.perHour > 0).length < 2) return null;
   return (
     <figure className="mac-runchart" aria-label={`coins an hour, run by run: ${data.length} runs, the one picked lit`}>
@@ -51,7 +53,7 @@ function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: s
       <div className="mac-runchart-plot">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 600, height: 140 }}>
           <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%">
-            <XAxis dataKey="started" tickFormatter={(at: number) => dayOf(at, now)} tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule} tickLine={false} interval="preserveStartEnd" minTickGap={48} />
+            <XAxis dataKey="started" tickFormatter={(at: number) => dayOf(at, now)} tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule} tickLine={false} ticks={days} interval={0} />
             <YAxis width={48} tickFormatter={(value: number) => abbreviated(value)} tick={{ fill: chrome.text2, fontSize: 12 }} axisLine={false} tickLine={false} tickCount={4} />
             <Tooltip
               isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
@@ -114,7 +116,8 @@ function RunDetail({ run, shown, onOpen, history, listed, onPick, now }: {
 
 export function MacHistory({ shown, onOpen, now = Date.now() }: { shown: string | null; onOpen: (run: RunSummary) => void; now?: number }) {
   const { data } = useRemote();
-  const { history } = data;
+  // The run being captured is listed as the capture says it stands now, not as the history last wrote it.
+  const history = data.history.map((run) => asItStands(run, data.status, now));
   // The run picked and the tier listed are the window's to keep, like its screen.
   const [picked, setPicked] = useKept<string | null>('history.picked', null, (value) => value === null || typeof value === 'string');
   const [only, setOnly] = useKept<number | null>('history.tier', null, (value) => value === null || typeof value === 'number');

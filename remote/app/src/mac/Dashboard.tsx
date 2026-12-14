@@ -78,6 +78,12 @@ export function captureGoesOn(word: string): string | null {
   return found ? found[1] : null;
 }
 
+/// A figure of four digits or more with its commas ("Tier 7 · Wave 1,184"), as the rest of the
+/// window writes them: the tool's title has none.
+export function thousands(text: string): string {
+  return text.replace(/\b\d{4,}\b/g, (digits) => Number(digits).toLocaleString('en-US'));
+}
+
 /// A name with its first letter a capital: the tool writes some of its views' names for a
 /// terminal's status line ("how each wave was read").
 export function capital(name: string): string {
@@ -104,7 +110,8 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   const live = (status.runs ?? []).some((each) => each.live);
   const trouble = away ? null : troubleOf(status, !!run?.recogniserFailing);
   const tone = trouble?.tone ?? (away ? 'info' : status.tone || '');
-  const facts = (status.facts ?? []).map(plain).filter((fact) => fact !== '');
+  // (Coins an hour is one of the figures beside the title, while the capture's own are shown.)
+  const facts = (status.facts ?? []).map(plain).filter((fact) => fact !== '' && !(run?.coinsPerHour != null && /\bcoins\/h$/.test(fact.trim())));
   // The run looked at, by its tab among the runs.
   const tab = (status.runs ?? []).find((each) => each.shown);
   const known = tab ? runOfTab(tab, history) : null;
@@ -127,11 +134,11 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
         </p>
       )}
       <div className="mac-standing">
-        <b className="title">{status.title}</b>
+        <b className="title">{thousands(status.title)}</b>
         <span className="word" aria-live="polite" style={{ color: colour(trouble?.tone ?? status.tone) }}><i className="dot" style={{ background: colour(trouble?.tone ?? status.tone) }} />{wordOf(status.word).replace(/ · the capture goes on: .*$/, '')}</span>
       </div>
       {(run || facts.length > 0) && (
-        <div className="mac-earned">
+        <div className={'mac-earned' + (run ? '' : ' bare')}>
           {run && (
             <dl className="mac-kpis" aria-label="what the run has earned">
               <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
@@ -224,7 +231,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         />
         <ConfirmButton
           label="Stop tool" className="quiet bad" tone="bad" disabled={stale} busy={waiting('stopTool')}
-          title="Stop TowerCollect?" question="The capture writes what it has read and ends. The game is left as it is, and nothing more is recorded." confirm="Stop the tool"
+          title="Stop the tool?" question="The capture writes what it has read and ends. The game is left as it is, and nothing more is recorded." confirm="Stop the tool"
           onConfirm={() => actions.send('stopTool')}
         />
       </div>
@@ -234,7 +241,12 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
 
 /// The wave in hand, in the side column's width: the chances; the short facts two to a row; the
 /// run's own lines, each under its name; and the tool's notes.
-function ThisWave({ panels }: { panels: NonNullable<MacData['frames']['panels']> }) {
+function ThisWave({ panels, live }: {
+  panels: NonNullable<MacData['frames']['panels']>;
+  /// The capture is running and this is its wave: otherwise it is the last wave that was read,
+  /// and what was due next is no longer.
+  live: boolean;
+}) {
   const wave = panels.thisWave;
   const pairs: Array<[string, ReactNode, string?]> = [];
   if (wave.elites) pairs.push(['Elites', <span style={{ color: colour('elite') }}>{wave.elites}</span>]);
@@ -243,11 +255,11 @@ function ThisWave({ panels }: { panels: NonNullable<MacData['frames']['panels']>
   pairs.push(['Spawn rate', wave.rate, wave.rateLit ? 'lit' : '']);
   pairs.push(['Skips', wave.skips]);
   if (wave.active) pairs.push(['Active', wave.active]);
-  const lines = (wave.lines ?? []).map((line) => ({ label: capital(line.label), said: plainSpans(line.facts) })).filter((line) => line.said.length > 0);
+  const lines = (wave.lines ?? []).map((line) => ({ label: capital(line.label), said: plainSpans(line.facts) })).filter((line) => line.said.length > 0 && (live || line.label !== 'Next'));
   const notes = (panels.notes ?? []).map(plain).filter((note) => note !== '');
   return (
     <section className="card mac-wave">
-      <header><h3>This wave</h3>{panels.modeNote && <span className="aside" title={panels.modeNote}>{panels.modeNote}</span>}</header>
+      <header><h3>{live ? 'This wave' : 'The last wave read'}</h3>{panels.modeNote && <span className="aside" title={panels.modeNote}>{panels.modeNote}</span>}</header>
       {(wave.chances ?? []).length > 0 && (
         <div className="chances">
           {wave.chances.map((chance) => (
@@ -375,7 +387,18 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
       </div>
       <div className="mac-view-stage">
         <div className={'mac-view-body' + (sole ? ' sole' : '') + (waiting ? ' waiting' : '')} aria-busy={waiting || undefined}>
-          {frame && words ? <EmptyState title={capital(current?.long ?? 'Nothing here')}>{words.map(capital).join(' ')}</EmptyState>
+          {frame && words && words.length > 2 ? (
+            // Several lines of facts are read as a list, each under its name, not as one run of words.
+            <div className="mac-words">
+              <h3>{capital(inner[shown.capture] ?? current?.long ?? '')}</h3>
+              <dl>
+                {words.map((line, index) => {
+                  const named = /^([^:·]{3,40}): (.+)$/.exec(line);
+                  return <div key={index}>{named ? <><dt>{capital(named[1])}</dt><dd>{capital(named[2])}</dd></> : <dd className="whole">{capital(line)}</dd>}</div>;
+                })}
+              </dl>
+            </div>
+          ) : frame && words ? <EmptyState title={capital(inner[shown.capture] ?? current?.long ?? 'Nothing here')}>{words.map(capital).join(' ')}</EmptyState>
             : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} />
             : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
         </div>
@@ -415,8 +438,7 @@ function Footer({ data, onKeys }: { data: MacData; onKeys: () => void }) {
   }
   return (
     <footer className="mac-footer">
-      {parts.map((part) => <span key={part.key} title={part.hint}>{part.text}</span>)}
-      <span className="grow" />
+      <p className="mac-footer-parts">{parts.map((part) => <span key={part.key} title={part.hint}>{part.text}</span>)}</p>
       <button type="button" className="text-button" onClick={onKeys}>Keys<kbd aria-hidden="true">?</kbd></button>
     </footer>
   );
@@ -615,7 +637,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
       <div className="mac-main" ref={main}>
         <aside className="mac-side">
           <Controls away={away} stale={stale} onStart={onStart} />
-          {panels && <ThisWave panels={panels} />}
+          {panels && <ThisWave panels={panels} live={!away && data.agent?.capture !== 'none'} />}
           {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, !away && !!situation(remote).status?.coinsEarnedText)} title="Total enemies" />}
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />

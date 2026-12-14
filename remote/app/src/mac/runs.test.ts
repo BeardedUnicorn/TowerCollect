@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { differenceOf, perHourOf, tierOf, tiersIn, usualOn } from './runs';
+import { asItStands, differenceOf, gameLength, perHourOf, tierOf, tiersIn, usualOn } from './runs';
 
 const hour = 3_600_000;
 const run = (id: string, tier: number, coins: number, hours: number, live = false): RunSummary => ({
@@ -37,5 +37,36 @@ describe('what the history says of a run', () => {
     expect(differenceOf(81, 4_800_000)).toBeNull();
     expect(differenceOf(4_800_000, 81)).toBeNull();
     expect(differenceOf(null, 100)).toBeNull();
+  });
+});
+
+describe('a capture that took a battle over part-way', () => {
+  const battle = { id: 1, tier: 7, firstWave: 838, lastWave: 1208, rows: 261, skipped: 78, began: 1_000_000, lastAt: 1_000_000 + 45 * 60_000, coins: '151', coinsValue: 151, cells: '323', cellsValue: 323, gems: 32, upgradeLevels: 0, upgradeCost: 0, realTime: '2h 15m 53s' };
+  const taken = { id: 'r', folders: ['r'], started: 1_000_000, lastAt: 1_000_000 + 45 * 60_000, restarts: 0, live: true, battles: [battle] };
+
+  it('reads the game\'s own lengths', () => {
+    expect(gameLength('2h 15m 53s')).toBe(((2 * 60 + 15) * 60 + 53) * 1000);
+    expect(gameLength('41m 0s')).toBe(41 * 60_000);
+    expect(gameLength('')).toBeNull();
+    expect(gameLength('soon')).toBeNull();
+  });
+
+  it('sets its coins against the whole battle, as the game does, not against the time the capture was there', () => {
+    // 151 coins in the 45 minutes captured would be 201 an hour; the battle has run 2h 16m: 67.
+    expect(Math.round(perHourOf(taken)!)).toBe(67);
+  });
+
+  it('lists the live run as the capture says it stands now', () => {
+    const now = taken.lastAt + 4 * 60_000;
+    const status = { tier: 7, wave: 1240, coinsEarned: 155, coinsEarnedText: '155', cellsEarned: 340 } as never;
+    const stands = asItStands(taken, status, now);
+    expect(stands.battles[0].lastWave).toBe(1240);
+    expect(stands.battles[0].coinsValue).toBe(155);
+    expect(stands.battles[0].cellsValue).toBe(340);
+    // Four more minutes of the battle: 155 coins over 2h 19m 53s.
+    expect(Math.round(perHourOf(stands)!)).toBe(66);
+    // A finished run, or one the capture has not reached, is left as the history wrote it.
+    expect(asItStands({ ...taken, live: false }, status, now)).toEqual({ ...taken, live: false });
+    expect(asItStands(taken, { ...(status as object), wave: 900 } as never, now)).toBe(taken);
   });
 });

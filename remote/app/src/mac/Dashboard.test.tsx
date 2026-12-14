@@ -55,8 +55,8 @@ describe('the Mac app\'s dashboard', () => {
       const show = asked.at(-1)!;
       seen.add(`${show.view}/${show.capture}`);
       const body = document.querySelector('.mac-view-body') as HTMLElement;
-      // (A view that is words alone is said in the middle of the stage, as an empty place is.)
-      expect(body.querySelector('.blocks, .empty:not(.asking)'), `view ${show.view}, graph ${show.capture} is drawn`).not.toBeNull();
+      // (A view that is words alone is a list of its lines, or, a line or two, said in the middle of the stage.)
+      expect(body.querySelector('.blocks, .mac-words, .empty:not(.asking)'), `view ${show.view}, graph ${show.capture} is drawn`).not.toBeNull();
       expect(body.textContent).not.toContain('Asking the tool');
       act(() => { fireEvent.keyDown(window, { key: 'ArrowRight' }); });
     }

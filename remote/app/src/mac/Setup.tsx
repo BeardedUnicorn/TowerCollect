@@ -62,7 +62,8 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
     );
   }
   const steps = stepStates(state);
-  const counted: StepId[] = ['screen', 'accessibility', 'data', 'agent', 'game', 'tools'];
+  // Every step listed is counted: the capture's own is listed only while one runs.
+  const counted: StepId[] = ['screen', 'accessibility', 'data', 'agent', ...(steps.capture === 'off' ? [] : ['capture' as const]), 'game', 'tools'];
   const ready = counted.filter((id) => steps[id] === 'ok').length;
   const allReady = counted.every((id) => steps[id] !== 'needed') && steps.capture !== 'needed';
   const settings = (pane: 'screen' | 'accessibility' | 'disk', label = 'Open System Settings') => (

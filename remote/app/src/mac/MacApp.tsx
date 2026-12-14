@@ -145,10 +145,10 @@ function Expect({ tier, history, now }: { tier: number; history: RunSummary[]; n
   const usual = usualOn(history, tier);
   return (
     <div className="mac-expect" aria-label={`what to expect on tier ${tier}`}>
-      <h4>What to expect on Tier {tier}</h4>
+      <h4>What to expect on Tier {tier}{usual ? <small> · from {usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</small> : null}</h4>
       {usual ? (
         <dl>
-          <div><dt>{usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</dt><dd>last {dayOf(usual.lastAt, now)}</dd></div>
+          <div><dt>Last run</dt><dd>{dayOf(usual.lastAt, now)}</dd></div>
           <div><dt>Best wave</dt><dd>{count(usual.bestWave)}</dd></div>
           <div className="coins"><dt>Coins / hour</dt><dd>{usual.perHour != null ? figure(usual.perHour) : '–'}</dd></div>
           <div><dt>A run lasts</dt><dd>{usual.length != null ? duration(usual.length) : '–'}</dd></div>

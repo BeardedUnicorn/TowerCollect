@@ -2,7 +2,7 @@
 // for the comparisons the window draws (the dashboard's "vs usual", the history's chart and its
 // differences, Start's "what to expect"). Coins an hour are of real time, as the dashboard's are.
 
-import type { RunSummary } from '@towercollect/protocol';
+import type { RemoteStatus, RunSummary } from '@towercollect/protocol';
 
 const hourMs = 3_600_000;
 /// A run shorter than this says nothing of what a tier earns an hour.
@@ -35,11 +35,42 @@ export function lengthOf(run: RunSummary): number {
   return Math.max(0, run.lastAt - run.started);
 }
 
-/// Coins an hour of real time over the whole run, or null where it has no coins or is too short.
+/// A length as the game writes it ("2h 15m 53s", "41m 0s"), in milliseconds; null where it is none.
+export function gameLength(text: string | null | undefined): number | null {
+  const found = /^(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$/.exec((text ?? '').trim());
+  if (!found || found[0] === '') return null;
+  const [days, hours, minutes, seconds] = found.slice(1).map((part) => Number(part ?? 0));
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+/// How long the run's battles went on, each by the game's own clock where it was read (Battle
+/// Report: Real Time). A capture that takes a battle over part-way has that battle's coins from
+/// its first wave, so they are set against the whole battle, not the time the capture was there.
+export function battleTimeOf(run: RunSummary): number {
+  return run.battles.reduce((sum, battle) => sum + (gameLength(battle.realTime) ?? Math.max(0, battle.lastAt - battle.began)), 0);
+}
+
+/// Coins an hour of real time over the run's battles, or null where it has no coins or is too short.
 export function perHourOf(run: RunSummary): number | null {
   const coins = coinsOf(run);
-  const length = lengthOf(run);
+  const length = battleTimeOf(run) || lengthOf(run);
   return coins == null || length < shortRunMs ? null : coins / (length / hourMs);
+}
+
+/// The run being captured, as the capture says it stands now: the history is written every few
+/// minutes, and between times its row would say a wave and figures the header has moved on from.
+export function asItStands(run: RunSummary, status: RemoteStatus | null | undefined, now = Date.now()): RunSummary {
+  const last = run.battles[run.battles.length - 1];
+  if (!run.live || !status || !last || status.wave == null || status.tier !== last.tier || status.wave < last.lastWave) return run;
+  const battle = {
+    ...last, lastWave: status.wave, lastAt: Math.max(last.lastAt, now),
+    ...(status.coinsEarned != null ? { coinsValue: status.coinsEarned, coins: status.coinsEarnedText ?? last.coins } : {}),
+    ...(status.cellsEarned != null ? { cellsValue: status.cellsEarned, cells: String(status.cellsEarned) } : {}),
+    // (The game's own clock is as old as the history's reading of it: the time since is added.)
+    ...(gameLength(last.realTime) != null ? { realTime: undefined } : {}),
+  };
+  const sinceRead = gameLength(last.realTime) != null ? gameLength(last.realTime)! + Math.max(0, now - last.lastAt) : null;
+  return { ...run, lastAt: Math.max(run.lastAt, now), battles: [...run.battles.slice(0, -1), sinceRead != null ? { ...battle, began: now - sinceRead } : battle] };
 }
 
 export interface Usual { runs: number; perHour: number | null; coins: number | null; cells: number | null; gems: number | null; length: number | null; bestWave: number; lastAt: number }

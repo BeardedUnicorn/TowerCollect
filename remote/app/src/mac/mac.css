@@ -240,6 +240,17 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-kpis div { flex: none; display: block; white-space: nowrap; }
 .mac-kpis dt { display: block; margin-bottom: 1px; font: var(--t-small); color: var(--text-2); }
 .mac-kpis dd { display: inline-block; vertical-align: baseline; font: var(--t-kpi); color: var(--tone, var(--text)); }
+/* A figure with no hue of its own (cells) is not lent the run's: green, amber or red is how the run stands. */
+.mac-kpis div:not(.coins):not(.gems) { --tone: var(--text); }
+.mac-earned.bare { border-left: 0; padding-left: 0; }
+/* A view that is lines of facts: a list, each under its name. */
+.mac-words { max-width: 760px; padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+.mac-words h3 { font: var(--t-emphasis); }
+.mac-words dl { margin: 0; display: flex; flex-direction: column; }
+.mac-words dl > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: var(--s-3); padding: 8px 0; border-top: 1px solid var(--line); }
+.mac-words dt { font: var(--t-small); color: var(--text-2); }
+.mac-words dd { font: var(--t-body); }
+.mac-words dd.whole { grid-column: 1 / -1; }
 .mac-kpis dd.beside { margin-left: var(--s-2); font: 600 var(--fs-1)/1 var(--ui); color: var(--text-2); cursor: help; }
 .mac-kpis dd.beside.good { color: var(--live); }
 .mac-kpis dd.beside.warn { color: var(--paused); }
@@ -402,11 +413,11 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-log-latest:hover { filter: brightness(1.08); }
 
 .mac-footer { flex: none; display: flex; align-items: center; gap: 12px; height: 28px; white-space: nowrap; overflow: hidden; font: var(--fs-1) var(--mono); color: var(--text-3); padding: 0 var(--s-1); }
-.mac-footer > span { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
-.mac-footer > span:first-child, .mac-footer > .grow { flex: none; }
-.mac-footer > .grow { flex: 1; }
-.mac-footer > span[title] { cursor: help; }
-.mac-footer > span:not(.grow) + span:not(.grow)::before { content: '·'; margin-right: 12px; color: var(--rule-2); }
+/* The parts that do not fit the window's width are left out whole (they wrap to a line that is not shown), not each cut short. */
+.mac-footer-parts { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 12px; height: 28px; line-height: 28px; overflow: hidden; }
+.mac-footer-parts > span { flex: none; }
+.mac-footer-parts > span[title] { cursor: help; }
+.mac-footer-parts > span + span::before { content: '·'; margin-right: 12px; color: var(--rule-2); }
 .mac-footer .text-button { font-family: var(--ui); flex: none; }
 .mac-help { width: min(560px, calc(100vw - 48px)) !important; }
 .mac-help dl { display: grid; gap: 8px; font-size: var(--fs-2); }
@@ -474,6 +485,7 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 /* What the tier has come to before */
 .mac-expect { display: flex; flex-direction: column; gap: var(--s-2); padding: 10px var(--s-3); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-s); }
 .mac-expect h4 { font: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.mac-expect h4 small { font: inherit; letter-spacing: 0.02em; text-transform: none; color: var(--text-3); }
 .mac-expect dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
 .mac-expect dt { font: var(--t-small); color: var(--text-2); white-space: nowrap; }
 .mac-expect dd { font: var(--t-emphasis); color: var(--tone, var(--text)); white-space: nowrap; }
