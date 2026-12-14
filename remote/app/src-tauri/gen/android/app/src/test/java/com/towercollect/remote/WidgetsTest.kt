@@ -132,6 +132,14 @@ class WidgetsTest {
         assertTrue(Regex("[A-Z][a-z]{2} 20:00").matches(WidgetStore.moment(noon - 16 * hour, noon)))
         assertTrue(Regex("[A-Z][a-z]{2}").matches(WidgetStore.moment(noon - 16 * hour, noon, brief = true)))
         assertTrue(Regex("[A-Z][a-z]{2} \\d{1,2}").matches(WidgetStore.moment(noon - 8 * 24 * hour, noon)))
+        // On a phone that tells the time on twelve hours, so do the widgets.
+        WidgetStore.twelveHour = true
+        try {
+            assertTrue(Regex("9:00.AM").matches(WidgetStore.moment(noon - 3 * hour, noon)))
+            assertTrue(Regex("[A-Z][a-z]{2} 8:00.PM").matches(WidgetStore.moment(noon - 16 * hour, noon)))
+        } finally {
+            WidgetStore.twelveHour = false
+        }
     }
 
     // The game speed, from the widget.

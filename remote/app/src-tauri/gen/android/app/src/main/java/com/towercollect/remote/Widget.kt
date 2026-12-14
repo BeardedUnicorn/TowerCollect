@@ -21,7 +21,10 @@ enum class Widget(private val provider: Class<out AppWidgetProvider>, private va
     fun name(context: Context) = ComponentName(context, provider)
 
     /** (`steering` is how the speed widget stands, where that is made up too.) */
-    fun draw(context: Context, summary: JSONObject?, now: Long, whole: Boolean = true, steering: Steering? = null): RemoteViews = drawn(context, summary, now, whole, steering)
+    fun draw(context: Context, summary: JSONObject?, now: Long, whole: Boolean = true, steering: Steering? = null): RemoteViews {
+        WidgetStore.clock(context)
+        return drawn(context, summary, now, whole, steering)
+    }
 
     /** Draws the widgets of this kind that are on a home screen, from what is kept. */
     fun refresh(context: Context, manager: AppWidgetManager) {

@@ -155,9 +155,19 @@ object WidgetStore {
         return if (minutes >= 60) "${minutes / 60}h" else duration(milliseconds)
     }
 
+    /**
+     * Whether the phone tells the time on twelve hours. The widgets and the notification tell it
+     * as the phone does (the app's own pages do): whatever draws them says which first (`clock`).
+     */
+    @Volatile var twelveHour = false
+
+    fun clock(context: Context) { twelveHour = !android.text.format.DateFormat.is24HourFormat(context) }
+
+    private fun hour(): String = if (twelveHour) "h:mm a" else "HH:mm"
+
     /** When the summary was made: the hour and minute, and the day too when they do not say which. */
     fun asOf(summary: JSONObject?, now: Long): String =
-        at(summary)?.let { SimpleDateFormat(if (isRecent(summary, now)) "HH:mm" else "MMM d HH:mm", Locale.getDefault()).format(it) } ?: ""
+        at(summary)?.let { SimpleDateFormat(if (isRecent(summary, now)) hour() else "MMM d ${hour()}", Locale.getDefault()).format(it) } ?: ""
 
     /** Told by its hour alone: today's, or last night's just after midnight. */
     fun isRecent(summary: JSONObject?, now: Long): Boolean {
@@ -177,8 +187,8 @@ object WidgetStore {
 
     /** When something was, in few words: "22:52" today, "Tue 22:52" in the last days ("Tue" where it is to be brief), "Dec 3" before them. */
     fun moment(then: Long, now: Long, brief: Boolean = false): String = SimpleDateFormat(when {
-        sameDay(then, now) -> "HH:mm"
-        now - then < 6 * 24 * 60 * 60_000L -> if (brief) "EEE" else "EEE HH:mm"
+        sameDay(then, now) -> hour()
+        now - then < 6 * 24 * 60 * 60_000L -> if (brief) "EEE" else "EEE ${hour()}"
         else -> "MMM d"
     }, Locale.getDefault()).format(Date(then))
 

@@ -36,6 +36,7 @@ object RunNotification {
     fun isWanted(run: JSONObject?, dismissed: String?): Boolean = run != null && WidgetStore.number(run, "wave") != null && battle(run) != dismissed
 
     fun show(context: Context, summary: JSONObject?, now: Long = System.currentTimeMillis()) {
+        WidgetStore.clock(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val run = summary?.optJSONObject("run")
         if (run == null || !isWanted(run, WidgetStore.prefs(context).getString(DISMISSED, null))) return manager.cancel(TAG, 1)
