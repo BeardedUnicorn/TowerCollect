@@ -58,6 +58,14 @@ function macLink(): Plugin {
   };
 }
 
+function appVersion(): string {
+  try {
+    return JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')).version ?? '';
+  } catch {
+    return '';
+  }
+}
+
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(({ mode }) => {
@@ -65,7 +73,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), ...(env.VITE_LOCAL === '1' ? [macLink()] : [])],
     clearScreen: false,
-    define: { __GOOGLE_WEB_CLIENT_ID__: JSON.stringify(googleWebClientId(env)), __ANDROID_FIREBASE__: JSON.stringify(androidFirebase()) },
+    define: {
+      __GOOGLE_WEB_CLIENT_ID__: JSON.stringify(googleWebClientId(env)), __ANDROID_FIREBASE__: JSON.stringify(androidFirebase()),
+      // Which build this is: the Mac app says it beside the agent's standing (the two are built apart).
+      __APP_BUILD__: JSON.stringify({ version: appVersion(), at: Date.now() }),
+    },
     server: {
       port: 5173,
       strictPort: true,

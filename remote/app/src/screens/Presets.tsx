@@ -6,7 +6,11 @@ import { EmptyState, Fold, Notice, Panel, Setting, Switch } from '../ui';
 
 /// What a run goes by: the cards, the upgrades it buys, and what else it does in the game. A row
 /// to each, saying how it stands; a tap opens it to change it. It is part of Start.
-export function Presets() {
+export function Presets({ roomy = false }: {
+  /// Where there is room (the Mac's window) each is open from the first, so what a run is started
+  /// with is in sight before it is started.
+  roomy?: boolean;
+}) {
   const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
@@ -53,7 +57,7 @@ export function Presets() {
   return (
     <Panel title="Presets" aside={now.status ? 'for this run' : 'for the next run'}>
       <div className="rows">
-        <Fold label="Cards" value={(cardNow ?? '–') + (cardNext ? ` → ${cardNext}` : '')}>
+        <Fold startOpen={roomy} label="Cards" value={(cardNow ?? '–') + (cardNext ? ` → ${cardNext}` : '')}>
           <p className="note">{running
             ? 'The game changes cards only between battles: one you choose now is used in the next.'
             : 'The Mac changes cards at the game\'s main menu, so the game has to be open with no battle in progress.'}</p>
@@ -73,7 +77,7 @@ export function Presets() {
           {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its cards are yours to change.</Notice>}
         </Fold>
 
-        <Fold label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
+        <Fold startOpen={roomy} label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
           <p className="note">What the tool buys in a battle. "auto" follows the card preset.</p>
           <ul className="choices upgrades">
             {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
@@ -88,7 +92,7 @@ export function Presets() {
           </ul>
         </Fold>
 
-        <Fold label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
+        <Fold startOpen={roomy} label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
           {fixed && <p className="note">{fixed}</p>}
           <div className="rows">
             {collectRows.map((row) => (

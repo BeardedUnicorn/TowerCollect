@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AgentState, RemoteStatus, WidgetSummary } from '@towercollect/protocol';
@@ -236,4 +236,28 @@ test('every wave is switched on from Live, and said why it is lean', () => {
   expect(screen.getByText(/9 battles recorded in full/)).toBeTruthy();
   fireEvent.click(screen.getByRole('switch', { name: 'every wave' }));
   expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
+});
+
+test('where there is room, Start has everything open, says what its button starts, and takes the tier by the keys', () => {
+  const catalog = { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start roomy expect={(tier) => <p>expect {tier}</p>} /></RemoteContext.Provider>);
+  // Nothing has to be unfolded to see what the run is started with.
+  expect(screen.getByRole('switch', { name: 'auto-restart' })).toBeTruthy();
+  expect(screen.getByRole('switch', { name: 'collect gems' })).toBeTruthy();
+  const summary = () => screen.getByLabelText('what the button starts').textContent;
+  expect(summary()).toContain('Tier 7');
+  expect(summary()).toContain('Farm cards');
+  expect(summary()).toContain('upgrades by the cards');
+  expect(screen.getByText('expect 7')).toBeTruthy();
+  // The arrows a tier up and down; a number typed is the tier.
+  const tier = screen.getByRole('group', { name: 'tier' });
+  fireEvent.keyDown(tier, { key: 'ArrowRight' });
+  expect(screen.getByRole('button', { name: 'Start Tier 8' })).toBeTruthy();
+  fireEvent.keyDown(tier, { key: '1' });
+  fireEvent.keyDown(tier, { key: '2' });
+  expect(screen.getByRole('button', { name: 'Start Tier 12' })).toBeTruthy();
+  expect(screen.getByText('expect 12')).toBeTruthy();
+  // A preset chosen beside it is in the line at once.
+  fireEvent.click(within(document.querySelector('.choices.upgrades') as HTMLElement).getByRole('button', { name: /^Push/ }));
+  expect(summary()).toContain('Push upgrades');
 });

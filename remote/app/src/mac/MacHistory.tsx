@@ -1,15 +1,22 @@
 // The history as the Mac has room for it: every run in a list on the left, the newest first, and
 // the one picked in full on the right. It opens on the run the dashboard is showing (the capture's
-// own, or the newest), lit and in sight. The figures and the battles are the phone's own (History.tsx).
+// own, or the newest), lit and in sight. A run is not read alone: the runs are drawn side by side
+// by what each earned an hour, the list can be kept to one tier, and the run picked says how it
+// did beside the others on its tier. The battles are the phone's own (History.tsx).
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { RunSummary } from '@towercollect/protocol';
-import { count, duration, figure, gained, when } from '../blocks/format';
+import { abbreviated, count, duration, figure, gained } from '../blocks/format';
 import { useRemote } from '../remote';
-import { Battle, TotalsCard, earned } from '../screens/History';
+import { Battle, TotalsCard } from '../screens/History';
+import { chrome } from '../theme';
 import { EmptyState, Pill, Skeleton, Stat } from '../ui';
+import { dayOf, whenOf } from './clock';
+import { useKept } from './kept';
 import type { MacData } from './macRemote';
 import { runOfTab } from './RunsStrip';
+import { bestWaveOf, cellsOf, coinsOf, differenceOf, gemsOf, lengthOf, perHourOf, tierOf, tiersIn, usualOn, type Difference } from './runs';
 
 /// The run the dashboard is showing, as the history knows it: by its tab among the runs, else the
 /// one being captured.
@@ -22,37 +29,81 @@ export function shownRunOf(data: MacData, history: RunSummary[]): string | null 
 function where(run: RunSummary): string {
   const last = run.battles[run.battles.length - 1];
   if (!last) return 'No battle read';
-  const best = run.battles.reduce((most, battle) => Math.max(most, battle.lastWave), 0);
   const one = run.battles.length === 1;
   return [
     last.tournament ? (last.league ? `${last.league} League` : 'Tournament') : `Tier ${last.tier}`,
     one ? null : `${run.battles.length} battles`,
-    `${one ? 'wave' : 'best wave'} ${count(best)}`,
+    `${one ? 'wave' : 'best wave'} ${count(bestWaveOf(run))}`,
   ].filter(Boolean).join(' · ');
 }
 
-function RunDetail({ run, shown, onOpen }: { run: RunSummary; shown: boolean; onOpen: (run: RunSummary) => void }) {
+/// How many runs the chart draws at the most: the newest of those listed.
+const charted = 60;
+
+/// The runs side by side, the oldest first: what each earned an hour of real time. The one picked
+/// is lit, and a bar picks its run.
+function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: string | null; onPick: (id: string) => void; now: number }) {
+  const data = useMemo(() => [...runs].slice(0, charted).reverse().map((run) => ({ id: run.id, perHour: perHourOf(run) ?? 0, started: run.started, tier: tierOf(run), live: run.live })), [runs]);
+  if (data.filter((each) => each.perHour > 0).length < 2) return null;
+  return (
+    <figure className="mac-runchart" aria-label={`coins an hour, run by run: ${data.length} runs, the one picked lit`}>
+      <figcaption className="mac-section">Run by run<small>coins an hour of real time · a bar picks its run</small></figcaption>
+      <div className="mac-runchart-plot">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 600, height: 140 }}>
+          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="18%">
+            <XAxis dataKey="started" tickFormatter={(at: number) => dayOf(at, now)} tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule} tickLine={false} interval="preserveStartEnd" minTickGap={48} />
+            <YAxis width={48} tickFormatter={(value: number) => abbreviated(value)} tick={{ fill: chrome.text2, fontSize: 12 }} axisLine={false} tickLine={false} tickCount={4} />
+            <Tooltip
+              isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
+              contentStyle={{ background: chrome.surface3, border: `1px solid ${chrome.rule2}`, borderRadius: 10, fontSize: 12 }}
+              labelStyle={{ color: chrome.text2 }} labelFormatter={(at) => whenOf(Number(at), now)}
+              formatter={(value, _name, item) => [`${figure(Number(value))} / hour`, (item?.payload as { tier?: number | null })?.tier != null ? `Tier ${(item.payload as { tier: number }).tier}` : '']}
+            />
+            <Bar dataKey="perHour" isAnimationActive={false} radius={[3, 3, 0, 0]} onClick={(entry) => { const id = (entry as unknown as { id?: string; payload?: { id?: string } }).id ?? (entry as unknown as { payload?: { id?: string } }).payload?.id; if (id) onPick(id); }} cursor="pointer">
+              {data.map((each) => <Cell key={each.id} fill={each.id === picked ? chrome.coins : each.live ? chrome.live : chrome.rule2} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
+  );
+}
+
+/// A figure's difference from what is usual on its tier, under the figure.
+function Beside({ difference, tier, plain }: { difference: Difference | null; tier: number | null; plain?: boolean }) {
+  if (!difference || tier == null) return null;
+  return <span className={'beside ' + (plain ? 'idle' : difference.tone)}>{difference.text} vs Tier {tier}</span>;
+}
+
+function RunDetail({ run, shown, onOpen, history, listed, onPick, now }: {
+  run: RunSummary; shown: boolean; onOpen: (run: RunSummary) => void; history: RunSummary[]; listed: RunSummary[]; onPick: (id: string) => void; now: number;
+}) {
   const last = run.battles[run.battles.length - 1];
   const one = run.battles.length === 1;
   const tiers = new Set(run.battles.map((battle) => battle.tier)).size > 1;
-  const coins = earned(run);
-  const cells = run.battles.reduce((sum, battle) => sum + (battle.cellsValue ?? (Number.isFinite(Number(battle.cells)) ? Number(battle.cells) : 0)), 0);
-  const gems = run.battles.reduce((sum, battle) => sum + (battle.gems ?? 0), 0);
+  const coins = coinsOf(run), cells = cellsOf(run), gems = gemsOf(run), perHour = perHourOf(run);
+  const tier = tierOf(run);
+  // What the other finished runs on its tier came to. A run still going is not set beside them
+  // for what it has earned so far, only for what it earns an hour.
+  const usual = usualOn(history, tier, run.id);
+  const whole = !run.live;
   return (
     <section className="mac-history-detail" aria-label="the run picked">
       <header>
         <div>
-          <h2>{when(run.started)}{run.live && <Pill tone="good" dot pulse>Live</Pill>}{shown && <Pill tone="info">In the dashboard</Pill>}</h2>
-          <p className="note">{where(run)}{run.restarts > 0 ? ` · recording restarted ${run.restarts === 1 ? 'once' : `${run.restarts} times`}` : ''}</p>
+          <h2>{whenOf(run.started, now)}{run.live && <Pill tone="good" dot pulse>Live</Pill>}{shown && <Pill tone="info">In the dashboard</Pill>}</h2>
+          <p className="note">{where(run)}{run.restarts > 0 ? ` · recording restarted ${run.restarts === 1 ? 'once' : `${run.restarts} times`}` : ''}{usual ? ` · beside ${usual.runs} other ${usual.runs === 1 ? 'run' : 'runs'} on Tier ${tier}` : ''}</p>
         </div>
         <button type="button" className="button solid" onClick={() => onOpen(run)}>{shown ? 'Go to the dashboard' : 'Open in the dashboard'}</button>
       </header>
-      <div className="stats four">
-        <Stat big tone="coins" label="Coins" value={coins ?? '–'} />
-        <Stat big label="Cells" value={cells > 0 ? figure(cells) : last?.cells != null ? '0' : '–'} />
+      <div className="stats mac-run-stats">
+        <Stat big tone="coins" label="Coins" value={coins != null ? figure(coins) : '–'} sub={whole ? <Beside difference={differenceOf(coins, usual?.coins)} tier={tier} /> : undefined} />
+        <Stat big tone="coins" label="Coins / hour" value={perHour != null ? figure(perHour) : '–'} sub={<Beside difference={differenceOf(perHour, usual?.perHour)} tier={tier} />} />
+        <Stat big label="Cells" value={cells > 0 ? figure(cells) : last?.cells != null ? '0' : '–'} sub={whole ? <Beside difference={differenceOf(cells, usual?.cells)} tier={tier} /> : undefined} />
         <Stat big tone="gems" label="Gems" value={gained(gems)} />
-        <Stat big label={run.live ? 'Running for' : 'Lasted'} value={duration(run.lastAt - run.started)} />
+        <Stat big label={run.live ? 'Running for' : 'Lasted'} value={duration(lengthOf(run))} sub={whole ? <Beside plain difference={differenceOf(lengthOf(run), usual?.length)} tier={tier} /> : undefined} />
       </div>
+      <RunByRun runs={listed} picked={run.id} onPick={onPick} now={now} />
       <h3 className="mac-section">{one ? 'The battle' : `${run.battles.length} battles`}</h3>
       {run.battles.length === 0
         ? <EmptyState compact>No battle of this run was read.</EmptyState>
@@ -61,12 +112,17 @@ function RunDetail({ run, shown, onOpen }: { run: RunSummary; shown: boolean; on
   );
 }
 
-export function MacHistory({ shown, onOpen }: { shown: string | null; onOpen: (run: RunSummary) => void }) {
+export function MacHistory({ shown, onOpen, now = Date.now() }: { shown: string | null; onOpen: (run: RunSummary) => void; now?: number }) {
   const { data } = useRemote();
   const { history } = data;
-  const [picked, setPicked] = useState<string | null>(null);
+  // The run picked and the tier listed are the window's to keep, like its screen.
+  const [picked, setPicked] = useKept<string | null>('history.picked', null, (value) => value === null || typeof value === 'string');
+  const [only, setOnly] = useKept<number | null>('history.tier', null, (value) => value === null || typeof value === 'number');
+  const tiers = tiersIn(history);
+  const tier = only != null && tiers.includes(only) ? only : null;
+  const listed = tier == null ? history : history.filter((run) => tierOf(run) === tier);
   // Opened on the run the dashboard shows, else the newest; a run picked stays picked.
-  const at = history.find((run) => run.id === picked) ?? history.find((run) => run.id === shown) ?? history[0] ?? null;
+  const at = listed.find((run) => run.id === picked) ?? listed.find((run) => run.id === shown) ?? listed[0] ?? null;
   const list = useRef<HTMLUListElement>(null);
   const first = useRef(true);
   useEffect(() => {
@@ -74,37 +130,54 @@ export function MacHistory({ shown, onOpen }: { shown: string | null; onOpen: (r
     if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: first.current ? 'center' : 'nearest' });
     if (row) first.current = false;
   }, [at?.id]);
-  const step = (by: number) => {
-    const index = history.findIndex((run) => run.id === at?.id);
-    const next = history[Math.min(history.length - 1, Math.max(0, index + by))];
-    if (next) setPicked(next.id);
+  // The arrows go down and up the list, and the focus goes with them.
+  const step = (by: number | 'first' | 'last') => {
+    const index = listed.findIndex((run) => run.id === at?.id);
+    const next = listed[by === 'first' ? 0 : by === 'last' ? listed.length - 1 : Math.min(listed.length - 1, Math.max(0, index + by))];
+    if (!next) return;
+    setPicked(next.id);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus());
   };
   return (
     <div className="mac-history">
       <aside className="mac-history-list">
         {data.widget && <TotalsCard widget={data.widget} />}
-        <h3 className="mac-section">{history.length === 0 ? 'Runs' : `${history.length} ${history.length === 1 ? 'run' : 'runs'}`}<small>newest first</small></h3>
+        {tiers.length > 1 && (
+          <div className="mac-tiers" role="group" aria-label="the tier listed">
+            <button type="button" className={'chip' + (tier == null ? ' on' : '')} aria-pressed={tier == null} onClick={() => setOnly(null)}>All</button>
+            {tiers.map((each) => <button key={each} type="button" className={'chip' + (tier === each ? ' on' : '')} aria-pressed={tier === each} onClick={() => setOnly(each)}>Tier {each}</button>)}
+          </div>
+        )}
+        <h3 className="mac-section">{listed.length === 0 ? 'Runs' : `${listed.length} ${listed.length === 1 ? 'run' : 'runs'}${tier != null ? ` on Tier ${tier}` : ''}`}<small>newest first</small></h3>
         {!data.historyLoaded && <><Skeleton height={56} /><Skeleton height={56} /><Skeleton height={56} /></>}
         {data.historyLoaded && history.length === 0 && <EmptyState title="No runs yet">A run is listed here as soon as its first battle is read.</EmptyState>}
         <ul className="mac-run-rows" ref={list} aria-label="runs" onKeyDown={(event) => {
           if (event.key === 'ArrowDown') { event.preventDefault(); step(1); }
           if (event.key === 'ArrowUp') { event.preventDefault(); step(-1); }
+          if (event.key === 'Home') { event.preventDefault(); step('first'); }
+          if (event.key === 'End') { event.preventDefault(); step('last'); }
         }}>
-          {history.map((run) => {
-            const coins = earned(run);
+          {listed.map((run) => {
+            const coins = coinsOf(run), perHour = perHourOf(run);
             return (
               <li key={run.id}>
-                <button type="button" className={'mac-run-row' + (run.id === at?.id ? ' on' : '')} aria-current={run.id === at?.id ? 'true' : undefined} onClick={() => setPicked(run.id)} onDoubleClick={() => onOpen(run)}>
-                  <b>{when(run.started)}{run.live && <Pill tone="good" dot pulse>Live</Pill>}{run.id === shown && !run.live && <Pill tone="info">Shown</Pill>}</b>
+                <button
+                  type="button" className={'mac-run-row' + (run.id === at?.id ? ' on' : '')} aria-current={run.id === at?.id ? 'true' : undefined} tabIndex={run.id === at?.id ? 0 : -1}
+                  onClick={() => setPicked(run.id)} onDoubleClick={() => onOpen(run)} title="Double-click to open it in the dashboard"
+                >
+                  <b>{whenOf(run.started, now)}{run.live && <Pill tone="good" dot pulse>Live</Pill>}{run.id === shown && !run.live && <Pill tone="info">Shown</Pill>}</b>
                   <span>{where(run)}</span>
-                  {coins && <strong aria-label={`${coins} coins`}>{coins}</strong>}
+                  {coins != null && <strong aria-label={`${figure(coins)} coins`}>{figure(coins)}</strong>}
+                  {perHour != null && <em aria-label={`${figure(perHour)} coins an hour`}>{figure(perHour)}/h</em>}
                 </button>
               </li>
             );
           })}
         </ul>
       </aside>
-      {at ? <RunDetail key={at.id} run={at} shown={at.id === shown} onOpen={onOpen} /> : <section className="mac-history-detail empty"><EmptyState title="No run picked">Pick a run on the left to see its battles.</EmptyState></section>}
+      {at
+        ? <RunDetail key={at.id} run={at} shown={at.id === shown} onOpen={onOpen} history={history} listed={listed} onPick={setPicked} now={now} />
+        : <section className="mac-history-detail empty"><EmptyState title="No run picked">Pick a run on the left to see its battles.</EmptyState></section>}
     </div>
   );
 }

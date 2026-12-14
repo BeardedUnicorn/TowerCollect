@@ -13,6 +13,11 @@ export const collectRows: Array<{ id: Collect; label: string; hint: string; name
 
 const key = 'towercollect.without';
 
+/// Said to the window when a choice kept here changes, for a screen that words what the next run
+/// is started with (Start's line above its button) and did not make the choice itself.
+export const keptEvent = 'towercollect:kept';
+const said = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(keptEvent)); };
+
 /// What the next run is started without, as last chosen here.
 export function readWithout(): Collect[] {
   try {
@@ -27,6 +32,7 @@ export function readWithout(): Collect[] {
 export function keepChoice(what: Collect, on: boolean): Collect[] {
   const without = collects.filter((each) => (each === what ? !on : readWithout().includes(each)));
   if (without.length > 0) localStorage.setItem(key, JSON.stringify(without)); else localStorage.removeItem(key);
+  said();
   return without;
 }
 
@@ -39,6 +45,7 @@ export function readUpgradePreset(): string {
 
 export function keepUpgradePreset(name: string) {
   if (name === 'auto') localStorage.removeItem(presetKey); else localStorage.setItem(presetKey, name);
+  said();
 }
 
 /// Whether the run in hand does it, as the tool says; undefined from a tool too old to say.

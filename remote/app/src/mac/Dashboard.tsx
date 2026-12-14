@@ -464,6 +464,12 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
   const views = viewsOf(hello);
   const current = views.find((each) => each.id === viewOf(ui, status));
 
+  // A view kept from another opening that this tool does not have is let go: its first is shown.
+  useEffect(() => {
+    if (hello && ui.chosen != null && !views.some((each) => each.id === ui.chosen)) setUi((before) => ({ ...before, chosen: null, capture: 0 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hello, ui.chosen]);
+
   // Asks the tool for the view shown, when it changes, and again for each new hello (another run or
   // battle shown, or the tool come back).
   useEffect(() => { asked.current = ''; }, [hello]);

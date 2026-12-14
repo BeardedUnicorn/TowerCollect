@@ -49,6 +49,29 @@ describe('the Mac app\'s history', () => {
     expect(picked()).toBe(rows[4]);
   });
 
+  it('lists a tier alone, and sets the run picked beside the others on its tier', () => {
+    // Three finished runs on Tier 7, one of them earning twice the others; two on Tier 9.
+    const at = (day: number) => Date.UTC(2026, 11, day, 8);
+    const on = (id: string, tier: number, coins: number, day: number): RunSummary => ({ id, folders: [id], started: at(day), lastAt: at(day) + 3_600_000, restarts: 0, live: false, battles: [{ ...battle(1, 1000, coins), tier }] });
+    const mixed = [on('e', 9, 9000, 5), on('d', 7, 200, 4), on('c', 9, 9000, 3), on('b', 7, 100, 2), on('a', 7, 100, 1)];
+    const given = remote();
+    given.data = { ...given.data, history: mixed };
+    render(<RemoteContext.Provider value={given}><MacHistory shown={null} onOpen={() => {}} /></RemoteContext.Provider>);
+    const rows = () => within(screen.getByRole('list', { name: 'runs' })).getAllByRole('button');
+    expect(rows().length).toBe(5);
+    // A row says what the run earned an hour.
+    expect(rows()[1].textContent).toContain('200/h');
+    fireEvent.click(within(screen.getByRole('group', { name: 'the tier listed' })).getByRole('button', { name: 'Tier 7' }));
+    expect(rows().length).toBe(3);
+    expect(screen.getByText('3 runs on Tier 7')).toBeTruthy();
+    // The newest of them is picked: it earned twice what the other two did.
+    const detail = within(screen.getByLabelText('the run picked'));
+    expect(detail.getAllByText('▲ 100% vs Tier 7').length).toBeGreaterThan(0);
+    expect(detail.getByText(/beside 2 other runs on Tier 7/)).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'the tier listed' })).getByRole('button', { name: 'All' }));
+    expect(rows().length).toBe(5);
+  });
+
   it('knows the run the dashboard shows by its tab, else the one being captured', () => {
     const data = (runs: Array<{ name: string; shown: boolean; live: boolean }> | null): MacData => ({
       link: { up: true }, agent: null, log: [], agentLog: [], events: [],

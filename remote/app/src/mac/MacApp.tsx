@@ -1,21 +1,20 @@
-// The Mac app: TowerCollect's one window on the Mac. The dashboard in full (Dashboard.tsx), the
-// phone's own Start and History screens, the agent: how it stands, its log, and the phone link,
-// which is switched here; and the setup of this Mac's permissions (Setup.tsx).
-
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PhoneLinkState } from '@towercollect/protocol';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { macLinkVersion, type PhoneLinkState, type RunSummary } from '@towercollect/protocol';
 import { Toasts } from '../App';
+import { count, duration, figure } from '../blocks/format';
 import { RemoteContext, type Remote } from '../remote';
 import { Start } from '../screens/Start';
 import { standing } from '../standing';
-import { EmptyState, Mark, Notice, Switch } from '../ui';
+import { EmptyState, Icon, Mark, Notice, Switch } from '../ui';
+import { dayOf, whenOf } from './clock';
 import { Dashboard } from './Dashboard';
-import { logClock as clock } from './clock';
-import { useKept } from './kept';
-import { logOff, startUi, type DashUi } from './keys';
+import { LogLines, LogTools, agentLines, found } from './Dock';
+import { readKept, useKept, writeKept } from './kept';
+import { startUi, type DashUi } from './keys';
 import { MacHistory, shownRunOf } from './MacHistory';
 import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
+import { usualOn } from './runs';
 import { Setup } from './Setup';
 import { useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
@@ -23,12 +22,15 @@ import './mac.css';
 
 export type MacTab = 'dashboard' | 'start' | 'history' | 'agent' | 'setup';
 
-const tabs: Array<{ id: MacTab; label: string }> = [
+/// The screens, in the order of their keys (⌘1 to ⌘5). The first three are where a day with the
+/// tool is spent, and lead the header; the agent and the setup are this Mac's plumbing, and stand
+/// apart at its other end.
+const tabs: Array<{ id: MacTab; label: string; minor?: boolean }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'start', label: 'Start' },
   { id: 'history', label: 'History' },
-  { id: 'agent', label: 'Agent' },
-  { id: 'setup', label: 'Setup' },
+  { id: 'agent', label: 'Agent', minor: true },
+  { id: 'setup', label: 'Setup', minor: true },
 ];
 
 const linkWords: Record<PhoneLinkState['status'], string> = {
@@ -40,12 +42,12 @@ const linkWords: Record<PhoneLinkState['status'], string> = {
 
 /// The phone link: the switch, and how it stands. Turned on with no sign-in on this Mac, the agent
 /// opens a window in the browser to sign in.
-function PhoneLink({ remote, data, compact }: { remote: Remote; data: MacData; compact?: boolean }) {
+function PhoneLink({ remote, data }: { remote: Remote; data: MacData }) {
   const link = data.agent?.phoneLink ?? { status: 'off' };
   const on = link.status === 'on' || link.status === 'connecting';
   const asking = remote.data.commands.some((command) => command.type === 'setPhoneLink' && (command.state === 'pending' || command.state === 'accepted' || command.state === 'running'));
   return (
-    <div className={'mac-link ' + link.status + (compact ? ' compact' : '')}>
+    <div className={'mac-link ' + link.status + (asking ? ' busy' : '')}>
       <Switch label="phone link" on={on} disabled={!data.link.up || asking} onChange={(next) => remote.actions.send('setPhoneLink', { on: next })} />
       <span>
         <b>{linkWords[link.status]}</b>
@@ -56,15 +58,60 @@ function PhoneLink({ remote, data, compact }: { remote: Remote; data: MacData; c
   );
 }
 
-function AgentScreen({ remote, data, onLog }: { remote: Remote; data: MacData; onLog: () => void }) {
+const linkNote = 'With the link on, the agent keeps the phone app told of the run by way of the Firebase database, takes its commands, and sends its alerts. With it off, nothing leaves this Mac.';
+
+/// The phone link in the header: how it stands, in a word; a click opens the switch, with what it
+/// does. (The switch is not in the title bar itself: turned on, it opens a sign-in in the browser,
+/// and that is not for a stray click.)
+function PhoneLinkChip({ remote, data }: { remote: Remote; data: MacData }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const link = data.agent?.phoneLink ?? { status: 'off' };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      box.current?.querySelector<HTMLElement>('.mac-link-chip')?.focus();
+    };
+    window.addEventListener('pointerdown', outside);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', key); };
+  }, [open]);
+  const phones = data.agent?.phonesOnline ?? 0;
+  const word = link.status === 'on' ? `Phone link on${phones > 0 ? ` · ${phones} ${phones === 1 ? 'phone' : 'phones'}` : ''}` : linkWords[link.status];
+  return (
+    <div className="mac-link-box" ref={box}>
+      <button type="button" className={'mac-link-chip ' + link.status} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} title="The phone link: open to switch it">
+        <Icon name="phone" /><span>{word}</span>
+      </button>
+      {open && (
+        <div className="mac-link-pop" role="dialog" aria-label="the phone link">
+          <PhoneLink remote={remote} data={data} />
+          <p className="note">{linkNote}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/// Which build this window is, for telling it from the agent's: the two are built apart.
+function buildWords(now: number): string {
+  const build = typeof __APP_BUILD__ === 'undefined' ? null : __APP_BUILD__;
+  return build ? `${build.version} · built ${whenOf(build.at, now)}` : 'not known';
+}
+
+function AgentScreen({ remote, data }: { remote: Remote; data: MacData }) {
   const agent = data.agent;
-  // The whole log is the dashboard's (its dock); here, only where it has got to.
-  const last = data.agentLog.slice(-8);
+  const [find, setFind] = useState('');
+  const lines = useMemo(() => found(agentLines(data.agentLog), find), [data.agentLog, find]);
+  const now = Date.now();
   return (
     <div className="mac-agent">
       <section className="card">
         <h3>Phone link</h3>
-        <p className="note">With the link on, the agent keeps the phone app told of the run by way of the Firebase database, takes its commands, and sends its alerts. With it off, nothing leaves this Mac.</p>
+        <p className="note">{linkNote}</p>
         <PhoneLink remote={remote} data={data} />
       </section>
       <section className="card">
@@ -76,19 +123,37 @@ function AgentScreen({ remote, data, onLog }: { remote: Remote; data: MacData; o
             <div><dt>Tool on the line</dt><dd>{agent.tool ?? 'none'}</dd></div>
             <div><dt>Shown in the dashboard</dt><dd>{agent.shown ? `${agent.shown.mode} ${agent.shown.folder ? `· ${agent.shown.folder.split('/').pop()}` : ''}` : 'nothing'}</dd></div>
             {agent.lastExit && <div><dt>Last stop</dt><dd>{agent.lastExit}</dd></div>}
+            <div><dt>Last heard</dt><dd>{data.link.up ? whenOf(agent.updatedAt, now) : `${whenOf(agent.updatedAt, now)} (not reached now)`}</dd></div>
+            <div title="The app and the agent are built apart: an agent left running by an older build speaks another version of the link, and is refused."><dt>This app</dt><dd>{buildWords(now)} · link v{macLinkVersion}</dd></div>
           </dl>
         ) : <EmptyState compact asking>Waiting for the agent…</EmptyState>}
       </section>
-      <section className="card mac-agent-said">
-        <header><h3>What the agent last said</h3><button type="button" className="text-button" onClick={onLog}>Open the agent log</button></header>
-        {last.length === 0 ? <EmptyState compact>Nothing yet.</EmptyState> : (
-          <div className="mac-log static">
-            {last.map((line, index) => (
-              <p key={`${line.at}-${index}`} className={line.warn ? 'warning' : ''}><time>{clock(line.at)}</time><em>{line.area}</em>{line.text}</p>
-            ))}
-          </div>
-        )}
+      <section className="mac-agent-log" aria-label="the agent's log">
+        <header>
+          <h3 className="mac-section">Agent log<small>{data.agentLog.length} {data.agentLog.length === 1 ? 'line' : 'lines'}</small></h3>
+          <span className="grow" />
+          <LogTools find={find} onFind={setFind} lines={lines} />
+        </header>
+        <LogLines lines={lines} label="Agent log" empty={find.trim() !== '' ? `No line has "${find.trim()}".` : 'The agent has said nothing yet.'} />
       </section>
+    </div>
+  );
+}
+
+/// What to expect of a tier, from the runs there have been on it: for Start, under the tier.
+function Expect({ tier, history, now }: { tier: number; history: RunSummary[]; now: number }) {
+  const usual = usualOn(history, tier);
+  return (
+    <div className="mac-expect" aria-label={`what to expect on tier ${tier}`}>
+      <h4>What to expect on Tier {tier}</h4>
+      {usual ? (
+        <dl>
+          <div><dt>{usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</dt><dd>last {dayOf(usual.lastAt, now)}</dd></div>
+          <div><dt>Best wave</dt><dd>{count(usual.bestWave)}</dd></div>
+          <div className="coins"><dt>Coins / hour</dt><dd>{usual.perHour != null ? figure(usual.perHour) : '–'}</dd></div>
+          <div><dt>A run lasts</dt><dd>{usual.length != null ? duration(usual.length) : '–'}</dd></div>
+        </dl>
+      ) : <p className="note">No run on Tier {tier} yet: every wave of it is filmed.</p>}
     </div>
   );
 }
@@ -131,11 +196,15 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
 }) {
   // The screen is left as it was; one asked for by name (the fixture's, a test's) is opened on instead.
   const [kept, keep] = useKept<MacTab>('screen', 'dashboard', (value) => tabs.some((each) => each.id === value));
+  const { history } = remote.data;
   const [asked, setAsked] = useState<MacTab | null>(initialTab ?? null);
   const tab: MacTab = (asked ?? kept) === 'setup' && !setup ? 'dashboard' : asked ?? kept;
   const setTab = useCallback((next: MacTab) => { setAsked(null); keep(next); }, [keep]);
   // What the dashboard's keys have chosen is the window's, so another screen and back loses nothing.
-  const dash = useState<DashUi>(startUi);
+  // The view last shown is kept between openings, like the screen.
+  const dash = useState<DashUi>(() => ({ ...startUi, chosen: readKept<number | null>('view', null, (value) => value === null || typeof value === 'number'), capture: readKept<number>('view.graph', 0, (value) => typeof value === 'number' && value >= 0) }));
+  const { chosen, capture } = dash[0];
+  useEffect(() => { writeKept('view', chosen); writeKept('view.graph', capture); }, [chosen, capture]);
   // (The phone's words for a lost line are of a database and a phone's connection.)
   const now = data.link.up ? standing(remote.data) : { tone: 'bad' as const, text: 'Agent not reached' };
   useTextSize();
@@ -170,19 +239,20 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     window.addEventListener('keydown', pressed);
     return () => window.removeEventListener('keydown', pressed);
   }, [setTab]);
-  const toAgentLog = () => {
-    dash[1]((before) => ({ ...before, logFilter: logOff }));
-    setTab('dashboard');
-  };
+  const tabButton = (each: (typeof tabs)[number]) => (
+    <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} title={`⌘${screens.indexOf(each) + 1}`} onClick={() => setTab(each.id)}>
+      {each.label}{each.id === 'setup' && needed.length > 0 && <i className="setup-dot" role="img" aria-label={`${needed.length} needed`} />}
+    </button>
+  );
   let body: ReactNode;
   if (tab === 'setup' && setup) {
     body = <Setup state={checks.state} failed={checks.failed} checkedAt={checks.checkedAt} actions={setup} onCheck={() => void checks.check()} onDone={() => setTab('dashboard')} />;
   } else if (!data.link.up && !heard) {
     body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
   } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
-  else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start onStarted={() => setTab('dashboard')} /></div>;
+  else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier) => <Expect tier={tier} history={history} now={Date.now()} />} /></div>;
   else if (tab === 'history') body = <MacHistory shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
-  else body = <AgentScreen remote={remote} data={data} onLog={toAgentLog} />;
+  else body = <AgentScreen remote={remote} data={data} />;
   return (
     <RemoteContext.Provider value={remote}>
       <div className={'mac-app' + (isMacApp() ? ' in-window' : '')}>
@@ -190,16 +260,15 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
           <Mark />
           <h1 data-tauri-drag-region>TowerCollect</h1>
           <nav className="mac-tabs" aria-label="screens">
-            {screens.map((each, index) => (
-              <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} title={`⌘${index + 1}`} onClick={() => setTab(each.id)}>
-                {each.label}{each.id === 'setup' && needed.length > 0 && <i className="setup-dot" aria-label={`${needed.length} needed`} />}
-              </button>
-            ))}
+            {screens.filter((each) => !each.minor).map((each) => tabButton(each))}
           </nav>
           <span className="grow" data-tauri-drag-region />
           {/* (The dashboard says how the run stands itself, at more length.) */}
           {tab !== 'dashboard' && <button type="button" className={'status ' + now.tone} onClick={() => setTab('dashboard')} title="Open the dashboard"><i className="dot" /><span>{now.text}</span></button>}
-          <PhoneLink remote={remote} data={data} compact />
+          <PhoneLinkChip remote={remote} data={data} />
+          <nav className="mac-tabs minor" aria-label="this Mac">
+            {screens.filter((each) => each.minor).map((each) => tabButton(each))}
+          </nav>
         </header>
         {lost && tab !== 'setup' && (
           <div className="mac-banner" role="status">

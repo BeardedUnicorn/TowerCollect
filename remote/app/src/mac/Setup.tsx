@@ -3,20 +3,31 @@
 // screen shows, so a switch turned on in System Settings shows here at once.
 
 import { useState, type ReactNode } from 'react';
-import { ConfirmButton } from '../ui';
+import { Chevron, ConfirmButton, Icon } from '../ui';
+import { logClock } from './clock';
 import { ageWords, stepStates, type SetupActions, type SetupState, type StepId, type StepState } from './permissions';
 
 const marks: Record<StepState, string> = { ok: '✓', needed: '!', warn: '?', off: '–' };
 const stateWords: Record<StepState, string> = { ok: 'Ready', needed: 'Needed', warn: 'Check', off: 'Not in use' };
 
-function Step({ n, id, state, title, why, children }: { n: number; id: StepId; state: StepState; title: string; why: string; children: ReactNode }) {
+/// A step. One that is ready is a single row: its name, what was found, and that it is ready;
+/// its name opens the rest (why it is needed). One that needs something is open, with the ways to it.
+function Step({ n, id, state, title, why, result, children }: { n: number; id: StepId; state: StepState; title: string; why: string; result?: ReactNode; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ready = state === 'ok';
+  const folded = ready && !open;
   return (
-    <li className={'setup-step ' + state} data-step={id}>
-      <span className="setup-mark" aria-hidden="true">{state === 'ok' ? marks.ok : n}</span>
+    <li className={'setup-step ' + state + (folded ? ' folded' : '')} data-step={id}>
+      <span className="setup-mark" aria-hidden="true">{ready ? <Icon name="check" /> : n}</span>
       <div className="setup-text">
-        <h3>{title} <em className={'setup-state ' + state}>{state === 'ok' ? marks.ok + ' ' : state === 'needed' ? marks.needed + ' ' : ''}{stateWords[state]}</em></h3>
-        <p className="note">{why}</p>
-        {children}
+        <div className="setup-row">
+          <h3>{ready ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{title}</button> : title}</h3>
+          {ready && result && <span className="setup-result">{result}</span>}
+          <em className={'setup-state ' + state}>{state === 'needed' ? marks.needed + ' ' : ''}{stateWords[state]}</em>
+          {ready && <Chevron down />}
+        </div>
+        {!folded && <p className="note">{why}</p>}
+        {!folded && children}
       </div>
     </li>
   );
@@ -72,7 +83,7 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
       </header>
       {said && <p className="setup-said" role="status">{said}</p>}
       <ol className="setup-steps">
-        <Step n={1} id="screen" state={steps.screen} title="Screen Recording"
+        <Step n={1} id="screen" state={steps.screen} title="Screen Recording" result="Allowed."
           why="To read the game, TowerCollect films its window: the waves, the enemies, the stats.">
           {steps.screen !== 'ok' && (
             <>
@@ -85,7 +96,7 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
             </>
           )}
         </Step>
-        <Step n={2} id="accessibility" state={steps.accessibility} title="Accessibility"
+        <Step n={2} id="accessibility" state={steps.accessibility} title="Accessibility" result="Allowed."
           why="To play for you, TowerCollect taps in the game in the background: it pauses it, opens its stats, buys upgrades and starts battles.">
           {steps.accessibility !== 'ok' && (
             <>
@@ -97,9 +108,8 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
             </>
           )}
         </Step>
-        <Step n={3} id="data" state={steps.data} title="The game's data"
+        <Step n={3} id="data" state={steps.data} title="The game's data" result={`Read. The game last wrote it ${ageWords(state.exportAgeSeconds)}.`}
           why="Every five minutes The Tower writes an export of your account (the card preset in use, the workshop's levels, the game's version). It is kept in the game's own folder, so macOS treats it as another app's data.">
-          {state.gameData === 'ok' && <p className="setup-how ok">Read. The game last wrote it {ageWords(state.exportAgeSeconds)}.</p>}
           {state.gameData === 'refused' && (
             <>
               <p className="setup-how">macOS is refusing it. Turn TowerCollect on under <b>Privacy &amp; Security → Full Disk Access</b> (or <b>App Data</b>, if your Mac lists it). {listed}</p>
@@ -113,9 +123,8 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
             <p className="setup-how">No export yet. {state.gameRunning ? 'The Tower is open: it writes one within five minutes.' : 'Open The Tower and leave it running: it writes one within five minutes.'}</p>
           )}
         </Step>
-        <Step n={4} id="agent" state={steps.agent} title="The agent runs as part of TowerCollect"
+        <Step n={4} id="agent" state={steps.agent} title="The agent runs as part of TowerCollect" result={`Started here${state.agentPid ? ` (process ${state.agentPid})` : ''}.`}
           why="The agent starts the captures. A capture gets the permissions above only when the agent was started by this TowerCollect, the one that is open now.">
-          {state.agent === 'here' && <p className="setup-how ok">It was started here{state.agentPid ? ` (process ${state.agentPid})` : ''}.</p>}
           {state.agent === 'elsewhere' && (
             <>
               <p className="setup-how">
@@ -131,18 +140,16 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
           {state.agent === 'unknown' && <p className="setup-how">macOS did not say who the agent belongs to.</p>}
         </Step>
         {steps.capture !== 'off' && (
-          <Step n={5} id="capture" state={steps.capture} title="The capture running now"
+          <Step n={5} id="capture" state={steps.capture} title="The capture running now" result="Started with these permissions."
             why="A capture keeps the permissions it started with.">
-            {state.capture === 'here' ? <p className="setup-how ok">It was started with these permissions.</p>
-              : <p className="setup-how">It was started without these permissions. Stop it, and start it again from <b>Start</b> once the steps above are ready.</p>}
+            {state.capture !== 'here' && <p className="setup-how">It was started without these permissions. Stop it, and start it again from <b>Start</b> once the steps above are ready.</p>}
           </Step>
         )}
-        <Step n={steps.capture !== 'off' ? 6 : 5} id="game" state={steps.game} title="The Tower is installed"
+        <Step n={steps.capture !== 'off' ? 6 : 5} id="game" state={steps.game} title="The Tower is installed" result={state.gameRunning ? 'Installed, and open now.' : 'Installed.'}
           why="TowerCollect opens the game when you start a battle from here or from your phone.">
-          {state.gameInstalled ? <p className="setup-how ok">{state.gameRunning ? 'Installed, and open now.' : 'Installed.'}</p>
-            : <p className="setup-how">The Tower was not found. Install it from the App Store, and open it once.</p>}
+          {!state.gameInstalled && <p className="setup-how">The Tower was not found. Install it from the App Store, and open it once.</p>}
         </Step>
-        <Step n={steps.capture !== 'off' ? 7 : 6} id="tools" state={steps.tools} title="TowerCollect's folder and tools"
+        <Step n={steps.capture !== 'off' ? 7 : 6} id="tools" state={steps.tools} title="TowerCollect's folder and tools" result="The folder, Node.js and Swift are found."
           why="The agent and the capture run from the TowerCollect folder, with Node.js and Swift.">
           <dl className="setup-tools">
             <div><dt>Folder</dt><dd className={state.repoOk ? 'ok' : 'bad'}>{state.repo}{state.repoOk ? '' : ' (not found: run pnpm install there, or name the folder in mac-app.json)'}</dd></div>
@@ -161,7 +168,7 @@ export function Setup({ state, failed, checkedAt, actions, onCheck, onDone }: {
           <button type="button" className="button" disabled={busy} onClick={onCheck}>Check again</button>
           {allReady && onDone && <button type="button" className="button solid" onClick={onDone}>Done</button>}
         </Buttons>
-        {checkedAt && <small className="setup-checked">Checked {new Date(checkedAt).toTimeString().slice(0, 8)} · {state.bundleId}</small>}
+        {checkedAt && <small className="setup-checked">Checked {logClock(checkedAt)} · {state.bundleId}</small>}
       </footer>
     </div>
   );

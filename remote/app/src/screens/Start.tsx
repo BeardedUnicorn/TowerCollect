@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
 import { count, duration, speedText } from '../blocks/format';
-import { readUpgradePreset, readWithout } from '../collect';
+import { keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
 import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
@@ -49,7 +49,14 @@ function TournamentCard({ standing, now }: { standing: TournamentStanding | null
   );
 }
 
-export function Start({ onStarted }: { onStarted?: () => void }) {
+export function Start({ onStarted, roomy = false, expect }: {
+  onStarted?: () => void;
+  /// Where there is room (the Mac's window): everything a run is started with is open and in
+  /// sight, and said in a line above the button.
+  roomy?: boolean;
+  /// What to expect of the tier chosen, where the screen has the history to say it from.
+  expect?: (tier: number) => ReactNode;
+}) {
   const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
@@ -60,6 +67,27 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
   const pick = (value: number) => { setTier(Math.min(99, Math.max(1, value))); setTouched(true); };
+  // By the keys, with the tier in focus: the arrows a tier down and up, and a number typed is the tier.
+  const typed = useRef({ text: '', at: 0 });
+  const tierKey = (event: React.KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') { event.preventDefault(); pick(tier - 1); }
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); pick(tier + 1); }
+    else if (/^\d$/.test(event.key)) {
+      const now_ = Date.now();
+      typed.current = { text: (now_ - typed.current.at < 1200 ? typed.current.text : '') + event.key, at: now_ };
+      const asked = Number(typed.current.text.slice(-2));
+      if (asked >= 1) pick(asked);
+      event.preventDefault();
+    }
+  };
+  // The presets beside this are kept by their own screen: this one is told when they change.
+  const [, keptAgain] = useState(0);
+  useEffect(() => {
+    const again = () => keptAgain((times) => times + 1);
+    window.addEventListener(keptEvent, again);
+    return () => window.removeEventListener(keptEvent, again);
+  }, []);
   const [autoRestart, setAutoRestart] = useState(status?.autoRestart ?? true);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
   const [when, setWhen] = useState<StartWhen>('next');
@@ -112,9 +140,21 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
       : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool cannot enter a tournament from the game\'s main menu yet: it learns the tournament\'s screens from pictures of them first. The league, the heat and the rank are shown meanwhile, for a tournament started in the game.'
       : null);
 
+  // What the button starts, and with what, in one line.
+  const upgrades = readUpgradePreset();
+  const summary = [
+    kind === 'inHand' ? 'The battle in hand' : kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
+    catalog?.cardPreset ? `${catalog.cardPreset} cards` : null,
+    !now.attached && readWithout().includes('upgrades') ? 'no upgrades bought' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
+    kind !== 'inHand' ? speedText(speed) : null,
+    autoRestart ? 'auto-restart' : 'one battle',
+    everyWave ? 'every wave filmed' : null,
+  ].filter(Boolean);
+
   return (
     <div className="screen">
       <section className="card">
+        {roomy && <h3>What to start</h3>}
         <Segmented
           label="what to start" value={kind}
           options={[{ id: 'battle', label: 'Battle' }, { id: 'dissonant', label: 'Dissonant' }, { id: 'tournament', label: 'Tournament' }, { id: 'inHand', label: 'In hand' }]}
@@ -129,7 +169,7 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
           </>
         )}
         {(kind === 'battle' || kind === 'dissonant') && (
-          <div className="tier-pick" role="group" aria-label="tier">
+          <div className="tier-pick" role="group" aria-label="tier" tabIndex={0} onKeyDown={tierKey} title="← → a tier down and up; or type the tier">
             <div>
               <button type="button" className="round" onClick={() => pick(tier - 1)} disabled={tier <= 1} aria-label="less tier">−</button>
               <HexBadge large label="Tier" value={<output>{tier}</output>} />
@@ -140,6 +180,7 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
             )}
           </div>
         )}
+        {(kind === 'battle' || kind === 'dissonant') && expect?.(tier)}
         {kind === 'inHand' && <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture.</p>}
         {kind === 'dissonant' && (
           <div>
@@ -161,6 +202,7 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
         )}
 
         {reason && <Notice>{reason}</Notice>}
+        {roomy && <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>}
         {question ? (
           <ConfirmButton
             label={label} tone="warn" className="solid wide" disabled={!!reason}
@@ -171,7 +213,7 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
           <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
         )}
 
-        <Fold label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
+        <Fold startOpen={roomy} label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
           <div className="rows">
             <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'Start the same kind again each time a battle ends' : 'Retry the tier each time a battle ends'}>
               <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
@@ -188,7 +230,7 @@ export function Start({ onStarted }: { onStarted?: () => void }) {
         </Fold>
       </section>
 
-      <Presets />
+      <Presets roomy={roomy} />
     </div>
   );
 }

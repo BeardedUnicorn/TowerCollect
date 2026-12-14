@@ -86,6 +86,22 @@ describe('the setup screen', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 
+  it('has a step that is ready in one row, which its name opens', () => {
+    const { container } = render(<Setup state={ready} failed={null} checkedAt={Date.now()} actions={actions()} onCheck={() => {}} />);
+    const step = container.querySelector('[data-step="screen"]') as HTMLElement;
+    expect(step.className).toContain('folded');
+    expect(step.textContent).toContain('Allowed.');
+    expect(step.textContent).not.toContain('films its window');
+    fireEvent.click(within(step).getByRole('button', { name: 'Screen Recording' }));
+    expect(step.className).not.toContain('folded');
+    expect(step.textContent).toContain('films its window');
+    // A step that needs something is open from the first, and is no button.
+    const needy = render(<Setup state={missing} failed={null} checkedAt={Date.now()} actions={actions()} onCheck={() => {}} />);
+    const needed = needy.container.querySelector('[data-step="screen"]') as HTMLElement;
+    expect(needed.className).not.toContain('folded');
+    expect(within(needed).queryByRole('button', { name: 'Screen Recording' })).toBeNull();
+  });
+
   it('clears the app\'s entries only once confirmed', async () => {
     const given = actions();
     render(<Setup state={ready} failed={null} checkedAt={Date.now()} actions={given} onCheck={() => {}} />);
@@ -118,6 +134,26 @@ describe('the Mac app and its setup', () => {
     unmount();
     render(<MacApp remote={remote} data={data(true)} viewer={viewer} />);
     expect(screen.queryByRole('button', { name: /Setup/ })).toBeNull();
+  });
+
+  it('has the phone link a click away in the header, and the screens in two groups', async () => {
+    const send = vi.fn();
+    const linked: MacData = { ...data(true), agent: { host: 'mac', capture: 'none', lastExit: null, startedCapture: false, tool: null, shown: null, phoneLink: { status: 'on', account: 'me@example.com' }, databaseUp: true, phonesOnline: 1, updatedAt: 0 } };
+    render(<MacApp remote={{ ...remote, actions: { ...remote.actions, send } }} data={linked} viewer={viewer} setup={fixtureSetup(ready)} />);
+    expect(within(screen.getByRole('navigation', { name: 'screens' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Dashboard', 'Start', 'History']);
+    expect(within(screen.getByRole('navigation', { name: 'this Mac' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Agent', 'Setup']);
+    // The switch is not in the header until it is asked for.
+    expect(screen.queryByRole('switch', { name: 'phone link' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Phone link on · 1 phone/ }));
+    const pop = screen.getByRole('dialog', { name: 'the phone link' });
+    expect(pop.textContent).toContain('me@example.com');
+    fireEvent.click(within(pop).getByRole('switch', { name: 'phone link' }));
+    expect(send).toHaveBeenCalledWith('setPhoneLink', { on: false });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'the phone link' })).toBeNull();
+    // ⌘4 is still the agent's screen, with its whole log.
+    fireEvent.keyDown(window, { key: '4', metaKey: true });
+    expect(await screen.findByRole('log', { name: 'Agent log' })).toBeTruthy();
   });
 
   it('reaches the setup while the agent is not found', async () => {
