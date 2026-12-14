@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { macLinkVersion, type PhoneLinkState, type RunSummary } from '@towercollect/protocol';
+import { macLinkVersion, type PhoneLinkState, type RunSummary, type TournamentStanding } from '@towercollect/protocol';
 import { Toasts } from '../App';
 import { count, duration, figure } from '../blocks/format';
 import { RemoteContext, type Remote } from '../remote';
@@ -14,7 +14,7 @@ import { startUi, type DashUi } from './keys';
 import { MacHistory, shownRunOf } from './MacHistory';
 import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
-import { usualOn } from './runs';
+import { kindWords, tabName, tabOf, tournamentBest, usualOn, type Kind } from './runs';
 import { Setup } from './Setup';
 import { textSizeEvent, useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
@@ -140,19 +140,51 @@ function AgentScreen({ remote, data }: { remote: Remote; data: MacData }) {
   );
 }
 
-/// What to expect of a tier, from the runs there have been on it: for Start, under the tier.
-function Expect({ tier, history, now }: { tier: number; history: RunSummary[]; now: number }) {
-  const usual = usualOn(history, tier);
+/// What to expect of what Start is set to, from the runs there have been of its kind: a tier's
+/// usual battles, its Dissonant runs without the tab chosen, or the tournaments. Under the tier.
+function Expect({ tier, kind, tab, history, standing, now }: {
+  tier: number; kind: 'battle' | 'dissonant' | 'tournament'; tab?: string; history: RunSummary[]; standing?: TournamentStanding | null; now: number;
+}) {
+  if (kind === 'tournament') {
+    const best = tournamentBest(history, standing);
+    return (
+      <div className="mac-expect" aria-label="your best in tournaments">
+        <h4>Your best in tournaments</h4>
+        {best ? (
+          <dl>
+            <div><dt>Highest league</dt><dd>{best.league ?? '–'}</dd></div>
+            <div><dt>Best rank</dt><dd>{best.rank ? <>{count(best.rank.rank)}{best.rank.league && <small>in {best.rank.league}</small>}</> : '–'}</dd></div>
+            <div><dt>Best wave</dt><dd>{best.wave ? <>{count(best.wave.wave)}{best.wave.league && <small>in {best.wave.league}</small>}</> : '–'}</dd></div>
+            <div><dt>{best.entered === 1 ? '1 tournament' : `${best.entered} tournaments`}</dt><dd>{best.lastAt != null ? `last ${dayOf(best.lastAt, now)}` : 'from the game'}</dd></div>
+          </dl>
+        ) : <p className="note">No tournament is known of yet: none recorded here, and none in the game's export.</p>}
+      </div>
+    );
+  }
+  // A Dissonant run is set beside those that went without the same tab; where there is none, beside
+  // any Dissonant run on the tier, and the card says which.
+  const asked: Kind = kind === 'dissonant' ? { kind, tab: tabOf(tab) } : { kind };
+  const exact = usualOn(history, tier, { kind: asked });
+  const any = !exact && asked.kind === 'dissonant' && asked.tab ? usualOn(history, tier, { kind: { kind: 'dissonant' } }) : null;
+  const usual = exact ?? any;
+  const words = kindWords(asked, tier);
+  // For scale, with no Dissonant run to go by: what the tier's usual battles reached.
+  const battles = !usual && kind === 'dissonant' ? usualOn(history, tier) : null;
   return (
-    <div className="mac-expect" aria-label={`what to expect on tier ${tier}`}>
-      <h4>What to expect on Tier {tier}{usual ? <small> · from {usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</small> : null}</h4>
+    <div className="mac-expect" aria-label={`what to expect on ${words.toLowerCase()}`}>
+      <h4>What to expect on {words}{usual ? <small> · from {usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</small> : null}</h4>
       {usual ? (
-        <dl>
-          <div><dt>Last run</dt><dd>{dayOf(usual.lastAt, now)}</dd></div>
-          <div><dt>Best wave</dt><dd>{count(usual.bestWave)}</dd></div>
-          <div className="coins"><dt>Coins / hour</dt><dd>{usual.perHour != null ? figure(usual.perHour) : '–'}</dd></div>
-          <div><dt>A run lasts</dt><dd>{usual.length != null ? duration(usual.length) : '–'}</dd></div>
-        </dl>
+        <>
+          {any && asked.tab && <p className="note">None without {tabName(asked.tab)} yet: these are of every Dissonant run on Tier {tier}.</p>}
+          <dl>
+            <div><dt>Last run</dt><dd>{dayOf(usual.lastAt, now)}</dd></div>
+            <div title={usual.bestAt != null ? `Reached ${whenOf(usual.bestAt, now)}` : undefined}><dt>Best wave</dt><dd>{count(usual.bestWave)}</dd></div>
+            <div className="coins"><dt>Coins / hour</dt><dd>{usual.perHour != null ? figure(usual.perHour) : '–'}</dd></div>
+            <div><dt>A run lasts</dt><dd>{usual.length != null ? duration(usual.length) : '–'}</dd></div>
+          </dl>
+        </>
+      ) : kind === 'dissonant' ? (
+        <p className="note">No Dissonant run on Tier {tier} yet.{battles ? ` A usual battle on it has reached wave ${count(battles.bestWave)}.` : ''}</p>
       ) : <p className="note">No run on Tier {tier} yet: every wave of it is filmed.</p>}
     </div>
   );
@@ -276,7 +308,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
   } else if (!data.link.up && !heard) {
     body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
   } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} keysAsked={keysAsked} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
-  else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier) => <Expect tier={tier} history={history} now={Date.now()} />} /></div>;
+  else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier, kind, tab) => <Expect tier={tier} kind={kind} tab={tab} history={history} standing={remote.data.catalog?.tournament} now={Date.now()} />} /></div>;
   else if (tab === 'history') body = <MacHistory known={data.frames.status?.runs?.length} shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else body = <AgentScreen remote={remote} data={data} />;
   return (

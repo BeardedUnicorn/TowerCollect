@@ -9,7 +9,7 @@ import type { DashRunTab, RunSummary } from '@towercollect/protocol';
 import { count, figure } from '../blocks/format';
 import { Chevron } from '../ui';
 import { daysBefore, whenOf } from './clock';
-import { bestWaveOf, coinsOf, tierOf } from './runs';
+import { bestWaveOf, coinsOf, kindOf, kindWords, tierOf } from './runs';
 import type { MacViewer } from './macRemote';
 
 /// A run's name as the tool writes it from its folder ("2026-12-08T23-00-15" is "12-08 23:00"):
@@ -41,9 +41,8 @@ export function tabTime(name: string, now = Date.now()): number | null {
 /// What a run has come to, in a line: its tier, its best wave and its coins.
 export function runFacts(run: RunSummary): string {
   const tier = tierOf(run), coins = coinsOf(run), best = bestWaveOf(run);
-  const last = run.battles[run.battles.length - 1];
   return [
-    last?.tournament ? (last.league ? `${last.league} League` : 'Tournament') : tier != null ? `Tier ${tier}` : null,
+    kindWords(kindOf(run), tier) || null,
     best > 0 ? `${run.battles.length > 1 ? 'best wave' : 'wave'} ${count(best)}` : null,
     coins != null ? `${figure(coins)} coins` : null,
   ].filter(Boolean).join(' · ');

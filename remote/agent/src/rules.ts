@@ -455,11 +455,15 @@ function inHand(runs: RunSummary[]): BattleSummary | null {
   return null;
 }
 
-/// The highest wave seen on each tier, in every battle but `without`.
-function bestWaves(runs: RunSummary[], without: BattleSummary | null): Map<number, number> {
-  const best = new Map<number, number>();
+/// A battle's tier and kind as one word: a tournament's waves and a Dissonant run's are not a
+/// usual battle's, and the best of one says nothing of another.
+const kindKey = (battle: Pick<BattleSummary, 'tier' | 'tournament' | 'dissonant'>) => `${battle.tier}${battle.tournament ? '+' : battle.dissonant ? '~' : ''}`;
+
+/// The highest wave seen on each tier in each kind of battle, in every battle but `without`.
+function bestWaves(runs: RunSummary[], without: BattleSummary | null): Map<string, number> {
+  const best = new Map<string, number>();
   for (const battle of runs.flatMap((run) => run.battles ?? [])) {
-    if (battle !== without && battle.lastWave > (best.get(battle.tier) ?? 0)) best.set(battle.tier, battle.lastWave);
+    if (battle !== without && battle.lastWave > (best.get(kindKey(battle)) ?? 0)) best.set(kindKey(battle), battle.lastWave);
   }
   return best;
 }
@@ -489,12 +493,12 @@ export function widgetBattles(runs: RunSummary[], live: RemoteStatus | null): Wi
   over.sort((a, b) => b.lastAt - a.lastAt);
   const said: WidgetBattle[] = [];
   if (going && live) {
-    said.push(known({ tier: going.tier, tierLabel: live.tournament ? `${going.tier}+` : undefined, wave: Math.max(going.lastWave, live.wave ?? 0), coins: figureRead(live.coinsEarnedText ?? going.coins), best: best.get(going.tier), began: going.began }));
+    said.push(known({ tier: going.tier, tierLabel: live.tournament ? `${going.tier}+` : undefined, wave: Math.max(going.lastWave, live.wave ?? 0), coins: figureRead(live.coinsEarnedText ?? going.coins), best: best.get(kindKey({ ...going, tournament: going.tournament || live.tournament, dissonant: going.dissonant ?? live.dissonant })), began: going.began }));
   }
   for (const battle of over.slice(0, battlesListed - said.length)) {
     said.push(known({
       tier: battle.tier, tierLabel: battle.tournament ? `${battle.tier}+` : undefined, wave: battle.lastWave, coins: figureRead(battle.coins), perHour: figureRead(battle.coinsPerHourGame),
-      best: best.get(battle.tier), at: battle.lastAt, ms: Math.round(battleMs(battle) / 60_000) * 60_000,
+      best: best.get(kindKey(battle)), at: battle.lastAt, ms: Math.round(battleMs(battle) / 60_000) * 60_000,
     }));
   }
   return said;
@@ -512,7 +516,7 @@ export function widgetSummary(status: RemoteStatus | null, capture: CaptureState
   const running = status !== null && status.mode === 'capture' && status.state !== 'stopped' && (capture === 'running' || capture === 'starting');
   const totals = periodTotals(runs, running ? status : null, now, dayStart);
   const battles = widgetBattles(runs, running ? status : null);
-  const best = running && status.tier != null ? bestWaves(runs, inHand(runs)).get(status.tier) : undefined;
+  const best = running && status.tier != null ? bestWaves(runs, inHand(runs)).get(kindKey({ tier: status.tier, tournament: status.tournament, dissonant: status.dissonant })) : undefined;
   const trouble = running ? troubleOf(status) : null;
   return {
     run: running

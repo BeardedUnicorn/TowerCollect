@@ -147,6 +147,25 @@ final class MadeUpRuns {
         }
     }
 
+    /// A battle's kind is what the game's export said in it: the event's own word, or (for a copy
+    /// kept before the event said) the copy's.
+    @Test func aBattleIsADissonantRunWhenItsExportSaysSo() {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...5) + Array(1...3) + Array(1...2), events: [
+            runs.event(36020, "exportSaved", #""why":"rewrite","battle":1,"file":"exports/a.json","dissonant":"Utility""#),
+            // As the next battle starts, before its first wave: not this battle's.
+            runs.event(36055, "exportSaved", #""why":"start","battle":2,"file":"exports/b.json","dissonant":false"#),
+            runs.event(36075, "exportSaved", #""why":"rewrite","battle":2,"file":"exports/c.json","dissonant":false"#),
+            runs.event(36095, "exportSaved", #""why":"rewrite","battle":3,"file":"exports/old.json""#),
+        ])
+        try? FileManager.default.createDirectory(atPath: "\(runs.root)/\(name)/exports", withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: "\(runs.root)/\(name)/exports/old.json", contents: Data(#"{"RoundActiveBool":true,"DissonanceActive":true,"DissonanceSelected":1}"#.utf8))
+        let battles = digestFolder("\(runs.root)/\(name)")?.battles ?? []
+        #expect(battles.map { $0.dissonant } == ["Utility", nil, "Attack"])
+        #expect(battles.map { $0.kindSaid } == [true, true, true])
+        #expect(battles.map { RemoteBattle($0).dissonant } == ["Utility", nil, "Attack"])
+    }
+
     /// A long time with no row (the Mac asleep, the game left paused) is told apart from the rest.
     @Test func aLongTimeWithNothingRecordedIsAGap() {
         let runs = MadeUpRuns()

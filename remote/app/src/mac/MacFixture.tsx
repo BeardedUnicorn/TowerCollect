@@ -31,9 +31,20 @@ const stamp = (at: number) => {
 export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
   const started = Date.now() - (43 - index) * (day / 2) - 3_600_000;
   const tier = 5 + (index % 4), wave = 1800 + ((index * 137) % 900), coins = (9 + (index % 7) * 1.7) * 1e6;
+  // Some are Dissonant runs (most without Utility, one without Attack), and some tournaments.
+  const dissonant = index % 10 === 3 ? 'Utility' : index === 26 ? 'Attack' : null;
+  const tournament = index % 13 === 8;
+  if (tournament) {
+    const reached = 700 + ((index * 53) % 240);
+    return {
+      id: stamp(started), folders: [stamp(started)], started, lastAt: started + 3_600_000, restarts: 0, live: false,
+      battles: [{ id: 1, tier: 5, firstWave: 1, lastWave: reached, rows: reached, skipped: 0, began: started, lastAt: started + 3_600_000, coins: '12.65M', coinsValue: 12.65e6, cells: '310', cellsValue: 310,
+        endedAt: reached, endedBy: 'Ranged', tournament: true, league: 'Gold', rank: 4 + (index % 9), gems: 0, upgradeLevels: 120, upgradeCost: 2e9, realTime: '58m 0s' }],
+    };
+  }
   return {
     id: stamp(started), folders: [stamp(started)], started, lastAt: started + 4 * 3_600_000, restarts: index % 9 === 4 ? 1 : 0, live: false,
-    battles: [{ id: 1, tier, firstWave: 1, lastWave: wave, rows: wave, skipped: 0, began: started, lastAt: started + 4 * 3_600_000, coins: `${(coins / 1e6).toFixed(2)}M`, coinsValue: coins,
+    battles: [{ id: 1, tier, firstWave: 1, lastWave: wave, rows: wave, skipped: 0, began: started, lastAt: started + 4 * 3_600_000, coins: `${(coins / 1e6).toFixed(2)}M`, coinsValue: coins, ...(dissonant ? { dissonant } : {}),
       cells: String(600 + index * 11), cellsValue: 600 + index * 11, endedAt: wave, endedBy: index % 3 === 0 ? 'Boss' : 'Ranged', gems: index % 5, upgradeLevels: 300, upgradeCost: 4e9,
       coinsPerHourGame: `${(coins / 4e6).toFixed(2)}M`, cellsPerHourGame: '52.1', gameTime: '17h 40m', realTime: '3h 58m' }],
   };

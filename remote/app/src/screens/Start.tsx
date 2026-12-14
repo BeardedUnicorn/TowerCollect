@@ -55,7 +55,8 @@ export function Start({ onStarted, roomy = false, expect }: {
   /// sight, and said in a line above the button.
   roomy?: boolean;
   /// What to expect of the tier chosen, where the screen has the history to say it from.
-  expect?: (tier: number) => ReactNode;
+  /// It is of the kind chosen: a battle, a Dissonant run (and the tab it goes without), a tournament.
+  expect?: (tier: number, kind: 'battle' | 'dissonant' | 'tournament', tab?: DissonantChoice) => ReactNode;
 }) {
   const { data, actions } = useRemote();
   const { status, catalog } = data;
@@ -166,6 +167,7 @@ export function Start({ onStarted, roomy = false, expect }: {
         {kind === 'tournament' && (
           <>
             <TournamentCard standing={catalog?.tournament} now={clock} />
+            {expect?.(tier, 'tournament')}
             <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
               <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={200} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
             </Setting>
@@ -183,7 +185,7 @@ export function Start({ onStarted, roomy = false, expect }: {
             )}
           </div>
         )}
-        {(kind === 'battle' || kind === 'dissonant') && expect?.(tier)}
+        {(kind === 'battle' || kind === 'dissonant') && expect?.(tier, kind, kind === 'dissonant' ? dissonant : undefined)}
         {kind === 'inHand' && <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture.</p>}
         {kind === 'dissonant' && (
           <div>

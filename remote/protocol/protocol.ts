@@ -331,6 +331,9 @@ export interface BattleSummary {
   tournament?: boolean | null;
   league?: string | null;
   rank?: number | null;
+  /// A Dissonant run (absent for any other): the upgrade tab it goes without ("Utility"), as the
+  /// game's export said it in the battle.
+  dissonant?: string | null;
   gems: number;
   upgradeLevels: number;
   upgradeCost: number;

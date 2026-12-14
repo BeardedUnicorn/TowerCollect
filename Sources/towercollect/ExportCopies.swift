@@ -25,11 +25,16 @@ struct ExportCopy: Sendable, Equatable {
     var ageSeconds: Int
     var cardPreset: String?
     var bytes: Int
+    /// Whether the battle the export is of is a Dissonant run: the tab it goes without
+    /// ("Utility"), "" for a usual battle, and nil where the export does not say (an older
+    /// game's, or one written with no battle on).
+    var dissonant: String? = nil
 
     var fields: [String: Any] {
         var fields: [String: Any] = ["why": why.rawValue, "battle": battle, "file": file, "exportedAt": exportedAt,
                                      "ageSeconds": ageSeconds, "bytes": bytes]
         if let preset = cardPreset { fields["cardPreset"] = preset }
+        if let tab = dissonant { fields["dissonant"] = tab.isEmpty ? false as Any : tab }
         return fields
     }
 }
@@ -135,7 +140,8 @@ final class ExportKeeper: @unchecked Sendable {
             }
         }
         return .saved(ExportCopy(why: why, battle: battle, file: file, exportedAt: export.exportedAt ?? isoTime(modified),
-                                 ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count))
+                                 ageSeconds: age, cardPreset: export.cardPreset, bytes: data.count,
+                                 dissonant: export.battleKindSaid))
     }
 }
 

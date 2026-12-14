@@ -13,7 +13,7 @@ import type { DashShow, DashStatus, DashViewFrame, DashViewName, RunSummary } fr
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
-import { figure, figureRead, gained, speedText } from '../blocks/format';
+import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
@@ -25,7 +25,7 @@ import { Dock } from './Dock';
 import { answered, dashKey, keyName, logAll, logOff, showOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter } from './keys';
 import type { MacData, MacViewer } from './macRemote';
 import { RunsStrip, runOfTab, tabTime } from './RunsStrip';
-import { differenceOf, shortRunMs, usualOn } from './runs';
+import { differenceOf, kindWords, shortRunMs, tabOf, tournamentBest, usualOn, type Kind } from './runs';
 
 const keysHelp: Array<[string, string]> = [
   ['1 – 6', 'A group of views; again for its next view'],
@@ -123,9 +123,17 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   const at = known?.started ?? (tab ? tabTime(tab.name, now) : null);
   const goesOn = captureGoesOn(status.word);
   // What the tier usually earns an hour, once the run has gone on long enough to be compared.
-  const usual = run?.tier != null ? usualOn(history, run.tier) : null;
+  // It is set beside runs of its own kind: a Dissonant run beside those without the same tab.
+  const kind: Kind = run?.tournament ? { kind: 'tournament', league: run.league ?? null } : run?.dissonant ? { kind: 'dissonant', tab: tabOf(run.dissonant) } : { kind: 'battle' };
+  const usual = run?.tier != null ? usualOn(history, run.tier, { kind }) : null;
   const longEnough = run?.startedAt != null && now - run.startedAt >= shortRunMs;
   const beside = longEnough && !run?.tournament ? differenceOf(perHour, usual?.perHour) : null;
+  // What there is to beat: the best wave of its kind on the tier, or a tournament's best wave and rank.
+  const best = run?.tournament ? tournamentBest(history.filter((each) => !each.live), remote.catalog?.tournament) : null;
+  const toBeat = run?.tournament
+    ? [best?.wave ? `best wave ${count(best.wave.wave)}` : null, best?.rank ? `best rank ${count(best.rank.rank)}${best.rank.league ? ` in ${best.rank.league}` : ''}` : null].filter(Boolean).join(' · ')
+    : usual && usual.bestWave > 0 ? `best wave on ${kindWords(kind, run?.tier ?? null, 'plain')} ${count(usual.bestWave)}` : '';
+  if (toBeat !== '') facts.push(toBeat);
   return (
     <div className={'mac-statusbar ' + tone + (away ? ' away' : '')}>
       {away && (
@@ -151,7 +159,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
                 <dt title={gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : undefined}>Coins / hour</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
                 {beside && usual && (
                   <dd className={'beside ' + beside.tone} title={`${usual.runs} finished ${usual.runs === 1 ? 'run' : 'runs'} on Tier ${run.tier} earned ${figure(usual.perHour!)} an hour on average, over the whole run`}>
-                    {beside.text} vs Tier {run.tier}
+                    {beside.text} vs {kindWords(kind, run.tier ?? null, 'short')}
                   </dd>
                 )}
               </div>

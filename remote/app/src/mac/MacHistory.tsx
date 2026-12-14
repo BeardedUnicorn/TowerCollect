@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { RunSummary } from '@towercollect/protocol';
+import type { RunSummary, TournamentStanding } from '@towercollect/protocol';
 import { abbreviated, count, duration, figure, gained } from '../blocks/format';
 import { useRemote } from '../remote';
 import { Battle, TotalsCard } from '../screens/History';
@@ -16,7 +16,7 @@ import { dayOf, whenOf } from './clock';
 import { useKept } from './kept';
 import type { MacData } from './macRemote';
 import { runOfTab } from './RunsStrip';
-import { asItStands, bestWaveOf, cellsOf, coinsOf, differenceOf, gemsOf, lengthOf, perHourOf, tierOf, tiersIn, usualOn, type Difference } from './runs';
+import { asItStands, bestWaveOf, cellsOf, coinsOf, differenceOf, gemsOf, kindOf, kindWords, lengthOf, perHourOf, tabName, tierOf, tiersIn, tournamentBest, usualOn, type Difference, type Kind } from './runs';
 
 /// The run the dashboard is showing, as the history knows it: by its tab among the runs, else the
 /// one being captured.
@@ -31,7 +31,7 @@ function where(run: RunSummary): string {
   if (!last) return 'No battle read';
   const one = run.battles.length === 1;
   return [
-    last.tournament ? (last.league ? `${last.league} League` : 'Tournament') : `Tier ${last.tier}`,
+    kindWords(kindOf(run), last.tier, 'plain'),
     one ? null : `${run.battles.length} battles`,
     `${one ? 'wave' : 'best wave'} ${count(bestWaveOf(run))}`,
   ].filter(Boolean).join(' · ');
@@ -71,14 +71,14 @@ function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: s
   );
 }
 
-/// A figure's difference from what is usual on its tier, under the figure.
-function Beside({ difference, tier, plain }: { difference: Difference | null; tier: number | null; plain?: boolean }) {
+/// A figure's difference from what is usual of its kind on its tier, under the figure.
+function Beside({ difference, tier, kind, plain }: { difference: Difference | null; tier: number | null; kind: Kind; plain?: boolean }) {
   if (!difference || tier == null) return null;
-  return <span className={'beside ' + (plain ? 'idle' : difference.tone)}>{difference.text} vs Tier {tier}</span>;
+  return <span className={'beside ' + (plain ? 'idle' : difference.tone)} title={`Beside the other runs on ${kindWords(kind, tier)}`}>{difference.text} vs {kindWords(kind, tier, 'short')}</span>;
 }
 
-function RunDetail({ run, shown, onOpen, history, listed, onPick, now }: {
-  run: RunSummary; shown: boolean; onOpen: (run: RunSummary) => void; history: RunSummary[]; listed: RunSummary[]; onPick: (id: string) => void; now: number;
+function RunDetail({ run, shown, onOpen, history, standing, listed, onPick, now }: {
+  run: RunSummary; shown: boolean; onOpen: (run: RunSummary) => void; history: RunSummary[]; standing?: TournamentStanding | null; listed: RunSummary[]; onPick: (id: string) => void; now: number;
 }) {
   const last = run.battles[run.battles.length - 1];
   const one = run.battles.length === 1;
@@ -87,23 +87,32 @@ function RunDetail({ run, shown, onOpen, history, listed, onPick, now }: {
   const tier = tierOf(run);
   // What the other finished runs on its tier came to. A run still going is not set beside them
   // for what it has earned so far, only for what it earns an hour.
-  const usual = usualOn(history, tier, run.id);
+  // They are the others of its kind: a Dissonant run's are those that went without the same tab.
+  const kind = kindOf(run);
+  const usual = usualOn(history, tier, { kind, except: run.id });
   const whole = !run.live;
+  // A tournament is not set beside a tier's runs: it has its rank and its wave, and the best of each.
+  const tournament = kind.kind === 'tournament';
+  const best = tournament ? tournamentBest(history, standing) : null;
+  const rank = last?.rank ?? null, wave = bestWaveOf(run);
+  const others = usual ? `${usual.runs} other ${kind.kind === 'dissonant' ? 'Dissonant ' : ''}${usual.runs === 1 ? 'run' : 'runs'} on Tier ${tier}${kind.kind === 'dissonant' && kind.tab ? ` without ${tabName(kind.tab)}` : ''}` : null;
   return (
     <section className="mac-history-detail" aria-label="the run picked">
       <header>
         <div>
           <h2>{whenOf(run.started, now)}{run.live && <Pill tone="good" dot pulse>Live</Pill>}{shown && <Pill tone="info">In the dashboard</Pill>}</h2>
-          <p className="note">{where(run)}{run.restarts > 0 ? ` · recording restarted ${run.restarts === 1 ? 'once' : `${run.restarts} times`}` : ''}{usual ? ` · beside ${usual.runs} other ${usual.runs === 1 ? 'run' : 'runs'} on Tier ${tier}` : ''}</p>
+          <p className="note">{where(run)}{run.restarts > 0 ? ` · recording restarted ${run.restarts === 1 ? 'once' : `${run.restarts} times`}` : ''}{others ? ` · beside ${others}` : ''}{best && best.entered > 1 ? ` · one of ${best.entered} tournaments known` : ''}</p>
         </div>
         <button type="button" className="button solid" onClick={() => onOpen(run)}>{shown ? 'Go to the dashboard' : 'Open in the dashboard'}</button>
       </header>
       <div className="stats mac-run-stats">
-        <Stat big tone="coins" label="Coins" value={coins != null ? figure(coins) : '–'} sub={whole ? <Beside difference={differenceOf(coins, usual?.coins)} tier={tier} /> : undefined} />
-        <Stat big tone="coins" label="Coins / hour" value={perHour != null ? figure(perHour) : '–'} sub={<Beside difference={differenceOf(perHour, usual?.perHour)} tier={tier} />} />
-        <Stat big label="Cells" value={cells > 0 ? figure(cells) : last?.cells != null ? '0' : '–'} sub={whole ? <Beside difference={differenceOf(cells, usual?.cells)} tier={tier} /> : undefined} />
-        <Stat big tone="gems" label="Gems" value={gained(gems)} />
-        <Stat big label={run.live ? 'Running for' : 'Lasted'} value={duration(lengthOf(run))} sub={whole ? <Beside plain difference={differenceOf(lengthOf(run), usual?.length)} tier={tier} /> : undefined} />
+        {tournament && <Stat big label="Rank" value={rank != null ? count(rank) : '–'} sub={best?.rank ? <span className={'beside ' + (rank != null && rank <= best.rank.rank ? 'good' : 'idle')}>{rank != null && rank <= best.rank.rank ? 'your best' : `best ${count(best.rank.rank)}`}{best.rank.league ? ` in ${best.rank.league}` : ''}</span> : undefined} />}
+        {tournament && <Stat big label="Wave" value={wave > 0 ? count(wave) : '–'} sub={best?.wave ? <span className={'beside ' + (wave >= best.wave.wave ? 'good' : 'idle')}>{wave >= best.wave.wave ? 'your best' : `best ${count(best.wave.wave)}`}</span> : undefined} />}
+        <Stat big tone="coins" label="Coins" value={coins != null ? figure(coins) : '–'} sub={whole ? <Beside difference={differenceOf(coins, usual?.coins)} tier={tier} kind={kind} /> : undefined} />
+        {!tournament && <Stat big tone="coins" label="Coins / hour" value={perHour != null ? figure(perHour) : '–'} sub={<Beside difference={differenceOf(perHour, usual?.perHour)} tier={tier} kind={kind} />} />}
+        <Stat big label="Cells" value={cells > 0 ? figure(cells) : last?.cells != null ? '0' : '–'} sub={whole ? <Beside difference={differenceOf(cells, usual?.cells)} tier={tier} kind={kind} /> : undefined} />
+        {!tournament && <Stat big tone="gems" label="Gems" value={gained(gems)} />}
+        <Stat big label={run.live ? 'Running for' : 'Lasted'} value={duration(lengthOf(run))} sub={whole ? <Beside plain difference={differenceOf(lengthOf(run), usual?.length)} tier={tier} kind={kind} /> : undefined} />
       </div>
       <RunByRun runs={listed} picked={run.id} onPick={onPick} now={now} />
       <h3 className="mac-section">{one ? 'The battle' : `${run.battles.length} battles`}</h3>
@@ -184,7 +193,7 @@ export function MacHistory({ shown, onOpen, known, now = Date.now() }: {
         </ul>
       </aside>
       {at
-        ? <RunDetail key={at.id} run={at} shown={at.id === shown} onOpen={onOpen} history={history} listed={listed} onPick={setPicked} now={now} />
+        ? <RunDetail key={at.id} run={at} shown={at.id === shown} onOpen={onOpen} history={history} standing={data.catalog?.tournament} listed={listed} onPick={setPicked} now={now} />
         : <section className="mac-history-detail empty"><EmptyState title="No run picked">Pick a run on the left to see its battles.</EmptyState></section>}
     </div>
   );

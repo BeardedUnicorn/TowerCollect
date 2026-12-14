@@ -490,6 +490,8 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-expect dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
 .mac-expect dt { font: var(--t-small); color: var(--text-2); white-space: nowrap; }
 .mac-expect dd { font: var(--t-emphasis); color: var(--tone, var(--text)); white-space: nowrap; }
+.mac-expect dd small { display: block; font: var(--t-small); color: var(--text-2); }
+.mac-expect .note { margin: 0; }
 
 /* The setup: one step to a row, numbered, each saying how it stands and the way to it */
 .setup-dot { position: absolute; top: 5px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--paused); }
