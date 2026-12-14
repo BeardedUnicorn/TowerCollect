@@ -30,10 +30,13 @@ describe('the keys, as the terminal has them', () => {
     expect(viewOf(ui, status)).toBe(5);
     ({ ui } = press(ui, '2', '2', '2', '2'));
     expect(viewOf(ui, status)).toBe(5);
+    // Cards and Perks is the group after Battle, with one view.
     ({ ui } = press(ui, '5'));
+    expect(viewOf(ui, status)).toBe(19);
+    ({ ui } = press(ui, '6'));
     expect([viewOf(ui, status), ui.capture]).toEqual([15, 0]);
     // The Capture group has one view with graphs of its own: its key goes through them.
-    ({ ui } = press(ui, '5', '5'));
+    ({ ui } = press(ui, '6', '6'));
     expect(ui.capture).toBe(2);
     expect(showOf(ui, status)).toMatchObject({ view: 15, capture: 2 });
   });

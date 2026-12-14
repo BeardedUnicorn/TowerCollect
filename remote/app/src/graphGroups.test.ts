@@ -10,7 +10,7 @@ const group = (long: string, ...views: string[]): DashGroupName => ({ long, shor
 test('what a run earned comes first, and what is kept for the record is one group at the end', () => {
   const groups = readFixture(readFileSync(resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson'), 'utf8')).hello.groups;
   const now = arranged(groups);
-  expect(now.map((each) => each.long)).toEqual(['Economy', 'Battle', 'Run', 'Wave data']);
+  expect(now.map((each) => each.long)).toEqual(['Economy', 'Battle', 'Cards and Perks', 'Run', 'Wave data']);
   expect(now[0].views[0].long).toBe('Coins');
   // No view is lost but the list of runs, which is History.
   const ids = (list: DashGroupName[]) => list.flatMap((each) => each.views.map((view) => view.long)).sort();

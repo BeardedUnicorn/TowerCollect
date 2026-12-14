@@ -78,6 +78,8 @@ func drawBlock(u *UI, block *proto.Block, width, rows int) []string {
 		return strip(block, width)
 	case "sections":
 		return sections(u, block, width, rows)
+	case "cards":
+		return cardLines(block.Cards, width, rows)
 	case "row":
 		if len(block.Children) == 0 {
 			return nil
@@ -122,6 +124,56 @@ func lineChart(block *proto.Block, width, rows int) []string {
 
 // bars is a bar to an entry, as long as its share of a hundred, with a mark where the
 // baseline is.
+// rarityColour is the colour a card's rarity is drawn in.
+func rarityColour(rarity string) string {
+	switch rarity {
+	case "rare":
+		return "accent"
+	case "epic":
+		return "elite"
+	}
+	return "text"
+}
+
+// cardLines is a line to each card: its level as stars, its name in its rarity's colour, its
+// value, and what it does (with its mastery's name after, when it has one). The terminal has no
+// pictures; the apps draw each card as a tile.
+//
+// Where they are more than the rows and the terminal is wide, they are set in two columns, the
+// effects cut shorter: every card in sight matters more than all of one's text.
+func cardLines(cards []proto.Card, width, rows int) []string {
+	line := func(card proto.Card, width int) string {
+		top := max(card.Max, card.Level)
+		stars := ink(strings.Repeat("★", min(card.Level, top)), "warn") + ink(strings.Repeat("☆", max(0, top-card.Level)), "rule")
+		text := " " + stars + " " + boldInk(fit(card.Name, 24, false), rarityColour(card.Rarity)) + " " + ink(fit(card.Value, 9, false), "text") + " " + muted(card.Effect)
+		if card.Mastery != "" {
+			text += ink(" · "+card.Mastery, "good")
+		}
+		return pad(text, width)
+	}
+	if rows > 0 && len(cards) > rows && width >= 120 {
+		half := (len(cards) + 1) / 2
+		left, right := (width-1)/2, width-1-(width-1)/2
+		out := make([]string, 0, half)
+		for row := 0; row < half && row < rows; row++ {
+			text := line(cards[row], left)
+			if row+half < len(cards) {
+				text += " " + line(cards[row+half], right)
+			}
+			out = append(out, text)
+		}
+		return out
+	}
+	out := make([]string, 0, len(cards))
+	for _, card := range cards {
+		if rows > 0 && len(out) == rows {
+			break
+		}
+		out = append(out, line(card, width))
+	}
+	return out
+}
+
 func bars(block *proto.Block, width int) []string {
 	out := []string{muted(" " + block.Title)}
 	wide := max(20, width-27)

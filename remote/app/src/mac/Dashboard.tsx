@@ -1,7 +1,7 @@
 // The terminal dashboard in a window: everything `./capture` draws, from the same frames. The runs
 // along the top; how the run stands and what it has earned; down the left, at the window's whole
 // height, the run's controls with THIS WAVE and TOTAL ENEMIES; beside them the views, by their
-// groups (keys 1 to 6), with a wave's table over them (d), and under those the waves and the logs
+// groups (keys 1 to 7), with a wave's table over them (d), and under those the waves and the logs
 // in the dock (Dock.tsx); the footer. Its keys are the terminal's (keys.ts).
 //
 // Each state of a run has its own screen here, and says what to do next: none running (start

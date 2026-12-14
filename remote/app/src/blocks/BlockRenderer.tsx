@@ -3,6 +3,7 @@
 
 import type { DashBlock } from '@towercollect/protocol';
 import { Bars } from './Bars';
+import { Cards } from './Cards';
 import { Chart } from './Chart';
 import { Sections } from './Sections';
 import { Spans } from './Spans';
@@ -34,6 +35,8 @@ export function Block({ block, picking }: { block: DashBlock; picking?: Picking 
       return <Strip block={block} />;
     case 'sections':
       return <Sections block={block} />;
+    case 'cards':
+      return <Cards block={block} />;
     case 'row':
       // Side by side where there is room; one under the other on a phone held upright.
       return (

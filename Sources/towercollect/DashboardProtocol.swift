@@ -104,6 +104,20 @@ struct DashSection: Codable, Sendable, Equatable {
     var rows: [DashSectionRow]
 }
 
+/// A card equipped: its template's id ("dmg", the name of its picture), its name and rarity
+/// ("common", "rare", "epic"), its level of `max`, its value and effect at that level, and its
+/// mastery's name when the mastery is unlocked.
+struct DashCard: Codable, Sendable, Equatable {
+    var id: String
+    var name: String
+    var rarity: String
+    var level: Int
+    var max: Int
+    var value: String
+    var effect: String
+    var mastery: String? = nil
+}
+
 /// One piece of a view, drawn under the one before it. `k` says which:
 ///   text      one line of spans
 ///   chart     a line chart of `series` by wave, with the waves it covers written under it
@@ -111,6 +125,7 @@ struct DashSection: Codable, Sendable, Equatable {
 ///   bars      a bar to an entry with a mark at its baseline (the mix view)
 ///   strip     a cell to a wave, by how it was read
 ///   sections  the whole STATS list, set out in columns and pages
+///   cards     the cards equipped, a tile to each (`cards`)
 ///   row       `children` side by side: the first `first` cells wide, the second in the rest
 ///             (left out when the rest is under `minRest`)
 struct DashBlock: Codable, Sendable, Equatable {
@@ -128,6 +143,7 @@ struct DashBlock: Codable, Sendable, Equatable {
     var note: String? = nil
     var strip: [DashStripRow]? = nil
     var sections: [DashSection]? = nil
+    var cards: [DashCard]? = nil
     var wave: Int? = nil
     var pass: Int? = nil
     var children: [DashBlock]? = nil

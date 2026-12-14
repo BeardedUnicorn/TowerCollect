@@ -216,10 +216,30 @@ func findDemonIn(_ path: String) {
 
 // MARK: - The card preset
 
+/// What cards.json says of one card besides its name: its template's id ("dmg"), its rarity, its
+/// mastery's name, and its value and effect at each level from 1 to 7. An older cards.json has none
+/// of these.
+struct CardInfo: Sendable, Equatable {
+    var id: String
+    var rarity: String
+    var mastery: String?
+    var values: [String]
+    var effects: [String]
+
+    /// The value and effect at a level (1 to 7), or nil outside them.
+    func at(level: Int) -> (value: String, effect: String)? {
+        guard level >= 1, level <= values.count, level <= effects.count else { return nil }
+        return (values[level - 1], effects[level - 1])
+    }
+}
+
 /// The cards' indices in the save's card arrays (cards.json, written from TheTowerSDK by names.ts).
 struct CardCatalog: Sendable {
     var cards: [(index: Int, name: String)]
+    /// What is known of each card besides its name, by its index.
+    var info: [Int: CardInfo] = [:]
     func index(of name: String) -> Int? { cards.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.index }
+    func name(of index: Int) -> String? { cards.first { $0.index == index }?.name }
 }
 
 var cardCatalogPath: String { "\(packageFolder?.path ?? ".")/cards.json" }
@@ -228,7 +248,13 @@ func parseCardCatalog(_ data: Data) throws -> CardCatalog {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = root["cards"] as? [[String: Any]] else {
         throw PerkError("cards.json is not the JSON names.ts writes")
     }
-    return CardCatalog(cards: rows.compactMap { row in (row["index"] as? Int).flatMap { index in (row["name"] as? String).map { (index, $0) } } })
+    var info: [Int: CardInfo] = [:]
+    for row in rows {
+        guard let index = row["index"] as? Int, let id = row["id"] as? String else { continue }
+        info[index] = CardInfo(id: id, rarity: row["rarity"] as? String ?? "common", mastery: row["mastery"] as? String,
+                               values: row["values"] as? [String] ?? [], effects: row["effects"] as? [String] ?? [])
+    }
+    return CardCatalog(cards: rows.compactMap { row in (row["index"] as? Int).flatMap { index in (row["name"] as? String).map { (index, $0) } } }, info: info)
 }
 
 /// The catalog, loaded once. Without it the card preset is not known, and the screen decides.

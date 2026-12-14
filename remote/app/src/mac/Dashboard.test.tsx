@@ -80,7 +80,7 @@ describe('the Mac app\'s dashboard', () => {
   it('asks for the view its keys choose, and draws the tool\'s answer', () => {
     const { asked, steps, again } = drawn();
     expect(asked.at(-1)?.view).toBe(frames.status.defaultView);
-    for (const [key, view] of [['2', 5], ['3', 9], ['6', 16]] as const) {
+    for (const [key, view] of [['2', 5], ['3', 9], ['5', 19], ['7', 16]] as const) {
       act(() => { fireEvent.keyDown(window, { key }); });
       again();
       expect(asked.at(-1)?.view, `key ${key}`).toBe(view);

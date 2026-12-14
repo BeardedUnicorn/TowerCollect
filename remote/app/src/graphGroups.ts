@@ -4,7 +4,7 @@
 
 import type { DashGroupName } from '@towercollect/protocol';
 
-const first = ['Economy', 'Battle', 'Run'];
+const first = ['Economy', 'Battle', 'Cards and Perks', 'Run'];
 const record = ['Enemies', 'Wave Info', 'Capture'];
 /// Views the phone has elsewhere: the list of runs is History.
 const elsewhere = ['All runs'];

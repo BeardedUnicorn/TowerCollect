@@ -106,8 +106,11 @@ func loadExtras(_ folder: String) -> [(at: Date, extra: ReplayExtra)] {
         return text.split(whereSeparator: \.isNewline).compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
     }
     var out: [(at: Date, extra: ReplayExtra)] = []
-    for object in lines("events.jsonl") {
+    for var object in lines("events.jsonl") {
         guard let stamp = object["at"] as? String, let at = shotDate(stamp) ?? stampDate(stamp), let kind = object["kind"] as? String else { continue }
+        // A copy of the game's export is named from its own folder: a run of several folders
+        // has its copies in each, so the folder goes with it.
+        if kind == "exportSaved", let file = object["file"] as? String { object["path"] = "\(folder)/\(file)" }
         out.append((at, .facts(EventFacts(kind: kind, fields: object, at: at))))
         if let event = gameEvent(kind, object) { out.append((at, .event(event))) }
     }

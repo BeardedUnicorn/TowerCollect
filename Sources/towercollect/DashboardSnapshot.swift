@@ -458,6 +458,8 @@ extension CaptureModel {
             return versusBlocks(show.capture)
         case .runs:
             return runsBlocks(show.pick)
+        case .cards:
+            return cardsBlocks()
         }
     }
 
