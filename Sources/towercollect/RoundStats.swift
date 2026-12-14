@@ -270,7 +270,9 @@ struct RoundStatsRead {
             var placed = false
             // From its first row, or its second or third when the first was misread.
             for skip in 0..<min(3, labels.count) where !placed {
-                for start in before.indices.reversed() where !placed {
+                // The longest overlap first: a label that repeats (Golden Tower is a row of Coins and
+                // of Cash) matched one row at the end of the screen before, and took the wrong section.
+                for start in before.indices where !placed {
                     let overlap = min(before.count - start, labels.count - skip)
                     guard overlap > 0, (0..<overlap).allSatisfy({ same(before[start + $0].label, labels[skip + $0]) }) else { continue }
                     for at in 0..<headless { screen.rows[at].section = before[max(0, min(before.count - 1, start + at - skip))].section }
@@ -326,7 +328,9 @@ struct RoundStatsRead {
             sweep.add(rows)
             for (row, text) in screen.misread {
                 let label = rows[row].label
-                guard let section = sweep.sections.last(where: { $0.rows.contains { $0.label == label } })?.name else { continue }
+                // The row's own section where it has one: a label can be a row of two sections.
+                guard let section = rows[row].section.map({ StatsNames.section($0) ?? $0 })
+                        ?? sweep.sections.last(where: { $0.rows.contains { $0.label == label } })?.name else { continue }
                 asRead["\(section)/\(label)"] = text
             }
         }

@@ -104,7 +104,9 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
     let headingDown: Double
     if let heading = spots.first(where: { firstMatch(#"^(ATTACK|DEFENSE|UTILITY)\s*UPGRADES$"#, in: $0.text) != nil }) {
         headingDown = heading.down
-        view.tab = UpgradeTab(rawValue: heading.text.split(separator: " ").first.map { $0.lowercased() } ?? "")
+        // The tab is the heading's first word as the pattern found it: read with no space
+        // ("ATTACKUPGRADES"), a split on the space gave none, and nothing was bought.
+        view.tab = UpgradeTab(rawValue: firstMatch(#"^(ATTACK|DEFENSE|UTILITY)\s*UPGRADES$"#, in: heading.text).map { $0[1].lowercased() } ?? "")
         if let button = spots.first(where: { $0.across > 0.7 && abs($0.down - heading.down) < 0.02 && multiplierLabel($0.text) != nil }) {
             view.multiplier = multiplierLabel(button.text)
             view.multiplierAt = (button.across, button.down)

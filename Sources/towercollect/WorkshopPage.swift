@@ -262,7 +262,8 @@ func readWorkshopPage(_ words: [Word]) -> WorkshopPageView {
     }
     if let heading = spots.first(where: { $0.down < WorkshopLayout.headingAtMost && firstMatch(#"^(ATTACK|DEFENSE|UTILITY|ULTIMATE)\s*UPGRADES$"#, in: $0.text) != nil }) {
         page.headingDown = heading.down
-        page.tab = WorkshopTab(rawValue: heading.text.split(separator: " ").first.map { $0.lowercased() } ?? "")
+        // (The first word as the pattern found it: the heading may be read with no space.)
+        page.tab = WorkshopTab(rawValue: firstMatch(#"^(ATTACK|DEFENSE|UTILITY|ULTIMATE)\s*UPGRADES$"#, in: heading.text).map { $0[1].lowercased() } ?? "")
         if let button = spots.first(where: { $0.across > 0.7 && abs($0.down - heading.down) < 0.02 && multiplierLabel($0.text) != nil }) {
             page.multiplier = multiplierLabel(button.text)
             page.multiplierAt = (button.across, button.down)

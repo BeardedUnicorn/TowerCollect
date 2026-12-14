@@ -185,6 +185,21 @@ private let roundStats: [(String, Double, Double)] = [
         #expect(figure("Damage", "Death Wave") == "1.22T" && figure("Enemies Hit By", "Death Wave") == "1.39K" && figure("Coins", "Death Wave") == "4.88M")
     }
 
+    @Test func aLabelOfTwoSectionsIsPlacedByTheLongestRunOfRows() {
+        func screen(_ rows: [(String?, String, String?)]) -> RoundStatsScreen {
+            RoundStatsScreen(rows: rows.map { StatsRow(section: $0.0, label: $0.1, value: $0.2) }, down: rows.indices.map { 0.25 + Double($0) * 0.03 })
+        }
+        // Golden Tower is a row of Coins and of Cash: the screen before ends on Cash's.
+        var read = RoundStatsRead()
+        read.add(screen([("Coins", "Golden Tower", "1.00M"), ("Coins", "Golden Combo", "2.00M"), ("Coins", "Death Wave", "3.00M"),
+                         ("Cash", "Interest earned", "4.00K"), ("Cash", "Golden Tower", "5.00K")]))
+        read.add(screen([(nil, "Golden Tower", "1.00M"), (nil, "Golden Combo", "2.00M"), (nil, "Death Wave", "3.00M"), ("Cash", "Interest earned", "4.00K")]))
+        let sweep = read.sweep
+        func figure(_ section: String, _ label: String) -> String? { sweep.sections.first { $0.name == section }?.rows.first { $0.label == label }?.value }
+        #expect(figure("Cash", "Golden Tower") == "5.00K" && figure("Coins", "Golden Tower") == "1.00M")
+        #expect(figure("Cash", "Golden Combo") == nil && figure("Cash", "Death Wave") == nil)
+    }
+
     /// A film's frames are the list's screens: one taken while the list moved has a row cut by each
     /// edge, which is left to the frames either side, and the list comes out as from its screens.
     @Test func aFilmsFramesAreReadAsTheListsScreens() {

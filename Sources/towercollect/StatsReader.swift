@@ -451,7 +451,9 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
 func statsNotFallen(_ reading: inout StatsReading, look: Int) -> Bool {
     let sameBattle = UntypedGap.sameBattle(reading, as: lastStats)
     reading.untypedAllowed = statsGap.allowance(for: reading, after: lastStats, look: look)
-    return !sameBattle || statNames.allSatisfy { (reading.value($0) ?? -1) >= (lastStats!.value($0) ?? 0) * 0.999 }
+    // (A row not read has not fallen: every reading taken is complete as well, which needs every row.
+    // Counted as -1, it kept the one-row-unread learning from ever running within a battle.)
+    return !sameBattle || statNames.allSatisfy { name in reading.value(name).map { $0 >= (lastStats!.value(name) ?? 0) * 0.999 } ?? true }
 }
 
 /// Whether a STATS screenshot is read by glyph alone when it can be. TOWER_STATS_BY_GLYPH=0:
