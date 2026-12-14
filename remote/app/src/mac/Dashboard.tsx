@@ -642,7 +642,8 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
       <div className="mac-main" ref={main}>
         <aside className="mac-side">
           <Controls away={away} stale={stale} onStart={onStart} />
-          {panels && <ThisWave panels={panels} live={!away && data.agent?.capture !== 'none'} />}
+          {/* (With no capture the frames are a viewer's, of the run last captured: the agent says which.) */}
+          {panels && <ThisWave panels={panels} live={!away && (data.agent == null || data.agent.capture === 'running' || data.agent.capture === 'starting')} />}
           {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, !away && !!situation(remote).status?.coinsEarnedText)} title="Total enemies" />}
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />
