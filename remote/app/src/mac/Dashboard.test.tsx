@@ -177,6 +177,27 @@ describe('the Mac app\'s dashboard', () => {
     expect(view.container.querySelector('.mac-statusbar .word')?.textContent).toBe('a capture is starting');
   });
 
+  it('sets coins an hour beside battles of the same tier, kind and cards at the same wave, and beside nothing where there is none', () => {
+    // (The sample's panels say the game's rate, 446.51M an hour, "at wave 320".)
+    const like = (cardPreset: string, tier = 6) => ({
+      id: cardPreset + tier, folders: ['f'], started: 1, lastAt: 2, restarts: 0, live: false,
+      battles: [{ id: 1, tier, firstWave: 1, lastWave: 600, rows: 600, skipped: 0, began: 1, lastAt: 2, gems: 0, upgradeLevels: 0, upgradeCost: 0, cardPreset, course: [[1, 0, 1], [320, 4e8, 3600], [600, 8e8, 7200]] as Array<[number, number, number]> }],
+    });
+    const given = capturing({ cardPreset: 'Farm', coinsEarnedText: '48.20K' });
+    given.data = { ...given.data, history: [like('Farm'), like('Push'), like('Farm', 7)] };
+    const view = render(<RemoteContext.Provider value={given}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    const beside = view.container.querySelector('.mac-kpis .beside') as HTMLElement;
+    // One Tier 6 battle with the Farm cards had earned 400M an hour by wave 320: this one is 12% over.
+    expect(beside.textContent).toBe('▲ 12% vs Farm at this wave');
+    expect(beside.title).toBe('1 Tier 6 battle with the Farm cards had earned 400.00M an hour by wave 320');
+    // Other cards: none of them has been at this wave, and nothing is said beside the figure.
+    const other = capturing({ cardPreset: 'Rush', coinsEarnedText: '48.20K' });
+    other.data = { ...other.data, history: given.data.history };
+    view.rerender(<RemoteContext.Provider value={other}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    expect(view.container.querySelector('.mac-kpis .beside')).toBeNull();
+    expect((view.container.querySelector('.mac-kpis .coins + .coins dt') as HTMLElement).title).toContain('No other Tier 6 battle with the Rush cards has been at wave 320 yet');
+  });
+
   /// A capture going, as the phone's screens know one.
   function capturing(part: Partial<NonNullable<Remote['data']['status']>> = {}): Remote {
     const given = remote();

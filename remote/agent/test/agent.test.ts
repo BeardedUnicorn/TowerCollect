@@ -738,3 +738,15 @@ test('a capture that goes leaves the past runs open to a dashboard still looking
   assert.ok(said.some((line) => /starting a viewer of the past runs/.test(line)));
   await agent.leave();
 });
+
+test("a battle's course is kept for the Mac app, and left out of what the phones are sent", async () => {
+  const { agent, store, machine } = await anAgent();
+  machine.runs = [runOf('2026-12-08T00-00-00', { cardPreset: 'Farm', course: [[1, 0, 2], [50, 5e6, 100], [62, 6e6, 124]] })];
+  assert.equal(await agent.refreshHistory(), null);
+  const local = (agent as unknown as { local: { get(path: string): unknown } }).local;
+  assert.deepEqual(local.get('history/2026-12-08T00-00-00/battles/0/course'), [[1, 0, 2], [50, 5e6, 100], [62, 6e6, 124]]);
+  assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/course'), undefined);
+  // (The card preset is a word: the phones have it too.)
+  assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/cardPreset'), 'Farm');
+  await agent.leave();
+});

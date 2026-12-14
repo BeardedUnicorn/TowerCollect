@@ -25,7 +25,7 @@ import { Dock } from './Dock';
 import { answered, dashKey, keyName, logAll, logOff, showOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter } from './keys';
 import type { MacData, MacViewer } from './macRemote';
 import { RunsStrip, runOfTab, tabTime } from './RunsStrip';
-import { differenceOf, kindWords, shortRunMs, tabOf, tournamentBest, usualOn, type Kind } from './runs';
+import { differenceOf, kindWords, tabOf, tournamentBest, usualAt, usualOn, type Kind } from './runs';
 
 const keysHelp: Array<[string, string]> = [
   ['1 – 6', 'A group of views; again for its next view'],
@@ -126,12 +126,17 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   const known = tab ? runOfTab(tab, history) : null;
   const at = known?.started ?? (tab ? tabTime(tab.name, now) : null);
   const goesOn = captureGoesOn(status.word);
-  // What the tier usually earns an hour, once the run has gone on long enough to be compared.
-  // It is set beside runs of its own kind: a Dissonant run beside those without the same tab.
+  // Coins an hour is set beside what battles like this one had come to at the same wave: the same
+  // tier, the same kind (a Dissonant run beside those without the same tab) and the same card
+  // preset. Where none has been at this wave, nothing is said beside it.
   const kind: Kind = run?.tournament ? { kind: 'tournament', league: run.league ?? null } : run?.dissonant ? { kind: 'dissonant', tab: tabOf(run.dissonant) } : { kind: 'battle' };
   const usual = run?.tier != null ? usualOn(history, run.tier, { kind }) : null;
-  const longEnough = run?.startedAt != null && now - run.startedAt >= shortRunMs;
-  const beside = longEnough && !run?.tournament ? differenceOf(perHour, usual?.perHour) : null;
+  // (The game's rate is of the wave its Battle Report was read at, which the line says.)
+  const saidAt = gameRate != null ? figureRead(/\bat wave ([\d,]+)/.exec(data.frames.panels?.totals.report ?? '')?.[1]) : null;
+  const wave = saidAt ?? run?.wave ?? null;
+  const usualHere = run ? usualAt(history, { tier: run.tier, kind, cardPreset: run.cardPreset, wave }) : null;
+  const beside = differenceOf(perHour, usualHere?.perHour, true);
+  const like = (many: boolean) => `${kindWords(kind, run?.tier ?? null, 'plain')} ${many ? 'battles' : 'battle'} with the ${run?.cardPreset ?? ''} cards`;
   // What there is to beat: the best wave of its kind on the tier, or a tournament's best wave and rank.
   const best = run?.tournament ? tournamentBest(history.filter((each) => !each.live), remote.catalog?.tournament) : null;
   const toBeat = run?.tournament
@@ -160,10 +165,13 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
             <dl className="mac-kpis" aria-label="what the run has earned">
               <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
               <div className="coins">
-                <dt title={gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : undefined}>Coins / hour</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
-                {beside && usual && (
-                  <dd className={'beside ' + beside.tone} title={`${usual.runs} finished ${usual.runs === 1 ? 'run' : 'runs'} on Tier ${run.tier} earned ${figure(usual.perHour!)} an hour on average, over the whole run`}>
-                    {beside.text} vs {kindWords(kind, run.tier ?? null, 'short')}
+                <dt title={[
+                  gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : null,
+                  !usualHere && wave != null ? (run.cardPreset ? `No other ${like(false)} has been at wave ${count(wave)} yet: there is nothing to set it beside` : 'The card preset in use is not known: there is nothing to set it beside') : null,
+                ].filter(Boolean).join('. ') || undefined}>Coins / hour</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
+                {beside && usualHere && wave != null && (
+                  <dd className={'beside ' + beside.tone} title={`${usualHere.battles} ${like(usualHere.battles > 1)} had earned ${figure(usualHere.perHour)} an hour by wave ${count(wave)}${usualHere.battles > 1 ? ', on average' : ''}`}>
+                    {beside.text} vs {run.cardPreset} at this wave
                   </dd>
                 )}
               </div>

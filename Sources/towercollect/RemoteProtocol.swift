@@ -363,6 +363,11 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var realTime: String? = nil
     /// The stretches with nothing recorded, each its start and its end, in milliseconds. Absent when there is none.
     var gaps: [[Double]]? = nil
+    /// The card preset it was played with. Absent where nothing said.
+    var cardPreset: String? = nil
+    /// Its course, a point in every fifty waves and at the last pass: the wave, the coins earned by
+    /// it, and the seconds it had run by the game's Real Time. Absent for a battle with no pass.
+    var course: [[Double]]? = nil
 
     init(_ battle: BattleSummary) {
         id = battle.id
@@ -396,6 +401,8 @@ struct RemoteBattle: Codable, Sendable, Equatable {
         if !battle.gaps.isEmpty {
             gaps = battle.gaps.map { [($0.from.timeIntervalSince1970 * 1000).rounded(), ($0.to.timeIntervalSince1970 * 1000).rounded()] }
         }
+        cardPreset = battle.cardPreset
+        if !battle.course.isEmpty { course = battle.course.map { [Double($0.wave), $0.coins, $0.seconds] } }
     }
 }
 

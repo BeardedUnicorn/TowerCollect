@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { asItStands, differenceOf, gameLength, kindOf, kindWords, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualOn } from './runs';
+import { asItStands, differenceOf, gameLength, kindOf, kindWords, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualOn } from './runs';
 
 const hour = 3_600_000;
 const run = (id: string, tier: number, coins: number, hours: number, live = false): RunSummary => ({
@@ -110,5 +110,50 @@ describe('a capture that took a battle over part-way', () => {
     // A finished run, or one the capture has not reached, is left as the history wrote it.
     expect(asItStands({ ...taken, live: false }, status, now)).toEqual({ ...taken, live: false });
     expect(asItStands(taken, { ...(status as object), wave: 900 } as never, now)).toBe(taken);
+  });
+});
+
+describe('a battle beside others at the same wave', () => {
+  const battle = (more: object = {}) => ({ id: 1, tier: 7, firstWave: 1, lastWave: 400, rows: 400, skipped: 0, began: 1, lastAt: 2, gems: 0, upgradeLevels: 0, upgradeCost: 0, cardPreset: 'Farm', course: [[1, 0, 2], [100, 1e8, 1800], [200, 3e8, 3600], [400, 9e8, 7200]] as Array<[number, number, number]>, ...more });
+  const run = (id: string, battles: object[], live = false) => ({ id, folders: [id], started: 1, lastAt: 2, restarts: 0, live, battles }) as never;
+
+  it('reads a battle\'s coins an hour at a wave from its course, between the passes around it', () => {
+    expect(perHourAt(battle(), 100)).toBe(1e8 / 0.5);
+    // Half-way from wave 100 to 200: 2e8 coins in 2,700 seconds.
+    expect(perHourAt(battle(), 150)).toBeCloseTo(2e8 / 0.75);
+    expect(perHourAt(battle(), 400)).toBe(9e8 / 2);
+    // Past its last pass, before its first (a capture that took it over later), or with no course: not known.
+    expect(perHourAt(battle(), 401)).toBeNull();
+    expect(perHourAt(battle({ course: [[300, 5e8, 5000], [400, 9e8, 7200]] }), 250)).toBeNull();
+    expect(perHourAt(battle({ course: undefined }), 100)).toBeNull();
+  });
+
+  it('averages the battles of the same tier, kind and cards that reached the wave', () => {
+    const history = [
+      run('a', [battle()]),
+      run('b', [battle({ course: [[1, 0, 2], [200, 6e8, 3600]] })]),
+      run('other cards', [battle({ cardPreset: 'Push' })]),
+      run('another tier', [battle({ tier: 8 })]),
+      run('dissonant', [battle({ dissonant: 'Utility' })]),
+      run('no cards said', [battle({ cardPreset: null })]),
+      // The run being captured: its earlier battle counts, the one in hand does not.
+      run('live', [battle({ course: [[1, 0, 2], [200, 9e8, 3600]] }), battle({ course: [[1, 0, 2], [200, 1, 3600]] })], true),
+    ];
+    const asked = { tier: 7, kind: { kind: 'battle' as const }, cardPreset: 'Farm' };
+    // At wave 200: 3e8, 6e8 and 9e8 an hour.
+    expect(usualAt(history, { ...asked, wave: 200 })).toEqual({ battles: 3, perHour: 6e8 });
+    // At wave 300 only the first has been.
+    expect(usualAt(history, { ...asked, wave: 300 })).toEqual({ battles: 1, perHour: 6e8 / 1.5 });
+    expect(usualAt(history, { ...asked, wave: 500 })).toBeNull();
+    expect(usualAt(history, { ...asked, cardPreset: 'Rush', wave: 200 })).toBeNull();
+    expect(usualAt(history, { ...asked, cardPreset: null, wave: 200 })).toBeNull();
+    expect(usualAt(history, { ...asked, kind: { kind: 'dissonant', tab: 'utility' }, wave: 200 })).toEqual({ battles: 1, perHour: 3e8 });
+    expect(usualAt(history, { ...asked, kind: { kind: 'dissonant', tab: 'attack' }, wave: 200 })).toBeNull();
+  });
+
+  it('says how far apart two figures of the same thing are, however far', () => {
+    expect(differenceOf(67, 3.2e9)).toBeNull();
+    expect(differenceOf(67, 670, true)?.text).toBe('▼ 90%');
+    expect(differenceOf(4.4651e8, 4e8, true)?.text).toBe('▲ 12%');
   });
 });

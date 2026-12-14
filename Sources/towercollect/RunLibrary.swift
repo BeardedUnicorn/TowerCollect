@@ -154,6 +154,8 @@ extension BattleSummary {
         endedAt = later.endedAt
         endedBy = later.endedBy
         if kindSaid != true { (dissonant, kindSaid) = (later.dissonant, later.kindSaid) }
+        cardPreset = later.cardPreset ?? cardPreset
+        for point in later.course { chart(point) }
         gems += later.gems
         upgradeLevels += later.upgradeLevels
         upgradeCost += later.upgradeCost
@@ -319,18 +321,22 @@ func digestFolder(_ path: String) -> FolderDigest? {
         // A pass made after a battle's last row, at a lower wave than it reached, is the next battle's.
         if index + 1 < battles.count, at >= battles[index].lastAt, let wave = titleWave(object["title"] as? String), wave < battles[index].lastWave { index += 1 }
         battles[index].take(report: report, from: .sweep)
+        if let wave = titleWave(object["title"] as? String) { battles[index].chart(wave: wave, report: report) }
     }
     // A row read after a battle's last pass has the newer coins.
     for (index, coins) in rowCoins { battles[index].take(report: ["Coins Earned": coins], from: .rows) }
 
     // The events: how each battle ended, the game's account of it, its gems and upgrades.
     var copiesRead: [Int: Int] = [:]
-    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "tournament", "tournamentRank", "exportSaved"]
+    let counted = ["battleEnded", "battleStarted", "roundStats", "relaunched", "adGems", "floatingGem", "upgradeBought", "tournament", "tournamentRank", "exportSaved", "gameExport", "upgradePreset"]
     for object in jsonLines("\(path)/events.jsonl", having: counted.map { "\"kind\":\"\($0)\"" }) {
         guard let kind = object["kind"] as? String else { continue }
         let facts = EventFacts(kind: kind, fields: object)
         if let at = facts.at { digest.lastAt = max(digest.lastAt, at) }
+        // The card preset in use, as the export or the choice of upgrades by it says: the newest word stands.
+        if let cards = object["cardPreset"] as? String, !cards.isEmpty, let at = facts.at, let index = battle(at: at) { battles[index].cardPreset = cards }
         switch kind {
+        case "gameExport", "upgradePreset": continue
         case "relaunched": digest.relaunch = max(digest.relaunch, facts.int("count") ?? 0)
         case "battleStarted":
             if let at = facts.at, let first = battles.first, at <= first.began { digest.startSeen = true }
@@ -374,7 +380,7 @@ func folderDigests(under root: String, except live: String?, cacheFolder: String
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    var version = 5
+    var version = 6
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

@@ -79,6 +79,36 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     /// The stretches of the battle with nothing recorded: the Mac asleep, the game left paused, or
     /// the tool stopped and started again.
     var gaps: [Gap] = []
+    /// The card preset it was played with ("Farm"), as the game's export, or the tool's choice of
+    /// its upgrades by it, last said. Nil where nothing said.
+    var cardPreset: String? = nil
+    /// The battle's course: what it had earned, and how long it had run by the game's own clock,
+    /// at the first pass through STATS in every `courseStep` waves, and at the last pass. It is
+    /// what lets a battle in hand be set beside others where they stood at the same wave.
+    var course: [CoursePoint] = []
+
+    struct CoursePoint: Sendable, Codable, Equatable {
+        var wave: Int
+        /// Coins Earned and Real Time (in seconds), as the Battle Report had them at the wave.
+        var coins: Double
+        var seconds: Double
+    }
+
+    /// A pass's Battle Report, made at `wave`, is put on the course. A pass that says no coins or
+    /// no time, or comes out of order, is left out.
+    mutating func chart(wave: Int, report: [String: String]) {
+        guard let coins = report["Coins Earned"].flatMap(figureAmount), let seconds = report["Real Time"].flatMap(gameDuration), seconds > 0 else { return }
+        chart(CoursePoint(wave: wave, coins: coins, seconds: seconds))
+    }
+
+    mutating func chart(_ point: CoursePoint) {
+        guard let last = course.last else { course = [point]; return }
+        guard point.wave >= last.wave else { return }
+        // Every point but the last is the first of its stretch of waves. The last may be only the
+        // newest pass of a stretch that has its first already: the next pass takes its place.
+        let newestOnly = course.count >= 2 && course[course.count - 2].wave / courseStep == last.wave / courseStep
+        if newestOnly || point.wave == last.wave { course[course.count - 1] = point } else { course.append(point) }
+    }
 
     struct Gap: Sendable, Codable, Equatable {
         var from: Date
@@ -163,6 +193,8 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
 /// The longest a battle goes without a row and is still being recorded: its waves take seconds, and
 /// the tool is away from them for a minute or two at most.
 let unrecordedSeconds = 300.0
+/// How many waves apart the points of a battle's course are kept (`BattleSummary.course`).
+let courseStep = 50
 
 /// A figure of the Battle Report as the game writes it, where what was read can only be one:
 /// "530.26k" is 530.26K, "2.19฿" is 2.19B, "6h14m 32s" wants its space, and a time that is a bare
@@ -512,7 +544,9 @@ extension CaptureModel {
     /// A pass through the whole list has been recorded: the battle takes its Battle Report.
     func noteBattle(_ sweep: SweepRecord) {
         guard !battles.isEmpty, let rows = sweep.sections.first(where: { $0.name == "Battle Report" })?.rows else { return }
-        battles[battles.count - 1].take(report: Dictionary(rows.map { ($0.label, $0.value) }) { first, _ in first }, from: .sweep)
+        let report = Dictionary(rows.map { ($0.label, $0.value) }) { first, _ in first }
+        battles[battles.count - 1].take(report: report, from: .sweep)
+        if let wave = sweep.wave { battles[battles.count - 1].chart(wave: wave, report: report) }
     }
 
     /// The run so far in figures.
