@@ -390,7 +390,7 @@ private func jsonObject(_ line: String) -> [String: Any]? {
 }
 
 private func fileLines(_ path: String) -> [String] {
-    ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    (textOfFile(path) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
 }
 
 /// Whether a name is one of its section's rows, as the catalog spells it. A row whose heading

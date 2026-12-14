@@ -75,6 +75,13 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
     return text
 }
 
+/// A file's text, or nil when there is no file. A byte that is not UTF-8 (a line cut by a
+/// crash, a stray byte in the log) becomes "�" there, and the rest of the file is still read:
+/// read strictly, the whole file was dropped for that one byte.
+func textOfFile(_ path: String) -> String? {
+    FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) }
+}
+
 /// Adds a line to the end of a file, making the file if it is not there.
 ///
 /// A file that is there and cannot be opened is left alone: it was once made anew with the one

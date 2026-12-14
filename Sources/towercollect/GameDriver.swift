@@ -599,10 +599,8 @@ func cropFile(_ path: String, to box: CGRect) {
     // The recogniser measures up from the bottom; pixels are counted down from the top.
     let width = CGFloat(image.width), height = CGFloat(image.height)
     let pixels = CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height).integral
-    guard let cropped = image.cropping(to: pixels),
-          let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return }
-    CGImageDestinationAddImage(destination, cropped, nil)
-    CGImageDestinationFinalize(destination)
+    guard let cropped = image.cropping(to: pixels) else { return }
+    writePNG(cropped, to: path)
 }
 
 // The order of a wave where the tool drives the game is in Home.swift: at home on the battle

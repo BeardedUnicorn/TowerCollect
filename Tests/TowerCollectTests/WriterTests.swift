@@ -1,6 +1,7 @@
 // The writer: one row per wave, each with its wave's STATS reading, in wave order whatever order
 // the readers finish in.
 
+import CoreGraphics
 import Foundation
 import Testing
 @testable import towercollect
@@ -455,6 +456,38 @@ extension SharedStateTests {
     @Test func aLineForAFolderThatIsNotThereIsNotACrash() {
         append("one", to: "\(outDir)/no-such-folder/lines.txt")
         #expect(!FileManager.default.fileExists(atPath: "\(outDir)/no-such-folder/lines.txt"))
+    }
+
+    /// One byte that is not UTF-8 once dropped the whole file: a run's readings, or its log.
+    @Test func aFileWithABadByteIsStillRead() throws {
+        let path = "\(outDir)/readings.jsonl"
+        var data = Data("{\"wave\":1}\n".utf8)
+        data.append(contentsOf: [0xFF, 0x0A])
+        data.append(Data("{\"wave\":2}\n".utf8))
+        try data.write(to: URL(fileURLWithPath: path))
+        let lines = textOfFile(path)?.split(separator: "\n").map(String.init)
+        #expect(lines == ["{\"wave\":1}", "\u{FFFD}", "{\"wave\":2}"])
+        #expect(textOfFile("\(outDir)/none.jsonl") == nil)
+    }
+
+    /// A picture is written whole under another name and put in place, even over itself (a crop
+    /// rewrites its own screenshot); nothing is left beside it.
+    @Test func aPictureRewrittenInPlaceIsWholeAndLeavesNothingBeside() throws {
+        let folder = "\(outDir)/pictures"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let path = "\(folder)/shot.png"
+        let space = CGColorSpaceCreateDeviceRGB()
+        let context = try #require(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
+        #expect(writePNG(try #require(context.makeImage()), to: path))
+        cropFile(path, to: CGRect(x: 0, y: 0, width: 0.5, height: 1))
+        let image = try #require(loadImage(path))
+        #expect(image.width == 20 && image.height == 20)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder) == ["shot.png"])
+        #expect(!writePNG(image, to: "\(folder)/no-such-folder/shot.png"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder) == ["shot.png"])
     }
 }
 }

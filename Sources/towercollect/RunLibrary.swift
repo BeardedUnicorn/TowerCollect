@@ -512,7 +512,7 @@ final class RunLibrary {
         let paths = run.folders.map { "\(root)/\($0)" }
         DispatchQueue.global(qos: .userInitiated).async {
             let steps = replaySteps(folders: paths)
-            let log = paths.flatMap { (try? String(contentsOfFile: "\($0)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline).map(String.init) ?? [] }
+            let log = paths.flatMap { textOfFile("\($0)/capture.log")?.split(whereSeparator: \.isNewline).map(String.init) ?? [] }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.fill(steps, log, from: 0, token: token) } }
         }
         return openedRun?.model
@@ -543,7 +543,7 @@ final class RunLibrary {
         let model = emptyModel(for: run)
         let paths = run.folders.map { "\(root)/\($0)" }
         for path in paths {
-            for line in (try? String(contentsOfFile: "\(path)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
+            for line in textOfFile("\(path)/capture.log")?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
         }
         let steps = replaySteps(folders: paths)
         if let first = steps.first { model.startedAt = first.wave.at }
@@ -628,7 +628,7 @@ final class RunLibrary {
     model.logLimit = 100_000
     let folders = run.folders.map { "\(library.root)/\($0)" }
     for folder in folders {
-        for line in (try? String(contentsOfFile: "\(folder)/capture.log", encoding: .utf8))?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
+        for line in textOfFile("\(folder)/capture.log")?.split(whereSeparator: \.isNewline) ?? [] { model.log(String(line)) }
     }
     let steps = replaySteps(folders: folders)
     if let first = steps.first { model.startedAt = first.wave.at }

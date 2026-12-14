@@ -12,7 +12,7 @@ func loadRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)] {
 /// The same, or nil for a folder with no readings.jsonl (one of a run's folders may have none:
 /// the tool was started again and stopped before it read a wave).
 func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
-    guard let text = try? String(contentsOfFile: "\(folder)/readings.jsonl", encoding: .utf8) else { return nil }
+    guard let text = textOfFile("\(folder)/readings.jsonl") else { return nil }
     func chance(_ text: String?) -> Double? { text.flatMap { $0.hasSuffix("%") ? Double($0.dropLast()) : nil } }
     var out: [(WaveRecord, StatsRecord?)] = []
     /// Each row's battle, where the row says it.
@@ -102,7 +102,7 @@ struct ReplayStep: Sendable {
 /// before either was kept has none.
 func loadExtras(_ folder: String) -> [(at: Date, extra: ReplayExtra)] {
     func lines(_ file: String) -> [[String: Any]] {
-        guard let text = try? String(contentsOfFile: "\(folder)/\(file)", encoding: .utf8) else { return [] }
+        guard let text = textOfFile("\(folder)/\(file)") else { return [] }
         return text.split(whereSeparator: \.isNewline).compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
     }
     var out: [(at: Date, extra: ReplayExtra)] = []

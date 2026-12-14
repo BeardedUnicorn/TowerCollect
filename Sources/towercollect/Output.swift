@@ -175,6 +175,17 @@ func finishAfterDashboard(screenRestored: Bool) -> Never {
         if screenRestored { Swift.print("Finishing the look in hand (20 seconds at most)…") }
         if workEnded.wait(timeout: .now() + 20) == .timedOut {
             reportFailure("The capture was still busy and was left as it stood: a reading it was holding may not be written.")
+            // The capture thread may be inside the recogniser still. exit() would tear the
+            // program down under it, and a crash there reads to ./capture as one to start again
+            // from: what exit() would do for us is done here, and the process ends at once.
+            outputLock.lock()
+            let code = kept.endCode
+            outputLock.unlock()
+            finishSavingLearned()
+            pictureWriter.drain()
+            printClosingLines()
+            fflush(nil)
+            _exit(code)
         }
     }
     outputLock.lock()

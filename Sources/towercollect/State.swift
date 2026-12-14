@@ -43,8 +43,14 @@ final class Settings: @unchecked Sendable {
     var deadline: Date? = nil
     /// When the script was launched, and how long after that the game was paused.
     var launched: Date = Date()
-    /// Which view is in use. Set once, before the capture starts.
-    var outputView: OutputView = .plain
+    /// Which view is in use. Set before the capture starts, and again on the main thread when the
+    /// dashboard falls back to the plain log or the program ends; read on every thread, so it is
+    /// held atomically.
+    var outputView: OutputView {
+        get { heldDashboard.load(ordering: .relaxed) ? .dashboard : .plain }
+        set { heldDashboard.store(newValue == .dashboard, ordering: .relaxed) }
+    }
+    private let heldDashboard = Atomic<Bool>(false)
 }
 let settings = Settings()
 

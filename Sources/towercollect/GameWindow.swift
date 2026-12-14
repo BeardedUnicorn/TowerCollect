@@ -545,9 +545,17 @@ func keepPicture(_ image: CGImage, to path: String) -> Bool {
 /// Writes a picture to a file as a PNG. Lossless, so it reads the same afterwards.
 @discardableResult
 func writePNG(_ image: CGImage, to path: String) -> Bool {
-    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) else { return false }
+    // Written beside it under a name of its own, then put in its place: a crash mid-write
+    // leaves the file as it was, never half a picture (a crop rewrites its own screenshot).
+    let folder = (path as NSString).deletingLastPathComponent
+    let partial = (folder.isEmpty ? "" : folder + "/") + ".\((path as NSString).lastPathComponent).\(UUID().uuidString).partial"
+    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: partial) as CFURL, "public.png" as CFString, 1, nil) else { return false }
     CGImageDestinationAddImage(destination, image, nil)
-    return CGImageDestinationFinalize(destination)
+    guard CGImageDestinationFinalize(destination), rename(partial, path) == 0 else {
+        unlink(partial)
+        return false
+    }
+    return true
 }
 
 /// One part of a picture, given in the recogniser's fractions (which measure up from the bottom).

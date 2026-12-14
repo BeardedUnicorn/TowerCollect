@@ -312,6 +312,12 @@ final class DashboardLink {
         closing = true
         timer?.cancel()
         guard pid > 0 else { return }
+        // A dashboard that has stopped reading would hold the queued writes, and so the exit, for
+        // good. Given a few seconds, its socket is shut for writing: the write in hand and those
+        // behind it fail at once, and the descriptor stays ours until it is closed below.
+        let drained = DispatchSemaphore(value: 0)
+        writes.async { drained.signal() }
+        if drained.wait(timeout: .now() + 3) == .timedOut { shutdown(socket, SHUT_WR) }
         writes.sync {}
         let bye = Data("{\"type\":\"bye\"}\n".utf8)
         _ = bye.withUnsafeBytes { write(socket, $0.baseAddress, $0.count) }

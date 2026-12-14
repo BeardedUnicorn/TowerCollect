@@ -939,7 +939,7 @@ func runMain() -> Never {
         // The battle each screenshot was taken in, as the run wrote it: under --auto-restart a
         // folder holds several, and a battle does not carry on from the one before it.
         var battleOf: [String: Int] = [:]
-        if let text = try? String(contentsOfFile: "\(dir)/readings.jsonl", encoding: .utf8) {
+        if let text = textOfFile("\(dir)/readings.jsonl") {
             for line in text.split(whereSeparator: \.isNewline) {
                 guard let row = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
                       let file = row["file"] as? String, let battle = row["battle"] as? Int else { continue }
@@ -1031,7 +1031,7 @@ func runMain() -> Never {
             dashboardModel.replaying = true
             dashboardModel.logLimit = 100_000
             // The run's own log, when it kept one, so its votes and training can be read back.
-            if let log = try? String(contentsOfFile: "\(folder)/capture.log", encoding: .utf8) {
+            if let log = textOfFile("\(folder)/capture.log") {
                 for line in log.split(whereSeparator: \.isNewline) { dashboardModel.log(String(line)) }
             }
             if let first = run.first { dashboardModel.startedAt = first.wave.at }

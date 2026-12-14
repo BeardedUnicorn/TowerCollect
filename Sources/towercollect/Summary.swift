@@ -449,8 +449,13 @@ func writeSummary(_ folder: String) -> [String: Any]? {
     guard let summary = folderSummary(folder), JSONSerialization.isValidJSONObject(summary),
           let data = try? JSONSerialization.data(withJSONObject: summary, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return nil }
     let path = "\(folder)/summary.json"
-    let partial = "\(folder)/.summary.json.partial"
-    guard FileManager.default.createFile(atPath: partial, contents: data), rename(partial, path) == 0 else { return nil }
+    // A name of its own: two writers at once (the capture's end and --summary-json) once wrote
+    // the same temporary file, and the one's rename could take the other's half-written file.
+    let partial = "\(folder)/.summary.json.\(UUID().uuidString).partial"
+    guard FileManager.default.createFile(atPath: partial, contents: data), rename(partial, path) == 0 else {
+        unlink(partial)
+        return nil
+    }
     return summary
 }
 
