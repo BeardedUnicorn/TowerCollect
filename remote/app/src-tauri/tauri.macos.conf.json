@@ -17,12 +17,14 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true
       }
-    ]
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:*; img-src 'self' data: blob: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'"
+    }
   },
   "bundle": {
     "macOS": {
-      "minimumSystemVersion": "15.0",
-      "signingIdentity": "Apple Development: Michael Herold (5F3PFHW7B4)"
+      "minimumSystemVersion": "15.0"
     }
   }
 }

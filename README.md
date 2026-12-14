@@ -616,7 +616,9 @@ Screen Recording, Accessibility, and leave to read the game's export, which is i
 container and so another app's data (Full Disk Access, or App Data where System Settings lists it;
 macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
 them to TowerCollect once, and sign the app with one identity
-(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. Its **Setup** tab checks each of these
+(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. The
+identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here
+(until 2026-12-14 it was in `tauri.macos.conf.json`, by name, in a public repository). Its **Setup** tab checks each of these
 from the app itself, every two seconds while it shows, and opens System Settings at the right
 pane; the app opens on it when a capture would be missing one. It also checks that the agent is
 this app's: an agent started in a terminal, or left running by a TowerCollect that has since quit
@@ -650,13 +652,21 @@ have earned evenly; one whose course has no cells has them evenly, and the graph
 such battles there are. Gems are few and whole, and are the day's the battle was last seen in.
 Hours recorded are a battle's time less the stretches with nothing recorded. On the runs of
 2026-12-05 to -14 the days' coins and cells came to the battles' own to the last cell (362.46B and
-294,959), and on the days recorded without a stop they were within three parts in a thousand of
-what the raw STATS passes add up to.
+294,959), and on the days recorded without a stop they were within one part in a hundred of what
+the raw STATS passes add up to (which is a little under: what was earned before a folder's first
+pass is not in them).
 
 ```bash
+export APPLE_SIGNING_IDENTITY="Apple Development: <your name> (<id>)"   # security find-identity -v -p codesigning lists yours
 cd remote/app && pnpm tauri build --bundles app      # src-tauri/target/release/bundle/macos/TowerCollect.app
 pnpm --filter @towercollect/app dev:mac              # the same page in a browser, against a running agent (port 5185)
 ```
+
+The Mac build's page may load its own files, talk to the app's own side and to the agent on this
+Mac (`ws://127.0.0.1`), and nothing else (the content security policy in `tauri.macos.conf.json`;
+the phone's build, which talks to Firebase, has none yet). What the agent prints when the app
+starts it is kept in `agent-app.log` beside `agent.log`, 5 MB of it and one old copy. A page that
+fails as it is drawn says so, with a button to load it again, in place of an empty window.
 
 The page shown in a browser on the sample frames is `pnpm --filter @towercollect/app dev:fixture`
 at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `agent`).

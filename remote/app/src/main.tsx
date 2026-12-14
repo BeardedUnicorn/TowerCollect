@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './fonts.css';
 import './styles.css';
 
+import { Failed } from './Failed';
 import { isMacApp } from './mac/platform';
 
 // VITE_FIXTURE=1: no Firebase, the screens fed from a kept stream of the dashboard's frames.
@@ -29,8 +30,11 @@ if (!isMacApp()) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tellTextSize(); });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Suspense fallback={<div className="app"><div className="gate" /></div>}><Root /></Suspense>
-  </StrictMode>,
-);
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <Failed><Suspense fallback={<div className="app"><div className="gate" /></div>}><Root /></Suspense></Failed>
+    </StrictMode>,
+  );
+}

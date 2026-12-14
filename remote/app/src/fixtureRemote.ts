@@ -89,13 +89,17 @@ export function useFixtureRemote(scene = 'running'): Remote {
         if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
         step('done');
         if (type === 'stopTool') setStopped(true);
-        if (type === 'startRun' || type === 'startMonitor') setStopped(false);
+        // (`start` is every kind of start; the other two are an older app's.)
+        const starts = type === 'start' || type === 'startRun' || type === 'startMonitor';
+        if (starts) setStopped(false);
         setLive((before) => ({
           ...before,
-          state: type === 'pause' ? 'paused' : type === 'resume' || type === 'startRun' || type === 'startMonitor' ? 'capturing' : type === 'stopTool' ? 'stopped' : before.state,
-          tier: type === 'startRun' ? (args?.tier ?? before.tier) : before.tier,
+          state: type === 'pause' ? 'paused' : type === 'resume' || starts ? 'capturing' : type === 'stopTool' ? 'stopped' : before.state,
+          tier: type === 'startRun' || type === 'start' ? (args?.tier ?? before.tier) : before.tier,
+          autoRestart: type === 'setAutoRestart' ? !!args?.on : type === 'start' && args?.on !== undefined ? !!args.on : before.autoRestart,
+          // How much is filmed, as the switch asked: every wave, or left to the tool (which films a new tier in full).
+          ...(type === 'setCollection' ? { collectAsked: args?.name === 'full' ? 'full' as const : 'auto' as const, collect: args?.name === 'lean' ? 'lean' as const : 'full' as const } : {}),
           gameSpeed: type === 'setSpeed' ? (args?.speed ?? before.gameSpeed) : before.gameSpeed,
-          autoRestart: type === 'setAutoRestart' ? !!args?.on : before.autoRestart,
           gems: type === 'setCollect' && args?.what === 'gems' ? !!args.on : before.gems,
           demon: type === 'setCollect' && args?.what === 'demon' ? !!args.on : before.demon,
           buying: type === 'setCollect' && args?.what === 'upgrades' ? !!args.on : before.buying,

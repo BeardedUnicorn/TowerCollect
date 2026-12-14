@@ -17,7 +17,7 @@ import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
-import { situation } from '../standing';
+import { offered, situation } from '../standing';
 import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Icon, Mark, PauseIcon, PlayIcon, Sheet, Stepper, Switch } from '../ui';
 import { whenOf } from './clock';
@@ -200,6 +200,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
   const { data, actions } = useRemote();
   const now = situation(data);
   const { status, phase, driving } = now;
+  const may = offered(now);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
   useEffect(() => { if (status?.gameSpeed != null) setSpeed(status.gameSpeed); }, [status?.gameSpeed]);
   const waiting = (type: string) => data.commands.some((command) => command.type === type && stillWaiting(command));
@@ -235,12 +236,12 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       <div className="mac-control-pair">
         <label className={waiting('setAutoRestart') ? 'busy' : ''} title="Start the same battle again each time one ends">
           <span>Auto-restart</span>
-          <Switch label="auto-restart" on={!!status.autoRestart} disabled={stale || waiting('setAutoRestart')} onChange={(on) => actions.send('setAutoRestart', { on })} />
+          <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart || stale || waiting('setAutoRestart')} onChange={(on) => actions.send('setAutoRestart', { on })} />
         </label>
         {status.collect != null && (
           <label className={waiting('setCollection') ? 'busy' : ''} title={status.collectWhy ?? (status.collect === 'lean' ? 'Lean now: a full film every so many waves' : 'Every wave is filmed')}>
             <span>Every wave{status.collect === 'lean' && <small> lean</small>}</span>
-            <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!driving || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+            <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
           </label>
         )}
       </div>
@@ -251,8 +252,8 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
           ? <button type="button" className={'button go' + (waiting('resume') ? ' busy' : '')} disabled={stale || waiting('resume')} aria-busy={waiting('resume') || undefined} aria-keyshortcuts="u" onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}<kbd aria-hidden="true">u</kbd></button>
           : <button type="button" className={'button' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || stale || waiting('pause')} aria-busy={waiting('pause') || undefined} aria-keyshortcuts="p" onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}<kbd aria-hidden="true">p</kbd></button>}
         <ConfirmButton
-          label="End battle" className="quiet warn" tone="warn" disabled={!driving || status.tournament || stale} busy={waiting('endBattle')}
-          title="End the battle now?" question="The round is over in the game as if the tower had fallen. With auto-restart on, the next battle starts." confirm="End the battle"
+          label="End battle" className="quiet warn" tone="warn" disabled={!may.endBattle || stale} busy={waiting('endBattle')}
+          title={may.endBattleWhy ?? 'End the battle now?'} question="The round is over in the game as if the tower had fallen. With auto-restart on, the next battle starts." confirm="End the battle"
           onConfirm={() => actions.send('endBattle')}
         />
         <ConfirmButton

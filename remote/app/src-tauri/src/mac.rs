@@ -49,6 +49,9 @@ pub(crate) fn home() -> PathBuf {
   std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
 }
 
+/// The most the agent's output kept by this app grows to before it is set aside, in bytes.
+const AGENT_LOG_MOST: u64 = 5 << 20;
+
 /// Where the agent keeps its files: its log, ui.json, the socket.
 pub(crate) fn support() -> PathBuf {
   std::env::var_os("TOWER_REMOTE_SUPPORT").map(PathBuf::from).unwrap_or_else(|| home().join("Library/Application Support/towercollect"))
@@ -113,7 +116,13 @@ impl Agent {
       return Err(format!("the agent is not in {} (pnpm install there, or name the folder in mac-app.json)", repo.display()));
     }
     let _ = fs::create_dir_all(support());
-    let log = OpenOptions::new().create(true).append(true).open(support().join("agent-app.log")).map_err(|problem| problem.to_string())?;
+    // What the agent prints goes here for good, start after start: past five megabytes the file
+    // is set aside as agent-app.log.1 (the one before it let go), as the agent's own log is.
+    let log_path = support().join("agent-app.log");
+    if fs::metadata(&log_path).map(|file| file.len() > AGENT_LOG_MOST).unwrap_or(false) {
+      let _ = fs::rename(&log_path, support().join("agent-app.log.1"));
+    }
+    let log = OpenOptions::new().create(true).append(true).open(&log_path).map_err(|problem| problem.to_string())?;
     let child = Command::new(node)
       .arg(tsx)
       .arg(main)

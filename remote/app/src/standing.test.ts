@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { AgentState, RemoteStatus } from '@towercollect/protocol';
 import { emptyData, type RemoteData } from './remote';
-import { situation, standing, trouble } from './standing';
+import { offered, situation, standing, trouble } from './standing';
 
 const now = 1_800_000_000_000;
 const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
@@ -42,4 +42,17 @@ test('the header says what matters most first', () => {
   expect(standing(data({ status: { ...status, recogniserFailing: true } }))).toEqual({ tone: 'bad', text: 'Reader failing · Tier 7 · Wave 1,383' });
   expect(standing(data({ status: { ...status, state: 'paused', recogniserFailing: true } })).text).toBe('Paused · Tier 7 · Wave 1,383');
   expect(standing(data({ status: { ...status, tier: null } })).text).toBe('Capturing');
+});
+
+test('the run\'s controls are offered by one rule: the tool\'s to set when it drives, and no tournament ended', () => {
+  // A capture that drives the game: everything is offered.
+  expect(offered(situation(data({})))).toMatchObject({ speed: true, autoRestart: true, collection: true, endBattle: true, endBattleWhy: null });
+  // One that only watches: nothing is the tool's to set.
+  expect(offered(situation(data({ status: { ...status, driving: false } })))).toMatchObject({ speed: false, autoRestart: false, collection: false, endBattle: false, endBattleWhy: null });
+  // A tournament's battle is not ended, and the button says why; the rest is as it was.
+  const tournament = offered(situation(data({ status: { ...status, tournament: true } })));
+  expect(tournament).toMatchObject({ speed: true, autoRestart: true, endBattle: false });
+  expect(tournament.endBattleWhy).toMatch(/tournament/i);
+  // With no capture there is nothing to offer.
+  expect(offered(situation(data({ status: null, agent: { ...agent, capture: 'none' } }))).endBattle).toBe(false);
 });

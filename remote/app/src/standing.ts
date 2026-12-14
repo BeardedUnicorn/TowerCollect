@@ -38,6 +38,31 @@ export function situation(data: RemoteData): Situation {
   return { link, online, attached, running, phase, driving: running && !!status?.driving, status };
 }
 
+/// What of the run in hand its controls offer, as it stands: one rule for the phone's Live and
+/// the Mac's controls, which had each their own and had come apart (the phone offered to end a
+/// tournament's battle, which the tool refuses; the Mac offered auto-restart on a run that only
+/// watches). A control not offered is greyed, not hidden.
+export interface Offered {
+  /// The game's speed, auto-restart and how much is filmed: the tool's to set when it drives the game.
+  speed: boolean;
+  autoRestart: boolean;
+  collection: boolean;
+  /// Ending the battle: when the tool drives the game, and never a tournament's (it takes a
+  /// ticket to play another: ending it is the player's to do, in the game).
+  endBattle: boolean;
+  /// Why the battle cannot be ended, where that needs saying.
+  endBattleWhy: string | null;
+}
+
+export function offered(now: Situation): Offered {
+  const { driving } = now, tournament = !!now.status?.tournament;
+  return {
+    speed: driving, autoRestart: driving, collection: driving,
+    endBattle: driving && !tournament,
+    endBattleWhy: driving && tournament ? 'A tournament battle is not ended from here: another takes a ticket' : null,
+  };
+}
+
 export type Tone = 'good' | 'warn' | 'bad' | 'idle';
 
 /// The standing in a few words, as the header says it on every screen but Live.

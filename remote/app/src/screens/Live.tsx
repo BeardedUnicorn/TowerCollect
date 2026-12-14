@@ -6,7 +6,7 @@ import { count, duration, figure, gained, hours, speedText } from '../blocks/for
 import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { useRemote } from '../remote';
-import { situation, trouble, type Situation, type Tone } from '../standing';
+import { offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, Stat, Stepper, Switch } from '../ui';
 
@@ -163,6 +163,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
   const { agent, dashStatus, panels } = data;
   const now_ = situation(data);
   const { status, phase, driving } = now_;
+  const may = offered(now_);
   const [speed, setSpeed] = useState(data.status?.gameSpeed ?? 5);
   useEffect(() => { if (data.status?.gameSpeed != null) setSpeed(data.status.gameSpeed); }, [data.status?.gameSpeed]);
 
@@ -206,17 +207,17 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
             {phase === 'paused' && <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>}
             <div className="rows">
               <Setting label="Game speed" hint={speedChanged ? `now ${speedText(status.gameSpeed!)}` : undefined}>
-                {speedChanged && <button type="button" className="button" disabled={!driving} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
+                {speedChanged && <button type="button" className="button" disabled={!may.speed} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
                 <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
               </Setting>
               <Fold label="More controls">
                 {phase !== 'paused' && <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
                 <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
-                  <Switch label="auto-restart" on={!!status.autoRestart} disabled={!driving} onChange={(on) => actions.send('setAutoRestart', { on })} />
+                  <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
                 {status.collect != null && (
                   <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
-                    <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                    <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
                   </Setting>
                 )}
                 <button type="button" className="setting" onClick={() => go('start')}>
@@ -225,7 +226,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
                 </button>
                 <div className="pair">
                   <ConfirmButton
-                    label="End battle" tone="warn" disabled={!driving}
+                    label="End battle" tone="warn" disabled={!may.endBattle} title={may.endBattleWhy ?? undefined}
                     question="End the battle in the game now? The round is over as if the tower had fallen." confirm="End the battle"
                     onConfirm={() => actions.send('endBattle')}
                   />
