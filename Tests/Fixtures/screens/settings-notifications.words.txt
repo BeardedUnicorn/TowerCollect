@@ -1,0 +1,25 @@
+screen: unknown (NOTIFICATIONS ARE BLOCKED IN|WEEKLY CHALLENGES REFRESHED|DAILY MISSIONS FULL|ALL NOTIFICATIONS|RESEARCH COMPLETE|DAILY GEMS READY)
+0.418,0.122  w0.359  Tournamonte & Fuonte
+0.462,0.193  w0.327  Weekly challenges refreshed
+0.405,0.244  w0.209  Daily missions full
+0.397,0.294  w0.196  Daily gems ready
+0.282,0.341  w0.082  Daily
+0.372,0.416  w0.147  Idle lab slots
+0.410,0.465  w0.217  Research complete
+0.270,0.514  w0.058  Lab
+0.080,0.524  w0.073  20d 16
+0.082,0.539  w0.073  Ends in
+0.404,0.577  w0.198  All notifications
+0.085,0.639  w0.062  70 167
+0.498,0.641  w0.183  Open Settings
+0.499,0.709  w0.232  your phone settings.
+0.499,0.730  w0.305  Notifications are blocked in
+0.084,0.759  w0.065  Td 16h
+0.083,0.775  w0.076  Nextin
+0.500,0.808  w0.308  NOTIFICATIONS
+0.773,0.808  w0.037  ×
+0.929,0.855  w0.090  MISSIONS
+0.097,0.898  w0.146  BATTLE
+0.694,0.939  w0.067  599
+0.098,0.939  w0.148  © 7,96฿
+0.183,0.981  w0.108  The Tower

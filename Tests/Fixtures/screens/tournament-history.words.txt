@@ -1,0 +1,36 @@
+screen: unknown (GOLD LEAGUE|TOURNAMENT|HISTORY|TO GAME)
+0.638,0.049  w0.166  To Game
+0.724,0.101  w0.148  11/10/2026
+0.351,0.104  w0.288  Müss Goldlosouo
+0.386,0.154  w0.161  Max Wave: 615
+0.662,0.155  w0.262  You finished at rank: 14
+0.724,0.193  w0.144  11/21/2026
+0.399,0.195  w0.192  Gold League
+0.385,0.250  w0.163  Max Wave: 701
+0.669,0.252  w0.249  You finished at rank: 8
+0.724,0.290  w0.149  11/25/2026
+0.399,0.290  w0.192  Gold League
+0.388,0.345  w0.170  Max Wave: 727
+0.662,0.347  w0.262  You finished at rank: 10
+0.720,0.385  w0.151  11/28/2026
+0.399,0.386  w0.192  Gold League
+0.388,0.441  w0.166  Max Wave: 599
+0.662,0.443  w0.262  You finished at rank: 10
+0.726,0.480  w0.140  12/2/2026
+0.399,0.481  w0.192  Gold League
+0.385,0.537  w0.159  Max Wave: 771
+0.670,0.539  w0.247  You finished at rank: 7
+0.399,0.577  w0.192  Gold League
+0.727,0.577  w0.138  12/5/2026
+0.388,0.632  w0.166  Max Wave: 702
+0.669,0.635  w0.249  You finished at rank: 9
+0.727,0.672  w0.138  12/9/2026
+0.399,0.673  w0.192  Gold League
+0.386,0.728  w0.162  Max Wave: 913
+0.670,0.729  w0.247  You finished at rank: 5
+0.720,0.768  w0.151  12/12/2026
+0.398,0.769  w0.194  Gold League
+0.500,0.821  w0.179  HISTORY
+0.774,0.842  w0.043  ×
+0.500,0.852  w0.277  TOURNAMENT
+0.673,0.939  w0.112  ฿,599

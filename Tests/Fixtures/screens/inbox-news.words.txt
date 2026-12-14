@@ -1,0 +1,30 @@
+screen: unknown (TAP TO RETURN TO GAME|THE TOWE|INBOX|MAIL|NEWS)
+0.499,0.048  w0.452  Tap To Return To Game
+0.801,0.105  w0.119  4 weeks ago
+0.246,0.117  w0.145  16, 2026
+0.433,0.149  w0.510  v29.2 Patch Notes - November
+0.801,0.211  w0.119  3 weeks ago
+0.338,0.222  w0.318  November 17, 2026
+0.411,0.252  w0.465  Arrow Prompt Bug Update -
+0.801,0.317  w0.119  3 weeks ago
+0.246,0.328  w0.145  19, 2026
+0.445,0.361  w0.534  v29.2.1 Patch Notes - November
+0.801,0.422  w0.119  3 weeks ago
+0.246,0.434  w0.140  21, 2026
+0.447,0.465  w0.538  v29.2.2 Patch Notes - November
+0.801,0.528  w0.119  3 weeks ago
+0.222,0.541  w0.090  Sale!
+0.406,0.569  w0.439  Coming soon: Black Friday
+0.801,0.634  w0.119  2 weeks ago
+0.252,0.648  w0.151  24,2026
+0.446,0.676  w0.540  v29.2.3 Patch Notes - November
+0.808,0.740  w0.109  1 week ago
+0.220,0.754  w0.088  2026
+0.437,0.781  w0.521  v30 Patch Notes - December 4,
+0.752,0.851  w0.108  News
+0.249,0.851  w0.086  Mail
+0.084,0.900  w0.129  INBOX
+0.100,0.940  w0.157  © 7.96B
+0.399,0.940  w0.097  ø 57
+0.674,0.940  w0.114  • 599
+0.181,0.981  w0.095  The Towe

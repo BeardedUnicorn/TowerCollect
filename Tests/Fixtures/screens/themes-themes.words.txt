@@ -1,0 +1,34 @@
+screen: unknown (TAP TO RETURN TO GAME|EYE OF THE LORD|HOWLING WOLF|UNLUCKY COW|BACKGROUND|DARK TOWER)
+0.499,0.048  w0.452  Tap To Return To Game
+0.500,0.119  w0.161  Unlucky Cow
+0.117,0.120  w0.145  Dark Tower
+0.310,0.120  w0.116  Umbrella
+0.885,0.120  w0.097  Balloon
+0.694,0.121  w0.119  Black Cat
+0.885,0.270  w0.128  Hourglass
+0.116,0.270  w0.083  Sheep
+0.310,0.270  w0.120  Fried Egg
+0.692,0.271  w0.163  Howling Wolf
+0.500,0.271  w0.092  Prisma
+0.310,0.423  w0.159  Eye of the Lord
+0.118,0.423  w0.095  Default
+0.691,0.423  w0.114  Shuriken
+0.500,0.423  w0.067  Alien
+0.883,0.423  w0.115  Yin-Yang
+0.121,0.481  w0.098  Tower
+0.877,0.481  w0.100  Menus
+0.373,0.481  w0.178  Background
+0.625,0.482  w0.088  Music
+0.496,0.530  w0.471  Theme & Song Coin Bonus x1.362
+0.499,0.573  w0.159  No Random
+0.634,0.765  w0.103  Rainfall
+0.376,0.765  w0.091  Prisma
+0.499,0.807  w0.155  ACTIVE
+0.500,0.850  w0.150  Themes
+0.835,0.850  w0.118  Relics
+0.166,0.850  w0.134  Profile
+0.100,0.899  w0.157  THEMES
+0.099,0.937  w0.151  © 7.96B
+0.673,0.940  w0.117  • 599
+0.411,0.940  w0.069  > 57
+0.206,0.981  w0.060  Tower

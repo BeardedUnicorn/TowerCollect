@@ -1,0 +1,7 @@
+screen: unknown (BATTLE HEAT|THE TOWER|OVERHEAT|HEAT)
+0.333,0.731  w0.082  Heat
+0.673,0.731  w0.159  Overheat
+0.500,0.807  w0.320  - Persistent Heat -
+0.534,0.869  w0.256  BATTLE HEAT
+0.829,0.875  w0.041  ×
+0.183,0.981  w0.108  The Tower

@@ -1,0 +1,16 @@
+screen: unknown (SELECT MODULES TO MERGE AND INCREASE RARITY|CONFIRM MERGE|ALL RARITIES|AUTO MERGE|ALL TYPES|INVENTORY)
+0.173,0.112  w0.131  All Types
+0.643,0.113  w0.155  All Rarities
+0.874,0.113  w0.105  36/350
+0.131,0.340  w0.065  Equípped
+0.501,0.445  w0.109  Merge
+0.165,0.446  w0.175  Inventory
+0.837,0.447  w0.133  Shatter
+0.680,0.560  w0.199  Confirm Merge
+0.268,0.560  w0.158  Auto Merge
+0.506,0.788  w0.686  Select modules to merge and increase rarity
+0.118,0.899  w0.185  MODULES
+0.101,0.939  w0.146  C 7.96B
+0.696,0.940  w0.071  599
+0.416,0.940  w0.058  57
+0.186,0.981  w0.101  rne rower

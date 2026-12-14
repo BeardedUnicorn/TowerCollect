@@ -1,0 +1,33 @@
+screen: unknown (SHOW RANGE OF RANGED ENEMY|PAUSE BATTLE INSIDE MENUS|EXTERNAL TOOLS EXPORT|SHOW CINEMATIC GEMS|SHOW OFFLINE POPUP|AUTO EXPORT FOR)
+0.409,0.144  w0.220  Show Offline Popup
+0.471,0.194  w0.341  Pause Battle During Auto-Save
+0.423,0.245  w0.243  Show Cinematic Gems
+0.467,0.294  w0.335  Show Range Of Ranged Enemy
+0.447,0.346  w0.292  Pause Battle Inside Menus
+0.318,0.391  w0.156  Gameplay
+0.382,0.456  w0.161  External Tools
+0.687,0.460  w0.085  Export
+0.687,0.473  w0.092  Manual
+0.386,0.475  w0.170  Auto Export for
+0.412,0.513  w0.343  External Tools Export
+0.683,0.576  w0.200  Weapon Previews
+0.368,0.577  w0.133  Notification
+0.665,0.597  w0.163  Show Ultimate
+0.358,0.597  w0.114  Guild Chat
+0.675,0.627  w0.185  Spends Over 100
+0.340,0.627  w0.078  On Idle
+0.662,0.647  w0.159  Confirm Stone
+0.356,0.647  w0.110  Cinematic
+0.677,0.677  w0.189  Spends Over 200
+0.343,0.688  w0.088  120 FPS
+0.655,0.698  w0.144  Confirm Gem
+0.309,0.732  w0.139  Systems
+0.084,0.759  w0.065  Td 16h
+0.083,0.775  w0.080  Nextin
+0.499,0.808  w0.181  TOGGLES
+0.772,0.808  w0.039  ×
+0.928,0.855  w0.092  IMISSIONS
+0.097,0.898  w0.146  BATTLE
+0.098,0.939  w0.148  © 7,96฿
+0.687,0.940  w0.080  599
+0.183,0.981  w0.108  The Tower

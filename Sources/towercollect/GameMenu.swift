@@ -11,7 +11,8 @@
 //   - EXIT BATTLE opens a box of that name: "What would you like to do?", Surrender, Go Home.
 //     Surrender ends the battle at once, with no second question, on the GAME STATS box.
 //   - GAME STATS has RETRY and HOME. HOME goes to the main menu, whose bar along the bottom has
-//     no words either: battle, workshop, cards, modules, labs, shop.
+//     no words either: battle, workshop, cards, modules, labs, shop. Every other screen out of a
+//     battle, and the way from each to a tab of the bar, is HomeScreens.swift's (2026-12-14).
 //   - The Cards screen (the bar's third tab at home) has a row of the player's presets between
 //     BUY NEW CARD and ACTIVE. The one in use has a green edge, and a tap on another switches.
 //     The game changes the preset only with no battle in hand: opened from a battle's menu the
@@ -25,9 +26,6 @@ import Foundation
 enum MenuPlace {
     /// The battle screen's menu button, and the open column's X.
     static let button = (fx: 0.95, fy: 0.067)
-    /// The main menu's bar: its first tab (battle) and its third (cards).
-    static let homeBattle = (fx: 0.077, fy: 0.957)
-    static let homeCards = (fx: 0.415, fy: 0.957)
 }
 
 private func menuWord(_ pattern: String, in words: [Word], where test: (Word) -> Bool = { _ in true }) -> Word? {
@@ -166,15 +164,10 @@ private func surrenderPaused() -> DriverOutcome {
     return .failed(asked ? "Surrender was tapped and the battle did not end" : "the EXIT BATTLE box did not open")
 }
 
-/// From the box a battle ended on to the main menu, by HOME. True at the main menu.
+/// To the main menu: from the box a battle ended on by HOME, and from any other screen out of a
+/// battle by its way back (`goToHomeTab`). True at the main menu.
 func goHome() -> Bool {
-    for _ in 0..<10 where !stopRequested {
-        guard let seen = look() else { pause(0.5); continue }
-        if seen.screen == .mainMenu { return true }
-        if closePopUp(seen) { continue }
-        if let home = homeButton(in: seen.words) { tap(seen.point(home), wait: 1.5) } else { pause(0.5) }
-    }
-    return false
+    goToHomeTab(.battle).look != nil
 }
 
 /// How a try at a card preset on the Cards screen came out.
@@ -217,38 +210,20 @@ func cardSwitchSaid(_ outcome: CardSwitch, _ name: String) -> DriverOutcome {
     }
 }
 
-/// At the main menu: the bar's cards tab, the preset, and back to the battle tab. Nil with why,
-/// when the Cards screen was not reached.
+/// From any screen out of a battle (a tab, a page, a box, the box a battle ended on): the Cards tab,
+/// the preset, and back to the Battle tab. Nil with why, when the Cards screen was not reached.
 func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
-    guard let seen = look(), seen.screen == .mainMenu else { return (nil, "the main menu is not showing") }
+    guard let seen = look() else { return (nil, "the game's window was not found") }
     // The tabs of the bar have no words: the taps go by place, and to the game's own window. A
     // tool still waiting for its first battle has not chosen how it clicks yet, and a click on
     // the screen would land on whatever is in front of the game (2026-12-09: "the Cards screen
     // did not open", from a monitor waiting at the main menu).
     clickMode = options.foregroundClicks ? .screen : .background
     clickWindow = seen.window
-    var opened = false
-    var last = seen
-    for attempt in 0..<3 where !stopRequested && !opened {
-        tap(pointIn(seen.window, fx: MenuPlace.homeCards.fx, fy: MenuPlace.homeCards.fy), wait: attempt == 0 ? 1.0 : 1.5)
-        // The screen slides in: a look too soon still has the menu.
-        for _ in 0..<3 where !opened {
-            guard let cards = look() else { pause(0.4); continue }
-            last = cards
-            if cardsHeading(in: cards.words) != nil { opened = true } else { pause(0.5) }
-        }
-    }
-    guard opened else {
-        // Kept, so that what the game showed in its place can be seen.
-        if !outDir.isEmpty, FileManager.default.fileExists(atPath: outDir) { _ = keepPicture(last.image, to: "\(outDir)/cards-did-not-open-\(captureStamp().name).png") }
-        return (nil, "the Cards screen did not open")
-    }
+    let cards = goToHomeTab(.cards)
+    guard cards.look != nil else { return (nil, "the Cards screen was not reached: " + (cards.why ?? "")) }
     let outcome = tapCardPreset(name)
-    for _ in 0..<4 where !stopRequested {
-        guard let now = look() else { pause(0.4); continue }
-        if now.screen == .mainMenu { break }
-        tap(pointIn(now.window, fx: MenuPlace.homeBattle.fx, fy: MenuPlace.homeBattle.fy), wait: 0.9)
-    }
+    _ = goToHomeTab(.battle)
     return (outcome, nil)
 }
 
@@ -290,8 +265,6 @@ func cardPresetOnce(_ name: String) -> Never {
     clickMode = .background
     guard let first = look() else { answer(false, "the game's window was not found: is the game open on the Mac?") }
     if case .battle = first.screen { answer(false, "a battle is in progress: the game changes cards only between battles") }
-    // The box of a battle that ended: HOME first. (A tournament's box has no HOME.)
-    if homeButton(in: first.words) != nil { _ = goHome() }
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Cards screen did not open") }
     let said = cardSwitchSaid(outcome, name)

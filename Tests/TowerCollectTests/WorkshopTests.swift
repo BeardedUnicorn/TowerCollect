@@ -170,8 +170,8 @@ private let damageInfo = words([
 
     @Test func theScreenIsTold() {
         // The Workshop's "x32.96" is where the battle's speed is written: the battle's own
-        // classifier takes it for a battle, the survey's does not.
-        #expect(classify(attackTop) == .battle(modal: .none, popUp: nil))
+        // classifier took it for a battle until it knew the tabs by their headings (2026-12-14).
+        #expect(classify(attackTop) == .home(.tab(.workshop)))
         #expect(workshopScreen(attackTop) == .workshop)
         #expect(workshopScreen(choicesOpen) == .workshop)
         #expect(workshopScreen(damageInfo) == .popUp)

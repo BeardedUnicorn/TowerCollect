@@ -1,0 +1,16 @@
+screen: battle, Perks pop-up
+0.462,0.141  w0.327  x1.25 all coins bonuses
+0.432,0.229  w0.267  x1.91 Health Regen
+0.397,0.316  w0.196  x1.25 Damage
+0.415,0.406  w0.232  x1.31 max health
+0.500,0.475  w0.217  Available Perks
+0.555,0.539  w0.305  enemies damage x2.5
+0.556,0.564  w0.390  Enemies speed -40.4%, but
+0.554,0.648  w0.338  tower max health -60%
+0.556,0.671  w0.424  tower health regen ×8.08, but
+0.499,0.735  w0.206  Selected Perks
+0.499,0.775  w0.654  Select perks to never show up on perk choices
+0.667,0.827  w0.108  Auto Pick
+0.499,0.828  w0.116  Ban Perks
+0.331,0.828  w0.125  First Perks
+0.499,0.887  w0.159  PERKS

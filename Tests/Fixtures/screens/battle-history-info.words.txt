@@ -1,0 +1,15 @@
+screen: unknown (BATTLE HISTORY KEEPS TRACK OF YOUR|THE BOX NEXT TO ANY ENTRY YOU WANT|YOU CAN DELETE ENTRIES BY CLICKING|ON AN ENTRY TO VIEW THE END OF|BATTLE HISTORY INFO|THE DELETE BUTTON)
+0.499,0.294  w0.297  the Delete button
+0.499,0.320  w0.589  to delete, then confirm by pressing
+0.500,0.351  w0.592  the box next to any entry you want
+0.500,0.381  w0.535  and holding on any entry. Check
+0.499,0.410  w0.559  You can delete entries by clicking
+0.501,0.472  w0.525  round stats from that attempt.
+0.501,0.500  w0.504  on an entry to view the end of
+0.500,0.531  w0.561  tournament battles. You can click
+0.499,0.561  w0.512  last 30 runs, including tier and
+0.502,0.591  w0.566  Battle History keeps track of your
+0.501,0.653  w0.391  Battle History Info
+0.773,0.670  w0.041  ×
+0.186,0.900  w0.325  BATEERSTORY
+0.183,0.981  w0.108  The Tower

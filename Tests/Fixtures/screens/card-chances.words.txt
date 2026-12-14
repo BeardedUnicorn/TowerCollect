@@ -1,0 +1,31 @@
+screen: unknown (VIEW THE DROP RATES FOR EACH AVAILABLE CARD|EXTRA DEFENSE|ATTACK SPEED|CARD CHANCES|SLOW AURA|THE TOWER)
+0.260,0.155  w0.103  v Rare
+0.739,0.156  w0.080  97%
+0.357,0.209  w0.129  Fortress
+0.702,0.211  w0.072  0.00%
+0.401,0.244  w0.200  Extra Defense
+0.702,0.246  w0.072  0.00%
+0.388,0.277  w0.262  ⅕ Enemy Balance
+0.702,0.280  w0.071  0.00%
+0.398,0.312  w0.241  • Critical Chance
+0.702,0.313  w0.071  0.00%
+0.372,0.347  w0.146  Slow Aura
+0.701,0.350  w0.074  0.00%
+0.338,0.382  w0.082  Coins
+0.700,0.384  w0.071  0.00%
+0.313,0.418  w0.115  siş Cash
+0.700,0.419  w0.071  %00°0
+0.341,0.448  w0.103  ) Range
+0.700,0.452  w0.071  %00*0
+0.384,0.483  w0.214  • Health Regen
+0.700,0.485  w0.071  %000
+0.348,0.518  w0.095  Health
+0.700,0.520  w0.071  %00*0
+0.382,0.551  w0.209  Attack Speed
+0.700,0.555  w0.071  %00°0
+0.360,0.585  w0.119  Damage
+0.700,0.589  w0.071  %000
+0.294,0.624  w0.167  v Common
+0.499,0.760  w0.525  View the drop rates for each available card
+0.500,0.810  w0.325  Card Chances
+0.183,0.981  w0.108  The Tower

@@ -1,0 +1,10 @@
+screen: unknown (TAP TO RETURN TO GAME|THE TOWER|INBOX|MAIL|NEWS)
+0.499,0.048  w0.456  Tap To Return To Game
+0.499,0.690  w0.335  You have no new mail!
+0.249,0.851  w0.086  Mail
+0.751,0.851  w0.108  News
+0.083,0.899  w0.127  INBOX
+0.398,0.940  w0.099  ø 57
+0.100,0.940  w0.157  © 7.96B
+0.673,0.940  w0.125  e 599
+0.180,0.983  w0.119  The Tower

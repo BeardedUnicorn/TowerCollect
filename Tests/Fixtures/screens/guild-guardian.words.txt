@@ -1,0 +1,23 @@
+screen: unknown (TAP TO RETURN TO GAME|CHIPS INVENTORY|GUARDIAN|MEMBERS|WADDLES|ATTACK)
+0.500,0.048  w0.454  Tap To Return To Game
+0.486,0.207  w0.150  • Summon
+0.746,0.208  w0.082  Scout
+0.254,0.209  w0.078  Fetch
+0.745,0.374  w0.107  Bounty
+0.500,0.374  w0.058  Ally
+0.254,0.374  w0.095  Attack
+0.892,0.449  w0.095  Respec
+0.183,0.450  w0.301  CHIPS INVENTORY
+0.223,0.599  w0.071  Fetch
+0.501,0.703  w0.142  Waddles
+0.774,0.738  w0.091  Bounty
+0.216,0.739  w0.129  * Summon
+0.752,0.806  w0.090  Store
+0.147,0.806  w0.149  Members
+0.449,0.807  w0.147  Guardian
+0.827,0.854  w0.308  Season ends in 20d 16h
+0.084,0.899  w0.121  GUILD
+0.931,0.899  w0.090  1069
+0.101,0.939  w0.146  C 7.96B
+0.696,0.940  w0.071  599
+0.420,0.940  w0.049  57
