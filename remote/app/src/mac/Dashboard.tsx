@@ -568,11 +568,20 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
     return () => clearInterval(timer);
   }, []);
 
+  // The keys, whatever the dashboard has to show (the menu bar's Help asks for them too).
+  const keys = (
+    <Sheet open={help} onClose={() => setHelp(false)} label="the keys" className="mac-help">
+      <h3>Keys</h3>
+      <dl>{keysHelp.map(([each, what]) => <div key={each}><dt><kbd>{each}</kbd></dt><dd>{what}</dd></div>)}</dl>
+      <button type="button" className="button wide" data-autofocus onClick={() => setHelp(false)}>Close</button>
+    </Sheet>
+  );
+
   if (!hello || !status) {
     const starting = data.agent?.capture === 'starting';
     const fresh = !starting && remote.historyLoaded && history.length === 0;
     return (
-      <div className={'mac-dashboard empty' + (stale ? ' stale' : '')}>
+      <div className={'mac-dashboard idle' + (stale ? ' stale' : '')}>
         {starting ? <Starting data={data} /> : (
           <div className="mac-gate">
             <Mark className={data.link.up ? '' : 'waiting'} />
@@ -588,6 +597,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
           </div>
         )}
         <Dock data={data} logFilter={logOff} onLogFilter={() => {}} />
+        {keys}
       </div>
     );
   }
@@ -607,11 +617,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
         <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} room={room} reveal={reveal} waveHints={waveHints} />
       </div>
       <Footer data={data} onKeys={() => setHelp(true)} />
-      <Sheet open={help} onClose={() => setHelp(false)} label="the keys" className="mac-help">
-        <h3>Keys</h3>
-        <dl>{keysHelp.map(([keys, what]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></div>)}</dl>
-        <button type="button" className="button wide" data-autofocus onClick={() => setHelp(false)}>Close</button>
-      </Sheet>
+      {keys}
     </div>
   );
 }
