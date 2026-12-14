@@ -66,6 +66,44 @@ import Testing
         #expect(!RecogniserOutage.restartDue(failingSince: Date(), now: Date(), underScript: true))
     }
 
+    /// A request that hangs with nothing waiting behind it (the player's pause, a stop with the
+    /// driver reading nothing) is stuck all the same: a stop asked whether it was, heard no, and
+    /// waited on the hung lane for good.
+    @Test func aRequestThatHangsIsStuckWithNoneWaiting() {
+        let gate = RecognitionGate(stuckAfter: 0.2)
+        let holding = DispatchSemaphore(value: 0), letGo = DispatchSemaphore(value: 0), released = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            _ = gate.run(.lane) {
+                holding.signal()
+                letGo.wait()
+            }
+            released.signal()
+        }
+        holding.wait()
+        #expect(!gate.stuck)
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(gate.stuck)
+        letGo.signal()
+        released.wait()
+        #expect(!gate.stuck)
+    }
+
+    /// A lane whose job will not finish is waited for only until the caller gives up on it; one
+    /// whose jobs finish is waited for to the end.
+    @Test func aLaneIsWaitedForUntilItsJobIsGivenUpOn() {
+        let lane = Lane("test lane")
+        let letGo = DispatchSemaphore(value: 0), ran = Atomic(0)
+        lane.async { letGo.wait() }
+        lane.async { ran.add(1, ordering: .relaxed) }
+        let began = Date()
+        #expect(!lane.drain(unless: { Date().timeIntervalSince(began) > 0.5 }))
+        #expect(Date().timeIntervalSince(began) < 3)
+        #expect(ran.load(ordering: .relaxed) == 0)
+        letGo.signal()
+        #expect(lane.drain(unless: { false }))
+        #expect(ran.load(ordering: .relaxed) == 1)
+    }
+
     @Test func aThreadIsALaneUntilItIsMarked() {
         let done = DispatchSemaphore(value: 0)
         let seen = Gathered<RecognitionPriority>(2)

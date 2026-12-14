@@ -492,6 +492,7 @@ final class HudReader: @unchecked Sendable {
 
     /// Waits until every picture and look given has been read.
     func drain() { lane.drain() }
+    func drain(unless givingUp: () -> Bool) -> Bool { lane.drain(unless: givingUp) }
 
     /// The words of a look the driver made, which read the whole window: the figures are among them.
     func take(words: [Word], _ place: Where) {

@@ -287,8 +287,12 @@ final class RecognitionGate: @unchecked Sendable {
 
     init(stuckAfter: Double = 15) { self.stuckAfter = stuckAfter }
 
-    /// Whether the request under way has held the recogniser past `stuckAfter`.
-    var stuck: Bool { condition.withLock { hung } }
+    /// Whether the request under way has held the recogniser past `stuckAfter`. Measured here as
+    /// well as by a request waiting its turn: with none waiting (the player's pause, a stop with
+    /// the driver reading nothing) nothing marked it, and a stop waited on the hung lane for good.
+    var stuck: Bool {
+        condition.withLock { hung || (busy && Double(DispatchTime.now().uptimeNanoseconds - busySince) / 1e9 > stuckAfter) }
+    }
 
     /// Runs `work` when its turn comes; nil, without running it, when the request under way has
     /// hung (`stuck`): the caller takes the recogniser for failed.

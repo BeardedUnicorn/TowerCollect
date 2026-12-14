@@ -66,6 +66,23 @@ final class Lane: @unchecked Sendable {
         condition.unlock()
     }
 
+    /// Waits until every job given so far is done, unless `givingUp` says, when asked (each
+    /// second), that the job under way will not finish: a request hung in the recogniser. Whether
+    /// every job was done.
+    @discardableResult
+    func drain(unless givingUp: () -> Bool) -> Bool {
+        while true {
+            condition.lock()
+            let done = jobs.isEmpty && !busy
+            if !done { condition.wait(until: Date().addingTimeInterval(1)) }
+            let doneNow = jobs.isEmpty && !busy
+            condition.unlock()
+            if doneNow { return true }
+            // (Asked with the lane's lock let go: the gate has a lock of its own.)
+            if givingUp() { return false }
+        }
+    }
+
     private func run() {
         while true {
             condition.lock()
@@ -278,20 +295,25 @@ final class ReadPipeline: @unchecked Sendable {
         settle(trip, nil)
     }
 
-    /// Reads everything still waiting and writes it, saying so if there is much.
-    func drain() {
+    /// Reads everything still waiting and writes it, saying so if there is much. A lane whose
+    /// request has hung in the recogniser is not waited for (`hung`, by default the gate's word):
+    /// what the others have read is written, and the rows still waiting go out without what that
+    /// lane would have given them. (`fail` and `stopNow` waited on such a lane for good, and the
+    /// rows held for their counts were never written.)
+    func drain(hung: () -> Bool = { recognitionGate.stuck }) {
         let left = behind
         if left > 1 { print(paint("Reading the last \(left) screenshots…", .dim)) }
-        waveLane.drain()
-        statsLane.drain()
+        var finished = waveLane.drain(unless: hung)
+        finished = statsLane.drain(unless: hung) && finished
         // The cash and coins of the last waves, before their rows are written.
-        hudReader.drain()
+        finished = hudReader.drain(unless: hung) && finished
+        if !finished { print(warning("text recognition has hung: the screenshots still waiting to be read are not.")) }
         writer.async {
             finishEveryTrip()
             flushHeld()
             writeReadyRows(force: true)
         }
-        writer.drain()
+        writer.drain(unless: hung)
         // The pictures the driver kept are written too.
         pictureWriter.drain()
     }

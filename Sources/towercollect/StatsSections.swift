@@ -812,6 +812,8 @@ final class SweepFinisher: @unchecked Sendable {
     }
 
     func drain() { lane.drain() }
+    @discardableResult
+    func drain(unless givingUp: () -> Bool) -> Bool { lane.drain(unless: givingUp) }
 }
 
 let sweepFinisher = SweepFinisher()

@@ -251,16 +251,14 @@ func stopNow(code: Int32 = 0) -> Never {
     beginClosing()
     print("")
     // With a request hung in the recogniser the lanes waiting on it never finish: what is
-    // written stands, and the rest is let go.
-    let hung = recognitionGate.stuck
-    if hung { print(warning("text recognition has hung: the screenshots still waiting to be read are not.")) }
+    // written stands, and the rest is let go. (Asked again while waiting: a request may hang
+    // after the stop, or have hung just before it, with nothing yet waiting behind it to say so.)
     // A sweep whose frames are still being read is finished and written.
-    if options.stats, !hung {
-        sweepFinisher.drain()
+    if options.stats, sweepFinisher.drain(unless: { recognitionGate.stuck }) {
         takeFinishedSweeps()
     }
     // Everything screenshotted is read and written before the totals are said.
-    if !hung { pipeline.drain() }
+    pipeline.drain()
     sayClosingSummary()
     endProgram(code)
 }
