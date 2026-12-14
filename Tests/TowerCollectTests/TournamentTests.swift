@@ -70,7 +70,7 @@ private let overheatTabWords: [(String, Double, Double)] = [
 
     @Test func theOverheatTabLabelAloneIsNotTheTitle() {
         // The tab under the title says "Overheat" too, lower down.
-        let words = wordsUp([("Overheat", 0.673, 0.731), ("Wave 64", 0.582, 0.432)])
+        let words = wordsUp([("Overheat", 0.673, 0.731), ("Tier 5+", 0.58, 0.45), ("Wave 64", 0.582, 0.432), ("29.09B / 29.09B", 0.30, 0.417)])
         #expect(heatTab(in: words) == nil)
         #expect(classify(words) == .battle(modal: .none, popUp: nil))
     }

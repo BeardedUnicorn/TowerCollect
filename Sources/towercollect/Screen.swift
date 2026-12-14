@@ -218,6 +218,32 @@ private func figureUnder(_ label: String, in words: [Word]) -> String? {
     return nil
 }
 
+/// The Tier / Wave tile of the battle screen: "Wave 1541" with "Tier 7" on the line above it
+/// (0.02 of the window up, a little to the left; a mark the tile draws beside the tier is read
+/// with it, "Tier 7 *"). A "Wave N" with no tier over it is some other screen's.
+func tileWave(in words: [Word]) -> Word? {
+    words.first { wave in
+        firstMatch(#"^Wave\s*\d+$"#, in: wave.text.trimmingCharacters(in: .whitespaces)) != nil && words.contains { tier in
+            firstMatch(#"^Tier\s*\d+"#, in: tier.text.trimmingCharacters(in: .whitespaces)) != nil
+                && tier.box.midY > wave.box.midY && tier.box.midY - wave.box.midY < 0.06 && abs(tier.box.midX - wave.box.midX) < 0.12
+        }
+    }
+}
+
+/// What shows that a screen with no modal over it is the battle screen, each on its own: the
+/// Tier / Wave tile, the game's speed where its control stands (with a tab open, or with the
+/// upgrade panel folded away), and a bar written "a / b" (the tower's health "29.09B / 29.09B",
+/// the perk bar "1541 / 1556"). `classify` wants two of them.
+enum BattleWitness: Equatable { case tile, speed, bar }
+
+func battleWitnesses(_ words: [Word]) -> [BattleWitness] {
+    var seen: [BattleWitness] = []
+    if tileWave(in: words) != nil { seen.append(.tile) }
+    if speedWord(in: words) != nil || panelFolded(words) { seen.append(.speed) }
+    if words.contains(where: { firstMatch(#"^\d[\d.,]*\s*[A-Za-z]?\s*/\s*\d[\d.,]*\s*[A-Za-z]?$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { seen.append(.bar) }
+    return seen
+}
+
 /// The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the button),
 /// with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
 func isMainMenu(_ words: [Word]) -> Bool {
@@ -244,7 +270,12 @@ func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     // The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the
     // button), with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
     if isMainMenu(words) { return .mainMenu }
-    if found(#"^Wave\s*\d+$"#, in: words) != nil || speedWord(in: words) != nil { return .battle(modal: .none, popUp: nil) }
+    // The battle screen with nothing over it, by two things that show it and not by one. Until
+    // 2026-12-14 a "Wave N" anywhere, or a figure written like a speed where the speed stands, was
+    // enough, and a screen not known here that had either was taken for the battle and its word
+    // tapped as the tile (Battle History's "Wave 605", the end boxes' "Wave 80" before they were
+    // known, the Workshop's "×82"). A screen with one of them is not known, and nothing on it is tapped.
+    if battleWitnesses(words).count >= 2 { return .battle(modal: .none, popUp: nil) }
     let long = Set(words.map { $0.text.trimmingCharacters(in: .whitespaces).uppercased() }.filter { firstMatch(#"^[A-Z][A-Z ]{3,}$"#, in: $0) != nil })
     return .unknown(long.sorted { ($0.count, $1) > ($1.count, $0) }.prefix(6).joined(separator: "|"))
 }

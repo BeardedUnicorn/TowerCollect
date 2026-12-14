@@ -31,8 +31,25 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
         #expect(classify(words(battle)) == .battle(modal: .none, popUp: nil))
         #expect(classify(words([title, ("WAVE INFO", 0.32, 0.22), ("STATS", 0.68, 0.22), ("Chance", 0.39, 0.27)])) == .battle(modal: .waveInfo, popUp: nil))
         #expect(classify(words([title, ("WAVE INFO", 0.32, 0.22), ("STATS", 0.68, 0.22), ("Total Enemies", 0.5, 0.45)])) == .battle(modal: .stats, popUp: nil))
-        // The tile covered and only the speed control showing is still the battle.
-        #expect(classify(words([("x5.0", 0.70, 0.505)])) == .battle(modal: .none, popUp: nil))
+        // The tile covered: the speed control with the health bar under it is still the battle.
+        #expect(classify(words([("x5.0", 0.70, 0.505), ("29.09B / 29.09B", 0.30, 0.583)])) == .battle(modal: .none, popUp: nil))
+    }
+
+    /// One thing that looks like the battle screen is not enough to tap by: a screen not known
+    /// here with a "Wave N" on it, or a figure written like a speed where the speed stands, is
+    /// not known, and its word is no tile.
+    @Test func oneSignOfABattleIsNotTheBattleScreen() {
+        #expect(classify(words([("x5.0", 0.70, 0.505)])) == .unknown(""))
+        #expect(classify(words([("Wave 605", 0.5, 0.4), ("Wave 580", 0.5, 0.5)])) == .unknown(""))
+        // A list of battles, each with its tier beside its wave and none over it, and no bar.
+        #expect(classify(words([("Tier 7", 0.3, 0.4), ("Wave 605", 0.6, 0.4), ("Tier 7", 0.3, 0.5), ("Wave 580", 0.6, 0.5)])) == .unknown(""))
+        // The three things, each by itself and two together.
+        let tile = [("Tier 7 *", 0.569, 0.549), ("Wave 1541", 0.606, 0.568)], speed = [("×5.0", 0.698, 0.507)], bar = [("1541 / 1556", 0.506, 0.065)]
+        #expect(battleWitnesses(words(tile)) == [.tile] && battleWitnesses(words(speed)) == [.speed] && battleWitnesses(words(bar)) == [.bar])
+        for one in [tile, speed, bar] { #expect(classify(words(one)) == .unknown("")) }
+        for two in [tile + speed, tile + bar, speed + bar] { #expect(classify(words(two)) == .battle(modal: .none, popUp: nil)) }
+        // The tile is the wave with its tier over it, whichever "Wave N" is listed first.
+        #expect(look([("Wave 605", 0.5, 0.3)] + tile + bar).tile?.text == "Wave 1541")
     }
 
     @Test func aKnownPopUpIsNamedAndItsCloseIsWhereItWas() {
@@ -181,7 +198,7 @@ private let title = ("Tier 1 - Wave 64", 0.5, 0.17)
     @Test func theGemCounterInABattleIsTheFigureWithNoDollarOrSuffix() {
         #expect(look(battle).gemsShown == 2533)
         // Cash under a thousand is a whole number too, but it has its "$": it is not the gems.
-        #expect(look([("$545", 0.10, 0.066), ("577.43M", 0.12, 0.105), ("351", 0.10, 0.142), ("Wave 1", 0.582, 0.568)]).gemsShown == 351)
+        #expect(look([("$545", 0.10, 0.066), ("577.43M", 0.12, 0.105), ("351", 0.10, 0.142), ("x5.0", 0.70, 0.505), ("Tier 1", 0.58, 0.55), ("Wave 1", 0.582, 0.568)]).gemsShown == 351)
         // With the modal open the counter is covered: nothing is said.
         #expect(look(battle + [title]).gemsShown == nil)
     }

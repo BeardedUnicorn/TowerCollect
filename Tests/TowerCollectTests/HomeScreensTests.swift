@@ -111,7 +111,9 @@ private func screen(_ name: String) throws -> Screen { classify(try words(name))
     @Test func aBattleIsNeverStepped() {
         let battle = [Word(text: "$30.30M", box: CGRect(x: 0.08, y: 0.926, width: 0.06, height: 0.016)),
                       Word(text: "x5.0", box: CGRect(x: 0.67, y: 0.487, width: 0.06, height: 0.016)),
-                      Word(text: "Wave 64", box: CGRect(x: 0.55, y: 0.424, width: 0.06, height: 0.016))]
+                      Word(text: "Tier 1", box: CGRect(x: 0.55, y: 0.443, width: 0.06, height: 0.016)),
+                      Word(text: "Wave 64", box: CGRect(x: 0.55, y: 0.424, width: 0.06, height: 0.016)),
+                      Word(text: "29.09B / 29.09B", box: CGRect(x: 0.25, y: 0.41, width: 0.1, height: 0.016))]
         #expect(classify(battle) == .battle(modal: .none, popUp: nil))
         #expect(homeStep(to: .cards, screen: classify(battle), words: battle, closeMark: CGPoint(x: 0.8, y: 0.1)) == .refuse("a battle is showing"))
     }

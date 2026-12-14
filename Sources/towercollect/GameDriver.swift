@@ -44,7 +44,8 @@ struct Look: Sendable {
     var onWaveInfo: Bool { modalOpen && word(#"^Chance\b"#) != nil }
     /// The tile on the battle screen that opens the modal: "Wave 64" under "Tier 1".
     /// (Not the "Wave 80" of the GAME STATS box a battle ends on.)
-    var tile: Word? { modalOpen || popUp != nil || isGameStats(words) ? nil : word(#"^Wave\s*\d+$"#) }
+    /// The one with its tier over it, where there are several words of the form (`tileWave`).
+    var tile: Word? { modalOpen || popUp != nil || isGameStats(words) ? nil : tileWave(in: words) ?? word(#"^Wave\s*\d+$"#) }
     /// The game's speed, written "x5.0" between its minus and plus buttons.
     ///
     /// It is not the only figure written that way. The panel to the left of the Tier / Wave tile
