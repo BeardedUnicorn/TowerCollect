@@ -3,23 +3,25 @@
 
 import { useMemo, useState } from 'react';
 import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
+import real from 'virtual:real-fixture';
 import text from '../../../dashboard/testdata/play320.ndjson?raw';
 import { readFixture } from './fixtureFrames';
 import { scenes } from './fixtureScenes';
 import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
 
-const frames = readFixture(text);
+// The made-up battle, or a sample made of real runs where the build was given one (VITE_FIXTURE_REAL).
+const frames = readFixture(real?.frames ?? text);
 const now = Date.now();
 let sent = 0;
 
-const status: RemoteStatus = {
+const madeUp: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 446.51e6, wavesPerHour: 450,
   gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
   recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, gems: true, demon: true, buying: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
 
-const widget: WidgetSummary = {
+const madeUpWidget: WidgetSummary = {
   run: { state: 'capturing', tier: 1, wave: 320, battle: 2, coinsEarnedText: '544.82M', coinsPerHour: 446.51e6 },
   today: { coins: 544.82e6, cells: 240, gems: 5, capturedMs: 2564_000, battles: 2 },
   yesterday: { coins: 18.42e9, cells: 1210, gems: 14, capturedMs: 14_280_000, battles: 1 },
@@ -27,13 +29,13 @@ const widget: WidgetSummary = {
   at: now,
 };
 
-const catalog: Catalog = {
+const madeUpCatalog: Catalog = {
   cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now,
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
 };
 
-const history: RunSummary[] = [
+const madeUpHistory: RunSummary[] = [
   {
     id: 'play320', folders: ['play320'], started: now - 2564_000, lastAt: now, restarts: 0, live: true,
     battles: [
@@ -48,6 +50,32 @@ const history: RunSummary[] = [
     ],
   },
 ];
+
+/// A figure as the game writes it ("3.22B"), as a number; null where it is none.
+function figureOf(text: string | null | undefined): number | null {
+  const found = /^([\d.,]+)\s*([KMBTqQsSOND]?)$/.exec((text ?? '').trim());
+  if (!found) return null;
+  const value = Number(found[1].replace(/,/g, ''));
+  return Number.isFinite(value) ? value * 1000 ** ' KMBTqQsSOND'.indexOf(found[2] || ' ') : null;
+}
+
+/// How a capture of the newest real run would stand: the figures are its last battle's.
+function standingOf(run: RunSummary, cards: Catalog | null): RemoteStatus {
+  const battle = run.battles[run.battles.length - 1];
+  const hours = Math.max(1, run.lastAt - run.started) / 3_600_000;
+  return {
+    v: 1, mode: 'capture', state: 'capturing', folder: `out/${run.folders[run.folders.length - 1] ?? run.id}`, startedAt: run.started, updatedAt: now,
+    tier: battle?.tier ?? null, wave: battle?.lastWave ?? null, battle: run.battles.length, coinsText: battle?.coins ?? null, coinsEarnedText: battle?.coins ?? null, coinsEarned: battle?.coinsValue ?? null,
+    coinsPerHour: figureOf(battle?.coinsPerHourGame), wavesPerHour: battle ? Math.round((battle.lastWave - battle.firstWave) / hours) : null, cellsEarned: battle?.cellsValue ?? null,
+    gemsGained: run.battles.reduce((sum, each) => sum + (each.gems ?? 0), 0), gameSpeed: 5, autoRestart: false, cardPreset: cards?.cardPreset ?? null, upgradePreset: null,
+    tournament: !!battle?.tournament, recogniserFailing: false, relaunches: run.restarts, quiet: 0, driving: true, gems: true, demon: true, buying: true,
+  };
+}
+
+const history: RunSummary[] = real && real.history.length > 0 ? real.history.map((run, index) => (index === 0 ? { ...run, live: true } : run)) : madeUpHistory;
+const catalog: Catalog = real?.catalog ? { ...madeUpCatalog, ...real.catalog } : madeUpCatalog;
+const widget: WidgetSummary = real?.widget ?? madeUpWidget;
+const status: RemoteStatus = real?.status ?? (real && real.history.length > 0 ? standingOf(history[0], catalog) : madeUp);
 
 export function useFixtureRemote(scene = 'running'): Remote {
   const [commands, setCommands] = useState<SentCommand[]>([]);

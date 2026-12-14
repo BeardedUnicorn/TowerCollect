@@ -58,6 +58,17 @@ function macLink(): Plugin {
   };
 }
 
+/// A sample made of real runs (scripts/real-fixture.mjs writes the file VITE_FIXTURE_REAL names),
+/// for a fixture build to show in place of the made-up battle. Null without it.
+function realFixture(file: string | undefined): Plugin {
+  const id = 'virtual:real-fixture';
+  return {
+    name: 'towercollect-real-fixture',
+    resolveId: (source) => (source === id ? '\0' + id : null),
+    load: (found) => (found === '\0' + id ? `export default ${file ? readFileSync(file, 'utf8') : 'null'};` : null),
+  };
+}
+
 function appVersion(): string {
   try {
     return JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')).version ?? '';
@@ -71,7 +82,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), ...(env.VITE_LOCAL === '1' ? [macLink()] : [])],
+    plugins: [react(), realFixture(env.VITE_FIXTURE_REAL), ...(env.VITE_LOCAL === '1' ? [macLink()] : [])],
     clearScreen: false,
     define: {
       __GOOGLE_WEB_CLIENT_ID__: JSON.stringify(googleWebClientId(env)), __ANDROID_FIREBASE__: JSON.stringify(androidFirebase()),
