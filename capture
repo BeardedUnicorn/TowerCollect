@@ -25,21 +25,6 @@ else
 fi
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
-# The dashboard is a program of its own (dashboard/, in Go): built here when its sources are
-# newer than it. Without Go, or if it does not build, the tool shows the plain log instead.
-dash="$here/.build/dash/towercollect-dash"
-if [ ! -x "$dash" ] || [ -n "$(find "$here/dashboard" -newer "$dash" \( -name '*.go' -o -name 'go.mod' -o -name 'go.sum' \) -print -quit)" ]; then
-    if command -v go >/dev/null 2>&1; then
-        # A build that fails leaves the old program where it was, and the tool would start it:
-        # one older than the tool's frames. It is taken away, so the run is the plain log as said.
-        go build -C "$here/dashboard" -o "$dash" ./cmd/towercollect-dash >&2 \
-            || { rm -f "$dash"; echo "capture: the dashboard did not build; the run will be shown as the plain log." >&2; }
-    else
-        rm -f "$dash"
-        echo "capture: Go is needed to build the dashboard (brew install go); the run will be shown as the plain log." >&2
-    fi
-fi
-
 # The in-run upgrade table (--upgrades) comes from TheTowerSDK: in-run-upgrades.ts writes it when it
 # is missing, or older than the script or the last `pnpm install` here. It needs node and this
 # folder's packages (pnpm install); without them, --upgrades says so and the rest works as before.
@@ -136,11 +121,8 @@ while :; do
            reason=crash ;;
     esac
 
-    # The dashboard had the terminal: give it back before saying anything.
-    if [ -t 1 ]; then
-        stty sane 2>/dev/null || true
-        printf '\033[?1049l\033[?25h\033[0m\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l'
-    fi
+    # The tool reads the keyboard a key at a time: the terminal is put back as it was before anything is said.
+    if [ -t 1 ]; then stty sane 2>/dev/null || true; fi
     now=$(date +%s)
     starts=$((starts + 1))
     if [ "$reason" = recognition ]; then

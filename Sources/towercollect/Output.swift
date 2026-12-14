@@ -101,8 +101,7 @@ func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             work()
-            // The dashboard's program is told of it within a tenth of a second (DashboardLink.swift),
-            // and the agent, when there is one, within a quarter (RemoteLink.swift).
+            // The agent, when there is one, is told of it within a quarter of a second (RemoteLink.swift).
             modelChanged()
         }
     }

@@ -72,7 +72,6 @@ struct Options: Sendable {
     var catalogJson = false
     /// --summary-json <folder>: a run's folder, or a folder of them, each given its summary.json (Summary.swift).
     var summaryJson: String? = nil
-    var render: (width: Int, height: Int)? = nil
     var noMotion = false
     var captureCheck = false
     var gems = false
@@ -254,7 +253,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     let gone = ["--utility-every": "Utility is read on every wave's film of STATS", "--survival-every": "the survival sections are read on every wave's film of STATS",
                 "--health-trace": "the health bar is read on every frame at home, and every change goes to health.csv (--no-health-trace: once a wave)",
                 "--stats-sweep": "the whole STATS list is filmed every wave", "--no-health-looks": "the health bar is read on every frame at home",
-                "--stats": "the tool drives the game and reads STATS unless told otherwise; --no-stats turns that off"]
+                "--stats": "the tool drives the game and reads STATS unless told otherwise; --no-stats turns that off",
+                "--render": "it drew the views as text with the terminal dashboard's program, which is gone (2026-12-14): the Mac app shows them, and --replay <dir> --plain prints a run as its log"]
     while !args.isEmpty {
         let flag = args.removeFirst()
         given.insert(flag)
@@ -311,9 +311,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
         case "--summary-json": options.summaryJson = try value(flag)
         case "--catalog-json": options.catalogJson = true
-        case "--render":
-            guard let parts = numbers(try value(flag).lowercased(), by: "x", { Int($0) }), parts.count == 2, parts[0] >= 60, parts[1] >= 20 else { throw OptionError("--render needs a size such as 120x34 (60x20 or more)") }
-            options.render = (parts[0], parts[1])
         case "--ocr-file": options.ocrFile = try value(flag)
         case "--where": options.whereMode = true
         case "--reread": options.reread = try value(flag)
@@ -419,7 +416,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // modes below drives the game (`stats`), with the perk list read, upgrades bought by the preset
     // (auto), gems taken and Demon Mode tapped after Second Wind. Each has its --no- switch;
     // --no-stats leaves the WAVE INFO-only run, which clicks nothing.
-    let oneOff: Set<String> = ["--once", "--replay", "--browse", "--render", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
+    let oneOff: Set<String> = ["--once", "--replay", "--browse", "--ocr-file", "--where", "--reread", "--stats-probe", "--click-probe", "--scroll-probe",
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
@@ -474,7 +471,6 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     for flag in ["--collect", "--sample-every", "--coverage"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) does not go with \(notDriving): it says how much a driven run films")
     }
-    if options.render != nil, options.replay == nil, !options.browse { throw OptionError("--render goes with --replay or --browse") }
     if options.browse, options.replay != nil { throw OptionError("--browse does not go with --replay: --browse opens a run whole, --replay plays one folder through") }
     // The remote tells of a run being captured, replayed or browsed: the other one-off modes have none.
     if options.remote != nil, let mode = arguments.first(where: { oneOff.contains($0) && !["--replay", "--browse"].contains($0) }) {
@@ -484,7 +480,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // Run by hand, a capture (or a replay, or a browse) is shown in the Mac app: it links to the
     // agent by itself when the agent's socket is there (a socket nobody answers on is tried now and
     // then, as one the agent left).
-    let linkable = !given.contains("--once") && (given.isDisjoint(with: oneOff) || options.replay != nil || options.browse) && options.render == nil
+    let linkable = !given.contains("--once") && (given.isDisjoint(with: oneOff) || options.replay != nil || options.browse)
     if options.remote == nil, !options.noRemote, linkable, linkToTheAgent(defaultRemoteSocket) { options.remote = defaultRemoteSocket }
     // Under --no-stats, looking every two seconds catches every wave at the game's fastest speed.
     // A driven run watches the battle screen on every frame (Home.swift); its interval, half a

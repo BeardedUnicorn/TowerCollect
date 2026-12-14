@@ -1,6 +1,5 @@
 // The cards equipped (Swift's `DashCard`), a tile to each: its picture, its name in its rarity's
-// colour, its level as pips out of seven, its value, and what it does. The terminal dashboard has
-// a line to each card instead (dashboard/internal/ui/blocks.go).
+// colour, its level as pips out of seven, its value, and what it does.
 
 import type { DashBlock, DashCard } from '@towercollect/protocol';
 import { EmptyState } from '../ui';

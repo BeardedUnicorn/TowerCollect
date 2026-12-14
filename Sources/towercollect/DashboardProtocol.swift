@@ -4,8 +4,9 @@
 // leaves it the terminal, and talks to it over a socket: one JSON object to a line, both ways.
 // Everything the dashboard draws is worked out here, from `CaptureModel`, and sent ready to
 // draw: text with the name of its colour, tables with their columns, series for the charts. The
-// dashboard decides only what fits its terminal. The Go side's copy of these shapes is
-// dashboard/internal/proto; `dashboardProtocolVersion` goes up when a field changes its meaning.
+// dashboard decides only what fits its window. The apps' copy of these shapes is
+// remote/protocol/protocol.ts; `dashboardProtocolVersion` goes up when a field changes its meaning.
+// (The terminal dashboard these frames were first made for, a program in Go, went on 2026-12-14.)
 
 import Foundation
 

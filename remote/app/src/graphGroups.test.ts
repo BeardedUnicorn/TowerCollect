@@ -8,7 +8,7 @@ import { arranged } from './graphGroups';
 const group = (long: string, ...views: string[]): DashGroupName => ({ long, short: long, views: views.map((view, id) => ({ id, long: view, mid: view, short: view, inner: 1 })) });
 
 test('what a run earned comes first, and what is kept for the record is one group at the end', () => {
-  const groups = readFixture(readFileSync(resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson'), 'utf8')).hello.groups;
+  const groups = readFixture(readFileSync(resolve(process.cwd(), '../protocol/fixtures/play320.ndjson'), 'utf8')).hello.groups;
   const now = arranged(groups);
   expect(now.map((each) => each.long)).toEqual(['Economy', 'Battle', 'Cards and Perks', 'Run', 'Wave data']);
   expect(now[0].views[0].long).toBe('Coins');

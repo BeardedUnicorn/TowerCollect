@@ -7,19 +7,16 @@ let usageText = #"""
   ./capture --no-stats --every-wave --reader auto
 
 Options:
-  --plain                The scrolling log instead of the dashboard: one coloured line a wave.
-                         Used by itself when the output is not a terminal.
+  --plain                The run as the scrolling log, one coloured line a wave. It is what a
+                         run in a terminal is (the terminal dashboard is no more: the Mac app
+                         shows the views); the agent gives it, and it does no harm by hand.
   --help                 Print this list and exit.
-  --no-motion            The dashboard without what lights up for a moment. (NO_COLOR and
-                         TOWER_REDUCE_MOTION=1 do the same.)
-  --replay <dir>         Show a finished run's folder in the dashboard, played through in about
-                         ten seconds (space pauses, e jumps to the end).
-                         Captures nothing and writes nothing. With --plain it prints the run as
-                         the log would have; with --render 120x34 it draws each graph's
-                         dashboard once, as text, at that size.
-  --render WxH           With --replay or --browse: draw each view once as text at that size
-                         (120x34; 60x20 at the least) and exit. For reading a run without a
-                         terminal to draw in.
+  --no-motion            The Mac app's dashboard is told to draw without what lights up for a
+                         moment. (NO_COLOR and TOWER_REDUCE_MOTION=1 do the same.)
+  --replay <dir>         A finished run's folder, read back. Captures nothing and writes nothing.
+                         In a terminal it prints the run as the log would have. With --remote
+                         (a running agent) it is played to the Mac app's dashboard in about ten
+                         seconds instead (space pauses, e jumps to the end).
   --remote [socket]      Tell the run to the Mac agent (remote/agent) and take commands from it,
                          for the phone's companion app: the agent listens on a Unix socket
                          (~/Library/Application Support/towercollect/remote.sock unless named).
@@ -41,12 +38,10 @@ Options:
   --summary-json <dir>   Write summary.json in a run's folder (or in each run's under a folder
                          of runs, such as out): each battle in the figures a coach decides by.
                          A capture writes its own as it goes (Summary.swift).
-  --browse [dir]         The dashboard on the runs there are, with no capture: it opens on the
-                         newest run under out/ (or under <dir>; or on the run <dir> is a
-                         folder of), whole and at once. { } go to the run before and after,
-                         [ ] to the battle before and after, 6 has the run's totals and every
-                         run side by side, r goes back. Captures nothing and writes nothing
-                         in the runs' folders. --render 120x34 draws each view once, as text.
+  --browse [dir]         The runs there are, with no capture, shown to the Mac agent (--remote):
+                         it opens on the newest (or the one named), and the Mac app's keys go
+                         to the others. The agent runs it when the app is open and nothing is
+                         being captured. Nothing is written in the runs' folders.
   --every-wave           Record one reading for every wave. Looks at the game every 2 seconds
                          (change with --interval) and writes a row the first time each wave
                          reads completely. A wave the Wave Skip card skips is never shown by

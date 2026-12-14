@@ -89,8 +89,6 @@ import Testing
 
     @Test func aSizeOrAListIsTakenWhole() throws {
         #expect(try parseOptions(["--reopen", "0.9,0.1,0.5,0.6"]).reopen == [0.9, 0.1, 0.5, 0.6])
-        let render = try #require(try parseOptions(["--replay", "runs/one", "--render", "120x34"]).render)
-        #expect(render.0 == 120 && render.1 == 34)
     }
 
     /// A field that is not a number was once dropped, and the rest passed as the list: real
@@ -100,8 +98,6 @@ import Testing
         #expect(refused("--reopen", "0.9,0.1,0.5") != nil)
         #expect(refused("--reopen", "0.9,0.1,,0.5,0.6") != nil)
         #expect(refused("--reopen", "0.9,0.1,0.5,1.6") != nil)
-        #expect(refused("--replay", "runs/one", "--render", "120xabcx34") == "--render needs a size such as 120x34 (60x20 or more)")
-        #expect(refused("--replay", "runs/one", "--render", "120x") != nil)
     }
 
     /// "inf" is a number to Double. As a speed it crashed the driver; as a time it never ended.
@@ -131,12 +127,13 @@ import Testing
         #expect(refused("--no-stats", "--demon-on-second-wind") == "--demon-on-second-wind does not go with --no-stats")
         #expect(try parseOptions(["--demon-on-second-wind"]).demonOnSecondWind)
         #expect(refused("--replay", "runs/one", "--gems") == "--gems does not go with --replay")
-        #expect(refused("--render", "120x34") == "--render goes with --replay or --browse")
+        // The views drawn as text went with the terminal dashboard's program.
+        #expect(refused("--replay", "runs/one", "--render", "120x34")?.hasPrefix("--render is no more") == true)
         // --browse opens the dashboard on the runs there are: its folder is optional.
         let browse = try parseOptions(["--browse"])
         #expect(browse.browse && browse.browseDir == nil && !browse.stats)
-        #expect(try parseOptions(["--browse", "out/2026-12-05T12-13-20", "--render", "120x34"]).browseDir == "out/2026-12-05T12-13-20")
-        #expect(try parseOptions(["--browse", "--render", "120x34"]).browseDir == nil)
+        #expect(try parseOptions(["--browse", "out/2026-12-05T12-13-20"]).browseDir == "out/2026-12-05T12-13-20")
+        #expect(try parseOptions(["--browse", "--plain"]).browseDir == nil)
         #expect(refused("--browse", "--replay", "runs/one") != nil)
         // --remote tells a capture, a replay or a browse to the Mac agent: its socket is optional.
         let remote = try parseOptions(["--remote"])

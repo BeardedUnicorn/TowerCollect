@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DashShow } from '@towercollect/protocol';
-import text from '../../../../dashboard/testdata/play320.ndjson?raw';
+import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
 import { Dashboard, capital, captureGoesOn, wordOf } from './Dashboard';

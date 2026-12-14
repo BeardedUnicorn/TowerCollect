@@ -1,11 +1,11 @@
-// The Mac app on the kept sample (dashboard/testdata/play320.ndjson), with no agent: for looking
+// The Mac app on the kept sample (remote/protocol/fixtures/play320.ndjson), with no agent: for looking
 // at it in a browser (pnpm dev:fixture, #scene=mac), in each state it has a screen for
 // (&state=paused: `macStates`). The viewer answers each view asked for with the sample's frame of
 // it, as the tool would. Fixture builds only.
 
 import { useMemo, useState } from 'react';
 import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
-import text from '../../../../dashboard/testdata/play320.ndjson?raw';
+import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { useFixtureRemote } from '../fixtureRemote';
 import { MacApp, type MacTab } from './MacApp';

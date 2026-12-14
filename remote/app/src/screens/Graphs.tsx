@@ -1,5 +1,5 @@
-// The views the terminal dashboard has, drawn from the same frames. What is asked for is a
-// `DashShow`, as the dashboard's keys make one (dashboard/internal/ui/model.go).
+// The views the tool has (the Mac app's dashboard draws them too), from the same frames. What
+// is asked for is a `DashShow`, as the Mac app's keys make one (mac/keys.ts).
 
 import { useEffect, useState, type MutableRefObject } from 'react';
 import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary } from '@towercollect/protocol';

@@ -626,7 +626,7 @@ export interface DashDetail { type: 'detail'; back: number; head: DashSpan[]; ta
 export interface DashLogLine { id: number; kind: string; text: string }
 export interface DashLog { type: 'log'; lines: DashLogLine[] }
 
-/// The dashboard's palette (dashboard/internal/theme): a colour's name, and what it looks like.
+/// The dashboard's palette: a colour's name (as the tool's frames say it), and what it looks like.
 export const palette: Record<string, string> = {
   basic: '#FF5F5F',
   fast: '#FFD75F',

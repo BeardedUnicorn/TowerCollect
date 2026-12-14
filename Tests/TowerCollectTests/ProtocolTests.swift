@@ -1,6 +1,6 @@
 // What the dashboard's program is told: the model as lines of JSON (DashboardSnapshot.swift).
 //
-// The same lines are checked in as dashboard/testdata/play320.ndjson, which the dashboard's own
+// The same lines are checked in as remote/protocol/fixtures/play320.ndjson, which the dashboard's own
 // tests (Go) read and draw. A change to what is sent shows here as a difference from that file:
 // run the tests with TOWER_UPDATE_FIXTURES=1 to write it again, and the Go tests after.
 
@@ -63,7 +63,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
 @MainActor @Suite struct ProtocolTests {
     private var fixture: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("dashboard/testdata/play320.ndjson")
+            .appendingPathComponent("remote/protocol/fixtures/play320.ndjson")
     }
 
     @Test func whatIsSentIsWhatTheDashboardsTestsDraw() throws {

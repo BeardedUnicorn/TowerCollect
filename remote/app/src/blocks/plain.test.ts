@@ -30,7 +30,7 @@ test('a span that was only keys is dropped', () => {
 });
 
 test('no key hint is left anywhere in the kept stream of frames', () => {
-  const frames = readFileSync(resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson'), 'utf8');
+  const frames = readFileSync(resolve(process.cwd(), '../protocol/fixtures/play320.ndjson'), 'utf8');
   const texts = [...frames.matchAll(/"(?:t|title|note|text)":\s*"((?:[^"\\]|\\.)*)"/g)].map(([, text]) => JSON.parse(`"${text}"`) as string);
   expect(texts.length).toBeGreaterThan(100);
   // The stream does carry hints: this fails if the tool stops writing them the way `plain` reads them.

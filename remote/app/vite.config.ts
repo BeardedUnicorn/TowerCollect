@@ -94,7 +94,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       host: host || false,
       hmr: host ? { protocol: 'ws', host, port: 5174 } : undefined,
-      // The fixture (dashboard/testdata) is outside this package.
+      // The fixture (remote/protocol/fixtures) is outside this package.
       fs: { allow: ['../..'] },
       watch: { ignored: ['**/src-tauri/**'] },
     },

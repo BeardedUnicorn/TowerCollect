@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
 import real from 'virtual:real-fixture';
-import text from '../../../dashboard/testdata/play320.ndjson?raw';
+import text from '../../protocol/fixtures/play320.ndjson?raw';
 import { figureRead } from './blocks/format';
 import { readFixture } from './fixtureFrames';
 import { scenes } from './fixtureScenes';

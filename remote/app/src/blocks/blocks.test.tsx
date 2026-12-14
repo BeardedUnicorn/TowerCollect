@@ -11,7 +11,7 @@ import { BlockRenderer } from './BlockRenderer';
 import { abbreviated } from './format';
 
 // (Run from remote/app: pnpm test.)
-const path = resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson');
+const path = resolve(process.cwd(), '../protocol/fixtures/play320.ndjson');
 const text = readFileSync(path, 'utf8');
 const kinds = new Set(['text', 'chart', 'table', 'bars', 'strip', 'sections', 'cards', 'row']);
 

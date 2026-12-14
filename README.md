@@ -16,8 +16,10 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-â
   next boss (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
-A live terminal dashboard shows the run as it goes, and `--replay` plays a finished one back.
-An Android companion app shows and steers it from a phone ([The remote](#the-remote-an-android-companion)).
+The Mac app shows the run as it goes on a dashboard, with every run before it, and starts and
+steers it; an Android companion app does so from a phone
+([The Mac app, and the remote](#the-mac-app-and-the-remote-an-android-companion)). In a terminal a
+run is a log, a coloured line a wave.
 
 It reads screenshots of the game's window and clicks in it. It does not touch the game's memory,
 and of the game's files it only reads the export the game writes itself (for `--upgrades`).
@@ -29,7 +31,6 @@ and of the game's files it only reads the export the game writes itself (for `--
 - **Screen & System Audio Recording** permission for the terminal you run it from, always.
 - **Accessibility** permission as well, because the tool clicks in the game (not needed under
   `--no-stats`, unless `--reopen` is given).
-- For the dashboard: Go 1.27 or later (`brew install go`). Without it a capture shows the plain log.
 - For `--upgrades` and for `swift test`: Node.js 22 or later, and pnpm.
 
 Both permissions are under System Settings > Privacy & Security.
@@ -71,9 +72,7 @@ run decides by, and a whole film every `--sample-every` waves (50).
 A one-off mode (`--replay`, `--perks-read`, `--stats-survey`, the probes and the like) does only
 what it says.
 
-`./capture` builds the tool and the dashboard's program when their sources have changed, then
-runs the tool with the Mac kept awake.
-The dashboard's first build fetches its Go libraries.
+`./capture` builds the tool when its sources have changed, then runs it with the Mac kept awake.
 
 If the tool crashes, `./capture` starts it again with the same options. It carries on from the
 screen the game is on (a battle in progress is set up and recorded as it is; GAME STATS gets
@@ -258,17 +257,18 @@ of a kept picture.
 
 ## The dashboard
 
-In a terminal a capture shows a live dashboard. `--plain` gives one line per wave instead, and is
-what you get when the output is not a terminal.
+The dashboard is the Mac app's (see "The Mac app"): every panel, view and key below is drawn
+there, in a window. Everything shown is worked out in the tool, from `CaptureModel`, and told to
+the Mac agent as frames, one JSON object to a line (`DashboardProtocol.swift`;
+`remote/protocol/protocol.ts` is the apps' copy); the app decides only how it is laid out. In a
+terminal a capture is the log, one coloured line per wave (`--plain`, which the agent gives, says
+the same).
 
-The dashboard is a program of its own, `towercollect-dash` (`dashboard/`, in Go, on Bubble Tea).
-The tool starts it, leaves it the terminal, and tells it what to draw over a socket, one JSON
-object to a line (`DashboardProtocol.swift`; `dashboard/internal/proto` is the other side's
-copy). Everything shown is still worked out in the tool, from `CaptureModel`; the dashboard
-decides only what fits its terminal, down to 60 by 16. If it dies it is started again and told
-everything once more; if it dies a second time, or was never built, the run carries on as the
-plain log. The Mac app shows the same dashboard in a window, every panel, view and key of it
-(see "The Mac app").
+Until 2026-12-14 a terminal drew the dashboard too, by a program of its own in Go
+(`towercollect-dash`). It went when the Mac app had every view of it: one drawing of the frames to
+keep, and no Go to build. What follows was written of the terminal and is as true of the window,
+but for the sizes ("a terminal under 18 rows") and `--render`, which drew the views as text with
+that program and is no more.
 
 - **Runs:** the first row names every run under `out/`, the oldest first, by when it started
   ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
@@ -356,9 +356,9 @@ A replay (`--replay`) shows all of this from the run's files, the events and pas
 places among the waves.
 
 The views are one list (`DashView` in CaptureModel.swift), each in a group (`DashGroup`): a view
-added there has its place in the tab bar, under its group's key, in `--render` and in the tests.
+added there has its place in the tab bar, under its group's key, and in the tests.
 What a view shows is said in `DashboardSnapshot.swift` as lines of text, tables and series for
-charts, so a new view needs nothing new in the dashboard's program.
+charts, so a new view needs nothing new in the app.
 
 ### Runs and battles
 
@@ -588,8 +588,8 @@ rules' change takes effect when they are deployed (`firebase deploy --only datab
 in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
 (game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view
 of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST WAVES, the run's
-log with its filter (`l`), AGENT LOG; the footer. The keys are the terminal's (`src/mac/keys.ts`,
-held to `dashboard/internal/ui/model_test.go`), but for `q`, which stops nothing. With no capture
+log with its filter (`l`), AGENT LOG; the footer. The keys are the ones the terminal dashboard had
+(`src/mac/keys.ts`, with that program's own tests kept in `keys.test.ts`), but for `q`, which stops nothing. With no capture
 running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
 History open any other. Its other tabs are the phone's Start (with Presets) and History, and Agent:
 how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
@@ -1779,12 +1779,9 @@ on it. A minute of nothing known still ends the run, as before.
 ## Without the game
 
 ```bash
-./capture --browse                            # the dashboard on the newest run under out/, whole, with no capture
-./capture --browse out/<run>                  # the same, opened on the run that folder is part of
-./capture --browse --render 120x34            # each view of it drawn once as text
-./capture --replay out/<run>                  # the dashboard, played through in about ten seconds
-./capture --replay out/<run> --plain          # the run as the log would have printed it
-./capture --replay out/<run> --render 120x34  # each view drawn once as text, for checking a layout
+./capture --replay out/<run>                  # the run as the log would have printed it
+./capture --replay out/<run> --remote         # played to the Mac app's dashboard in about ten seconds
+./capture --browse --remote                   # the runs under out/ shown to the Mac app, with no capture (the agent runs this itself)
 ./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl (and reread-stats.csv, reread-lists.jsonl)
 ./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
 ```
@@ -1798,7 +1795,7 @@ runs in it.
 `--stats-probe` prints what the driver can find on the screen as it is, and clicks nothing. `--capture-check`
 takes the window's picture both ways (from the stream, and by the screenshot command) and says
 whether they match and how long each takes; it clicks nothing either. Every
-option is listed in the header of `Sources/towercollect/main.swift`.
+option is listed by `./capture --help` (`Sources/towercollect/Usage.swift`).
 
 Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
 looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
@@ -1851,7 +1848,7 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 
 | File | What is in it |
 |---|---|
-| `main.swift` | The option list, and the call that starts the program. |
+| `main.swift`, `Usage.swift` | The call that starts the program, and the option list `--help` prints. |
 | `Options.swift` | Options and their parsing. |
 | `State.swift` | The program's state, in six groups, each with its owner written on it. |
 | `GameWindow.swift` | Finding the window, screenshotting it, clicks. |
@@ -1879,11 +1876,10 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 | `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
 | `Run.swift` | The modes and the capture loops. |
 | `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
-| `DashboardProtocol.swift`, `DashboardSnapshot.swift`, `DashboardLink.swift` | What the dashboard's program is told, and the line to it. |
+| `DashboardProtocol.swift`, `DashboardSnapshot.swift` | The dashboard's frames: what the Mac app and the phone are told to draw. |
 | `RemoteProtocol.swift`, `RemoteLink.swift`, `RemoteCommands.swift` | What the Mac agent is told for the phone's app, the line to it, and the phone's commands the capture thread does (`--remote`, `--history-json`). |
 | `Replay.swift` | A finished run read back for `--replay`; a run of several folders as one. |
 | `RunLibrary.swift` | Every run under `out/`: a folder read quickly into its battles, folders joined into runs, a run opened to be looked at, `--browse`. |
-| `dashboard/` | The dashboard's program, in Go: `go test ./...` there runs its tests. |
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 | `perks.ts` | Writes the perk catalog from TheTowerSDK. |

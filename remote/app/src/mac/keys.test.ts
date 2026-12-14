@@ -1,9 +1,9 @@
-// The Mac app's keys against the terminal dashboard's: each case here is one of
-// dashboard/internal/ui/model_test.go's, on the same kept frames (play320.ndjson), so a key does in
-// the window what it does in the terminal.
+// The Mac app's keys, on the kept frames (play320.ndjson). Each case was one of the terminal
+// dashboard's own tests (a program in Go, removed 2026-12-14), so a key does in the window what it
+// did in the terminal.
 
 import { describe, expect, it } from 'vitest';
-import text from '../../../../dashboard/testdata/play320.ndjson?raw';
+import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { answered, dashKey, logAll, logOff, logReaders, logShows, showOf, startUi, viewOf, type DashUi, type KeyOutcome } from './keys';
 

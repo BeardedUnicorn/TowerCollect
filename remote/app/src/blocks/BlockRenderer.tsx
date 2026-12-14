@@ -1,5 +1,4 @@
-// The pieces of a dashboard view (Swift's `DashBlock`), drawn one under another. The terminal
-// dashboard draws the same pieces in characters (dashboard/internal/ui/blocks.go).
+// The pieces of a dashboard view (Swift's `DashBlock`), drawn one under another.
 
 import type { DashBlock } from '@towercollect/protocol';
 import { Bars } from './Bars';

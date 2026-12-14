@@ -79,22 +79,6 @@ func waitWhilePaused() {
 let replayPaused = Atomic<Bool>(false)
 let replayToEnd = Atomic<Bool>(false)
 
-/// Whether there is a terminal for the dashboard to draw on.
-var terminalForDashboard: Bool {
-    isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0 && environment["TERM"] != "dumb"
-}
-
-/// The dashboard's program for a replay or a browse: it must be there, unless the run is told
-/// to the remote and has no terminal (or --plain), where it is the remote's alone.
-func programForDashboard() -> String? {
-    if options.remote != nil, options.plain || !terminalForDashboard { return nil }
-    guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
-    return binary
-}
-
-/// Said when the dashboard's program has not been built.
-let noDashboardProgram = "the dashboard's program (towercollect-dash) was not found: ./capture builds it, and needs Go for that (brew install go)"
-
 func watchForInterrupt() {
     // The flag is made before the handler can run: a handler must not be the one to create it.
     _ = stopRequested
@@ -1043,26 +1027,26 @@ func runMain() -> Never {
         exit(0)
     }
 
-    // --replay: a finished run's readings, shown in the dashboard (or, with --render, drawn once as
-    // text). Nothing is captured and nothing is written.
+    // --browse and --replay: finished runs read back for the Mac agent's viewers (or, a replay in
+    // a terminal, printed as its log). Nothing is captured and nothing is written.
     if options.browse {
         // The runs there are, with no capture: the newest (or the one named) is read whole,
         // and the keys go to the others.
         let outFolder = "\(packageFolder?.path ?? ".")/out"
         let opened = MainActor.assumeIsolated { openForBrowsing(options.browseDir, outFolder: outFolder) }
         guard let run = opened else { fail("--browse found no run under \(options.browseDir ?? outFolder): a run's folder has readings.jsonl in it") }
-        if let size = options.render {
-            guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
-            MainActor.assumeIsolated { exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1) }
+        // The runs are shown by whoever the agent tells of them (the Mac app, a phone at the
+        // graphs): with no agent to tell there is nobody to show them to.
+        guard options.remote != nil else {
+            fail("--browse shows the runs beside \(run.id) to the Mac agent, and no agent is listening (\(defaultRemoteSocket)): open the Mac app, or start the agent (pnpm agent)")
         }
-        let binary = programForDashboard()
         outputView = .dashboard
         let browse: @Sendable () -> Void = {
             while !stopRequested { Thread.sleep(forTimeInterval: 0.1) }
             beginClosing()
             print(paint("Stopped.", .bold, .green) + " Browsed the runs beside \(run.id); nothing was captured or written there.")
         }
-        runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", browse)
+        runWithLink(browse)
     }
 
     if let folder = options.replay {
@@ -1078,21 +1062,8 @@ func runMain() -> Never {
             if let first = run.first { dashboardModel.startedAt = first.wave.at }
             openRunLibrary(beside: folder, live: false)
         }
-        if let size = options.render {
-            MainActor.assumeIsolated {
-                for step in run {
-                    dashboardModel.replay(step)
-                }
-                // Drawn once and left: the runs beside this one are read before the drawing.
-                if let library = runLibrary {
-                    library.readNow()
-                    dashboardModel.runsKnown = library.known(shown: library.run(of: (dashboardModel.folder as NSString).lastPathComponent)?.id, liveBattles: nil)
-                }
-                guard let binary = dashboardBinary() else { fail(noDashboardProgram) }
-                exit(renderWithDashboardProgram(binary, width: size.width, height: size.height) ? 0 : 1)
-            }
-        }
-        if options.plain {
+        // With no agent to tell it to (or --plain), the run is printed as its log would have been.
+        if options.plain || options.remote == nil {
             for step in run { emit(wave: step.wave, stats: step.stats, capturedAt: stamp(step.wave.at), stale: nil, learned: 0, waiting: 0) }
             exit(0)
         }
@@ -1125,9 +1096,7 @@ func runMain() -> Never {
             beginClosing()
             print(paint("Stopped.", .bold, .green) + " Replayed \(shown) of \(run.count) waves from \(folder).")
         }
-        let binary = programForDashboard()
-        // A replay only reads the run's folder: the dashboard's own complaints go elsewhere.
-        runUnderDashboardProgram(binary, errorLog: NSTemporaryDirectory() + "towercollect-dash.log", replay)
+        runWithLink(replay)
     }
 
     watchForInterrupt()
@@ -1218,11 +1187,8 @@ func runMain() -> Never {
     takeLiveProcessName()
     writeRunFile()
 
-    // The dashboard is the view in a terminal; --plain, a pipe or a dumb terminal get the log.
-    let useDashboard = !options.plain && !options.once && isatty(STDOUT_FILENO) != 0 && isatty(STDIN_FILENO) != 0
-        && environment["TERM"] != "dumb"
-    // --remote tells the run to the Mac agent too, or alone where there is no terminal: either
-    // way the model is kept, and the links send from it.
+    // --remote tells the run to the Mac agent: the model is kept, and the link sends from it. In
+    // a terminal the run is the log, a coloured line a wave.
     let useRemote = options.remote != nil && !options.once
     remoteFacts.withLock {
         $0.autoRestart = options.autoRestart
@@ -1231,7 +1197,7 @@ func runMain() -> Never {
         $0.demon = options.demonOnSecondWind
         $0.buying = options.upgrades != nil
     }
-    if useDashboard || useRemote {
+    if useRemote {
         outputView = .dashboard
         openLog(in: outDir)
         MainActor.assumeIsolated {
@@ -1241,13 +1207,7 @@ func runMain() -> Never {
             // The runs beside this one, for the strip at the top and for looking at them again.
             openRunLibrary(beside: outDir, live: true)
         }
-        let binary = useDashboard ? dashboardBinary() : nil
-        if binary != nil || useRemote {
-            if useDashboard, binary == nil { Swift.print("! " + noDashboardProgram + ": the run is told to the remote alone") }
-            runUnderDashboardProgram(binary, errorLog: "\(outDir)/capture.log", runAll)
-        }
-        outputView = .plain
-        print("! " + noDashboardProgram + ": the run is shown as the plain log")
+        runWithLink(runAll)
     }
     openLog(in: outDir)
     runAll()

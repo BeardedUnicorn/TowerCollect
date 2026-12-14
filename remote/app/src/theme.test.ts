@@ -13,7 +13,7 @@ test('the stylesheet and the charts have one set of colours', () => {
 test('every colour the tool can name is drawn', () => {
   // The terminal's palette is the list of names; a frame of the kept stream may use any of them.
   for (const name of Object.keys(palette)) expect(named[name], name).toMatch(/^#[0-9a-f]{6}$/);
-  const frames = readFileSync(resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson'), 'utf8');
+  const frames = readFileSync(resolve(process.cwd(), '../protocol/fixtures/play320.ndjson'), 'utf8');
   for (const [, name] of frames.matchAll(/"c":\s*"([^"]+)"/g)) expect(named[name], name).toBeDefined();
   expect(colour('nothing of the kind')).toBe(chrome.text);
 });

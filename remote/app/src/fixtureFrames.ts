@@ -1,4 +1,4 @@
-// A kept stream of the dashboard's frames (dashboard/testdata/play320.ndjson), read apart.
+// A kept stream of the dashboard's frames (remote/protocol/fixtures/play320.ndjson), read apart.
 
 import type { DashHello, DashLog, DashPanels, DashStatus, DashViewFrame } from '@towercollect/protocol';
 

@@ -19,8 +19,42 @@ import Synchronization
 
 /// Everything that changes the model says so here: each link sends what has changed.
 @MainActor func modelChanged() {
-    dashboardLink?.dirty = true
     remoteLink?.dirty = true
+}
+
+/// Whether what is drawn from the frames may move: not under --no-motion, NO_COLOR or a
+/// reduced-motion setting.
+var dashboardMotion: Bool {
+    !(options.noMotion || environment["NO_COLOR"] != nil || environment["TOWER_REDUCE_MOTION"] == "1")
+}
+
+/// Runs `work` on its own thread with the run told to the Mac agent (--remote), and never
+/// returns: when the work ends the program does, its closing lines printed as it goes. The main
+/// thread serves the main queue, where the model is kept and the agent told of it; the link to
+/// the agent ends the program once the work has ended and its last frames are sent.
+///
+/// (Until 2026-12-14 this also started the terminal dashboard's program, in Go, and the model
+/// was told to that as well. The Mac app draws the same frames.)
+func runWithLink(_ work: @escaping @Sendable () -> Void) -> Never {
+    atexit { printClosingLines() }
+    let thread = Thread {
+        autoreleasepool { work() }
+        endProgram(0)
+    }
+    // The capture code ran on the main thread before, with its 8 MB stack: Vision and the
+    // glyph matcher go deep.
+    thread.stackSize = 64 << 20
+    // It works the game: its looks and clicks are what a wave waits on.
+    thread.qualityOfService = .userInitiated
+    MainActor.assumeIsolated {
+        if let path = options.remote {
+            let remote = RemoteLink(path: path)
+            remoteLink = remote
+            remote.start()
+        }
+    }
+    thread.start()
+    while true { CFRunLoopRun() }
 }
 
 /// What a stop, a pause or a resume asked for does, from the dashboard's keys or the phone's
@@ -290,15 +324,15 @@ final class RemoteLink {
 
     private func tick() {
         // A viewer nobody but the agent was shown, and no agent: there is nobody to be here for.
-        if dashboardModel.browsing, dashboardLink == nil, patience.givenUp(at: Date()) { requestStop() }
+        if dashboardModel.browsing, patience.givenUp(at: Date()) { requestStop() }
         if dirty || Date().timeIntervalSince(lastFlush) >= 1 { flush() }
     }
 
     private func flush() {
         let live = dashboardModel
         guard socket >= 0 else {
-            // With no dashboard, this link is what ends the program when the work has.
-            if live.finished, dashboardLink == nil { finish() }
+            // This link is what ends the program when the work has.
+            if live.finished { finish() }
             return
         }
         // An agent that is not reading is not sent more to hold: the next tick tries again.
@@ -319,7 +353,7 @@ final class RemoteLink {
             flush(&viewer, live: live, others: viewers.indices.contains { $0 != index && viewers[$0].scope.run != nil })
             viewers[index] = viewer
         }
-        if live.finished, dashboardLink == nil { finish() }
+        if live.finished { finish() }
     }
 
     /// Sends one viewer what has changed for it. `others`: another of the agent's viewers has a
@@ -329,8 +363,8 @@ final class RemoteLink {
         if let run = viewer.scope.run {
             if let opened = runLibrary?.open(run) { model = opened } else { viewer.scope.run = nil }
         }
-        // (A run the terminal's own dashboard, or the agent's other viewer, has opened is left to it.)
-        if viewer.scope.run == nil, dashboardLink?.openRun == nil, !others { runLibrary?.close() }
+        // (A run the agent's other viewer has opened is left to it.)
+        if viewer.scope.run == nil, !others { runLibrary?.close() }
         model.now = live.now
         viewer.scope.settle(battles: model.battles.count)
         // The agent's screen has its frames inside a line of its own; the phone's go as they are.

@@ -1,7 +1,6 @@
-// The terminal dashboard's keys, in the Mac app: what each does to what is shown, and what it asks
-// of the tool. It is dashboard/internal/ui/model.go's `key`, line for line where the two can be the
-// same, so a key does in the window what it does in the terminal; keys.test.ts holds it to that
-// file's own tests (model_test.go).
+// The dashboard's keys, in the Mac app: what each does to what is shown, and what it asks of the
+// tool. They are the keys of the terminal dashboard there was until 2026-12-14 (a program in Go),
+// kept as they were; keys.test.ts holds them to that program's own tests.
 //
 // Where the window differs: q stops nothing (the tool is stopped by its button, which asks first);
 // p and u pause and resume by the commands the phone sends, so they are answered and logged; the log
@@ -15,7 +14,7 @@ export const logAll: LogFilter = 0;
 export const logReaders: LogFilter = 1;
 export const logOff: LogFilter = 2;
 
-/// What the keys have chosen (model.go's UI, less the terminal's size and scrolling).
+/// What the keys have chosen.
 export interface DashUi {
   /// The view chosen, or null for the one the tool says to show first.
   chosen: number | null;
@@ -65,13 +64,13 @@ export function placeOf(hello: DashHello | null, view: number): [number, number]
 }
 
 /// The tool's answer to the asking with `seq`: what it put right (a type or row out of range) is
-/// taken, as model.go takes it, when it answers the newest asking.
+/// taken, when it answers the newest asking.
 export function answered(ui: DashUi, show: DashShow, askedSeq: number): DashUi {
   if (show.seq !== askedSeq || show.view !== (ui.chosen ?? show.view)) return ui;
   return { ...ui, capture: show.capture, infoType: show.infoType, trendSection: show.trendSection, pick: show.pick };
 }
 
-/// A key as KeyboardEvent.key says it, as model.go names it.
+/// A key as KeyboardEvent.key says it, under the name the keys below go by.
 export function keyName(key: string): string {
   switch (key) {
     case 'ArrowLeft': return 'left';
@@ -171,7 +170,7 @@ export function dashKey(key: string, before: DashUi, hello: DashHello | null, st
   }
 }
 
-/// Whether a line of the run's log is shown under the filter (model.go's `shows`).
+/// Whether a line of the run's log is shown under the filter.
 export function logShows(filter: LogFilter, line: { kind: string; text: string }): boolean {
   if (filter !== logReaders) return filter !== logOff;
   return line.kind === 'vote' || line.kind === 'learned' || (line.kind === 'wave' && line.text.includes('vote'));
