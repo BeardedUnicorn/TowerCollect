@@ -11,7 +11,13 @@
 set -e
 # (CDPATH cleared: with it set, cd prints the folder it went to, and that went into $here too.)
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-swift build -c release --package-path "$here" >&2
+# While another capture is running, the build gives way to it: a build at full speed once
+# stalled its text recognition. Run alone, it builds at full speed.
+if pgrep -x towercollect >/dev/null 2>&1; then
+    taskpolicy -b swift build -c release --package-path "$here" >&2
+else
+    swift build -c release --package-path "$here" >&2
+fi
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
 # The dashboard is a program of its own (dashboard/, in Go): built here when its sources are
@@ -34,16 +40,20 @@ fi
 # folder's packages (pnpm install); without them, --upgrades says so and the rest works as before.
 table="$here/in-run-upgrades.json"
 if [ ! -f "$table" ] || [ "$here/in-run-upgrades.ts" -nt "$table" ] || [ "$here/node_modules/.modules.yaml" -nt "$table" ]; then
-    node "$here/node_modules/tsx/dist/cli.mjs" "$here/in-run-upgrades.ts" "$table" >&2 \
-        || echo "capture: the in-run upgrade table could not be written (node and pnpm install are needed); --upgrades will not work." >&2
+    node "$here/node_modules/tsx/dist/cli.mjs" "$here/in-run-upgrades.ts" "$table" >&2 || {
+        if [ -f "$table" ]; then echo "capture: the in-run upgrade table could not be written again (node and pnpm install are needed); --upgrades uses the one written before." >&2
+        else echo "capture: the in-run upgrade table could not be written (node and pnpm install are needed); --upgrades will not work." >&2; fi
+    }
 fi
 
 # The perk catalog (the names a capture records perks by) comes from the SDK the same way, by perks.ts.
 # Without it the perks are still recorded, with the text as it was read and no catalog index.
 perks="$here/perks.json"
 if [ ! -f "$perks" ] || [ "$here/perks.ts" -nt "$perks" ] || [ "$here/node_modules/.modules.yaml" -nt "$perks" ]; then
-    node "$here/node_modules/tsx/dist/cli.mjs" "$here/perks.ts" "$perks" >&2 \
-        || echo "capture: the perk catalog could not be written (node and pnpm install are needed); perks will be recorded as read, unnamed." >&2
+    node "$here/node_modules/tsx/dist/cli.mjs" "$here/perks.ts" "$perks" >&2 || {
+        if [ -f "$perks" ]; then echo "capture: the perk catalog could not be written again (node and pnpm install are needed); the one written before is used." >&2
+        else echo "capture: the perk catalog could not be written (node and pnpm install are needed); perks will be recorded as read, unnamed." >&2; fi
+    }
 fi
 
 # The cards (which card preset has Second Wind and Demon Mode) and the battle conditions (the rows of
@@ -54,8 +64,10 @@ for catalog in "$here/cards.json" "$here/battle-conditions.json"; do
     if [ ! -f "$catalog" ] || [ "$here/names.ts" -nt "$catalog" ] || [ "$here/node_modules/.modules.yaml" -nt "$catalog" ]; then names_new=1; fi
 done
 if [ "$names_new" = 1 ]; then
-    node "$here/node_modules/tsx/dist/cli.mjs" "$here/names.ts" "$here" >&2 \
-        || echo "capture: the card and battle-condition catalogs could not be written (node and pnpm install are needed)." >&2
+    node "$here/node_modules/tsx/dist/cli.mjs" "$here/names.ts" "$here" >&2 || {
+        if [ -f "$here/cards.json" ] && [ -f "$here/battle-conditions.json" ]; then echo "capture: the card and battle-condition catalogs could not be written again (node and pnpm install are needed); the ones written before are used." >&2
+        else echo "capture: the card and battle-condition catalogs could not be written (node and pnpm install are needed)." >&2; fi
+    }
 fi
 
 # Awake for as long as this script lives. The tool is not run under caffeinate, so that the
@@ -65,16 +77,36 @@ caffeinate -dim -w $$ &
 # Ctrl-C and a hang-up reach the tool too; it ends the run itself, and this script waits for it.
 # (A handler, not '': an ignored signal would be ignored by the tool as well.)
 trap : INT HUP
+# A terminate sent to this script alone (kill <pid>, not to its group) is passed on to the tool,
+# which stops as it does for Ctrl-C; the script then ends with it rather than starting it again.
+# The tool is run in the background and waited for, because a signal's handler runs only once
+# the command in the foreground has ended. It keeps the terminal: with no job control it stays
+# in the terminal's process group, and its standard input is given back to it by hand (fd 3).
+child=
+stopping=
+trap 'stopping=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' TERM
+exec 3<&0
 
 crashes=0   # starts again, in all
 recent=0    # inside the ten minutes that began at $since
 since=0
 reason=crash
 while :; do
+    [ -z "$stopping" ] || exit 143
     set +e
-    TOWER_CAPTURE_RELAUNCH=$crashes TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@"
+    TOWER_CAPTURE_RELAUNCH=$crashes TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@" <&3 3<&- &
+    child=$!
+    wait "$child"
     status=$?
+    # A signal this script has a handler for ends the wait early, with the tool still running:
+    # it is waited for again until it has ended.
+    while kill -0 "$child" 2>/dev/null; do
+        wait "$child"
+        status=$?
+    done
+    child=
     set -e
+    [ -z "$stopping" ] || exit $status
     # Above 128 the tool was ended by a signal. Hang-up, interrupt, kill and terminate are
     # someone stopping it (1, 2, 9, 15); anything else is a crash. 75 is the tool asking to be started
     # again because its text recognition stopped working.
