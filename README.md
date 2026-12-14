@@ -103,6 +103,17 @@ begins the waits again), and the start after an outage reads on the CPU
 phone is told once that text recognition is out and once that the tool reads again, not at each
 start. `tools/capture-loop-test.sh` runs the loop against a stand-in for the tool.
 
+A tool that hangs does not exit, so `./capture` has nothing to start again: that is the agent's
+to see (since 2026-12-14). The tool says every ten seconds that it is going (a `beat` on the line
+to the agent), with how long since its capture thread last showed it was, which it does at every
+wait and every look. The agent takes a capture to have stopped answering when no beat has come
+for half a minute, or when they come and the capture thread has not moved for three minutes while
+the run says it is capturing. It says so once, on the phone and in its log. After five minutes of
+it, a capture the agent started is asked to stop, ended if it does not hear, and started again
+with what it was started with, told that it is a start again (`"reason": "stalled"`), so that it
+does not repeat what its options asked for once. A capture started in a terminal is said, and left
+to its player. A tool older than this sends no beat and is not watched.
+
 A game whose window is gone (quit, or minimised) is looked for twice a second; after ten minutes
 without it the run ends with a `windowGone` event. A folder a start makes and writes nothing into
 (a probe, a start that finds no game) is taken away again when the tool ends.

@@ -71,6 +71,7 @@ struct Look: Sendable {
 }
 
 func look() -> Look? {
+    stampAlive()
     let clock = TimedScope("look (a whole window read)"); defer { clock.end() }
     guard let window = findWindow(owner: options.app), let image = picture(of: window) else { return nil }
     clickWindow = window
@@ -133,7 +134,24 @@ struct SpeedWatch {
 }
 
 /// Looks for a request to stop: Escape held for a second, whichever app is in front.
+/// When the capture thread last showed it was going on (the system's uptime, in nanoseconds):
+/// stamped at every wait and every look. The link to the agent says how old it is every ten
+/// seconds (`RemoteBeat`). A thread held in a call that never comes back stops stamping, which is
+/// how the agent tells a tool that is stuck from one that is quiet: it sends only what changes,
+/// and a run with nothing new looked the same as one that had hung.
+let captureAliveAt = Atomic<UInt64>(0)
+
+func stampAlive() { captureAliveAt.store(DispatchTime.now().uptimeNanoseconds, ordering: .relaxed) }
+
+/// How long since the capture thread last showed it was going on, in seconds; nil before it has.
+func captureLoopAge(now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Double? {
+    let stamped = captureAliveAt.load(ordering: .relaxed)
+    guard stamped > 0 else { return nil }
+    return now >= stamped ? Double(now - stamped) / 1e9 : 0
+}
+
 func pollStop() {
+    stampAlive()
     if CGEventSource.keyState(.combinedSessionState, key: 53) {
         if escapeHeldSince == nil { escapeHeldSince = Date() }
         if Date().timeIntervalSince(escapeHeldSince!) >= 1, !stopRequested {

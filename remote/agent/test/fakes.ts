@@ -8,7 +8,7 @@ import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
-import { LineSplitter } from '../src/rules.ts';
+import { LineSplitter, type StallTimes } from '../src/rules.ts';
 import type { Read, Store } from '../src/store.ts';
 
 export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -124,9 +124,13 @@ export class FakeStore implements Store {
 
 export class FakeChild implements Child {
   stopped = false;
+  killed = false;
+  /// A tool that has hung does not stop when asked: only when it is ended.
+  deaf = false;
   private over!: (how: Ended) => void;
   ended = new Promise<Ended>((done) => { this.over = done; });
-  stop() { this.stopped = true; this.end({ code: null, signal: 'SIGTERM' }); }
+  stop() { this.stopped = true; if (!this.deaf) this.end({ code: null, signal: 'SIGTERM' }); }
+  kill() { this.killed = true; this.end({ code: null, signal: 'SIGKILL' }); }
   end(how: Partial<Ended>) { this.over({ code: null, signal: null, words: null, ...how }); }
 }
 
@@ -137,7 +141,7 @@ export class FakeMachine implements Machine {
   whyNoViewer: string | null = null;
   /// How long the history takes to read (the tool reads every run's folder).
   historyMs = 0;
-  captures: Array<FakeChild & { args: string[] }> = [];
+  captures: Array<FakeChild & { args: string[]; again?: { starts: number; reason: string } }> = [];
   viewers: FakeChild[] = [];
   presets() { return this.upgradePresets; }
   /// What the game's export says (--catalog-json), and how often it was asked.
@@ -151,7 +155,7 @@ export class FakeMachine implements Machine {
   }
   noViewer() { return this.whyNoViewer; }
   startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
-  startCapture(args: string[]) { const child = Object.assign(new FakeChild(), { args }); this.captures.push(child); return child; }
+  startCapture(args: string[], again?: { starts: number; reason: string }) { const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }
   openGame() {}
   async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
 }
@@ -171,7 +175,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

@@ -685,7 +685,13 @@ export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | 
 /// is sent it, the run's log among them. Passed to the dashboard program as it is.
 export interface SocketTerminal { type: 'terminal'; frame: SocketFrame | DashLog }
 
-export type FromTool = SocketHello | SocketStatus | SocketEvent | SocketReply | SocketCatalog | SocketFrame | SocketTerminal;
+/// From towercollect, every ten seconds whether or not anything has changed: that it is going,
+/// and how long since its capture thread last showed it was (`loopAge`, in seconds; absent from a
+/// replay, a viewer of past runs, and a capture not yet begun). A tool older than 2026-12-14
+/// sends none, and is not watched.
+export interface SocketBeat { type: 'beat'; loopAge?: number | null }
+
+export type FromTool = SocketHello | SocketStatus | SocketEvent | SocketReply | SocketCatalog | SocketFrame | SocketTerminal | SocketBeat;
 
 /// To towercollect: the dashboard's own requests ("ready", "show", "cmd"), with a command's id
 /// and arguments when it is one of the phone's. `viewer: 'terminal'` is the agent's own screen's.

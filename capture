@@ -83,11 +83,15 @@ exec 3<&0
 # third, and every one after that, in seconds. (TOWER_CAPTURE_WAITS names others, for a test.)
 waits="${TOWER_CAPTURE_WAITS:-2 30 120 300}"
 
-starts=0    # starts again, in all
+# (The agent, starting a capture again after one that stopped answering, says so: the tool's
+# first start here is then a start again, with its reason, and does not repeat what the options
+# asked for once. TOWER_CAPTURE_STARTS, TOWER_CAPTURE_REASON.)
+starts=${TOWER_CAPTURE_STARTS:-0}    # starts again, in all
+case $starts in '' | *[!0-9]*) starts=0 ;; esac
 recent=0    # crashes inside the ten minutes that began at $since
 since=0
 outages=0   # recognition outages one after another, each from a tool that read for under ten minutes
-reason=crash
+reason=${TOWER_CAPTURE_REASON:-crash}
 while :; do
     [ -z "$stopping" ] || exit 143
     began=$(date +%s)

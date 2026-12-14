@@ -56,6 +56,13 @@ check "the CPU is for the start after an outage alone" "0 crash 0|1 recognition 
 run 75 75 crash crash 0
 check "outages are not crashes: the status" 0 "$status"
 
+# The agent, starting a capture in place of one that stopped answering, says so: the tool's first
+# start is then a start again, with its reason, and not on the CPU (that is for an outage).
+: > "$work/starts"
+printf '%s\n' 0 > "$work/plan"
+CAPTURE_TEST="$work" TOWER_CAPTURE_TOOL="$work/tool" TOWER_CAPTURE_STARTS=2 TOWER_CAPTURE_REASON=stalled "$here/capture" < /dev/null > /dev/null 2> "$work/said" || true
+check "a start in place of a capture that stopped answering is a start again" "2 stalled 0" "$(paste -sd'|' - < "$work/starts")"
+
 # An error the tool reports itself ends the run with its status, and is not started again.
 run 3 0
 check "an error of the tool's own ends the run" "3 1" "$status $(wc -l < "$work/starts" | tr -d ' ')"

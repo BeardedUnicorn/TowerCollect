@@ -21,7 +21,13 @@ export interface Child {
   /// Never rejects.
   ended: Promise<Ended>;
   stop(): void;
+  /// Ends it without asking: for one that has not stopped when asked (a tool that has hung).
+  kill?(): void;
 }
+
+/// A capture started in place of one the agent stopped: how many starts there have been, and why
+/// (the tool is told it is a start again, and does not repeat what its options asked for once).
+export interface StartedAgain { starts: number; reason: string }
 
 export interface Machine {
   host: string;
@@ -34,7 +40,7 @@ export interface Machine {
   /// Why a viewer of the past runs cannot be started, or null when it can.
   noViewer(): string | null;
   startViewer(): Child;
-  startCapture(args: string[]): Child;
+  startCapture(args: string[], again?: StartedAgain): Child;
   openGame(): void;
   /// Runs the tool once to switch the game's card preset at its main menu.
   switchCards(name: string): Promise<{ done: boolean; message: string; cardPreset?: string; presets: string[] }>;
@@ -174,7 +180,7 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
       return { ended: ending(child, () => lastWords(printed)), stop: () => { child.kill('SIGTERM'); } };
     },
 
-    startCapture(args) {
+    startCapture(args, again) {
       mkdirSync(support, { recursive: true });
       const file = `${support}/capture-launch.log`;
       if (existsSync(file) && statSync(file).size > 5 << 20) renameSync(file, `${file}.1`);
@@ -182,7 +188,9 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
       const from = statSync(file).size;
       const log = openSync(file, 'a');
       // (In a group of its own: Ctrl-C in the agent's terminal is for the agent alone.)
-      const child = spawn(process.env.TOWER_REMOTE_CAPTURE ?? `${repo}/capture`, args, { cwd: repo, stdio: ['ignore', log, log], detached: true });
+      // (A start in place of a capture that stopped answering is said to ./capture, which says it to the tool.)
+      const env = again ? { ...process.env, TOWER_CAPTURE_STARTS: String(again.starts), TOWER_CAPTURE_REASON: again.reason } : process.env;
+      const child = spawn(process.env.TOWER_REMOTE_CAPTURE ?? `${repo}/capture`, args, { cwd: repo, stdio: ['ignore', log, log], detached: true, env });
       closeSync(log);
       const ended = ending(child, () => lastWords(addedSince(file, from)));
       return {
@@ -193,6 +201,16 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
           if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
           try {
             process.kill(-child.pid, 'SIGINT');
+          } catch {
+            // It has ended meanwhile.
+          }
+        },
+        // To all of its group too: ./capture ends with the tool, and does not start it again
+        // (a tool that was killed was stopped by somebody).
+        kill: () => {
+          if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+          try {
+            process.kill(-child.pid, 'SIGKILL');
           } catch {
             // It has ended meanwhile.
           }

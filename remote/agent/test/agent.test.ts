@@ -766,3 +766,60 @@ test('the Mac app has every run there is, and the phones the newest two hundred'
   assert.equal((local.get(`history/${name(0)}`) as { id: string }).id, name(0));
   await agent.leave();
 });
+
+test('a capture that stops answering is said once, and one the agent started is stopped and started again', async () => {
+  // (The times of the watch, made short: silent after 80 ms, started again after 150 ms of it.)
+  const stallTimes = { silentMs: 80, stuckMs: 400, restartMs: 150, stopMs: 60, everyMs: 20 };
+  const all = await anAgent(() => {}, { stallTimes });
+  const { agent, machine, said, socketFile, tap } = all;
+  // (What is left for the phones is read afresh each time: `all.pushed`.)
+  const alerts = (title: RegExp) => all.pushed.filter((note) => title.test(note.title ?? '')).length;
+  await all.phone(true);
+  await tap('start', { kind: 'battle', tier: 7, when: 'now', on: true });
+  assert.equal(machine.captures.length, 1);
+  const tool = await aTool(socketFile, 'capture', 77);
+  await tool.say({ type: 'remoteStatus', status });
+  // It beats, and is watched from its first heartbeat; while they come nothing is said.
+  for (let beats = 0; beats < 4; beats += 1) await tool.say({ type: 'beat', loopAge: 0.2 });
+  assert.ok(!said.some((line) => /stopped answering/.test(line)));
+  // The heartbeat stops (the tool has hung: it does not hear a stop either).
+  machine.captures[0].deaf = true;
+  await pause(140);
+  assert.equal(said.filter((line) => /the capture has stopped answering: nothing has been heard/.test(line)).length, 1);
+  assert.equal(alerts(/stopped answering/), 1);
+  // Still silent: it is asked to stop, does not, is ended, and a capture is started in its place,
+  // told that it is a start again so that it does not end the battle it finds for the one asked for.
+  await pause(400);
+  assert.ok(machine.captures[0].stopped && machine.captures[0].killed);
+  assert.equal(machine.captures.length, 2);
+  assert.deepEqual(machine.captures[1].args, machine.captures[0].args);
+  assert.deepEqual(machine.captures[1].again, { starts: 1, reason: 'stalled' });
+  // The alert was the one: the stop it made itself is not "the capture stopped".
+  assert.equal(alerts(/the capture stopped/), 0);
+  assert.equal(alerts(/stopped answering/), 1);
+  await tool.gone();
+  await agent.leave();
+});
+
+test('a capture started in a terminal that stops answering is said, and left to its player', async () => {
+  const stallTimes = { silentMs: 150, stuckMs: 400, restartMs: 100, stopMs: 60, everyMs: 20 };
+  const { agent, machine, said, socketFile } = await anAgent(() => {}, { stallTimes });
+  const tool = await aTool(socketFile, 'capture', 78);
+  await tool.say({ type: 'remoteStatus', status });
+  await tool.say({ type: 'beat', loopAge: 0.2 });
+  await pause(400);
+  assert.equal(said.filter((line) => /the capture has stopped answering: /.test(line)).length, 1);
+  assert.equal(machine.captures.length, 0);
+  // It answers again: said, and watched afresh.
+  await tool.say({ type: 'beat', loopAge: 0.2 });
+  await pause(40);
+  assert.ok(said.some((line) => /the capture answers again/.test(line)));
+  // A tool that never beats (an older one) is never said to have stopped.
+  await tool.gone();
+  const old = await aTool(socketFile, 'capture', 79);
+  await old.say({ type: 'remoteStatus', status });
+  await pause(300);
+  assert.equal(said.filter((line) => /the capture has stopped answering: /.test(line)).length, 1);
+  await old.gone();
+  await agent.leave();
+});

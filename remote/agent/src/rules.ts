@@ -478,6 +478,33 @@ export function outageNews(outage: Outage | null, what: 'failing' | 'relaunched'
   return outage === null ? { outage: { since: now, lastBad: now }, say: 'out' } : { outage: { ...outage, lastBad: now }, say: null };
 }
 
+// MARK: - A capture that has stopped answering
+
+/// How the agent watches a capture by its heartbeat (`SocketBeat`, every ten seconds): how long
+/// without one is silence, how old the capture thread's own stamp may be before it is stuck (a
+/// set-up or a long list filmed is well under this), how long a stall must last before the
+/// capture is stopped and started again, how long it is given to stop when asked before it is
+/// ended, and how often the agent looks.
+export interface StallTimes { silentMs: number; stuckMs: number; restartMs: number; stopMs: number; everyMs: number }
+export const stallTimes: StallTimes = { silentMs: 30_000, stuckMs: 180_000, restartMs: 5 * 60_000, stopMs: 15_000, everyMs: 10_000 };
+
+/// The last heartbeat heard: when, and how old the capture thread's stamp was then.
+export interface Beat { at: number; loopAge: number | null }
+
+/// Whether a capture has stopped answering, and how: 'silent' when no heartbeat has come for too
+/// long (the tool's main thread is held, or the tool is gone without its socket closing), 'stuck'
+/// when they come and the capture thread has not moved (held in a call that does not return).
+/// Null while it answers, and before its first heartbeat: an older tool sends none. `capturing`
+/// is whether the run says it is capturing: one that is paused, starting or stopping has a
+/// capture thread that waits, and is not stuck.
+export function stallOf(beat: Beat | null, capturing: boolean, now: number, times: StallTimes = stallTimes): { kind: 'silent' | 'stuck'; forMs: number } | null {
+  if (!beat) return null;
+  const quiet = now - beat.at;
+  if (quiet >= times.silentMs) return { kind: 'silent', forMs: quiet };
+  const age = beat.loopAge === null ? null : beat.loopAge * 1000 + quiet;
+  return capturing && age !== null && age >= times.stuckMs ? { kind: 'stuck', forMs: age } : null;
+}
+
 /// What is wrong with a run, by its status: null when nothing is. (A paused run has no new wave to come.)
 export function troubleOf(status: RemoteStatus): Trouble | null {
   if (status.recogniserFailing) return 'reader';

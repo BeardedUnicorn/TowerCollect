@@ -33,8 +33,8 @@ import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
 import {
-  PushPace, Throttle, captureArguments, filled, markLive, otherMac, outageNews, phoneName, presetAsked, refusal, safeKey, startAsked, statusNews,
-  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Outage, type StartAsked,
+  PushPace, Throttle, captureArguments, filled, markLive, otherMac, outageNews, phoneName, presetAsked, refusal, safeKey, stallOf, stallTimes, startAsked, statusNews,
+  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type Outage, type StallTimes, type StartAsked,
 } from './rules.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -58,6 +58,8 @@ export interface Parts {
   pushWaitMs?: number;
   /// How long the capture tool is given to say how a command went (three minutes).
   toolWaitMs?: number;
+  /// How a capture is watched by its heartbeat (rules.ts `stallTimes`).
+  stallTimes?: StallTimes;
   /// The tool's terminal viewer: the Mac app's dashboard (macViewer.ts), when there is one.
   terminal?: TerminalViewer;
 }
@@ -183,6 +185,15 @@ export class Agent {
   private statusSaid: RemoteStatus | null = null;
   /// A recognition outage the phones have been told of, until they are told it is over.
   private outage: Outage | null = null;
+  /// The capture's last heartbeat (none from a tool that sends none, and none yet from one just
+  /// attached), and, while it has stopped answering, since when.
+  private beat: Beat | null = null;
+  private stall: { since: number } | null = null;
+  /// The arguments the capture in hand was started with, and how many times it has been started
+  /// again in place of one that stopped answering.
+  private captureArgs: string[] | null = null;
+  private captureStarts = 0;
+  private restarting = false;
   private waveSeen = '';
   private runs: RunSummary[] = [];
   private runsSaid = -1;
@@ -249,6 +260,8 @@ export class Agent {
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
     // The game writes its export every five minutes while it runs: read again as often.
     this.every(5 * minute, () => void this.readExport('every five minutes'));
+    // A capture is watched by its heartbeat: one that stops answering is said, and started again.
+    this.every((this.parts.stallTimes ?? stallTimes).everyMs, () => this.watchCapture());
   }
 
   /// The phone link is on: this is the database from now on. (One there before is let go first.)
@@ -708,6 +721,10 @@ export class Agent {
       case 'event':
         void this.tellEvent(message.event);
         break;
+      case 'beat':
+        // The capture says it is going on (a viewer of past runs has nothing to hang in).
+        if (tool.mode === 'capture') this.beat = { at: Date.now(), loopAge: typeof message.loopAge === 'number' ? message.loopAge : null };
+        break;
       case 'reply': {
         const timer = this.inHand.get(message.id);
         // Not waited for: the phone has been told it failed, or it is no command of the phone's.
@@ -811,6 +828,9 @@ export class Agent {
 
   private toolGone(tool: AttachedTool, by: SocketHello | null) {
     this.frames.clear();
+    // (A heartbeat is the tool's that sent it: the next tool's first is waited for.)
+    this.beat = null;
+    this.stall = null;
     // (A tool that took its place is shown as it is attached.)
     if (!by) {
       this.parts.terminal?.shown(null);
@@ -903,18 +923,28 @@ export class Agent {
     // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
     // it is there to watch the game as it stands, and starts nothing.)
     if (asked.tier !== null) this.machine.openGame();
+    this.captureStarts = 0;
+    this.launch(args, id);
+  }
+
+  /// Starts ./capture with `args`, and takes its end. `id` is the command that asked for it (none
+  /// for a start in place of a capture that stopped answering: `again` says so to the tool).
+  private launch(args: string[], id: string | null, again?: { starts: number; reason: string }) {
     const began = Date.now();
-    const capture = this.machine.startCapture(args);
+    const capture = this.machine.startCapture(args, again);
     this.capture = capture;
-    this.starting = {
-      id,
-      // The build, the game's start and the main menu can take a while.
-      timer: setTimeout(() => {
-        if (this.starting?.id !== id) return;
-        this.starting = null;
-        this.finish(id, 'failed', 'the capture did not start within five minutes: capture-launch.log on the Mac says why');
-      }, 5 * minute),
-    };
+    this.captureArgs = args;
+    if (id !== null) {
+      this.starting = {
+        id,
+        // The build, the game's start and the main menu can take a while.
+        timer: setTimeout(() => {
+          if (this.starting?.id !== id) return;
+          this.starting = null;
+          this.finish(id, 'failed', 'the capture did not start within five minutes: capture-launch.log on the Mac says why');
+        }, 5 * minute),
+      };
+    }
     void capture.ended.then((how) => {
       if (this.capture === capture) this.capture = null;
       if (this.left) return;
@@ -924,16 +954,74 @@ export class Agent {
       if (why) this.notify('TowerCollect: the capture stopped', why);
       // (An outage ends with the capture it was in: the next capture's is told afresh.)
       this.outage = null;
-      if (this.starting?.id === id) {
+      if (id !== null && this.starting?.id === id) {
         clearTimeout(this.starting.timer);
         this.starting = null;
         this.finish(id, 'failed', why ?? 'the capture ended before it started a battle');
       }
       void this.refreshHistory();
       // With the capture gone the runs have no tool to show them: a viewer is started for whoever
-      // is still looking (the Mac app's dashboard, a phone at the graphs).
-      this.settleViewer();
+      // is still looking (the Mac app's dashboard, a phone at the graphs). Not while the capture
+      // is being started again: the next one is on its way.
+      if (!this.restarting) this.settleViewer();
     });
+  }
+
+  // MARK: - A capture that has stopped answering
+
+  /// Looks at the capture's heartbeat (every ten seconds): one that has stopped answering is said,
+  /// once, and after five minutes of it a capture this agent started is stopped and started again.
+  /// A capture started in a terminal is said and left: it is its player's to stop.
+  private watchCapture() {
+    const tool = this.tool;
+    if (this.left || this.restarting || !tool || tool.mode !== 'capture') return;
+    const times = this.parts.stallTimes ?? stallTimes;
+    const now = Date.now();
+    const stalled = stallOf(this.beat, this.status?.state === 'capturing', now, times);
+    if (!stalled) {
+      if (this.stall) {
+        this.log.event('capture', `the capture answers again, after ${lasted(now - this.stall.since)}`);
+        this.notify('TowerCollect: the capture answers again', `It had stopped answering for ${lasted(now - this.stall.since)}.`);
+        this.stall = null;
+      }
+      return;
+    }
+    if (!this.stall) {
+      this.stall = { since: now };
+      const how = stalled.kind === 'silent' ? `nothing has been heard from the tool for ${lasted(stalled.forMs)}` : `the tool has not moved for ${lasted(stalled.forMs)}`;
+      const next = this.capture ? `It is stopped and started again if it stays so for ${lasted(times.restartMs)}.` : 'It was started in a terminal: stop it there and start it again.';
+      this.log.event('capture', `the capture has stopped answering: ${how}`, true);
+      this.notify('TowerCollect: the capture has stopped answering', `${how[0].toUpperCase()}${how.slice(1)}. ${next}`);
+      return;
+    }
+    if (this.capture && now - this.stall.since >= times.restartMs) void this.restartCapture();
+  }
+
+  /// Stops the capture this agent started, which has stopped answering, and starts it again with
+  /// what it was started with. The tool is told it is a start again: it carries on from the
+  /// screen the game is on, and does not repeat what its options asked for once.
+  private async restartCapture() {
+    const capture = this.capture, args = this.captureArgs;
+    if (!capture || !args || this.restarting) return;
+    this.restarting = true;
+    this.log.event('capture', 'the capture has not answered for too long: it is stopped, and started again', true);
+    try {
+      // Asked first, as from the phone; a tool that has hung does not hear, and is ended.
+      if (!(await this.stopCapture((this.parts.stallTimes ?? stallTimes).stopMs))) {
+        capture.kill?.();
+        await Promise.race([capture.ended, new Promise((done) => setTimeout(done, 5_000))]);
+      }
+      this.stopping = null;
+      this.stall = null;
+      this.beat = null;
+      if (this.left || this.capture !== null) return;
+      this.stopViewer();
+      this.captureStarts += 1;
+      this.setCapture('starting', null);
+      this.launch(args, null, { starts: this.captureStarts, reason: 'stalled' });
+    } finally {
+      this.restarting = false;
+    }
   }
 
   // MARK: - Commands

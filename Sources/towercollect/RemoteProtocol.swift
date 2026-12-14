@@ -144,6 +144,17 @@ struct RemoteEvent: Codable, Sendable, Equatable {
     var reason: String? = nil
 }
 
+/// The tool's heartbeat, every `remoteBeatSeconds`: that the thread the link is on is going
+/// (the line itself says that), and how long since the capture thread last showed it was
+/// (`loopAge`, in seconds; left out where there is no capture thread to speak of: a replay, a
+/// viewer of past runs, a capture not yet begun).
+struct RemoteBeat: Codable, Sendable, Equatable {
+    var type = "beat"
+    var loopAge: Double? = nil
+}
+
+let remoteBeatSeconds: TimeInterval = 10
+
 struct RemoteEventLine: Codable, Sendable, Equatable {
     var type = "event"
     var event: RemoteEvent
@@ -264,7 +275,10 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "upgradePreset":
         let to = fields["to"] as? String ?? ""
         said = to.isEmpty ? "No upgrade preset to buy by" : "Buying upgrades by preset \(to)"
-    case "relaunched": said = fields["reason"] as? String == "recognition" ? "The tool was started again after its text recognition stopped" : "The tool was started again after it stopped"
+    case "relaunched":
+        let reason = fields["reason"] as? String
+        said = reason == "recognition" ? "The tool was started again after its text recognition stopped"
+            : reason == "stalled" ? "The tool was started again after it stopped answering" : "The tool was started again after it stopped"
     case "playerPause": said = "The game was paused and set going again"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")

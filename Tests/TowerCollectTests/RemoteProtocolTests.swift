@@ -2,6 +2,7 @@
 // plain figures, the events that are news, and what a stop, a pause and a resume do.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import towercollect
 
@@ -394,5 +395,24 @@ extension RemoteProtocolTests {
         let request = try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"cmd","name":"endBattle","id":"c1","notAfter":1800000180000}"#.utf8))
         #expect(request.notAfter == 1_800_000_180_000)
         #expect(try JSONDecoder().decode(RemoteRequest.self, from: Data(#"{"type":"cmd","name":"pause"}"#.utf8)).notAfter == nil)
+    }
+
+    /// The heartbeat says how long since the capture thread last showed it was going on.
+    @Test func theHeartbeatSaysHowOldTheCaptureThreadsStampIs() throws {
+        // (The stamp is the program's own: this reads it and the line, and does not hold it to a time.)
+        stampAlive()
+        let age = try #require(captureLoopAge())
+        #expect(age >= 0 && age < 5)
+        let stamped = captureAliveAt.load(ordering: .relaxed)
+        #expect(captureLoopAge(now: stamped + 2_500_000_000) == 2.5)
+        // A clock read before the stamp was made is no age below nothing.
+        #expect(captureLoopAge(now: stamped - 1) == 0)
+        #expect(String(decoding: dashboardLine(RemoteBeat(loopAge: 2.5)), as: UTF8.self).contains(#""type":"beat""#))
+        #expect(String(decoding: dashboardLine(RemoteBeat(loopAge: 2.5)), as: UTF8.self).contains(#""loopAge":2.5"#))
+        // A replay or a viewer of past runs has no capture thread: the age is left out.
+        #expect(!String(decoding: dashboardLine(RemoteBeat()), as: UTF8.self).contains("loopAge"))
+        // A start in place of a capture that stopped answering says so to the phone.
+        #expect(remoteEvent("relaunched", ["count": 1, "reason": "stalled"], title: nil)?.title == "The tool was started again after it stopped answering")
+        #expect(remoteEvent("relaunched", ["count": 1, "reason": "stalled"], title: nil)?.reason == "stalled")
     }
 }

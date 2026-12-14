@@ -140,6 +140,7 @@ final class RemoteLink {
     /// Set by everything that changes the model (`modelChanged`).
     var dirty = true
     private var lastFlush = Date.distantPast
+    private var lastBeat = Date.distantPast
     /// The phone's and the agent's screen's, by `RemoteViewerName`.
     private var viewers = RemoteViewerName.allCases.map(RemoteViewer.init)
     /// The run's figures last sent ("remoteStatus", "catalog"), which are no viewer's.
@@ -325,6 +326,13 @@ final class RemoteLink {
     private func tick() {
         // A viewer nobody but the agent was shown, and no agent: there is nobody to be here for.
         if dashboardModel.browsing, patience.givenUp(at: Date()) { requestStop() }
+        // The heartbeat: said whether or not anything has changed, so that the agent can tell a
+        // tool with nothing new from one that has hung (`RemoteBeat`).
+        if socket >= 0, Date().timeIntervalSince(lastBeat) >= remoteBeatSeconds {
+            lastBeat = Date()
+            let capturing = !dashboardModel.replaying && !dashboardModel.browsing
+            send(dashboardLine(RemoteBeat(loopAge: capturing ? captureLoopAge().map { ($0 * 10).rounded() / 10 } : nil)))
+        }
         if dirty || Date().timeIntervalSince(lastFlush) >= 1 { flush() }
     }
 

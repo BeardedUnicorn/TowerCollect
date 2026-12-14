@@ -7,7 +7,7 @@ import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } f
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
-  battleMs, outageNews, outageOverMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
+  battleMs, outageNews, outageOverMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
@@ -577,4 +577,22 @@ test('no more gems may be allowed for a ticket than the limit, whoever asks', ()
   const asked = startAsked('start', { kind: 'tournament', ticketGems: 200 }, false);
   assert.equal(typeof asked === 'string' ? null : asked.ticketGems, 200);
   assert.match(String(startAsked('start', { kind: 'tournament', ticketGems: 500 }, false)), /no more than 200 gems/);
+});
+
+test('a capture has stopped answering when its heartbeat stops, or its capture thread does not move', () => {
+  const t0 = 5_000_000;
+  // Before its first heartbeat nothing is said of it: an older tool sends none.
+  assert.equal(stallOf(null, true, t0), null);
+  // A heartbeat ten seconds ago, the capture thread a second old then: it answers.
+  assert.equal(stallOf({ at: t0, loopAge: 1 }, true, t0 + 10_000), null);
+  // None for half a minute: silent.
+  assert.deepEqual(stallOf({ at: t0, loopAge: 1 }, true, t0 + stallTimes.silentMs), { kind: 'silent', forMs: stallTimes.silentMs });
+  // They come, and the capture thread has not moved for three minutes: stuck.
+  assert.deepEqual(stallOf({ at: t0, loopAge: 175 }, true, t0 + 5_000), { kind: 'stuck', forMs: 180_000 });
+  assert.equal(stallOf({ at: t0, loopAge: 170 }, true, t0 + 5_000), null);
+  // A run that is paused, starting or stopping waits: it is not stuck, though it is silent if its heartbeat stops.
+  assert.equal(stallOf({ at: t0, loopAge: 900 }, false, t0 + 5_000), null);
+  assert.equal(stallOf({ at: t0, loopAge: 900 }, false, t0 + 60_000)?.kind, 'silent');
+  // A replay or a viewer says no age: only silence is judged.
+  assert.equal(stallOf({ at: t0, loopAge: null }, true, t0 + 20_000), null);
 });

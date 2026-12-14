@@ -338,7 +338,8 @@ func runStats() -> Never {
     // working (`RecogniserOutage`): the run's history says so.
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
         let reason = environment["TOWER_CAPTURE_RELAUNCH_REASON"] ?? "crash"
-        let what = reason == "recognition" ? "its text recognition stopped working and it was started again" : "the tool crashed and was started again"
+        let what = reason == "recognition" ? "its text recognition stopped working and it was started again"
+            : reason == "stalled" ? "the tool had stopped answering, and the agent stopped it and started it again" : "the tool crashed and was started again"
         print(timePrefix(stamp()) + warning("\(what) (\(again) so far). It carries on from the screen the game is on."))
         recordEvent("relaunched", ["count": again, "reason": reason])
     }
@@ -447,6 +448,7 @@ func runStats() -> Never {
         return true
     }
     while !stopRequested, deadline.map({ Date() < $0 }) ?? true {
+        stampAlive()
         let playerPaused = pauseRequested
         waitWhilePaused()
         // What the phone asked for since the last look (RemoteCommands.swift).
