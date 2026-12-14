@@ -261,7 +261,9 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
             // Any screen out of a battle that the tool knows its way from (HomeScreens.swift). (The box
             // a battle ended on is left for the run: HOME there would take its RETRY away.)
             switch look()?.screen {
-            case .mainMenu?, .home?:
+            // (A known pop-up too: the heat boxes over a home screen are told as the battle's. The way
+            // home closes it, and refuses a battle under it.)
+            case .mainMenu?, .home?, .battle(_, .some)?:
                 return switchCardPresetAtHome(name)
             default:
                 driver.nextCards = name

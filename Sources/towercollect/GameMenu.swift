@@ -264,7 +264,9 @@ func cardPresetOnce(_ name: String) -> Never {
     guard setWindowLocation != nil else { answer(false, "the tool cannot click in the background on this Mac") }
     clickMode = .background
     guard let first = look() else { answer(false, "the game's window was not found: is the game open on the Mac?") }
-    if case .battle = first.screen { answer(false, "a battle is in progress: the game changes cards only between battles") }
+    // A bare battle is refused here. A known pop-up (the heat boxes over the main menu or the
+    // Tournament page look like the battle's) is closed on the way, and a battle under it refused then.
+    if case .battle(_, nil) = first.screen { answer(false, "a battle is in progress: the game changes cards only between battles") }
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Cards screen did not open") }
     let said = cardSwitchSaid(outcome, name)

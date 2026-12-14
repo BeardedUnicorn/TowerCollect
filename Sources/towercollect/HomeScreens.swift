@@ -83,6 +83,8 @@ struct HomeBox: Sendable {
     var title: String
     var also: String? = nil
     var above: CGFloat = 0.55
+    /// A word that says the box is something else: a battle's pop-up with the same heading.
+    var unless: String? = nil
 }
 
 let homeBoxes = [
@@ -109,7 +111,8 @@ let homeBoxes = [
     HomeBox(name: "Event Information", title: #"^EVENT\s*INFORMATION\b"#),
     HomeBox(name: "Guild Info", title: #"^GUILD\s*INFO$"#),
     HomeBox(name: "Labs", title: #"^LABS$"#),
-    HomeBox(name: "Battle Report", title: #"^Battle\s*Report$"#),
+    // The battle's ROUND STATS has the same first heading: its own title says it is that pop-up.
+    HomeBox(name: "Battle Report", title: #"^Battle\s*Report$"#, unless: #"^ROUND\s*STATS$"#),
     HomeBox(name: "Battle History Info", title: #"^Battle\s*History\s*Info$"#),
 ]
 
@@ -144,6 +147,7 @@ func homeBox(_ words: [Word]) -> HomeBox? {
     homeBoxes.first { box in
         matching(box.title, in: words, { abs($0.box.midX - 0.5) < 0.15 && $0.box.midY > box.above }) != nil
             && (box.also.map { matching($0, in: words) != nil } ?? true)
+            && (box.unless.map { matching($0, in: words) == nil } ?? true)
     }
 }
 

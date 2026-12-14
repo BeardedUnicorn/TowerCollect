@@ -75,6 +75,16 @@ private func screen(_ name: String) throws -> Screen { classify(try words(name))
         #expect(try screen("menu-overheat") == .battle(modal: .none, popUp: tournamentHeatPopUp))
     }
 
+    @Test func roundStatsStaysTheBattlesPopUpThoughItsFirstHeadingIsBattleReport() {
+        // The top of ROUND STATS (the user's picture of 2026-12-03): its "Battle Report" heading is
+        // where the home Battle Report box has its title.
+        let given: [(String, Double, Double)] = [("$ 18.59M", 0.03, 0.066), ("46.11B", 0.07, 0.105), ("ROUND STATS", 0.37, 0.166),
+                                                 ("Battle Report", 0.40, 0.234), ("Game Time", 0.235, 0.272), ("21h 43m 16s", 0.625, 0.272),
+                                                 ("Tier", 0.235, 0.328), ("6", 0.755, 0.328), ("Wave", 0.235, 0.356), ("3049", 0.71, 0.356)]
+        let seen = given.map { Word(text: $0.0, box: CGRect(x: $0.1, y: 1 - $0.2 - 0.009, width: Double($0.0.count) * 0.011, height: 0.018)) }
+        #expect(classify(seen) == .battle(modal: .none, popUp: "Round Stats"))
+    }
+
     @Test func theStepTowardsCardsFromEachKindOfScreen() throws {
         func step(_ name: String, mark: CGPoint? = nil, to tab: HomeTab = .cards) throws -> HomeStep {
             let seen = try words(name)
