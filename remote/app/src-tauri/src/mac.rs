@@ -9,7 +9,12 @@
 // goes on with it), to be found again the next time. The menu bar's item can stop it.
 //
 // Closing the window hides it: the app, the agent and the capture go on, and the Dock or the menu
-// bar shows it again.
+// bar shows it again. The first time, a notification says so.
+//
+// The menus are the Mac's own. The menu bar has the screens (View), the run (Run) and the keys
+// (Help), so what the window does by a key can be found without knowing the key; the menu bar's
+// item has how the run stands and the same few things to do, without the window. What a menu
+// item asks is said to the page (`mac-menu`, the item's id), which does it as its own button would.
 
 use std::fs::{self, OpenOptions};
 use std::net::{SocketAddr, TcpStream};
@@ -20,9 +25,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri_plugin_notification::NotificationExt;
 
 /// What ui.json holds (remote/protocol: MacLinkPlace).
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -155,20 +161,47 @@ fn mac_link_place(agent: State<'_, Agent>) -> Result<Option<Place>, String> {
   Ok(None)
 }
 
-/// The menu bar item's title: how the run stands, in a few words.
+/// The menus' items that change with the run: what the menu bar's item says, and what can be
+/// asked of the run just now.
+pub struct Menus<R: Runtime> {
+  status: MenuItem<R>,
+  pauses: [MenuItem<R>; 2],
+  resumes: [MenuItem<R>; 2],
+  back: MenuItem<R>,
+}
+
+/// The menu bar item's title (how the run stands, in a few words), and with it how the menus
+/// stand: the line at the top of the item's menu, and whether the run can be paused, carried on,
+/// or gone back to from another run.
 #[tauri::command]
-fn mac_tray<R: Runtime>(app: AppHandle<R>, text: String) {
+fn mac_tray<R: Runtime>(app: AppHandle<R>, text: String, line: Option<String>, running: Option<bool>, paused: Option<bool>, away: Option<bool>) {
   if let Some(tray) = app.tray_by_id("main") {
     let _ = tray.set_title(Some(text));
   }
+  if let Some(menus) = app.try_state::<Menus<R>>() {
+    if let Some(line) = line {
+      let _ = menus.status.set_text(line);
+    }
+    let (running, paused) = (running.unwrap_or(false), paused.unwrap_or(false));
+    for item in &menus.pauses {
+      let _ = item.set_enabled(running && !paused);
+    }
+    for item in &menus.resumes {
+      let _ = item.set_enabled(paused);
+    }
+    let _ = menus.back.set_enabled(away.unwrap_or(false));
+  }
 }
 
-/// An alert in the Notification Center: a battle ended, the capture stopped, the reader is failing.
+/// An alert in the Notification Center, under TowerCollect's own name: a battle ended, the capture
+/// stopped, the reader is failing. A click on it brings the app forward, and so its window.
 #[tauri::command]
-fn mac_notify(title: String, body: String) {
-  let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
-  let script = format!("display notification {} with title {}", quoted(&body), quoted(&title));
-  let _ = Command::new("/usr/bin/osascript").args(["-e", &script]).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+fn mac_notify<R: Runtime>(app: AppHandle<R>, title: String, body: String) {
+  notify(&app, &title, &body);
+}
+
+fn notify<R: Runtime>(app: &AppHandle<R>, title: &str, body: &str) {
+  let _ = app.notification().builder().title(title).body(body).show();
 }
 
 fn show<R: Runtime>(app: &AppHandle<R>) {
@@ -202,34 +235,137 @@ pub fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send +
   ]
 }
 
-/// The menu bar item, and the window that hides when it is closed.
+/// What a menu item asks, by its id. The agent's and the app's own are done here; the rest is the
+/// page's to do, and the window is brought forward for what is looked at there.
+fn menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
+  match id {
+    "show" => show(app),
+    "quit" => app.exit(0),
+    "stop" => {
+      stop_agent();
+      app.exit(0);
+    }
+    _ if id.starts_with("screen-") || id.starts_with("text-") || id.starts_with("run-") || id.starts_with("help-") => {
+      if id.starts_with("screen-") || id.starts_with("help-") || id == "run-start" || id == "run-back" {
+        show(app);
+      }
+      let _ = app.emit("mac-menu", id);
+    }
+    _ => {}
+  }
+}
+
+/// The menu bar: the app's own menu, Edit (a field's cut and paste), View (the screens, and the
+/// size of the text), Run, Window and Help.
+fn menu_bar<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<(Menu<R>, MenuItem<R>, MenuItem<R>, MenuItem<R>)> {
+  let item = |id: &str, text: &str, key: Option<&str>| MenuItem::with_id(app, id, text, true, key);
+  let line = || PredefinedMenuItem::separator(app);
+  let own = Submenu::with_items(
+    app,
+    "TowerCollect",
+    true,
+    &[
+      &PredefinedMenuItem::about(app, None, None)?,
+      &line()?,
+      &PredefinedMenuItem::hide(app, None)?,
+      &PredefinedMenuItem::hide_others(app, None)?,
+      &PredefinedMenuItem::show_all(app, None)?,
+      &line()?,
+      &PredefinedMenuItem::quit(app, None)?,
+    ],
+  )?;
+  let edit = Submenu::with_items(
+    app,
+    "Edit",
+    true,
+    &[
+      &PredefinedMenuItem::undo(app, None)?,
+      &PredefinedMenuItem::redo(app, None)?,
+      &line()?,
+      &PredefinedMenuItem::cut(app, None)?,
+      &PredefinedMenuItem::copy(app, None)?,
+      &PredefinedMenuItem::paste(app, None)?,
+      &PredefinedMenuItem::select_all(app, None)?,
+    ],
+  )?;
+  let view = Submenu::with_items(
+    app,
+    "View",
+    true,
+    &[
+      &item("screen-dashboard", "Dashboard", Some("CmdOrCtrl+1"))?,
+      &item("screen-start", "Start", Some("CmdOrCtrl+2"))?,
+      &item("screen-history", "History", Some("CmdOrCtrl+3"))?,
+      &item("screen-agent", "Agent", Some("CmdOrCtrl+4"))?,
+      &item("screen-setup", "Setup", Some("CmdOrCtrl+5"))?,
+      &line()?,
+      &item("text-larger", "Larger Text", Some("CmdOrCtrl+="))?,
+      &item("text-smaller", "Smaller Text", Some("CmdOrCtrl+-"))?,
+      &item("text-actual", "Actual Size", Some("CmdOrCtrl+0"))?,
+      &line()?,
+      &PredefinedMenuItem::fullscreen(app, None)?,
+    ],
+  )?;
+  let pause = item("run-pause", "Pause", None)?;
+  let resume = item("run-resume", "Resume", None)?;
+  let back = item("run-back", "Back to the Capture", None)?;
+  pause.set_enabled(false)?;
+  resume.set_enabled(false)?;
+  back.set_enabled(false)?;
+  let run = Submenu::with_items(app, "Run", true, &[&pause, &resume, &line()?, &item("run-start", "Start a Run…", Some("CmdOrCtrl+N"))?, &back])?;
+  let window = Submenu::with_items(
+    app,
+    "Window",
+    true,
+    &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?, &line()?, &PredefinedMenuItem::close_window(app, None)?],
+  )?;
+  let help = Submenu::with_items(app, "Help", true, &[&item("help-keys", "Keys", Some("CmdOrCtrl+/"))?])?;
+  Ok((Menu::with_items(app, &[&own, &edit, &view, &run, &window, &help])?, pause, resume, back))
+}
+
+/// The menus, the menu bar item, and the window that hides when it is closed.
 pub fn setup<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
   app.manage(Agent::default());
+  let (bar, pause, resume, back) = menu_bar(app)?;
+  app.set_menu(bar)?;
+
+  // The menu bar's item: how the run stands, and the same few things to do without the window.
+  let status = MenuItem::with_id(app, "status", "No capture running", false, None::<&str>)?;
+  let tray_pause = MenuItem::with_id(app, "run-pause", "Pause", false, None::<&str>)?;
+  let tray_resume = MenuItem::with_id(app, "run-resume", "Resume", false, None::<&str>)?;
+  let start = MenuItem::with_id(app, "run-start", "Start a Run…", true, None::<&str>)?;
   let open = MenuItem::with_id(app, "show", "Show TowerCollect", true, None::<&str>)?;
   let leave = MenuItem::with_id(app, "quit", "Quit (the agent and a capture go on)", true, None::<&str>)?;
   let stop = MenuItem::with_id(app, "stop", "Stop the agent and quit", true, None::<&str>)?;
-  let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &leave, &stop])?;
-  let mut tray = TrayIconBuilder::with_id("main").menu(&menu).title("TowerCollect").tooltip("TowerCollect");
-  if let Some(icon) = app.default_window_icon() {
-    tray = tray.icon(icon.clone());
-  }
-  tray
-    .on_menu_event(|app, event| match event.id.as_ref() {
-      "show" => show(app),
-      "quit" => app.exit(0),
-      "stop" => {
-        stop_agent();
-        app.exit(0);
-      }
-      _ => {}
-    })
+  let menu = Menu::with_items(
+    app,
+    &[&status, &PredefinedMenuItem::separator(app)?, &tray_pause, &tray_resume, &start, &PredefinedMenuItem::separator(app)?, &open, &PredefinedMenuItem::separator(app)?, &leave, &stop],
+  )?;
+  // A mark of one colour, which the menu bar draws in its own (light or dark).
+  TrayIconBuilder::with_id("main")
+    .menu(&menu)
+    .icon_templated(tauri::include_image!("icons/tray-template.png"))
+    .title("TowerCollect")
+    .tooltip("TowerCollect")
     .build(app)?;
+  app.manage(Menus { status, pauses: [pause, tray_pause], resumes: [resume, tray_resume], back });
+  // (Every menu's items come here: the menu bar's and the menu bar item's.)
+  app.on_menu_event(|app, event| menu_event(app, event.id.as_ref()));
+
   if let Some(window) = app.get_webview_window("main") {
     let hidden = window.clone();
+    let handle = app.handle().clone();
     window.on_window_event(move |event| {
       if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         let _ = hidden.hide();
+        // Said once, the first time: nothing has stopped, and where the window is to be found.
+        let said = support().join("closed-once");
+        if !said.exists() {
+          let _ = fs::create_dir_all(support());
+          let _ = fs::write(&said, "");
+          notify(&handle, "TowerCollect is still running", "The run goes on with the window closed. The menu bar's item, or the Dock, shows it again.");
+        }
       }
     });
   }

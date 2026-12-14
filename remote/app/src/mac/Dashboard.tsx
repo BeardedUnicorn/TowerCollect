@@ -443,12 +443,14 @@ function Starting({ data }: { data: MacData }) {
   );
 }
 
-export function Dashboard({ data, viewer, onStart, onHistory, state, stale = false }: {
+export function Dashboard({ data, viewer, onStart, onHistory, state, stale = false, keysAsked = 0 }: {
   data: MacData; viewer: MacViewer; onStart?: () => void; onHistory?: () => void;
   /// What the keys have chosen, where the window keeps it (MacApp); else the dashboard's own.
   state?: [DashUi, Dispatch<SetStateAction<DashUi>>];
   /// The agent is not reached: what is shown is the last that was heard, and nothing can be asked.
   stale?: boolean;
+  /// When it changes: the keys are shown (the menu bar's Help asks for them).
+  keysAsked?: number;
 }) {
   const { actions, data: remote } = useRemote();
   const { history } = remote;
@@ -457,6 +459,12 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
   const [ui, setUi] = state ?? own;
   const [help, setHelp] = useState(false);
   const [reveal, setReveal] = useState(0);
+  const keysShown = useRef(keysAsked);
+  useEffect(() => {
+    if (keysAsked === keysShown.current) return;
+    keysShown.current = keysAsked;
+    setHelp(true);
+  }, [keysAsked]);
   const seq = useRef(0);
   const asked = useRef('');
 

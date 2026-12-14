@@ -5,7 +5,8 @@
 
 import { useEffect, useRef } from 'react';
 import type { RemoteData } from '../remote';
-import { standing } from '../standing';
+import { count, figure } from '../blocks/format';
+import { situation, standing } from '../standing';
 import type { MacData } from './macRemote';
 
 export interface Alert { title: string; body: string }
@@ -28,15 +29,37 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   return alerts;
 }
 
+/// How the run stands for the menu bar: the item's title, short, with a sign for the state (a dot
+/// capturing, bars paused, a warning in trouble); the line at the top of its menu, at more length;
+/// and what can be asked of the run just now.
+export interface MenuState { text: string; line: string; running: boolean; paused: boolean; away: boolean }
+
+export function menuState(data: RemoteData, mac: MacData): MenuState {
+  const away = (mac.frames.status?.scope ?? '') !== '';
+  if (!mac.link.up) return { text: '⚠ Agent not reached', line: 'The agent is not reached', running: false, paused: false, away: false };
+  const now = situation(data);
+  const status = now.status;
+  if (!status) {
+    const starting = now.phase === 'starting';
+    return { text: starting ? '○ Starting' : 'TowerCollect', line: starting ? 'A capture is starting' : 'No capture running', running: false, paused: false, away };
+  }
+  const where = status.tier != null ? `T${status.tier}${status.tournament ? '+' : ''}` + (status.wave != null ? ` · ${count(status.wave)}` : '') : standing(data).text;
+  const paused = status.state === 'paused';
+  const trouble = status.recogniserFailing || status.quiet >= 2;
+  const sign = trouble ? '⚠' : paused ? '❙❙' : '●';
+  const long = standing(data).text + (status.coinsPerHour != null ? ` · ${figure(status.coinsPerHour)}/h` : '');
+  return { text: `${sign} ${where}`, line: long, running: now.phase === 'running' || paused, paused, away };
+}
+
 /// In the Mac app: the menu bar's title kept to the run, and the alerts said while the phone link is off.
 export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) {
   const began = useRef(Date.now());
   const last = useRef<{ data: RemoteData; mac: MacData } | null>(null);
-  const title = standing(data).text;
+  const menu = menuState(data, mac);
   useEffect(() => {
     if (!inTheApp) return;
-    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('mac_tray', { text: title })).catch(() => {});
-  }, [title, inTheApp]);
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('mac_tray', { text: menu.text, line: menu.line, running: menu.running, paused: menu.paused, away: menu.away })).catch(() => {});
+  }, [menu.text, menu.line, menu.running, menu.paused, menu.away, inTheApp]);
   useEffect(() => {
     const now = { data, mac };
     const alerts = alertsBetween(last.current, now, began.current);

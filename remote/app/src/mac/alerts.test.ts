@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MacAgentState, RemoteEvent, RemoteStatus } from '@towercollect/protocol';
 import { emptyData, type RemoteData } from '../remote';
-import { alertsBetween } from './alerts';
+import { alertsBetween, menuState } from './alerts';
 import type { MacData } from './macRemote';
 
 const agent = (capture: MacAgentState['capture'], lastExit: string | null = null): MacAgentState => ({
@@ -31,5 +31,29 @@ describe('the Mac app\'s alerts', () => {
     expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
     expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['TowerCollect: text recognition is failing']);
     expect(alertsBetween(look({ capture: 'none' }), look({ capture: 'none' }), 0)).toEqual([]);
+  });
+});
+
+describe('the menu bar\'s item', () => {
+  const run = (part: Partial<RemoteStatus> = {}): RemoteData => ({
+    ...emptyData, connected: true, agent: { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'running' },
+    status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out', updatedAt: 0, battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, tier: 6, wave: 2017, coinsPerHour: 4.8e6, ...part },
+  });
+  const mac = look({}).mac;
+
+  it('says how the run stands in a few characters, with a sign for its state', () => {
+    expect(menuState(run(), mac)).toEqual({ text: '● T6 · 2,017', line: 'Tier 6 · Wave 2,017 · 4.80M/h', running: true, paused: false, away: false });
+    expect(menuState(run({ state: 'paused' }), mac)).toMatchObject({ text: '❙❙ T6 · 2,017', running: true, paused: true });
+    expect(menuState(run({ quiet: 2 }), mac).text).toBe('⚠ T6 · 2,017');
+    expect(menuState(run({ recogniserFailing: true }), mac).text).toBe('⚠ T6 · 2,017');
+  });
+
+  it('says there is no capture, one starting, or no agent, and offers nothing that cannot be done', () => {
+    const idle: RemoteData = { ...run(), agent: { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'none' }, status: null };
+    expect(menuState(idle, mac)).toEqual({ text: 'TowerCollect', line: 'No capture running', running: false, paused: false, away: false });
+    expect(menuState({ ...idle, agent: { ...idle.agent!, capture: 'starting' } }, mac).line).toBe('A capture is starting');
+    expect(menuState(run(), { ...mac, link: { up: false, why: 'gone' } })).toMatchObject({ text: '⚠ Agent not reached', running: false });
+    // Another run looked at: the way back is offered.
+    expect(menuState(run(), { ...mac, frames: { ...mac.frames, status: { scope: 'another run' } as never } }).away).toBe(true);
   });
 });

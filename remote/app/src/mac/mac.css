@@ -128,6 +128,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-header { flex: none; height: 46px; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--surface-1); -webkit-user-select: none; user-select: none; }
 /* In the window the title bar is drawn over the header: room is left for its three buttons. */
 .mac-app.in-window .mac-header { padding-left: 84px; }
+/* (In full screen they are gone, and the header starts at the edge: MacApp.tsx.) */
 .mac-header .mark { width: 20px; height: 20px; pointer-events: none; }
 .mac-header h1 { font: 600 var(--fs-3)/1 var(--display); letter-spacing: 0.02em; cursor: default; }
 .mac-tabs { display: flex; gap: 2px; margin-left: var(--s-3); }

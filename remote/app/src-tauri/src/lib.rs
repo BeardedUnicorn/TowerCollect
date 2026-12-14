@@ -21,8 +21,9 @@ pub fn run() {
       mac::setup(app)?;
       Ok(())
     });
+  // (The alerts of the Mac app, under its own name: mac.rs.)
   #[cfg(desktop)]
-  let builder = builder.invoke_handler(mac::commands());
+  let builder = builder.plugin(tauri_plugin_notification::init()).invoke_handler(mac::commands());
   let app = builder.build(tauri::generate_context!()).expect("error while building tauri application");
   app.run(|_handle, _event| {
     #[cfg(desktop)]

@@ -16,7 +16,7 @@ import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
 import { usualOn } from './runs';
 import { Setup } from './Setup';
-import { useTextSize } from './textSize';
+import { textSizeEvent, useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
 import './mac.css';
 
@@ -239,6 +239,32 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     window.addEventListener('keydown', pressed);
     return () => window.removeEventListener('keydown', pressed);
   }, [setTab]);
+  // What the menus ask (the menu bar's View, Run and Help, and the menu bar item's own): each is
+  // done as its button in the window would do it. In a browser there are no menus, and the keys do.
+  const [keysAsked, setKeysAsked] = useState(0);
+  const asks = useRef<(id: string) => void>(() => {});
+  asks.current = (id) => {
+    const screen = id.startsWith('screen-') ? order.current.find((each) => each.id === id.slice(7)) : undefined;
+    if (screen) setTab(screen.id);
+    else if (id === 'text-larger' || id === 'text-smaller' || id === 'text-actual') window.dispatchEvent(new CustomEvent(textSizeEvent, { detail: id === 'text-larger' ? 1 : id === 'text-smaller' ? -1 : 0 }));
+    else if (id === 'run-pause' && data.link.up) remote.actions.send('pause');
+    else if (id === 'run-resume' && data.link.up) remote.actions.send('resume');
+    else if (id === 'run-start') setTab('start');
+    else if (id === 'run-back') { viewer.step('home'); setTab('dashboard'); }
+    else if (id === 'help-keys') { setTab('dashboard'); setKeysAsked((times) => times + 1); }
+  };
+  // In full screen the window's three buttons are gone, and the header needs no room for them.
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    if (!isMacApp()) return;
+    let gone = false;
+    let stop: (() => void) | undefined;
+    void import('@tauri-apps/api/event').then(({ listen }) => listen<string>('mac-menu', (event) => asks.current(event.payload))).then((unlisten) => { if (gone) unlisten(); else stop = unlisten; }).catch(() => {});
+    const look = () => { void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().isFullscreen()).then((is) => { if (!gone) setFullScreen(is); }).catch(() => {}); };
+    look();
+    window.addEventListener('resize', look);
+    return () => { gone = true; stop?.(); window.removeEventListener('resize', look); };
+  }, []);
   const tabButton = (each: (typeof tabs)[number]) => (
     <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} title={`⌘${screens.indexOf(each) + 1}`} onClick={() => setTab(each.id)}>
       {each.label}{each.id === 'setup' && needed.length > 0 && <i className="setup-dot" role="img" aria-label={`${needed.length} needed`} />}
@@ -249,13 +275,13 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     body = <Setup state={checks.state} failed={checks.failed} checkedAt={checks.checkedAt} actions={setup} onCheck={() => void checks.check()} onDone={() => setTab('dashboard')} />;
   } else if (!data.link.up && !heard) {
     body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
-  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
+  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} keysAsked={keysAsked} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
   else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier) => <Expect tier={tier} history={history} now={Date.now()} />} /></div>;
   else if (tab === 'history') body = <MacHistory shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else body = <AgentScreen remote={remote} data={data} />;
   return (
     <RemoteContext.Provider value={remote}>
-      <div className={'mac-app' + (isMacApp() ? ' in-window' : '')}>
+      <div className={'mac-app' + (isMacApp() && !fullScreen ? ' in-window' : '')}>
         <header className="mac-header" data-tauri-drag-region>
           <Mark />
           <h1 data-tauri-drag-region>TowerCollect</h1>

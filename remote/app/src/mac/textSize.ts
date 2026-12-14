@@ -27,6 +27,10 @@ export function sizeKey(event: { key: string; metaKey: boolean; ctrlKey: boolean
   return null;
 }
 
+/// Said to the window by the menu bar's items (View: Larger Text, Smaller Text, Actual Size): in the
+/// Mac app the menu takes ⌘+, ⌘− and ⌘0 before the page hears them.
+export const textSizeEvent = 'towercollect:textsize';
+
 function apply(size: number) {
   void import('@tauri-apps/api/webview').then(({ getCurrentWebview }) => getCurrentWebview().setZoom(size)).catch(() => {});
 }
@@ -36,17 +40,29 @@ export function useTextSize(inTheApp = isMacApp()) {
     if (!inTheApp) return;
     let size = readKept<number>(key, 1, fits);
     if (size !== 1) apply(size);
-    const pressed = (event: KeyboardEvent) => {
-      const by = sizeKey(event);
-      if (by === null) return;
-      event.preventDefault();
+    // (A key the menu bar has too is heard once: by the menu, or here.)
+    let last = 0;
+    const step = (by: 1 | -1 | 0) => {
+      if (Date.now() - last < 150) return;
+      last = Date.now();
       const next = steppedSize(size, by);
       if (next === size) return;
       size = next;
       apply(size);
       writeKept(key, size);
     };
+    const pressed = (event: KeyboardEvent) => {
+      const by = sizeKey(event);
+      if (by === null) return;
+      event.preventDefault();
+      step(by);
+    };
+    const asked = (event: Event) => {
+      const by = (event as CustomEvent<unknown>).detail;
+      if (by === 1 || by === -1 || by === 0) step(by);
+    };
     window.addEventListener('keydown', pressed);
-    return () => window.removeEventListener('keydown', pressed);
+    window.addEventListener(textSizeEvent, asked);
+    return () => { window.removeEventListener('keydown', pressed); window.removeEventListener(textSizeEvent, asked); };
   }, [inTheApp]);
 }
