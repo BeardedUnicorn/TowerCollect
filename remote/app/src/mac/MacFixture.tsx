@@ -29,11 +29,11 @@ const stamp = (at: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
 };
 /// A battle's course as the tool keeps one: a point in every fifty waves and at its last, here
-/// with its coins earned evenly over its time.
-const courseOf = (waves: number, coins: number, seconds: number): Array<[number, number, number]> =>
+/// with its coins earned evenly over its time, and its cells mostly late in it (as they are).
+const courseOf = (waves: number, coins: number, seconds: number, cells: number): Array<[number, number, number, number]> =>
   [...Array.from({ length: Math.floor(waves / 50) + 1 }, (_, at) => Math.max(1, at * 50)), waves]
     .filter((wave, at, all) => all.indexOf(wave) === at)
-    .map((wave) => [wave, (coins * wave) / waves, (seconds * wave) / waves]);
+    .map((wave) => [wave, (coins * wave) / waves, (seconds * wave) / waves, Math.round(cells * (wave / waves) ** 2)]);
 
 export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
   const started = Date.now() - (43 - index) * (day / 2) - 3_600_000;
@@ -52,12 +52,15 @@ export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
         endedAt: reached, endedBy: 'Ranged', tournament: true, league: 'Gold', rank: 4 + (index % 9), gems: 0, upgradeLevels: 120, upgradeCost: 2e9, realTime: '58m 0s' }],
     };
   }
+  // One run in nine had its recording started again: an hour and a half in, after forty minutes with nothing recorded.
+  const again = index % 9 === 4;
   return {
-    id: stamp(started), folders: [stamp(started)], started, lastAt: started + 4 * 3_600_000, restarts: index % 9 === 4 ? 1 : 0, live: false,
+    id: stamp(started), folders: again ? [stamp(started), stamp(started + 90 * 60_000)] : [stamp(started)], started, lastAt: started + 4 * 3_600_000, restarts: again ? 1 : 0, live: false,
     battles: [{ id: 1, tier, firstWave: 1, lastWave: wave, rows: wave, skipped: 0, began: started, lastAt: started + 4 * 3_600_000, coins: `${(coins / 1e6).toFixed(2)}M`, coinsValue: coins, ...(dissonant ? { dissonant } : {}),
+      ...(again ? { gaps: [[started + 50 * 60_000, started + 90 * 60_000] as [number, number]] } : {}),
       cells: String(600 + index * 11), cellsValue: 600 + index * 11, endedAt: wave, endedBy: index % 3 === 0 ? 'Boss' : 'Ranged', gems: index % 5, upgradeLevels: 300, upgradeCost: 4e9,
       coinsPerHourGame: `${(coins / 4e6).toFixed(2)}M`, cellsPerHourGame: '52.1', gameTime: '17h 40m', realTime: '3h 58m',
-      cardPreset: 'Farming', course: courseOf(wave, coins, 3 * 3600 + 58 * 60) }],
+      cardPreset: 'Farming', course: courseOf(wave, coins, 3 * 3600 + 58 * 60, 600 + index * 11) }],
   };
 });
 const nameOf = (id: string) => `${id.slice(5, 10)} ${id.slice(11, 16).replace('-', ':')}`;

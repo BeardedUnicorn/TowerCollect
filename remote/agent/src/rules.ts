@@ -28,6 +28,7 @@ import {
   type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
+import { earnedBetween, earnedBy, gameLength, localMidnight } from '@towercollect/protocol/days';
 
 /// Splits what a socket gives into lines: a line may come in pieces, and several at once.
 export class LineSplitter {
@@ -410,19 +411,18 @@ export function markLive(runs: RunSummary[], folder: string | null): RunSummary[
 
 const dayMs = 24 * 60 * 60_000;
 
-/// Midnight, by this machine's clock, of the day `now` is in.
-export function localMidnight(now: number): number {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
-}
+export { localMidnight };
 
 /// What was earned today, yesterday, and in the seven days ending now.
 ///
-/// A battle counts toward a period when it was last seen inside it (`lastAt`): a battle that
-/// went past midnight is today's, whole, but for the time captured, which is only its part
-/// inside the period (its part before midnight is yesterday's), less what of it went unrecorded. With `live` (a capture is running), the live run's last battle, unless it
-/// has ended, is still going: it lasts until `now`, and its coins and cells are the status's when those are more.
+/// Coins and cells are a period's when they were earned in it (days.ts): a battle that went past
+/// midnight has each day's part set on that day, read off its course, where until 2026-12-14 all
+/// of it was the day's it was last seen in, which left one day empty and the next doubled. Gems
+/// are whole, and a battle's are the period's it was last seen in (`lastAt`), as its count toward
+/// `battles` is. The time captured is a battle's part inside the period, less what of it went
+/// unrecorded. With `live` (a capture is running), the live run's last battle, unless it has
+/// ended, is still going: it lasts until `now`, and its coins and cells are the status's when
+/// those are more.
 /// `dayStart` is today's midnight and `dayBefore` yesterday's (the Mac's local days unless given:
 /// yesterday's is not always 24 hours before today's).
 export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now: number, dayStart = localMidnight(now), dayBefore = localMidnight(dayStart - 1)): { today: Totals; yesterday: Totals; week: Totals } {
@@ -434,22 +434,21 @@ export function periodTotals(runs: RunSummary[], live: LiveEarnings | null, now:
     [yesterday, dayBefore, dayStart],
     [week, now - 7 * dayMs, Infinity],
   ];
-  const amount = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
   for (const run of runs) {
     const battles = run.battles ?? [];
     battles.forEach((battle, index) => {
       const going = live !== null && run.live && index === battles.length - 1 && battle.endedAt == null;
       const lastAt = going ? Math.max(battle.lastAt, now) : battle.lastAt;
-      const coins = Math.max(amount(battle.coinsValue), going ? amount(live.coinsEarned) : 0);
-      const cells = Math.max(amount(battle.cellsValue), going ? amount(live.cellsEarned) : 0);
+      const earned = earnedBy(battle, going ? { end: now, coins: live.coinsEarned, cells: live.cellsEarned } : {});
       for (const [total, start, end] of periods) {
         const within = (from: number, to: number) => Math.max(0, Math.min(to, end) - Math.max(from, start));
         const gaps = (battle.gaps ?? []).reduce((sum, [from, to]) => sum + within(from, to), 0);
         total.capturedMs += Math.max(0, within(battle.began, lastAt) - gaps);
+        const part = earnedBetween(earned, start, end);
+        total.coins += part.coins;
+        total.cells += part.cells;
         if (lastAt < start || lastAt >= end) continue;
-        total.coins += coins;
-        total.cells += cells;
-        total.gems += amount(battle.gems);
+        total.gems += earned.gems;
         total.battles += 1;
       }
     });
@@ -509,9 +508,8 @@ function bestWaves(runs: RunSummary[], without: BattleSummary | null): Map<strin
 
 /// How long a battle took: the game's own word for it ("5h 59m", "41m 0s"), or how long it was seen for.
 export function battleMs(battle: BattleSummary): number {
-  const text = battle.realTime ?? '';
-  const units: Record<string, number> = { d: dayMs, h: 60 * 60_000, m: 60_000, s: 1000 };
-  if (/^(\d+[dhms]\s*)+$/.test(text)) return [...text.matchAll(/(\d+)([dhms])/g)].reduce((sum, [, count, unit]) => sum + Number(count) * units[unit], 0);
+  const said = gameLength(battle.realTime);
+  if (said !== null) return said;
   const gaps = (battle.gaps ?? []).reduce((sum, [from, to]) => sum + to - from, 0);
   return Math.max(0, battle.lastAt - battle.began - gaps);
 }

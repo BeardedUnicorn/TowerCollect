@@ -387,7 +387,8 @@ func folderDigests(under root: String, except live: String?, cacheFolder: String
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    var version = 6
+    /// (7: a battle's course has the cells earned at each of its points.)
+    var version = 7
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

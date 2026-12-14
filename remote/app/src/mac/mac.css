@@ -482,6 +482,40 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-runchart-plot { height: 150px; }
 .mac-runchart .recharts-bar-rectangle { outline: none; }
 .mac-history-detail.empty { justify-content: center; }
+/* The history's two views, and all of it by the day */
+.mac-history-modes { flex: none; align-self: flex-start; }
+.mac-history.all { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.mac-history-top { padding: var(--s-3) var(--s-5) 0; }
+.mac-alltime { min-height: 0; overflow-y: auto; padding: var(--s-3) var(--s-5) var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); }
+.mac-alltime > * { width: 100%; max-width: 1400px; margin-left: auto; margin-right: auto; flex: none; }
+.mac-alltime.empty { justify-content: center; }
+.mac-alltime > header { display: flex; align-items: flex-start; gap: var(--s-4); }
+.mac-alltime > header > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mac-alltime > header h2 { font: 600 var(--fs-5) var(--display); }
+.mac-alltime > header .mac-tiers { padding: 0; }
+.mac-days, .mac-ran, .mac-reached { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; }
+.mac-byday { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.mac-byday + .mac-byday { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.mac-byday-plot { height: 118px; }
+.mac-byday:last-child .mac-byday-plot { height: 140px; }
+.mac-byday .recharts-bar-rectangle, .mac-reached .recharts-symbols { outline: none; }
+.mac-reached-plot { height: 240px; }
+.mac-reached .legend { margin-bottom: 0; }
+.mac-reached-tip { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; color: var(--text); }
+.mac-reached-tip span { color: var(--text-2); }
+/* A day, hour by hour */
+.mac-ran ul { display: flex; flex-direction: column; gap: 3px; }
+.mac-ran li, .mac-ran-hours { display: grid; grid-template-columns: 84px minmax(0, 1fr) 64px; align-items: center; gap: var(--s-2); font: 500 var(--fs-1) var(--ui); color: var(--text-2); }
+.mac-ran li b { font: 600 var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
+.mac-ran-day { position: relative; height: 14px; border-radius: 3px; background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.mac-ran-day i { position: absolute; top: 0; bottom: 0; }
+.mac-ran-day i.on { background: var(--live); opacity: 0.85; min-width: 1px; }
+.mac-ran-day i.again { width: 2px; margin-left: -1px; background: var(--paused); }
+.mac-ran-day i.later { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
+.mac-ran-hours > div { position: relative; height: 14px; }
+.mac-ran-hours i { position: absolute; top: 0; transform: translateX(-50%); font: 500 10px var(--mono); font-style: normal; color: var(--text-3); }
+.mac-ran-hours i:first-child { transform: none; }
+.mac-ran-hours i:last-child { transform: translateX(-100%); }
 .mac-history-detail > header { display: flex; align-items: flex-start; gap: var(--s-4); }
 .mac-history-detail > header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .mac-history-detail h2 { font: 600 var(--fs-5)/1.2 var(--display); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

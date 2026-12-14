@@ -360,10 +360,12 @@ export interface BattleSummary {
   /// The card preset it was played with ("Farm"), where the game's export or the tool said.
   cardPreset?: string | null;
   /// Its course: [wave, coins earned by it, seconds run by the game's Real Time], at the first pass
-  /// through STATS in every fifty waves and at the last. For setting a battle in hand beside
-  /// others where they stood at the same wave. It is the Mac app's alone: the agent leaves it out
-  /// of the copy the phones are sent. Absent for a battle with no pass, and from an older tool.
-  course?: Array<[number, number, number]> | null;
+  /// through STATS in every fifty waves and at the last, with the cells earned by it as a fourth
+  /// figure where the pass said them (a tool since 2026-12-14). For setting a battle in hand beside
+  /// others where they stood at the same wave, and its coins and cells on the days they were
+  /// earned (days.ts). It is the Mac app's and the agent's: the agent leaves it out of the copy
+  /// the phones are sent. Absent for a battle with no pass, and from an older tool.
+  course?: Array<[wave: number, coins: number, seconds: number, cells?: number]> | null;
 }
 
 /// tc/history/{id}: one run (Swift's `RunSummary`).

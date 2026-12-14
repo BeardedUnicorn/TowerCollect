@@ -46,6 +46,14 @@ export function dayOf(at: number, now = Date.now()): string {
   return date.getFullYear() === new Date(now).getFullYear() ? day : `${day}, ${date.getFullYear()}`;
 }
 
+/// A day by its date, whenever it was: "Dec 5", and "Dec 5, 2025" in another year. (For an axis
+/// of days, where "Today" and "Sat" among the dates would not be in step.)
+export function dateOf(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  const day = `${months[date.getMonth()]} ${date.getDate()}`;
+  return date.getFullYear() === new Date(now).getFullYear() ? day : `${day}, ${date.getFullYear()}`;
+}
+
 /// A day and its time: "Today 15:15", "Sat 03:15", "Dec 5 15:15".
 export function whenOf(at: number, now = Date.now(), twelve = systemTwelve()): string {
   return `${dayOf(at, now)} ${timeOf(at, twelve)}`;

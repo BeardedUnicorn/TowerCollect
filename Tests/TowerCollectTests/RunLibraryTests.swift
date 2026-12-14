@@ -199,6 +199,12 @@ final class MadeUpRuns {
         later.chart(wave: 210, report: ["Coins Earned": "210.00M", "Real Time": "7m 0s"])
         charted.absorb(later)
         #expect(charted.course.map(\.wave) == [1, 50, 100, 150, 200, 210] && charted.cardPreset == "Push")
+        // A pass that says the cells has them on its point, and the app is told them as a fourth figure.
+        var cells = BattleSummary(id: 1, tier: 7, firstWave: 1, lastWave: 60, began: battle.began, lastAt: battle.lastAt)
+        cells.chart(wave: 10, report: ["Coins Earned": "10.00M", "Real Time": "20s"])
+        cells.chart(wave: 60, report: ["Coins Earned": "60.00M", "Real Time": "2m 0s", "Cells Earned": "1.25K"])
+        #expect(cells.course.map(\.cells) == [nil, 1250])
+        #expect(RemoteBattle(cells).course == [[10, 10e6, 20], [60, 60e6, 120, 1250]])
     }
 
     @Test func aCardPresetSwitchedBetweenBattlesIsTheNextBattles() throws {

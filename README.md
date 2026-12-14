@@ -513,8 +513,10 @@ shown to be one's own, by the link in an email, before it is let in.
   upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
   next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
-  its battles (the agent reads `towercollect --history-json`). A battle stopped as it began, with
-  one wave read and nothing earned, is not listed.
+  its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
+  battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells
+  are a day's when they were earned in it (since 2026-12-14; see "All time" under The Mac app): a
+  battle that goes past midnight has each day's part, where before all of it was the day's it ended in.
 - **Graphs**: the views of the dashboard (the same frames, drawn with Recharts), of the run in
   hand or any past run and battle: what it earned first, and what is kept of each wave last, in one
   group (`graphGroups.ts`). With no capture running the agent starts
@@ -626,6 +628,30 @@ the window hides it: the app, the agent and a capture go on. The menu bar item s
 stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
 or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
 itself, in the Notification Center: a battle ended, the capture stopped, the reader failing.
+
+**All time.** The Mac app's History has a second view beside its runs (Runs, All time at its
+top): all of them together by the day, for 14, 30 or 90 days or as far back as they go. It is for
+three questions. What is the farm earning, and is that going up: the coins and the cells earned
+each day, and the days shown together beside the same number of days before them. How much of
+the time is it running, and when does it stop: the hours recorded each day, and each of the last
+fourteen days hour by hour, filled where a capture was recording, with a tick where a recording
+was started again. Is the tower getting stronger: coins per hour of battle each day (the rate,
+with the stopped hours left out), and the wave each battle seen to end reached, by tier, with the
+tier's best so far. The graphs by the day share one axis and one pointer, so a day that earned
+little is seen at once to be one that was not recorded, or one that was and earned less.
+
+A day's figures are what was earned in it (`remote/protocol/days.ts`, which the agent's totals
+use too). A battle's course says what it had earned by when: the coins, and since 2026-12-14 the
+cells, that the game's Battle Report gave at every fiftieth wave, with the seconds the battle had
+run by the game's own clock. It is laid on the wall clock from the battle's start (its end less
+the game's Real Time, so a battle a capture took over part-way begins when the game says it did),
+and what was earned between two midnights is read off it. A battle with no course is taken to
+have earned evenly; one whose course has no cells has them evenly, and the graph says how many
+such battles there are. Gems are few and whole, and are the day's the battle was last seen in.
+Hours recorded are a battle's time less the stretches with nothing recorded. On the runs of
+2026-12-05 to -14 the days' coins and cells came to the battles' own to the last cell (362.46B and
+294,959), and on the days recorded without a stop they were within three parts in a thousand of
+what the raw STATS passes add up to.
 
 ```bash
 cd remote/app && pnpm tauri build --bundles app      # src-tauri/target/release/bundle/macos/TowerCollect.app

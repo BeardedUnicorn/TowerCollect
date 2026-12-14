@@ -3,6 +3,9 @@
 // own, or the newest), lit and in sight. A run is not read alone: the runs are drawn side by side
 // by what each earned an hour, the list can be kept to one tier, and the run picked says how it
 // did beside the others on its tier. The battles are the phone's own (History.tsx).
+//
+// Beside the runs one by one there is all of them together, by the day (AllTime.tsx): "Runs" and
+// "All time" at the top change between the two, and a battle picked there is shown here.
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -12,6 +15,7 @@ import { useRemote } from '../remote';
 import { Battle, TotalsCard } from '../screens/History';
 import { chrome } from '../theme';
 import { EmptyState, Pill, Skeleton, Stat } from '../ui';
+import { AllTime } from './AllTime';
 import { dayOf, whenOf } from './clock';
 import { useKept } from './kept';
 import type { MacData } from './macRemote';
@@ -35,6 +39,20 @@ function where(run: RunSummary): string {
     one ? null : `${run.battles.length} battles`,
     `${one ? 'wave' : 'best wave'} ${count(bestWaveOf(run))}`,
   ].filter(Boolean).join(' · ');
+}
+
+/// Which of the history's two views is shown.
+type Mode = 'runs' | 'all';
+
+/// The two views' names, the one shown lit.
+function Modes({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
+  return (
+    <nav className="mac-viewtabs mac-history-modes" aria-label="the history's views">
+      {([['runs', 'Runs'], ['all', 'All time']] as Array<[Mode, string]>).map(([each, label]) => (
+        <button key={each} type="button" className={mode === each ? 'on' : ''} aria-current={mode === each ? 'true' : undefined} onClick={() => onMode(each)}>{label}</button>
+      ))}
+    </nav>
+  );
 }
 
 /// How many runs the chart draws at the most: the newest of those listed.
@@ -135,6 +153,7 @@ export function MacHistory({ shown, onOpen, known, now = Date.now() }: {
   // The run picked and the tier listed are the window's to keep, like its screen.
   const [picked, setPicked] = useKept<string | null>('history.picked', null, (value) => value === null || typeof value === 'string');
   const [only, setOnly] = useKept<number | null>('history.tier', null, (value) => value === null || typeof value === 'number');
+  const [mode, setMode] = useKept<Mode>('history.mode', 'runs', (value) => value === 'runs' || value === 'all');
   const tiers = tiersIn(history);
   const tier = only != null && tiers.includes(only) ? only : null;
   const listed = tier == null ? history : history.filter((run) => tierOf(run) === tier);
@@ -155,9 +174,24 @@ export function MacHistory({ shown, onOpen, known, now = Date.now() }: {
     setPicked(next.id);
     requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus());
   };
+  if (mode === 'all') {
+    // Every run, as the history has them (the battle in hand goes on until now, by the capture's own word).
+    const going = data.history.some((run) => run.live) && data.status != null && data.status.state !== 'stopped';
+    return (
+      <div className="mac-history all">
+        <div className="mac-history-top"><Modes mode={mode} onMode={setMode} /></div>
+        <AllTime
+          history={data.history} now={now}
+          live={going ? { coinsEarned: data.status!.coinsEarned, cellsEarned: data.status!.cellsEarned } : null}
+          onPick={(run) => { setPicked(run); setOnly(null); setMode('runs'); }}
+        />
+      </div>
+    );
+  }
   return (
     <div className="mac-history">
       <aside className="mac-history-list">
+        <Modes mode={mode} onMode={setMode} />
         {data.widget && <TotalsCard widget={data.widget} />}
         {tiers.length > 1 && (
           <div className="mac-tiers" role="group" aria-label="the tier listed">

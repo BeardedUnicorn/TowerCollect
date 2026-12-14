@@ -378,6 +378,7 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     var cardPreset: String? = nil
     /// Its course, a point in every fifty waves and at the last pass: the wave, the coins earned by
     /// it, and the seconds it had run by the game's Real Time. Absent for a battle with no pass.
+    /// (A fourth figure where the pass said it: the cells earned by the wave.)
     var course: [[Double]]? = nil
 
     init(_ battle: BattleSummary) {
@@ -413,7 +414,8 @@ struct RemoteBattle: Codable, Sendable, Equatable {
             gaps = battle.gaps.map { [($0.from.timeIntervalSince1970 * 1000).rounded(), ($0.to.timeIntervalSince1970 * 1000).rounded()] }
         }
         cardPreset = battle.cardPreset
-        if !battle.course.isEmpty { course = battle.course.map { [Double($0.wave), $0.coins, $0.seconds] } }
+        // (A fourth figure, the cells, where the point has them: an app that reads three is as before.)
+        if !battle.course.isEmpty { course = battle.course.map { [Double($0.wave), $0.coins, $0.seconds] + ($0.cells.map { [$0] } ?? []) } }
     }
 }
 

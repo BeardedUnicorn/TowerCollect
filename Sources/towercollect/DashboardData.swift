@@ -95,13 +95,17 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
         /// Coins Earned and Real Time (in seconds), as the Battle Report had them at the wave.
         var coins: Double
         var seconds: Double
+        /// Cells Earned, from the same report, where it said (a pass that did not, and a point
+        /// kept before 2026-12-14, has none). It is what lets a battle's cells be set on the days
+        /// they were earned: they come mostly late in a battle, and are not earned evenly.
+        var cells: Double? = nil
     }
 
     /// A pass's Battle Report, made at `wave`, is put on the course. A pass that says no coins or
     /// no time, or comes out of order, is left out.
     mutating func chart(wave: Int, report: [String: String]) {
         guard let coins = report["Coins Earned"].flatMap(figureAmount), let seconds = report["Real Time"].flatMap(gameDuration), seconds > 0 else { return }
-        chart(CoursePoint(wave: wave, coins: coins, seconds: seconds))
+        chart(CoursePoint(wave: wave, coins: coins, seconds: seconds, cells: report["Cells Earned"].flatMap(figureAmount)))
     }
 
     mutating func chart(_ point: CoursePoint) {

@@ -3,6 +3,7 @@
 // differences, Start's "what to expect"). Coins an hour are of real time, as the dashboard's are.
 
 import type { BattleSummary, RemoteStatus, RunSummary, TournamentStanding } from '@towercollect/protocol';
+import { gameLength } from '@towercollect/protocol/days';
 
 const hourMs = 3_600_000;
 /// A run shorter than this says nothing of what a tier earns an hour.
@@ -35,13 +36,8 @@ export function lengthOf(run: RunSummary): number {
   return Math.max(0, run.lastAt - run.started);
 }
 
-/// A length as the game writes it ("2h 15m 53s", "41m 0s"), in milliseconds; null where it is none.
-export function gameLength(text: string | null | undefined): number | null {
-  const found = /^(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$/.exec((text ?? '').trim());
-  if (!found || found[0] === '') return null;
-  const [days, hours, minutes, seconds] = found.slice(1).map((part) => Number(part ?? 0));
-  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000;
-}
+// (A length as the game writes it, "2h 15m 53s", in milliseconds: the days' arithmetic has it too.)
+export { gameLength };
 
 /// How long the run's battles went on, each by the game's own clock where it was read (Battle
 /// Report: Real Time). A capture that takes a battle over part-way has that battle's coins from

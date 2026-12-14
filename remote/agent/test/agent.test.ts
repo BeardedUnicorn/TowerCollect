@@ -750,3 +750,19 @@ test("a battle's course is kept for the Mac app, and left out of what the phones
   assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/cardPreset'), 'Farm');
   await agent.leave();
 });
+
+test('the Mac app has every run there is, and the phones the newest two hundred', async () => {
+  const { agent, store, machine } = await anAgent();
+  // 205 runs, the oldest first, a minute apart.
+  const name = (index: number) => `2026-11-01T${String(Math.floor(index / 60)).padStart(2, '0')}-${String(index % 60).padStart(2, '0')}-00`;
+  machine.runs = Array.from({ length: 205 }, (_, index) => runOf(name(index)));
+  assert.equal(await agent.refreshHistory(), null);
+  const local = (agent as unknown as { local: { get(path: string): unknown } }).local;
+  assert.equal(Object.keys(local.get('history') as object).length, 205);
+  assert.equal(Object.keys(store.at('history') as object).length, 200);
+  // The oldest five are the Mac's alone.
+  assert.equal(store.at(`history/${name(4)}`), undefined);
+  assert.equal(store.at(`history/${name(5)}/id`), name(5));
+  assert.equal((local.get(`history/${name(0)}`) as { id: string }).id, name(0));
+  await agent.leave();
+});

@@ -288,31 +288,70 @@ test('no history gives totals of nothing', () => {
   assert.deepEqual(periodTotals([], null, now, midnight), { today: empty, yesterday: empty, week: empty });
 });
 
-test('a battle counts toward the day it was last seen in, and its time is clipped to the period', () => {
+/// Two figures the same to a millionth part: what is earned in a part of a battle is a fraction of it.
+const near = (got: number, wanted: number) => assert.ok(Math.abs(got - wanted) <= 1e-6 * Math.max(1, Math.abs(wanted)), `${got} is not ${wanted}`);
+
+test('coins and cells are a period\'s when they were earned in it, and a battle\'s time is clipped to the period', () => {
   const runs = [
-    // Yesterday's, wholly: the week's only.
+    // Yesterday's, wholly: the week's too.
     run([battle(midnight - 5 * hour, midnight - 3 * hour, { coinsValue: 100, cellsValue: 10, gems: 2 })]),
-    // Over midnight: today's, whole in coins, and only its two hours after midnight in time.
+    // Over midnight, an hour before and two after, with no course: a third is yesterday's and two
+    // thirds today's. Its gems are whole, and today's, as its count is: it was last seen today.
     run([battle(midnight - hour, midnight + 2 * hour, { coinsValue: 1000, cellsValue: 50, gems: 5 })]),
     // Eight days ago: nobody's.
     run([battle(now - 8 * day, now - 8 * day + hour, { coinsValue: 7, cellsValue: 7, gems: 7 })]),
-    // Over the week's edge: the week's, with only its part inside.
+    // Over the week's edge: the half earned inside it is the week's.
     run([battle(now - 7 * day - hour, now - 7 * day + hour, { coinsValue: 10, gems: 1 })]),
   ];
   const { today, yesterday, week } = periodTotals(runs, null, now, midnight, midnight - day);
-  assert.deepEqual(today, { coins: 1000, cells: 50, gems: 5, capturedMs: 2 * hour, battles: 1 });
-  // Yesterday has its own battle, and only the hour before midnight of the one that is today's.
-  assert.deepEqual(yesterday, { coins: 100, cells: 10, gems: 2, capturedMs: 2 * hour + hour, battles: 1 });
-  assert.deepEqual(week, { coins: 1110, cells: 60, gems: 8, capturedMs: 2 * hour + 3 * hour + hour, battles: 3 });
+  near(today.coins, 2000 / 3);
+  near(today.cells, 100 / 3);
+  assert.deepEqual([today.gems, today.capturedMs, today.battles], [5, 2 * hour, 1]);
+  near(yesterday.coins, 100 + 1000 / 3);
+  near(yesterday.cells, 10 + 50 / 3);
+  // Yesterday has its own battle, and the hour before midnight of the one that is today's.
+  assert.deepEqual([yesterday.gems, yesterday.capturedMs, yesterday.battles], [2, 2 * hour + hour, 1]);
+  near(week.coins, 100 + 1000 + 5);
+  near(week.cells, 60);
+  assert.deepEqual([week.gems, week.capturedMs, week.battles], [8, 2 * hour + 3 * hour + hour, 3]);
+});
+
+test('a battle with a course has each day\'s part of it by what the game said it had earned by then', () => {
+  // Four hours over midnight, two each side. By the game's clock it had 200 coins and 20 cells at
+  // two hours (midnight), and 1,000 and 400 at its end: most of both came after midnight.
+  const long = battle(midnight - 2 * hour, midnight + 2 * hour, {
+    coinsValue: 1000, cellsValue: 400, realTime: '4h 0m 0s',
+    course: [[50, 100, 3600, 10], [100, 200, 7200, 20], [150, 1000, 14400, 400]],
+  });
+  const { today, yesterday } = periodTotals([run([long])], null, now, midnight, midnight - day);
+  near(yesterday.coins, 200);
+  near(today.coins, 800);
+  near(yesterday.cells, 20);
+  near(today.cells, 380);
+  // A course from a tool that did not yet say the cells: the coins by the course, the cells evenly.
+  const older = { ...long, course: long.course!.map(([wave, coins, seconds]) => [wave, coins, seconds] as [number, number, number]) };
+  const before = periodTotals([run([older])], null, now, midnight, midnight - day);
+  near(before.yesterday.coins, 200);
+  near(before.yesterday.cells, 200);
+  near(before.today.cells, 200);
+  // A battle the capture took over an hour before midnight, which the game says began three hours
+  // earlier: what it earned before the capture was there is yesterday's all the same.
+  const taken = battle(midnight - hour, midnight + hour, { coinsValue: 500, realTime: '4h 0m 0s' });
+  const over = periodTotals([run([taken])], null, now, midnight, midnight - day);
+  near(over.yesterday.coins, 375);
+  near(over.today.coins, 125);
+  assert.deepEqual([over.yesterday.capturedMs, over.today.capturedMs], [hour, hour]);
 });
 
 test('yesterday is the day before, from its midnight to today\'s', () => {
   const at = (from: number, coinsValue: number) => run([battle(from, from + hour, { coinsValue })]);
   const runs = [at(midnight - day - 2 * hour, 1), at(midnight - day, 10), at(midnight - 2 * hour, 100), at(midnight - hour, 1000)];
-  // The last was last seen at midnight itself: it is today's. The first ended before yesterday began.
+  // The last was last seen at midnight itself: it is counted among today's battles, and all it
+  // earned was earned yesterday. The first ended before yesterday began.
   const { today, yesterday } = periodTotals(runs, null, now, midnight, midnight - day);
-  assert.deepEqual(yesterday, { coins: 110, cells: 0, gems: 0, capturedMs: 3 * hour, battles: 2 });
-  assert.deepEqual([today.coins, today.battles, today.capturedMs], [1000, 1, 0]);
+  near(yesterday.coins, 1110);
+  assert.deepEqual([yesterday.cells, yesterday.gems, yesterday.capturedMs, yesterday.battles], [0, 0, 3 * hour, 2]);
+  assert.deepEqual([today.coins, today.battles, today.capturedMs], [0, 1, 0]);
 });
 
 test('a change in yesterday alone is a change', () => {
@@ -325,7 +364,9 @@ test('time with nothing recorded is not time captured', () => {
   const asleep = battle(midnight - 5 * hour, midnight + 4 * hour, { coinsValue: 7, gaps: [[midnight - 2 * hour, midnight + 2 * hour]] });
   const { today, yesterday, week } = periodTotals([run([asleep])], null, now, midnight, midnight - day);
   assert.deepEqual([yesterday.capturedMs, today.capturedMs, week.capturedMs], [3 * hour, 2 * hour, 5 * hour]);
-  assert.deepEqual([yesterday.coins, today.coins], [0, 7]);
+  // (The game went on while nothing was recorded: five ninths of what it earned was yesterday's.)
+  near(yesterday.coins, 7 * 5 / 9);
+  near(today.coins, 7 * 4 / 9);
 });
 
 test('a battle with no figures read counts as a battle and adds nothing', () => {

@@ -102,6 +102,8 @@ const stepWords: Record<string, string> = {
   battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the run in hand',
 };
 const minute = 60_000;
+/// How many runs the phones are sent, the newest: the database is paid for by what it holds.
+export const phoneHistoryRuns = 200;
 
 /// Why a program ended, or null when it ended as it should.
 export function endedBadly(how: Ended): string | null {
@@ -621,7 +623,7 @@ export class Agent {
 
   private async readHistory(asked: boolean): Promise<string | null> {
     try {
-      this.runs = (await this.machine.history()).slice(-200);
+      this.runs = await this.machine.history();
     } catch (problem) {
       const why = `the run history could not be read: ${problem instanceof Error ? problem.message : problem}`;
       this.log.warn('history', why);
@@ -631,9 +633,11 @@ export class Agent {
     const byKey = Object.fromEntries(live.map((run) => [safeKey(run.id), run]));
     this.tellWidget();
     void this.local.set(branch.history, byKey);
-    // The phones are sent the runs without their battles' courses: only the Mac app's dashboard
-    // sets a battle beside others by the wave, and a course is fifty numbers and more to a battle.
-    const forPhones = Object.fromEntries(live.map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, ...battle }) => battle) }]));
+    // The Mac app has every run there is (its All time view is of all of them); the phones are
+    // sent the newest `phoneHistoryRuns`, and without their battles' courses: only the Mac sets a
+    // battle beside others by the wave and its earnings on their days, and a course is fifty
+    // numbers and more to a battle.
+    const forPhones = Object.fromEntries(live.slice(-phoneHistoryRuns).map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, ...battle }) => battle) }]));
     if (this.cloud && !(await this.store.set(branch.history, forPhones))) return 'the run history could not be written';
     const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (this.cloud ? ' and sent to the phone' : '');
     if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
