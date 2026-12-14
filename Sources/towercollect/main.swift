@@ -28,10 +28,11 @@
 //                          Goes with a capture, --replay and --browse. With no terminal (or
 //                          --plain) the run has no dashboard and is told to the agent alone.
 //                          This tool itself makes no network requests: the agent does.
-//   --card-preset NAME     Switch the game's card preset from its main menu (by HOME first,
-//                          from the box a battle ended on), print how it went as one line of
-//                          JSON, and exit. Refused with a battle in progress. The agent runs
-//                          it for the phone when no capture is attached.
+//   --card-preset NAME     Switch the game's card preset from any screen out of a battle (a tab,
+//                          a page, a box over either, or the box a battle ended on: each is left
+//                          by its own way back), print how it went as one line of JSON, and
+//                          exit, the game left on its Battle tab. Refused with a battle in
+//                          progress. The agent runs it for the phone when no capture is attached.
 //   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
 //                          oldest first, and exit. The agent reads the run history this way.
 //   --catalog-json         Print what the game's latest export says of the card presets (the

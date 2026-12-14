@@ -67,9 +67,13 @@ func TestAGroupsKeyShowsItsFirstViewAndThenItsNext(t *testing.T) {
 	if model.U.View(&model.S) != 5 {
 		t.Fatalf("four more presses of a group of four leave view %d", model.U.View(&model.S))
 	}
-	// Cards and Perks is the group after Battle, with one view.
+	// Cards and Perks is the group after Battle: its key shows the cards, and pressed again the perks.
 	press(model, "5")
 	if model.U.View(&model.S) != 19 {
+		t.Fatalf("view %d", model.U.View(&model.S))
+	}
+	press(model, "5")
+	if model.U.View(&model.S) != 20 {
 		t.Fatalf("view %d", model.U.View(&model.S))
 	}
 	press(model, "6")

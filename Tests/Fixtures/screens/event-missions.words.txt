@@ -1,0 +1,40 @@
+screen: battle
+0.499,0.048  w0.452  Tap To Return To Game
+0.498,0.089  w0.424  60d 2h 21m Rc / 89d 19h 23m 20c
+0.261,0.128  w0.273  (rushed labs count)
+0.795,0.134  w0.041  40
+0.410,0.152  w0.566  Have a total lab research time of 89d 19h
+0.848,0.161  w0.041  3/3
+0.498,0.221  w0.071  7 / 10
+0.796,0.267  w0.039  30
+0.412,0.272  w0.570  Get the free gem reward in store 10 times
+0.848,0.294  w0.041  2/3
+0.498,0.354  w0.071  7 / 10
+0.796,0.401  w0.039  30
+0.243,0.406  w0.237  Login for 10 days
+0.849,0.427  w0.043  2/3
+0.763,0.492  w0.043  x2
+0.312,0.492  w0.357  EVENT BOOST ACTIVE
+0.340,0.549  w0.155  Knitted Socks
+0.649,0.549  w0.134  Warm Light
+0.174,0.568  w0.091  RELICS
+0.173,0.590  w0.089  BOOST
+0.460,0.606  w0.091  Claimed
+0.753,0.609  w0.091  Claimed
+0.172,0.612  w0.086  EVENT
+0.562,0.656  w0.071  § 1100
+0.174,0.706  w0.090  RELICS
+0.162,0.728  w0.067  FREE
+0.673,0.730  w0.091  Claimed
+0.404,0.730  w0.090  Claimed
+0.568,0.764  w0.144  Polar Village
+0.296,0.764  w0.157  Hot Chocolate
+0.500,0.810  w0.214  Event Shop
+0.160,0.811  w0.170  Missions
+0.841,0.811  w0.090  Bots
+0.877,0.855  w0.189  Ends in 7d 16h
+0.938,0.900  w0.077  342
+0.306,0.900  w0.566  EVENT - TOWER'S WORKSHOP
+0.113,0.939  w0.123  ) 7.96B
+0.674,0.940  w0.114  • 599
+0.423,0.940  w0.045  57

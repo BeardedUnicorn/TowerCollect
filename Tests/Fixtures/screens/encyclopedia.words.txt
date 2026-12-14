@@ -1,0 +1,24 @@
+screen: unknown (CHANCE FOR A PROJECTILE TO DEAL CRIT|DAMAGE EACH PROJECTILE DEALS TO|CRITICAL CHANCE|CRITICAL FACTOR|ATTACK RANGE|ATTACK SPEED)
+0.467,0.151  w0.293  Maximum Tower Range.
+0.418,0.185  w0.201  Attack Range
+0.488,0.249  w0.340  Damage multiplier for Crits.
+0.420,0.284  w0.204  Critical Factor
+0.373,0.334  w0.110  Damage.
+0.527,0.357  w0.413  Chance for a Projectile to deal Crit
+0.426,0.388  w0.211  Critical Chance
+0.512,0.445  w0.387  Firing rate of Tower Projectiles.
+0.418,0.480  w0.200  Attack Speed
+0.375,0.533  w0.110  enemies.
+0.514,0.552  w0.387  Damage each Projectile deals to
+0.378,0.582  w0.117  Damage
+0.301,0.623  w0.219  V ATTACK
+0.500,0.681  w0.123  ENEMIES
+0.276,0.682  w0.136  MODULES
+0.724,0.682  w0.097  OTHER
+0.500,0.741  w0.136  WEAPONS
+0.276,0.751  w0.140  WORKSHOP
+0.724,0.751  w0.097  CARDS
+0.501,0.763  w0.138  ULTIMATE
+0.500,0.815  w0.312  ENCYCLOPEDIA
+0.802,0.822  w0.047  ×
+0.191,0.981  w0.090  ne rower

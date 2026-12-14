@@ -1,0 +1,51 @@
+screen: unknown (RECOVERY PACKAGE|LAND MINE STUN|CRITICAL COIN|EXTRA DEFENSE|FREE UPGRADES|PLASMA CANNON)
+card preset: Push
+card preset: Farm  (in use)
+card preset: Tournament
+card preset: Rush
+card preset: DISSONANT
+0.499,0.100  w0.043  Max
+0.308,0.100  w0.043  Max
+0.882,0.100  w0.043  Max
+0.116,0.100  w0.043  Max
+0.690,0.101  w0.056  29/32
+0.882,0.244  w0.047  Chance
+0.308,0.248  w0.113  Wave Skip
+0.689,0.249  w0.157  Land Mine Stun
+0.499,0.249  w0.133  Intro Sprint
+0.116,0.249  w0.129  Critical Coin
+0.882,0.254  w0.120  Recovery Package
+0.499,0.277  w0.046  Max
+0.308,0.278  w0.043  Max
+0.690,0.278  w0.043  Max
+0.116,0.278  w0.043  Max
+0.882,0.278  w0.043  Max
+0.498,0.425  w0.158  Free Upgrades
+0.114,0.425  w0.159  Extra Defense
+0.690,0.425  w0.103  Extra Orb
+0.308,0.425  w0.095  Fortress
+0.883,0.426  w0.157  Plasma Cannon
+0.500,0.469  w0.243  INVENTORY
+0.035,0.612  w0.028  %
+0.012,0.643  w0.024  nce
+0.834,0.647  w0.100  Damage
+0.625,0.648  w0.179  Free Upgrades
+0.206,0.649  w0.120  Berserker
+0.414,0.649  w0.062  Cells
+0.033,0.654  w0.067  Package
+0.500,0.683  w0.080  17/17
+0.499,0.706  w0.155  ACTIVE
+0.500,0.751  w0.140  Tournament
+0.813,0.751  w0.133  DISSONANT
+0.185,0.751  w0.056  Push
+0.341,0.751  w0.062  Farm
+0.656,0.751  w0.057  Rush
+0.155,0.813  w0.086  CARD
+0.698,0.828  w0.067  ×10
+0.426,0.828  w0.039  x1
+0.818,0.829  w0.105  200 ·
+0.184,0.841  w0.144  BUY NEW
+0.088,0.900  w0.129  CARDS
+0.102,0.939  w0.144  C 7.96B
+0.422,0.940  w0.047  57
+0.673,0.940  w0.117  • 599

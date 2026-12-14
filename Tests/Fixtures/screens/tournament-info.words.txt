@@ -1,0 +1,25 @@
+00:32:14  🏆 a tournament battle (Tier 3+, seen by its tile): there are no perks; the bar at the top is the heat's, and the heat is read from the modal it opens.
+screen: unknown (ALL PLAYERS WILL PLAY ON SPECIFIC TIERS FOR|DEPENDING ON YOUR RANK AT THE END OF THE|TOURNAMENTS OPEN EVERY TUESDAY AND|TAP TO RETURN TO GAME|TOURNAMENTS INFO|TOURNAMENI)
+0.499,0.049  w0.452  Tap To Return To Game
+0.394,0.233  w0.116  Tier 23+
+0.390,0.298  w0.110  Tier 12+
+0.676,0.299  w0.110  Tier 17+
+0.672,0.364  w0.101  Tier 8+
+0.385,0.364  w0.099  Tier 5+
+0.382,0.429  w0.093  Tier I+
+0.671,0.430  w0.099  Tier 3+
+0.501,0.487  w0.305  each tournament rank.
+0.500,0.510  w0.527  All players will play on specific tiers for
+0.501,0.556  w0.241  panel to collect it.
+0.499,0.580  w0.555  tournament ending. Open the tournament
+0.500,0.604  w0.514  Claim your prize within 36 hours of the
+0.500,0.639  w0.282  tournament window.
+0.499,0.662  w0.538  depending on your rank at the end of the
+0.499,0.685  w0.508  You will earn power stones and gems,
+0.500,0.720  w0.089  hours.
+0.499,0.743  w0.508  Friday at 1:00 AM UTC. They run for 24
+0.499,0.767  w0.508  Tournaments open every Tuesday and
+0.499,0.815  w0.409  TOURNAMENTS INFO
+0.149,0.900  w0.247  TOURNAMENI
+0.098,0.940  w0.148  © 7.96฿
+0.185,0.981  w0.103  The Tower

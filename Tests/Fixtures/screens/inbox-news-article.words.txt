@@ -1,0 +1,31 @@
+screen: unknown (HORO IC COMO ADDITINNAL INCIOHT INTN HNII ARTIVATINNC AND CTARKINO WNRK|ACTIVATIONS AND STACKING INTERACTIONS|TAP TO RETURN TO GAME|DESCRIPTION|THE DOME|INBOX)
+0.500,0.048  w0.454  Tap To Return To Game
+0.475,0.091  w0.899  Horo ic como additinnal incioht intn hnıı artivatinnc and ctarkino wnrk
+0.441,0.126  w0.839  Activations and Stacking Interactions
+0.447,0.190  w0.809  specific) on release, with labs added in a future content update
+0.463,0.215  w0.892  • The Dome will have Core substats and Perks (random-UW and UW-
+0.461,0.248  w0.888  • Preservation (UW+): When hit, keep up to {X¿ activations. [1 → 11]
+0.365,0.282  w0.695  • Cooldown: Time between activations [300s → 50s]
+0.189,0.317  w0.292  activation [1% → 20%]
+0.449,0.340  w0.869  • Amplification: Extra block applied to remaining damage on each
+0.111,0.373  w0.071  80%]
+0.487,0.396  w0.884  - Block %: Blocks a percentage of incoming enemy damage 25% →
+0.433,0.423  w0.776  Dome gets {Xj% stronger, but a hit resets it to its base value.
+0.483,0.447  w0.935  • Description: Blocks {X}% of all incoming enemy damage. Every {X¿s, the
+0.151,0.495  w0.254  Description
+0.044,0.531  w0.050  hit.
+0.476,0.552  w0.910  damage, and gets stronger the longer your Tower goes without getting
+0.485,0.576  w0.923  Dome! This defense-focused Ultimate Weapon reduces incoming enemy
+0.483,0.599  w0.923  This update features a new addition to our Ultimate Weapon roster: The
+0.171,0.642  w0.299  The Dome
+0.080,0.701  w0.117  the year.
+0.481,0.726  w0.919  some additional bugfixes and quality-of-life improvements to close out
+0.459,0.748  w0.871  Weapon, a new Preset, the ability to play Tournaments mid-run, and
+0.456,0.771  w0.869  update of the year is here! This update covers a brand new Ultimate
+0.456,0.796  w0.869  Hello Tower Defenders! We are excited to share that our final major
+0.251,0.846  w0.480  v30 Patch Notes - December 4, 2026
+0.925,0.848  w0.116  12/7/2026
+0.084,0.900  w0.125  INBOX
+0.102,0.939  w0.144  g 7.96B
+0.688,0.940  w0.086  .599
+0.422,0.940  w0.047  57

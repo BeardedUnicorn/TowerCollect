@@ -1,0 +1,26 @@
+screen: unknown (THE RELICS MAY ONLY BE AVAILABLE THIS EVENT|AND MUST BE EARNED BEFORE THE EVENT ENDS|ROTATING RELICS APPEAR IN THE EVENT SHOP|SPEND MEDALS IN THE EVENT SHOP TO GET|EVENT INFORMATION X|THE TOWER)
+0.500,0.140  w0.149  00:00 UTC.
+0.500,0.164  w0.561  Gems. These relics reset every Tuesday at
+0.499,0.188  w0.581  previous events, and can be purchased with
+0.499,0.211  w0.486  every week. These relics appeared in
+0.500,0.236  w0.535  Rotating Relics appear in the Event Shop
+0.499,0.274  w0.563  and must be earned before the event ends
+0.500,0.296  w0.566  The relics may only be available this event
+0.498,0.335  w0.514  "limited" won't be available next event
+0.499,0.357  w0.516  after the event ends, but items marked
+0.498,0.382  w0.527  exclusive items. The shop remains open
+0.499,0.405  w0.508  Spend medals in the event shop to get
+0.500,0.443  w0.441  No new missions in the 2nd week
+0.501,0.465  w0.555  missions are added daily for the 1st week.
+0.499,0.489  w0.469  The event begins with 5 missions. 2
+0.503,0.527  w0.142  Tier 3 - 20
+0.504,0.563  w0.140  Tier 2 - 15
+0.505,0.600  w0.138  Tier 1 - 10 '
+0.500,0.637  w0.256  mission has 3 tiers:
+0.499,0.659  w0.538  Complete missions to earn medals. Each
+0.112,0.810  w0.073  Misi
+0.543,0.819  w0.505  EVENT INFORMATION X
+0.094,0.899  w0.131  EVENTI
+0.341,0.899  w0.359  TOWER'S WORKST
+0.099,0.939  w0.151  © 7.96฿
+0.183,0.981  w0.108  The Tower

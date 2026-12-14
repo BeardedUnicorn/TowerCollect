@@ -1,0 +1,23 @@
+screen: unknown (OR SPEND GEMS TO AUTOMATICALLY FINISH THE|EVERY FULLY COMPLETED RESEARCH INCREASES|LABS GRANT YOU INCREMENTAL UPGRADES TO|AUTOMATICALLY RESEARCH THE NEXT|LEVEL ONCE THE PREVIOUS ONE IS|TURN ON LAB QUEUING TO)
+0.500,0.165  w0.351  Gem Rush Efficiency: 1.27x
+0.500,0.214  w0.540  the strength of Gems used in lab rushes.
+0.499,0.238  w0.551  Every fully completed research increases
+0.546,0.299  w0.138  finished.
+0.554,0.323  w0.394  level once the previous one is
+0.556,0.347  w0.428  automatically research the next
+0.555,0.371  w0.297  Turn on lab queuing to
+0.499,0.433  w0.077  level.
+0.500,0.456  w0.557  or spend Gems to automatically finish the
+0.500,0.480  w0.587  Spend Cells to accelerate your lab progress,
+0.500,0.528  w0.540  selecting a research and spending coins.
+0.499,0.552  w0.594  by completing Tier milestones. Start a lab by
+0.499,0.575  w0.589  different parts of the game. Unlock research
+0.499,0.599  w0.529  Labs grant you incremental upgrades to
+0.141,0.751  w0.041  698
+0.499,0.792  w0.129  LABS
+0.774,0.802  w0.043  ×
+0.925,0.899  w0.108  3.67K
+0.062,0.899  w0.073  LAB
+0.694,0.939  w0.067  599
+0.099,0.940  w0.151  © 7.96฿
+0.183,0.981  w0.108  The Tower

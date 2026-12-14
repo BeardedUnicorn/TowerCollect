@@ -1,0 +1,42 @@
+screen: unknown (NEW ULTIMATE WEAPON|ULTIMATE UPGRADES|INNER LAND MINES|CHAIN LIGHTNING|SMART MISSILES|DEATH WAVE)
+0.397,0.149  w0.049  ×10
+0.785,0.149  w0.104  3m 20s
+0.400,0.172  w0.078  Damage
+0.595,0.172  w0.084  Quantity
+0.787,0.174  w0.099  Cooldown
+0.498,0.206  w0.239  Inner Land Mines
+0.625,0.251  w0.080  200 0
+0.827,0.252  w0.067  56 %
+0.447,0.252  w0.052  5 %
+0.785,0.284  w0.104  4m 30s
+0.398,0.285  w0.039  x2
+0.591,0.286  w0.013  1
+0.400,0.308  w0.078  Damage
+0.595,0.308  w0.084  Quantity
+0.787,0.309  w0.099  Cooldown
+0.501,0.342  w0.168  Death Wave
+0.445,0.387  w0.047  5 %
+0.640,0.388  w0.054  4 0
+0.785,0.420  w0.087  3m Os
+0.397,0.420  w0.049  ×10
+0.591,0.420  w0.017  5
+0.595,0.443  w0.084  Quantity
+0.401,0.444  w0.080  Damage
+0.788,0.445  w0.097  Cooldown
+0.500,0.477  w0.209  Smart Missiles
+0.629,0.524  w0.064  30 •
+0.786,0.555  w0.093  5.00%
+0.400,0.578  w0.082  Damage
+0.595,0.578  w0.084  Quantity
+0.787,0.580  w0.073  Chance
+0.499,0.611  w0.215  Chain Lightning
+0.490,0.672  w0.120  1750 0
+0.501,0.704  w0.314  New Ultimate Weapon
+0.324,0.768  w0.376  ULTIMATE UPGRADES
+0.249,0.844  w0.060  Farm
+0.748,0.846  w0.121  Dissonant
+0.134,0.900  w0.222  WORKSHOP
+0.102,0.939  w0.144  g 7.96B
+0.419,0.940  w0.052  57
+0.674,0.940  w0.123  • 599
+0.183,0.981  w0.103  The Tower

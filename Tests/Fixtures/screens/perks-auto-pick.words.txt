@@ -1,0 +1,33 @@
+screen: unknown (SELECT THE ORDER FOR AUTO PICKING PERKS|FREE UPGRADE CHANCE FOR ALL|INCREASE MAX GAME SPEED BY|FIRST PERKS|AUTO PICK|BAN PERKS)
+0.426,0.093  w0.232  Bounce Shot +2
+0.804,0.097  w0.039  12
+0.414,0.145  w0.214  x1.25 Damage
+0.803,0.148  w0.032  11
+0.344,0.185  w0.073  +1.09
+0.802,0.202  w0.039  10
+0.510,0.210  w0.409  Increase max game speed by
+0.360,0.240  w0.110  +5.45%
+0.803,0.254  w0.024  9
+0.501,0.263  w0.388  Free upgrade chance for all
+0.510,0.305  w0.409  The Dome Cooldown -20%
+0.804,0.307  w0.026  8
+0.498,0.351  w0.252  7 Rankings Unlocked
+0.536,0.389  w0.461  tower health regen and lifesteal -90%
+0.804,0.403  w0.022  7
+0.504,0.410  w0.394  Enemies have -50.5% health, but
+0.495,0.453  w0.370  Defense percent +4.36%
+0.432,0.505  w0.249  x1.31 max health
+0.803,0.509  w0.024  5
+0.480,0.559  w0.345  x1.25 all coins bonuses
+0.804,0.562  w0.026  4
+0.494,0.610  w0.368  Golden tower bonus x1.5
+0.537,0.664  w0.458  Perk wave requirement -21.80%
+0.804,0.668  w0.026  2
+0.409,0.704  w0.203  health -70.0%
+0.494,0.727  w0.376  x1.82 coins, but tower max
+0.499,0.776  w0.542  Select the order for auto picking perks
+0.667,0.827  w0.108  Auto Pick
+0.331,0.828  w0.125  First Perks
+0.499,0.828  w0.116  Ban Perks
+0.795,0.884  w0.049  ×
+0.499,0.888  w0.159  PERKS

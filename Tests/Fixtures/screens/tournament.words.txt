@@ -1,0 +1,23 @@
+screen: unknown (JOIN A TOURNAMENT AND COMPETE|TAP TO RETURN TO GAME|VIEW ALL PRIZES|BEARDEDUNICORN|THE TOURNAMENT|FIRST PRIZE)
+0.500,0.050  w0.455  Tap To Return To Game
+0.498,0.124  w0.402  Next tournament begins: 1d 16h 27m
+0.520,0.182  w0.133  BATTLE
+0.467,0.252  w0.202  BeardedUnicorn
+0.440,0.272  w0.153  User Name:
+0.500,0.362  w0.217  View All Prizes
+0.427,0.417  w0.187  % Stones
+0.631,0.419  w0.054  80
+0.406,0.454  w0.155  • Gems
+0.619,0.456  w0.077  300
+0.501,0.498  w0.202  First Prize
+0.501,0.549  w0.095  prizes
+0.500,0.572  w0.514  against up to 30 other players for
+0.498,0.596  w0.475  Join a tournament and compete
+0.501,0.628  w0.190  Gold League
+0.505,0.663  w0.077  3
+0.498,0.825  w0.497  THE TOURNAMENT
+0.155,0.900  w0.267  TOURNAMENT
+0.102,0.939  w0.144  g 7.96B
+0.696,0.940  w0.071  599
+0.420,0.940  w0.049  57
+0.185,0.981  w0.104  The Tower

@@ -460,6 +460,8 @@ extension CaptureModel {
             return runsBlocks(show.pick)
         case .cards:
             return cardsBlocks()
+        case .perks:
+            return perksBlocks()
         }
     }
 

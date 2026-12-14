@@ -1,0 +1,58 @@
+screen: unknown (CELLS EARNED PER HOUR|RECENT COINS PER HOUR|REROLL SHARDS EARNED|WORKSHOP COINS SPENT|CURRENCY SPEND LOG|RESEARCH COMPLETED)
+0.334,0.103  w0.183  Waves Skipped
+0.719,0.105  w0.089  110270
+0.332,0.131  w0.180  Thorn Damage
+0.719,0.132  w0.088  12.80N
+0.333,0.158  w0.181  Death Ray Kills
+0.718,0.160  w0.090  15.98M
+0.716,0.187  w0.095  24.87M
+0.294,0.188  w0.101  Orb Kills
+0.335,0.215  w0.189  Interest Earned
+0.719,0.215  w0.088  $2.60B
+0.331,0.241  w0.176  Free Upgrades
+0.725,0.243  w0.077  1.24M
+0.340,0.270  w0.195  Lab Coins Spent
+0.713,0.272  w0.101  106.54B
+0.368,0.297  w0.250  Research Completed
+0.740,0.299  w0.052  936
+0.380,0.326  w0.277  Workshop Coins Spent
+0.716,0.326  w0.099  318.34B
+0.366,0.352  w0.246  Workshop Upgrades
+0.723,0.353  w0.086  27.78K
+0.348,0.379  w0.211  Upgrades Bought
+0.715,0.382  w0.101  597.38K
+0.352,0.409  w0.218  Waves Completed
+0.713,0.409  w0.101  647.90K
+0.359,0.436  w0.233  Enemies Destroyed
+0.718,0.437  w0.091  73.27M
+0.328,0.464  w0.171  Damage Dealt
+0.718,0.464  w0.091  80.87N
+0.715,0.491  w0.097  217.80K
+0.370,0.492  w0.254  Reroll Shards Earned
+0.731,0.520  w0.069  3.18K
+0.374,0.520  w0.262  Cells Earned Per Hour
+0.714,0.547  w0.099  645.25K
+0.317,0.548  w0.148  Cells Earned
+0.317,0.574  w0.149  Keys Earned
+0.753,0.576  w0.017  O
+0.330,0.603  w0.174  Stones Earned
+0.733,0.603  w0.056  4118
+0.704,0.629  w0.114  $332.46B
+0.317,0.631  w0.148  Cash Earned
+0.727,0.658  w0.073  4.06B
+0.381,0.658  w0.275  Recent Coins Per Hour
+0.714,0.685  w0.099  472.57B
+0.322,0.686  w0.157  Coins Earned
+0.648,0.714  w0.226  December 26 2025
+0.326,0.714  w0.166  Game Started
+0.086,0.760  w0.060  To 161
+0.499,0.768  w0.288  Currency Spend Log
+0.083,0.775  w0.075  Nextin
+0.499,0.829  w0.129  STATS
+0.774,0.830  w0.047  ×
+0.927,0.841  w0.043  1078
+0.930,0.855  w0.088  MISSIONS
+0.098,0.899  w0.144  BATTLE
+0.674,0.940  w0.114  · 599
+0.098,0.940  w0.148  © 7.96฿
+0.183,0.981  w0.108  The Tower

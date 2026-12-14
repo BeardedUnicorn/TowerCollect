@@ -63,6 +63,10 @@ enum Screen: Equatable, Sendable {
     case battleEnded
     /// The game's first screen, with the BATTLE button. A battle that was running has ended.
     case mainMenu
+    /// Another screen out of a battle (HomeScreens.swift): a tab of the bottom bar, a page opened
+    /// from the Battle tab, or a box over either. A run treats it as it treats a screen it does not
+    /// know: the battle's menu opens some of these (the Cards screen) with a battle in hand.
+    case home(HomeView)
     /// Words were read and none of them is known. The text is the screen's signature: its longest
     /// words, so the same screen gives the same one.
     case unknown(String)
@@ -75,6 +79,7 @@ enum Screen: Equatable, Sendable {
             return popUp.map { "battle, \($0) pop-up" } ?? ["none": "battle", "waveInfo": "battle, WAVE INFO", "stats": "battle, STATS"][modal.rawValue]!
         case .battleEnded: return "battle ended (GAME STATS / TOURNAMENT STATS)"
         case .mainMenu: return "main menu"
+        case .home(let view): return view.name
         case .unknown(let signature): return "unknown (\(signature))"
         case .unreadable: return "unreadable"
         }
@@ -213,10 +218,20 @@ private func figureUnder(_ label: String, in words: [Word]) -> String? {
     return nil
 }
 
+/// The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the button),
+/// with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
+func isMainMenu(_ words: [Word]) -> Bool {
+    found(#"^BATTLE$"#, in: words) != nil && (found(#"^Highest\s*Wave\b"#, in: words) != nil || found(#"^Total\s*Coin\s*Bonus$"#, in: words) != nil)
+}
+
 /// What a screen's words say it is. `recogniserFailed` is for a look with no words at all.
 func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     if words.isEmpty, recogniserFailed { return .unreadable }
     let title = found(titlePattern, in: words)
+    // A screen out of a battle, first: some of them were taken for a battle by the checks below (the
+    // Workshop's "×82" badge where the speed is, Battle History's "Wave 605", the Perks box's tabs).
+    // The main menu stays the main menu, as the driver knows it (its BATTLE and Highest Wave).
+    if title == nil, !isGameStats(words), let home = homeView(words), home != .tab(.battle) || !isMainMenu(words) { return .home(home) }
     let modal: Modal = title == nil ? .none : (found(#"^Chance\b"#, in: words) != nil ? .waveInfo : .stats)
     if let popUp = knownPopUps.first(where: { $0.title(in: words) != nil }) { return .battle(modal: modal, popUp: popUp.name) }
     if title != nil { return .battle(modal: modal, popUp: nil) }
@@ -228,9 +243,7 @@ func classify(_ words: [Word], recogniserFailed: Bool = false) -> Screen {
     if isGameStats(words) { return .battleEnded }
     // The main menu, as it was screenshotted on 2026-11-28: "BATTLE" (the heading and the
     // button), with "Total Coin Bonus" and "Highest Wave: 721" in the panel between them.
-    if found(#"^BATTLE$"#, in: words) != nil, found(#"^Highest\s*Wave\b"#, in: words) != nil || found(#"^Total\s*Coin\s*Bonus$"#, in: words) != nil {
-        return .mainMenu
-    }
+    if isMainMenu(words) { return .mainMenu }
     if found(#"^Wave\s*\d+$"#, in: words) != nil || speedWord(in: words) != nil { return .battle(modal: .none, popUp: nil) }
     let long = Set(words.map { $0.text.trimmingCharacters(in: .whitespaces).uppercased() }.filter { firstMatch(#"^[A-Z][A-Z ]{3,}$"#, in: $0) != nil })
     return .unknown(long.sorted { ($0.count, $1) > ($1.count, $0) }.prefix(6).joined(separator: "|"))

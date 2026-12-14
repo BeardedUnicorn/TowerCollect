@@ -1205,7 +1205,8 @@ func findTheWayBack() -> String? {
         recordEvent("battleEnded", ["by": "main menu"])
         keepExport(.end)
         return "the game is back at its main menu"
-    case .unknown, .unreadable:
+    case .unknown, .unreadable, .home:
+        // A home screen is not taken for the battle's end: the battle's menu opens some of them.
         if driver.nothingKnown(at: Date()) {
             keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
             recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])

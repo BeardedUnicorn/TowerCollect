@@ -1,0 +1,27 @@
+screen: unknown (WORK TOGETHER TO EARN THE HIGHEST POSSIBLE|JOIN A GUILD TO CONNECT WITH OTHER LOWER|QUARDIAN WILL HELP YOU REACH THAT NEXT|EARN GUILD TOKENS BY CLAIMING WEEKLY|NUMBER OF GUILD TOKENS AND REAP THE|TO THE GUILD AND ALSO ENABLE YOU TO)
+0.500,0.157  w0.226  five-to-one rate.
+0.498,0.182  w0.480  tokens are converted into Gems at a
+0.499,0.203  w0.520  At the end of each season, any leftover
+0.501,0.252  w0.143  milestone.
+0.500,0.275  w0.510  Quardian will help you reach that next
+0.500,0.299  w0.583  upgradable chips, chip slots, and skins, your
+0.499,0.323  w0.563  your new tower buddy, the Quardian! With
+0.499,0.348  w0.546  Guild Store) to power up and accessorize
+0.499,0.372  w0.547  Lastly, use Guardian Bits (available in the
+0.499,0.422  w0.379  resources in the Guild Store.
+0.499,0.443  w0.477  purchase new relics, cosmetics, and
+0.500,0.467  w0.458  to the guild and also enable you to
+0.500,0.492  w0.561  Challenge chests. These tokens contribute
+0.499,0.515  w0.503  Earn Guild Tokens by claiming Weekly
+0.502,0.562  w0.394  much your guild contributes).
+0.499,0.586  w0.520  Epic, and Legendary, depending on how
+0.499,0.611  w0.577  rewards from Guild Chests (Common, Rare,
+0.499,0.635  w0.491  number of Guild Tokens and reap the
+0.500,0.658  w0.570  Work together to earn the highest possible
+0.500,0.701  w0.458  coordinate your guild's cosmetics.
+0.500,0.725  w0.467  players. Chat, share strategies, and
+0.498,0.749  w0.536  Join a guild to connect with other lower
+0.500,0.811  w0.230  GUILD INFO
+0.772,0.815  w0.039  ×
+0.078,0.940  w0.110  © 79
+0.183,0.981  w0.104  The Tower

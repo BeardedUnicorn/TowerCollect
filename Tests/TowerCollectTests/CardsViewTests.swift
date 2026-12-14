@@ -64,8 +64,8 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
 
     @Test func theEquippedCardsAreTilesAtTheirLevels() throws {
         let read = parseGameExport(export(active: [0, 20, 28, 29], levels: [0: 7, 20: 6, 28: 2, 29: 1], mastery: [0]), path: "", writtenAt: Date())
-        let blocks = cardsAndPerksBlocks(read, tournament: false, cards: catalog, perks: perks)
-        #expect(blocks.first?.spans?.first?.t == "Cards: 4 equipped, preset Farm · the game's export at wave 1350")
+        let blocks = cardsBlocks(read, cards: catalog)
+        #expect(blocks.first?.spans?.first?.t == "4 cards equipped, preset Farm · the game's export at wave 1350")
         let cards = try #require(blocks.first { $0.k == "cards" }?.cards)
         #expect(cards.map(\.id) == ["dmg", "ws", "sw", "card-29"])
         #expect(cards[0] == DashCard(id: "dmg", name: "Damage", rarity: "common", level: 7, max: 7, value: "x4",
@@ -76,26 +76,29 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
         #expect(cards[3].name == "Demon Mode" && cards[3].value == "" && cards[3].effect.contains("cards.json"))
     }
 
-    @Test func thePerksAreListedInTheOrderTakenWithHowManyOfEach() throws {
+    @Test func thePerksAreListedInTheOrderPickedWithWhichTimeOfEach() throws {
         let read = parseGameExport(export(active: [0], levels: [0: 7], picks: [(192, 10), (301, 1), (451, 42), (601, 1), (751, 77)]), path: "", writtenAt: Date())
-        let blocks = cardsAndPerksBlocks(read, tournament: false, cards: catalog, perks: perks)
-        #expect(blocks.contains { $0.spans?.first?.t == "Perks: 5 taken, 4 kinds" })
+        let blocks = perksBlocks(read, tournament: false, perks: perks)
+        #expect(blocks.first?.spans?.first?.t == "5 perks picked, 4 different · the game's export at wave 1350")
         let table = try #require(blocks.last?.table)
         #expect(table.rows.map { $0.tail?.first?.t } == ["Perk Wave Requirement -20.00%", "x1.15 Damage", "x1.80 coins, but Tower Max Health -70%", "x1.15 Damage", "perk 77"])
         #expect(table.rows.map { $0.cells[1].t } == ["W192", "W301", "W451", "W601", "W751"])
-        // Damage the second time is its second of five; a perk taken once at most says nothing.
-        #expect(table.rows.map { $0.cells[2].t } == ["1 / 3", "1 / 5", "", "2 / 5", ""])
-        #expect(table.rows[2].cells[3].t == "trade-off" && table.rows[2].tail?.first?.c == "warn")
+        // Damage the second time is its second pick of the five a battle allows; a perk not in the catalog says nothing.
+        #expect(table.rows.map { $0.cells[2].t } == ["1 of 3", "1 of 5", "1 of 1", "2 of 5", ""])
+        #expect(table.rows.map { $0.cells[3].t } == ["Standard", "Standard", "Trade-off", "Standard", ""])
+        #expect(table.rows[2].tail?.first?.c == "warn" && table.cols.map(\.title) == ["#", "wave", "picked", "type"])
     }
 
     @Test func eachEmptyCaseSaysWhy() {
-        #expect(cardsAndPerksBlocks(nil, tournament: false, cards: catalog, perks: perks).first?.spans?.first?.t.hasPrefix("the game's export has not been read") == true)
+        #expect(cardsBlocks(nil, cards: catalog).first?.spans?.first?.t.hasPrefix("the game's export has not been read") == true)
+        #expect(perksBlocks(nil, tournament: false, perks: perks).first?.spans?.first?.t.hasPrefix("the game's export has not been read") == true)
         let read = parseGameExport(export(active: [0], levels: [0: 7]), path: "", writtenAt: Date())
         let texts = { (blocks: [DashBlock]) in blocks.compactMap { $0.spans?.first?.t } }
-        #expect(texts(cardsAndPerksBlocks(read, tournament: false, cards: catalog, perks: perks)).last == "Perks: none taken yet")
-        #expect(texts(cardsAndPerksBlocks(read, tournament: true, cards: catalog, perks: perks)).last == "a tournament battle has no perks")
+        #expect(texts(perksBlocks(read, tournament: false, perks: perks)) == ["no perk picked yet · the game's export at wave 1350"])
+        #expect(texts(perksBlocks(read, tournament: true, perks: perks)) == ["a tournament battle has no perks"])
+        #expect(texts(perksBlocks(nil, tournament: true, perks: perks)) == ["a tournament battle has no perks"])
         let none = parseGameExport(export(active: [], levels: [:]), path: "", writtenAt: Date())
-        #expect(texts(cardsAndPerksBlocks(none, tournament: false, cards: catalog, perks: perks)).contains("no card is equipped"))
+        #expect(texts(cardsBlocks(none, cards: catalog)).contains("no card is equipped"))
     }
 }
 
@@ -155,8 +158,10 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
 
     @Test func cardsAndPerksIsTheGroupAfterBattle() {
         #expect(DashGroup.allCases.map(\.names.long) == ["Enemies", "Wave Info", "Economy", "Battle", "Cards and Perks", "Capture", "Run"])
-        #expect(DashGroup.cards.key == "5" && DashGroup.cards.views == [.cards] && DashGroup.capture.key == "6")
-        #expect(!DashView.cards.needsStats && DashView.cards.steps == nil)
+        // Two views of their own, as Battle has: the cards, then the perks.
+        #expect(DashGroup.cards.key == "5" && DashGroup.cards.views == [.cards, .perks] && DashGroup.capture.key == "6")
+        #expect(DashView.cards.names.mid == "Cards" && DashView.perks.names.mid == "Perks")
+        #expect(!DashView.cards.needsStats && !DashView.perks.needsStats && DashView.cards.steps == nil && DashView.perks.steps == nil)
     }
 }
 
@@ -167,6 +172,9 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
         let cards = try #require(view.blocks.first { $0.k == "cards" }?.cards)
         #expect(cards.count >= 10 && cards.allSatisfy { !$0.effect.isEmpty && $0.level >= 1 })
         #expect(view.blocks.first?.spans?.first?.t.hasSuffix("the game's export at wave 3109") == true)
-        #expect(view.blocks.last?.table?.rows.count == 39)
+        #expect(!view.blocks.contains { $0.table != nil })
+        let perks = fixtureModel().dashView(DashShow(view: DashView.perks.rawValue))
+        #expect(perks.blocks.first?.spans?.first?.t == "39 perks picked, 23 different · the game's export at wave 3109")
+        #expect(perks.blocks.last?.table?.rows.count == 39 && !perks.blocks.contains { $0.k == "cards" })
     }
 }

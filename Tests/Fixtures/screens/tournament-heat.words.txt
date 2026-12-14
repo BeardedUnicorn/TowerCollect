@@ -1,0 +1,15 @@
+00:32:27  🏆 a tournament battle (Tier +, seen by its heat modal): there are no perks; the bar at the top is the heat's, and the heat is read from the modal it opens.
+screen: battle, Tournament Heat pop-up
+0.487,0.453  w0.639  fast, 1.0% tank, 1.0% ranged, 1.0% boss, 1.0% protector)
+0.502,0.472  w0.665  Basics have a chance to spawn as different enemies (1.0%
+0.284,0.503  w0.228  Basic's Ultimate
+0.784,0.503  w0.102  Level 5
+0.397,0.556  w0.454  spawn, overhealing them by 5.0%
+0.460,0.581  w0.581  Bosses receive a boost of health when they
+0.784,0.609  w0.103  Level 5
+0.281,0.610  w0.222  Boss's Ultimate
+0.333,0.731  w0.082  Heat
+0.673,0.731  w0.159  Overheat
+0.501,0.805  w0.323  - Increasing Heat -
+0.533,0.869  w0.387  TOURNAMENT HEAT
+0.183,0.981  w0.108  The Tower

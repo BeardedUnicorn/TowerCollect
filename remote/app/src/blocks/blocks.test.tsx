@@ -32,7 +32,7 @@ describe('the kept stream of frames', () => {
 
   it('says hello with every view it then sends', () => {
     const ids = frames.hello.groups.flatMap((group) => group.views.map((view) => view.id));
-    expect(ids.length).toBe(20);
+    expect(ids.length).toBe(21);
     for (const id of ids) expect(frames.views.some((view) => view.show.view === id)).toBe(true);
   });
 
