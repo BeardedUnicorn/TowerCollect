@@ -101,11 +101,15 @@ export function kindOfBattle(battle: Pick<BattleSummary, 'tournament' | 'league'
 /// A run's kind: its last battle's (a run is started as one kind).
 export const kindOf = (run: RunSummary): Kind => kindOfBattle(run.battles[run.battles.length - 1]);
 
-/// Whether a run is of the kind asked for. A Dissonant run asked for with no tab is any of them.
-function isOf(run: RunSummary, asked: Kind): boolean {
-  const kind = kindOf(run);
+/// Whether a kind is the one asked for. A Dissonant run asked for with no tab is any of them.
+function sameKind(kind: Kind, asked: Kind): boolean {
   if (kind.kind !== asked.kind) return false;
   return asked.kind !== 'dissonant' || asked.tab == null || kind.tab === asked.tab;
+}
+
+/// Whether a run is of the kind asked for.
+function isOf(run: RunSummary, asked: Kind): boolean {
+  return sameKind(kindOf(run), asked);
 }
 
 /// A kind and its tier in a few words: "Tier 6"; "Dissonant Tier 6 without Utility" in full,
@@ -138,15 +142,50 @@ export function usualOn(history: RunSummary[], tier: number | null, { kind = { k
   };
 }
 
+// MARK: - A battle beside others at the same wave
+
+/// Coins an hour a battle had earned by `wave`: the game's own Coins Earned over its own Real Time
+/// there, from the battle's course, between the two passes around the wave. Null where the course
+/// does not reach the wave, or begins after it (a capture that took the battle over later).
+export function perHourAt(battle: Pick<BattleSummary, 'course'>, wave: number): number | null {
+  const course = battle.course ?? [];
+  if (course.length === 0 || wave < course[0][0] || wave > course[course.length - 1][0]) return null;
+  const after = course.findIndex(([at]) => at >= wave);
+  const [toWave, toCoins, toSeconds] = course[after];
+  const [fromWave, fromCoins, fromSeconds] = course[Math.max(0, after - 1)];
+  const part = toWave === fromWave ? 1 : (wave - fromWave) / (toWave - fromWave);
+  const seconds = fromSeconds + (toSeconds - fromSeconds) * part;
+  return seconds > 0 ? (fromCoins + (toCoins - fromCoins) * part) / (seconds / 3600) : null;
+}
+
+export interface UsualAt { battles: number; perHour: number }
+
+/// What the battles of one tier, kind and card preset had come to, in coins an hour, by `wave`:
+/// the mean over every one that reached it. The battle in hand (the last of the run being
+/// captured) is left out; the earlier battles of its run count. Null where none has been at the
+/// wave, or the cards in use are not known.
+export function usualAt(history: RunSummary[], { tier, kind, cardPreset, wave }: {
+  tier: number | null | undefined; kind: Kind; cardPreset: string | null | undefined; wave: number | null | undefined;
+}): UsualAt | null {
+  if (tier == null || wave == null || !cardPreset) return null;
+  const rates = history.flatMap((run) => (run.live ? run.battles.slice(0, -1) : run.battles))
+    .filter((battle) => battle.tier === tier && battle.cardPreset === cardPreset && sameKind(kindOfBattle(battle), kind))
+    .map((battle) => perHourAt(battle, wave))
+    .filter((rate): rate is number => rate != null);
+  return rates.length === 0 ? null : { battles: rates.length, perHour: mean(rates)! };
+}
+
 export interface Difference { text: string; tone: 'good' | 'warn' | 'idle'; percent: number }
 
 /// A figure beside what is usual: "▲ 8%", "▼ 12%", or "≈" within two in the hundred. Null where
 /// there is nothing to compare with.
-export function differenceOf(value: number | null | undefined, usual: number | null | undefined): Difference | null {
+/// (`alike` is for two figures known to be of the same thing, however far apart: the game's own
+/// figure for a battle beside the game's own for others at the same wave.)
+export function differenceOf(value: number | null | undefined, usual: number | null | undefined, alike = false): Difference | null {
   if (value == null || usual == null || !Number.isFinite(value) || !(usual > 0)) return null;
   // A figure out of all proportion to the usual is not the same kind of thing (a capture that took
   // over a battle part-way counts only what it has seen earned): nothing is said of it.
-  if (value < usual / 10 || value > usual * 10) return null;
+  if (!alike && (value < usual / 10 || value > usual * 10)) return null;
   const percent = Math.round(((value - usual) / usual) * 100);
   if (Math.abs(percent) <= 2) return { text: '≈', tone: 'idle', percent };
   const shown = `${Math.abs(percent)}%`;

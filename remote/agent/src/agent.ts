@@ -616,7 +616,10 @@ export class Agent {
     const byKey = Object.fromEntries(live.map((run) => [safeKey(run.id), run]));
     this.tellWidget();
     void this.local.set(branch.history, byKey);
-    if (this.cloud && !(await this.store.set(branch.history, byKey))) return 'the run history could not be written';
+    // The phones are sent the runs without their battles' courses: only the Mac app's dashboard
+    // sets a battle beside others by the wave, and a course is fifty numbers and more to a battle.
+    const forPhones = Object.fromEntries(live.map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, ...battle }) => battle) }]));
+    if (this.cloud && !(await this.store.set(branch.history, forPhones))) return 'the run history could not be written';
     const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (this.cloud ? ' and sent to the phone' : '');
     if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
     else this.log.detail('history', said);

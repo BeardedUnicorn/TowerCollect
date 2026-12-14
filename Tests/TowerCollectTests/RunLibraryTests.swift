@@ -167,6 +167,40 @@ final class MadeUpRuns {
     }
 
     /// A long time with no row (the Mac asleep, the game left paused) is told apart from the rest.
+    @Test func aBattleKeepsItsCardPresetAndItsCourseByTheWave() throws {
+        let runs = MadeUpRuns()
+        // A pass through STATS at each of these waves, a second apart from 10:00:20, the Battle
+        // Report saying a million coins a wave and two seconds a wave.
+        let passed = [1, 2, 49, 50, 51, 99, 100, 149, 150, 160]
+        func pass(_ wave: Int, _ index: Int) -> String {
+            #"{"at":"\#(MadeUpRuns.stamp(36020 + index))-000","kind":"statsSweep","title":"Tier7-Wave\#(wave)","sections":{"Battle Report":{"Coins Earned":"\#(wave).00M","Real Time":"\#(wave * 2)s"}}}"#
+        }
+        let name = runs.folder(at: 36000, waves: Array(1...3), events: [
+            runs.event(36011, "upgradePreset", #""cardPreset":"Farm","to":"Farm""#),
+            runs.event(36015, "exportSaved", #""cardPreset":"Push","dissonant":"","file":"exports/b1.json""#),
+        ], sweeps: passed.enumerated().map { pass($1, $0) })
+        let battle = try #require(digestFolder("\(runs.root)/\(name)")?.battles.first)
+        // The newest word on the cards stands.
+        #expect(battle.cardPreset == "Push")
+        // The first pass of every fifty waves, and the last pass: not every pass.
+        #expect(battle.course.map(\.wave) == [1, 50, 100, 150, 160])
+        #expect(battle.course.last == BattleSummary.CoursePoint(wave: 160, coins: 160e6, seconds: 320))
+        // As the app is told it: the wave, the coins and the seconds; and nothing for a battle with no pass.
+        let told = RemoteBattle(battle)
+        #expect(told.cardPreset == "Push" && told.course?.first == [1, 1e6, 2] && told.course?.count == 5)
+        #expect(RemoteBattle(BattleSummary(id: 1, tier: 7, firstWave: 1, lastWave: 2, began: Date(), lastAt: Date())).course == nil)
+        // A pass that says no time, or comes out of order, is left out; a later part's points follow on.
+        var charted = battle
+        charted.chart(wave: 170, report: ["Coins Earned": "170.00M"])
+        charted.chart(wave: 120, report: ["Coins Earned": "120.00M", "Real Time": "4m 0s"])
+        #expect(charted.course == battle.course)
+        var later = BattleSummary(id: 1, tier: 7, firstWave: 160, lastWave: 210, began: battle.lastAt, lastAt: battle.lastAt)
+        later.chart(wave: 200, report: ["Coins Earned": "200.00M", "Real Time": "6m 40s"])
+        later.chart(wave: 210, report: ["Coins Earned": "210.00M", "Real Time": "7m 0s"])
+        charted.absorb(later)
+        #expect(charted.course.map(\.wave) == [1, 50, 100, 150, 200, 210] && charted.cardPreset == "Push")
+    }
+
     @Test func aLongTimeWithNothingRecordedIsAGap() {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: [1])

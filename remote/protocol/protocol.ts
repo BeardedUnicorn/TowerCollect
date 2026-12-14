@@ -345,6 +345,13 @@ export interface BattleSummary {
   /// The stretches of it with nothing recorded, each its start and its end. Absent when there is
   /// none, and from a tool too old to say.
   gaps?: Array<[number, number]> | null;
+  /// The card preset it was played with ("Farm"), where the game's export or the tool said.
+  cardPreset?: string | null;
+  /// Its course: [wave, coins earned by it, seconds run by the game's Real Time], at the first pass
+  /// through STATS in every fifty waves and at the last. For setting a battle in hand beside
+  /// others where they stood at the same wave. It is the Mac app's alone: the agent leaves it out
+  /// of the copy the phones are sent. Absent for a battle with no pass, and from an older tool.
+  course?: Array<[number, number, number]> | null;
 }
 
 /// tc/history/{id}: one run (Swift's `RunSummary`).
