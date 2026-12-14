@@ -21,7 +21,12 @@ let statParts = Array(statNames[1...12])
 /// What the Total Enemies section showed, each row as it was written: "4329", "0", "1.00K".
 struct StatsReading: Sendable {
     var tier: Int? = nil
+    /// The wave the count is put down as. A count filmed as a wave turned is put down as the wave
+    /// that ended (the trip's), which in a lean battle is many waves before the one on its title.
     var wave: Int? = nil
+    /// The wave its title showed, when that is not `wave` (set as the count is put down as another
+    /// wave's). What the counts are checked by from one reading to the next (`shownAt`).
+    var shownWave: Int? = nil
     var texts: [String: String] = [:]
     /// The rows the glyph matcher could not read, so the recogniser did.
     var voteRows: [String] = []
@@ -43,8 +48,37 @@ struct StatsReading: Sendable {
     /// Read with the recogniser failing: by glyph alone, from where the rows last were
     /// (`StatsLayout`). Such a reading has no `more`.
     var fromLayout: Bool = false
+    /// The rows whose label was not on the screenshot: the list stood elsewhere.
+    var outOfView: [String] = []
+    /// Why a reading that passed the sum was not taken (its total is then taken out).
+    var rejected: String? = nil
     /// Whether every row it has was read by glyph.
     var byGlyph: Bool { voteRows.isEmpty && !texts.isEmpty }
+    /// The wave on its title: when the counts were taken, which is what orders two readings.
+    var shownAt: Int? { shownWave ?? wave }
+
+    /// Why it is not complete, in a few words; nil when it is. Said beside "✗ incomplete read"
+    /// and written to stats.csv, so that what is left of the incomplete reads can be counted by
+    /// cause without opening their pictures.
+    /// `why` without its particulars, for counting: "out of view", "gap unconfirmed", "title".
+    var whyKind: String? { why.map { String($0.split(separator: ":", maxSplits: 1)[0]) } }
+
+    var why: String? {
+        if complete { return nil }
+        if unread { return "unread" }
+        if let rejected = rejected { return rejected }
+        let away = outOfView.filter { texts[$0] == nil }
+        if !away.isEmpty { return "out of view: " + away.joined(separator: ", ") }
+        let missing = statNames.filter { value($0) == nil }
+        if !missing.isEmpty { return "not read: " + missing.joined(separator: ", ") }
+        if shownAt == nil { return "title" }
+        if let gap = untyped, gap != untypedAllowed {
+            let scatters = value("Scatters") ?? 0
+            return gap > untypedAllowed && gap <= UntypedGap.splitsPerScatter * scatters
+                ? "gap unconfirmed: \(Int(gap)), \(Int(untypedAllowed)) taken" : "sum: gap \(Int(gap)), \(Int(untypedAllowed)) taken"
+        }
+        return "sum"
+    }
 
     func value(_ name: String) -> Double? { texts[name].flatMap(panelAmount) }
     /// Total Enemies less the type rows, when every one of them read as a whole number.
@@ -152,7 +186,7 @@ struct UntypedGap: Sendable {
     /// Whether `reading` is of the battle the last accepted reading was of. Counts only ever
     /// rise within a battle; a wave lower than the last one read is a new battle.
     static func sameBattle(_ reading: StatsReading, as last: StatsReading?) -> Bool {
-        last.map { $0.tier == reading.tier && ($0.wave ?? 0) <= (reading.wave ?? 0) } ?? false
+        last.map { $0.tier == reading.tier && ($0.shownAt ?? 0) <= (reading.shownAt ?? 0) } ?? false
     }
 
     /// Whether a Scatter was destroyed in `reading` or shortly before the accepted reading
@@ -161,7 +195,7 @@ struct UntypedGap: Sendable {
         guard let scatters = reading.value("Scatters") else { return true }
         guard Self.sameBattle(reading, as: last), let last = last else { return scatters > 0 }
         if scatters > last.value("Scatters") ?? 0 { return true }
-        guard let rose = scatterWave, let wave = last.wave else { return false }
+        guard let rose = scatterWave, let wave = last.shownAt else { return false }
         return wave >= rose && wave - rose <= Self.waves
     }
 
@@ -169,8 +203,8 @@ struct UntypedGap: Sendable {
     /// from; `last` is the last accepted reading. A new battle starts the figure again, and a
     /// higher gap that the Scatters row allows is taken once a second look shows the same one.
     mutating func allowance(for reading: StatsReading, after last: StatsReading?, look: Int) -> Double {
-        if !Self.sameBattle(reading, as: last), last != nil, reading.wave != nil { self = UntypedGap() }
-        if let gap = reading.untyped, gap > allowed, reading.wave != nil,
+        if !Self.sameBattle(reading, as: last), last != nil, reading.shownAt != nil { self = UntypedGap() }
+        if let gap = reading.untyped, gap > allowed, reading.shownAt != nil,
            let scatters = reading.value("Scatters"), gap <= Self.splitsPerScatter * scatters {
             if let seen = seen, seen.gap == gap, seen.look != look {
                 allowed = gap
@@ -185,7 +219,7 @@ struct UntypedGap: Sendable {
     /// `reading` passed every check and is the new last accepted reading, after `last`.
     mutating func accepted(_ reading: StatsReading, after last: StatsReading?) {
         let before = Self.sameBattle(reading, as: last) ? last?.value("Scatters") ?? 0 : 0
-        if let scatters = reading.value("Scatters"), scatters > before { scatterWave = reading.wave }
+        if let scatters = reading.value("Scatters"), scatters > before { scatterWave = reading.shownAt }
         seen = nil
     }
 }
@@ -369,6 +403,10 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
             if panelAmount(count) != nil, isWrittenFigure(count) { read[name] = count }
         }
         let cells = pixels.map { statsCells($0, words: words) } ?? [:]
+        if !words.isEmpty {
+            let labelled = Set(statsLabels(words).map { $0.name })
+            reading.outOfView = statNames.filter { !labelled.contains($0) }
+        }
         var glyphRows: Set<String> = []
         for name in statNames {
             // By glyph, when every glyph of the count is a known drawing.
@@ -439,6 +477,7 @@ func readStats(_ image: CGImage, expecting expected: (tier: Int, wave: Int)? = n
     if best.complete {
         best.texts["Total Enemies"] = nil
         best.voteRows.removeAll { $0 == "Total Enemies" }
+        best.rejected = "a count below the last reading's"
     }
     best.unread = !anyWords
     (best.more, best.moreUnread) = settledMore(others.map { $0.read }, total: nil)
@@ -537,7 +576,10 @@ func readStatsByLayout(_ pixels: Pixels, _ layout: StatsLayout, expecting expect
         return reading
     }
     // As below: an attempt that fails the checks cannot be mistaken for a complete reading.
-    if reading.complete { reading.texts["Total Enemies"] = nil }
+    if reading.complete {
+        reading.texts["Total Enemies"] = nil
+        reading.rejected = "a count below the last reading's"
+    }
     reading.unread = true
     return reading
 }
@@ -582,10 +624,13 @@ func buildStatsTemplates(from folder: String) {
     print("Wrote \(templatesPath).")
 }
 
-let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") } + ["battle"]).joined(separator: ",")
+/// `filmWave` is the wave on the screenshot's title where the count is put down as another's (a
+/// count filmed as a wave turned goes down as the wave that ended); `why` says why a count is not
+/// complete. Both were added on 2026-12-14, after `battle`.
+let statsCsvHeader = (["capturedAt", "file", "tier", "wave", "complete"] + statNames.map { $0.replacingOccurrences(of: " ", with: "") } + ["battle", "filmWave", "why"]).joined(separator: ",")
 func statsCsvLine(_ stats: StatsReading, capturedAt: String, file: String, battle: Int? = nil) -> String {
     ([capturedAt, file, stats.tier.map(String.init) ?? "", stats.wave.map(String.init) ?? "", stats.complete ? "yes" : "no"]
-        + statNames.map { stats.texts[$0] ?? "" } + [battle.map(String.init) ?? ""]).map(csvField).joined(separator: ",")
+        + statNames.map { stats.texts[$0] ?? "" } + [battle.map(String.init) ?? "", stats.shownWave.map(String.init) ?? "", stats.why ?? ""]).map(csvField).joined(separator: ",")
 }
 
 func describe(_ stats: StatsReading) -> String {
@@ -599,6 +644,9 @@ func describe(_ stats: StatsReading) -> String {
     line += paint("  summoned ", .dim) + count("Summoned Enemies")
     // How the counts were read: all by glyph, or some by the recogniser.
     line += paint(" │ ", .dim) + (stats.byGlyph ? paint("glyph", .dim) : paint("vote \(stats.texts.count - stats.voteRows.count)/\(statNames.count) by glyph", .dim))
-    if !stats.complete { line += "  " + paint(stats.unread ? "✗ not read: text recognition gave nothing" : "✗ incomplete read", .bold, .red) }
+    if !stats.complete {
+        line += "  " + paint(stats.unread ? "✗ not read: text recognition gave nothing" : "✗ incomplete read", .bold, .red)
+        if !stats.unread, let why = stats.why { line += paint(" (\(why))", .red) }
+    }
     return line
 }

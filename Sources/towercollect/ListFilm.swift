@@ -45,6 +45,16 @@ struct FilmKind: Sendable {
     var every: Double { FilmCover.frameEvery(spacing: spacing, view: view, speed: speed) }
 }
 
+/// Where a film's stop stands, by its picture (`filmList`'s `offBy`).
+enum StopCheck: Equatable, Sendable {
+    /// Where it was wanted, or near enough that what the stop is for is in view whole.
+    case inPlace
+    /// Off its place: how much further the list has to go (negative: it went past).
+    case off(Double)
+    /// The picture does not say.
+    case unknown
+}
+
 /// One press of a film: how far it carries the list (a fraction of the window's height), in how
 /// many steps of how long; and, for a press that ends at a stop, the stop's name: the list is held
 /// still under the press there and a frame is taken of it, tagged with the name.
@@ -220,7 +230,7 @@ func filmWords(_ image: CGImage, regions: [CGRect]) -> [Word] {
 /// pictures are not coming from the stream: there is nothing to film.
 @discardableResult
 func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress], reader: FilmFrameReader<Read>, up: Bool = true,
-                    from start: Double? = nil, endWait: Double = 0.6, offBy: ((String, CGImage) -> Double?)? = nil,
+                    from start: Double? = nil, endWait: Double = 0.6, offBy: ((String, CGImage) -> StopCheck)? = nil,
                     onStop: ((String, CGImage) -> Void)? = nil) -> Bool {
     let clock = TimedScope("film: \(kind.name)"); defer { clock.end() }
     guard !presses.isEmpty, camera.record(window, every: kind.every, deliver: { image, at in reader.add(image, at: at) }) else { return false }
@@ -234,14 +244,24 @@ func filmList<Read>(_ kind: FilmKind, in window: GameWindow, presses: [FilmPress
         if let name = press.stop, var image = picture(of: window) {
             // The list does not always go as far as the presses (`StatsListMap.stopMiss`): a stop
             // that stands off its place is put there by a short press of its own, slowing to a
-            // hold, and the picture taken again. The presses after it start from the right place.
-            if let further = offBy?(name, image), !stopRequested {
+            // hold, and the picture taken again, until it is in place (three presses at most: one
+            // went a whole section past on a loaded Mac, 2026-12-13). The presses after it start
+            // from the right place.
+            if let offBy = offBy {
                 let since = Date()
-                let begin = window.bounds.minY + window.bounds.height * ((start ?? kind.from) + (further < 0 ? (up ? -0.3 : 0.3) : 0))
-                drag(from: CGPoint(x: x, y: begin), to: CGPoint(x: x, y: begin + (up ? -1 : 1) * window.bounds.height * further),
-                     settle: 0, steps: 10, step: 0.015, hold: 0.1, slowing: true)
-                image = picture(of: window) ?? image
-                timings.add(offBy?(name, image) == nil ? "film: a stop put right" : "film: a stop still off its place", Date().timeIntervalSince(since))
+                var check = offBy(name, image), corrections = 0
+                while case .off(let further) = check, corrections < 3, !stopRequested {
+                    corrections += 1
+                    let begin = window.bounds.minY + window.bounds.height * ((start ?? kind.from) + (further < 0 ? (up ? -0.3 : 0.3) : 0))
+                    drag(from: CGPoint(x: x, y: begin), to: CGPoint(x: x, y: begin + (up ? -1 : 1) * window.bounds.height * further),
+                         settle: 0, steps: 10, step: 0.015, hold: 0.1, slowing: true)
+                    image = picture(of: window) ?? image
+                    check = offBy(name, image)
+                }
+                if corrections > 0 {
+                    timings.add(check == .inPlace ? "film: a stop put right" : check == .unknown ? "film: a stop put right, its place then not told" : "film: a stop still off its place",
+                                Date().timeIntervalSince(since))
+                }
             }
             reader.add(image, tag: name)
             onStop?(name, image)

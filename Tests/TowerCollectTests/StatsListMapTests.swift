@@ -208,13 +208,17 @@ private func headings(with stop: String, at y: Double, pitch: Double = 0.0277, f
     /// The stops of 2026-12-07 21:59 stood 0.08 to 0.37 short: with Coins' heading still under
     /// Total Enemies', with Total Enemies' alone, and with Killed With Effect Active's above it.
     @Test func aStopThatFellShortIsToldByTheHeadingsEitherSide() throws {
-        for short in [0.08, 0.14, 0.21, 0.284, 0.37] {
+        for short in [0.08, 0.14, 0.284, 0.37] {
             let seen = headings(with: "Total Enemies", at: 0.31 + short)
             let miss = try #require(StatsListMap.stopMiss(headings: seen, stop: total, wanted: 0.31, pitch: 0.0277))
             #expect(abs(miss - short) < 1e-9)
             #expect(StatsListMap.stopCorrection(miss: miss, pitch: 0.0277) == miss)
         }
+        // With Total Enemies' heading alone in view, Coins' would stand there just as well with the
+        // list a section past (searched since 2026-12-14): the headings say nothing, and the stop
+        // is placed by its words (`stopMissSeen`).
         #expect(headings(with: "Total Enemies", at: 0.31 + 0.21).count == 1)
+        #expect(StatsListMap.stopMiss(headings: headings(with: "Total Enemies", at: 0.31 + 0.21), stop: total, wanted: 0.31, pitch: 0.0277) == nil)
     }
 
     /// The other stops of a wave's film are told the same way, and one that went past is brought back.

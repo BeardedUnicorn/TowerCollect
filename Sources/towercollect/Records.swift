@@ -51,6 +51,9 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
         // The count is the last one read before the wave ended. (Runs made while the tool dwelt
         // on WAVE INFO have no such mark: their count was read as the wave began.)
         object["statsAt"] = "end"
+        // The wave on the count's own title, where that is not the row's: a lean battle's count
+        // is filmed at the next sample, many waves on.
+        if let shown = stats.shownWave, shown != reading.panelWave { object["statsWave"] = shown }
         // The other sections on the same screenshot, as text and unchecked.
         // Their names are folded onto the game's own (StatsNames.swift); `statsMoreRaw` keeps what was read.
         if !stats.more.isEmpty {
@@ -429,6 +432,7 @@ func writeReadyRows(force: Bool = false) {
 func lateStatsLine(_ stats: StatsReading, battle: Int, tier: Int, wave: Int, statsAt: String, waveSeconds: Double?, passedOver: Int? = nil, confirmedBy: String? = nil) -> String {
     var object: [String: Any] = ["kind": "lateStats", "battle": battle, "tier": tier, "wave": wave, "stats": stats.texts,
                                  "statsReader": stats.fromLayout ? "layout" : stats.byGlyph ? "glyph" : "vote", "statsAt": "end", "statsCapturedAt": statsAt]
+    if let shown = stats.shownWave, shown != wave { object["statsWave"] = shown }
     if let by = confirmedBy { object["confirmedBy"] = by }
     // Folded onto the game's own names, as a row's are (`jsonLine`).
     if !stats.more.isEmpty {

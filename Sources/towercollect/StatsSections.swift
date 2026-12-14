@@ -702,9 +702,9 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
     let setting = sweepRecording
     guard setting.on, let place = StatsListMap.place(seen.words, pitch: pitch), let last = place.y(of: StatsListMap.last) else { return nil }
     // Past the end by three tenths of the height: the list stops there. The list moves as far as
-    // the press: a row at `y` stands where it is wanted (`statsStopAt`) once it has gone `y - there`.
+    // the press: a row at `y` stands where it is wanted (`filmStopPlace`) once it has gone `y - there`.
     let distance = last + place.pitch / 2 - listFoot + 0.3
-    let stopsOnTheWay = stops.compactMap { item in place.y(of: item).map { (name: "\(item.section)/\(item.row ?? "")", at: $0 - statsStopAt) } }
+    let stopsOnTheWay = stops.compactMap { item in place.y(of: item).map { (name: "\(item.section)/\(item.row ?? "")", at: $0 - filmStopPlace(item, pitch: place.pitch).at) } }
     let kind = setting.kind
     let presses = StatsListMap.sweepPresses(distance: distance, speed: kind.speed, longest: kind.longest, stops: stopsOnTheWay)
     guard !presses.isEmpty else { return nil }
@@ -713,14 +713,19 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
     reader.add(seen.image, words: seen.words, tag: "top")
     // The list springs back from past its end: the page it comes to rest on is the last frame.
     let named = Dictionary(stops.map { ("\($0.section)/\($0.row ?? "")", $0) }, uniquingKeysWith: { a, _ in a })
-    // Where each stop left the list, by the headings on its picture: one off its place is put right.
+    // Where each stop left the list: by the headings on its picture, else by its words. One off
+    // its place is put right, and looked at again.
     let pitch = place.pitch
-    let offBy: (String, CGImage) -> Double? = { name, image in
-        guard let item = named[name], let pixels = Pixels(image) else { return nil }
-        let miss = StatsListMap.stopMiss(headings: statsHeadingsByInk(pixels, pitch: pitch), stop: item, wanted: statsStopAt, pitch: pitch)
-        if miss == nil { timings.add("film: a stop's place not told", 0) }
-        if timings.each { FileHandle.standardError.write("film stop \(name): \(miss.map { String(format: "off by %+.3f", $0) } ?? "place not told")\n".data(using: .utf8)!) }
-        return StatsListMap.stopCorrection(miss: miss, pitch: pitch)
+    let offBy: (String, CGImage) -> StopCheck = { name, image in
+        guard let item = named[name] else { return .unknown }
+        let wanted = filmStopPlace(item, pitch: pitch)
+        guard let miss = stopMissSeen(image, item: item, wanted: wanted.at, pitch: pitch) else {
+            timings.add("film: a stop's place not told", 0)
+            if timings.each { FileHandle.standardError.write("film stop \(name): place not told\n".data(using: .utf8)!) }
+            return .unknown
+        }
+        if timings.each { FileHandle.standardError.write("film stop \(name): \(String(format: "off by %+.3f", miss))\n".data(using: .utf8)!) }
+        return StatsListMap.stopCorrection(miss: miss, pitch: pitch, room: wanted.room).map { .off($0) } ?? .inPlace
     }
     guard filmList(kind, in: seen.window, presses: presses, reader: reader, offBy: offBy, onStop: { name, image in named[name].map { onStop?($0, image) } }) else { return nil }
     return FilmedPass(reader: reader, pitch: place.pitch, window: seen.window)
@@ -729,7 +734,26 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
 /// Where a stop of a film puts its row, as a fraction of the window's height from the top: at the
 /// top of the list's view (0.28 to 0.94 down), so that the section under it is in view whole
 /// (Total Enemies is 15.8 rows of 0.0277, the survival sections 21, Utility and Counts 20.6).
+/// Until 2026-12-14 every stop was held here; now only a stop whose span the map cannot measure.
 let statsStopAt = 0.31
+
+/// Where a wave film's stop holds its heading, and the room it has either way: with the sections
+/// its frame is read for (`filmStopReach`) in the middle of the list's view.
+func filmStopPlace(_ item: StatsListMap.Item, pitch: Double) -> (at: Double, room: StatsListMap.StopRoom) {
+    StatsListMap.stopPlace(item, through: filmStopReach[item.section], pitch: pitch) ?? (statsStopAt, StatsListMap.StopRoom(past: 0, short: 1.8))
+}
+
+/// How far a stop's picture stands from `wanted` (`StatsListMap.stopMiss`): by the headings' ink,
+/// which costs nothing; where they cannot tell, by the list's words, one request to the recogniser
+/// (about a quarter of a second), which places the list whatever part of it is in view.
+func stopMissSeen(_ image: CGImage, item: StatsListMap.Item, wanted: Double, pitch: Double) -> Double? {
+    if let pixels = Pixels(image), let miss = StatsListMap.stopMiss(headings: statsHeadingsByInk(pixels, pitch: pitch), stop: item, wanted: wanted, pitch: pitch) {
+        return miss
+    }
+    guard recogniser.failure == nil else { return nil }
+    let words = timed("film: a stop placed by its words") { filmWords(image, regions: [statsReadRegion]) }
+    return StatsListMap.place(words, pitch: pitch)?.y(of: item).map { $0 - wanted }
+}
 
 /// Reads a filmed pass, once every frame has been read: whether the frames cover the list, and
 /// what they show of it.

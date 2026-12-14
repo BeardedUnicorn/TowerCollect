@@ -142,8 +142,12 @@ enum StatsListMap {
     /// there, and every one the list has well inside the view must be seen. Nil when no place within
     /// `back` past and `on` short fits, or when two do: a correction made on a guess would put a
     /// list wrong that stood right.
+    ///
+    /// `back` was 0.1 until 2026-12-14: the stops of the runs of 2026-12-13 and 12-14 stood past by
+    /// 1.8 rows (the Total Enemies row cut at the list's top) and by a whole section (Coins at the
+    /// top, no count in view), and as many as 116 stops in a run went untold and uncorrected.
     static func stopMiss(headings seen: [Double], stop: Item, wanted: Double, pitch: Double, view: ClosedRange<Double> = 0.26...0.955,
-                         back: Double = 0.1, on: Double = 0.45) -> Double? {
+                         back: Double = 0.6, on: Double = 0.45) -> Double? {
         guard let at = places[stop], pitch > 0, !seen.isEmpty else { return nil }
         let headings = places.filter { $0.key.row == nil }.map { ($0.value - at) * pitch }
         let near = pitch * 0.4
@@ -170,8 +174,47 @@ enum StatsListMap {
     /// this (0.06, 0.11 and 0.20 short), on 2026-12-08 00:34. Before that every press lost its
     /// first step, 0.05 of the height, and every stop of 70 films was put right (23:55).
     static func stopCorrection(miss: Double?, pitch: Double, tolerance rows: Double = 1.8, most: Double = 0.45) -> Double? {
-        guard let miss = miss, abs(miss) > rows * pitch else { return nil }
+        stopCorrection(miss: miss, pitch: pitch, room: StopRoom(past: rows, short: rows), most: most)
+    }
+
+    /// The same, with the room the stop's span has on each side (`stopPlace`): a stop is left where
+    /// it is while what it is for is still in view whole, whichever way it is off.
+    static func stopCorrection(miss: Double?, pitch: Double, room: StopRoom, most: Double = 0.45) -> Double? {
+        guard let miss = miss else { return nil }
+        if miss >= 0, miss <= room.short * pitch { return nil }
+        if miss < 0, -miss <= room.past * pitch { return nil }
         return max(-most, min(most, miss))
+    }
+
+    /// How far a stop may stand off its place, in rows, with what it is for still in view whole:
+    /// `past` the list gone too far (its rows nearer the top), `short` not far enough.
+    struct StopRoom: Equatable, Sendable {
+        var past: Double
+        var short: Double
+    }
+
+    /// The part of the window's height the list shows rows whole in: from the foot of the tabs
+    /// (497 pixels of 1902) to the list's foot.
+    static let view: ClosedRange<Double> = 0.262...listFoot
+
+    /// Where a film's stop holds its heading, and the room it has either way: the span from the
+    /// heading to the last row of `through` (the heading's own section when nil) put in the middle
+    /// of the list's view, so that the spare rows are split between the two sides. (Until
+    /// 2026-12-14 every stop held its heading at 0.31, the top of the view: Total Enemies had 8 rows
+    /// to spare below it and none above, and a stop 1.3 rows past cut its first row.) A span taller
+    /// than the view is held at its top, with no room either way.
+    static func stopPlace(_ stop: Item, through: String? = nil, pitch: Double, view: ClosedRange<Double> = view,
+                          margin: Double = 0.5) -> (at: Double, room: StopRoom)? {
+        guard let heading = places[stop], pitch > 0 else { return nil }
+        let last = through ?? stop.section
+        guard let rows = statsCatalog.first(where: { $0.section == last })?.rows, let lastRow = rows.last,
+              let end = places[Item(section: last, row: lastRow)], end > heading else { return nil }
+        // In rows from the heading's middle: its top, and the foot of the span's last row.
+        let top = -headingRows / 2, foot = end - heading + 0.5
+        let spare = (view.upperBound - view.lowerBound) / pitch - (foot - top)
+        let side = max(0, spare / 2)
+        let room = max(0, side - margin)
+        return (view.lowerBound + (side - top) * pitch, StopRoom(past: room, short: room))
     }
 
     /// The headings on the frames of a recorded pass that the catalog does not have and that only

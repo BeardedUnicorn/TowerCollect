@@ -30,6 +30,11 @@ import Foundation
 let waveFilmStops = [StatsListMap.Item(section: "Damage Taken", row: nil), StatsListMap.Item(section: "Utility", row: nil),
                      StatsListMap.Item(section: "Total Enemies", row: nil)]
 
+/// The last section each stop's frame is read for, where that is not the stop's own: the survival
+/// sections under Damage Taken, and Counts under Utility (Second Wind and Demon Mode). The stop is
+/// held with all of it in the middle of the list's view (`StatsListMap.stopPlace`).
+let filmStopReach = ["Damage Taken": "Damage Blocked", "Utility": "Counts"]
+
 /// Swipes that fling the STATS list from its end to its top: three left it short of the top
 /// every time (4.7 window heights of list), and the next film flung it again.
 let statsFlings = 6
@@ -544,6 +549,11 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
     }
     let seen = Look(window: window, image: image, words: words)
     let key = lastPanelKey, trip = currentTrip
+    // The wave the film is made for: the title the modal opened on as the wave turned.
+    let filmWave: (tier: Int, wave: Int)? = {
+        if case let (tier?, wave?) = titleTierWave(key) { return (tier, wave) }
+        return nil
+    }()
     let began = AwakeClock()
     let filmedAt = captureStamp().name
     let pass = filmPass(from: seen, pitch: nil, stops: waveFilmStops) { item, frame in
@@ -552,7 +562,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
         case "Total Enemies":
             guard let ending = ending else { return }
             pipeline.read(StatsJob(path: "\(outDir)/\(name)-stats.png", capturedAt: capturedAt, name: "\(name)-stats.png", trip: ending.trip, crop: statsCropBox,
-                                   image: frame, moves: nil, endOfWave: true, endedWave: ending.wave))
+                                   image: frame, moves: nil, endOfWave: true, endedWave: ending.wave, filmWave: filmWave))
             // Two more frames, each about 40 ms on, the list still held there: a gap between Total
             // Enemies and the type rows (a Scatter's splits) is taken once two looks show it (11 of
             // 33 counts were left incomplete on one look, on the run of 2026-12-05 21:01). The gap
@@ -566,7 +576,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
                 guard let again = picture(of: window) else { break }
                 let (at, next) = captureStamp()
                 pipeline.read(StatsJob(path: "\(outDir)/\(next)-stats.png", capturedAt: at, name: "\(next)-stats.png", trip: ending.trip, crop: statsCropBox,
-                                       image: again, moves: nil, endOfWave: true, endedWave: ending.wave))
+                                       image: again, moves: nil, endOfWave: true, endedWave: ending.wave, filmWave: filmWave))
             }
         case "Utility":
             pipeline.read(UtilityJob(capturedAt: capturedAt, name: "\(name)-utility.png", trip: trip, title: key, crop: statsCropBox, image: frame))

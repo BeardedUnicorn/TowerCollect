@@ -238,7 +238,7 @@ extension SharedStateTests {
 
     // The run of 2026-12-03 had two battles, and its CSVs did not say which a line was of.
     @Test func theCsvsSayWhichBattleALineIsOf() throws {
-        #expect(csvHeader.hasSuffix(",battle") && statsCsvHeader.hasSuffix(",battle"))
+        #expect(csvHeader.hasSuffix(",battle") && statsCsvHeader.contains(",battle,"))
         for (trip, number) in [(1, 7), (2, 8), (3, 2)] {
             see(wave(number), trip: trip)
             statsRead(stats(number, total: 40 + trip), trip: trip, capturedAt: "t", name: "n", path: nil)
@@ -248,7 +248,12 @@ extension SharedStateTests {
             try String(contentsOfFile: path, encoding: .utf8).split(whereSeparator: \.isNewline).map { String($0.split(separator: ",", omittingEmptySubsequences: false).last ?? "") }
         }
         #expect(try lastColumn(csvPath).suffix(3) == ["1", "1", "2"])
-        #expect(try lastColumn(statsCsvPath) == ["battle", "1", "1", "2"])
+        // stats.csv has the film's wave and why a count is incomplete after it (2026-12-14).
+        let header = statsCsvHeader.split(separator: ",").map(String.init)
+        let battle = try #require(header.firstIndex(of: "battle"))
+        let column = try String(contentsOfFile: statsCsvPath, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .map { String($0.split(separator: ",", omittingEmptySubsequences: false)[battle]) }
+        #expect(column == ["battle", "1", "1", "2"])
     }
 
     /// Every line of readings.jsonl, rows and late counts alike.

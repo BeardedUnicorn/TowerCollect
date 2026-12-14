@@ -923,7 +923,11 @@ func runMain() -> Never {
             // Each screenshot is let go before the next is loaded: a run keeps thousands.
             for file in statsFiles { autoreleasepool {
                 guard let image = loadImage("\(dir)/\(file)") else { print(warning("\(file)  could not be read")); return }
-                let stats = readStats(image)
+                var stats = readStats(image)
+                // A run kept one picture of a wave, where it had three frames, 40 ms apart, of the
+                // list held still: a gap that moved is taken on a second look (`UntypedGap`), so the
+                // picture is looked at again for it.
+                if !stats.complete, stats.whyKind == "gap unconfirmed" { stats = readStats(image) }
                 if stats.complete { lastStats = stats } else { incomplete += 1 }
                 append(statsCsvLine(stats, capturedAt: (file as NSString).deletingPathExtension, file: file), to: csv)
                 print(paint("W" + padLeft(stats.wave.map(String.init) ?? "?", 5), .bold) + describe(stats).dropFirst(9))

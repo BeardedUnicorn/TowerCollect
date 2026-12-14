@@ -189,6 +189,12 @@ struct StatsJob: Sendable {
     /// The wave that ended, as the driver's title said it: what the count is put down as when the
     /// WAVE INFO reading did not settle the trip's wave.
     var endedWave: (tier: Int, wave: Int)? = nil
+    /// The wave the film was made for, as the modal's title said it as the wave turned: what the
+    /// title on an end-of-wave screenshot is held to. (It was held to the trip's own wave, which
+    /// the film is past by a wave at least, by many in a lean battle or after a Wave Skip: its
+    /// title was then taken as misread and the count could not be checked, 101 of 149 waves of the
+    /// lean run of 2026-12-14 01:04.)
+    var filmWave: (tier: Int, wave: Int)? = nil
 }
 
 final class ReadPipeline: @unchecked Sendable {
@@ -399,13 +405,21 @@ final class ReadPipeline: @unchecked Sendable {
             try? FileManager.default.removeItem(atPath: job.path)
             return
         }
-        // The title is held to the wave the Wave Info lane read for this trip. The first STATS
-        // screenshot of a wave is taken before its WAVE INFO one, so this may wait a moment.
-        let expected = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
+        // The wave the Wave Info lane read for this trip. The first STATS screenshot of a wave is
+        // taken before its WAVE INFO one, so this may wait a moment.
+        let tripWave = timed("stats lane: waiting for the wave's WAVE INFO") { waveOf(job.trip, upTo: 20) }
+        // The title is held to the wave on screen: the film's own for an end-of-wave screenshot,
+        // else the trip's.
+        let expected = job.endOfWave ? job.filmWave ?? tripWave : tripWave
         var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) },
                                                   regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
-        if job.endOfWave, let ended = expected ?? job.endedWave { (read.tier, read.wave) = (ended.tier, ended.wave) }
+        // Put down as the wave that ended; the wave on its title is kept beside it (`shownWave`).
+        if job.endOfWave, let ended = tripWave ?? job.endedWave {
+            read.shownWave = read.wave
+            (read.tier, read.wave) = (ended.tier, ended.wave)
+        }
         let stats = read
+        if !stats.complete, let kind = stats.whyKind { timings.add("readStats: incomplete, \(kind)", 0) }
         if job.endOfWave, stats.complete {
             endsRead.insert(job.trip)
             endsRead = endsRead.filter { $0 > job.trip - 50 }
