@@ -277,7 +277,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
   } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} keysAsked={keysAsked} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
   else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier) => <Expect tier={tier} history={history} now={Date.now()} />} /></div>;
-  else if (tab === 'history') body = <MacHistory shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
+  else if (tab === 'history') body = <MacHistory known={data.frames.status?.runs?.length} shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else body = <AgentScreen remote={remote} data={data} />;
   return (
     <RemoteContext.Provider value={remote}>

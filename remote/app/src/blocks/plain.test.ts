@@ -111,3 +111,22 @@ test('the tool\'s command line is said as the apps say it: the switch or the but
   expect(plain('20 waves the game showed have no row: lower --speed if this grows')).toBe('20 waves the game showed have no row: lower the game speed if this grows');
   expect(plain('to stop Ctrl-C here, or hold Escape for a second in any app')).toBe('to stop: Stop tool, or hold Escape for a second in any app');
 });
+
+test('the game\'s own coins an hour is read from the report line, where it is there', async () => {
+  const { gameCoinsPerHour, isRoutine } = await import('./plain');
+  expect(gameCoinsPerHour('coins 148 (67/h) · cells 270 (122/h) · game time 8h 50m 56s · at wave 1184')).toBe('67');
+  expect(gameCoinsPerHour('coins 544.82M (446.51M/h) · cells 240 (197/h)')).toBe('446.51M');
+  expect(gameCoinsPerHour('cells 240 (197/h) · game time 4h 55m 33s')).toBeNull();
+  expect(gameCoinsPerHour(undefined)).toBeNull();
+  expect(isRoutine('STATS swept: 144 rows in 3 s')).toBe(true);
+  expect(isRoutine('◆ +6 gems from the ad gems (132 now)')).toBe(false);
+});
+
+test('a figure as the game writes it is read back as a number', async () => {
+  const { figureRead } = await import('./format');
+  expect(figureRead('67')).toBe(67);
+  expect(figureRead('3.22B')).toBe(3.22e9);
+  expect(figureRead('1,208')).toBe(1208);
+  expect(figureRead('446.51M')).toBeCloseTo(446.51e6);
+  expect(figureRead('–')).toBeNull();
+});

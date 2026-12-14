@@ -26,6 +26,10 @@ export function Chart({ block }: { block: DashBlock }) {
   const from = block.from ?? data[0]?.x ?? 0;
   const to = block.to ?? data[data.length - 1]?.x ?? 1;
   const dots = data.length <= 2;
+  // Shares that all lie low are drawn to a round figure over the greatest, so their changes can be
+  // seen: four lines under 15% on an axis to 100% are four flat lines at its foot.
+  const most = Math.max(0, ...series.flatMap((each) => (each.pts ?? []).map(([, value]) => value).filter((value) => Number.isFinite(value))));
+  const top = [5, 10, 20, 25, 40, 50, 75].find((round) => round >= most * 1.15) ?? 100;
   // Each series' newest value, beside its name: what the line has come to, without the pointer.
   const latest = (points: number[][] | undefined) => [...(points ?? [])].reverse().find(([x, value]) => Number.isFinite(x) && Number.isFinite(value))?.[1];
   const said = (value: number) => (percent ? `${Number.isInteger(value) ? value : value.toFixed(1)}%` : abbreviated(value));
@@ -54,7 +58,7 @@ export function Chart({ block }: { block: DashBlock }) {
                 tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule2} tickLine={false} tickFormatter={(value: number) => count(value)}
               />
               <YAxis
-                hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, 100] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
+                hide={hidden} width={hidden ? 0 : 44} domain={percent ? [0, top] : block.zero ? [0, 'auto'] : ['auto', 'auto']}
                 tickFormatter={(value: number) => (percent ? `${Math.round(value)}%` : abbreviated(value))}
                 tick={{ fill: chrome.text2, fontSize: 12 }} stroke={chrome.rule} tickLine={false} axisLine={false}
               />

@@ -3,7 +3,7 @@ import type { DashEvent, DashPanels } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText } from '../blocks/format';
-import { keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
+import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { useRemote } from '../remote';
 import { situation, trouble, type Situation, type Tone } from '../standing';
@@ -69,7 +69,7 @@ export function Events({ events }: { events: DashEvent[] }) {
   return (
     <ul className="events rows">
       {events.map((event, index) => (
-        <li key={index} className={event.kind}><span>{event.wave != null ? count(event.wave) : ''}</span>{event.text}</li>
+        <li key={index} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span>{event.text}</li>
       ))}
     </ul>
   );
@@ -186,7 +186,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
         <>
           <div className="stats">
             <Stat big tone="coins" label={status.coinsEarnedText ? 'Coins earned' : 'Coins'} value={status.coinsEarnedText ?? status.coinsText ?? '–'} />
-            <Stat big tone="coins" label="Coins / hour" value={status.coinsPerHour != null ? figure(status.coinsPerHour) : '–'} />
+            <Stat big tone="coins" label="Coins / hour" value={gameCoinsPerHour(panels?.totals.report) ?? (status.coinsPerHour != null ? figure(status.coinsPerHour) : '–')} />
             <Stat label="Cells" value={status.cellsEarned != null ? figure(status.cellsEarned) : '–'} />
             <Stat tone="gems" label="Gems" value={status.gemsGained != null ? gained(status.gemsGained) : '–'} />
           </div>

@@ -158,7 +158,8 @@ describe('the Mac app\'s dashboard', () => {
     given.data = { ...given.data, agent: { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'running' }, status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out', updatedAt: 0, battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, coinsEarnedText: '48.20K', coinsPerHour: 13_500, cellsEarned: 12, gemsGained: 5 } };
     const viewer = { show: () => {}, step: vi.fn(), openRun: () => {} };
     const view = render(<RemoteContext.Provider value={given}><Dashboard data={data()} viewer={viewer} /></RemoteContext.Provider>);
-    expect(view.container.querySelector('.mac-kpis')?.textContent).toBe('Coins earned48.20KCoins / hour13.50KCells12Gems+5');
+    // (Coins an hour is the game's own, from the Battle Report's line in the panels, not the tool's 13.50K since the capture began.)
+    expect(view.container.querySelector('.mac-kpis')?.textContent).toBe('Coins earned48.20KCoins / hour446.51MCells12Gems+5');
     const away = data();
     away.frames = { ...away.frames, status: { ...frames.status, scope: 'another run' } };
     view.rerender(<RemoteContext.Provider value={given}><Dashboard data={away} viewer={viewer} /></RemoteContext.Provider>);

@@ -114,7 +114,12 @@ function RunDetail({ run, shown, onOpen, history, listed, onPick, now }: {
   );
 }
 
-export function MacHistory({ shown, onOpen, now = Date.now() }: { shown: string | null; onOpen: (run: RunSummary) => void; now?: number }) {
+export function MacHistory({ shown, onOpen, known, now = Date.now() }: {
+  shown: string | null; onOpen: (run: RunSummary) => void;
+  /// How many runs the dashboard has along its top: a run with no battle read is there, and not here.
+  known?: number;
+  now?: number;
+}) {
   const { data } = useRemote();
   // The run being captured is listed as the capture says it stands now, not as the history last wrote it.
   const history = data.history.map((run) => asItStands(run, data.status, now));
@@ -151,7 +156,7 @@ export function MacHistory({ shown, onOpen, now = Date.now() }: { shown: string 
             {tiers.map((each) => <button key={each} type="button" className={'chip' + (tier === each ? ' on' : '')} aria-pressed={tier === each} onClick={() => setOnly(each)}>Tier {each}</button>)}
           </div>
         )}
-        <h3 className="mac-section">{listed.length === 0 ? 'Runs' : `${listed.length} ${listed.length === 1 ? 'run' : 'runs'}${tier != null ? ` on Tier ${tier}` : ''}`}<small>newest first</small></h3>
+        <h3 className="mac-section">{listed.length === 0 ? 'Runs' : `${listed.length} ${listed.length === 1 ? 'run' : 'runs'}${tier != null ? ` on Tier ${tier}` : ''}`}<small>{tier == null && known != null && known > listed.length ? `${known - listed.length} more had no battle read · ` : ''}newest first</small></h3>
         {!data.historyLoaded && <><Skeleton height={56} /><Skeleton height={56} /><Skeleton height={56} /></>}
         {data.historyLoaded && history.length === 0 && <EmptyState title="No runs yet">A run is listed here as soon as its first battle is read.</EmptyState>}
         <ul className="mac-run-rows" ref={list} aria-label="runs" onKeyDown={(event) => {

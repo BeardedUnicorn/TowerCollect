@@ -50,11 +50,11 @@ export function Table({ table, onPick, picked, hints }: {
   const mark = picked ?? table.focus;
   return (
     <div className="table-scroll" ref={box}>
-      <table className="table">
+      <table className={'table' + (cols.length <= 3 ? ' few' : '')}>
         <thead>
           <tr>
             {cols.map(({ col, at: index }) => (
-              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title.trim()}</th>
+              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: cols.length <= 3 ? undefined : `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title.trim()}</th>
             ))}
             {table.tailTitle !== undefined && <th>{table.tailTitle}</th>}
           </tr>

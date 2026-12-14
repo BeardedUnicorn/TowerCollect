@@ -42,6 +42,14 @@ export function count(value: number): string {
   return Math.round(value).toLocaleString('en-US');
 }
 
+/// A figure as the game writes it ("3.22B", "1,208"), as a number; null where it is none.
+export function figureRead(text: string | null | undefined): number | null {
+  const found = /^([\d.,]+)\s*([KMBTqQsSOND]?)$/.exec((text ?? '').trim());
+  if (!found) return null;
+  const value = Number(found[1].replace(/,/g, ''));
+  return Number.isFinite(value) ? value * 1000 ** ' KMBTqQsSOND'.indexOf(found[2] || ' ') : null;
+}
+
 /// What was gained: "+5", and a plain "0" for nothing.
 export function gained(value: number): string {
   return value > 0 ? '+' + count(value) : '0';

@@ -200,6 +200,8 @@ test('a tournament battle is shown by its league, its heat and its rank', () => 
 
 test('a tournament is asked for from Start: refused while the tool cannot enter one, and asked first when gems may be spent', () => {
   const tournament = { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] };
+  // A Wednesday an hour after midnight UTC: a tournament is open.
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 9, 1), toFake: ['Date'] });
   sent.length = 0;
   const cannot = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, tournament, tournamentEntry: false, updatedAt: now } })}><Start /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Tournament' }));
@@ -219,6 +221,24 @@ test('a tournament is asked for from Start: refused while the tool cannot enter 
   expect(screen.getByText(/buy one for up to 10 gems/)).toBeTruthy();
   fireEvent.click(screen.getAllByRole('button', { name: 'Enter the tournament' }).at(-1)!);
   expect(sent.at(-1)).toEqual(['start', { kind: 'tournament', when: 'next', on: true, speed: 5, ticketGems: 10 }]);
+  vi.useRealTimers();
+});
+
+test('a tournament asked for while none is open is asked about first', () => {
+  const tournament = { league: 'Gold', highestLeague: 'Gold', joined: false, results: [] };
+  // A Monday: the next opens on Wednesday.
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 14, 12), toFake: ['Date'] });
+  localStorage.clear();
+  sent.length = 0;
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, tournament, tournamentEntry: true, updatedAt: now } })}><Start /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Tournament' }));
+  expect(screen.getByText('No tournament open')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Enter the tournament' }));
+  expect(sent.length).toBe(0);
+  expect(screen.getByText(/No tournament is open now: the next opens in .*Ask for one anyway\?/)).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Enter the tournament' }).at(-1)!);
+  expect(sent.at(-1)?.[0]).toBe('start');
+  vi.useRealTimers();
 });
 
 test('History says a tournament battle\'s league and rank', () => {

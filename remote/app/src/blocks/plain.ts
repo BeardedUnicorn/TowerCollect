@@ -44,11 +44,26 @@ export function keptFacts(facts: string[] | undefined): string[] {
 /// What the tool does with every wave (its films of STATS, what it buys), and how well it reads.
 const routine = /^(STATS swept|STATS incomplete|STATS is being|ROUND STATS read|round stats:|ⓘ|▲)|incomplete read$| \+\d+ of \d+ → |STATS list: retired|film of STATS|filmed sweep|sweep of (the )?STATS|window came forward/;
 
+/// Whether an event is the tool's routine (said of every wave): where every event is listed, these
+/// are set back so the news among them is seen.
+export function isRoutine(text: string): boolean {
+  return routine.test(text);
+}
+
 /// The events that are news to somebody looking in on a run: a gem, a perk, Second Wind, the end
 /// of a battle, something gone wrong. The rest (every change of the waves, every film) is the
 /// record's, and there are so many that these are lost among them.
 export function news(events: DashEvent[] | undefined): DashEvent[] {
   return (events ?? []).filter((event) => event.kind !== 'change' && event.kind !== 'note' && !routine.test(event.text));
+}
+
+/// The game's own coins an hour (Battle Report: Coins Per Hour), from the line under the enemies'
+/// totals ("coins 148 (67/h) · cells 270 (122/h) · …"); null where the line has none. It is over
+/// the whole battle, as the history's and the game's own screens are; the tool's figure
+/// (RemoteStatus.coinsPerHour) is of what it has seen earned since the capture began, which for a
+/// battle taken over part-way is another number under the same name.
+export function gameCoinsPerHour(report: string | undefined): string | null {
+  return /(?:^|· )coins \S+ \(([^)]+)\/h\)/.exec(report ?? '')?.[1] ?? null;
 }
 
 /// The Battle Report's line under the enemies' totals, without the coins when the screen has

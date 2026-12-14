@@ -121,7 +121,8 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-app .sheet h3 + p { color: var(--text-2); margin-top: calc(-1 * var(--s-2)); line-height: 1.5; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
 /* Under the header, where it covers neither the log nor the footer. */
-.mac-app .toasts { left: auto; right: var(--s-3); top: 54px; bottom: auto; width: min(380px, calc(100vw - 32px)); }
+/* At the window's foot, over the log's corner: at its head a toast lay over the runs and how the run stands. */
+.mac-app .toasts { left: auto; right: var(--s-3); top: auto; bottom: 40px; width: min(380px, calc(100vw - 32px)); }
 .mac-app .toasts li { grid-template-columns: 8px 1fr auto 32px; padding: 8px 0 8px 12px; border-radius: var(--r-m); font-size: var(--fs-2); }
 .mac-app .toasts button { margin: -8px 0; border-radius: 0 var(--r-m) var(--r-m) 0; }
 .mac-app .toasts button:hover { background: var(--hover); color: var(--text); }
@@ -542,9 +543,15 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 
 /* Narrow windows: the side column goes under the views' own scroll, and the dock's panes stay two. */
 @media (min-width: 1800px) { .mac-app { --side: 380px; } }
-/* A narrow window: the dock has the whole width again, under the side column and the views. */
+/* A narrow window: the side column is narrower, and keeps the window's whole height (its wave and
+   its totals are what is glanced at; under the dock they were two lines high). Narrower still, the
+   dock has the whole width again, under the side column and the views. */
 @media (max-width: 1199px) {
   .mac-app { --side: 280px; }
+  /* (The log's pane is narrow beside the side column: its field gives way, so Copy is whole.) */
+  .mac-dock .mac-find { width: 84px; }
+}
+@media (max-width: 979px) {
   .mac-side { grid-row: 1; }
   .mac-main > .mac-dock { grid-column: 1 / -1; }
 }

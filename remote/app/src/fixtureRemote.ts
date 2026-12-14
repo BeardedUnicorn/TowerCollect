@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
 import real from 'virtual:real-fixture';
 import text from '../../../dashboard/testdata/play320.ndjson?raw';
+import { figureRead } from './blocks/format';
 import { readFixture } from './fixtureFrames';
 import { scenes } from './fixtureScenes';
 import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
@@ -51,14 +52,6 @@ const madeUpHistory: RunSummary[] = [
   },
 ];
 
-/// A figure as the game writes it ("3.22B"), as a number; null where it is none.
-function figureOf(text: string | null | undefined): number | null {
-  const found = /^([\d.,]+)\s*([KMBTqQsSOND]?)$/.exec((text ?? '').trim());
-  if (!found) return null;
-  const value = Number(found[1].replace(/,/g, ''));
-  return Number.isFinite(value) ? value * 1000 ** ' KMBTqQsSOND'.indexOf(found[2] || ' ') : null;
-}
-
 /// How a capture of the newest real run would stand: the figures are its last battle's.
 function standingOf(run: RunSummary, cards: Catalog | null): RemoteStatus {
   const battle = run.battles[run.battles.length - 1];
@@ -66,7 +59,7 @@ function standingOf(run: RunSummary, cards: Catalog | null): RemoteStatus {
   return {
     v: 1, mode: 'capture', state: 'capturing', folder: `out/${run.folders[run.folders.length - 1] ?? run.id}`, startedAt: run.started, updatedAt: now,
     tier: battle?.tier ?? null, wave: battle?.lastWave ?? null, battle: run.battles.length, coinsText: battle?.coins ?? null, coinsEarnedText: battle?.coins ?? null, coinsEarned: battle?.coinsValue ?? null,
-    coinsPerHour: figureOf(battle?.coinsPerHourGame), wavesPerHour: battle ? Math.round((battle.lastWave - battle.firstWave) / hours) : null, cellsEarned: battle?.cellsValue ?? null,
+    coinsPerHour: figureRead(battle?.coinsPerHourGame), wavesPerHour: battle ? Math.round((battle.lastWave - battle.firstWave) / hours) : null, cellsEarned: battle?.cellsValue ?? null,
     gemsGained: run.battles.reduce((sum, each) => sum + (each.gems ?? 0), 0), gameSpeed: 5, autoRestart: false, cardPreset: cards?.cardPreset ?? null, upgradePreset: null,
     tournament: !!battle?.tournament, recogniserFailing: false, relaunches: run.restarts, quiet: 0, driving: true, gems: true, demon: true, buying: true,
   };

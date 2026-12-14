@@ -189,7 +189,7 @@ function Gate({ children }: { children: React.ReactNode }) {
       {data.access === 'denied' && (
         <>
           <h2>This account has not been let in</h2>
-          <p>The owner of this TowerCollect lets people in, from the Mac: pnpm agent --invite {user?.email ?? 'your email'}. This page goes on by itself once that is done.</p>
+          <p>The owner of this TowerCollect lets people in from the Mac, with a command in Terminal in the TowerCollect folder: <code>pnpm agent --invite {user?.email ?? 'your email'}</code>. This page goes on by itself once that is done.</p>
         </>
       )}
       {user?.email && <p className="who">{user.email}</p>}

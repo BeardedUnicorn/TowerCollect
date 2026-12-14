@@ -13,8 +13,8 @@ import type { DashShow, DashStatus, DashViewFrame, DashViewName, RunSummary } fr
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
-import { figure, gained, speedText } from '../blocks/format';
-import { keptReport, plain, plainSpans } from '../blocks/plain';
+import { figure, figureRead, gained, speedText } from '../blocks/format';
+import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
 import { situation } from '../standing';
@@ -110,8 +110,13 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   const live = (status.runs ?? []).some((each) => each.live);
   const trouble = away ? null : troubleOf(status, !!run?.recogniserFailing);
   const tone = trouble?.tone ?? (away ? 'info' : status.tone || '');
-  // (Coins an hour is one of the figures beside the title, while the capture's own are shown.)
-  const facts = (status.facts ?? []).map(plain).filter((fact) => fact !== '' && !(run?.coinsPerHour != null && /\bcoins\/h$/.test(fact.trim())));
+  // Coins an hour, beside the title, is the game's own where it has been read (over the whole
+  // battle, as the Battle stats and the History have it). The tool's is of what it has seen earned
+  // since the capture began: said among the facts, as that, when the two are not one figure.
+  const gameRate = run ? gameCoinsPerHour(data.frames.panels?.totals.report) : null;
+  const perHour = gameRate != null ? figureRead(gameRate) : run?.coinsPerHour ?? null;
+  const facts = (status.facts ?? []).map(plain).filter((fact) => fact !== '' && !(run?.coinsPerHour != null && gameRate == null && /\bcoins\/h$/.test(fact.trim())))
+    .map((fact) => (gameRate != null && /\bcoins\/h$/.test(fact.trim()) ? `${fact.trim()} since the capture began` : fact));
   // The run looked at, by its tab among the runs.
   const tab = (status.runs ?? []).find((each) => each.shown);
   const known = tab ? runOfTab(tab, history) : null;
@@ -120,7 +125,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   // What the tier usually earns an hour, once the run has gone on long enough to be compared.
   const usual = run?.tier != null ? usualOn(history, run.tier) : null;
   const longEnough = run?.startedAt != null && now - run.startedAt >= shortRunMs;
-  const beside = longEnough && !run?.tournament ? differenceOf(run?.coinsPerHour, usual?.perHour) : null;
+  const beside = longEnough && !run?.tournament ? differenceOf(perHour, usual?.perHour) : null;
   return (
     <div className={'mac-statusbar ' + tone + (away ? ' away' : '')}>
       {away && (
@@ -143,7 +148,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
             <dl className="mac-kpis" aria-label="what the run has earned">
               <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
               <div className="coins">
-                <dt>Coins / hour</dt><dd>{run.coinsPerHour != null ? figure(run.coinsPerHour) : '–'}</dd>
+                <dt title={gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : undefined}>Coins / hour</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
                 {beside && usual && (
                   <dd className={'beside ' + beside.tone} title={`${usual.runs} finished ${usual.runs === 1 ? 'run' : 'runs'} on Tier ${run.tier} earned ${figure(usual.perHour!)} an hour on average, over the whole run`}>
                     {beside.text} vs Tier {run.tier}

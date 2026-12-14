@@ -116,7 +116,10 @@ export function Start({ onStarted, roomy = false, expect }: {
   const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && kind !== 'inHand' && when === 'now';
   // Asked first: a battle in hand ended, or gems spent on a ticket.
-  const question = ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
+  // (By the game's timetable, as the card above says it: it is not known from the game itself.)
+  const closed = kind === 'tournament' && tournamentOpenSince(clock) === null;
+  const question = closed ? `No tournament is open now: the next opens in ${duration(nextTournamentOpening(clock) - clock)}. ${ending ? 'End the battle in hand and ask for one anyway?' : 'Ask for one anyway?'}`
+    : ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
     : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
   const start = () => {
