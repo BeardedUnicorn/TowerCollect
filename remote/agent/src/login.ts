@@ -33,6 +33,8 @@ export interface LoginOptions {
   open?: (address: string) => void;
   /// Told where the page is, for somebody whose browser did not open.
   opened?: (address: string) => void;
+  /// Aborted when the sign-in is no longer wanted (the phone link turned off meanwhile): the page goes.
+  signal?: AbortSignal;
 }
 
 const version = (createRequire(import.meta.url)('firebase/package.json') as { version: string }).version;
@@ -140,6 +142,10 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
       then();
     };
     server.on('error', (problem) => finish(() => fail(problem)));
+    // (A sign-in after this would turn the link on, the moment after it was turned off.)
+    const abort = () => finish(() => fail(new Error('the sign-in was no longer wanted')));
+    if (options.signal?.aborted) return abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
     server.listen(0, '127.0.0.1', () => {
       // (By this name, which Firebase can be told to allow: an address of numbers it would have to be told of besides.)
       origin = `http://localhost:${(server.address() as AddressInfo).port}`;

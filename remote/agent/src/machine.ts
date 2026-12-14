@@ -76,7 +76,9 @@ const notBuilt = 'the capture tool is not built yet (./capture builds it)';
 export function buildTool(repo: string): Promise<{ seconds: number; why: string | null }> {
   return new Promise((done) => {
     const began = Date.now();
-    execFile('swift', ['build', '-c', 'release', '--package-path', repo], { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+    // At background priority: the agent may start (or be started again) with a capture running, and
+    // a build at full speed comes with the capture's text recognition hanging.
+    execFile('/usr/sbin/taskpolicy', ['-b', 'swift', 'build', '-c', 'release', '--package-path', repo], { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
       const seconds = Math.round((Date.now() - began) / 1000);
       const errors = (String(stdout) + String(stderr)).split('\n').filter((line) => /error/i.test(line)).slice(0, 3).join(' | ');
       done({ seconds, why: error ? errors || error.message.split('\n')[0] : null });

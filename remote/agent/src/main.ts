@@ -166,7 +166,7 @@ async function run(login: boolean) {
   });
   log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}` + (port ? `; the Mac app is served on 127.0.0.1:${port}` : '') + '. Ctrl-C stops it, and a capture it started');
   // The phone link, as it was left: no window opens by itself (--login asks for one).
-  if (login) void phoneLink.on({ login: true });
+  if (login) void phoneLink.on({ login: true }).then((why) => { if (why === null) phoneLink.keepOn(); });
   else if (await phoneLink.wasOn()) void phoneLink.on();
   else log.say('sign-in', 'the phone link is off: the Mac app turns it on');
   if (env.TOWER_REMOTE_NO_BUILD !== '1') {

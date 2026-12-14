@@ -106,6 +106,9 @@ export class MacLink {
       } catch {
         return;
       }
+      // Anything but an object is let go: "null" read as a message threw, and took the agent with
+      // it, before any token was asked for.
+      if (!message || typeof message !== 'object' || Array.isArray(message)) return;
       if (!client.ready) {
         clearTimeout(silent);
         return this.hello(client, message);
@@ -146,6 +149,8 @@ export class MacLink {
 
   private heard(client: Client, message: FromMac) {
     const { local } = this.parts;
+    // A watch names a path: one with none threw in the store (and took the agent with it).
+    if ((message.op === 'watch' || message.op === 'added') && typeof message.path !== 'string') return;
     switch (message.op) {
       case 'watch':
         client.watches.get(message.id)?.();

@@ -53,17 +53,23 @@ export function webConfig(support: string, repo: string, env: Record<string, str
 /// The sign-in kept on this Mac, taken up again, or null when there is none that is any good.
 export async function restored(config: WebConfig, keep: Keep, emulator: boolean): Promise<SignedIn | null> {
   const app = initializeApp(config, `agent-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const auth = initializeAuth(app, { persistence: persistence(keep) });
-  if (emulator) connectAuthEmulator(auth, signInEmulator, { disableWarnings: true });
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) {
-    await deleteApp(app);
-    return null;
+  try {
+    const auth = initializeAuth(app, { persistence: persistence(keep) });
+    if (emulator) connectAuthEmulator(auth, signInEmulator, { disableWarnings: true });
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) {
+      await deleteApp(app);
+      return null;
+    }
+    // (A database address Firebase cannot use throws here: the app is let go, and the caller told.)
+    const db = getDatabase(app);
+    if (emulator) connectDatabaseEmulator(db, '127.0.0.1', 9000);
+    return { app, auth, user, db };
+  } catch (problem) {
+    await deleteApp(app).catch(() => {});
+    throw problem;
   }
-  const db = getDatabase(app);
-  if (emulator) connectDatabaseEmulator(db, '127.0.0.1', 9000);
-  return { app, auth, user, db };
 }
 
 /// Why the account may not be used here, or null when it may. (A database not reached yet is no refusal.)
@@ -86,6 +92,8 @@ export interface LoginParts {
   noBrowser?: boolean;
   /// Where the window's address is said, when it does not open by itself.
   opened?: (address: string) => void;
+  /// Aborted when the sign-in is no longer wanted.
+  signal?: AbortSignal;
 }
 
 /// Signs in, in a window of the browser. The window is told how it went, and stays for another try
@@ -99,7 +107,19 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
       emulator: emulator ? signInEmulator : undefined,
       ...(parts.noBrowser ? { open: () => {} } : {}),
       ...(parts.opened ? { opened: parts.opened } : {}),
+      ...(parts.signal ? { signal: parts.signal } : {}),
       async accept(user) {
+        // The sign-in kept before, put back when this one is not let in: a refused account signed
+        // out wiped what was kept, and the next start found nobody signed in.
+        const before = await keep.read().catch(() => null);
+        const putBack = async () => {
+          if (before === null) return;
+          try {
+            await keep.write(before);
+          } catch (problem) {
+            log.warn('sign-in', `the sign-in kept before could not be put back: ${words(problem)}`);
+          }
+        };
         try {
           await keep.write(JSON.stringify(user));
         } catch (problem) {
@@ -107,7 +127,10 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
           return { status: 500, text: 'Signed in, but the Mac could not keep the sign-in. The agent\'s log says why.' };
         }
         const tried = await restored(config, keep, emulator);
-        if (!tried) return { status: 500, text: 'The sign-in did not hold. Try again.' };
+        if (!tried) {
+          await putBack();
+          return { status: 500, text: 'The sign-in did not hold. Try again.' };
+        }
         const why = await notLetIn(tried);
         if (why === null) {
           account = tried;
@@ -116,6 +139,7 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
         log.warn('sign-in', why);
         await tried.auth.signOut();
         await deleteApp(tried.app);
+        await putBack();
         return { status: 409, text: why };
       },
     });
@@ -142,6 +166,8 @@ export class PhoneLink implements PhoneLinkSwitch {
   private current: { account: SignedIn; stop: () => void } | null = null;
   private standing: PhoneLinkState = { status: 'off' };
   private busy: Promise<string | null> = Promise.resolve(null);
+  /// A sign-in window waiting: turning the link off takes it away (it was waited for, five minutes).
+  private signingIn: AbortController | null = null;
   /// The agent it links; given once it is made.
   agent: LinkedAgent | null = null;
 
@@ -162,6 +188,9 @@ export class PhoneLink implements PhoneLinkSwitch {
     }
     return (await this.parts.keep.read()) !== null;
   }
+
+  /// The link was turned on by `--login`: it is kept on, as the Mac app's switch keeps it.
+  keepOn() { this.keepAsked(true); }
 
   private keepAsked(on: boolean) {
     try {
@@ -190,7 +219,18 @@ export class PhoneLink implements PhoneLinkSwitch {
     return next;
   }
 
-  private async turnOn({ login: freshly = false, askIfNone = false }: { login?: boolean; askIfNone?: boolean }): Promise<string | null> {
+  private async turnOn(how: { login?: boolean; askIfNone?: boolean }): Promise<string | null> {
+    // (Whatever goes wrong is said: a throw left it "connecting" for good.)
+    try {
+      return await this.tryTurningOn(how);
+    } catch (problem) {
+      return this.failed(words(problem));
+    } finally {
+      this.signingIn = null;
+    }
+  }
+
+  private async tryTurningOn({ login: freshly = false, askIfNone = false }: { login?: boolean; askIfNone?: boolean }): Promise<string | null> {
     if (this.current && !freshly) return null;
     if (this.current) await this.turnOff();
     const { log, keep, emulator, support, repo, env } = this.parts;
@@ -205,7 +245,8 @@ export class PhoneLink implements PhoneLinkSwitch {
         return this.failed(kept ? 'the sign-in kept on this Mac is no longer good: sign in again (the Mac app\'s Phone link, or pnpm agent --login)'
           : 'nobody is signed in on this Mac: turn the phone link on in the Mac app (or pnpm agent --login) to sign in');
       }
-      account = await login(config, this.parts);
+      this.signingIn = new AbortController();
+      account = await login(config, { ...this.parts, signal: this.signingIn.signal });
     }
     if (typeof account === 'string') return this.failed(account);
     const why = await notLetIn(account);
@@ -236,6 +277,8 @@ export class PhoneLink implements PhoneLinkSwitch {
 
   /// Turns it off: `why` it was turned off by itself (then it shows as failed, with why).
   off(why?: string): Promise<string | null> {
+    // A sign-in still waited for is not waited for any more.
+    this.signingIn?.abort();
     const next = this.busy.then(async () => {
       await this.turnOff();
       if (why) this.failed(why);

@@ -261,7 +261,12 @@ export class Agent {
   async dropCloud() {
     const store = this.cloud;
     if (!store) return;
-    if (this.up && this.known) await store.update(branch.agent, { online: false, lastSeen: store.stamp });
+    // (Two seconds at most: a write the database never hears, with the line down, never settles.)
+    if (this.up && this.known) {
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([store.update(branch.agent, { online: false, lastSeen: store.stamp }), new Promise((done) => { timer = setTimeout(done, 2000); })]);
+      clearTimeout(timer);
+    }
     this.cloud = null;
     this.up = false;
     this.everUp = false;
@@ -297,7 +302,15 @@ export class Agent {
   private begin() {
     const store = this.store;
     this.tellPresets();
+    // What was said before the link was on went nowhere: the status, the export's card presets
+    // (told once, to no database) and the runs are said to this one now.
+    if (this.status) void store.set(branch.status, { ...this.status, updatedAt: store.stamp });
+    // (The catalog this Mac holds, the tool's word on the card presets among it, as it stands.)
+    const catalog = this.local.get(branch.catalog);
+    if (catalog && typeof catalog === 'object') void store.update(branch.catalog, { ...catalog, updatedAt: store.stamp });
+    this.exportTold = '';
     void this.readExport('the phone link is on', true);
+    void this.refreshHistory();
     store.watch(branch.devices, (value) => { if (this.cloud === store) this.phonesAre(value); });
     store.watch(branch.views, (value) => { if (this.cloud === store) this.viewsAre(value); });
     store.watchAdded(branch.commands, (id, value) => {
@@ -979,6 +992,8 @@ export class Agent {
           });
         }
         if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
+        // The one-shot card switch is tapping the game: two of the tool at once would tap it both.
+        if (this.switchingCards) return fail('the card preset is being switched: wait for it, then start');
         this.finish(id, 'running', asked.kind === 'inHand' ? 'building the tool and starting a capture of the battle in hand: it starts none' : 'building the tool and starting the capture');
         return this.startCapture(id, asked);
       }

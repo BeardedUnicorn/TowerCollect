@@ -109,6 +109,25 @@ test('only this Mac\'s own pages may connect, and only with the token', async ()
   await link.close();
 });
 
+test('a message that is not an object, or a watch with no path, is let go and the agent goes on', async () => {
+  const { link, port, place } = await aLink();
+  // Before the token: "null" once threw in the agent and ended it.
+  const stranger = await anApp(port);
+  stranger.socket.send('null');
+  stranger.socket.send('[1]');
+  await pause(25);
+  await stranger.say({ op: 'hello', token: 'not-the-token', v: macLinkVersion });
+  assert.equal(await stranger.closed, 4003);
+  // After it: a watch with no path.
+  const app = await anApp(port);
+  await app.say({ op: 'hello', token: place.token, v: macLinkVersion });
+  await app.say({ op: 'watch', id: 1 });
+  await app.say({ op: 'watch', id: 2, path: 'status' });
+  assert.ok(app.heard.some((message) => message.op === 'value' && message.id === 2));
+  await app.close();
+  await link.close();
+});
+
 test('the app watches the tree, adds its commands as the Mac\'s, and is told the agent\'s log', async () => {
   const { link, local, log, port, place } = await aLink();
   log.event('agent', 'said before the app came');
@@ -269,6 +288,38 @@ test('the database is spoken to only while the link is on, and is told this Mac 
   await tool.say({ type: 'remoteStatus', status: { ...status, wave: 322 } });
   assert.equal((store.at('status') as { wave: number }).wave, 321);
   assert.equal((local.get('status') as { wave: number }).wave, 322);
+  await agent.leave();
+});
+
+test('the link turned on is told at once what was said before it: the status, the catalog and the runs', async () => {
+  const { agent, local, machine, socketFile } = await anAgentOnTheMac();
+  machine.runs = [{ id: '2026-12-09T19-42-43', started: 1, battles: [] } as never];
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  await local.update('catalog', { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm' });
+  const store = new FakeStore();
+  await agent.useCloud(store);
+  await pause(20);
+  // (The tool says nothing new: a paused capture's status stands as it was.)
+  assert.equal((store.at('status') as { wave: number } | undefined)?.wave, 320);
+  assert.deepEqual((store.at('catalog') as { cardPresets: string[] } | undefined)?.cardPresets, ['Farm', 'Push']);
+  assert.ok(store.at('history'));
+  await agent.leave();
+});
+
+test('a start is refused while the card preset is being switched with no capture', async () => {
+  const { agent, machine, tap, command } = await anAgentOnTheMac();
+  let release: () => void = () => {};
+  machine.switchCards = () => new Promise((done) => { release = () => done({ done: true, message: 'switched', cardPreset: 'Push', presets: [] }); });
+  const switching = await tap('setCardPreset', { name: 'Push' });
+  assert.equal(command(switching).state, 'running');
+  const start = await tap('startRun', { tier: 7, on: true });
+  assert.equal(command(start).state, 'failed');
+  assert.match(command(start).message ?? '', /card preset is being switched/);
+  assert.equal(machine.captures.length, 0);
+  release();
+  await pause(10);
+  assert.equal(command(switching).state, 'done');
   await agent.leave();
 });
 
