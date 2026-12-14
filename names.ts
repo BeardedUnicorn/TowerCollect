@@ -19,11 +19,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { CARD_TEMPLATE_MAP, CARDS_ASSET_TABLE, TIER_BATTLE_CONDITION_DEFINITIONS, TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, type CardTemplate } from '@beardedunicorn/thetowersdk/data'
 import { findCardCatalogFromSaveIndex } from '@beardedunicorn/thetowersdk/save'
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+// (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
+const here = path.dirname(fileURLToPath(import.meta.url))
 const folder = process.argv[2] ?? here
 
 const sdkPackage = createRequire(import.meta.url).resolve('@beardedunicorn/thetowersdk/package.json')

@@ -15,10 +15,12 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { listPerkUnlockTexts, PERK_IMPORT_CATALOG } from '@beardedunicorn/thetowersdk/save'
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+// (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
+const here = path.dirname(fileURLToPath(import.meta.url))
 const out = process.argv[2] ?? path.join(here, 'perks.json')
 
 const perks = PERK_IMPORT_CATALOG

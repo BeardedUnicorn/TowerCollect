@@ -18,6 +18,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { LAB_CATALOG, LAB_RESEARCH_SLUG_TO_INDEX, WORKSHOP_DATA, workshopCashCostBetween } from '@beardedunicorn/thetowersdk/data'
 import { WORKSHOP_IMPORT_CATALOG, workshopStatOrder } from '@beardedunicorn/thetowersdk/save'
@@ -32,7 +33,8 @@ interface UpgradeRow {
   prices: number[]
 }
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+// (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
+const here = path.dirname(fileURLToPath(import.meta.url))
 const out = process.argv[2] ?? path.join(here, 'in-run-upgrades.json')
 const order = workshopStatOrder()
 

@@ -46,6 +46,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { computeLabValueAtLevel, findToolLabBySlug, PERK_WAVE_REQUIREMENT_FORMULA } from '@beardedunicorn/thetowersdk/data'
 import { PERK_WAVES_REQUIRED_BY_COUNT } from '@beardedunicorn/thetowersdk/knowledge'
@@ -110,7 +111,8 @@ import {
 import { battlesSentence, eventBattles, runFile } from './run-battles.ts'
 import { CARD_TO_WORKSHOP, parseShown, shownAgrees, SUFFIX, workshopScreenAccountFromRoot } from './sdk-compare.ts'
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+// (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
+const here = path.dirname(fileURLToPath(import.meta.url))
 
 // ── What a run folder holds ──────────────────────────────────────────────────────────────────
 
