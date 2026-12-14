@@ -216,4 +216,41 @@ import Testing
         let plain = try parseOptions(["--auto-restart", "--keep-speed"])
         #expect(optionsOnRelaunch(plain, done: nil).autoRestart && optionsOnRelaunch(plain, done: nil).keepSpeed)
     }
+
+    /// Before a run drives the game: no room, or no text read, stops it; a window of another size
+    /// or another build of the game is said, and it goes on.
+    @Test func whatIsLookedAtBeforeARunBegins() {
+        let fine = startCheck(freeGB: 34.2, recognition: nil, window: (642, 951), gameVersion: 1320, lastGameVersion: 1320)
+        #expect(fine == StartCheck())
+        // What could not be asked is not held against the run.
+        #expect(startCheck(freeGB: nil, recognition: nil, window: nil, gameVersion: nil, lastGameVersion: 1320) == StartCheck())
+        #expect(startCheck(freeGB: 5, recognition: nil, window: (643, 950), gameVersion: 1326, lastGameVersion: nil) == StartCheck())
+        let full = startCheck(freeGB: 3.4, recognition: nil, window: (642, 951), gameVersion: 1320, lastGameVersion: 1320)
+        #expect(full.refusals.count == 1 && full.refusals[0].hasPrefix("only 3.4 GB are free") && full.warnings.isEmpty)
+        let blind = startCheck(freeGB: 34, recognition: "no answer", window: (642, 951), gameVersion: 1320, lastGameVersion: 1320)
+        #expect(blind.refusals == ["text recognition does not answer (no answer): nothing would be read"])
+        let other = startCheck(freeGB: 34, recognition: nil, window: (800, 1185), gameVersion: 1326, lastGameVersion: 1320)
+        #expect(other.refusals.isEmpty && other.warnings.count == 2)
+        #expect(other.warnings[0].hasPrefix("the game's window is 800 × 1185") && other.warnings[1].hasPrefix("the game is on build 1326, and the last run recorded was on build 1320"))
+        // Only a check that found something is news to the phone.
+        #expect(remoteEvent("startCheck", ["warnings": [String](), "refusals": [String]()], title: nil) == nil)
+        #expect(remoteEvent("startCheck", ["warnings": other.warnings], title: nil)?.title == "Before the run: the game's window is 800 × 1185, and the readers' drawings were made at 642 × 951")
+    }
+
+    /// The game's build of the newest run before this one that recorded it.
+    @Test func theLastRunsGameBuildIsFoundBesideThisOne() throws {
+        let root = NSTemporaryDirectory() + "tc-builds-\(UUID().uuidString.prefix(8))"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        func run(_ name: String, _ said: [String: Any]?) throws {
+            try FileManager.default.createDirectory(atPath: "\(root)/\(name)", withIntermediateDirectories: true)
+            if let said = said { try JSONSerialization.data(withJSONObject: said).write(to: URL(fileURLWithPath: "\(root)/\(name)/run.json")) }
+        }
+        try run("2026-12-12T08-00-00", ["gameVersion": 1320])
+        try run("2026-12-13T08-00-00", ["gameVersion": 1326])
+        try run("2026-12-13T20-00-00", ["schema": 4])
+        try run("2026-12-14T07-00-00", nil)
+        try run("2026-12-15T08-00-00", ["gameVersion": 1400])
+        #expect(lastGameVersion(before: "\(root)/2026-12-14T08-00-00") == 1326)
+        #expect(lastGameVersion(before: "\(root)/2026-12-12T08-00-00") == nil)
+    }
 }

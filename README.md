@@ -103,6 +103,14 @@ begins the waits again), and the start after an outage reads on the CPU
 phone is told once that text recognition is out and once that the tool reads again, not at each
 start. `tools/capture-loop-test.sh` runs the loop against a stand-in for the tool.
 
+Before a run drives the game it looks once at what it stands on (since 2026-12-14, a `startCheck`
+event). Under 5 GB free on the disk it writes to, or a recogniser that does not answer a first
+request, and it does not begin: nothing is tapped, and it says why (started by `./capture`, a
+recogniser that does not answer ends it with status 75, to be started again when the script has
+waited). A window of another size than the readers' drawings were made at (642 × 951 points), or
+a game on another build than the last run recorded, is said in the log and to the phone, and the
+run goes on: a new build may have changed nothing the tool reads, and only the first battle shows.
+
 A tool that hangs does not exit, so `./capture` has nothing to start again: that is the agent's
 to see (since 2026-12-14). The tool says every ten seconds that it is going (a `beat` on the line
 to the agent), with how long since its capture thread last showed it was, which it does at every

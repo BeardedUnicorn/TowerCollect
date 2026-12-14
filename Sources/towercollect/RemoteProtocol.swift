@@ -256,12 +256,14 @@ struct RemoteFacts: Sendable, Equatable {
 let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
-let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset"]
+let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "startCheck"]
 
 /// An event as a phone is told it, or nil for one that is not news to it. `title` is the wave
 /// the driver was on ("Tier7-Wave743").
 func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Date = Date()) -> RemoteEvent? {
     guard remoteEventKinds.contains(kind) else { return nil }
+    // (The checks before a run are news only where one found something: StartCheck.swift.)
+    if kind == "startCheck", (fields["warnings"] as? [String] ?? []).isEmpty { return nil }
     var said: String
     switch kind {
     case "battleStarted": said = "A battle was started" + ((fields["by"] as? String).map { " (\($0))" } ?? "")
@@ -280,6 +282,9 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         said = reason == "recognition" ? "The tool was started again after its text recognition stopped"
             : reason == "stalled" ? "The tool was started again after it stopped answering" : "The tool was started again after it stopped"
     case "playerPause": said = "The game was paused and set going again"
+    case "startCheck":
+        let first = (fields["warnings"] as? [String])?.first ?? ""
+        said = "Before the run: " + (first.split(separator: ":").first.map(String.init) ?? first)
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind

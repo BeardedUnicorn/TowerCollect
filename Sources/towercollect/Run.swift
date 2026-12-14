@@ -346,6 +346,9 @@ func runStats() -> Never {
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     // (Switched off from the phone while the battle was waited for, it stays off.)
     remoteFacts.withLock { $0.buying = buyingUpgrades != nil }
+    // Before anything is tapped: room on the disk, a recogniser that answers, and the game as
+    // the tool last saw it (StartCheck.swift).
+    checkBeforeDriving()
     if !options.noSetup { setUpForStats() }
     // The account the battle is played with: the game's export, copied as it stands.
     keepExport(.start)
