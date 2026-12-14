@@ -467,6 +467,11 @@ export interface DashShow {
   detail: number;
   pick: number;
   seq: number;
+  /// A range of the battle's waves to draw, in place of all of them (the Mac app's graphs,
+  /// sliced): its first wave and its last. In the tool's answer it is the range drawn (held to the
+  /// battle's waves and to twenty at the least), and absent where the view is not one by wave.
+  from?: number | null;
+  to?: number | null;
 }
 
 export const defaultShow: DashShow = { view: 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };

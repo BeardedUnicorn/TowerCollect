@@ -346,7 +346,11 @@ extension CaptureModel {
         show.infoType = ((asked.infoType % enemyNames.count) + enemyNames.count) % enemyNames.count
         show.trendSection = min(max(0, asked.trendSection), max(0, trendSections.count - 1))
         show.detail = waves.isEmpty ? -1 : min(asked.detail, waves.count - 1)
-        return DashViewFrame(show: show, blocks: blocks(of: view, show))
+        // A slice of the battle, where the view is one drawn by the wave: its blocks are made with
+        // the model's waves being the range's, so each graph has its full count of points over it.
+        let range = view.slices ? waveRange(from: asked.from, to: asked.to) : nil
+        (show.from, show.to) = (range?.lowerBound, range?.upperBound)
+        return withWaves(range) { DashViewFrame(show: show, blocks: blocks(of: view, show)) }
     }
 
     /// How many rows a view has to pick from.

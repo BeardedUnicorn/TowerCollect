@@ -325,7 +325,16 @@ struct DashShow: Codable, Sendable, Equatable {
     var pick = 0
     /// Counted up by the dashboard with each asking, so it knows which of them an answer is to.
     var seq = 0
+    /// A range of the battle's waves to draw, in place of all of them (the Mac app's graphs,
+    /// sliced): its first wave and its last. Absent for the whole battle. In an answer it is the
+    /// range that was drawn: held to the battle's waves, at least `sliceLeastWaves` wide, and
+    /// absent where the view is not one by wave (`DashView.slices`) or the range was the whole battle.
+    var from: Int? = nil
+    var to: Int? = nil
 }
+
+/// The fewest waves a slice of a battle is drawn over: fewer, and a graph is a point or two.
+let sliceLeastWaves = 20
 
 /// The view under the tabs. `show` is what it is of: the dashboard takes its numbers from here.
 struct DashViewFrame: Codable, Sendable, Equatable {

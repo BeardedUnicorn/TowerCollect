@@ -1,4 +1,4 @@
-// Every frame of the kept stream the Swift and Go tests share is read, and every view's blocks
+// Every frame of the kept stream the Swift tests and these share is read, and every view's blocks
 // are drawn. A shape that changes in Swift and not here fails here.
 
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DashBlock } from '@towercollect/protocol';
 import { readFixture } from '../fixtureFrames';
-import { BlockRenderer } from './BlockRenderer';
+import { BlockRenderer, hasGraphByWave } from './BlockRenderer';
 import { abbreviated } from './format';
 
 // (Run from remote/app: pnpm test.)
@@ -79,4 +79,21 @@ it('draws coins gold and gems violet in a table, whatever the tool coloured them
   expect(hueOf('gems')).toBe('gems');
   expect(hueOf('cells')).toBeUndefined();
   expect(hueOf('Coins/Coins Earned')).toBeUndefined();
+});
+
+it('a graph by wave can be cut to a range of waves; one by battle, and the phone\'s, cannot', () => {
+  const byWave: DashBlock = { k: 'chart', title: 'Enemies added per wave', series: [{ name: 'added', c: 'accent', pts: [[1, 4], [50, 9], [100, 12], [150, 20]] }], from: 1, to: 150 };
+  const byBattle: DashBlock = { ...byWave, x: 'battle' };
+  expect(hasGraphByWave([byWave])).toBe(true);
+  expect(hasGraphByWave([{ k: 'row', children: [{ k: 'text' }, byWave] }])).toBe(true);
+  expect(hasGraphByWave([byBattle, { k: 'table' }])).toBe(false);
+  expect(hasGraphByWave(undefined)).toBe(false);
+  const slicing = { range: { from: 40, to: 120 }, onSlice: () => {} };
+  const mac = render(<BlockRenderer blocks={[byWave, byBattle]} slicing={slicing} />);
+  const charts = [...mac.container.querySelectorAll('figure.chart')];
+  expect(charts.map((chart) => chart.classList.contains('sliceable'))).toEqual([true, false]);
+  cleanup();
+  // With no range to cut by (the phone), a graph is as it always was.
+  const phone = render(<BlockRenderer blocks={[byWave]} />);
+  expect(phone.container.querySelector('figure.chart.sliceable')).toBeNull();
 });

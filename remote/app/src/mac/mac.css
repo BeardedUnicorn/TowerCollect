@@ -346,6 +346,16 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-stepper button { width: 26px; height: 100%; display: grid; place-items: center; color: var(--text-2); }
 .mac-stepper button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .mac-stepper button:disabled { opacity: 0.3; }
+/* The range of waves the graphs are cut to: its two ends to type into, and every wave again */
+.mac-slice { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 2px 0 8px; border: 1px solid var(--info); border-radius: var(--r-s); background: var(--canvas); font: 500 var(--fs-1) var(--ui); color: var(--text-2); }
+.mac-slice.idle { border-color: var(--control-edge); opacity: 0.6; }
+.mac-slice input { width: 5.5ch; height: 20px; padding: 0 3px; border-radius: 4px; background: var(--hover); color: var(--text); font: 600 var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; text-align: right; box-sizing: content-box; }
+.mac-slice input:focus-visible { outline: 2px solid var(--info); outline-offset: 0; }
+.mac-slice button { height: 22px; padding: 0 8px; margin-left: 2px; border-radius: 5px; font: 500 var(--fs-1) var(--ui); color: var(--text-2); white-space: nowrap; }
+.mac-slice button:hover { background: var(--hover); color: var(--text); }
+/* A graph a range can be dragged on */
+.chart.sliceable .plot { cursor: crosshair; }
+.chart.sliceable .plot.dragging, .chart.sliceable .plot.dragging * { user-select: none; -webkit-user-select: none; }
 .mac-view-stage { position: relative; flex: 1; min-height: 0; display: flex; }
 .mac-view-body { flex: 1; min-width: 0; overflow: auto; padding: 0 var(--s-3) var(--s-3); }
 .mac-view-body .blocks { gap: var(--s-2); min-height: 100%; }

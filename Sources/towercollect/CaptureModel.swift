@@ -357,18 +357,33 @@ final class CaptureModel {
     /// Whether the battle the figures are of is the one in hand.
     var showsBattleInHand: Bool { shownIndex == series.count - 1 }
 
+    /// The waves the views are of, when that is not every wave of the battle being shown: a
+    /// slice of it, asked for by the Mac app's graphs. Set only by `withWaves`, for as long as its
+    /// body runs; nothing is recorded meanwhile (the setters below are the whole battle's).
+    private(set) var window: ClosedRange<Int>? = nil
+
     /// The waves, counts and gains of the battle being shown (the one in hand, unless
-    /// `withBattle` says another), and its passes through the whole STATS list, oldest first.
+    /// `withBattle` says another; those of its waves in `window`, under `withWaves`), and its
+    /// passes through the whole STATS list, oldest first.
     var waves: [WaveRecord] {
-        get { series[shownIndex].waves }
+        get {
+            let all = series[shownIndex].waves
+            return window.map { range in all.filter { range.contains($0.wave) } } ?? all
+        }
         _modify { yield &series[shownIndex].waves }
     }
     var stats: [StatsRecord] {
-        get { series[shownIndex].stats }
+        get {
+            let all = series[shownIndex].stats
+            return window.map { range in all.filter { range.contains($0.wave) } } ?? all
+        }
         _modify { yield &series[shownIndex].stats }
     }
     var gains: [WaveGain] {
-        get { series[shownIndex].gains }
+        get {
+            let all = series[shownIndex].gains
+            return window.map { range in all.filter { range.contains($0.wave) } } ?? all
+        }
         _modify { yield &series[shownIndex].gains }
     }
     var sweeps: [SweepRecord] {
@@ -386,6 +401,37 @@ final class CaptureModel {
         lens = id.flatMap { $0 >= 1 && $0 < series.count ? $0 - 1 : nil }
         defer { lens = before }
         return body()
+    }
+
+    /// Runs `body` with the model's waves, counts and gains being only those of the waves in
+    /// `range`: the same views, of a part of the battle. Nil is all of it.
+    func withWaves<T>(_ range: ClosedRange<Int>?, _ body: () -> T) -> T {
+        let before = window
+        window = range
+        defer { window = before }
+        return body()
+    }
+
+    /// A range of waves asked for (`from` and `to`, either of which may be left out), as it is
+    /// drawn: held to the waves the battle being shown has, the right way round, and widened about
+    /// its middle to `sliceLeastWaves` where it is narrower. Nil for none asked for, for a battle
+    /// with too few waves to slice, for a range with none of the battle's waves in it, and for
+    /// one that is the whole battle.
+    func waveRange(from: Int?, to: Int?) -> ClosedRange<Int>? {
+        guard from != nil || to != nil else { return nil }
+        let all = series[shownIndex].waves.map { $0.wave }
+        guard let first = all.min(), let last = all.max(), last - first + 1 > sliceLeastWaves else { return nil }
+        // A range that has none of the battle's waves in it is of another battle (the one before
+        // this, asked for again before the dashboard had let it go): all of this one is drawn.
+        let asked = [from ?? first, to ?? last].sorted()
+        guard asked[0] <= last, asked[1] >= first else { return nil }
+        var low = min(max(asked[0], first), last), high = min(max(asked[1], first), last)
+        if low > high { swap(&low, &high) }
+        if high - low + 1 < sliceLeastWaves {
+            low = max(first, min((low + high) / 2 - sliceLeastWaves / 2, last - sliceLeastWaves + 1))
+            high = low + sliceLeastWaves - 1
+        }
+        return low <= first && high >= last ? nil : low...high
     }
 
     /// Called once with a capture's first wave, before it is recorded: the run's earlier folders
@@ -1085,6 +1131,11 @@ enum DashView: Int, CaseIterable {
         case .runTotals, .battles, .versus, .runs: return .run
         }
     }
+
+    /// Whether it is drawn wave by wave, and so can be drawn of a range of the battle's waves
+    /// (`DashShow.from`, `to`). The others are of the battle or the run as a whole: its account,
+    /// its passes, its battles, the cards and perks, what was bought.
+    var slices: Bool { [.perWave, .perRate, .byType, .mix, .hundreds, .chances, .rareChances, .waveInfo, .skips, .coins, .capture].contains(self) }
 
     /// Whether it is drawn from what the STATS tab shows, which --no-stats leaves unread.
     var needsStats: Bool { [.perWave, .perRate, .mix, .byType, .hundreds, .coins, .battleStats, .trends].contains(self) }

@@ -355,6 +355,16 @@ that program and is no more.
 A replay (`--replay`) shows all of this from the run's files, the events and passes in their
 places among the waves.
 
+**A range of waves.** In the Mac app, a drag across any graph by wave cuts every such graph of
+the battle to the waves dragged over (since 2026-12-14): the view's bar then has the range's two
+ends, each a field to type a wave into, and All waves; Esc, or a double-click on a graph, shows
+every wave again, and so does another battle or run being shown. The graph is cut at once from the
+points in hand, and the tool then draws the range with as many points as it gives a whole battle
+(600), so a stretch of a long battle is seen wave by wave: the range goes to the tool with what is
+asked to be shown (`DashShow.from`, `to`), and `CaptureModel.withWaves` makes the view's blocks
+from that range's waves alone. The views drawn by the wave take a range (`DashView.slices`); the
+battle's account, its battles and its cards do not, and the range waits for the views that do.
+
 The views are one list (`DashView` in CaptureModel.swift), each in a group (`DashGroup`): a view
 added there has its place in the tab bar, under its group's key, and in the tests.
 What a view shows is said in `DashboardSnapshot.swift` as lines of text, tables and series for

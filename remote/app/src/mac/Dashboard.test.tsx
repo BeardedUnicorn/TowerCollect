@@ -2,12 +2,14 @@
 // with the panels, the runs, the footer and the logs, and the keys ask the tool as the terminal's do.
 
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DashShow } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
 import { Dashboard, capital, captureGoesOn, wordOf } from './Dashboard';
+import { startUi, type DashUi } from './keys';
 import { fixtureView } from './MacFixture';
 import { takeFrame, type MacData, type MacViewer } from './macRemote';
 
@@ -315,5 +317,47 @@ describe('the Mac app\'s dashboard', () => {
     // Another run shown: its log starts afresh.
     taken = takeFrame(taken.frames, taken.log, { type: 'hello' });
     expect(taken.log).toEqual([]);
+  });
+
+  it('cuts the graphs by wave to a range of waves, asks the tool for it, and lets it go again', () => {
+    const asked: DashShow[] = [];
+    const box = { data: data(null) };
+    const viewer: MacViewer = { show: (show) => { asked.push(show); box.data = data(fixtureView(show)); }, step: () => {}, openRun: () => {} };
+    const given = remote();
+    // (The window keeps what the keys have chosen: here it begins with a range dragged on a graph.)
+    function Held() {
+      const state = useState<DashUi>({ ...startUi, slice: { from: 100, to: 180 } });
+      return <Dashboard data={box.data} viewer={viewer} state={state} />;
+    }
+    const view = render(<RemoteContext.Provider value={given}><Held /></RemoteContext.Provider>);
+    const again = () => view.rerender(<RemoteContext.Provider value={given}><Held /></RemoteContext.Provider>);
+    again();
+    // The tool is asked for the view over the range, and the graph is one a range can be dragged on.
+    expect(asked.at(-1)).toMatchObject({ from: 100, to: 180 });
+    expect(view.container.querySelector('.chart.sliceable')).not.toBeNull();
+    const tools = () => view.getByRole('group', { name: 'the waves the graphs show' });
+    const first = within(tools()).getByLabelText('the first wave shown') as HTMLInputElement;
+    expect(first.value).toBe('100');
+    expect((within(tools()).getByLabelText('the last wave shown') as HTMLInputElement).value).toBe('180');
+    // An end typed, and taken with Enter: the tool is asked for the new range.
+    fireEvent.change(first, { target: { value: '120' } });
+    fireEvent.keyDown(first, { key: 'Enter' });
+    again();
+    expect(asked.at(-1)).toMatchObject({ from: 120, to: 180 });
+    // The keys are not the dashboard's while a wave is typed: "2" is a digit, not a group of views.
+    const view0 = asked.at(-1)!.view;
+    fireEvent.keyDown(within(tools()).getByLabelText('the last wave shown'), { key: '2' });
+    again();
+    expect(asked.at(-1)!.view).toBe(view0);
+    // A view of the battle as a whole keeps the range, dimmed: it is for the graphs by wave.
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '6' })); });
+    again();
+    again();
+    expect(asked.at(-1)).toMatchObject({ from: 120, to: 180 });
+    // Every wave again: the range is gone from the bar and from what is asked.
+    fireEvent.click(within(tools()).getByText('All waves'));
+    again();
+    expect('from' in asked.at(-1)!).toBe(false);
+    expect(view.queryByRole('group', { name: 'the waves the graphs show' })).toBeNull();
   });
 });

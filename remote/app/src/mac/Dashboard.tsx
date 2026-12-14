@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { DashShow, DashStatus, DashViewFrame, DashViewName, RunSummary } from '@towercollect/protocol';
-import { BlockRenderer } from '../blocks/BlockRenderer';
+import { BlockRenderer, hasGraphByWave } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
@@ -22,7 +22,7 @@ import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Icon, Mark, PauseIcon, PlayIcon, Sheet, Stepper, Switch } from '../ui';
 import { whenOf } from './clock';
 import { Dock } from './Dock';
-import { answered, dashKey, keyName, logAll, logOff, showOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter } from './keys';
+import { answered, dashKey, keyName, logAll, logOff, showOf, sliceOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter, type WaveSlice } from './keys';
 import type { MacData, MacViewer } from './macRemote';
 import { RunsStrip, runOfTab, tabTime } from './RunsStrip';
 import { differenceOf, kindWords, tabOf, tournamentBest, usualAt, usualOn, type Kind } from './runs';
@@ -32,6 +32,7 @@ const keysHelp: Array<[string, string]> = [
   ['← →, Tab', 'The view before and after (and a view\'s own graphs)'],
   [', .', 'Another enemy, section or row; in a wave\'s table, older and newer waves'],
   ['d', 'Every row of a wave\'s table (Esc closes)'],
+  ['drag', 'Across a graph: only those waves, in every graph of the battle (Esc: every wave)'],
   ['[ ]', 'The battle before and after'],
   ['{ }', 'The run before and after'],
   ['Enter', 'Open the battle or run picked'],
@@ -314,6 +315,40 @@ function ThisWave({ panels, live }: {
   );
 }
 
+/// The range of waves the graphs are cut to, in the view's bar: its two ends, each a field to
+/// type a wave into (Enter or leaving the field takes it), and a button for every wave. On a view
+/// that is not drawn by the wave it is dimmed, and says so: the range waits for the views that are.
+function SliceTools({ slice, onSlice, applies }: { slice: WaveSlice; onSlice: (slice: WaveSlice | null) => void; applies: boolean }) {
+  const [typed, setTyped] = useState<{ from: string; to: string } | null>(null);
+  const from = typed?.from ?? String(slice.from), to = typed?.to ?? String(slice.to);
+  const take = () => {
+    if (!typed) return;
+    setTyped(null);
+    const next = sliceOf(Number(typed.from), Number(typed.to));
+    if (next && (next.from !== slice.from || next.to !== slice.to)) onSlice(next);
+  };
+  const field = (which: 'from' | 'to', label: string) => (
+    <input
+      type="text" inputMode="numeric" aria-label={label} value={which === 'from' ? from : to} size={5}
+      onChange={(event) => setTyped({ from, to, [which]: event.target.value.replace(/[^0-9]/g, '') })}
+      onBlur={take}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') { event.preventDefault(); take(); }
+        if (event.key === 'Escape') { event.preventDefault(); setTyped(null); (event.target as HTMLElement).blur(); }
+      }}
+    />
+  );
+  return (
+    <span className={'mac-slice' + (applies ? '' : ' idle')} role="group" aria-label="the waves the graphs show" title={applies ? undefined : 'This view is of the whole battle: the range is for the graphs by wave'}>
+      <span>Waves</span>
+      {field('from', 'the first wave shown')}
+      <span aria-hidden="true">–</span>
+      {field('to', 'the last wave shown')}
+      <button type="button" onClick={() => onSlice(null)} title="Every wave of the battle  Esc">All waves</button>
+    </span>
+  );
+}
+
 /// What , and . step through in a view, in a word.
 const stepNouns: Record<string, string> = { type: 'Enemy', section: 'Section', pick: 'Row' };
 /// How long the view before is left showing, dimmed, while the one asked for is on its way.
@@ -354,6 +389,9 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
   };
   const views = groups[at]?.views ?? [];
   const sole = frame != null && frame.blocks.length === 1 && frame.blocks[0].k === 'chart';
+  // A range of waves, dragged on a graph or typed: the graphs by wave are cut to it, whichever view they are in.
+  const setSlice = (slice: WaveSlice | null) => setUi({ ...ui, slice });
+  const slicing = { range: ui.slice, onSlice: setSlice };
   // A view that is words alone (a run that kept none of what it draws) is said in the middle of
   // the stage, as any empty place is.
   const words = frame != null && frame.blocks.length > 0 && frame.blocks.every((block) => block.k === 'text')
@@ -386,6 +424,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
           )}
         </div>
         <div className="mac-view-tools">
+          {ui.slice && <SliceTools key={`${ui.slice.from}-${ui.slice.to}`} slice={ui.slice} onSlice={setSlice} applies={hasGraphByWave(frame?.blocks)} />}
           {noun && (current?.steps !== 'pick' || firstTable) && (
             <span className="mac-stepper" role="group" aria-label={`another ${noun.toLowerCase()}`}>
               <button type="button" onClick={() => step(-1)} aria-label={`the ${noun.toLowerCase()} before`} title={`The ${noun.toLowerCase()} before  ,`}><Chevron back /></button>
@@ -424,7 +463,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
               </dl>
             </div>
           ) : frame && words ? <EmptyState title={capital(inner[shown.capture] ?? current?.long ?? 'Nothing here')}>{words.map(capital).join(' ')}</EmptyState>
-            : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} />
+            : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} slicing={slicing} />
             : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
         </div>
         {ui.detail >= 0 && (
@@ -533,6 +572,16 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
   // Asks the tool for the view shown, when it changes, and again for each new hello (another run or
   // battle shown, or the tool come back).
   useEffect(() => { asked.current = ''; }, [hello]);
+  // A range of waves is of the battle it was made in: with another battle or run shown, or the
+  // next battle begun (its waves start again from the first), it is let go.
+  const scopeShown = status?.scope ?? '', waveShown = status?.wave ?? null;
+  const shownBefore = useRef({ scope: scopeShown, wave: waveShown });
+  useEffect(() => {
+    const was = shownBefore.current;
+    shownBefore.current = { scope: scopeShown, wave: waveShown };
+    if (was.scope === scopeShown && !(was.wave != null && waveShown != null && waveShown < was.wave)) return;
+    setUi((before) => (before.slice ? { ...before, slice: null } : before));
+  }, [scopeShown, waveShown, setUi]);
   useEffect(() => {
     if (!hello || !data.link.up) return;
     const key = JSON.stringify(shown);

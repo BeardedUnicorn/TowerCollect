@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
-import { answered, dashKey, logAll, logOff, logReaders, logShows, showOf, startUi, viewOf, type DashUi, type KeyOutcome } from './keys';
+import { answered, dashKey, logAll, logOff, logReaders, logShows, showOf, sliceOf, startUi, viewOf, type DashUi, type KeyOutcome } from './keys';
 
 const { hello, status } = readFixture(text);
 
@@ -108,5 +108,33 @@ describe('the keys, as the terminal has them', () => {
     expect(opened.step).toBe('open');
     expect(opened.withShow).toBe(true);
     expect(showOf(opened.ui, status).pick).toBe(2);
+  });
+
+  it('a range of waves is asked of the tool with every view, taken as the tool drew it, and let go by Esc', () => {
+    // No range: the asking is as it was before there were ranges.
+    expect('from' in showOf(startUi, status)).toBe(false);
+    const sliced: DashUi = { ...startUi, slice: { from: 100, to: 180 } };
+    expect(showOf(sliced, status)).toMatchObject({ from: 100, to: 180 });
+    // Another view keeps it: every graph by wave of the battle follows the range.
+    expect(showOf(press(sliced, '2').ui, status)).toMatchObject({ from: 100, to: 180 });
+    // The tool held it to the battle's waves: that is the range from then on.
+    const show = { ...showOf(sliced, status), seq: 7 };
+    expect(answered(sliced, { ...show, from: 100, to: 160 }, 7).slice).toEqual({ from: 100, to: 160 });
+    // A view that is not by wave answers with none, and the range waits for the views that are.
+    expect(answered(sliced, { ...show, from: null, to: null }, 7).slice).toEqual({ from: 100, to: 180 });
+    expect(answered(startUi, { ...showOf(startUi, status), seq: 7, from: 5, to: 50 }, 7).slice).toBeNull();
+    // Esc closes a wave's table first, and then lets the range go.
+    const open = press({ ...sliced, detail: 0 }, 'esc').ui;
+    expect(open.detail).toBe(-1);
+    expect(open.slice).toEqual({ from: 100, to: 180 });
+    expect(press(open, 'esc').ui.slice).toBeNull();
+  });
+
+  it('a range is two different waves, in either order', () => {
+    expect(sliceOf(180, 100)).toEqual({ from: 100, to: 180 });
+    expect(sliceOf(100.4, 179.6)).toEqual({ from: 100, to: 180 });
+    expect(sliceOf(120, 120)).toBeNull();
+    expect(sliceOf(Number.NaN, 120)).toBeNull();
+    expect(sliceOf(-5, 3)).toBeNull();
   });
 });

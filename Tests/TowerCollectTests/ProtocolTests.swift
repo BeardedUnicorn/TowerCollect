@@ -202,4 +202,45 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
         #expect(model.dashLog(after: all[1].id).count == 2)
         #expect(model.dashLog(after: all.last!.id).isEmpty)
     }
+
+    /// A view drawn by the wave is drawn of a range of the battle's waves when one is asked for:
+    /// only that range's points, and the range it was held to said in the answer.
+    @Test func aViewByTheWaveIsDrawnOfTheRangeAskedFor() throws {
+        let model = fixtureModel()
+        func xs(_ frame: DashViewFrame) -> [Double] { (frame.blocks.first { $0.k == "chart" }?.series?.first?.pts ?? []).map { $0[0] } }
+        let whole = model.dashView(DashShow(view: DashView.perWave.rawValue))
+        #expect(whole.show.from == nil && whole.show.to == nil)
+        #expect((xs(whole).min() ?? 999) < 100 && (xs(whole).max() ?? 0) > 180)
+        let sliced = model.dashView(DashShow(view: DashView.perWave.rawValue, from: 100, to: 180))
+        #expect(sliced.show.from == 100 && sliced.show.to == 180)
+        #expect(!xs(sliced).isEmpty && xs(sliced).allSatisfy { (100...180).contains($0) })
+        let chart = try #require(sliced.blocks.first { $0.k == "chart" })
+        #expect((chart.from ?? 0) >= 100 && chart.to == 180)
+        // Every wave of the range has its point: a slice is not the whole battle's thinned points cut down.
+        #expect(xs(sliced).count >= 79)
+        // The other way round, past the battle's ends, and too narrow: held to the battle, and widened.
+        #expect(model.dashView(DashShow(view: DashView.chances.rawValue, from: 180, to: 100)).show.from == 100)
+        let past = model.dashView(DashShow(view: DashView.chances.rawValue, from: 250, to: 9000)).show
+        #expect(past.from == 250 && past.to == 320)
+        let narrow = model.dashView(DashShow(view: DashView.chances.rawValue, from: 200, to: 203)).show
+        #expect(narrow.to! - narrow.from! + 1 == sliceLeastWaves && narrow.from! <= 200 && narrow.to! >= 203)
+        let atTheEnd = model.dashView(DashShow(view: DashView.chances.rawValue, from: 318, to: 320)).show
+        #expect(atTheEnd.to == 320 && atTheEnd.from == 320 - sliceLeastWaves + 1)
+        // A range with none of the battle's waves in it (another battle's): the whole of this one.
+        #expect(model.dashView(DashShow(view: DashView.chances.rawValue, from: 4000, to: 4500)).show.from == nil)
+        // One end alone, and the whole battle asked for as a range: all of it is none.
+        #expect(model.dashView(DashShow(view: DashView.chances.rawValue, from: 200)).show.to == 320)
+        #expect(model.dashView(DashShow(view: DashView.chances.rawValue, from: 1, to: 320)).show.from == nil)
+        // A view of the battle or the run as a whole is not sliced, and says so by answering with none.
+        let battles = model.dashView(DashShow(view: DashView.battles.rawValue, from: 100, to: 180))
+        #expect(battles.show.from == nil && battles.show.to == nil)
+        #expect(battles == model.dashView(DashShow(view: DashView.battles.rawValue)))
+        // Nothing of the range is left behind: the next view is the whole battle's again.
+        #expect(model.window == nil && model.waves.count == 320)
+        #expect(model.dashView(DashShow(view: DashView.perWave.rawValue)) == whole)
+        // An asking with no range is a line with no range in it, as before the range was.
+        #expect(!String(decoding: try JSONEncoder().encode(whole.show), as: UTF8.self).contains("from"))
+        #expect(String(decoding: try JSONEncoder().encode(sliced.show), as: UTF8.self).contains("\"from\":100"))
+        #expect(try JSONDecoder().decode(DashShow.self, from: Data(#"{"view":0,"capture":0,"infoType":0,"trendSection":0,"detail":-1,"pick":0,"seq":4}"#.utf8)).from == nil)
+    }
 }

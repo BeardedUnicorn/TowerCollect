@@ -26,9 +26,23 @@ export interface DashUi {
   pick: number;
   logFilter: LogFilter;
   help: boolean;
+  /// The waves the graphs are of, when that is not all of the battle's: a range dragged on one of
+  /// them (or typed), which every graph by wave then follows until it is let go.
+  slice: WaveSlice | null;
 }
 
-export const startUi: DashUi = { chosen: null, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, logFilter: logAll, help: false };
+/// A range of a battle's waves, its first and its last.
+export interface WaveSlice { from: number; to: number }
+
+export const startUi: DashUi = { chosen: null, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, logFilter: logAll, help: false, slice: null };
+
+/// A range of waves from its two ends in either order, as whole waves; null where it is no range
+/// (an end that is no number, or the two the same: a click is not a drag).
+export function sliceOf(a: number, b: number): WaveSlice | null {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const from = Math.round(Math.min(a, b)), to = Math.round(Math.max(a, b));
+  return to > from && from >= 0 ? { from, to } : null;
+}
 
 /// What a key asks for besides a change of what is shown: a step of the tool's viewer (another
 /// battle or run, a row opened), or a command (pause, resume).
@@ -50,7 +64,9 @@ export function viewOf(ui: DashUi, status: DashStatus | null): number {
 
 /// What the tool is to send for the view that is showing (its seq is the asker's to give).
 export function showOf(ui: DashUi, status: DashStatus | null): DashShow {
-  return { view: viewOf(ui, status), capture: ui.capture, infoType: ui.infoType, trendSection: ui.trendSection, detail: ui.detail, pick: ui.pick, seq: 0 };
+  const show: DashShow = { view: viewOf(ui, status), capture: ui.capture, infoType: ui.infoType, trendSection: ui.trendSection, detail: ui.detail, pick: ui.pick, seq: 0 };
+  // (Left out when there is none: an asking with no range is as it was before there were ranges.)
+  return ui.slice ? { ...show, from: ui.slice.from, to: ui.slice.to } : show;
 }
 
 /// Where a view is: its group's index, and its index among the group's views.
@@ -67,7 +83,11 @@ export function placeOf(hello: DashHello | null, view: number): [number, number]
 /// taken, when it answers the newest asking.
 export function answered(ui: DashUi, show: DashShow, askedSeq: number): DashUi {
   if (show.seq !== askedSeq || show.view !== (ui.chosen ?? show.view)) return ui;
-  return { ...ui, capture: show.capture, infoType: show.infoType, trendSection: show.trendSection, pick: show.pick };
+  // The range of waves as the tool drew it (held to the battle, and to twenty waves at the least)
+  // is the range from then on. A view that is not by wave answers with none, and the range stays
+  // as it was for the views that are.
+  const slice = ui.slice && show.from != null && show.to != null ? { from: show.from, to: show.to } : ui.slice;
+  return { ...ui, capture: show.capture, infoType: show.infoType, trendSection: show.trendSection, pick: show.pick, slice };
 }
 
 /// A key as KeyboardEvent.key says it, under the name the keys below go by.
@@ -142,7 +162,9 @@ export function dashKey(key: string, before: DashUi, hello: DashHello | null, st
     case 'e': return { ui, step: 'replayEnd' };
     case 'space': return { ui, step: 'replayPause' };
     case 'esc':
-      ui.detail = -1;
+      // The wave's table is closed first; with none open, a range of waves is let go.
+      if (ui.detail >= 0) ui.detail = -1;
+      else ui.slice = null;
       return { ui };
     case 'tab':
       choose(views[(at + 1) % views.length].id);
