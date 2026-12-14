@@ -29,13 +29,17 @@ export function Chart({ block }: { block: DashBlock }) {
   // Each series' newest value, beside its name: what the line has come to, without the pointer.
   const latest = (points: number[][] | undefined) => [...(points ?? [])].reverse().find(([x, value]) => Number.isFinite(x) && Number.isFinite(value))?.[1];
   const said = (value: number) => (percent ? `${Number.isInteger(value) ? value : value.toFixed(1)}%` : abbreviated(value));
+  // A name that says the value itself ("Fast 14%", "elites 3%"), or its first and last ("Speed
+  // 1.60→1.73", a line drawn over its own range), is not followed by it again.
+  const saysIt = (name: string, value: number) => name.includes('→')
+    || (name.match(/\d+(\.\d+)?/g) ?? []).some((written) => Number(written) === Number(value.toFixed((written.split('.')[1] ?? '').length)));
 
   return (
     <figure className="card chart">
       {block.title && <figcaption className="block-title">{plain(block.title)}</figcaption>}
       <ul className="legend">
         {series.map((each, index) => (
-          <li key={index}><i style={{ background: colour(each.c) }} />{each.name}{latest(each.pts) != null && <b>{said(latest(each.pts)!)}</b>}</li>
+          <li key={index}><i style={{ background: colour(each.c) }} />{each.name}{latest(each.pts) != null && !saysIt(each.name, latest(each.pts)!) && <b>{said(latest(each.pts)!)}</b>}</li>
         ))}
       </ul>
       {data.length === 0 ? (

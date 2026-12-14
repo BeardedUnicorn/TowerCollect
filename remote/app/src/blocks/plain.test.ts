@@ -105,3 +105,9 @@ test('a row to open is named by its own battle or run, not by where it is in the
   expect(rowName(table, 0, 'run')).toBeNull();
   expect(isMarker({ ...table, cols: [col('wave'), col('battle'), col('tier')] })).toBe(false);
 });
+
+test('the tool\'s command line is said as the apps say it: the switch or the button, not the flag or the terminal\'s key', () => {
+  expect(plain('The run has had one battle (--auto-restart starts the next when one ends)')).toBe('The run has had one battle (Auto-restart starts the next when one ends)');
+  expect(plain('20 waves the game showed have no row: lower --speed if this grows')).toBe('20 waves the game showed have no row: lower the game speed if this grows');
+  expect(plain('to stop Ctrl-C here, or hold Escape for a second in any app')).toBe('to stop: Stop tool, or hold Escape for a second in any app');
+});

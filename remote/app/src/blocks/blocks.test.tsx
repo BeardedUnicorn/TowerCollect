@@ -66,3 +66,13 @@ describe('abbreviated', () => {
     expect(abbreviated(0.5)).toBe('0.5');
   });
 });
+
+it('draws coins gold and gems violet in a table, whatever the tool coloured them for a terminal', async () => {
+  const { hueOf } = await import('./Table');
+  expect(hueOf(' coins ')).toBe('coins');
+  expect(hueOf('coins an hour')).toBe('coins');
+  expect(hueOf('coins/h')).toBe('coins');
+  expect(hueOf('gems')).toBe('gems');
+  expect(hueOf('cells')).toBeUndefined();
+  expect(hueOf('Coins/Coins Earned')).toBeUndefined();
+});

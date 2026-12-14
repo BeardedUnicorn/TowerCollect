@@ -1,3 +1,4 @@
+import { whenOf } from '../mac/clock';
 // How figures and times are written, in one place: every screen and (by the same rules, in
 // WidgetStore.kt) the home-screen widgets.
 
@@ -79,6 +80,7 @@ export function gameTime(text: string): string {
   return text.replace(/(\d+[hm]) (\d)([ms])$/, '$1 0$2$3');
 }
 
-export function when(at: number): string {
-  return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+/// When a run began, as both apps say it: "Today 6:13 PM", "Yesterday 7:29 PM", "Fri 10:34 PM".
+export function when(at: number, now = Date.now()): string {
+  return whenOf(at, now);
 }

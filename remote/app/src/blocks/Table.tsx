@@ -18,6 +18,15 @@ export function rowName(table: DashTable | undefined, row: number, noun: string)
 
 /// A table. `onPick` makes its rows tappable (a view whose rows are picked from); `picked` is
 /// the row in hand.
+/// The hue of what a column or a row counts, by its name as the tool writes it: coins are gold and
+/// gems violet wherever they are said (the tool colours them for a terminal, green and blue). A
+/// column is known by its heading; a row by its name, in a table of names and their values.
+export function hueOf(name: string | undefined): 'coins' | 'gems' | undefined {
+  const said = (name ?? '').trim().toLowerCase();
+  if (/^coins( an hour|\/h| \/ hour)?$/.test(said)) return 'coins';
+  return said === 'gems' ? 'gems' : undefined;
+}
+
 export function Table({ table, onPick, picked, hints }: {
   table: DashTable; onPick?: (row: number) => void; picked?: number;
   /// What a column's terse title means, said on hover: by the title as the tool writes it.
@@ -45,7 +54,7 @@ export function Table({ table, onPick, picked, hints }: {
         <thead>
           <tr>
             {cols.map(({ col, at: index }) => (
-              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title}</th>
+              <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title.trim()}</th>
             ))}
             {table.tailTitle !== undefined && <th>{table.tailTitle}</th>}
           </tr>
@@ -54,7 +63,7 @@ export function Table({ table, onPick, picked, hints }: {
           {rows.map((row, index) => (
             <tr key={index} className={(onPick ? 'pickable ' : '') + (mark === index ? 'picked' : '')} onClick={onPick ? () => onPick(index) : undefined}>
               {cols.map(({ col, at }) => (
-                <td key={at} style={{ textAlign: col.right ? 'right' : 'left' }}><Spans spans={row.cells?.[at] ? [row.cells[at]] : []} /></td>
+                <td key={at} style={{ textAlign: col.right ? 'right' : 'left' }}><Spans spans={row.cells?.[at] ? [row.cells[at]] : []} hue={hueOf(col.title) ?? (cols.length === 2 && at !== cols[0].at ? hueOf(row.cells?.[cols[0].at]?.t) : undefined)} /></td>
               ))}
               {(table.tailTitle !== undefined || row.tail) && <td className="tail"><Spans spans={row.tail} /></td>}
             </tr>

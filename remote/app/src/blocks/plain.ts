@@ -9,9 +9,19 @@ const bracketed = /\s*\(\s*,\s+\.[^)]*\)/g;
 /// before and after", "{ }  the run before", "] the battle after", "r  the battle in hand".
 const key = /^(,\s+\.|Enter\b|\[\s*\]|\{\s*\}|[[\]{}]\s|[ru]\s+\S)/;
 
+/// What the tool says of its own command line and its terminal, as the apps say it: they have a
+/// switch or a button for each.
+const worded: Array<[RegExp, string]> = [
+  [/\(--auto-restart starts/g, '(Auto-restart starts'],
+  [/--auto-restart\b/g, 'Auto-restart'],
+  [/\blower --speed\b/g, 'lower the game speed'],
+  [/--speed\b/g, 'the game speed'],
+  [/\bto stop Ctrl-C here, or hold Escape\b/g, 'to stop: Stop tool, or hold Escape'],
+];
+
 /// The text without its key hints. Text with none comes back as it was.
 export function plain(text: string): string {
-  const pieces = text.replace(bracketed, '').split(' · ');
+  const pieces = worded.reduce((said, [from, to]) => said.replace(from, to), text).replace(bracketed, '').split(' · ');
   const kept = pieces.filter((piece) => !key.test(piece.trim()));
   if (kept.length === pieces.length) return pieces.join(' · ');
   const out = kept.join(' · ').replace(/\s+$/, '');
