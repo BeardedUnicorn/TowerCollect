@@ -128,10 +128,20 @@ export function found(lines: Line[], find: string): Line[] {
 function Tabs<T extends string>({ label, tabs, names, hints, on, onPick, counts, marks }: {
   label: string; tabs: T[]; names: Record<T, string>; hints: Record<T, string>; on: T; onPick: (tab: T) => void; counts?: Partial<Record<T, number>>; marks?: Partial<Record<T, boolean>>;
 }) {
+  // The arrows go from tab to tab, as in any row of tabs; the one showing is the one Tab stops on.
+  const walk = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = tabs[(tabs.indexOf(on) + (event.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length];
+    onPick(next);
+    const row = event.currentTarget;
+    requestAnimationFrame(() => row.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+  };
   return (
-    <div className="mac-dock-tabs" role="tablist" aria-label={label}>
+    <div className="mac-dock-tabs" role="tablist" aria-label={label} onKeyDown={walk}>
       {tabs.map((tab) => (
-        <button key={tab} type="button" role="tab" aria-selected={on === tab} className={on === tab ? 'on' : ''} title={hints[tab]} onClick={() => onPick(tab)}>
+        <button key={tab} type="button" role="tab" aria-selected={on === tab} tabIndex={on === tab ? 0 : -1} className={on === tab ? 'on' : ''} title={hints[tab]} onClick={() => onPick(tab)}>
           {names[tab]}
           {counts?.[tab] != null && counts[tab]! > 0 && <small>{counts[tab]}</small>}
           {marks?.[tab] && <i className="tab-mark" role="img" aria-label="new warnings" />}

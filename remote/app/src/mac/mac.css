@@ -8,7 +8,9 @@
   --t-label: 600 11px/1.3 var(--ui); --t-small: 500 12px/1.4 var(--ui); --t-body: 400 13px/1.45 var(--ui); --t-strong: 600 13px/1.3 var(--ui);
   --t-emphasis: 600 15px/1.25 var(--display); --t-title: 600 22px/1.15 var(--display); --t-kpi: 600 26px/1.05 var(--display);
   /* What is selected is a quiet fill; solid off-white is left to the one thing to press. */
-  --picked: var(--surface-3); --picked-edge: inset 0 0 0 1px var(--line-2); --side: 340px; }
+  --picked: var(--surface-3); --picked-edge: inset 0 0 0 1px var(--line-2); --side: 340px;
+  /* The edge of a control that has no fill of its own (a field, an outlined button, a stepper): 3 to 1 against its pane. */
+  --control-edge: rgba(255, 255, 255, 0.34); }
 html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app main.mac-body { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: flex; flex-direction: column; }
 .mac-app .grow { flex: 1; }
@@ -43,10 +45,10 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .button.busy::before { content: ''; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: turn 0.7s linear infinite; }
 .mac-app .busy .switch { animation: pulse 1s ease-in-out infinite; }
 /* What ends something is there to be found, and takes its colour when the pointer is on it. */
-.mac-app .button.quiet { background: none; border-color: var(--line-2); color: var(--text-2); font-weight: 500; }
+.mac-app .button.quiet { background: none; border-color: var(--control-edge); color: var(--text-2); font-weight: 500; }
 .mac-app .button.quiet.warn:hover:not(:disabled) { color: var(--paused); }
 .mac-app .button.quiet.bad:hover:not(:disabled) { color: var(--bad); }
-.mac-app .chip { height: 26px; padding: 0 10px; font-size: var(--fs-1); transition: background 0.12s, color 0.12s; }
+.mac-app .chip { height: 26px; padding: 0 10px; font-size: var(--fs-1); border-color: var(--control-edge); transition: background 0.12s, color 0.12s; }
 .mac-app .chip:hover:not(:disabled):not(.on) { background: var(--hover); color: var(--text); }
 .mac-app .chip.on { background: var(--picked); border-color: var(--line-3); color: var(--text); }
 .mac-app .chip::after, .mac-app .status::after { content: none; }
@@ -54,7 +56,7 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .card h3, .mac-section { font: 600 11px/1.3 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); display: flex; align-items: center; gap: var(--s-2); }
 .mac-section small { font: 500 11px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text-3); margin-left: auto; }
 .mac-app .card .aside { font-size: 11px; color: var(--text-3); }
-.mac-app .stepper { border-radius: var(--r-s); }
+.mac-app .stepper { border-radius: var(--r-s); border-color: var(--control-edge); }
 .mac-app .stepper button { width: 28px; height: 26px; font-size: 17px; }
 .mac-app .stepper button:hover:not(:disabled) { background: var(--hover); }
 .mac-app .stepper output { min-width: 44px; font-size: var(--fs-2); }
@@ -142,7 +144,7 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-tabs.minor button { padding: 0 9px; font-size: var(--fs-1); }
 /* The phone link: how it stands in the header, and the switch a click away */
 .mac-link-box { position: relative; }
-.mac-link-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-pill); font: var(--t-small); color: var(--text-2); white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
+.mac-link-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--control-edge); border-radius: var(--r-pill); font: var(--t-small); color: var(--text-2); white-space: nowrap; transition: border-color 0.12s, color 0.12s; }
 .mac-link-chip:hover, .mac-link-chip[aria-expanded="true"] { border-color: var(--line-3); color: var(--text); }
 .mac-link-chip.on { color: var(--live); border-color: color-mix(in srgb, var(--live) 40%, transparent); }
 .mac-link-chip.failed { color: var(--paused); border-color: color-mix(in srgb, var(--paused) 45%, transparent); }
@@ -302,7 +304,7 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-viewtabs button:hover:not(.on) { color: var(--text); background: var(--hover); }
 .mac-viewtabs button.on { background: var(--picked); color: var(--text); font-weight: 600; box-shadow: var(--picked-edge); }
 .mac-view-name { font: 600 var(--fs-2) var(--ui); color: var(--text); }
-.mac-stepper { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--line-2); border-radius: var(--r-s); overflow: hidden; flex: none; }
+.mac-stepper { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--control-edge); border-radius: var(--r-s); overflow: hidden; flex: none; }
 .mac-stepper span { padding: 0 4px; font: 500 var(--fs-1) var(--ui); color: var(--text-2); }
 .mac-stepper button { width: 26px; height: 100%; display: grid; place-items: center; color: var(--text-2); }
 .mac-stepper button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -349,7 +351,7 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-dock.folded .mac-dock-tabs button.on::after { background: transparent; }
 .mac-dock-tabs small { font: 500 10px var(--mono); letter-spacing: 0; padding: 1px 5px; border-radius: 8px; background: var(--surface-3); color: var(--text-2); }
 .tab-mark { width: 6px; height: 6px; border-radius: 50%; background: var(--paused); }
-.mac-find { display: inline-flex; align-items: center; gap: 6px; width: 160px; height: 24px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--canvas); color: var(--text-3); }
+.mac-find { display: inline-flex; align-items: center; gap: 6px; width: 160px; height: 24px; padding: 0 8px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--canvas); color: var(--text-3); }
 .mac-find .icon, .text-button .icon { width: 13px; height: 13px; }
 .mac-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: var(--fs-1) var(--ui); }
 .mac-find input::placeholder { color: var(--text-3); }
@@ -368,8 +370,10 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-log p { white-space: pre-wrap; word-break: break-word; padding: 0 4px 0 calc(4px + 3ch); text-indent: -3ch; border-radius: 3px; }
 .mac-log p.found { background: color-mix(in srgb, var(--paused) 20%, transparent); transition: background 0.4s; }
 .mac-log p:hover { background: var(--hover); }
-.mac-log p.warning { color: var(--paused); }
-.mac-log p.problem { color: var(--bad); }
+/* A warning and a problem are told by a bar at the line's edge as well as by their colour. */
+.mac-log p.warning { color: var(--paused); box-shadow: inset 2px 0 0 currentColor; }
+.mac-log p.problem { color: var(--bad); box-shadow: inset 4px 0 0 currentColor; }
+.mac-scroll .events li.warning, .mac-scroll .events li.problem { box-shadow: -8px 0 0 var(--surface-1), -10px 0 0 currentColor; }
 .mac-log p.learned { color: var(--gems); }
 .mac-log p.vote { color: var(--info); }
 .mac-log p.quiet-line { color: var(--text-3); font-family: var(--ui); }

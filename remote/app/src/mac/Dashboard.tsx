@@ -123,12 +123,12 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
             Viewing <b>{at != null ? whenOf(at, now) : tab?.name ?? 'another run'}</b>, not the live capture
             {goesOn && <small> · the capture goes on: {goesOn}</small>}
           </span>
-          <button type="button" className="button small solid" onClick={() => viewer.step('home')}>{live ? 'Back to the capture' : 'Back to the latest run'}<kbd>r</kbd></button>
+          <button type="button" className="button small solid" aria-keyshortcuts="r" onClick={() => viewer.step('home')}>{live ? 'Back to the capture' : 'Back to the latest run'}<kbd aria-hidden="true">r</kbd></button>
         </p>
       )}
       <div className="mac-standing">
         <b className="title">{status.title}</b>
-        <span className="word" style={{ color: colour(trouble?.tone ?? status.tone) }}><i className="dot" style={{ background: colour(trouble?.tone ?? status.tone) }} />{wordOf(status.word).replace(/ · the capture goes on: .*$/, '')}</span>
+        <span className="word" aria-live="polite" style={{ color: colour(trouble?.tone ?? status.tone) }}><i className="dot" style={{ background: colour(trouble?.tone ?? status.tone) }} />{wordOf(status.word).replace(/ · the capture goes on: .*$/, '')}</span>
       </div>
       {(run || facts.length > 0) && (
         <div className="mac-earned">
@@ -215,8 +215,8 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
       <div className="mac-actions">
         {phase === 'paused'
-          ? <button type="button" className={'button go' + (waiting('resume') ? ' busy' : '')} disabled={stale || waiting('resume')} aria-busy={waiting('resume') || undefined} onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}<kbd>u</kbd></button>
-          : <button type="button" className={'button' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || stale || waiting('pause')} aria-busy={waiting('pause') || undefined} onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}<kbd>p</kbd></button>}
+          ? <button type="button" className={'button go' + (waiting('resume') ? ' busy' : '')} disabled={stale || waiting('resume')} aria-busy={waiting('resume') || undefined} aria-keyshortcuts="u" onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}<kbd aria-hidden="true">u</kbd></button>
+          : <button type="button" className={'button' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || stale || waiting('pause')} aria-busy={waiting('pause') || undefined} aria-keyshortcuts="p" onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}<kbd aria-hidden="true">p</kbd></button>}
         <ConfirmButton
           label="End battle" className="quiet warn" tone="warn" disabled={!driving || status.tournament || stale} busy={waiting('endBattle')}
           title="End the battle now?" question="The round is over in the game as if the tower had fallen. With auto-restart on, the next battle starts." confirm="End the battle"
@@ -320,8 +320,8 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
     <section className="mac-views" aria-label="views">
       <nav className="mac-groups" aria-label="groups of views">
         {groups.map((group, index) => (
-          <button key={group.long} type="button" className={index === at ? 'on' : ''} aria-current={index === at ? 'true' : undefined} onClick={() => setUi({ ...ui, chosen: group.views[0]?.id ?? ui.chosen, capture: 0, detail: -1 })}>
-            <kbd>{index + 1}</kbd>{capital(group.long)}
+          <button key={group.long} type="button" className={index === at ? 'on' : ''} aria-current={index === at ? 'true' : undefined} aria-keyshortcuts={String(index + 1)} onClick={() => setUi({ ...ui, chosen: group.views[0]?.id ?? ui.chosen, capture: 0, detail: -1 })}>
+            <kbd aria-hidden="true">{index + 1}</kbd>{capital(group.long)}
           </button>
         ))}
       </nav>
@@ -353,7 +353,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
           )}
           {current?.steps === 'pick' && firstTable && (
             <button type="button" className="button small solid" onClick={() => viewer.step('open', { ...shown, seq: 0 })}>
-              Open {rowName(firstTable, ui.pick, 'battle') ?? rowName(firstTable, ui.pick, 'run') ?? `row ${ui.pick + 1}`}<kbd>↵</kbd>
+              Open {rowName(firstTable, ui.pick, 'battle') ?? rowName(firstTable, ui.pick, 'run') ?? `row ${ui.pick + 1}`}<kbd aria-hidden="true">↵</kbd>
             </button>
           )}
           <span className="mac-stepper" role="group" aria-label="another battle">
@@ -362,8 +362,8 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
             <button type="button" onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
           </span>
           {status?.hasWaves && (
-            <button type="button" className={'button small' + (ui.detail >= 0 ? ' pressed' : '')} aria-pressed={ui.detail >= 0} onClick={() => setUi({ ...ui, detail: ui.detail >= 0 ? -1 : 0 })} title="Every row of one wave's table">
-              Wave table<kbd>d</kbd>
+            <button type="button" className={'button small' + (ui.detail >= 0 ? ' pressed' : '')} aria-pressed={ui.detail >= 0} aria-keyshortcuts="d" onClick={() => setUi({ ...ui, detail: ui.detail >= 0 ? -1 : 0 })} title="Every row of one wave's table">
+              Wave table<kbd aria-hidden="true">d</kbd>
             </button>
           )}
         </div>
@@ -384,7 +384,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown }: {
                 <span>Wave</span>
                 <button type="button" disabled={ui.detail === 0} onClick={() => setUi({ ...ui, detail: Math.max(0, ui.detail - 1) })} aria-label="a newer wave" title="A newer wave  ."><Chevron /></button>
               </span>
-              <button type="button" className="button small" onClick={() => setUi({ ...ui, detail: -1 })}>Close<kbd>esc</kbd></button>
+              <button type="button" className="button small" onClick={() => setUi({ ...ui, detail: -1 })}>Close<kbd aria-hidden="true">esc</kbd></button>
             </header>
             {data.frames.detail ? <Table table={data.frames.detail.table} /> : <EmptyState asking>Asking for the wave's rows…</EmptyState>}
           </div>
@@ -412,7 +412,7 @@ function Footer({ data, onKeys }: { data: MacData; onKeys: () => void }) {
     <footer className="mac-footer">
       {parts.map((part) => <span key={part.key} title={part.hint}>{part.text}</span>)}
       <span className="grow" />
-      <button type="button" className="text-button" onClick={onKeys}>Keys<kbd>?</kbd></button>
+      <button type="button" className="text-button" onClick={onKeys}>Keys<kbd aria-hidden="true">?</kbd></button>
     </footer>
   );
 }

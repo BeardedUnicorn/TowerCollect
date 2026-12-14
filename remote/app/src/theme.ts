@@ -42,6 +42,8 @@ export const chrome = {
   rule2: tokens['--rule-2'],
   /// A hairline (styles.css's --line): a chart's grid, quieter than its axis.
   line: 'rgba(255, 255, 255, 0.09)',
+  /// A bar that is not the one picked: grey, and still 3 to 1 against the pane it stands on.
+  bar: '#73737f',
 } as const;
 
 /// The names the tool colours its text and its series by (the terminal dashboard's palette,

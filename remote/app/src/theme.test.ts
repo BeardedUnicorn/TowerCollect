@@ -33,6 +33,8 @@ test('text can be read on every surface it is put on', () => {
   for (const surface of surfaces) for (const ink of inks) expect(contrast(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
   // The quietest text is kept off the raised surfaces.
   for (const surface of [chrome.canvas, chrome.surface1, chrome.surface2]) expect(contrast(chrome.text3, surface), `${chrome.text3} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  // What is drawn and not written (a chart's bar) is told from its pane at 3 to 1.
+  for (const surface of [chrome.canvas, chrome.surface1]) expect(contrast(chrome.bar, surface), `${chrome.bar} on ${surface}`).toBeGreaterThanOrEqual(3);
   // What a solid button is written in.
   expect(contrast(chrome.canvas, chrome.text)).toBeGreaterThanOrEqual(7);
 });

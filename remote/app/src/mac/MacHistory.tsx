@@ -60,7 +60,7 @@ function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: s
               formatter={(value, _name, item) => [`${figure(Number(value))} / hour`, (item?.payload as { tier?: number | null })?.tier != null ? `Tier ${(item.payload as { tier: number }).tier}` : '']}
             />
             <Bar dataKey="perHour" isAnimationActive={false} radius={[3, 3, 0, 0]} onClick={(entry) => { const id = (entry as unknown as { id?: string; payload?: { id?: string } }).id ?? (entry as unknown as { payload?: { id?: string } }).payload?.id; if (id) onPick(id); }} cursor="pointer">
-              {data.map((each) => <Cell key={each.id} fill={each.id === picked ? chrome.coins : each.live ? chrome.live : chrome.rule2} />)}
+              {data.map((each) => <Cell key={each.id} fill={each.id === picked ? chrome.coins : each.live ? chrome.live : chrome.bar} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
