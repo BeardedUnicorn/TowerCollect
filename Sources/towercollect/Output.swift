@@ -28,6 +28,8 @@ private final class OutputState: @unchecked Sendable {
     var closingLines: [String] = []
     var endCode: Int32 = 0
     var workHasEnded = false
+    /// Standard error as it was before `openLog` sent it to the log, while it is: -1 otherwise.
+    var terminalStandardError: Int32 = -1
 }
 private let kept = OutputState()
 
@@ -44,10 +46,30 @@ func openLog(in folder: String) {
     kept.logHandle = descriptor >= 0 ? FileHandle(fileDescriptor: descriptor, closeOnDealloc: true) : nil
     outputLock.unlock()
     if outputView == .dashboard {
-        // A stray system message on stderr would draw over the dashboard. Send it to the log.
+        // A stray system message on stderr would draw over the dashboard. Send it to the log,
+        // keeping where it went before for when the run is the plain log again.
+        outputLock.lock()
+        if kept.terminalStandardError < 0 { kept.terminalStandardError = dup(STDERR_FILENO) }
+        outputLock.unlock()
         freopen(path, "a", stderr)
         setvbuf(stderr, nil, _IONBF, 0)
+    } else {
+        restoreStandardError()
     }
+}
+
+/// Standard error back where it went before the dashboard sent it to the log. The run is the plain
+/// log from here (no dashboard program, or one that stopped twice): a message that ends the run
+/// (`reportFailure`) goes to standard error, and was written to capture.log alone, twice, with
+/// nothing said in the terminal.
+func restoreStandardError() {
+    outputLock.lock()
+    defer { outputLock.unlock() }
+    guard kept.terminalStandardError >= 0 else { return }
+    fflush(stderr)
+    dup2(kept.terminalStandardError, STDERR_FILENO)
+    close(kept.terminalStandardError)
+    kept.terminalStandardError = -1
 }
 
 private func log(_ text: String) {

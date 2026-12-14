@@ -351,13 +351,23 @@ final class DashboardLink {
             waitpid(pid, &status, 0)
         }
         restoreTerminal(afterCrash: true)
-        close(socket)
-        socket = -1
+        closeAfterWrites()
         pid = 0
         deaths += 1
         // A stop asked for with the terminal gone (a hang-up) is not a reason to draw again.
         if deaths < 2, !stopRequested, isatty(STDOUT_FILENO) != 0, spawn() { return }
         fallBack("the dashboard stopped" + (deaths > 1 ? " twice" : "") + " (its complaints, if it made any, are in \(errorLog)): the run carries on as the plain log")
+    }
+
+    /// Closes the socket once the writes already queued for it have gone. A write holds the
+    /// socket's number, not the socket: closed under it, the number is the next file's to be
+    /// opened (the next dashboard's socket, or readings.jsonl on the writer lane), and the frames
+    /// still queued went there. (`closeDashboard` waits for the writes first; these did not.)
+    private func closeAfterWrites() {
+        let descriptor = socket
+        socket = -1
+        guard descriptor >= 0 else { return }
+        writes.async { close(descriptor) }
     }
 
     /// From here on the run is the plain log.
@@ -371,8 +381,7 @@ final class DashboardLink {
             restoreTerminal(afterCrash: true)
             pid = 0
         }
-        if socket >= 0 { close(socket) }
-        socket = -1
+        closeAfterWrites()
         dashboardLink = nil
         // The capture thread may already be waiting for the dashboard to end the program.
         if dashboardModel.finished { finishAfterDashboard(screenRestored: true) }
@@ -383,6 +392,7 @@ final class DashboardLink {
             return
         }
         outputView = .plain
+        restoreStandardError()
         print("! " + why)
     }
 }
