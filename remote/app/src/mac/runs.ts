@@ -67,9 +67,12 @@ export interface Difference { text: string; tone: 'good' | 'warn' | 'idle'; perc
 /// there is nothing to compare with.
 export function differenceOf(value: number | null | undefined, usual: number | null | undefined): Difference | null {
   if (value == null || usual == null || !Number.isFinite(value) || !(usual > 0)) return null;
+  // A figure out of all proportion to the usual is not the same kind of thing (a capture that took
+  // over a battle part-way counts only what it has seen earned): nothing is said of it.
+  if (value < usual / 10 || value > usual * 10) return null;
   const percent = Math.round(((value - usual) / usual) * 100);
   if (Math.abs(percent) <= 2) return { text: '≈', tone: 'idle', percent };
-  const shown = Math.abs(percent) >= 1000 ? `${Math.round(Math.abs(percent) / 100)}×` : `${Math.abs(percent)}%`;
+  const shown = `${Math.abs(percent)}%`;
   return percent > 0 ? { text: `▲ ${shown}`, tone: 'good', percent } : { text: `▼ ${shown}`, tone: 'warn', percent };
 }
 

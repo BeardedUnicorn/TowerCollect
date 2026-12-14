@@ -33,6 +33,9 @@ describe('what the history says of a run', () => {
     expect(differenceOf(88, 100)).toMatchObject({ text: '▼ 12%', tone: 'warn' });
     expect(differenceOf(101, 100)).toMatchObject({ text: '≈', tone: 'idle' });
     expect(differenceOf(100, 0)).toBeNull();
+    // Out of all proportion to the usual: not a like figure, and nothing is said.
+    expect(differenceOf(81, 4_800_000)).toBeNull();
+    expect(differenceOf(4_800_000, 81)).toBeNull();
     expect(differenceOf(null, 100)).toBeNull();
   });
 });

@@ -234,11 +234,13 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 /* What the run has earned leads; how it is going is one quiet line under it. */
 .mac-earned { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s-5); min-width: 0; padding-left: var(--s-5); border-left: 1px solid var(--line); }
 .mac-kpis { display: flex; gap: var(--s-5); margin: 0; }
-/* (Each keeps the width of its own name: a figure may be shorter than the name over it.) */
-.mac-kpis div { flex: none; min-width: max-content; display: grid; grid-template-columns: max-content max-content; justify-content: start; align-items: baseline; column-gap: var(--s-2); row-gap: 1px; }
-.mac-kpis dt { grid-column: 1 / -1; font: var(--t-small); color: var(--text-2); white-space: nowrap; }
-.mac-kpis dd { font: var(--t-kpi); color: var(--tone, var(--text)); white-space: nowrap; }
-.mac-kpis dd.beside { font: 600 var(--fs-1)/1 var(--ui); color: var(--text-2); cursor: help; }
+/* A figure under its name, and what is beside it on the figure's line. Each is a plain block, as
+   wide as the wider of its name and its figure, so a short figure ("123" under "Coins earned")
+   cannot let the next name run into it. (A grid with the name across two columns did, in WebKit.) */
+.mac-kpis div { flex: none; display: block; white-space: nowrap; }
+.mac-kpis dt { display: block; margin-bottom: 1px; font: var(--t-small); color: var(--text-2); }
+.mac-kpis dd { display: inline-block; vertical-align: baseline; font: var(--t-kpi); color: var(--tone, var(--text)); }
+.mac-kpis dd.beside { margin-left: var(--s-2); font: 600 var(--fs-1)/1 var(--ui); color: var(--text-2); cursor: help; }
 .mac-kpis dd.beside.good { color: var(--live); }
 .mac-kpis dd.beside.warn { color: var(--paused); }
 .mac-statusbar .facts { display: flex; flex-wrap: wrap; margin-left: auto; font: 500 var(--fs-1)/1.4 var(--mono); color: var(--text-2); }
@@ -385,8 +387,10 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-log p.found { background: color-mix(in srgb, var(--paused) 20%, transparent); transition: background 0.4s; }
 .mac-log p:hover { background: var(--hover); }
 /* A warning and a problem are told by a bar at the line's edge as well as by their colour. */
-.mac-log p.warning { color: var(--paused); box-shadow: inset 2px 0 0 currentColor; }
-.mac-log p.problem { color: var(--bad); box-shadow: inset 4px 0 0 currentColor; }
+.mac-log p.warning, .mac-log p.problem { border-radius: 0; background: linear-gradient(currentColor, currentColor) left / 2px 100% no-repeat; }
+.mac-log p.warning { color: var(--paused); }
+.mac-log p.problem { color: var(--bad); background-size: 4px 100%; }
+.mac-log p.warning:hover, .mac-log p.problem:hover { background-color: var(--hover); }
 .mac-scroll .events li.warning, .mac-scroll .events li.problem { box-shadow: -8px 0 0 var(--surface-1), -10px 0 0 currentColor; }
 .mac-log p.learned { color: var(--gems); }
 .mac-log p.vote { color: var(--info); }
