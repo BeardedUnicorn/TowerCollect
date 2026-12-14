@@ -4,16 +4,21 @@
 # Run it from any folder; readings go to out/<start time> beside this script (or to --out).
 #
 # If the tool crashes it is started again with the same options, and carries on from the screen
-# the game is on; each start writes its own out/<start time>. So it is when the tool ends itself
-# with status 75 because its text recognition stopped working (it does not come back in the same
-# process: see RecogniserOutage in VoteReader.swift). Three such starts inside ten minutes and it
-# gives up. Stopping it (q, Ctrl-C, Escape) or an error it reports itself ends the run.
+# the game is on; each start writes its own out/<start time>. Three crashes inside ten minutes and
+# it gives up. So it is when the tool ends itself with status 75 because its text recognition
+# stopped working (it does not come back in the same process: see RecogniserOutage in
+# VoteReader.swift), but for that it never gives up: it waits longer before each start (2 s, 30 s,
+# 2 min, then 5 min each time), and the start after an outage reads on the CPU. Stopping it
+# (q, Ctrl-C, Escape) or an error it reports itself ends the run.
 set -e
 # (CDPATH cleared: with it set, cd prints the folder it went to, and that went into $here too.)
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # While another capture is running, the build gives way to it: a build at full speed once
 # stalled its text recognition. Run alone, it builds at full speed.
-if pgrep -x towercollect >/dev/null 2>&1; then
+# (A tool named from outside, TOWER_CAPTURE_TOOL, is run as it is: nothing is built for it.)
+if [ -n "${TOWER_CAPTURE_TOOL:-}" ]; then
+    :
+elif pgrep -x towercollect >/dev/null 2>&1; then
     taskpolicy -b swift build -c release --package-path "$here" >&2
 else
     swift build -c release --package-path "$here" >&2
@@ -75,8 +80,10 @@ fi
 caffeinate -dim -w $$ &
 
 # Ctrl-C and a hang-up reach the tool too; it ends the run itself, and this script waits for it.
-# (A handler, not '': an ignored signal would be ignored by the tool as well.)
-trap : INT HUP
+# (A handler, not '': an ignored signal would be ignored by the tool as well.) The handler notes
+# the signal, so that one that comes during the wait before a start ends the script there.
+interrupted=
+trap 'interrupted=1' INT HUP
 # A terminate sent to this script alone (kill <pid>, not to its group) is passed on to the tool,
 # which stops as it does for Ctrl-C; the script then ends with it rather than starting it again.
 # The tool is run in the background and waited for, because a signal's handler runs only once
@@ -87,14 +94,26 @@ stopping=
 trap 'stopping=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' TERM
 exec 3<&0
 
-crashes=0   # starts again, in all
-recent=0    # inside the ten minutes that began at $since
+# How long is waited before the start after a recognition outage: the first, the second, the
+# third, and every one after that, in seconds. (TOWER_CAPTURE_WAITS names others, for a test.)
+waits="${TOWER_CAPTURE_WAITS:-2 30 120 300}"
+
+starts=0    # starts again, in all
+recent=0    # crashes inside the ten minutes that began at $since
 since=0
+outages=0   # recognition outages one after another, each from a tool that read for under ten minutes
 reason=crash
 while :; do
     [ -z "$stopping" ] || exit 143
+    began=$(date +%s)
     set +e
-    TOWER_CAPTURE_RELAUNCH=$crashes TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@" <&3 3<&- &
+    # The start after an outage reads on the CPU: on 2026-12-13 a new process's recogniser failed
+    # as the last one's had, and answered there.
+    if [ "$starts" -gt 0 ] && [ "$reason" = recognition ]; then
+        TOWER_RECOGNISER_CPU=1 TOWER_CAPTURE_RELAUNCH=$starts TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@" <&3 3<&- &
+    else
+        TOWER_CAPTURE_RELAUNCH=$starts TOWER_CAPTURE_RELAUNCH_REASON=$reason "$tool" "$@" <&3 3<&- &
+    fi
     child=$!
     wait "$child"
     status=$?
@@ -123,14 +142,38 @@ while :; do
         printf '\033[?1049l\033[?25h\033[0m\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l'
     fi
     now=$(date +%s)
-    if [ $((now - since)) -gt 600 ]; then since=$now; recent=0; fi
-    recent=$((recent + 1))
-    crashes=$((crashes + 1))
-    if [ "$reason" = recognition ]; then what="its text recognition stopped working"; else what="the tool crashed (signal $((status - 128)))"; fi
-    if [ "$recent" -ge 3 ]; then
-        echo "capture: the tool was started again twice in ten minutes and now $what. Giving up." >&2
-        exit $status
+    starts=$((starts + 1))
+    if [ "$reason" = recognition ]; then
+        # An outage is waited out, however long it lasts: three starts in ten minutes was the
+        # limit until 2026-12-14, and the farm then stood for hours with nobody to start it
+        # (2026-12-10, twice, and 2026-12-13). A tool that read for ten minutes had a recogniser
+        # that worked: an outage after that is a new one, and the waits begin again.
+        if [ $((now - began)) -gt 600 ]; then outages=0; fi
+        outages=$((outages + 1))
+        delay=2
+        nth=0
+        for each in $waits; do
+            nth=$((nth + 1))
+            delay=$each
+            [ "$nth" -lt "$outages" ] || break
+        done
+        echo "capture: its text recognition stopped working (outage $outages). Starting it again in $delay s, reading on the CPU." >&2
+    else
+        outages=0
+        if [ $((now - since)) -gt 600 ]; then since=$now; recent=0; fi
+        recent=$((recent + 1))
+        if [ "$recent" -ge 3 ]; then
+            echo "capture: the tool has crashed three times in ten minutes (signal $((status - 128))). Giving up." >&2
+            exit $status
+        fi
+        delay=2
+        echo "capture: the tool crashed (signal $((status - 128))). Starting it again." >&2
     fi
-    echo "capture: $what. Starting it again." >&2
-    sleep 2
+    # The wait can be long, so it is one a signal ends at once: Ctrl-C then ends the script, and
+    # a terminate does at the top of the loop.
+    sleep "$delay" &
+    sleeper=$!
+    wait "$sleeper" 2>/dev/null || true
+    kill "$sleeper" 2>/dev/null || true
+    [ -z "$interrupted" ] || exit 130
 done

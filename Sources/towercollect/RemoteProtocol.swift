@@ -140,6 +140,8 @@ struct RemoteEvent: Codable, Sendable, Equatable {
     var battle: Int? = nil
     var wave: Int? = nil
     var tier: Int? = nil
+    /// Why, where the event has a reason the agent acts on: a `relaunched`'s "recognition" or "crash".
+    var reason: String? = nil
 }
 
 struct RemoteEventLine: Codable, Sendable, Equatable {
@@ -259,7 +261,7 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "upgradePreset":
         let to = fields["to"] as? String ?? ""
         said = to.isEmpty ? "No upgrade preset to buy by" : "Buying upgrades by preset \(to)"
-    case "relaunched": said = "The tool was started again after it stopped"
+    case "relaunched": said = fields["reason"] as? String == "recognition" ? "The tool was started again after its text recognition stopped" : "The tool was started again after it stopped"
     case "playerPause": said = "The game was paused and set going again"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
@@ -274,7 +276,8 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
             wave = wave ?? numbers[1]
         }
     }
-    return RemoteEvent(at: (at.timeIntervalSince1970 * 1000).rounded(), kind: kind, title: said, battle: fields["battle"] as? Int, wave: wave, tier: tier)
+    return RemoteEvent(at: (at.timeIntervalSince1970 * 1000).rounded(), kind: kind, title: said, battle: fields["battle"] as? Int, wave: wave, tier: tier,
+                       reason: kind == "relaunched" ? fields["reason"] as? String : nil)
 }
 
 extension CaptureModel {

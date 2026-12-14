@@ -33,8 +33,8 @@ import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
 import {
-  PushPace, Throttle, captureArguments, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, startAsked, statusNews,
-  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type StartAsked,
+  PushPace, Throttle, captureArguments, filled, markLive, otherMac, outageNews, phoneName, presetAsked, refusal, safeKey, startAsked, statusNews,
+  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Outage, type StartAsked,
 } from './rules.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -179,6 +179,8 @@ export class Agent {
   /// What the tool last said of the run in hand, and the runs as the history was last read.
   private status: RemoteStatus | null = null;
   private statusSaid: RemoteStatus | null = null;
+  /// A recognition outage the phones have been told of, until they are told it is over.
+  private outage: Outage | null = null;
   private waveSeen = '';
   private runs: RunSummary[] = [];
   private runsSaid = -1;
@@ -750,9 +752,10 @@ export class Agent {
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
-    if (status.recogniserFailing && !failing) {
-      this.notify('TowerCollect: text recognition is failing', 'The capture reads by glyph meanwhile and starts itself again if it does not come back.');
-    }
+    // An outage is news once when it begins and once when it is over, however many times the tool
+    // is started again inside it (rules.ts `outageNews`).
+    if (status.recogniserFailing && !failing) this.outageSeen('failing');
+    else if (!status.recogniserFailing && tool.mode === 'capture' && status.state === 'capturing' && status.wave != null) this.outageSeen('reading');
     // A battle's first wave: its row is in the run's folder a moment later, and the run in the history.
     const seen = status.wave != null && tool.mode === 'capture' ? `${status.folder}#${status.battle}` : this.waveSeen;
     if (seen !== this.waveSeen) {
@@ -762,11 +765,29 @@ export class Agent {
     }
   }
 
+  /// A recognition outage showing, or a capture reading: the phones are told when one begins and
+  /// when it is over.
+  private outageSeen(what: 'failing' | 'relaunched' | 'reading') {
+    const before = this.outage;
+    const { outage, say } = outageNews(before, what, Date.now());
+    this.outage = outage;
+    if (say === 'out') {
+      this.notify('TowerCollect: text recognition is out', 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.');
+    } else if (say === 'back' && before) {
+      this.log.event('run', `text recognition is back after ${lasted(Date.now() - before.since)}`);
+      this.notify('TowerCollect: reading again', `Text recognition is back after ${lasted(Date.now() - before.since)}.`);
+    }
+  }
+
   private async tellEvent(event: RemoteEvent) {
     const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');
     if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
-    if (event.kind === 'relaunched') this.notify('TowerCollect: the capture was started again', event.title);
+    if (event.kind === 'relaunched') {
+      // A start after a recognition outage is part of the outage: said once, when it began.
+      if (event.reason === 'recognition') this.outageSeen('relaunched');
+      else this.notify('TowerCollect: the capture was started again', event.title);
+    }
     // A battle's start and its end go to the widgets at once, and again when the history has them.
     if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {
       this.tellWidget(true);
@@ -897,6 +918,8 @@ export class Agent {
       this.log.event('capture', `the capture has ended after ${lasted(Date.now() - began)}` + (why ? `: ${why}` : ''), why !== null);
       this.setCapture('none', why === null ? null : `The capture stopped: ${why}`);
       if (why) this.notify('TowerCollect: the capture stopped', why);
+      // (An outage ends with the capture it was in: the next capture's is told afresh.)
+      this.outage = null;
       if (this.starting?.id === id) {
         clearTimeout(this.starting.timer);
         this.starting = null;

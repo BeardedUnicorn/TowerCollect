@@ -7,7 +7,7 @@ import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } f
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
-  battleMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
+  battleMs, outageNews, outageOverMs, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
 
 test('a line may come in pieces, and several at once', () => {
@@ -497,4 +497,26 @@ test('a tournament battle\'s widget has its tier as the game writes it, and its 
   assert.equal(summary.run?.league, 'Gold');
   const farm = widgetSummary({ ...(live as object), tournament: false } as never, 'running', [], 2_000_000_000_000);
   assert.equal(farm.run?.tierLabel, undefined);
+});
+
+test('a recognition outage is news when it begins and when it is over, not at each start inside it', () => {
+  const t0 = 1_000_000;
+  // It begins: the recogniser fails.
+  const began = outageNews(null, 'failing', t0);
+  assert.deepEqual(began, { outage: { since: t0, lastBad: t0 }, say: 'out' });
+  // The tool is started again for it, and fails again: nothing more is said.
+  const again = outageNews(began.outage, 'relaunched', t0 + 70_000);
+  assert.deepEqual(again, { outage: { since: t0, lastBad: t0 + 70_000 }, say: null });
+  const failing = outageNews(again.outage, 'failing', t0 + 90_000);
+  assert.equal(failing.say, null);
+  assert.equal(failing.outage?.lastBad, t0 + 90_000);
+  // It reads, but not yet for long enough since the outage last showed.
+  const soon = outageNews(failing.outage, 'reading', t0 + 90_000 + outageOverMs - 1);
+  assert.deepEqual(soon, { outage: failing.outage, say: null });
+  // Long enough: it is over, and said so once.
+  const over = outageNews(failing.outage, 'reading', t0 + 90_000 + outageOverMs);
+  assert.deepEqual(over, { outage: null, say: 'back' });
+  assert.deepEqual(outageNews(over.outage, 'reading', t0 + 500_000), { outage: null, say: null });
+  // A start after an outage the agent never saw begin (it was started meanwhile) is its beginning.
+  assert.equal(outageNews(null, 'relaunched', t0).say, 'out');
 });

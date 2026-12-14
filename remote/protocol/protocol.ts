@@ -166,6 +166,8 @@ export interface RemoteEvent {
   battle?: number | null;
   wave?: number | null;
   tier?: number | null;
+  /// Why, where the agent acts on it: a `relaunched`'s "recognition" or "crash".
+  reason?: string | null;
 }
 
 /// tc/catalog. Only what is known is written, and the database keeps no null and no empty list:
