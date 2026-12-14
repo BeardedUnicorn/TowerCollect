@@ -796,6 +796,9 @@ export class Agent {
       void this.store.update(branch.status, { state: 'stopped', updatedAt: this.store.stamp });
       this.tellWidget(true);
       void this.refreshHistory();
+      // The Mac app's dashboard, or a phone at the graphs, is still looking: the past runs are
+      // theirs to open again (a capture the agent started is waited for: its exit does this).
+      this.settleViewer();
     } else if (this.captureState === 'viewer') {
       this.setCapture('none');
     }
@@ -884,6 +887,9 @@ export class Agent {
         this.finish(id, 'failed', why ?? 'the capture ended before it started a battle');
       }
       void this.refreshHistory();
+      // With the capture gone the runs have no tool to show them: a viewer is started for whoever
+      // is still looking (the Mac app's dashboard, a phone at the graphs).
+      this.settleViewer();
     });
   }
 

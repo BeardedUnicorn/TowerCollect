@@ -727,3 +727,14 @@ test('while the database is away the run is not written, and is when it is back 
   assert.ok(said.some((line) => /database {2}connected again after/.test(line)));
   await agent.leave();
 });
+
+test('a capture that goes leaves the past runs open to a dashboard still looking', async () => {
+  const { agent, machine, said, socketFile } = await anAgent(() => {}, { terminal: { watched: true, shown: () => {}, frame: () => {} } });
+  const capture = await aTool(socketFile, 'capture', 7);
+  const before = machine.viewers.length;
+  await capture.gone();
+  // (Stop tool, from the Mac app: until now a run clicked in its strip opened nothing.)
+  assert.equal(machine.viewers.length, before + 1);
+  assert.ok(said.some((line) => /starting a viewer of the past runs/.test(line)));
+  await agent.leave();
+});
