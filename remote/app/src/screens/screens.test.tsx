@@ -258,6 +258,16 @@ test('every wave is switched on from Live, and said why it is lean', () => {
   expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
 });
 
+test('every wave can be forced when auto has chosen full: the switch shows what was asked', () => {
+  sent.length = 0;
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, collect: 'full', collectAsked: 'auto', collectWhy: 'every wave: Tier 7, build 1320 has 1 of 3 battles recorded in full' } })}><Live go={() => {}} /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: /More controls/ }));
+  const everyWave = screen.getByRole('switch', { name: 'every wave' });
+  expect(everyWave.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(everyWave);
+  expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
+});
+
 test('where there is room, Start has everything open, says what its button starts, and takes the tier by the keys', () => {
   const catalog = { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start roomy expect={(tier) => <p>expect {tier}</p>} /></RemoteContext.Provider>);

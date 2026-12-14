@@ -130,6 +130,8 @@ function Tabs<T extends string>({ label, tabs, names, hints, on, onPick, counts,
 }) {
   // The arrows go from tab to tab, as in any row of tabs; the one showing is the one Tab stops on.
   const walk = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // Enter and Space press the tab, and are the dashboard's keys no more.
+    if (event.key === 'Enter' || event.key === ' ') return event.stopPropagation();
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     event.stopPropagation();
@@ -151,20 +153,26 @@ function Tabs<T extends string>({ label, tabs, names, hints, on, onPick, counts,
   );
 }
 
-/// Whether warnings have come to a log since it was last the one showing.
-function useNews(count: number, warnsFrom: (from: number) => boolean, showing: boolean): boolean {
-  const seen = useRef(count);
+/// Whether warnings have come to a log since it was last the one showing. Told by its last line, not
+/// its length: a log kept to so many lines stays that long, and a mark by its length never came again.
+function useNews<T>(lines: readonly T[], warns: (line: T) => boolean, showing: boolean): boolean {
+  const last = lines.length > 0 ? lines[lines.length - 1] : undefined;
+  const seen = useRef(last);
   const [news, setNews] = useState(false);
   useEffect(() => {
     if (showing) {
-      seen.current = count;
+      seen.current = last;
       setNews(false);
-    } else if (count < seen.current) {
-      seen.current = count;
-    } else if (warnsFrom(seen.current)) setNews(true);
-    // (Only more lines, or another log showing, change it.)
+      return;
+    }
+    if (last === seen.current) return;
+    // The lines after the last one seen (all of them, where it has been cut away or the log begun again).
+    const from = seen.current === undefined ? -1 : lines.lastIndexOf(seen.current);
+    if (lines.slice(from + 1).some(warns)) setNews(true);
+    seen.current = last;
+    // (Only another line, or another log showing, changes it.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, showing]);
+  }, [last, showing]);
   return news;
 }
 
@@ -197,8 +205,8 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
   }, [reveal, keptFolded, setFolded]);
 
   // Warnings said while their log was not the one showing: a mark on its tab until it is.
-  const agentNews = useNews(data.agentLog.length, (from) => data.agentLog.slice(from).some((line) => line.warn), logTab === 'agent' && !folded);
-  const runNews = useNews(data.log.length, (from) => data.log.slice(from).some((line) => line.kind === 'warning' || line.kind === 'problem'), logTab === 'run' && !folded);
+  const agentNews = useNews(data.agentLog, (line) => !!line.warn, logTab === 'agent' && !folded);
+  const runNews = useNews(data.log, (line) => line.kind === 'warning' || line.kind === 'problem', logTab === 'run' && !folded);
 
   const lines = useMemo<Line[]>(() => found(
     logTab === 'agent' ? agentLines(data.agentLog)
@@ -234,8 +242,10 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
   // By the keys, with the edge in focus: the arrows a step taller and shorter, Enter folds and opens.
   const edgeKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
+      // (Not the dashboard's too: its Enter opens a row, its Space pauses a replay.)
       event.preventDefault();
-      setFolded(!keptFolded);
+      event.stopPropagation();
+      setFolded(!folded);
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       event.stopPropagation();
@@ -250,7 +260,7 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
   return (
     <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${fits.height}px, 44vh)` }} aria-label="waves and logs">
       <div
-        className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!keptFolded)} onKeyDown={edgeKey} tabIndex={0}
+        className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!folded)} onKeyDown={edgeKey} tabIndex={0}
         role="separator" aria-orientation="horizontal" aria-label="the dock's height" aria-valuenow={folded ? 0 : Math.round(fits.height)} aria-valuemin={0} aria-valuemax={Math.round(most())}
         title="Drag to resize; double-click to fold. With the keyboard: ↑ ↓, and Enter to fold"
       />
@@ -274,7 +284,7 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
           />
           <span className="grow" />
           {!folded && <LogTools find={find} onFind={setFind} lines={lines} />}
-          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!keptFolded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
+          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!folded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
         </header>
         {!folded && <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />}
       </div>

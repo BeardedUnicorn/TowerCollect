@@ -151,8 +151,9 @@ impl Agent {
   }
 }
 
-/// Where the agent listens, or null while there is none; with none, one is started.
-#[tauri::command]
+/// Where the agent listens, or null while there is none; with none, one is started. (Off the main
+/// thread: a start asks a login shell for its PATH, and the window stood still meanwhile.)
+#[tauri::command(async)]
 fn mac_link_place(agent: State<'_, Agent>) -> Result<Option<Place>, String> {
   if let Some(found) = place() {
     return Ok(Some(found));
@@ -214,10 +215,10 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
 
 /// The agent asked to leave (it stops a capture it started only on Ctrl-C, so a capture goes on).
 pub(crate) fn stop_agent() {
-  if let Ok(text) = fs::read_to_string(support().join("ui.json")) {
-    if let Ok(found) = serde_json::from_str::<Place>(&text) {
-      let _ = Command::new("/bin/kill").args(["-TERM", &found.pid.to_string()]).status();
-    }
+  // Only an agent that answers on the port ui.json names: a ui.json left by one that ended badly
+  // names a process number that may be another program's by now.
+  if let Some(found) = place() {
+    let _ = Command::new("/bin/kill").args(["-TERM", &found.pid.to_string()]).status();
   }
 }
 

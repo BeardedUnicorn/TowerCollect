@@ -21,7 +21,10 @@ export function Toasts({ only }: {
   const [held, setHeld] = useState<{ since: number; until: number } | null>(null);
   const [leaving, setLeaving] = useState<Toast[]>([]);
   const [, look] = useState(0);
-  const now = Date.now();
+  // The database's clock: the commands' times are its own (the phone's may be a little off it).
+  const offset = data.clockOffset;
+  const clock = () => Date.now() + offset;
+  const now = clock();
   const toasts = toastsToShow(data.commands, now, { hidden, only, held: held ?? undefined });
 
   // A toast that goes is drawn a moment longer, leaving. A newer command from the same control
@@ -47,13 +50,14 @@ export function Toasts({ only }: {
   );
   useEffect(() => {
     if (!Number.isFinite(next)) return;
-    const timer = setTimeout(() => look((times) => times + 1), Math.max(next - Date.now(), 0) + 20);
+    const timer = setTimeout(() => look((times) => times + 1), Math.max(next - clock(), 0) + 20);
     return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [next]);
 
   // Pointed at, touched or focused, nothing leaves; let go, everything shown stays a moment more.
-  const hold = () => setHeld((was) => (was && was.until === Infinity ? was : { since: was && was.until > Date.now() ? was.since : Date.now(), until: Infinity }));
-  const release = () => setHeld((was) => (was ? { since: was.since, until: Date.now() + graceMs } : was));
+  const hold = () => setHeld((was) => (was && was.until === Infinity ? was : { since: was && was.until > clock() ? was.since : clock(), until: Infinity }));
+  const release = () => setHeld((was) => (was ? { since: was.since, until: clock() + graceMs } : was));
 
   // On the phone the screen's foot makes room for the toasts, so none covers the last row.
   const list = useRef<HTMLElement>(null);

@@ -134,6 +134,9 @@ export interface RemoteStatus {
   /// the run decides by ('lean'), and why (auto chooses by the battles already recorded of its kind).
   collect?: 'full' | 'lean' | null;
   collectWhy?: string | null;
+  /// What was asked: 'full' (Every wave on), 'lean', or 'auto'. The Every wave switch shows this, not
+  /// what auto chose: shown by the mode, it stood on once auto chose full, and turning it off did nothing.
+  collectAsked?: 'auto' | 'full' | 'lean' | null;
   recogniserFailing: boolean;
   relaunches: number;
   /// 0, or 1 and 2 as the capture goes longer without a new wave.

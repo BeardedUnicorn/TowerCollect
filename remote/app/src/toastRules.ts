@@ -35,6 +35,7 @@ export function describe(command: SentCommand): string {
     case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
+      : args.kind === 'tournament' ? (args.when === 'now' ? 'Enter the tournament' : 'Next: the tournament')
       : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';
@@ -78,10 +79,11 @@ export function stayMs(command: SentCommand): number {
   return reply ? Math.min(6_000 + reply.length * 50, 15_000) : 4_000;
 }
 
-/// Commands that asked before they were sent (they end a battle or the tool): they are sent again
-/// from their own button, which asks again, never from a toast.
+/// Commands that asked before they were sent (they end a battle or the tool, or may spend gems on a
+/// tournament's ticket): they are sent again from their own button, which asks again, never from a toast.
 function askedFirst(command: SentCommand): boolean {
-  return command.type === 'endBattle' || command.type === 'stopTool' || command.type === 'start' && command.args?.when === 'now';
+  return command.type === 'endBattle' || command.type === 'stopTool'
+    || command.type === 'start' && (command.args?.when === 'now' || command.args?.kind === 'tournament');
 }
 
 export interface ShowOptions {

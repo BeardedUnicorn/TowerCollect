@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { SentCommand } from './remote';
-import { phaseWord, replyText, stayMs, toastsToShow } from './toastRules';
+import { describe, phaseWord, replyText, stayMs, toastsToShow } from './toastRules';
 
 const now = 1_000_000_000;
 let ids = 0;
@@ -78,4 +78,16 @@ test("the Mac's replies read as sentences", () => {
   expect(replyText('sent 73 seconds ago: too old to act on')).toBe('Sent 73 seconds ago: too old to act on');
   expect(replyText('  ')).toBeNull();
   expect(replyText(null)).toBeNull();
+});
+
+test('a tournament start is said as one, and is not sent again from its toast', () => {
+  const entry = command({ type: 'start', args: { kind: 'tournament', when: 'next', ticketGems: 200 }, state: 'failed' });
+  expect(describe(entry)).toBe('Next: the tournament');
+  expect(describe(command({ type: 'start', args: { kind: 'tournament', when: 'now' } }))).toBe('Enter the tournament');
+  // It asked first (a ticket may be bought with gems): Try again would buy with no question.
+  const [toast] = toastsToShow([entry], now);
+  expect(toast.retry).toBe(false);
+  // A battle started next, with nothing asked, may be tried again.
+  const [battle] = toastsToShow([command({ type: 'start', args: { kind: 'battle', tier: 7, when: 'next' }, state: 'failed' })], now);
+  expect(battle.retry).toBe(true);
 });

@@ -122,7 +122,7 @@ func decideCollection(force: Bool = false) {
     collection.why = why
     // A new battle's first waves are filmed (`leanFilmDue`), and the samples counted from there.
     if firstForBattle { collection.nextFilm = nil }
-    remoteFacts.withLock { $0.collect = mode.rawValue; $0.collectWhy = why }
+    remoteFacts.withLock { $0.collect = mode.rawValue; $0.collectWhy = why; $0.collectAsked = collection.asked }
     onMain { dashboardModel.collectNote = mode == .lean ? "lean · film every \(options.sampleEvery)" : nil }
     guard firstForBattle || mode != before || force else { return }
     print(timePrefix(stamp()) + paint("collect: \(why)", .dim))

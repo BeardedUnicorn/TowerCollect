@@ -160,6 +160,11 @@ export class MacConnection {
         if (this.viewerReady !== null) this.send({ op: 'viewer', message: { type: 'ready', v: this.viewerReady } });
         break;
       case 'refused':
+        // The agent closes the line next: that is not to say "gone" over why it refused.
+        if (this.socket) this.socket.onclose = null;
+        this.socket = null;
+        for (const done of this.written.values()) done({ ok: false, why: message.why });
+        this.written.clear();
         this.again(message.why);
         break;
       case 'value':

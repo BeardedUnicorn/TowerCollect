@@ -166,6 +166,8 @@ export function Start({ onStarted, roomy = false, expect }: {
       // A tool that is attached and waiting for a battle can be told to start one; only a
       // capture the agent is still launching has to be waited for.
       : now.phase === 'starting' && !now.attached ? 'A capture is starting. Wait for it to reach the game.'
+      // A capture that only watches (--no-stats) refuses a start: it does not drive the game.
+      : now.attached && now.status && !now.driving ? 'The capture is only watching the game: it starts no battle. Stop it first.'
       : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
       : kind === 'inHand' && now.attached ? 'The battle in hand is already being recorded.'
       : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'

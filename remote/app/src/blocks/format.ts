@@ -5,9 +5,14 @@ import { whenOf } from '../mac/clock';
 /// A figure in few characters, as the dashboard's charts write their scales: 1.2K, 3.4M.
 export function abbreviated(value: number): string {
   const size = Math.abs(value);
-  const units: Array<[number, string]> = [[1e15, 'q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
-  for (const [unit, letter] of units) {
-    if (size >= unit) return trim(value / unit) + letter;
+  const units: Array<[number, string]> = [[1e15, 'q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K'], [1, '']];
+  for (let index = 0; index < units.length; index += 1) {
+    const [unit, letter] = units[index];
+    if (size < unit && unit !== 1) continue;
+    // A figure that rounds to 1000 of its letter is the next letter's: 999,960 is 1M, not 1000K.
+    const written = trim(value / unit);
+    if (index > 0 && Math.abs(Number(written)) >= 1000) return trim(value / units[index - 1][0]) + units[index - 1][1];
+    return written + letter;
   }
   return trim(value);
 }

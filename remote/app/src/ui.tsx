@@ -272,6 +272,8 @@ export function ConfirmButton({ label, question, confirm, onConfirm, tone, disab
   busy?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  // What was asked can no longer be done (the button has gone grey meanwhile): the sheet goes too.
+  useEffect(() => { if (disabled || busy) setAsking(false); }, [disabled, busy]);
   const name = title ?? (typeof label === 'string' ? label : confirm);
   return (
     <>

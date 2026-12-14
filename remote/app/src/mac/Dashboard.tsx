@@ -239,7 +239,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         {status.collect != null && (
           <label className={waiting('setCollection') ? 'busy' : ''} title={status.collectWhy ?? (status.collect === 'lean' ? 'Lean now: a full film every so many waves' : 'Every wave is filmed')}>
             <span>Every wave{status.collect === 'lean' && <small> lean</small>}</span>
-            <Switch label="every wave" on={status.collect === 'full'} disabled={!driving || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+            <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!driving || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
           </label>
         )}
       </div>

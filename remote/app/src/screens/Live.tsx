@@ -212,11 +212,11 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
               <Fold label="More controls">
                 {phase !== 'paused' && <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
                 <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
-                  <Switch label="auto-restart" on={!!status.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
+                  <Switch label="auto-restart" on={!!status.autoRestart} disabled={!driving} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
                 {status.collect != null && (
                   <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
-                    <Switch label="every wave" on={status.collect === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                    <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!driving} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
                   </Setting>
                 )}
                 <button type="button" className="setting" onClick={() => go('start')}>

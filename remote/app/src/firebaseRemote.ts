@@ -31,6 +31,9 @@ function runOf(value: RunSummary): RunSummary {
   return { ...value, folders: list(value.folders), battles: list(value.battles) };
 }
 
+/// How long a command the database refused is said, as long as a failure's toast stays.
+const refusedKeptMs = 120_000;
+
 export function useFirebaseRemote(user: User | null): Remote {
   const [data, setData] = useState<RemoteData>(emptyData);
   const device = useMemo(deviceId, []);
@@ -39,6 +42,14 @@ export function useFirebaseRemote(user: User | null): Remote {
   const scopeSeq = useRef(0);
   /// How far the database's clock is from the phone's, once that is known.
   const clockOffset = useRef<number | null>(null);
+  /// Commands the database refused, said here alone: kept beside those it has for two minutes (each
+  /// snapshot of the commands took them away at once).
+  const refusedHere = useRef<SentCommand[]>([]);
+  const withRefused = (commands: SentCommand[]): SentCommand[] => {
+    const since = Date.now() + (clockOffset.current ?? 0) - refusedKeptMs;
+    refusedHere.current = refusedHere.current.filter((command) => command.createdAt > since);
+    return refusedHere.current.length === 0 ? commands : [...refusedHere.current, ...commands].sort((a, b) => b.createdAt - a.createdAt);
+  };
   /// What the Graphs screen last asked for, while it is open: asked again when the app is shown again.
   const asked = useRef<Record<string, unknown> | null>(null);
   /// Signing out: what is still heard meanwhile is not to fill the widgets again.
@@ -145,10 +156,10 @@ export function useFirebaseRemote(user: User | null): Remote {
         if (widget && !leaving.current) void updateWidgets(widget);
       });
       watch<Record<string, Command>>(query(at(branch.commands), orderByChild('createdAt'), limitToLast(30)), (commands) => patch({
-        commands: Object.entries(commands ?? {})
+        commands: withRefused(Object.entries(commands ?? {})
           .map(([id, command]): SentCommand => ({ ...command, id }))
           .filter((command) => command.device === device)
-          .sort((a, b) => b.createdAt - a.createdAt),
+          .sort((a, b) => b.createdAt - a.createdAt)),
       }));
       watch<Record<string, string>>(at(`${branch.views}/${device}/frame`), (viewed) => patch({
         viewer: {
@@ -175,10 +186,11 @@ export function useFirebaseRemote(user: User | null): Remote {
       if (clockOffset.current !== null) command.askedAt = Math.round(Date.now() + clockOffset.current);
       if (args && Object.keys(args).length > 0) command.args = args;
       push(at(branch.commands), command).catch(() => {
-        setData((before) => ({
-          ...before,
-          commands: [{ id: 'refused' + Date.now(), type, args, createdAt: Date.now(), state: 'failed', message: 'The database refused the command.', device }, ...before.commands],
-        }));
+        // (On the database's clock, as the commands it holds are.)
+        const stamp = Date.now() + (clockOffset.current ?? 0);
+        const refused: SentCommand = { id: 'refused' + stamp, type, args, createdAt: stamp, updatedAt: stamp, state: 'failed', message: 'The database refused the command.', device };
+        refusedHere.current = [refused, ...refusedHere.current];
+        setData((before) => ({ ...before, commands: [refused, ...before.commands] }));
       });
     },
     requestView(show, step) {

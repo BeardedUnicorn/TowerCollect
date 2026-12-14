@@ -65,7 +65,7 @@ export function Presets({ roomy = false }: {
             <ul className="choices cards">
               {cards.map((name) => (
                 <li key={name}>
-                  <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament)} onClick={() => actions.send('setCardPreset', { name })}>
+                  <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => actions.send('setCardPreset', { name })}>
                     <i />
                     <span>{name}</span>
                     <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>

@@ -217,7 +217,8 @@ static LOGIN_PATH: OnceLock<String> = OnceLock::new();
 /// Asks macOS for a grant, as it asks: "screen" adds this app to Screen Recording and asks the
 /// first time; "accessibility" asks to open its settings; "data" opens the export, which is what
 /// macOS asks about for another app's data.
-#[tauri::command]
+// (Off the main thread: it can wait on macOS, and the window stood still meanwhile.)
+#[tauri::command(async)]
 pub fn mac_setup_ask(what: String) {
   #[cfg(target_os = "macos")]
   match what.as_str() {
@@ -257,7 +258,8 @@ pub fn mac_setup_open(pane: String) {
 /// Clears this app's entries in Screen Recording, Accessibility and the file grants, for the
 /// player to turn on again: an entry left by an older build (signed otherwise) can show as on
 /// and count for nothing. Only this app's: `tccutil reset <service> <bundle id>`.
-#[tauri::command]
+// (Off the main thread: it can wait on macOS, and the window stood still meanwhile.)
+#[tauri::command(async)]
 pub fn mac_setup_reset<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
   let id = app.config().identifier.clone();
   let mut cleared = Vec::new();

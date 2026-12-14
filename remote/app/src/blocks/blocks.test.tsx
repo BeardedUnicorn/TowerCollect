@@ -63,6 +63,10 @@ describe('abbreviated', () => {
     expect(abbreviated(950)).toBe('950');
     expect(abbreviated(1200)).toBe('1.2K');
     expect(abbreviated(3_400_000)).toBe('3.4M');
+    // What rounds to a thousand of its letter is the next letter's.
+    expect(abbreviated(999_960)).toBe('1M');
+    expect(abbreviated(999.6)).toBe('1K');
+    expect(abbreviated(-999_960)).toBe('-1M');
     expect(abbreviated(0.5)).toBe('0.5');
   });
 });

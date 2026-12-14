@@ -3,7 +3,7 @@
 // Mac alone has, the dashboard in full: the tool's terminal viewer's frames, the run's log and the
 // agent's.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   branch, dashboardProtocolVersion, macBranch, macDevice, type AgentLogLine, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashLogLine,
   type DashPanels, type DashShow, type DashStatus, type DashViewFrame, type MacAgentState, type RemoteEvent, type RemoteStatus, type RunSummary, type WidgetSummary,
@@ -82,6 +82,13 @@ export function takeFrame(frames: MacFrames, log: DashLogLine[], frame: { type: 
 }
 
 export function useMacRemote(connection: MacConnection): { remote: Remote; mac: MacData; viewer: MacViewer } {
+  /// Commands the agent did not take, said here alone: kept beside those it has for two minutes (each
+  /// snapshot of the commands took them away at once).
+  const refusedHere = useRef<SentCommand[]>([]);
+  const withRefused = (commands: SentCommand[]): SentCommand[] => {
+    refusedHere.current = refusedHere.current.filter((command) => command.createdAt > Date.now() - 120_000);
+    return refusedHere.current.length === 0 ? commands : [...refusedHere.current, ...commands].sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
+  };
   const [data, setData] = useState<RemoteData>({ ...emptyData, access: 'ok' });
   const [mac, setMac] = useState<MacData>({ link: connection.state, agent: null, frames: emptyFrames, log: [], agentLog: [], events: [] });
 
@@ -106,11 +113,11 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
       })),
       connection.watch(branch.widget, (value) => patch({ widget: value as WidgetSummary | null })),
       connection.watch(branch.commands, (value) => patch({
-        commands: Object.entries((value ?? {}) as Record<string, Command>)
+        commands: withRefused(Object.entries((value ?? {}) as Record<string, Command>)
           .map(([id, command]): SentCommand => ({ ...command, id }))
           .filter((command) => command.device === macDevice)
           .sort((a, b) => b.createdAt - a.createdAt)
-          .slice(0, 30),
+          .slice(0, 30)),
       })),
       connection.onFrame((frame) => setMac((before) => ({ ...before, ...takeFrame(before.frames, before.log, frame) }))),
       connection.added(branch.events, (_key, value) => setMac((before) => {
@@ -138,10 +145,10 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
       if (args && Object.keys(args).length > 0) command.args = args;
       void connection.push(branch.commands, command).then((result) => {
         if (result.ok) return;
-        setData((before) => ({
-          ...before,
-          commands: [{ id: 'refused' + Date.now(), type, args, createdAt: Date.now(), state: 'failed', message: result.why ?? 'The agent did not take the command.', device: macDevice }, ...before.commands],
-        }));
+        const stamp = Date.now();
+        const refused: SentCommand = { id: 'refused' + stamp, type, args, createdAt: stamp, updatedAt: stamp, state: 'failed', message: result.why ?? 'The agent did not take the command.', device: macDevice };
+        refusedHere.current = [refused, ...refusedHere.current];
+        setData((before) => ({ ...before, commands: [refused, ...before.commands] }));
       });
     },
     // The Mac's views are its dashboard's (MacViewer), not the phone's Graphs.
