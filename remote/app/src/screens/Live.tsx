@@ -65,11 +65,21 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
   );
 }
 
+/// What an event says. A long one (the perks the game listed, a dozen of them) is folded to two
+/// lines, so it does not push the others off the screen; a press opens it, and folds it again.
+const longEvent = 110;
+function Said({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (text.length <= longEvent) return <>{text}</>;
+  return <button type="button" className={'said' + (open ? '' : ' folded')} aria-expanded={open} onClick={() => setOpen(!open)}>{text}</button>;
+}
+
 export function Events({ events }: { events: DashEvent[] }) {
   return (
     <ul className="events rows">
       {events.map((event, index) => (
-        <li key={index} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span>{event.text}</li>
+        // (By what it is, not where it is: a new event at the head must not open or fold another.)
+        <li key={`${event.wave ?? ''}:${event.text}:${index - events.length}`} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span><Said text={event.text} /></li>
       ))}
     </ul>
   );

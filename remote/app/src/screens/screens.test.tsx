@@ -306,3 +306,14 @@ test('Start remembers the auto-restart a capture was left with, turned off on th
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
   expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4 }]);
 });
+
+test('a long event is folded to two lines and opened by a press; a short one is said whole', async () => {
+  const { Events } = await import('./Live');
+  const long = '✦ perks: 14 kinds listed; new: x1.79 max health; Free upgrade chance for all +5.60%; x1.29 Defense Absolute; x1.91 coins, but tower max health -70.0%; Orbs +1';
+  render(<Events events={[{ wave: 1198, kind: 'game', text: long }, { wave: 1204, kind: 'game', text: '◆ +6 gems from the ad gems (132 now)' }]} />);
+  const folded = screen.getByRole('button', { name: long });
+  expect([folded.className, folded.getAttribute('aria-expanded')]).toEqual(['said folded', 'false']);
+  expect(screen.queryByRole('button', { name: /gems from the ad gems/ })).toBeNull();
+  fireEvent.click(folded);
+  expect([folded.className, folded.getAttribute('aria-expanded')]).toEqual(['said', 'true']);
+});

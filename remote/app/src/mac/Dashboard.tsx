@@ -109,7 +109,11 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
   const run = away ? null : situation(remote).status;
   const live = (status.runs ?? []).some((each) => each.live);
   const trouble = away ? null : troubleOf(status, !!run?.recogniserFailing);
-  const tone = trouble?.tone ?? (away ? 'info' : status.tone || '');
+  // A capture on its way, with the last one's frames still on the screen: the tool's word for
+  // those ("stopped", "a finished run") is not how this one stands, and is not said of it.
+  const starting = !away && data.agent?.capture === 'starting';
+  const tone = starting ? 'info' : trouble?.tone ?? (away ? 'info' : status.tone || '');
+  const wordTone = starting ? 'accent' : trouble?.tone ?? status.tone;
   // Coins an hour, beside the title, is the game's own where it has been read (over the whole
   // battle, as the Battle stats and the History have it). The tool's is of what it has seen earned
   // since the capture began: said among the facts, as that, when the two are not one figure.
@@ -148,7 +152,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
       )}
       <div className="mac-standing">
         <b className="title">{thousands(status.title)}</b>
-        <span className="word" aria-live="polite" style={{ color: colour(trouble?.tone ?? status.tone) }}><i className="dot" style={{ background: colour(trouble?.tone ?? status.tone) }} />{wordOf(status.word).replace(/ · the capture goes on: .*$/, '')}</span>
+        <span className="word" aria-live="polite" style={{ color: colour(wordTone) }}><i className="dot" style={{ background: colour(wordTone) }} />{starting ? 'a capture is starting' : wordOf(status.word).replace(/ · the capture goes on: .*$/, '')}</span>
       </div>
       {(run || facts.length > 0) && (
         <div className={'mac-earned' + (run ? '' : ' bare')}>
