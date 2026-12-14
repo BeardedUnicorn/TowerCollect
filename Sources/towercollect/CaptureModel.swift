@@ -1040,8 +1040,8 @@ enum DashView: Int, CaseIterable {
     case capture
     // The run as a whole (added after the rest, so the numbers the others had stay theirs).
     case runTotals, versus, runs
-    // The cards equipped and the perks taken, by the game's export (after the rest, as above).
-    case cards
+    // The cards equipped and the perks picked, by the game's export (after the rest, as above).
+    case cards, perks
 
     /// Its name on a wide terminal, a middling one and a narrow one.
     var names: (long: String, mid: String, short: String) {
@@ -1065,7 +1065,8 @@ enum DashView: Int, CaseIterable {
         case .runTotals: return ("Run totals", "Totals", "Total")
         case .versus: return ("Battle by battle", "By battle", "Vs")
         case .runs: return ("All runs", "Runs", "Runs")
-        case .cards: return ("Cards and Perks", "Cards", "Cards")
+        case .cards: return ("Cards equipped", "Cards", "Cards")
+        case .perks: return ("Perks picked", "Perks", "Perks")
         }
     }
 
@@ -1077,7 +1078,7 @@ enum DashView: Int, CaseIterable {
         case .chances, .rareChances, .waveInfo, .skips: return .waveInfo
         case .coins, .upgrades, .gems: return .economy
         case .battleStats, .trends: return .battle
-        case .cards: return .cards
+        case .cards, .perks: return .cards
         case .capture: return .capture
         case .runTotals, .battles, .versus, .runs: return .run
         }
