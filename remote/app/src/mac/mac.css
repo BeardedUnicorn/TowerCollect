@@ -119,13 +119,22 @@ kbd { font: 600 10px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-app .sheet .button { min-height: 36px; }
 .mac-app .sheet h3, .mac-app .card .sheet h3 { font: 600 var(--fs-4)/1.25 var(--display); letter-spacing: 0; text-transform: none; color: var(--text); }
 .mac-app .sheet h3 + p { color: var(--text-2); margin-top: calc(-1 * var(--s-2)); line-height: 1.5; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+/* (`rise` is in styles.css, which the toasts use too.) */
 /* Under the header, where it covers neither the log nor the footer. */
 /* At the window's foot, over the log's corner: at its head a toast lay over the runs and how the run stands. */
 .mac-app .toasts { left: auto; right: var(--s-3); top: auto; bottom: 40px; width: min(380px, calc(100vw - 32px)); }
-.mac-app .toasts li { grid-template-columns: 8px 1fr auto 32px; padding: 8px 0 8px 12px; border-radius: var(--r-m); font-size: var(--fs-2); }
-.mac-app .toasts button { margin: -8px 0; border-radius: 0 var(--r-m) var(--r-m) 0; }
-.mac-app .toasts button:hover { background: var(--hover); color: var(--text); }
+.mac-app .toasts li { min-height: 0; gap: 10px; padding: 6px 4px 6px 10px; border-radius: var(--r-m); }
+.mac-app .toasts .sign { width: 22px; height: 22px; }
+.mac-app .toasts .sign svg { width: 13px; height: 13px; }
+.mac-app .toasts .spin { width: 11px; height: 11px; border-width: 1.5px; }
+.mac-app .toasts .words { padding: 2px 0; }
+.mac-app .toasts .title b { font-size: var(--fs-2); }
+.mac-app .toasts p { font-size: var(--fs-1); -webkit-user-select: text; user-select: text; }
+.mac-app .toasts .retry { margin-top: 4px; min-height: 24px; padding: 0 10px; font-size: var(--fs-1); transition: background 0.12s; }
+.mac-app .toasts .retry:hover { background: var(--hover); }
+.mac-app .toasts .close { width: 26px; height: 26px; border-radius: 6px; transition: background 0.12s, color 0.12s; }
+.mac-app .toasts .close svg { width: 14px; height: 14px; }
+.mac-app .toasts .close:hover { background: var(--hover); color: var(--text); }
 
 /* The header: the screens, how the run stands, and the phone link. The window is dragged by it. */
 .mac-header { flex: none; height: 46px; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); border-bottom: 1px solid var(--line); background: var(--surface-1); -webkit-user-select: none; user-select: none; }

@@ -79,13 +79,13 @@ const agentLog: AgentLogLine[] = [
 /// How the run stands, for looking at each state the window has a screen for
 /// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the
 /// agent never found, `away` another run looked at while the capture goes on.
-export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'tournament', 'down', 'noagent'] as const;
+export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'tournament', 'down', 'noagent', 'toasts'] as const;
 export type MacState = (typeof macStates)[number];
 
 /// The phone's scene (fixtureScenes.ts) each state is drawn over: the run's own status.
 const sceneOf: Record<MacState, string> = {
   running: 'running', paused: 'paused', quiet: 'quiet', stalled: 'stalled', failing: 'failing', starting: 'starting', stopped: 'stopped', fresh: 'fresh',
-  away: 'running', tournament: 'tournament', down: 'running', noagent: 'running',
+  away: 'running', tournament: 'tournament', down: 'running', noagent: 'running', toasts: 'toasts',
 };
 
 /// The tool's own words for a state (DashboardSnapshot.swift's `dashStatus`).

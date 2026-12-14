@@ -300,6 +300,7 @@ const iconPaths: Record<string, string> = {
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
   back: 'M9 6l-6 6 6 6M3 12h12a6 6 0 0 1 6 6',
   alert: 'M12 4l9 16H3zM12 10v4M12 17.2v.3',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
 };
 export type IconName = keyof typeof iconPaths;
 export function Icon({ name }: { name: IconName }) {

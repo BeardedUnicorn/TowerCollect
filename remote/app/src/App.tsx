@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CommandType, DashShow, RunSummary } from '@towercollect/protocol';
-import { speedText } from './blocks/format';
-import { collectRows } from './collect';
-import { commandWords } from './labels';
+import type { DashShow, RunSummary } from '@towercollect/protocol';
 import { openedEvent, openedOn } from './native';
-import { RemoteContext, stillWaiting, useRemote, type Remote, type SentCommand, type Step } from './remote';
+import { RemoteContext, useRemote, type Remote, type Step } from './remote';
 import { situation, standing } from './standing';
 import { signInTrouble } from './signInWords';
 import { GoogleLogo, Mark, Notice, Sheet } from './ui';
+import { Toasts } from './Toasts';
 import { Graphs } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
@@ -23,28 +21,6 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: 'history', label: 'History', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4' },
   { id: 'graphs', label: 'Graphs', icon: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3' },
 ];
-
-const names: Record<CommandType, string> = {
-  pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
-  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
-  refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
-};
-
-function describe(command: SentCommand): string {
-  const args = command.args ?? {};
-  switch (command.type) {
-    case 'setSpeed': return `${names.setSpeed} ${args.speed != null ? speedText(args.speed) : ''}`.trim();
-    case 'setAutoRestart': return `${names.setAutoRestart} ${args.on ? 'on' : 'off'}`;
-    case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
-    case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
-    case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
-    case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
-      : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
-    case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
-    case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';
-    default: return names[command.type] ?? command.type;
-  }
-}
 
 /// Whose app this is, behind a button: the account, its Mac, and the way out.
 function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
@@ -126,43 +102,6 @@ function Header({ title, live, onStatus, onSpeedWidget }: { title: string; live:
         ? <Account onSpeedWidget={onSpeedWidget} />
         : <button type="button" className={'status ' + now.tone} onClick={onStatus} aria-label={`${now.text}. Open Live`}><i className="dot" /><span>{now.text}</span></button>}
     </header>
-  );
-}
-
-/// What became of the last few commands: sent, received, working, done or failed.
-export function Toasts({ only }: {
-  /// Which commands are said here at all: where a control says for itself that it is waiting (the
-  /// Mac app), only what it cannot say (a failure, an answer in words).
-  only?: (command: SentCommand) => boolean;
-}) {
-  const { data } = useRemote();
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const now = Date.now();
-  const shown = data.commands
-    .filter((command) => !hidden.has(command.id) && (!only || only(command)))
-    .filter((command) => stillWaiting(command, now) || command.state === 'done' && now - (command.updatedAt ?? command.createdAt) < 12_000 || command.state === 'failed' && now - command.createdAt < 120_000)
-    .slice(0, 3);
-  // Each goes when its time is up, though nothing else on the screen changes.
-  const [, look] = useState(0);
-  const any = shown.length > 0;
-  useEffect(() => {
-    if (!any) return;
-    const timer = setInterval(() => look((times) => times + 1), 2000);
-    return () => clearInterval(timer);
-  }, [any]);
-  if (shown.length === 0) return null;
-  return (
-    <ul className="toasts" aria-live="polite">
-      {shown.map((command) => (
-        <li key={command.id} className={command.state}>
-          <i className="dot" />
-          <span>{describe(command)}</span>
-          <em>{commandWords[command.state]}</em>
-          <button type="button" aria-label="dismiss" onClick={() => setHidden(new Set(hidden).add(command.id))}>×</button>
-          {command.message && <p>{command.message}</p>}
-        </li>
-      ))}
-    </ul>
   );
 }
 

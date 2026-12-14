@@ -31,7 +31,8 @@ ul { list-style: none; }
 
 .app { height: 100%; height: 100dvh; display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; position: relative;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-main { flex: 1; overflow-y: auto; padding-bottom: calc(var(--dock) + var(--dock-gap) + env(safe-area-inset-bottom) + 28px); }
+/* (--toasts-height: room for the toasts while they show, set by Toasts.tsx.) */
+main { flex: 1; overflow-y: auto; padding-bottom: calc(var(--dock) + var(--dock-gap) + env(safe-area-inset-bottom) + 28px + var(--toasts-height, 0px)); }
 .screen { padding: var(--s-1) var(--s-4) var(--s-2); display: flex; flex-direction: column; gap: var(--s-3); }
 
 /* One label, one note, one set of tones */
@@ -340,17 +341,33 @@ button.setting { width: 100%; text-align: left; }
 .card-effect { font-size: var(--fs-1); line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card-mastery { font-size: var(--fs-1); color: var(--coins); }
 
-/* What became of a command */
-.toasts { position: absolute; left: var(--s-4); right: var(--s-4); bottom: calc(var(--dock) + var(--dock-gap) + env(safe-area-inset-bottom) + 10px); display: flex; flex-direction: column; gap: 6px; z-index: 6; }
-.toasts li { --tone: var(--info); display: grid; grid-template-columns: 8px 1fr auto var(--touch); align-items: center; gap: 2px 10px; padding: 10px 0 10px 14px; background: var(--surface-3); border: 1px solid var(--line-2);
-  border-radius: 14px; font-size: 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
-.toasts em { font: 500 var(--fs-1) var(--ui); font-style: normal; color: var(--tone); }
-.toasts button { grid-row: 1 / span 2; grid-column: 4; align-self: stretch; min-height: 28px; margin: -10px 0; color: var(--text-2); font: 20px/1 var(--ui); }
-.toasts p { grid-column: 2 / 4; color: var(--text-2); font-size: var(--fs-2); }
-.toasts .pending .dot, .toasts .accepted .dot, .toasts .running .dot { animation: pulse 1s ease-in-out infinite; }
+/* What became of a command: one toast for each control, the newest nearest the dock. The icon
+   and the word say the state; the hue only repeats it (working blue, done green, failed red). */
+.toasts { position: absolute; left: var(--s-4); right: var(--s-4); bottom: calc(var(--dock) + var(--dock-gap) + env(safe-area-inset-bottom) + 10px); z-index: 6; pointer-events: none; }
+.toasts ol { list-style: none; display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; }
+.toasts li { --tone: var(--info); pointer-events: auto; position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 56px; padding: 6px 4px 6px 12px;
+  background: var(--surface-3); border: 1px solid var(--line-2); border-radius: var(--r-l); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  touch-action: pan-y; animation: rise 0.2s ease-out; transition: transform 0.18s ease-out, opacity 0.18s ease-out; }
+.toasts li.dragged { transition: none; }
+.toasts li.leaving { pointer-events: none; animation: sink 0.18s ease-in forwards; }
 .toasts .done { --tone: var(--live); }
-.toasts .failed { --tone: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
-.toasts .failed p { color: var(--bad); }
+.toasts .failed { --tone: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--surface-3)); border-color: color-mix(in srgb, var(--bad) 45%, transparent); box-shadow: inset 3px 0 0 var(--bad), 0 14px 32px rgba(0, 0, 0, 0.5); }
+.toasts .sign { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.toasts .sign svg { width: 16px; height: 16px; }
+.toasts .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: turn 0.8s linear infinite; }
+.toasts .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.toasts .title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-2); }
+.toasts .title b { font-weight: 600; font-size: var(--fs-3); overflow-wrap: anywhere; }
+.toasts em { font: 600 var(--fs-1) var(--ui); font-style: normal; letter-spacing: 0.02em; color: var(--tone); }
+.toasts p { font-size: var(--fs-2); line-height: 1.4; color: var(--text-2); }
+.toasts .failed p { color: var(--text); }
+.toasts .retry { align-self: flex-start; margin-top: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line-3); border-radius: var(--r-pill); font: 600 var(--fs-2) var(--ui); color: var(--text); }
+.toasts .retry:active { background: var(--surface-2); }
+.toasts .close { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-m); color: var(--text-2); }
+.toasts .close svg { width: 18px; height: 18px; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+@keyframes sink { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Asking first */
 .sheet-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.66); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }

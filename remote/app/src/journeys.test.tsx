@@ -277,6 +277,8 @@ test('a command that is done goes from the screen though nothing else happens', 
   const { container } = render(<App remote={remote({ ...idle, commands: [command({})] })} initialTab="history" />);
   expect(container.querySelectorAll('.toasts li').length).toBe(1);
   act(() => { vi.advanceTimersByTime(15_000); });
+  // (It leaves: drawn a moment longer, going.)
+  act(() => { vi.advanceTimersByTime(500); });
   expect(container.querySelectorAll('.toasts li').length).toBe(0);
 });
 
@@ -288,6 +290,47 @@ test('a command the Mac never answered is not waited for for ever', () => {
   const { container } = render(<App remote={remote({ ...running, commands: [lost] })} initialTab="start" />);
   expect(container.querySelectorAll('.toasts li').length).toBe(0);
   expect(screen.queryByText('switching…')).toBeNull();
+});
+
+test('the toasts are listened to before there is anything in them', () => {
+  const { container } = render(<App remote={remote(idle)} initialTab="history" />);
+  expect(container.querySelector('.toasts [role="status"]')).not.toBeNull();
+  expect(container.querySelector('.toasts [role="alert"]')).not.toBeNull();
+  expect(container.querySelectorAll('.toasts li').length).toBe(0);
+});
+
+test('a failure says so at once, and is sent again from its toast', () => {
+  const failed = command({ type: 'setSpeed', args: { speed: 6 }, state: 'failed', message: 'sent 73 seconds ago: too old to act on' });
+  const { container } = render(<App remote={remote({ ...running, commands: [failed] })} initialTab="history" />);
+  expect(container.querySelector('.toasts [role="alert"]')?.textContent).toContain('Sent 73 seconds ago');
+  fireEvent.click(screen.getByRole('button', { name: /^Try Game speed .* again$/ }));
+  expect(sent).toEqual([['setSpeed', { speed: 6 }]]);
+});
+
+test('a command that asked first is not sent again from a toast', () => {
+  render(<App remote={remote({ ...running, commands: [command({ type: 'endBattle', state: 'failed', message: 'no battle' })] })} initialTab="history" />);
+  expect(screen.queryByRole('button', { name: /^Try / })).toBeNull();
+});
+
+test('a toast is dismissed by its name', () => {
+  vi.useFakeTimers();
+  const { container } = render(<App remote={remote({ ...running, commands: [command({ type: 'setSpeed', args: { speed: 6 }, state: 'failed' })] })} initialTab="history" />);
+  fireEvent.click(screen.getByRole('button', { name: /^Dismiss Game speed/ }));
+  act(() => { vi.advanceTimersByTime(500); });
+  expect(container.querySelectorAll('.toasts li').length).toBe(0);
+});
+
+test('a toast pointed at stays until it is let go', () => {
+  vi.useFakeTimers();
+  const { container } = render(<App remote={remote({ ...idle, commands: [command({})] })} initialTab="history" />);
+  const toasts = container.querySelector('.toasts')!;
+  fireEvent.pointerEnter(toasts, { pointerType: 'mouse' });
+  act(() => { vi.advanceTimersByTime(20_000); });
+  expect(container.querySelectorAll('.toasts li').length).toBe(1);
+  fireEvent.pointerLeave(toasts, { pointerType: 'mouse' });
+  act(() => { vi.advanceTimersByTime(4_000); });
+  act(() => { vi.advanceTimersByTime(500); });
+  expect(container.querySelectorAll('.toasts li').length).toBe(0);
 });
 
 // MARK: - The account

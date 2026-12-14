@@ -56,7 +56,7 @@ export interface RemoteData {
 }
 
 /// How long a command is waited for: the Mac that took it may have gone before it could answer.
-const waitMs = 5 * 60_000;
+export const waitMs = 5 * 60_000;
 
 /// Whether a command has yet to be answered, and may still be.
 export function stillWaiting(command: SentCommand, now = Date.now()): boolean {

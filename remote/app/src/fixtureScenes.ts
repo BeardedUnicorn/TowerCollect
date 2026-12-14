@@ -38,12 +38,14 @@ export const scenes: Record<string, Scene> = {
   'graphs-waiting': (data) => ({ ...data, hello: null, viewer: {} }),
   'graphs-asking': (data) => ({ ...data, viewer: {} }),
   scoped: (data) => ({ ...data, viewer: { ...data.viewer, status: data.dashStatus ? { ...data.dashStatus, scope: 'play320#1' } : undefined } }),
+  // One of each kind (drawn oldest at the top): working, a reply in words, and a failure that can
+  // be sent again.
   toasts: (data) => ({
     ...data,
     commands: [
-      command('t1', 'setSpeed', 'running', { speed: 6 }),
+      command('t4', 'setSpeed', 'failed', { speed: 6 }, 'sent 73 seconds ago: too old to act on'),
       command('t2', 'setCardPreset', 'done', { name: 'Tournament' }, 'the game changes cards only between battles: Tournament is taken at the main menu before the next battle the tool starts'),
-      command('t3', 'endBattle', 'failed', undefined, 'sent 73 seconds ago: too old to act on'),
+      command('t1', 'pause', 'running'),
     ],
   }),
   'speed-widget': (data) => ({ ...data, speedWidget: { placed: true, allowed: false, possible: true } }),

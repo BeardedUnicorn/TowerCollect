@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { macLinkVersion, type PhoneLinkState, type RunSummary, type TournamentStanding } from '@towercollect/protocol';
-import { Toasts } from '../App';
+import { Toasts } from '../Toasts';
 import { count, duration, figure } from '../blocks/format';
 import { RemoteContext, type Remote } from '../remote';
 import { Start } from '../screens/Start';
