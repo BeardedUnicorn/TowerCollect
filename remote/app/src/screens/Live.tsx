@@ -171,7 +171,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
           <p className="note">
             {down ? down.body
               : phase === 'starting' ? 'Waiting for the tool to say where the game is.'
-              : agent?.lastExit ?? 'Start a run, or monitor the battle the game is already in.'}
+              : agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}
           </p>
           {!down && phase === 'none' && <button type="button" className="button solid" onClick={() => go('start')}>Start a run</button>}
         </section>
@@ -221,7 +221,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
                   />
                   <ConfirmButton
                     label="Stop tool" tone="bad"
-                    question="Stop TowerCollect on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
+                    question="Stop the tool on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
                     onConfirm={() => actions.send('stopTool')}
                   />
                 </div>

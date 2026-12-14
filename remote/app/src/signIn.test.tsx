@@ -67,3 +67,27 @@ test('what went wrong is said in words, and a change of mind is not', async () =
   expect(screen.queryByRole('status')).toBeNull();
   expect(signInTrouble(new Error('something else'))).toBe('something else');
 });
+
+test('Create an account and Forgot password can always be pressed, and say what they need', async () => {
+  const ways = byEmail();
+  render(<SignIn onGoogle={async () => {}} byEmail={ways} />);
+  const create = screen.getByRole('button', { name: 'Create an account' }) as HTMLButtonElement;
+  const forgot = screen.getByRole('button', { name: 'Forgot password?' }) as HTMLButtonElement;
+  expect([create.disabled, forgot.disabled]).toEqual([false, false]);
+  await act(async () => { fireEvent.click(forgot); });
+  expect(screen.getByText(/Type your email above/)).toBeTruthy();
+  expect(ways.reset).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(create); });
+  expect(screen.getByText(/type an email and a password of six characters or more/)).toBeTruthy();
+  expect(ways.create).not.toHaveBeenCalled();
+  type('Email', 'me@example.com');
+  await act(async () => { fireEvent.click(forgot); });
+  expect(ways.reset).toHaveBeenCalledWith('me@example.com');
+  type('Password', 'secret-1');
+  await act(async () => { fireEvent.click(create); });
+  expect(ways.create).toHaveBeenCalledWith('me@example.com', 'secret-1');
+});
+
+test('a phone with no Google account is told so, not "No credentials available"', () => {
+  expect(signInTrouble(new Error('No credentials available'))).toMatch(/no Google account/);
+});

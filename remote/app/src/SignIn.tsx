@@ -46,8 +46,13 @@ export function SignIn({ onGoogle, byEmail }: { onGoogle: () => Promise<unknown>
           <label><span className="label">Password</span><input type="password" autoComplete="current-password" minLength={6} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
           <button type="submit" className="button wide" disabled={busy || email.trim() === '' || password === ''}>Sign in</button>
           <div className="pair">
-            <button type="button" className="quiet" disabled={busy || email.trim() === '' || password === ''} onClick={() => void doing('email', () => byEmail.create(email.trim(), password))}>Create an account</button>
-            <button type="button" className="quiet" disabled={busy || email.trim() === ''} onClick={() => void doing('email', () => byEmail.reset(email.trim()), `If ${email.trim()} has an account, a link to set a new password is on its way.`)}>Forgot password?</button>
+            {/* Never switched off for an empty field: a button that does nothing says nothing. They say what they need. */}
+            <button type="button" className="quiet" disabled={busy} onClick={() => (email.trim() === '' || password.length < 6
+              ? setSaid({ tone: 'bad', text: 'To create an account, type an email and a password of six characters or more above, then press this again.' })
+              : void doing('email', () => byEmail.create(email.trim(), password)))}>Create an account</button>
+            <button type="button" className="quiet" disabled={busy} onClick={() => (email.trim() === ''
+              ? setSaid({ tone: 'bad', text: 'Type your email above, then press this again: a link to set a new password is sent to it.' })
+              : void doing('email', () => byEmail.reset(email.trim()), `If ${email.trim()} has an account, a link to set a new password is on its way.`))}>Forgot password?</button>
           </div>
         </form>
         {said && <Notice tone={said.tone}>{said.text}</Notice>}

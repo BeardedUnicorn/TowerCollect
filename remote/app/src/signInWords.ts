@@ -18,5 +18,7 @@ export function signInTrouble(problem: unknown): string | null {
   const code = (problem as { code?: string } | null)?.code ?? '';
   const message = problem instanceof Error ? problem.message : String(problem);
   if (/cancel/i.test(message) || /popup-closed|cancelled-popup/.test(code + message)) return null;
+  // Android's own words for a phone with no Google account on it.
+  if (/no credentials? available/i.test(message)) return 'This phone has no Google account to sign in with. Add one in the phone\'s Settings, or sign in with an email and password below.';
   return words[code] ?? message;
 }

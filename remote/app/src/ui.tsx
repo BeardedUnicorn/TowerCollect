@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chrome } from './theme';
 import type { Tone } from './standing';
+import { onAndroidApp } from './native';
 
 export type Hue = Tone | 'gems' | 'coins' | 'info';
 
@@ -170,6 +171,28 @@ function sheetsIn(state: unknown): number[] {
   return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : [];
 }
 
+/// On the phone the app is handed Back only while it listens for it (Tauri's own rule: with no
+/// listener, and no page to go back to that it has counted, the system takes Back and leaves the
+/// app; an entry put in the history for a sheet is not one it counts). So one listener is kept
+/// while anything is open over the screen: it goes back in the page's history, which closes the
+/// sheet on top. With nothing open there is none, and Back leaves the app as it should.
+let listeningForBack = 0;
+let backListener: Promise<{ unregister: () => Promise<void> } | null> | null = null;
+function listenForBack(): () => void {
+  if (!onAndroidApp) return () => {};
+  listeningForBack += 1;
+  if (listeningForBack === 1) {
+    backListener = import('@tauri-apps/api/app').then(({ onBackButtonPress }) => onBackButtonPress(() => window.history.back())).catch(() => null);
+  }
+  return () => {
+    listeningForBack -= 1;
+    if (listeningForBack > 0 || !backListener) return;
+    const listener = backListener;
+    backListener = null;
+    void listener.then((each) => each?.unregister());
+  };
+}
+
 /// While something is open over the screen: Escape closes it, and so does the phone's Back
 /// (a history entry is put under it for Back to take). Each entry names every sheet open up to
 /// its own, so that going back past one closes that one, and no other.
@@ -187,10 +210,12 @@ export function useDismiss(open: boolean, close: () => void) {
       window.addEventListener('popstate', onBack);
     };
     window.addEventListener('keydown', onKey);
+    const stopBack = listenForBack();
     // Opened by a button of one just closed: that one's going back is not the phone's Back.
     if (tidying) void tidying.then(put); else put();
     return () => {
       gone = true;
+      stopBack();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('popstate', onBack);
       // Closed by a button: the entry put under it is taken away again, while it is the one on top.

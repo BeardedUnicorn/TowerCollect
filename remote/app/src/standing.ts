@@ -56,7 +56,7 @@ export function standing(data: RemoteData, now = Date.now()): { tone: Tone; text
 /// Why nothing can be asked of the Mac just now, and what to do about it; null when it can.
 export function trouble(now: Situation): { title: string; body: string } | null {
   if (now.link === 'disconnected') return { title: 'No connection', body: 'The database can\'t be reached. Check the phone\'s connection.' };
-  if (now.link === 'offline') return { title: 'Mac offline', body: 'The agent on the Mac is not running. Start it there with pnpm agent.' };
+  if (now.link === 'offline') return { title: 'Mac offline', body: 'The agent on the Mac is not running. Open TowerCollect on the Mac: it starts the agent.' };
   return null;
 }
 
