@@ -152,7 +152,9 @@ func cardLines(cards []proto.Card, width, rows int) []string {
 		return pad(text, width)
 	}
 	if rows > 0 && len(cards) > rows && width >= 120 {
-		half := (len(cards) + 1) / 2
+		// Down the left column and on down the right: as many as the rows hold, none left out
+		// between them (with more cards than two columns hold, the ones past them are not shown).
+		half := min((len(cards)+1)/2, rows)
 		left, right := (width-1)/2, width-1-(width-1)/2
 		out := make([]string, 0, half)
 		for row := 0; row < half && row < rows; row++ {
@@ -360,7 +362,8 @@ func sections(u *UI, block *proto.Block, width, rows int) []string {
 // SectionPageCount is how many pages the Battle stats view has at this size, for the keys
 // that step through them.
 func SectionPageCount(s *State, u *UI) int {
-	l := Compute(u.W, u.H, s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
+	// The rows the view is drawn in: the run strip's row is not among them (as `Render` has it).
+	l := Compute(u.W, u.H-stripRows(s, u.H), s.Status.HasWaves, u.LogFilter, u.LogFilterChosen)
 	frame, ok := s.Views[u.View(s)]
 	if !ok {
 		return 0

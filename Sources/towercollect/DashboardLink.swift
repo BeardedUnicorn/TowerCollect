@@ -67,6 +67,8 @@ final class DashboardLink {
     private var homeRun: String? { runLibrary?.run(of: (dashboardModel.folder as NSString).lastPathComponent)?.id }
     /// The last line sent of each kind: a frame that has not changed is not sent again.
     private var sent: [String: Data] = [:]
+    /// The scope the last frames were of: the dashboard drops the views it holds when it changes.
+    private var scopeSent: String? = nil
     private var loggedTo = -1
     private var timer: DispatchSourceTimer? = nil
     private var terminal: termios? = nil
@@ -251,6 +253,14 @@ final class DashboardLink {
             model.runsKnown = library.known(shown: scope.run ?? homeRun, liveBattles: library.live == nil ? nil : live.battles)
         }
         // Everything is of the battle being shown: the one in hand, or an earlier one opened.
+        // Another battle or run shown: the dashboard has let go of the views it held (they were of
+        // the one before), so they are sent again even when they come out the same (Run totals, All
+        // runs). Left unsent, the view stood blank until something in it changed.
+        if scopeSent != scope.text {
+            scopeSent = scope.text
+            sent["view"] = nil
+            sent["detail"] = nil
+        }
         model.withBattle(scope.battle) {
             sendChanged("status", dashboardLine(model.dashStatus(live: live, scope: scope.text)))
             sendChanged("panels", dashboardLine(model.dashPanels()))

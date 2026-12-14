@@ -385,3 +385,28 @@ func TestTheCardsAreALineEachOrTwoColumnsWhenTheRowsRunShort(t *testing.T) {
 		t.Fatalf("%q", lines)
 	}
 }
+
+func TestATooWideTableNeverWidensAColumnNarrowerThanTen(t *testing.T) {
+	tab := proto.Table{Cols: []proto.Column{{Title: "", W: 2}, {Title: "battle", W: 12}, {Title: "wave", W: 30, Right: true}, {Title: "coins", W: 20, Right: true}},
+		Rows: []proto.Row{{Cells: []proto.Span{{T: "▸"}, {T: "T7 farm"}, {T: "605"}, {T: "1.20B"}}}}}
+	lines := table(&tab, 62, 4, 0)
+	text := ansi.Strip(strings.Join(lines, "\n"))
+	// 64 cells asked for 62: the battle column gives way, the marker stays two cells, and the coins stay in sight.
+	if !strings.Contains(text, "coins") || !strings.Contains(text, "1.20B") || !strings.HasPrefix(ansi.Strip(lines[1]), "▸ ") {
+		t.Fatalf("%q", text)
+	}
+}
+
+func TestTwoColumnsOfCardsLeaveNoneOutBetweenThem(t *testing.T) {
+	var cards []proto.Card
+	for index := 0; index < 10; index++ {
+		cards = append(cards, proto.Card{ID: fmt.Sprint(index), Name: fmt.Sprintf("Card %d", index), Rarity: "common", Level: 1, Max: 7})
+	}
+	lines := drawBlock(&UI{}, &proto.Block{K: "cards", Cards: cards}, 140, 3)
+	text := ansi.Strip(strings.Join(lines, "\n"))
+	for index := 0; index < 6; index++ {
+		if !strings.Contains(text, fmt.Sprintf("Card %d ", index)) {
+			t.Fatalf("card %d is not shown: %q", index, text)
+		}
+	}
+}

@@ -94,3 +94,19 @@ func TestAPointWithoutBothFiguresIsLeftOut(t *testing.T) {
 		t.Fatalf("%d rows", len(rows))
 	}
 }
+
+func TestAbbreviatedCarriesWhatRoundsUpToTheNextLetter(t *testing.T) {
+	for value, want := range map[float64]string{999_999: "1.00M", 999_600: "1.00M", 999.6: "1.00K", 99.96: "100", 9.996: "10", 1_000_000: "1.00M"} {
+		if got := Abbreviated(value); got != want {
+			t.Errorf("%v is %q, not %q", value, got, want)
+		}
+	}
+}
+
+func TestAChartOfOneRowIsLabelledWithItsTop(t *testing.T) {
+	series := []proto.Series{{Name: "rising", C: "basic", Pts: [][]float64{{1, 10}, {2, 500}, {3, 900}}}}
+	rows := Lines(series, 40, 1, "auto", false)
+	if len(rows) != 1 || !strings.Contains(ansi.Strip(rows[0]), "900") {
+		t.Fatalf("%q", rows)
+	}
+}

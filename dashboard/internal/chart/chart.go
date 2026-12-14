@@ -102,6 +102,32 @@ func Abbreviated(value float64) string {
 		size /= 1000
 		step++
 	}
+	// Rounded as it is written: a figure that rounds up to the next place is written with fewer
+	// decimals (99.96 as 100), and one that rounds to 1000 with the next letter (999999 as 1.00M).
+	decimals := func(size float64) int {
+		switch {
+		case size >= 100:
+			return 0
+		case size >= 10:
+			return 1
+		default:
+			return 2
+		}
+	}
+	for {
+		places := decimals(size)
+		scale := math.Pow(10, float64(places))
+		rounded := math.Round(size*scale) / scale
+		if rounded >= 1000 && step < len(suffixes)-1 {
+			size, step = rounded/1000, step+1
+			continue
+		}
+		if decimals(rounded) != places && !(step == 0 && size == math.Trunc(size)) {
+			size = rounded
+			continue
+		}
+		break
+	}
 	sign := ""
 	if value < 0 {
 		sign = "-"
@@ -200,7 +226,10 @@ func Lines(series []proto.Series, width, height int, yMode string, zero bool) []
 		return Abbreviated(value)
 	}
 	// A figure at the top, the middle and the foot, where there are the rows for them.
-	marks := map[int]string{0: label(high), height - 1: label(low)}
+	marks := map[int]string{0: label(high)}
+	if height > 1 {
+		marks[height-1] = label(low)
+	}
 	if height >= 5 {
 		marks[height/2] = label(high - (high-low)*(float64(height/2)+0.5)/float64(height))
 	}

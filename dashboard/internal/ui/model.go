@@ -190,6 +190,7 @@ func (m *Model) key(key string) {
 			u.Capture = (u.Capture + 1) % current.Inner
 		case int(key[0]-'1') == g:
 			m.choose(group.Views[(v+1)%len(group.Views)].ID)
+			u.Capture = 0
 		default:
 			m.choose(group.Views[0].ID)
 			if group.Views[0].Inner > 1 {
@@ -274,6 +275,7 @@ func (m *Model) key(key string) {
 		u.LogScroll = 0
 	case "tab":
 		m.choose(views[(at+1)%len(views)].ID)
+		u.Capture = 0
 	case "right":
 		// Inside a view with graphs of its own the arrows go through them before moving on.
 		if current.Inner > 1 && u.Capture < current.Inner-1 {

@@ -109,12 +109,16 @@ func table(t *proto.Table, width, rows, indent int) []string {
 		cols = append(cols, column{col, index})
 		total += col.W
 	}
-	if total > width {
-		for index := range cols {
-			if !cols[index].Right {
-				cols[index].W = max(10, cols[index].W-(total-width))
-				break
-			}
+	// The columns of words give way, the first first, each down to ten cells (one already
+	// narrower, a marker's two, is left as it is: it was once widened to ten).
+	for index := range cols {
+		if total <= width {
+			break
+		}
+		if !cols[index].Right {
+			narrower := max(min(10, cols[index].W), cols[index].W-(total-width))
+			total -= cols[index].W - narrower
+			cols[index].W = narrower
 		}
 	}
 	lead := strings.Repeat(" ", indent)
