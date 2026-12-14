@@ -206,7 +206,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         </label>
         {status.collect != null && (
           <label className={waiting('setCollection') ? 'busy' : ''} title={status.collectWhy ?? (status.collect === 'lean' ? 'Lean now: a full film every so many waves' : 'Every wave is filmed')}>
-            <span>Every wave{status.collect === 'lean' && <small> lean now</small>}</span>
+            <span>Every wave{status.collect === 'lean' && <small> lean</small>}</span>
             <Switch label="every wave" on={status.collect === 'full'} disabled={!driving || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
           </label>
         )}
@@ -247,7 +247,7 @@ function ThisWave({ panels }: { panels: NonNullable<MacData['frames']['panels']>
   const notes = (panels.notes ?? []).map(plain).filter((note) => note !== '');
   return (
     <section className="card mac-wave">
-      <header><h3>This wave</h3>{panels.modeNote && <span className="aside">{panels.modeNote}</span>}</header>
+      <header><h3>This wave</h3>{panels.modeNote && <span className="aside" title={panels.modeNote}>{panels.modeNote}</span>}</header>
       {(wave.chances ?? []).length > 0 && (
         <div className="chances">
           {wave.chances.map((chance) => (
@@ -267,7 +267,12 @@ function ThisWave({ panels }: { panels: NonNullable<MacData['frames']['panels']>
           ))}
         </dl>
       )}
-      {notes.map((note, index) => <p key={index} className="note">{note}</p>)}
+      {notes.length > 0 && (
+        <details className="mac-notes">
+          <summary>{notes.length === 1 ? '1 note from the tool' : `${notes.length} notes from the tool`}</summary>
+          {notes.map((note, index) => <p key={index} className="note">{note}</p>)}
+        </details>
+      )}
     </section>
   );
 }
