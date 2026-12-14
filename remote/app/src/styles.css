@@ -319,6 +319,27 @@ button.setting { width: 100%; text-align: left; }
 .section dd { text-align: right; }
 .section .odd dd { color: var(--paused); }
 
+/* The cards equipped: a tile to each, its frame in its rarity's colour (common, rare, epic). */
+.card-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.card-tile { --rarity: var(--text-2); margin: 0; background: var(--surface-1); border: 1px solid var(--line); border-top: 3px solid var(--rarity);
+  border-radius: var(--r-m); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.card-tile.rarity-rare { --rarity: var(--info); }
+.card-tile.rarity-epic { --rarity: var(--gems); }
+.card-art { position: relative; aspect-ratio: 1; width: 100%; max-width: 128px; margin: 0 auto; border-radius: var(--r-s); background: var(--surface-2); display: grid; place-items: center; overflow: hidden;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rarity) 45%, transparent); }
+.card-art img { width: 100%; height: 100%; object-fit: contain; }
+.card-initials { font: 600 var(--fs-6)/1 var(--display); color: var(--rarity); letter-spacing: 0.02em; }
+.card-mastery-mark { position: absolute; top: 6px; right: 8px; color: var(--coins); font-size: var(--fs-3); }
+.card-tile figcaption { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+.card-name { font: 600 var(--fs-3)/1.2 var(--display); color: var(--rarity); letter-spacing: 0.01em; min-width: 0; overflow-wrap: anywhere; }
+.card-value { font: 600 var(--fs-2)/1.2 var(--mono); color: var(--text); white-space: nowrap; }
+.card-pips { display: flex; gap: 3px; }
+.card-pips i { flex: 1; height: 4px; border-radius: 2px; background: var(--rule); }
+.card-pips i.on { background: var(--coins); }
+.card-effect { font-size: var(--fs-1); line-height: 1.35; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card-mastery { font-size: var(--fs-1); color: var(--coins); }
+
 /* What became of a command */
 .toasts { position: absolute; left: var(--s-4); right: var(--s-4); bottom: calc(var(--dock) + var(--dock-gap) + env(safe-area-inset-bottom) + 10px); display: flex; flex-direction: column; gap: 6px; z-index: 6; }
 .toasts li { --tone: var(--info); display: grid; grid-template-columns: 8px 1fr auto var(--touch); align-items: center; gap: 2px 10px; padding: 10px 0 10px 14px; background: var(--surface-3); border: 1px solid var(--line-2);

@@ -356,3 +356,32 @@ func TestAChanceWithNoNameIsDrawnInANarrowPanel(t *testing.T) {
 		t.Fatalf("%q", lines[1])
 	}
 }
+
+func TestTheCardsAreALineEachOrTwoColumnsWhenTheRowsRunShort(t *testing.T) {
+	cards := []proto.Card{
+		{ID: "dmg", Name: "Damage", Rarity: "common", Level: 7, Max: 7, Value: "x4", Effect: "Increases tower damage by x4", Mastery: "Damage+"},
+		{ID: "ws", Name: "Wave Skip", Rarity: "rare", Level: 6, Max: 7, Value: "17%", Effect: "Gain a 17% chance of skipping waves"},
+		{ID: "sw", Name: "Second Wind", Rarity: "epic", Level: 2, Max: 7, Value: "15 sec", Effect: "Revive the tower"},
+	}
+	block := &proto.Block{K: "cards", Cards: cards}
+	lines := drawBlock(&UI{}, block, 140, 10)
+	if len(lines) != 3 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	first := ansi.Strip(lines[0])
+	if cells(lines[0]) != 140 || !strings.HasPrefix(first, " ★★★★★★★ Damage") || !strings.Contains(first, "x4") || !strings.Contains(first, "· Damage+") {
+		t.Fatalf("%q", first)
+	}
+	if second := ansi.Strip(lines[1]); !strings.HasPrefix(second, " ★★★★★★☆ Wave Skip") {
+		t.Fatalf("%q", second)
+	}
+	// Two rows for three cards: two columns, every card in sight.
+	lines = drawBlock(&UI{}, block, 140, 2)
+	if len(lines) != 2 || !strings.Contains(ansi.Strip(lines[0]), "Second Wind") || cells(lines[0]) != 140 {
+		t.Fatalf("%q", lines)
+	}
+	// Too narrow for two: as many as fit.
+	if lines = drawBlock(&UI{}, block, 80, 2); len(lines) != 2 || strings.Contains(ansi.Strip(lines[0]), "Second Wind") {
+		t.Fatalf("%q", lines)
+	}
+}

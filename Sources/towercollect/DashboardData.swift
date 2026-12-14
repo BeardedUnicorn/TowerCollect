@@ -62,6 +62,9 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
     /// for one no copy of the game's export has spoken of (`kindSaid` tells the two apart).
     var dissonant: String? = nil
     var kindSaid: Bool? = nil
+    /// The copies of the game's export kept in this battle, the oldest first, by their paths: the
+    /// Cards and Perks view reads the newest. Nil where none was.
+    var exports: [String]? = nil
     var gems = 0
     var upgradeLevels = 0
     var upgradeCost = 0.0
@@ -516,6 +519,12 @@ extension CaptureModel {
         // its first wave. Taken for its own, every start after a crash began another battle.)
         if facts.kind == "battleStarted", !replaying, waves.isEmpty || beforeFirstWave != nil { sawBattleStart = true }
         if !battles.isEmpty { battles[battles.count - 1].take(facts) }
+        if facts.kind == "exportSaved", let path = facts.texts["path"] ?? facts.texts["file"].map({ folder.isEmpty ? $0 : "\(folder)/\($0)" }) {
+            // A copy taken as a battle starts comes before that battle's first wave: it waits for
+            // the wave, which says whether it is of a new battle or of the one carried on.
+            if facts.texts["why"] == "start" || battles.isEmpty { exportsAhead.append(path) }
+            else { battles[battles.count - 1].exports = (battles[battles.count - 1].exports ?? []) + [path] }
+        }
         if facts.kind == "relaunched" { relaunches = max(relaunches, facts.int("count") ?? 0) }
     }
 
@@ -525,6 +534,10 @@ extension CaptureModel {
             battles.append(BattleSummary(id: battles.count + 1, tier: wave.tier, firstWave: wave.wave, lastWave: wave.wave, began: wave.at, lastAt: wave.at))
         }
         let index = battles.count - 1
+        if !exportsAhead.isEmpty {
+            battles[index].exports = (battles[index].exports ?? []) + exportsAhead
+            exportsAhead = []
+        }
         battles[index].lastWave = max(battles[index].lastWave, wave.wave)
         if wave.tournament { battles[index].tournament = true }
         battles[index].recorded(at: wave.at)

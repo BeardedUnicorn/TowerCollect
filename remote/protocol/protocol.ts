@@ -495,7 +495,20 @@ export interface DashStripRow { label: string; states: number[] }
 export interface DashSectionRow { label: string; value: string; odd?: boolean }
 export interface DashSection { name: string; rows: DashSectionRow[] }
 
-export type DashBlockKind = 'text' | 'chart' | 'table' | 'bars' | 'strip' | 'sections' | 'row';
+/// A card equipped: its template's id ("dmg", the name of its picture), name, rarity, its level of
+/// `max`, its value and effect at that level, and its mastery's name when the mastery is unlocked.
+export interface DashCard {
+  id: string;
+  name: string;
+  rarity: 'common' | 'rare' | 'epic' | string;
+  level: number;
+  max: number;
+  value: string;
+  effect: string;
+  mastery?: string;
+}
+
+export type DashBlockKind = 'text' | 'chart' | 'table' | 'bars' | 'strip' | 'sections' | 'cards' | 'row';
 
 export interface DashBlock {
   k: DashBlockKind;
@@ -512,6 +525,7 @@ export interface DashBlock {
   note?: string;
   strip?: DashStripRow[];
   sections?: DashSection[];
+  cards?: DashCard[];
   wave?: number;
   pass?: number;
   children?: DashBlock[];

@@ -65,6 +65,19 @@ type SectionRow struct {
 	Odd   bool   `json:"odd,omitempty"`
 }
 
+// Card is a card equipped: its template's id ("dmg"), name, rarity ("common", "rare", "epic"),
+// its level of Max, its value and effect at that level, and its mastery's name when unlocked.
+type Card struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Rarity  string `json:"rarity"`
+	Level   int    `json:"level"`
+	Max     int    `json:"max"`
+	Value   string `json:"value"`
+	Effect  string `json:"effect"`
+	Mastery string `json:"mastery,omitempty"`
+}
+
 type Section struct {
 	Name string       `json:"name"`
 	Rows []SectionRow `json:"rows"`
@@ -86,6 +99,7 @@ type Block struct {
 	Note     string     `json:"note,omitempty"`
 	Strip    []StripRow `json:"strip,omitempty"`
 	Sections []Section  `json:"sections,omitempty"`
+	Cards    []Card     `json:"cards,omitempty"`
 	Wave     *int       `json:"wave,omitempty"`
 	Pass     int        `json:"pass,omitempty"`
 	Children []Block    `json:"children,omitempty"`

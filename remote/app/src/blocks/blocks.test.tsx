@@ -13,7 +13,7 @@ import { abbreviated } from './format';
 // (Run from remote/app: pnpm test.)
 const path = resolve(process.cwd(), '../../dashboard/testdata/play320.ndjson');
 const text = readFileSync(path, 'utf8');
-const kinds = new Set(['text', 'chart', 'table', 'bars', 'strip', 'sections', 'row']);
+const kinds = new Set(['text', 'chart', 'table', 'bars', 'strip', 'sections', 'cards', 'row']);
 
 function everyBlock(blocks: DashBlock[]): DashBlock[] {
   return blocks.flatMap((block) => [block, ...everyBlock(block.children ?? [])]);
@@ -32,7 +32,7 @@ describe('the kept stream of frames', () => {
 
   it('says hello with every view it then sends', () => {
     const ids = frames.hello.groups.flatMap((group) => group.views.map((view) => view.id));
-    expect(ids.length).toBe(19);
+    expect(ids.length).toBe(20);
     for (const id of ids) expect(frames.views.some((view) => view.show.view === id)).toBe(true);
   });
 

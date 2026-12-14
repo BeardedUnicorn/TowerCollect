@@ -357,6 +357,10 @@ struct GameExport: Sendable {
     var cardPresetNames: [String] = []
     /// The cards in use, by their index in the save's card arrays (`CardActive`).
     var cardsActive: [Bool] = []
+    /// Each card's level, 1 to 7 (0 for one not owned), by the same index (`CardLevel`).
+    var cardLevels: [Int] = []
+    /// Whether each card's mastery is unlocked, by the same index (`CardMasteryUnlocked`).
+    var cardsMastery: [Bool] = []
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
     var exportedAt: String? = nil
     /// The perks picked this battle, in the order they were picked, each with its wave.
@@ -491,6 +495,8 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.tournaments = tournamentsOf(root)
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
+    if let levels = field(root, "CardLevel") as? [Any] { export.cardLevels = levels.map { number($0).map { Int($0) } ?? 0 } }
+    if let mastery = field(root, "CardMasteryUnlocked") as? [Any] { export.cardsMastery = mastery.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
     if let levels = field(root, "EnhancementUtilityLevel") as? [Any] { export.utilityEnhancements = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let names = field(root, "PresetName") as? [Any] {

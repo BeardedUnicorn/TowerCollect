@@ -420,6 +420,13 @@ final class CaptureModel {
     // What the run has done beside reading waves (DashboardData.swift).
     /// Every battle of the run, the one in hand last.
     var battles: [BattleSummary] = []
+    /// Copies of the game's export taken before the wave that says which battle they are of.
+    var exportsAhead: [String] = []
+    /// The copies of the export the Cards and Perks view has read, by path (CardsView.swift).
+    var exportCache: [String: GameExport] = [:]
+    /// The catalogs the view names cards and perks by: cards.json's and perks.json's (a test gives its own).
+    var cardNames: CardCatalog? = cardCatalog
+    var perkNames: PerkCatalog? = dashPerkCatalog
     /// What the run has bought, gained and paused for, and the same for each battle of it (in
     /// step with `series`). The figures below are the run's, as they have always been, unless an
     /// earlier battle is being shown: then they are that battle's own.
@@ -1033,6 +1040,8 @@ enum DashView: Int, CaseIterable {
     case capture
     // The run as a whole (added after the rest, so the numbers the others had stay theirs).
     case runTotals, versus, runs
+    // The cards equipped and the perks taken, by the game's export (after the rest, as above).
+    case cards
 
     /// Its name on a wide terminal, a middling one and a narrow one.
     var names: (long: String, mid: String, short: String) {
@@ -1056,6 +1065,7 @@ enum DashView: Int, CaseIterable {
         case .runTotals: return ("Run totals", "Totals", "Total")
         case .versus: return ("Battle by battle", "By battle", "Vs")
         case .runs: return ("All runs", "Runs", "Runs")
+        case .cards: return ("Cards and Perks", "Cards", "Cards")
         }
     }
 
@@ -1067,6 +1077,7 @@ enum DashView: Int, CaseIterable {
         case .chances, .rareChances, .waveInfo, .skips: return .waveInfo
         case .coins, .upgrades, .gems: return .economy
         case .battleStats, .trends: return .battle
+        case .cards: return .cards
         case .capture: return .capture
         case .runTotals, .battles, .versus, .runs: return .run
         }
@@ -1096,7 +1107,7 @@ enum DashView: Int, CaseIterable {
 
 /// The groups the views are in. A group's key shows its first view, and pressed again its next.
 enum DashGroup: Int, CaseIterable {
-    case enemies, waveInfo, economy, battle, capture, run
+    case enemies, waveInfo, economy, battle, cards, capture, run
 
     var names: (long: String, short: String) {
         switch self {
@@ -1104,12 +1115,13 @@ enum DashGroup: Int, CaseIterable {
         case .waveInfo: return ("Wave Info", "Info")
         case .economy: return ("Economy", "Econ")
         case .battle: return ("Battle", "Battle")
+        case .cards: return ("Cards and Perks", "Cards")
         case .capture: return ("Capture", "Capt")
         case .run: return ("Run", "Run")
         }
     }
 
-    /// The key that chooses it: 1 to 6.
+    /// The key that chooses it: 1 to 7.
     var key: Character { Character(String(rawValue + 1)) }
 
     /// Its views in the order of the tabs: the run's are in an order of their own.

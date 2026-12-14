@@ -8,9 +8,13 @@ import Foundation
 import Testing
 @testable import towercollect
 
+/// The folder of the tests' kept files (Tests/Fixtures).
+let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures").path
+
 /// A made-up run with a little of everything the dashboard shows, at fixed times: a first battle
 /// of twelve waves that ended, with the game's account of it, and then a battle of 320 waves
-/// with two passes through STATS, an upgrade visit, gems and an event.
+/// with two passes through STATS, an upgrade visit, gems and an event, and a copy of the game's
+/// export (a real one's cards and perks, from a Tier 7 battle at wave 3109).
 @MainActor func fixtureModel() -> CaptureModel {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
     func at(_ wave: Int) -> Date { start.addingTimeInterval(Double(wave) * 8) }
@@ -19,11 +23,17 @@ import Testing
     model.modeNote = "every wave, with STATS"
     model.gameSpeed = 5
     model.startedAt = start
+    // The catalogs as TheTowerSDK wrote them, kept with the tests: the frames do not change with
+    // whether this machine has cards.json and perks.json.
+    model.cardNames = FileManager.default.contents(atPath: "\(testFixtures)/cards/card-catalog.json").flatMap { try? parseCardCatalog($0) }
+    model.perkNames = try? loadPerkCatalog("\(testFixtures)/cards/perk-catalog.json")
     play(model, waves: 1...12)
     model.take(EventFacts(kind: "battleEnded", fields: ["wave": 13, "killedBy": "Boss", "by": "GAME STATS"], at: at(13)))
     model.take(EventFacts(kind: "roundStats", fields: ["rows": 145, "sections": ["Battle Report": ["Coins Earned": "1.20M", "Coins Per Hour": "45.00M", "Cells Earned": "4",
                                                                                                  "Cells Per Hour": "150", "Game Time": "8m 0s", "Real Time": "1m 36s"]]], at: at(13)))
     model.battleBegins()
+    model.take(EventFacts(kind: "exportSaved", fields: ["why": "start", "battle": 2, "file": "exports/b2-start.json",
+                                                         "path": "\(testFixtures)/cards/export.json"], at: at(0)))
     play(model, waves: 1...160, elites: 1)
     let report = ["Coins Earned": "244.82M", "Coins Per Hour": "346.51M", "Cells Earned": "120", "Cells Per Hour": "170", "Game Time": "2h 05m 33s"]
     var first = SweepRecord(wave: 160, sections: ["Battle Report": report, "Cash": ["Cash Earned": "$69.82M"], "Combat": ["Damage Dealt": "1.20B"]])
@@ -120,7 +130,7 @@ import Testing
         play(one, waves: 1...30)
         #expect(sent(one, .versus).contains("the run has had one battle"))
         // The run's views are a group of their own, on the key after the others'.
-        #expect(DashGroup.run.key == "6" && DashGroup.run.views == [.runTotals, .battles, .versus, .runs])
+        #expect(DashGroup.run.key == "7" && DashGroup.run.views == [.runTotals, .battles, .versus, .runs])
         #expect(model.dashHello(motion: false).groups.last?.views.map { $0.steps } == [nil, "pick", nil, "pick"])
     }
 
