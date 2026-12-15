@@ -21,6 +21,8 @@ steers it; an Android companion app does so from a phone
 ([The Mac app, and the remote](#the-mac-app-and-the-remote-an-android-companion)). In a terminal a
 run is a log, a coloured line a wave.
 
+How the parts fit together, for changing the code: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 It reads screenshots of the game's window and clicks in it. It does not touch the game's memory,
 and of the game's files it only reads the export the game writes itself (for `--upgrades`).
 
@@ -1922,50 +1924,7 @@ try what a run does when the recogniser stops.
 
 The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollectTests`.
 
-| File | What is in it |
-|---|---|
-| `main.swift`, `Usage.swift` | The call that starts the program, and the option list `--help` prints. |
-| `Options.swift` | Options and their parsing. |
-| `State.swift` | The program's state, in six groups, each with its owner written on it. |
-| `GameWindow.swift` | Finding the window, screenshotting it, clicks. |
-| `VoteReader.swift` | The text recogniser, the vote, and the checks and repairs on a reading. |
-| `GlyphMatcher.swift` | The glyph matcher and its templates. |
-| `GlyphLearner.swift` | What the matcher learns from the vote, and the learned file. |
-| `StatsReader.swift` | The STATS tab. |
-| `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
-| `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
-| `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
-| `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
-| `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
-| `WorkshopPage.swift`, `WorkshopUltimate.swift` | `--workshop-survey`: the Workshop page read (its tabs, cards, prices, the multiplier, the locked groups' buttons), and the Ultimate tab and a weapon's info. |
-| `WorkshopGuard.swift` | What the Workshop survey may tap: the purposes, the zones nothing may tap, the verdict, and the checks that nothing was bought. |
-| `WorkshopSurvey.swift` | The Workshop survey itself, the way its looks are read, and `--workshop-read`. |
-| `RoundStats.swift` | ROUND STATS at a battle's end. |
-| `CoinBonuses.swift` | The coin multiplier beside the tile, and the All Coins Bonuses pop-up read at the set-up. |
-| `Home.swift` | The battle screen as home: the watch of each frame, each wave's cycle (STATS filmed, WAVE INFO), what is done from home, the speed governor. |
-| `ListFilm.swift` | A list filmed as it is dragged: the presses, the frames read as they come, whether they cover it, its rows put together. |
-| `UpgradeFilm.swift` | The upgrade panel's lists filmed: where each card stands, and a card found by that map. |
-| `Survival.swift` | The survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked), read from each wave's film of STATS. |
-| `TowerStats.swift` | The tower's stats as the upgrade cards show them: each card's value, the log of the battle's, and the pass of the three tabs at the set-up. |
-| `Perks.swift` | Perks: the catalog and its matcher, the bar that says when one was taken, the list that names them. |
-| `Pipeline.swift` | The reading lanes and what they hand to the writer. |
-| `Records.swift` | CSV and JSONL lines; one row per wave, in order. |
-| `Run.swift` | The modes and the capture loops. |
-| `Output.swift`, `CaptureModel.swift`, `DashboardData.swift` | The log, and what the dashboard shows. |
-| `DashboardProtocol.swift`, `DashboardSnapshot.swift` | The dashboard's frames: what the Mac app and the phone are told to draw. |
-| `RemoteProtocol.swift`, `RemoteLink.swift`, `RemoteCommands.swift` | What the Mac agent is told for the phone's app, the line to it, and the phone's commands the capture thread does (`--remote`, `--history-json`). |
-| `Replay.swift` | A finished run read back for `--replay`; a run of several folders as one. |
-| `RunLibrary.swift` | Every run under `out/`: a folder read quickly into its battles, folders joined into runs, a run opened to be looked at, `--browse`. |
-| `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
-| `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
-| `perks.ts` | Writes the perk catalog from TheTowerSDK. |
-| `sdk-fixtures.ts` | Writes TheTowerSDK's fixtures from runs (`pnpm sdk-fixtures`): the Wave Info panel, the STATS counts, and the kinds in `sdk-fixture-kinds.ts`. |
-| `sdk-fixture-kinds.ts` | The fixture kinds beside the panel and the counts: tower stats, coin bonuses, upgrade info, STATS sweeps, survival rows, round stats, perk reads and the game's clocks. |
-| `sdk-handoff.ts` | Hands every run to TheTowerSDK's `fixtures/mechanics` the same way each time, and keeps its manifest (`pnpm sdk-handoff`). |
-| `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
-| `workshop-check.ts` | Puts a Workshop survey beside TheTowerSDK (`pnpm workshop-check`): max levels, prices, values, weapon stone prices and values. |
-| `sdk-compare.ts` | What the two checks share: a figure as the screen writes it, whether a prediction is it, and the account a Workshop row is worked out with. |
-| `run-battles.ts` | Which battle each event of a run is of, for the two above: by time, for a run whose events do not name every battle its readings have. |
+The files, one by one, and how the parts fit together are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```bash
 pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
