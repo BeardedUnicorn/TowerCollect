@@ -106,6 +106,9 @@ struct Options: Sendable {
     /// option: the battle --tier or --dissonant asks for was started by the run this start
     /// carries on, so a battle found in hand is that one or one after it, and none is queued.
     var askedBattleDone = false
+    /// --observe: the run that drives the game sends it nothing. Every tap it would make is
+    /// written to taps.jsonl as one not sent (GameIO.swift).
+    var observe = false
     /// --collect auto|full|lean (Collection.swift): how much a battle is filmed. --every-wave in a
     /// driven run is full. --sample-every: a lean battle's film every that many waves; --coverage:
     /// the battles recorded in full that auto wants of a kind before it collects lean.
@@ -344,6 +347,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             }
         case "--keep-speed": options.keepSpeed = true
         case "--tournament": options.tournament = true
+        case "--observe": options.observe = true
         case "--collect":
             let said = try value(flag).lowercased()
             guard ["auto", "full", "lean"].contains(said) else { throw OptionError("--collect takes auto, full or lean") }
@@ -453,6 +457,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         throw OptionError("--dry-run goes with --mend, --fold-names or --prune: it says to print what they would do")
     }
     if given.contains("--older-than"), !given.contains("--prune") { throw OptionError("--older-than goes with --prune") }
+    if options.observe, !options.stats { throw OptionError("--observe does not go with \(arguments.first { $0 == "--no-stats" || oneOff.contains($0) } ?? "--no-stats"): it is for a run that would drive the game") }
     // An option that would do nothing as the command line stands is refused, not passed over.
     // One that works the game does nothing where the game is not driven, and its refusal names
     // what stopped the driving: --no-stats, or the first one-off mode given.

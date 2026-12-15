@@ -193,7 +193,7 @@ func claimAdGems(from first: Look) -> (claimed: Int, clicks: Int, before: Int?, 
         let shown = seen.gemsShown
         // (A fixed second: the button and the counter stand over the battle, whose rain and sparks
         // move there too, so a change of their pixels does not tell the claim has been taken.)
-        tap(seen.point(claim.word), wait: 1.0)
+        tap(seen.point(claim.word), wait: 1.0, purpose: .gem)
         clicks += 1
         guard let after = look() else { break }
         if claimOutcome(buttonAfter: after.claim != nil, gemsBefore: shown, gemsAfter: after.gemsShown) == .claimed { claimed += 1 }
@@ -382,7 +382,7 @@ func tapFloatingGem() -> (found: Bool, taps: Int, gone: Bool, aimed: [(image: CG
         // Where it will be an eighth of a second on: about what a click takes to land.
         let lead = 0.125 / at.timeIntervalSince(before.at)
         clickWindow = window
-        tap(pointIn(window, fx: block.x + (block.x - before.block.x) * lead, fy: block.y + (block.y - before.block.y) * lead), wait: 0.35)
+        tap(pointIn(window, fx: block.x + (block.x - before.block.x) * lead, fy: block.y + (block.y - before.block.y) * lead), wait: 0.35, purpose: .gem)
         aimed.append((image, block))
         taps += 1
         last = nil

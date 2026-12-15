@@ -584,12 +584,14 @@ let setWindowLocation: (@convention(c) (CGEvent, CGPoint) -> Void)? = {
 }()
 
 func backgroundNotice(active: Bool, _ window: GameWindow) {
+    guard sendsToGame else { return }
     NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                        windowNumber: Int(window.id), context: nil, subtype: active ? 1 : 2, data1: 0, data2: 0)?.cgEvent?.postToPid(window.pid)
 }
 /// `located` (by default, every event but a Command one) gives the event its window and its place
 /// in it; the Command-click at the corner goes without.
 func backgroundMouse(_ type: NSEvent.EventType, at point: CGPoint, command: Bool = false, located: Bool? = nil, _ window: GameWindow) {
+    guard sendsToGame else { return }
     if type == .leftMouseDown { backgroundEventNumber += 1 }
     let made = NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: command ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
                                   windowNumber: Int(window.id), context: nil, eventNumber: backgroundEventNumber, clickCount: 1,
@@ -641,6 +643,7 @@ func backgroundClick(_ window: GameWindow, at point: CGPoint, press: Double = 0.
 }
 
 func screenMouse(_ type: CGEventType, at point: CGPoint) {
+    guard sendsToGame else { return }
     CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
@@ -676,9 +679,10 @@ let burstLimit = 40
 /// background the clicks go in one session: the notices and the corner click before the first
 /// press and after the last, not around each of them (nine clicks take the speed from x5.0 to
 /// x0.0, and a change of speed was most of a second).
-func burst(_ point: CGPoint, count: Int, quick: Bool = false) {
+func burst(_ point: CGPoint, count: Int, quick: Bool = false, purpose: TapPurpose = .speed) {
     let clicks = min(burstLimit, max(0, count))
     guard clicks > 0 else { return }
+    recordTap("burst", at: point, purpose: purpose, count: clicks)
     if clickMode == .background, let window = clickWindow {
         // `quick`: each press and each gap only a little longer than a frame (the game draws sixty a
         // second), 45 ms a click: now and then the game misses one, so only where a click more
@@ -900,7 +904,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
                 recordEvent("battleStarted", ["by": button.name])
                 // No wait here: the speed control is looked for at once, and the pause goes the
                 // moment it shows. (The loop's own looks are a fifth of a second apart.)
-                tap(seen.point(button.word), wait: 0.2)
+                tap(seen.point(button.word), wait: 0.2, purpose: button.name == "RETRY" ? .retry : .start)
                 nextStart = Date().addingTimeInterval(2)
                 waiting = true
                 continue

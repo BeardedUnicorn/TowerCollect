@@ -643,7 +643,7 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     let stampName = captureStamp().name
     let file = "demon-\(stampName).png", fileAfter = "demon-after-\(stampName).png"
     let kept = keepPicture(image, to: "\(outDir)/\(file)")
-    tap(pointIn(window, fx: button.x, fy: button.y), wait: 0)
+    tap(pointIn(window, fx: button.x, fy: button.y), wait: 0, purpose: .demon)
     // The button changes once the tap is taken: watched for, 0.4 s at the most.
     let after = waitUntil("Demon Mode's button after the tap", deadline: 0.4, in: window) { image in
         Pixels(image).flatMap(findDemonButton)?.state != .enabled

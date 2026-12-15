@@ -346,6 +346,11 @@ func runStats() -> Never {
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     // (Switched off from the phone while the battle was waited for, it stays off.)
     remoteFacts.withLock { $0.buying = buyingUpgrades != nil }
+    // --observe: the run goes through every step, and sends the game nothing (GameIO.swift).
+    observeOnly = options.observe
+    if observeOnly {
+        print(timePrefix(stamp()) + paint("observing: nothing is sent to the game. Each tap the run would make is written to taps.jsonl as not sent; the game does not answer them, so what is seen is what the tool would do first on each screen.", .bold, .cyan))
+    }
     // Before anything is tapped: room on the disk, a recogniser that answers, and the game as
     // the tool last saw it (StartCheck.swift).
     checkBeforeDriving()

@@ -72,6 +72,11 @@ struct Look: Sendable {
 
 func look() -> Look? {
     stampAlive()
+    if let game = scriptedGame {
+        let seen = game.look()
+        if let seen = seen { clickWindow = seen.window }
+        return seen
+    }
     let clock = TimedScope("look (a whole window read)"); defer { clock.end() }
     guard let window = findWindow(owner: options.app), let image = picture(of: window) else { return nil }
     clickWindow = window
@@ -165,6 +170,8 @@ func pollStop() {
 
 /// Waits, watching for a request to stop.
 func pause(_ seconds: Double) {
+    // (A test's game answers at once: nothing is waited for.)
+    if scriptedGame != nil { stampAlive(); return }
     let end = Date().addingTimeInterval(seconds)
     repeat {
         pollStop()
@@ -210,21 +217,26 @@ func watchWindowOrder(after what: String) {
     fflush(stdout)
 }
 
-func tap(_ point: CGPoint, wait: Double = 0.4) {
-    yieldToUser()
+/// One tap, and the wait after it. `purpose` says what it is for (GameIO.swift): it is written
+/// down with the tap, sent or not.
+func tap(_ point: CGPoint, wait: Double = 0.4, purpose: TapPurpose = .step) {
+    // (A test's game has no pointer to give way to and no windows to watch.)
+    if scriptedGame == nil { yieldToUser() }
     guard !stopRequested else { return }
+    recordTap("tap", at: point, purpose: purpose)
     click(at: point)
     if clickMode == .screen { pointerLeftAt = point }
     pause(wait)
-    watchWindowOrder(after: "the wait that follows a click")
+    if scriptedGame == nil { watchWindowOrder(after: "the wait that follows a click") }
 }
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
 /// (The steps, the time each takes and the hold before the lift can be given: a visit to the
 /// Utility section drags faster than this, and slows towards its end.)
 func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false, shortFirst: Bool = false) {
-    yieldToUser()
+    if scriptedGame == nil { yieldToUser() }
     guard !stopRequested else { return }
+    recordTap("drag", at: start, purpose: .list)
     var laps = Laps()
     defer { laps.lap("drag") }
     // The STATS list may be about to move: what the reader keeps of where its rows are is for
@@ -1110,7 +1122,7 @@ func restartBattle() -> Bool {
         // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
         if closePopUp(seen) { continue }
         guard let retry = retryButton(in: seen.words) else { left = seen.screen != .battleEnded; if left { break }; pause(0.5); continue }
-        tap(seen.point(retry), wait: 1.2)
+        tap(seen.point(retry), wait: 1.2, purpose: .retry)
     }
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")

@@ -612,7 +612,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             }
             bought = box.price
             print(timePrefix(stamp()) + paint("🏆 buying a tournament ticket for \(box.price) gems" + (gemsBefore.map { " (\($0) held)" } ?? ""), .bold, .cyan))
-            tap(seen.point(box.buy), wait: 1.5)
+            tap(seen.point(box.buy), wait: 1.5, purpose: .ticket)
             continue
         }
         if case .battle = seen.screen, pressed > 0 {

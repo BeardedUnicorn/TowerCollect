@@ -299,7 +299,8 @@ func takeGemsInSight(picture image: CGImage?, during: String) -> Bool {
 /// drag leaves it its speed (a uGUI ScrollRect keeps about e^(−10·hold) of it: 8% after the 0.25 s
 /// hold a drag makes). Whether the game takes the wheel at all is what `--scroll-probe` finds out.
 func scrollWheel(at point: CGPoint, pixels: Int) {
-    guard let window = clickWindow,
+    recordTap("scroll", at: point, purpose: .list, count: pixels)
+    guard sendsToGame, let window = clickWindow,
           let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-pixels), wheel2: 0, wheel3: 0) else { return }
     event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     if clickMode == .background {

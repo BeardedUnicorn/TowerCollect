@@ -153,7 +153,7 @@ private func surrenderPaused() -> DriverOutcome {
         }
         if let surrender = surrenderButton(in: seen.words) {
             asked = true
-            tap(seen.point(surrender), wait: 1.2)
+            tap(seen.point(surrender), wait: 1.2, purpose: .surrender)
         } else {
             pause(0.5)
         }

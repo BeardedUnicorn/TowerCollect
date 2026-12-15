@@ -2018,6 +2018,26 @@ A figure a person read off a kept picture goes in `out/labels.jsonl`, a line eac
 right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
 down to the list (`--keep-stats-every`), and one whose rows were not all read.
 
+### What the tool tapped
+
+Every look comes in, and every tap, burst, drag and turn of the wheel goes out, by one door
+(`GameIO.swift`, since 2026-12-14). Each thing sent is a line of `taps.jsonl` in the run's folder:
+when, its `kind`, what it was for (`purpose`: `step` for a tab or a close button, and by name the
+ones that spend or end something: `ticket`, `surrender`, `retry`, `start`, `upgrade`, `gem`,
+`demon`, `speed`, `list`), where in the window (`across`, `down`), how many clicks, the wave's
+title, and whether it was `sent`.
+
+`./capture --observe` is the run that drives the game with nothing sent: it goes through every
+step, and each tap it would make is written down as not sent. The game does not answer a tap it
+did not get, so it shows what the tool would do first on each screen it meets, not a battle played.
+
+A test puts a run of screens in the game's place (`withScriptedGame`) and reads the taps back.
+Entering a tournament is held this way (`GameIOTests`): by the trophy and BATTLE with a ticket in
+hand, a ticket bought only at a price read the same twice, none beyond the gems allowed or from a
+box the tool did not open, nothing tapped with a battle in hand. The loops that also read the
+window's picture themselves (the pause at a battle's start, the upgrade panel, the way back) are
+not yet run this way.
+
 ### Making room
 
 `./capture --prune out` (or `--prune out/<run>`) takes the pictures of complete readings out of

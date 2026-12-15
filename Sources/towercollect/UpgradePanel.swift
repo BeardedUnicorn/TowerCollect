@@ -842,7 +842,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         let size = min(burstSize, fit, taps)
         let costIfAllBuy = info.cost(gained: tally.start + tally.levels, levels: size)
         let cardRegion = CGRect(x: max(0, card.across - 0.15), y: max(0, 1 - card.down - 0.05), width: 0.3, height: 0.1)
-        burst(pointIn(seen.window, fx: card.across, fy: card.down), count: size)
+        burst(pointIn(seen.window, fx: card.across, fy: card.down), count: size, purpose: .upgrade)
         taps -= size
         tally.tapped(size)
         // The card's price and level move as the taps buy, and stand still once the last has: that

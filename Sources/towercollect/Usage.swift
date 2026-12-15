@@ -108,6 +108,10 @@ screenshots WAVE INFO and closes it again, and a row is written for every wave. 
 to the game in the background: the mouse is left alone and the game window can sit behind
 other windows (not minimised). Stop it with q or Ctrl-C, or by holding Escape for a second in
 any app. README.md, "What the tool does to the game", has the whole of it.
+  --observe              Drive nothing: the run goes through every step and sends the game no
+                         tap. Each one it would make is written to taps.jsonl as not sent. The
+                         game does not answer a tap it did not get, so this shows what the tool
+                         would do first on each screen it meets, not a battle played.
   --no-stats             Do not drive the game: click nothing, and read the Wave Info panel as you
                          leave it open (add --every-wave for a row every wave). Options that work
                          the game (--speed, --gems, --upgrades, --auto-start and the like) are
