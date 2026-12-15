@@ -508,9 +508,10 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-ran li, .mac-ran-hours { display: grid; grid-template-columns: 84px minmax(0, 1fr) 64px; align-items: center; gap: var(--s-2); font: 500 var(--fs-1) var(--ui); color: var(--text-2); }
 .mac-ran li b { font: 600 var(--fs-1) var(--mono); font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
 .mac-ran-day { position: relative; height: 14px; border-radius: 3px; background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.mac-ran-day i { position: absolute; top: 0; bottom: 0; }
-.mac-ran-day i.on { background: var(--live); opacity: 0.85; min-width: 1px; }
-.mac-ran-day i.again { width: 2px; margin-left: -1px; background: var(--paused); }
+.mac-ran-day i, .mac-ran-day button { position: absolute; top: 0; bottom: 0; }
+.mac-ran-day button.on { background: var(--live); opacity: 0.85; min-width: 1px; padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+.mac-ran-day button.on:hover, .mac-ran-day button.on:focus-visible { opacity: 1; outline: 1px solid var(--text); outline-offset: -1px; }
+.mac-ran-day i.again { width: 2px; margin-left: -1px; background: var(--paused); pointer-events: none; }
 .mac-ran-day i.later { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
 .mac-ran-hours > div { position: relative; height: 14px; }
 .mac-ran-hours i { position: absolute; top: 0; transform: translateX(-50%); font: 500 10px var(--mono); font-style: normal; color: var(--text-3); }

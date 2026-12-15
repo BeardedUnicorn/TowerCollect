@@ -58,6 +58,8 @@ test('every day from the first battle to today is there, with what was earned an
     [300, 30, 4, 3 * hour, 3 * hour, 1], [0, 0, 0, 0, 0, 0], [50, 5, 1, hour, hour, 1],
   ]);
   assert.deepEqual(days[2].stretches, [[midnight + 2 * hour, midnight + 3 * hour]]);
+  // Each stretch says the run it is of.
+  assert.deepEqual(days.map((day) => day.stretchRuns), [['r'], [], ['r']]);
 });
 
 test('a battle over midnight has each day\'s part: its coins and cells by its course, its time by the clock', () => {

@@ -123,12 +123,12 @@ function ByDay({ title, note, rows, now, children, last }: {
 
 /// The last days hour by hour: a row a day, midnight to midnight, filled where a capture was
 /// recording, with a tick where a recording was started again. The newest day is at the top.
-function WhenItRan({ days, now }: { days: Day[]; now: number }) {
+function WhenItRan({ days, now, onPick }: { days: Day[]; now: number; onPick: (run: string) => void }) {
   const rows = [...days].slice(-stripDays).reverse();
   const place = (day: Day, at: number) => `${(100 * (Math.min(Math.max(at, day.start), day.end) - day.start)) / (day.end - day.start)}%`;
   return (
     <section className="mac-ran" aria-label="when a capture was recording, day by day">
-      <h3 className="mac-section">When it ran<small>the last {rows.length} days, midnight to midnight · a tick where recording was started again</small></h3>
+      <h3 className="mac-section">When it ran<small>the last {rows.length} days, midnight to midnight · a tick where recording was started again · a stretch picks its run</small></h3>
       <div className="mac-ran-hours" aria-hidden="true"><span /><div>{[0, 6, 12, 18, 24].map((hour) => <i key={hour} style={{ left: `${(100 * hour) / 24}%` }}>{String(hour).padStart(2, '0')}</i>)}</div><span /></div>
       <ul>
         {rows.map((day) => {
@@ -141,7 +141,13 @@ function WhenItRan({ days, now }: { days: Day[]; now: number }) {
             <li key={day.start} aria-label={said} title={said}>
               <span>{dayOf(day.start, now)}</span>
               <div className="mac-ran-day">
-                {day.stretches.map(([from, to], index) => <i key={index} className="on" style={{ left: place(day, from), width: `calc(${place(day, to)} - ${place(day, from)})` }} />)}
+                {day.stretches.map(([from, to], index) => (
+                  <button
+                    key={index} type="button" className="on" style={{ left: place(day, from), width: `calc(${place(day, to)} - ${place(day, from)})` }}
+                    aria-label={`recorded from ${timeOf(from)} to ${timeOf(to)}: show its run`} title={`${timeOf(from)} – ${timeOf(to)} · show its run`}
+                    onClick={() => { const run = day.stretchRuns[index]; if (run) onPick(run); }}
+                  />
+                ))}
                 {day.restarts.map((at) => <i key={at} className="again" style={{ left: place(day, at) }} />)}
                 {today && <i className="later" style={{ left: place(day, now), right: 0 }} />}
               </div>
@@ -262,7 +268,7 @@ export function AllTime({ history, live, now, onPick }: {
         </ByDay>
       </section>
 
-      <WhenItRan days={shown} now={now} />
+      <WhenItRan days={shown} now={now} onPick={onPick} />
 
       <section className="mac-reached" aria-label="the wave each battle reached">
         <h3 className="mac-section">Waves reached<small>a dot for each battle seen to end · the line is its tier's best so far · a dot picks its run</small></h3>

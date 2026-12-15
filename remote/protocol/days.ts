@@ -155,6 +155,8 @@ export interface Day {
   /// How long a capture was recording in it, and when: each stretch its start and its end.
   recordedMs: number;
   stretches: Array<[number, number]>;
+  /// The run each stretch is of, by its id, in the stretches' order.
+  stretchRuns: string[];
   /// How long battles were going on in it, by when each began and ended: what the coins of the
   /// day are set against for a rate (a battle goes on while the tool is stopped).
   battleMs: number;
@@ -168,12 +170,12 @@ export interface Day {
 export interface Live { coinsEarned?: number | null; cellsEarned?: number | null }
 
 /// Each battle of the runs as it earned, with the battle in hand going on until `now`.
-function everyBattle(runs: RunSummary[], live: Live | null, now: number): Array<{ battle: BattleSummary; earned: Earned; going: boolean }> {
+function everyBattle(runs: RunSummary[], live: Live | null, now: number): Array<{ battle: BattleSummary; earned: Earned; going: boolean; run: string }> {
   return runs.flatMap((run) => {
     const battles = run.battles ?? [];
     return battles.map((battle, index) => {
       const going = live !== null && run.live && index === battles.length - 1 && battle.endedAt == null;
-      return { battle, going, earned: earnedBy(battle, going ? { end: now, coins: live.coinsEarned, cells: live.cellsEarned } : {}) };
+      return { battle, going, run: run.id, earned: earnedBy(battle, going ? { end: now, coins: live.coinsEarned, cells: live.cellsEarned } : {}) };
     });
   });
 }
@@ -188,12 +190,14 @@ export function daysOf(runs: RunSummary[], live: Live | null, now: number): { da
   const first = battles.reduce((least, { earned, battle }) => Math.min(least, earned.began, battle.began), Infinity);
   const days: Day[] = [];
   for (let start = localMidnight(Math.min(first, now)); start <= now; start = nextMidnight(start)) {
-    days.push({ start, end: nextMidnight(start), coins: 0, cells: 0, gems: 0, recordedMs: 0, stretches: [], battleMs: 0, restarts: [], ended: 0 });
+    days.push({ start, end: nextMidnight(start), coins: 0, cells: 0, gems: 0, recordedMs: 0, stretches: [], stretchRuns: [], battleMs: 0, restarts: [], ended: 0 });
   }
   // The days a stretch of time touches, by their place in the list.
   const touching = (from: number, to: number): Day[] => days.filter((day) => day.end > from && day.start < to);
   const dayAt = (at: number) => days.find((day) => at >= day.start && at < day.end);
-  for (const { battle, earned, going } of battles) {
+  // (Each stretch with its run, until the day's are put in order.)
+  const of = new Map<Day, Array<{ stretch: [number, number]; run: string }>>();
+  for (const { battle, earned, going, run } of battles) {
     for (const day of touching(earned.began, earned.end + 1)) {
       const part = earnedBetween(earned, day.start, day.end);
       day.coins += part.coins;
@@ -205,7 +209,7 @@ export function daysOf(runs: RunSummary[], live: Live | null, now: number): { da
       for (const day of touching(from, to)) {
         const stretch: [number, number] = [Math.max(from, day.start), Math.min(to, day.end)];
         day.recordedMs += stretch[1] - stretch[0];
-        day.stretches.push(stretch);
+        of.set(day, [...(of.get(day) ?? []), { stretch, run }]);
       }
     }
     if (battle.endedAt != null) {
@@ -221,7 +225,9 @@ export function daysOf(runs: RunSummary[], live: Live | null, now: number): { da
     }
   }
   for (const day of days) {
-    day.stretches.sort((a, b) => a[0] - b[0]);
+    const inOrder = (of.get(day) ?? []).sort((a, b) => a.stretch[0] - b.stretch[0]);
+    day.stretches = inOrder.map((each) => each.stretch);
+    day.stretchRuns = inOrder.map((each) => each.run);
     day.restarts.sort((a, b) => a - b);
   }
   return { days, cellsSpread: battles.filter(({ earned }) => earned.cellsSpread).length, battles: battles.length };

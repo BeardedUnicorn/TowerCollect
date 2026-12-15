@@ -115,6 +115,11 @@ describe('the All time view', () => {
     expect(rows[0].getAttribute('aria-label')).toMatch(/^Today: recorded 6h 00m/);
     expect(rows[10].getAttribute('aria-label')).toMatch(/recorded 4h 00m; longest stop 10h 00m, from .* to .*; started again once$/);
     expect(screen.getByLabelText('the wave each battle reached').textContent).toContain('Tier 7');
+    // A stretch of a day picks the run it is of: yesterday's one stretch, the run that began yesterday.
+    fireEvent.click(within(rows[1]).getByRole('button'));
+    expect(onPick).toHaveBeenLastCalledWith(history[38].id);
+    // The day recording was started again has two stretches, both of the one run.
+    expect(within(rows[10]).getAllByRole('button').length).toBe(2);
   });
 
   it('goes back as far as is asked, and keeps what was asked', () => {
