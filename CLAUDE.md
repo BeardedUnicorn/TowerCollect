@@ -17,8 +17,8 @@ read the page for the part you are changing.
   text recognition. Check with `pgrep -x towercollect`; while one runs, build with
   `taskpolicy -b swift build --build-tests -j 2` and run only the tests you need
   (`swift test --skip-build --filter <Suite>`). A few timing tests fail at background priority and
-  pass at normal priority (`WaitingTests`, two in `RunLibraryTests`): run those without
-  `taskpolicy`. Leave the full suite to GitHub.
+  pass at normal priority (`WaitingTests`, two in `RunLibraryTests`, and `RecogniserWorkerTests`
+  when the whole suite runs beside it): run those without `taskpolicy`. Leave the full suite to GitHub.
 - **Never install on the phone that is attached.** The Android app is tried on the emulator
   (`pnpm --filter @towercollect/app dev:emulator`) or in the fixture build.
 - **Sign the Mac app only with the identity in `APPLE_SIGNING_IDENTITY`.** No name or team id
