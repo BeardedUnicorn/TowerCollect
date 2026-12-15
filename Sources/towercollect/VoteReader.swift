@@ -140,7 +140,8 @@ final class Recogniser: @unchecked Sendable {
     /// does when the recogniser stops.
     private let failsAfter = environment["TOWER_RECOGNISER_FAILS_AFTER"].flatMap { Int($0) }
 
-    init(_ request: @escaping Request = visionWords) { self.request = request }
+    /// (The system's recogniser, in this process or by a worker: `recogniserWords`.)
+    init(_ request: @escaping Request = recogniserWords) { self.request = request }
 
     /// Why the last request failed, or nil when it did not.
     var failure: String? {
@@ -219,7 +220,7 @@ final class Recogniser: @unchecked Sendable {
     }
 
     /// Puts another recogniser in place of the system's, for a test, and forgets what went before.
-    func replace(with request: @escaping Request = visionWords) {
+    func replace(with request: @escaping Request = recogniserWords) {
         lock.lock()
         self.request = request
         failed = nil

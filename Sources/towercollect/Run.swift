@@ -798,11 +798,14 @@ func checkCapture() {
 /// The program, start to finish: the option decides the mode.
 func runMain() -> Never {
     launched = Date()
+    // The reading process of a capture (RecogniserWorker.swift): it answers requests, and nothing else.
+    if CommandLine.arguments.dropFirst().first == "--recogniser-worker" { runRecogniserWorker() }
     // However the program ends, the learned drawings and kept pictures still being written are
     // written first (a probe ends with exit(0) straight after keeping its pictures).
     atexit {
         finishSavingLearned()
         pictureWriter.drain()
+        recogniserWorker?.stop()
     }
     options = parseOptions()
 

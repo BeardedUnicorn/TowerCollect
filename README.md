@@ -103,6 +103,17 @@ begins the waits again), and the start after an outage reads on the CPU
 phone is told once that text recognition is out and once that the tool reads again, not at each
 start. `tools/capture-loop-test.sh` runs the loop against a stand-in for the tool.
 
+With `TOWER_RECOGNISER_WORKER=1` the recogniser is asked from a process of its own
+(`RecogniserWorker.swift`, since 2026-12-14): this same program started with
+`--recogniser-worker`, sent each picture and answering its words. A request not answered in twelve
+seconds ends that process, and the next request starts another, so the run goes on in the same
+folder with its set-up as it was, where ending the tool for `./capture` cost a median 95 seconds
+without a row. It reads the same words as the tool's own process on the kept pictures. It is off
+unless asked for: each request sends the picture down a pipe, and whether that costs anything a
+wave is to be read from a live run's `timings.json` first. Nor is it known whether a new worker
+reads during the kind of outage a whole new process did not cure; when it does not, the run ends
+for `./capture` as before.
+
 Before a run drives the game it looks once at what it stands on (since 2026-12-14, a `startCheck`
 event). Under 5 GB free on the disk it writes to, or a recogniser that does not answer a first
 request, and it does not begin: nothing is tapped, and it says why (started by `./capture`, a
