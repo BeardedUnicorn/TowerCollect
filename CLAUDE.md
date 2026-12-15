@@ -2,7 +2,9 @@
 
 TowerCollect records the mobile game The Tower from its window on a Mac, and plays it while it
 records. [ARCHITECTURE.md](ARCHITECTURE.md) is the map of the code: read it before changing
-anything, and read `README.md` only for the part you are changing (it is long).
+anything. `README.md` says how to run it; the reference is under `docs/`, a page to a subject
+(`files.md`, `reading.md`, `driving.md`, `remote.md`, `dashboard.md`, `development.md`, `sdk.md`):
+read the page for the part you are changing.
 
 ## Rules that are not in the code
 
@@ -59,7 +61,7 @@ tools/capture-loop-test.sh
   Keep to that voice in code, tests and commit messages.
 - Test names are sentences that say what holds (`aTicketIsBoughtOnlyAtAPriceReadTwiceTheSame`).
 - A commit says what was wrong and what is now so, and what was not verified.
-- Dates of behaviour changes go in the README beside the behaviour ("since 2026-12-14").
+- Dates of behaviour changes go in the docs beside the behaviour ("since 2026-12-14").
 
 ## Game facts
 

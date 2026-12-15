@@ -20,7 +20,7 @@ import path from 'node:path'
 /**
  * A run's record file as the checks should read it: `<name>.mended.jsonl` when `./capture --mend`
  * has written one beside it, else the file as captured. A mended file holds every line of the
- * original, the figures the witnesses settle put right (README, "Mending a finished run").
+ * original, the figures the witnesses settle put right (docs/development.md, "Mending a finished run").
  */
 export function runFile(dir: string, name: 'readings.jsonl' | 'events.jsonl' | 'stats-sections.jsonl'): string {
   const mended = path.join(dir, name.replace(/\.jsonl$/, '.mended.jsonl'))

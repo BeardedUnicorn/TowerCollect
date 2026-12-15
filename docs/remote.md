@@ -1,0 +1,282 @@
+# The Mac app, the agent and the phone
+
+Setting them up, what each shows and does, the commands, and what the agent says. Part of [TowerCollect](../README.md); the other pages are listed there.
+
+## The Mac app, and the remote: an Android companion
+
+`remote/` holds the Mac app (TowerCollect's one window on the Mac), a phone app that shows the run
+and steers it from anywhere, and the agent on the Mac that runs the captures and keeps both in step:
+
+```
+Mac app  <->  agent (on this Mac: 127.0.0.1)  <->  towercollect --remote
+phone app  <->  Firebase Realtime Database  <->  agent    (only while the phone link is on)
+```
+
+The capture tool itself never touches the network. Under `--remote` it connects to the agent's
+Unix socket (`~/Library/Application Support/towercollect/remote.sock`) and talks to it as it does
+to the dashboard: the run in plain figures, the events that are news, and the dashboard's own
+frames, so the apps draw the views the terminal does. The agent keeps all of it on the Mac for the
+Mac app, mirrors it into the database while the phone link is on, and brings the commands of both
+back. A capture, replay or browse started by hand links to the agent by itself when its socket is
+there (`--no-remote` leaves it alone), so a run started in a terminal is in the Mac app too.
+
+| Part | Where | What it is |
+|---|---|---|
+| The shapes everything says | `remote/protocol/protocol.ts` | One TypeScript file the agent and the apps share. The Swift copy is `RemoteProtocol.swift`. |
+| The agent | `remote/agent` | Node. The Mac app starts it; or run it in a Terminal tab: `pnpm agent`. |
+| The apps | `remote/app` | Tauri 2, React, TypeScript; Recharts for the graphs. One project: Android is the phone app, macOS the Mac app (`src/mac`, `src-tauri/src/mac.rs`). |
+| The database's rules | `remote/firebase` | Each account reads and writes its own data, and only once it has been let in. |
+| The alerts' sender | `remote/firebase/functions` | A Cloud Function: it sends the phone what the agent leaves for it. |
+
+**Setting it up, once.**
+
+1. The Firebase project is `towercollect-remote`: the Realtime Database, Authentication with Google
+   and Email/Password (`localhost` among its authorized domains, for the agent's sign-in window),
+   and the pay-as-you-go plan, which the Cloud Function needs.
+2. Its web app's settings go in `remote/app/.env` (`.env.example` says which). The agent reads them
+   there too, or from `~/Library/Application Support/towercollect/remote.json` (`apiKey`,
+   `authDomain`, `databaseURL`, `projectId`, `appId`). None of them is a secret.
+3. `firebase deploy --only database,functions` in `remote/firebase` (`npm install` in its
+   `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 21 or later.
+4. `pnpm install`, then open the Mac app (below), turn its **Phone link** on, and sign in in the
+   window the browser opens. (Or `pnpm agent --login` in a Terminal tab, and leave it running: a
+   capture it starts then has that terminal's Screen Recording and Accessibility grants.)
+5. Build the app and put it on the phone: `cd remote/app && pnpm tauri android build --debug --apk
+   --target aarch64`, then `adb install` the APK it names. Sign in with the account the Mac has.
+
+**Signing in.**
+
+The agent runs signed out: the Mac app and the captures need no account. The **phone link** (the
+sign-in, the database, the phones' commands and alerts) is a switch: the Mac app's header has it,
+and the agent starts with it as it was left. Turned on with no sign-in kept, the agent opens a
+window in the browser to sign in; no window ever opens by itself. An account not let in, a sign-in
+that is no longer good, or another Mac already at work for the account turns it off again, and the
+Mac app says why; the agent goes on (it used to stop).
+
+| Command | Does |
+|---|---|
+| `pnpm agent --login` | Opens a window in the browser to sign in, with Google or an email and password, starts the agent and turns the phone link on. The sign-in is kept in the Mac's Keychain. |
+| `pnpm agent` | Starts the agent, the phone link as it was left (on, signed in as last time, or off). Its log is plain lines (`--plain` is still taken). |
+| `pnpm agent --logout` | Forgets the sign-in on this Mac. (The phone's is behind the account button on Live.) |
+| `pnpm agent --invite EMAIL` | Lets an account in; `--uninvite EMAIL` shuts it out. The owner's alone: `/owner` in the database is the owner's uid. |
+
+Each account has its own Mac, phone and data, under `/users/{uid}`, and can see no other's. (The
+owner of the Firebase project can see everybody's in its console.) An account has one Mac at a
+time: a second agent says where the first is and leaves. An address given with a password has to be
+shown to be one's own, by the link in an email, before it is let in.
+
+**What the app does.**
+
+- **Live**: how the run stands, its tier and wave, what the battle has earned, and the game speed.
+  The other controls are under More controls. The panels the dashboard always shows are under Wave
+  data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
+- **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
+  tier, or the **Battle in hand** (the battle the game is already in, recorded as it stands: what
+  monitoring was). With a battle in hand the one asked for comes **after it ends** (the default: it is
+  recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first;
+  never a tournament's). With no capture running the agent starts
+  `./capture --remote --plain --auto-start --tier N` (and `--start-when now`, `--auto-restart`,
+  `--speed`), or for the battle in hand `--keep-speed`. Its presets
+  are the card presets the game's export names (and the one in use), and your upgrade presets
+  (`upgrade-presets.json` in the TowerCollect folder, read by the agent: nothing is bundled in the
+  apps). The agent reads the latest export when it starts, when the Mac app opens, when the phone
+  link comes on, and every five minutes with no capture attached (`towercollect --catalog-json`;
+  a capture sends its own), so they are there before any battle. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
+  hand, and the next run started from the phone is started without what is switched off. The
+  upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
+  next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
+- **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
+  its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
+  battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells
+  are a day's when they were earned in it (since 2026-12-14; see "All time" under The Mac app): a
+  battle that goes past midnight has each day's part, where before all of it was the day's it ended in.
+- **Graphs**: the views of the dashboard (the same frames, drawn with Recharts), of the run in
+  hand or any past run and battle: what it earned first, and what is kept of each wave last, in one
+  group (`graphGroups.ts`). With no capture running the agent starts
+  `towercollect --browse --remote` to serve them; it taps nothing.
+
+**Commands**, and what each does today:
+
+| Command | Does |
+|---|---|
+| pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
+| stop tool | As `q`: the tool stops after its look; the game is left as it is. |
+| speed | Sets the game's speed and the speed the run keeps it at. |
+| auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
+| upgrade preset | Buys by another preset, or `auto` (the card preset's own). |
+| start | One command for every kind of start (`start`; the phone's older `startRun` and `startMonitor` are still taken, as a start that ends the battle in hand when a capture has one, and as the battle in hand). With no capture running: starts one, which starts the battle asked for from the main menu, or records a battle the game is already in and starts the asked one when it ends (`--start-when now`: ends it first). With a capture: waiting for a battle, it is the one started; with a battle in hand, it comes next, by HOME and the main menu once the battle ends, auto-restart or not, or (when now) the battle is ended (as end battle does) and the asked one started. The battle is the main menu's BATTLE on the tier (the Difficulty arrows set it), or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A run started Dissonant starts each later battle the same way, by HOME and the main menu, not RETRY. The **battle in hand** (`--keep-speed`, no `--auto-start`) starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). Ending a tournament's battle is refused: ask for the battle after it. |
+| end battle | Pauses the game (x0.0), opens its menu, taps EXIT BATTLE and then Surrender. The battle ends on GAME STATS at once: the game asks nothing more. With auto-restart on the next battle is started; off, the tool stops. If the battle does not end, the speed is put back. Refused in a tournament battle. |
+| card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle in hand it is switched at once, from whatever screen out of a battle the game shows: each tab of the bottom bar, each page the Battle tab's buttons open (left by its "Tap To Return To Game"), and each box over them (closed by its X, found by its look) is known, and the game is left on its Battle tab. |
+
+**Notifications.** The phone is sent a push notification when a battle ends, when the
+capture stops or is started again after a crash, and when text recognition starts failing. The
+app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
+and the Cloud Function sends it; one not taken within a minute is taken back. The log says so once,
+and again when they get through, with how long they did not and the alerts that were lost; Live
+says meanwhile how long alerts have not reached the phone. The function runs only while the
+project has an open billing account: on 2026-12-11 the account was closed, and from 03:14 nothing
+was sent (`firebase functions:log --only sendtophones` said "billing is disabled").
+
+**Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
+wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the
+lock screen and with the wave in the status bar (`RunNotification.kt`); before that an ordinary
+notification. Its wave is green while the run is captured, amber while it is paused, and red when
+no new wave comes or the reader is failing. It makes no sound and has no buttons, so nothing in it
+reaches the game; one swiped away stays away until the next battle.
+
+**Widgets.** The app has four home-screen widgets (long-press the home screen, Widgets, TowerCollect
+Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
+hour, or "No capture running". Its hexagon and border are green while the run is captured, amber
+while it is paused, red when it is stuck (no new wave for a long while, or the reader failing),
+and gray when its figures are more than fifteen minutes old. The hexagon's edge is a gauge: it
+fills toward the best wave the history has for that tier. Made larger, the widget has room for
+more. **Today and 7 days** has a tile for each: coins, cells, gems and the time captured, with
+yesterday's coins under today's. **Recent battles** has a row for each of the last, up to six: how
+near it came to the best wave on its tier, its coins, when it ended and how long it took. (Their numbers are drawn as pictures, `WidgetArt.kt`: Android takes no font of the app's
+own in a widget's text.) "Today" is the Mac's own day, and a battle counts toward the
+day it ended; the time captured leaves out any stretch of more than five minutes with nothing
+recorded. The same totals head the app's History screen, with yesterday's.
+
+**Game speed** is the one widget that reaches the game. Its − and + change a number on the phone and
+nothing else; a **Set** then appears, away from both, and that alone sends the speed to the Mac, as
+the app's own does. It sends nothing for a number picked more than a minute before, on a locked
+phone, or when the run has not been heard of for fifteen minutes; and it is not offered for the lock
+screen. "asked x6.0" stands under the speed until the Mac has set it; "not sent" says the database
+was not reached (nothing is kept to be sent later), and "not set" that the Mac could not, or has not
+answered. With no room for the buttons it shows the speed alone. A widget works with the app closed,
+out of reach of the page's sign-in, so the phone signs in for it once more, with the same Google
+account: tap the widget, or the account button on Live (`SpeedLink.kt`), where it is turned off again
+too. An account with a password alone has the speed to look at.
+
+The figures come from the Mac, not from the phone asking: they are sent as a silent push
+about once a minute while a capture runs, and at once when a battle starts or ends, the capture
+stops, the run is paused or stuck, or its speed changes. Android may hold a push back while the phone sleeps, so each
+says when its figures are from ("Wave at 14:32"), and a push that comes after a newer one is passed
+over. Opening the app brings them up to date at once.
+
+A command older than a minute when the agent sees it is refused: a tap must never fire long after
+it was asked for. (The phone says when it was tapped: one it could not send until later is as old
+as its tap.) Every command is answered (accepted, running, done, or failed and why), and the
+app shows the answer.
+
+Since 2026-12-14 three more things hold a command to that. It must say when it was tapped
+(`askedAt`): the database's rules take no command without it, and the agent refuses one, since a
+command queued on a phone that was cut off is stamped as new when the phone is back. Each command
+the capture thread is to do goes to the tool with the time the agent gives it up (`notAfter`, three
+minutes on): a command the tool only comes to after that is answered "too late" and not done. And
+a step of the viewer (to another battle or run) is one of six names and nothing else: its name
+goes to the tool as a command's, and `endBattle` asked for as a step was done unchecked. The
+rules' change takes effect when they are deployed (`firebase deploy --only database`, in
+`remote/firebase`).
+
+**The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
+in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
+(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view
+of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST WAVES, the run's
+log with its filter (`l`), AGENT LOG; the footer. The keys are the ones the terminal dashboard had
+(`src/mac/keys.ts`, with that program's own tests kept in `keys.test.ts`), but for `q`, which stops nothing. With no capture
+running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
+History open any other. Its other tabs are the phone's Start (with Presets) and History, and Agent:
+how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
+its own, apart from the phone's.
+
+It finds the agent where the agent writes it listens (`ui.json`, beside `remote.sock`: a port on
+127.0.0.1 and a token made at each start, readable by this user alone; a page of another origin is
+refused). With no agent there it starts one, from `~/code/TowerCollect` (or the `repo` named in
+`mac-app.json` beside `ui.json`, or `TOWER_REPO`), with a login shell's `PATH`. The agent it starts
+is a process of the app's, so a capture the agent starts has the app's grants, not the terminal's:
+Screen Recording, Accessibility, and leave to read the game's export, which is in the game's
+container and so another app's data (Full Disk Access, or App Data where System Settings lists it;
+macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
+them to TowerCollect once, and sign the app with one identity
+(an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. The
+identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here
+(until 2026-12-14 it was in `tauri.macos.conf.json`, by name, in a public repository). Its **Setup** tab checks each of these
+from the app itself, every two seconds while it shows, and opens System Settings at the right
+pane; the app opens on it when a capture would be missing one. It also checks that the agent is
+this app's: an agent started in a terminal, or left running by a TowerCollect that has since quit
+(a rebuilt app opened again), is responsible for itself, and its captures have none of the app's
+grants whatever System Settings shows, so Setup offers to restart it here (a capture running goes
+on). An entry an older build left can show as on and count for nothing: Setup clears the app's own
+entries (`tccutil reset`) to be turned on again. Closing
+the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
+stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
+or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
+itself, in the Notification Center: a battle ended, the capture stopped, the reader failing.
+
+**All time.** The Mac app's History has a second view beside its runs (Runs, All time at its
+top): all of them together by the day, for 14, 30 or 90 days or as far back as they go. It is for
+three questions. What is the farm earning, and is that going up: the coins and the cells earned
+each day, and the days shown together beside the same number of days before them. How much of
+the time is it running, and when does it stop: the hours recorded each day, and each of the last
+fourteen days hour by hour, filled where a capture was recording, with a tick where a recording
+was started again. Is the tower getting stronger: coins per hour of battle each day (the rate,
+with the stopped hours left out), and the wave each battle seen to end reached, by tier, with the
+tier's best so far. The graphs by the day share one axis and one pointer, so a day that earned
+little is seen at once to be one that was not recorded, or one that was and earned less.
+
+A day's figures are what was earned in it (`remote/protocol/days.ts`, which the agent's totals
+use too). A battle's course says what it had earned by when: the coins, and since 2026-12-14 the
+cells, that the game's Battle Report gave at every fiftieth wave, with the seconds the battle had
+run by the game's own clock. It is laid on the wall clock from the battle's start (its end less
+the game's Real Time, so a battle a capture took over part-way begins when the game says it did),
+and what was earned between two midnights is read off it. A battle with no course is taken to
+have earned evenly; one whose course has no cells has them evenly, and the graph says how many
+such battles there are. Gems are few and whole, and are the day's the battle was last seen in.
+Hours recorded are a battle's time less the stretches with nothing recorded. On the runs of
+2026-12-05 to -14 the days' coins and cells came to the battles' own to the last cell (362.46B and
+294,959), and on the days recorded without a stop they were within one part in a hundred of what
+the raw STATS passes add up to (which is a little under: what was earned before a folder's first
+pass is not in them).
+
+```bash
+export APPLE_SIGNING_IDENTITY="Apple Development: <your name> (<id>)"   # security find-identity -v -p codesigning lists yours
+cd remote/app && pnpm tauri build --bundles app      # src-tauri/target/release/bundle/macos/TowerCollect.app
+pnpm --filter @towercollect/app dev:mac              # the same page in a browser, against a running agent (port 5185)
+```
+
+The Mac build's page may load its own files, talk to the app's own side and to the agent on this
+Mac (`ws://127.0.0.1`), and nothing else (the content security policy in `tauri.macos.conf.json`;
+the phone's build, which talks to Firebase, has none yet). What the agent prints when the app
+starts it is kept in `agent-app.log` beside `agent.log`, 5 MB of it and one old copy. A page that
+fails as it is drawn says so, with a button to load it again, in place of an empty window.
+
+The page shown in a browser on the sample frames is `pnpm --filter @towercollect/app dev:fixture`
+at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `agent`).
+
+**What the agent says.** One line to an event, in the Mac app's AGENT LOG, in the terminal it runs in and in
+`~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):
+
+```
+22:15:09   command   startRun {"tier":7,"upgrades":"Push"} from phone dm0n4
+22:15:09   capture   starting ./capture --plain --upgrades Push --auto-start --tier 7
+22:15:25   run       capturing: Tier 7, wave 1
+22:16:02 ! command   endBattle from phone dm0n4 refused: sent 73 seconds ago: too old to act on
+```
+
+A `!` marks what went wrong. In a terminal it is in colour: what a phone did in cyan, the game and
+the tool in green, the cloud in magenta, trouble in yellow (`NO_COLOR=1` for none; the file has
+none). Everything a phone does is there (the app opened and left, the graphs
+looked at, each command and how it ended), with the run's own news, the database lost and found,
+and the alerts sent. A line said again within a minute is folded into one, with how often it was
+said. `TOWER_REMOTE_VERBOSE=1` says more.
+
+**Asleep.** The Mac is kept awake for as long as the agent runs, by macOS's own `caffeinate`
+(`-ims`: the display may still go dark). Closing a laptop's lid puts it to sleep all the same.
+`TOWER_REMOTE_ALLOW_SLEEP=1` leaves the Mac to sleep as it will.
+
+**Stopping the agent.** From the Mac app's menu bar item, or Ctrl-C in the terminal it was started
+in: Ctrl-C stops the capture the agent started, which saves what it has read, and then the agent. The game is left as it is. A second Ctrl-C leaves without waiting.
+A capture started in a terminal of its own goes on, and so does any when the agent's terminal is
+closed; the log says so.
+
+**One tool at a time** has the agent's line. A capture takes it from a viewer of past runs; a second
+capture, or a viewer left over, is left out and that is said in the log.
+
+**Without the cloud.** `firebase emulators:start --only auth,database,functions` in
+`remote/firebase`, `TOWER_REMOTE_EMULATOR=1 pnpm agent --login`, and `pnpm --filter @towercollect/app dev:emulator` run the
+whole chain on this Mac; `towercollect --replay <run> --remote` gives it a run to show.
+`pnpm --filter @towercollect/app dev:fixture` shows the app alone, from the dashboard's test frames.
+The page's address chooses the state it is shown in (`#scene=paused&tab=presets`; the scenes are in
+`src/fixtureScenes.ts`), and an app built with `VITE_FIXTURE=1` is the same sample on a phone or
+an emulator.

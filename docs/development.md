@@ -1,0 +1,169 @@
+# Working on it
+
+Running it without the game, the tests, what the tool tapped, making room, mending a run. Part of [TowerCollect](../README.md); the other pages are listed there.
+
+## Without the game
+
+```bash
+./capture --replay out/<run>                  # the run as the log would have printed it
+./capture --replay out/<run> --remote         # played to the Mac app's dashboard in about ten seconds
+./capture --browse --remote                   # the runs under out/ shown to the Mac app, with no capture (the agent runs this itself)
+./capture --reread out/<run>                  # read every screenshot again: reread.csv, reread.jsonl (and reread-stats.csv, reread-lists.jsonl)
+./capture --ocr-file shot.png --reader auto   # read one screenshot and print it
+```
+
+`--browse` is for looking at runs: `{` `}` go to the run before and after, `[` `]` to a run's
+battles, `6` has the run's totals and every run side by side, and `r` goes back to the run it
+opened on. It reads a run from all its folders (see "Runs and battles"); `--replay` plays one
+folder through as it was captured. `--browse <dir>` with a folder that is no run's reads the
+runs in it.
+
+`--stats-probe` prints what the driver can find on the screen as it is, and clicks nothing. `--capture-check`
+takes the window's picture both ways (from the stream, and by the screenshot command) and says
+whether they match and how long each takes; it clicks nothing either. Every
+option is listed by `./capture --help` (`Sources/towercollect/Usage.swift`).
+
+Environment switches, for measuring the readers: `TOWER_OCR_RAW=1` stops after the vote (no second
+looks or repairs), `TOWER_OCR_READS=n` lets at most n preparations vote, `TOWER_TEMPLATES=<path>`
+names another templates file, `TOWER_MATCH_DEBUG=1` says why the matcher could not cut a panel, `TOWER_DRIVE_DEBUG=1`
+says how each tab switch went and how long it took, `TOWER_RECOGNISER_CPU=1` runs the text recogniser on
+the CPU, and `TOWER_RECOGNISER_FAILS_AFTER=n` makes every recogniser request after the nth fail, to
+try what a run does when the recogniser stops.
+
+## Code and tests
+
+The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollectTests`.
+
+The files, one by one, and how the parts fit together are in [ARCHITECTURE.md](../ARCHITECTURE.md).
+
+```bash
+pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
+swift test
+pnpm check      # every check there is, one after another (tools/check.sh); --no-swift leaves the Swift tests out
+```
+
+`pnpm check` is the agent's types and tests, the app's types and tests, the push function's tests,
+`./capture`'s restart loop and the tool's tests. The same runs on GitHub for every push to main
+and every pull request (`.github/workflows/check.yml`), where the database's rules are tested
+under its emulator and a live capture is not disturbed: a build at full speed has stalled a
+capture's text recognition, so with one running leave the Swift tests to GitHub (`--no-swift`).
+
+runs the tests that need no run's folder. (One reads `Tests/Fixtures/stats-utility.png`: the STATS
+tab on its Utility section, from the survey of 2026-12-01, with everything outside the modal
+blacked out. It is the only real screenshot of that section there is: sweeps keep none.) Two more read a saved run again and hold the readers and
+the reading lanes to what the run recorded. They need a run's folder and an optimised build:
+
+```bash
+TOWER_FIXTURES=$PWD/out/<a --save-all run> swift test --no-parallel -c release -Xswiftc -enable-testing
+```
+
+A third measures the stored drawings against every screenshot of every run: how many glyphs the
+matcher reads as recorded, how many it is unsure of, and how many it takes for another character,
+with the templates as they are and with each drawing's own template held out. It writes nothing
+to the runs:
+
+```bash
+TOWER_FIXTURES_ROOT=$PWD/out TOWER_ACCURACY_OUT=/tmp/glyph-accuracy swift test -c release -Xswiftc -enable-testing --filter GlyphAccuracyTests
+```
+
+On the 57 runs kept by 2026-12-01 (2.5 million Wave Info glyphs, 150 thousand STATS glyphs) no
+glyph was taken for another character. Where the matcher and a run's record differed (78 values
+in 2,128 panels recorded by the vote, none in 5,752 recorded by the matcher), the screenshot
+showed what the matcher read each time.
+
+`FieldAccuracyTests` measures the figures the matcher does not read: the rows beside the counts
+(`statsMore`), the sweeps, the strip beside the tile, the cash, the cards and ROUND STATS. No run
+keeps a picture of them, so each figure is held against what the run's own records can say of it
+(`Audit.swift`): the forms the game writes, a share against Total Enemies (`3032 [1.4%]` is 3032
+of the total, rounded), the sweep filmed two seconds before the screenshot, the readings either
+side. It writes `report.txt`, `fields.csv` and `suspects.jsonl`:
+
+```bash
+TOWER_FIXTURES_ROOT=$PWD/out TOWER_ACCURACY_OUT=/tmp/field-accuracy swift test -c release -Xswiftc -enable-testing --filter FieldAccuracyTests
+```
+
+What it counts is a floor: a figure that is a form the game writes and that no witness contradicts
+is not counted, right or wrong. On the 17 runs of 2026-12-05 to 2026-12-07 (15,646 wave rows):
+
+| Family | Figures | Suspect | |
+|---|---|---|---|
+| `statsMore` | 126,068 | 3,442 (2.73%) | 2,141 no form the game writes, 1,248 rows cut by the list's edge |
+| sweeps | 1,908,071 | 50 (0.003%) | |
+| sweeps' Game Time | 27,258 | 211 (0.77%) | the `s` read as a 5, the zero as an O |
+| strip beside the tile | 25,237 | 9 (0.04%) | |
+| cards (`towerStats`) | 10,184 | 195 (1.9%) | 114 of them read by today's parser |
+| ROUND STATS | 1,018 | 4 (0.4%) | |
+
+Its second test reads the kept `-stats.png` pictures again with the reader as it is. Those are
+the pictures a run could not read whole, so it is the reader on its worst pictures: of 826 rows
+beside the counts on 86 of them, 25 were no form the game writes and 21 were rows cut by the
+list's edge before 2026-12-07, and none of 793 after (`settledMore`: a row the edge cuts is left
+out, a figure that is no form goes to `statsMoreUnread`).
+
+A figure a person read off a kept picture goes in `out/labels.jsonl`, a line each
+(`{"run", "file", "line", "path", "truth"}`), and the test says how many of them the record has
+right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
+down to the list (`--keep-stats-every`), and one whose rows were not all read.
+
+### What the tool tapped
+
+Every look comes in, and every tap, burst, drag and turn of the wheel goes out, by one door
+(`GameIO.swift`, since 2026-12-14). Each thing sent is a line of `taps.jsonl` in the run's folder:
+when, its `kind`, what it was for (`purpose`: `step` for a tab or a close button, and by name the
+ones that spend or end something: `ticket`, `surrender`, `retry`, `start`, `upgrade`, `gem`,
+`demon`, `speed`, `list`), where in the window (`across`, `down`), how many clicks, the wave's
+title, and whether it was `sent`.
+
+`./capture --observe` is the run that drives the game with nothing sent: it goes through every
+step, and each tap it would make is written down as not sent. The game does not answer a tap it
+did not get, so it shows what the tool would do first on each screen it meets, not a battle played.
+
+A test puts a run of screens in the game's place (`withScriptedGame`) and reads the taps back.
+Entering a tournament is held this way (`GameIOTests`): by the trophy and BATTLE with a ticket in
+hand, a ticket bought only at a price read the same twice, none beyond the gems allowed or from a
+box the tool did not open, nothing tapped with a battle in hand. The loops that also read the
+window's picture themselves (the pause at a battle's start, the upgrade panel, the way back) are
+not yet run this way.
+
+### Making room
+
+`./capture --prune out` (or `--prune out/<run>`) takes the pictures of complete readings out of
+finished runs: a panel's picture that its row of `readings.jsonl` calls complete, and a STATS
+count's that `stats.csv` calls complete, but for every fiftieth wave's. They are most of what a
+run weighs, and every figure on them is in the run's files. Everything else stays: every file
+that is not a picture, the picture of any reading that was not complete or that no row names,
+the peeks, perks, pop-ups and ROUND STATS, and any file `out/labels.jsonl` names. Only runs
+finished seven days ago are touched (`--older-than 36h`, `--older-than 0d`: ten minutes at the
+least), and `--dry-run` only says what would go. A run pruned cannot be read again whole
+(`--reread`, and the tests that hold the readers to every kept picture).
+
+A run is not begun with under 5 GB free, says so under 4, and under 2 it stops while what it has
+read can still be written (`diskFull`).
+
+### Mending a finished run
+
+`./capture --mend out/<run>` (or `--mend out` for every run) writes the figures the witnesses
+settle beside the run's own files, which are left as they are: `readings.mended.jsonl`,
+`stats-sections.mended.jsonl`, `events.mended.jsonl`, and `corrections.jsonl`, a line for every
+figure changed or only flagged, with what was read, the rule and the evidence. With `--dry-run`
+it only prints. A run written to in the last ten minutes is left alone. Deleting the four files
+undoes it.
+
+- **certain**: no digit is changed and the text allows one reading: `5.73฿`, `2787 [1.4%]]`,
+  `6h 59m 445`.
+- **witnessed**: a point, a suffix or a bracket is put back and a witness picks the figure:
+  `9119 [14.10]` by its share, `38192M` between the sweeps before and after, `25102M` by the
+  sweep's own `351.08M`. A digit is exchanged for its lookalike only where the share and the
+  sweeps both allow one reading.
+- **flag**: nothing settles it. Reported, not changed.
+
+Text alone is not enough for the second kind: made with the sweeps hidden and held against them
+afterwards, 129 mends of 136 were the sweeps' figure, and the 7 that were not had a digit misread
+as well (`1330 [1.270]` for 1336). On the 16 finished runs the mend left 156 of 90,648 `statsMore`
+figures in no form the game writes (0.17%), from 1,376 of 91,520 (1.50%).
+
+The recogniser gives one candidate a word and no more (`topCandidates` returned a single one for
+every one of 12,610 words of 148 kept pictures, with language correction off), so there are no
+second readings to choose among. Its confidence is 1 for all but seven words in a thousand, and
+the rest are nearly all words made of half a row or a drawing: such a figure is not taken
+(`Word.doubted`).

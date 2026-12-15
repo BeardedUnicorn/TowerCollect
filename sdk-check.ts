@@ -118,7 +118,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 
 interface EnemyCell { chance?: string, health?: string, attack?: string, speed?: string, mass?: string }
 
-/** A line of `readings.jsonl` that is a wave's row (see README, "What it writes"). */
+/** A line of `readings.jsonl` that is a wave's row (see docs/files.md). */
 interface Reading {
   tier: number
   panelWave: number
@@ -1591,7 +1591,7 @@ function checkDeathWaveHealth(run: Run, sweeps: Sweep[]): Tally[] {
 
 // ── 12. survival: the damage and healing rows against the survival simulation ────────────────
 
-/** A wave's survival rows (README "The survival rows, every wave") and the simulation row each is compared with. */
+/** A wave's survival rows (docs/reading.md, "The survival rows, every wave") and the simulation row each is compared with. */
 const SURVIVAL_ROWS: { name: string, rows: string[], sim: 'damageTaken' | 'damageMitigated' | 'packageHeal' | 'lifestealHeal' | 'regenHeal' | 'deathWaveHeal' }[] = [
   { name: 'damageTaken', rows: ['Damage Taken/Tower'], sim: 'damageTaken' },
   { name: 'damageBlocked', rows: ['Damage Blocked/Defense %', 'Damage Blocked/Defense Absolute', 'Damage Blocked/Chrono Field', 'Damage Blocked/Chain Thunder', 'Damage Blocked/Flame Bot', 'Damage Blocked/Primordial Collapse', 'Damage Blocked/Negative Mass Projector'], sim: 'damageMitigated' },

@@ -1,7 +1,7 @@
 # How TowerCollect is put together
 
-For someone about to change the code. [README.md](README.md) says how to run it and what it
-writes; this says what the parts are, how they talk, and where a change belongs. Every name here
+For someone about to change the code. [README.md](README.md) says how to run it, and the pages under `docs/` what it writes and
+does; this says what the parts are, how they talk, and where a change belongs. Every name here
 is a file, a type or a function in this repository.
 
 ## The parts, and how they talk
@@ -183,7 +183,7 @@ or leave the Swift tests to GitHub.
 
 | To | Touch |
 |---|---|
-| Read a new row of the game's STATS list | `StatsNames.swift` (its name), `StatsSections.swift` or the section's own reader; a column in `Records.swift` if it is written every wave; `README.md` "What it writes". |
+| Read a new row of the game's STATS list | `StatsNames.swift` (its name), `StatsSections.swift` or the section's own reader; a column in `Records.swift` if it is written every wave; `docs/files.md`. |
 | Know a new screen of the game | `Screen.swift` `classify` and `HomeScreens.swift`, with a kept picture's words in `Tests/Fixtures/screens` and a case in `ScreenTests` or `HomeScreensTests`. |
 | Add a view to the dashboard | A case of `DashView` (`CaptureModel.swift`) with its group, and its blocks in `DashboardSnapshot.swift`. Then `TOWER_UPDATE_FIXTURES=1` and the app's tests. |
 | Add a command | `protocol.ts` `CommandType` and `CommandArgs`; `rules.ts` (its arguments); `RemoteCommands.swift` `driverCommandNames` and `perform`; the button in `src/screens` and `src/mac`, offered by `standing.ts` `offered`. |

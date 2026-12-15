@@ -107,7 +107,7 @@ the modal by the Tier / Wave tile, films the whole STATS list with the game runn
 screenshots WAVE INFO and closes it again, and a row is written for every wave. Its clicks go
 to the game in the background: the mouse is left alone and the game window can sit behind
 other windows (not minimised). Stop it with q or Ctrl-C, or by holding Escape for a second in
-any app. README.md, "What the tool does to the game", has the whole of it.
+any app. docs/driving.md has the whole of it.
   --observe              Drive nothing: the run goes through every step and sends the game no
                          tap. Each one it would make is written to taps.jsonl as not sent. The
                          game does not answer a tap it did not get, so this shows what the tool
