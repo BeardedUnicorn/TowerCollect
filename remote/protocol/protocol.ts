@@ -791,3 +791,17 @@ export type ToMac =
   | { op: 'frame'; frame: SocketFrame | DashLog }
   /// The agent's log, the last lines first when the app comes, then each as it is said.
   | { op: 'agentLog'; lines: AgentLogLine[] };
+
+// MARK: - What the tool's messages may say
+//
+// The names of the fields the capture tool's messages have, for the test that holds the lines
+// Swift writes (fixtures/remote-messages.ndjson) to the shapes above: a field Swift adds and
+// these shapes do not have fails there. Each list is held to its shape by the compiler: a name
+// that is no field of it, or a field left out of the list, does not compile.
+type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
+export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'dissonant', 'upgradePreset', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
+export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
+export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
+export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;
+export const socketHelloFields = ['type', 'v', 'pid', 'mode', 'folder'] as const satisfies ReadonlyArray<keyof SocketHello>;
+export const socketHelloFieldsWhole: Listed<SocketHello, typeof socketHelloFields> = true;

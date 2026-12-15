@@ -243,4 +243,35 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
         #expect(String(decoding: try JSONEncoder().encode(sliced.show), as: UTF8.self).contains("\"from\":100"))
         #expect(try JSONDecoder().decode(DashShow.self, from: Data(#"{"view":0,"capture":0,"infoType":0,"trendSection":0,"detail":-1,"pick":0,"seq":4}"#.utf8)).from == nil)
     }
+
+    /// What the Mac agent is told, a line of each kind, kept beside the frames: the agent's tests
+    /// read the same lines and hold them to the shapes in remote/protocol/protocol.ts, so a field
+    /// added here and not there fails there.
+    @Test func whatTheAgentIsToldIsWhatItsTestsRead() throws {
+        let kept = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("remote/protocol/fixtures/remote-messages.ndjson")
+        func lines() -> Data {
+            let model = fixtureModel()
+            var facts = RemoteFacts()
+            (facts.driving, facts.autoRestart, facts.gems, facts.demon, facts.buying) = (true, true, true, true, true)
+            (facts.cardPreset, facts.cardPresets, facts.upgradePresets) = ("Farm", ["Farm", "Push"], ["Farm"])
+            let at = Date(timeIntervalSince1970: 1_800_002_560)
+            var said = Data()
+            said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320"))
+            said += dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts)))
+            said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets, tier: 1))
+            for (kind, fields) in [("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]),
+                                   ("startCheck", ["warnings": ["the game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
+                if let event = remoteEvent(kind, fields, title: "Tier1-Wave320", at: at) { said += dashboardLine(RemoteEventLine(event: event)) }
+            }
+            said += dashboardLine(RemoteReply(id: "c1", state: "done", message: "the game is at x5.0"))
+            said += dashboardLine(RemoteBeat(loopAge: 0.4))
+            return said
+        }
+        let now = lines()
+        #expect(now == lines())
+        if ProcessInfo.processInfo.environment["TOWER_UPDATE_FIXTURES"] != nil { try now.write(to: kept) }
+        let was = try Data(contentsOf: kept)
+        #expect(now == was, "what the agent is told has changed: run with TOWER_UPDATE_FIXTURES=1, then the agent's tests (remote/agent)")
+    }
 }

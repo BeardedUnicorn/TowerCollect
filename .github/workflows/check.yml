@@ -1,0 +1,75 @@
+# Every check there is, on GitHub's machines: a build and a test run at full speed on the Mac that
+# is capturing has stalled the capture's text recognition, and here nothing is disturbed.
+# tools/check.sh runs the same on a Mac (pnpm check).
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  remote:
+    name: The agent, the app and the database's rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: The agent's types
+        run: pnpm --filter @towercollect/agent typecheck
+      # (Under the database's emulator, so that the rules' tests are run and not passed over.)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The agent's tests, with the database's rules
+        working-directory: remote/firebase
+        run: npx --yes firebase-tools@latest emulators:exec --only auth,database --project towercollect-remote "pnpm --filter @towercollect/agent test"
+      - name: The app's types
+        run: pnpm --filter @towercollect/app exec tsc --noEmit
+      - name: The app's tests
+        run: pnpm --filter @towercollect/app test
+      - name: The push function's tests
+        working-directory: remote/firebase/functions
+        run: npm ci && node --test
+
+  tool:
+    name: The tool (Swift), ./capture and the Mac app's own side
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # (The upgrade tests read TheTowerSDK's tables from node_modules.)
+      - run: pnpm install --frozen-lockfile
+      - name: ./capture's restart loop
+        run: tools/capture-loop-test.sh
+      # Package.swift asks for the Swift 6.4 tools. A machine whose Xcode is older cannot build it:
+      # the tool's tests are then passed over, and said to be, rather than failed for the machine's sake.
+      - name: Which Swift this machine has
+        id: swift
+        run: |
+          swift --version
+          if swift package tools-version >/dev/null 2>&1 && swift package describe >/dev/null 2>&1; then echo "builds=yes" >> "$GITHUB_OUTPUT"; else echo "builds=no" >> "$GITHUB_OUTPUT"; echo "::warning::This machine's Swift is older than Package.swift asks for (6.4): the tool's tests were passed over."; fi
+      - name: The tool's tests
+        if: steps.swift.outputs.builds == 'yes'
+        run: swift test
+      - name: The Mac app's own side (Rust)
+        run: |
+          pnpm --filter @towercollect/app build
+          cargo test --manifest-path remote/app/src-tauri/Cargo.toml -- --skip the_checks_answer_on_this_mac

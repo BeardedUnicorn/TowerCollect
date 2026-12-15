@@ -1970,7 +1970,14 @@ The Swift sources are in `Sources/towercollect`, the tests in `Tests/TowerCollec
 ```bash
 pnpm install    # the upgrade tests read the SDK's workshop table from node_modules
 swift test
+pnpm check      # every check there is, one after another (tools/check.sh); --no-swift leaves the Swift tests out
 ```
+
+`pnpm check` is the agent's types and tests, the app's types and tests, the push function's tests,
+`./capture`'s restart loop and the tool's tests. The same runs on GitHub for every push to main
+and every pull request (`.github/workflows/check.yml`), where the database's rules are tested
+under its emulator and a live capture is not disturbed: a build at full speed has stalled a
+capture's text recognition, so with one running leave the Swift tests to GitHub (`--no-swift`).
 
 runs the tests that need no run's folder. (One reads `Tests/Fixtures/stats-utility.png`: the STATS
 tab on its Utility section, from the survey of 2026-12-01, with everything outside the modal
