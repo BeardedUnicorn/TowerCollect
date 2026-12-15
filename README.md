@@ -2018,6 +2018,21 @@ A figure a person read off a kept picture goes in `out/labels.jsonl`, a line eac
 right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
 down to the list (`--keep-stats-every`), and one whose rows were not all read.
 
+### Making room
+
+`./capture --prune out` (or `--prune out/<run>`) takes the pictures of complete readings out of
+finished runs: a panel's picture that its row of `readings.jsonl` calls complete, and a STATS
+count's that `stats.csv` calls complete, but for every fiftieth wave's. They are most of what a
+run weighs, and every figure on them is in the run's files. Everything else stays: every file
+that is not a picture, the picture of any reading that was not complete or that no row names,
+the peeks, perks, pop-ups and ROUND STATS, and any file `out/labels.jsonl` names. Only runs
+finished seven days ago are touched (`--older-than 36h`, `--older-than 0d`: ten minutes at the
+least), and `--dry-run` only says what would go. A run pruned cannot be read again whole
+(`--reread`, and the tests that hold the readers to every kept picture).
+
+A run is not begun with under 5 GB free, says so under 4, and under 2 it stops while what it has
+read can still be written (`diskFull`).
+
 ### Mending a finished run
 
 `./capture --mend out/<run>` (or `--mend out` for every run) writes the figures the witnesses

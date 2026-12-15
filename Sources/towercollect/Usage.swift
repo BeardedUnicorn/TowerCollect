@@ -253,7 +253,13 @@ any app. README.md, "What the tool does to the game", has the whole of it.
                          beside the originals, which are left as they are; corrections.jsonl lists
                          every figure changed or only flagged, with its evidence. Names are folded
                          first, as --fold-names does. With --dry-run it only prints. No game needed.
-  --dry-run              With --mend or --fold-names: only print what would be written.
+  --prune <dir>          Make room in finished runs (a run's folder, or every run under <dir>):
+                         the pictures of complete readings are deleted (a panel's that its row
+                         calls complete, a STATS count's but for every 50th wave's). Every
+                         other file stays, with the pictures of incomplete readings and any
+                         out/labels.jsonl names. A run pruned cannot be read again (--reread).
+  --older-than <age>     With --prune: only runs finished that long ago (7d unless said; 36h).
+  --dry-run              With --mend, --fold-names or --prune: only print what would be done.
   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
                          words read from each. Clicks nothing. For reference pictures of the
                          battle screen: close the modal in the game first.

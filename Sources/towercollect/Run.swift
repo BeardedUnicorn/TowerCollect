@@ -632,6 +632,13 @@ func tellDashboardWhatIsNext(now: Date = Date()) {
         let before = next.freeGB
         next.folderMB = folderMegabytes(outDir).map { ($0 * 10).rounded() / 10 }
         next.freeGB = freeGigabytes(outDir).map { ($0 * 10).rounded() / 10 }
+        // Under the floor the run stops while it can still write what it has read: on a full
+        // disk the readings themselves are lost, and nothing says so.
+        if let free = next.freeGB, free < stopDiskGigabytes, !stopRequested {
+            print(timePrefix(stamp()) + paint(String(format: "✗ the disk has %.1f GB free: the run stops here, while what it has read can still be written. ./capture --prune out makes room.", free), .bold, .red))
+            recordEvent("diskFull", ["freeGB": free])
+            requestStop()
+        }
         if let free = next.freeGB, free < lowDiskGigabytes, (before ?? .infinity) >= lowDiskGigabytes {
             print(timePrefix(stamp()) + warning("the disk has \(String(format: "%.1f", free)) GB free. Screenshots that are kept (--save-all, --keep-all) take about 0.7 MB a wave; when the disk is full, readings are lost."))
         }
@@ -642,8 +649,10 @@ func tellDashboardWhatIsNext(now: Date = Date()) {
     onMain { dashboardModel.next = next }
 }
 
-/// The disk's free room under which a capture says so.
-let lowDiskGigabytes = 2.0
+/// The disk's free room under which a capture says so, and under which it stops (a run is not
+/// begun with under `startFreeGigabytes`, 5).
+let lowDiskGigabytes = 4.0
+let stopDiskGigabytes = 2.0
 
 /// What became of the run's waves, in a line or two: how many were written, how many wave
 /// numbers the game never showed (its Wave Skip card), how many the tool passed over, how many the
@@ -812,6 +821,11 @@ func runMain() -> Never {
         exit(0)
     }
 
+    // --prune: the pictures of complete readings taken out of finished runs (Prune.swift).
+    if let folder = options.prune {
+        prune(folder, olderThan: options.pruneOlderThan, dryRun: options.dryRun)
+        exit(0)
+    }
     if let folder = options.mend {
         mendCommand(folder, dryRun: options.dryRun)
         exit(0)
