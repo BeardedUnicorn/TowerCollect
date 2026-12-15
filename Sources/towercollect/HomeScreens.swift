@@ -289,7 +289,7 @@ func goToHomeTab(_ wanted: HomeTab, taps limit: Int = 10) -> (look: Look?, why: 
             taps += 1
             waits = 0
             if environment["TOWER_DRIVE_DEBUG"] != nil { FileHandle.standardError.write("home: \(why)\n".data(using: .utf8)!) }
-            tap(pointIn(seen.window, fx: across, fy: down), wait: 0.9)
+            tap(pointIn(seen.window, fx: across, fy: down), wait: 0.9, purpose: .menu)
         }
     }
     return (nil, stopRequested ? "stopped" : kept(last, "the game's window could not be read"))

@@ -109,21 +109,29 @@ down to the list (`--keep-stats-every`), and one whose rows were not all read.
 
 Every look comes in, and every tap, burst, drag and turn of the wheel goes out, by one door
 (`GameIO.swift`, since 2026-12-14). Each thing sent is a line of `taps.jsonl` in the run's folder:
-when, its `kind`, what it was for (`purpose`: `step` for a tab or a close button, and by name the
-ones that spend or end something: `ticket`, `surrender`, `retry`, `start`, `upgrade`, `gem`,
-`demon`, `speed`, `list`), where in the window (`across`, `down`), how many clicks, the wave's
-title, and whether it was `sent`.
+when, its `kind`, what it was for (`purpose`), where in the window (`across`, `down`), how many
+clicks, the wave's title, and whether it was `sent`. The purposes: the ones that spend something,
+end something or start a battle (`ticket`, `surrender`, `retry`, `start`, `upgrade`, `gem`,
+`demon`), and the steps on the way by what they are steps of (`modal`: the Tier / Wave modal's
+tile, tabs and X; `close`: a pop-up or a box closed; `info`: something opened only to be read;
+`menu`: the game's menus, the main menu, a card preset, the tournament's screen; `panel`: the
+upgrade panel's tabs and multiplier; `speed`; `list`; `survey`: the Workshop survey's). `step` is
+a probe's tap.
 
 `./capture --observe` is the run that drives the game with nothing sent: it goes through every
 step, and each tap it would make is written down as not sent. The game does not answer a tap it
 did not get, so it shows what the tool would do first on each screen it meets, not a battle played.
 
 A test puts a run of screens in the game's place (`withScriptedGame`) and reads the taps back.
-Entering a tournament is held this way (`GameIOTests`): by the trophy and BATTLE with a ticket in
-hand, a ticket bought only at a price read the same twice, none beyond the gems allowed or from a
-box the tool did not open, nothing tapped with a battle in hand. The loops that also read the
-window's picture themselves (the pause at a battle's start, the upgrade panel, the way back) are
-not yet run this way.
+The screens are word lists, or kept pictures of the whole window read as a look reads them; they go
+by a look at a time, or stand until something is sent, as a game answers a tap. Held this way
+(`GameIOTests`): entering a tournament (by the trophy and BATTLE with a ticket in hand, a ticket
+bought only at a price read the same twice, none beyond the gems allowed or from a box the tool
+did not open, nothing tapped with a battle in hand); the way back (the tile tapped on the battle
+screen, nothing on a screen not known, the main menu taken for the end on its second look); RETRY
+(tapped on a battle's box, never on a tournament's); a battle's start (one in hand is paused and
+none started, BATTLE tapped once from the main menu when a battle was asked for); and buying an
+upgrade (no more clicks on the card than the visit had left, and none under the cash held).
 
 ### Making room
 

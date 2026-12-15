@@ -19,10 +19,25 @@
 import CoreGraphics
 import Foundation
 
-/// What a tap is for. The ones that spend something, end something or start a battle are named;
-/// the rest are steps on the way (a tab, a close button, a card's name).
+/// What a tap is for. The ones that spend something, end something or start a battle are named,
+/// and so are the steps on the way, by what they are steps of. `step` is what is left: a probe's
+/// tap, or one nothing here names.
 enum TapPurpose: String, Sendable {
     case step
+    /// The Tier / Wave modal: its tile, its two tabs, its X.
+    case modal
+    /// A pop-up or a box closed (its X, its OK, a Cancel, a tap outside it).
+    case close
+    /// Something opened to be read, and nothing else: an upgrade's info, All Coins Bonuses, the
+    /// perks, ROUND STATS, a tournament's heat.
+    case info
+    /// The game's own menus out of a battle's play: its menu button and EXIT BATTLE, the main
+    /// menu's tier and pages, a card preset, the tournament's screen.
+    case menu
+    /// The upgrade panel's tabs and its multiplier.
+    case panel
+    /// The Workshop survey's taps, each allowed by its own verdict (WorkshopGuard.swift).
+    case survey
     /// Buying a tournament ticket: gems are spent.
     case ticket
     /// Surrender, in the game's exit box: the battle ends.
@@ -57,26 +72,37 @@ struct TapRecord: Equatable, Sendable {
 /// Under --observe: the loop runs, and nothing is sent to the game.
 nonisolated(unsafe) var observeOnly = false
 
-/// A game that is a run of looks, for a test: each `look()` takes the next (the last one stands
-/// when they run out), nothing is sent or waited for, and what was tapped is kept.
+/// A game that is a run of screens, for a test: nothing is sent or waited for, and what was
+/// tapped is kept. The screens go by in one of two ways.
+///   - Each `look()` takes the next (the last one stands when they run out): for a loop that
+///     looks twice at one screen and must be shown two different readings of it.
+///   - `answering`: a screen stands, for every look and every picture taken of it, until
+///     something is sent, and then the next is shown, as a game answers a tap. For the loops that
+///     take the window's picture themselves, any number of times, between their taps.
 final class ScriptedGame: @unchecked Sendable {
     private var looks: [Look]
+    private let answering: Bool
     private(set) var taps: [TapRecord] = []
     private(set) var looked = 0
-    init(_ looks: [Look]) { self.looks = looks }
+    init(_ looks: [Look], answering: Bool = false) { (self.looks, self.answering) = (looks, answering) }
+    /// The screen showing.
+    var showing: Look? { looks.first }
     func look() -> Look? {
         looked += 1
-        return looks.count > 1 ? looks.removeFirst() : looks.first
+        return answering || looks.count <= 1 ? looks.first : looks.removeFirst()
     }
-    func took(_ tap: TapRecord) { taps.append(tap) }
+    func took(_ tap: TapRecord) {
+        taps.append(tap)
+        if answering, looks.count > 1 { looks.removeFirst() }
+    }
 }
 
 /// The game a test has put in the real one's place, while it runs. The driver's alone.
 nonisolated(unsafe) var scriptedGame: ScriptedGame? = nil
 
 /// Runs `body` against a run of looks in place of the game, and gives back what was tapped.
-func withScriptedGame<T>(_ looks: [Look], _ body: () -> T) -> (result: T, taps: [TapRecord], looks: Int) {
-    let game = ScriptedGame(looks)
+func withScriptedGame<T>(_ looks: [Look], answering: Bool = false, _ body: () -> T) -> (result: T, taps: [TapRecord], looks: Int) {
+    let game = ScriptedGame(looks, answering: answering)
     let before = scriptedGame
     scriptedGame = game
     defer { scriptedGame = before }
@@ -110,4 +136,10 @@ func tapLine(_ record: TapRecord, at: String, title: String?) -> String {
     if let title = title { object["title"] = title }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return "{}" }
     return String(decoding: data, as: UTF8.self)
+}
+
+/// A wait the driver makes for the game to draw: none against a test's game, which has answered.
+func settle(_ seconds: Double) {
+    guard scriptedGame == nil else { return }
+    Thread.sleep(forTimeInterval: seconds)
 }

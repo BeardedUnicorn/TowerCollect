@@ -346,7 +346,7 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     func show(_ tab: HeatTab) -> Look? {
         if heatTab(in: now.words) == tab { return now }
         let word = now.word(tab == .heat ? #"^Heat$"# : #"^Overheat$"#, where: { $0.box.midY < 0.8 && $0.box.midY > 0.6 })
-        tap(word.map { now.point($0) } ?? pointIn(now.window, fx: tab == .heat ? 0.333 : 0.673, fy: 0.269), wait: 0.5)
+        tap(word.map { now.point($0) } ?? pointIn(now.window, fx: tab == .heat ? 0.333 : 0.673, fy: 0.269), wait: 0.5, purpose: .info)
         for attempt in 0..<3 where !stopRequested {
             if attempt > 0 { pause(0.3) }
             guard let seen = look() else { continue }
@@ -367,7 +367,7 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     var closedBy: String? = back(now) ? "it was not in the way" : nil
     for _ in 0..<3 where closedBy == nil && !stopRequested {
         guard let close = now.popUpClose else { break }
-        tap(close, wait: 0.6)
+        tap(close, wait: 0.6, purpose: .close)
         guard let after = look() else { continue }
         now = after
         if back(after) { closedBy = "the modal's X" }
@@ -401,7 +401,7 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
 /// running. The bar is tapped, which opens the heat, and the heat is read and closed.
 func readHeat(from seen: Look, back: (Look) -> Bool) {
     let clock = TimedScope("heat read"); defer { clock.end() }
-    tap(perkBarPoint(seen), wait: 0.7)
+    tap(perkBarPoint(seen), wait: 0.7, purpose: .info)
     guard !stopRequested, let opened = look() else { return }
     if opened.popUp?.popUp.name == tournamentHeatPopUp {
         readHeatModal(opened, overheatToo: !driver.tournament.overheatRead, back: back)
@@ -410,7 +410,7 @@ func readHeat(from seen: Look, back: (Look) -> Bool) {
     // Something else: kept, closed if it is a pop-up the tool knows, and not tried again this run.
     let file = "heat-\(captureStamp().name).png"
     let kept = keepPicture(opened.image, to: "\(outDir)/\(file)")
-    if !back(opened), let close = opened.popUpClose { tap(close, wait: 0.6) }
+    if !back(opened), let close = opened.popUpClose { tap(close, wait: 0.6, purpose: .close) }
     driver.tournament.heatGivenUp = true
     var fields: [String: Any] = ["screen": opened.screen.name, "opened": false]
     if let wave = driver.wave { fields["wave"] = wave }
@@ -583,7 +583,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
     var opened = 0, pressed = 0
     var bought: Int? = nil
     func leave(_ seen: Look) {
-        if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0) }
+        if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0, purpose: .menu) }
     }
     for _ in 0..<20 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
@@ -603,7 +603,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
                 }
             }
             if case .refuse(let why) = ticketVerdict(price: box.price, again: again, allowed: ticketGems, held: gemsBefore, opened: pressed > 0) {
-                tap(seen.point(box.cancel), wait: 0.8)
+                tap(seen.point(box.cancel), wait: 0.8, purpose: .close)
                 if let after = look() { leave(after) }
                 var fields: [String: Any] = ["entered": false, "price": box.price, "allowed": ticketGems]
                 if let again = again, again != box.price { fields["priceAgain"] = again }
@@ -643,7 +643,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
                 continue
             }
             pressed += 1
-            tap(seen.point(battle), wait: 1.2)
+            tap(seen.point(battle), wait: 1.2, purpose: .menu)
             continue
         }
         if seen.screen == .mainMenu {
@@ -653,7 +653,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             guard opened < 3 else { return .failed("the tournament's screen did not open") }
             opened += 1
             gemsBefore = gemsBefore ?? menuGems(in: seen.words)
-            tap(seen.point(open, up: tournamentTrophyAbove), wait: 1.2)
+            tap(seen.point(open, up: tournamentTrophyAbove), wait: 1.2, purpose: .menu)
             continue
         }
         pause(0.5)
@@ -671,7 +671,7 @@ func closeTournamentBox() -> Bool {
         // ROUND STATS left open over the box hides its OK.
         if closePopUp(seen) { continue }
         guard let ok = tournamentBoxOK(in: seen.words) else { pause(0.5); continue }
-        tap(seen.point(ok), wait: 1.5)
+        tap(seen.point(ok), wait: 1.5, purpose: .close)
     }
     return false
 }

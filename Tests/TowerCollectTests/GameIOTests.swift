@@ -29,6 +29,21 @@ private func ticket(_ price: String) -> [(String, Double, Double)] {
 // The battle screen: the tile with its tier over it, the speed in its strip, the health bar.
 private let battle = [("242", 0.11, 0.858), ("x5.0", 0.70, 0.495), ("Tier 5+", 0.58, 0.45), ("Wave 1", 0.582, 0.432), ("29.09B / 29.09B", 0.30, 0.417)]
 
+/// A kept picture of the game's whole window as a screen of a test's game: its words read by the
+/// recogniser, as a look reads them.
+private func screen(_ name: String) throws -> Look {
+    let image = try #require(loadImage("\(testFixtures)/\(name)"))
+    return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image, words: recognise(image))
+}
+
+/// TheTowerSDK's price table for Damage, as in-run-upgrades.ts reads it (`pnpm install`).
+private let damageTable: UpgradeTable = {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../node_modules/@beardedunicorn/thetowersdk/dist/data/workshop/table.json")
+    let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: [String: [String: Any]]] ?? [:]
+    let prices = (0..<6000).compactMap { (root["Damage"]?[String($0)]?["cash"] as? NSNumber)?.doubleValue }
+    return UpgradeTable(upgrades: [UpgradeInfo(key: UpgradeKey(tab: .attack, index: 0), name: "Damage", stat: "Damage", maxLevel: 6000, prices: prices)])
+}()
+
 extension SharedStateTests {
 @Suite struct GameIOTests {
     private func purposes(_ taps: [TapRecord]) -> [TapPurpose] { taps.map(\.purpose) }
@@ -36,8 +51,8 @@ extension SharedStateTests {
     @Test func aTournamentIsEnteredWithATicketInHandByTheTrophyAndItsBattle() {
         let run = withScriptedGame([look(menu), look(tournament), look(battle)]) { enterTournament(ticketGems: 0) }
         #expect(run.result.done && run.result.message?.hasPrefix("entered with a ticket in hand") == true)
-        // The trophy, then the tournament's BATTLE: two steps, and nothing that spends.
-        #expect(purposes(run.taps) == [.step, .step])
+        // The trophy, then the tournament's BATTLE: two taps in the game's menus, and nothing that spends.
+        #expect(purposes(run.taps) == [.menu, .menu])
         #expect(run.taps.allSatisfy { $0.kind == "tap" && !$0.sent })
     }
 
@@ -45,7 +60,7 @@ extension SharedStateTests {
         // The box says 20, and 20 again: bought, and the battle is seen to start.
         let bought = withScriptedGame([look(menu), look(tournament), look(ticket("20")), look(ticket("20")), look(battle)]) { enterTournament(ticketGems: 50) }
         #expect(bought.result.done && bought.result.message?.contains("bought for 20 gems") == true)
-        #expect(purposes(bought.taps) == [.step, .step, .ticket])
+        #expect(purposes(bought.taps) == [.menu, .menu, .ticket])
         // The price tapped is the box's own, where the second look found it.
         #expect(bought.taps.last?.across == 0.633)
         // 20, and then 200 (a digit dropped on the first look): cancelled, nothing spent.
@@ -53,7 +68,7 @@ extension SharedStateTests {
         #expect(!misread.result.done && misread.result.message?.contains("read as 20 gems and then as 200") == true)
         #expect(!purposes(misread.taps).contains(.ticket))
         // The Cancel is what is tapped in its place.
-        #expect(misread.taps.contains { $0.across == 0.362 })
+        #expect(misread.taps.contains { $0.across == 0.362 && $0.purpose == .close })
     }
 
     @Test func noTicketIsBoughtBeyondWhatIsAllowedOrFromABoxTheToolDidNotOpen() {
@@ -82,6 +97,97 @@ extension SharedStateTests {
         observeOnly = false
         #expect(throws: OptionError.self) { _ = try parseOptions(["--no-stats", "--observe"]) }
         #expect((try? parseOptions(["--observe"]))?.observe == true)
+    }
+
+    // MARK: The way back
+
+    @Test func theWayBackTapsTheTileOfTheBattleScreenAndNothingOnAScreenItDoesNotKnow() {
+        driver.menuLooks = 0
+        // The battle screen with nothing over it: the tile is tapped, to open the modal.
+        let home = withScriptedGame([look(battle)]) { findTheWayBack() }
+        #expect(home.result == nil && home.taps.count == 1 && home.taps[0].purpose == .modal)
+        #expect(home.taps[0].across == 0.582)
+        // A screen with a "Wave N" on it and nothing else of the battle's: not known, not tapped.
+        let other = withScriptedGame([look([("Wave 605", 0.5, 0.6), ("Wave 580", 0.5, 0.5), ("BATTLE HISTORY", 0.5, 0.9)])]) { findTheWayBack() }
+        #expect(other.result == nil && other.taps.isEmpty)
+        // The main menu is the battle's end once it is seen twice, and nothing on it is tapped.
+        let ended = withScriptedGame([look(menu)]) { [findTheWayBack(), findTheWayBack()] }
+        #expect(ended.result == [nil, "the game is back at its main menu"] && ended.taps.isEmpty)
+        driver.menuLooks = 0
+    }
+
+    // MARK: RETRY
+
+    @Test func retryIsTappedOnABattlesBoxAndNeverOnATournaments() {
+        let box = [("GAME STATS", 0.5, 0.8), ("Tier 7", 0.5, 0.7), ("Wave 4351", 0.5, 0.65), ("Killed By Boss", 0.5, 0.6), ("RETRY", 0.35, 0.2), ("HOME", 0.65, 0.2)]
+        // The box, and then the battle it starts: one tap, and it is RETRY's.
+        let again = withScriptedGame([look(box), look(battle)], answering: true) { clickRetry() }
+        #expect(again.result && again.taps.map(\.purpose) == [.retry] && again.taps[0].across == 0.35)
+        // A tournament's box has no RETRY (another battle takes a ticket): looked at, and left.
+        let tournamentBox = [("TOURNAMENT STATS", 0.5, 0.8), ("Gold League", 0.5, 0.7), ("Wave 771", 0.5, 0.65), ("currently at rank: 6", 0.5, 0.55), ("More Stats", 0.5, 0.48), ("OK", 0.5, 0.2)]
+        let left = withScriptedGame([look(tournamentBox)], answering: true) { clickRetry() }
+        #expect(!left.result && left.taps.isEmpty && left.looks == 6)
+    }
+
+    // MARK: A battle's start
+
+    @Test func aBattleInHandIsPausedAndNoneIsStarted() throws {
+        recogniser.replace()
+        let was = options
+        defer { options = was; recogniser.replace() }
+        var asked = Options()
+        (asked.autoStart, asked.autoRestart, asked.stats) = (true, true, true)
+        options = asked
+        // The battle screen, standing whatever is sent to it: the speed is clicked down (five
+        // bursts at the most; none where the kept picture's game stood paused already), and
+        // nothing else is tapped: no BATTLE, no RETRY, though both were asked for.
+        let found = try withScriptedGame([screen("upgrade-panel-attack.png")], answering: true) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }
+        #expect(found.taps.count <= 5, "\(found.taps.count) taps")
+        #expect(found.taps.allSatisfy { $0.kind == "burst" && $0.purpose == .speed && $0.count <= burstLimit && !$0.sent })
+    }
+
+    @Test func fromTheMainMenuABattleIsStartedOnlyWhenItWasAskedFor() throws {
+        recogniser.replace()
+        let was = options
+        defer { options = was; recogniser.replace() }
+        var asked = Options()
+        (asked.autoStart, asked.stats) = (true, true)
+        options = asked
+        // The main menu, then the battle its BATTLE starts: one tap that starts a battle, then the pause.
+        let started = try withScriptedGame([screen("main-menu-no-battle.png"), screen("upgrade-panel-attack.png")], answering: true) {
+            pauseAtOnce(app: "The Tower", folder: "", foreground: false)
+        }
+        #expect(started.taps.first?.purpose == .start && started.taps.first?.kind == "tap")
+        #expect(started.taps.filter { $0.purpose == .start }.count == 1)
+        #expect(started.taps.dropFirst().allSatisfy { $0.purpose == .speed })
+    }
+
+    // MARK: Buying an upgrade
+
+    @Test func anUpgradeIsBoughtByNoMoreTapsThanItWasGivenAndNotAtAllUnderTheCashHeld() throws {
+        recogniser.replace()
+        let was = options
+        defer { options = was; recogniser.replace() }
+        let panel = try screen("upgrade-panel-attack.png")
+        let info = try #require(damageTable.upgrades.first)
+        func bought(taps given: Int, held: Double) -> (result: BuyResult, taps: [TapRecord], left: Int) {
+            let state = UpgradeState(table: damageTable, presets: [:], asked: "auto", exportPath: nil)
+            var left = given
+            let buy = PlannedBuy(key: info.key, name: info.name, levels: 3, cost: 0, fromLevel: 0, fromGained: 0, aim: 6000)
+            let run = withScriptedGame([panel], answering: true) { buyLevels(info, buy: buy, state: state, taps: &left, infoAllowed: false, held: held) }
+            return (run.result, run.taps, left)
+        }
+        // The panel as it was kept, standing whatever is sent: the card does not move, so the
+        // buy ends by itself. Whatever it made of the card, nothing was sent but clicks on that
+        // card, no more of them than the visit had left, and what is left is counted down by them.
+        let some = bought(taps: 3, held: 0)
+        let spent = some.taps.filter { $0.purpose == .upgrade }
+        #expect(spent.reduce(0) { $0 + $1.count } <= 3 && spent.reduce(0) { $0 + $1.count } == 3 - some.left)
+        #expect(some.taps.allSatisfy { [.upgrade, .panel, .list, .close].contains($0.purpose) })
+        #expect(some.result.levels == 0)
+        // With more cash held back than there is, no level fits: nothing is clicked on the card.
+        let none = bought(taps: 3, held: 1e30)
+        #expect(none.taps.filter { $0.purpose == .upgrade }.isEmpty && none.left == 3 && none.result.levels == 0)
     }
 }
 }

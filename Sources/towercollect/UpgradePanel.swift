@@ -473,7 +473,7 @@ let upgradeListRegion = CGRect(x: 0, y: 0.04, width: 1, height: 0.28)
 /// look after, with the heading back.
 func closeMultiplierChoices(_ now: (look: Look, panel: UpgradePanelView)) -> (look: Look, panel: UpgradePanelView)? {
     guard now.panel.choices != nil, let at = now.panel.multiplierAt else { return now }
-    tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices closed", in: now.look.window)
+    tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices closed", in: now.look.window, purpose: .panel)
     return panelLook()
 }
 
@@ -489,7 +489,7 @@ func showUpgradeTab(_ tab: UpgradeTab) -> (look: Look, panel: UpgradePanelView)?
         // tap on the icon of the tab that is open folds the panel away: the choices are closed
         // again instead, on the next look.
         guard now.panel.tab != nil else { continue }
-        tapUntilChanged(pointIn(now.look.window, fx: upgradeTabAcross[tab]!, fy: upgradeTabsDown), region: panelHeadingRegion(now.panel), label: "the panel's tab", in: now.look.window)
+        tapUntilChanged(pointIn(now.look.window, fx: upgradeTabAcross[tab]!, fy: upgradeTabsDown), region: panelHeadingRegion(now.panel), label: "the panel's tab", in: now.look.window, purpose: .panel)
     }
     return nil
 }
@@ -499,12 +499,12 @@ func multiplierToX1() -> (look: Look, panel: UpgradePanelView)? {
     for _ in 0..<6 where !stopRequested {
         guard let now = panelLook() else { pause(0.3); continue }
         if let choices = now.panel.choices, let down = now.panel.headingDown {
-            tapUntilChanged(pointIn(now.look.window, fx: choices["x1"] ?? multiplierChoiceAcross["x1"]!, fy: down), region: panelHeadingRegion(now.panel), label: "x1 picked", in: now.look.window)
+            tapUntilChanged(pointIn(now.look.window, fx: choices["x1"] ?? multiplierChoiceAcross["x1"]!, fy: down), region: panelHeadingRegion(now.panel), label: "x1 picked", in: now.look.window, purpose: .panel)
             continue
         }
         if now.panel.multiplier == "x1" { return now }
         guard let at = now.panel.multiplierAt else { return nil }
-        tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices opened", in: now.look.window)
+        tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices opened", in: now.look.window, purpose: .panel)
     }
     return nil
 }

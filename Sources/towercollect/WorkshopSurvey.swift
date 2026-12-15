@@ -476,7 +476,7 @@ final class WorkshopSurvey {
             return false
         }
         clock.tapped()
-        tapUntilChanged(pointIn(seen.look.window, fx: point.across, fy: point.down), region: region, label: label, deadline: 1.0, in: seen.look.window)
+        tapUntilChanged(pointIn(seen.look.window, fx: point.across, fy: point.down), region: region, label: label, deadline: 1.0, in: seen.look.window, purpose: .survey)
         return true
     }
 

@@ -127,7 +127,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
     // the whole window.
     let around = multiplier.word.box.insetBy(dx: -0.02, dy: -0.01).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     let before = picture(of: closed.window).flatMap { regionSignature($0, region: around) }
-    tapUntilChanged(closed.point(multiplier.word), region: around, label: "All Coins Bonuses", deadline: 0.8, in: closed.window)
+    tapUntilChanged(closed.point(multiplier.word), region: around, label: "All Coins Bonuses", deadline: 0.8, in: closed.window, purpose: .info)
     var opened: Look? = nil
     var last: Look? = nil
     for attempt in 0..<2 where !stopRequested {
@@ -141,7 +141,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
         driver.coinBonusesGivenUp = true
         var fields: [String: Any] = ["opened": false]
         if let other = last, keepPicture(other.image, to: "\(outDir)/coin-bonuses-\(stampName).png") { fields["file"] = "coin-bonuses-\(stampName).png" }
-        if let other = last, other.popUp != nil, let close = other.popUpClose { tap(close, wait: 0.4) }
+        if let other = last, other.popUp != nil, let close = other.popUpClose { tap(close, wait: 0.4, purpose: .close) }
         recordEvent("coinBonuses", fields)
         say(warning("a click on the coin multiplier did not open All Coins Bonuses; it is not tried again this run."))
         return
@@ -155,7 +155,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
     if keepPicture(shown.image, to: "\(outDir)/\(file)") { fields["file"] = file }
     var now = shown
     if let before = before, let close = shown.popUpClose {
-        tap(close, wait: 0)
+        tap(close, wait: 0, purpose: .close)
         let back = waitUntil("All Coins Bonuses closed", deadline: 0.8, in: shown.window) { image in
             guard let now = regionSignature(image, region: around) else { return false }
             return (now.distance(to: before) ?? 99) <= 3
@@ -170,7 +170,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
     }
     for _ in 0..<3 where !stopRequested {
         guard now.popUp?.popUp.name == coinBonusesPopUp, let close = now.popUpClose else { break }
-        tap(close, wait: 0.4)
+        tap(close, wait: 0.4, purpose: .close)
         guard let after = look() else { continue }
         now = after
     }

@@ -191,7 +191,7 @@ func closeUpgradeInfo(_ seen: Look, panelBefore: (region: CGRect, signature: Reg
         var still = StillWatch(frames: 2)
         var closest = 99.0, tappedAgain = false
         let tappedAt = Date()
-        tap(close, wait: 0)
+        tap(close, wait: 0, purpose: .close)
         let back = waitUntil("the info pop-up closed", deadline: 1.2, in: seen.window) { image in
             guard let now = regionSignature(image, region: before.region) else { return false }
             let toBefore = now.distance(to: before.signature) ?? 99, toOpen = open.flatMap { now.distance(to: $0) } ?? 99
@@ -199,7 +199,7 @@ func closeUpgradeInfo(_ seen: Look, panelBefore: (region: CGRect, signature: Reg
             // The tap not taken: the strip still as it was with the pop-up up, 0.4 s on.
             if !tappedAgain, toOpen <= 1.5, Date().timeIntervalSince(tappedAt) > 0.4 {
                 tappedAgain = true
-                tap(close, wait: 0)
+                tap(close, wait: 0, purpose: .close)
             }
             return still.saw(now) && toOpen > 3 && toBefore < toOpen
         }
@@ -213,7 +213,7 @@ func closeUpgradeInfo(_ seen: Look, panelBefore: (region: CGRect, signature: Reg
     for _ in 0..<3 where !stopRequested {
         guard now.popUp?.popUp.name == upgradeInfoPopUp else { return now }
         guard let close = now.popUpClose else { return nil }
-        tap(close, wait: 0.4)
+        tap(close, wait: 0.4, purpose: .close)
         guard let after = look() else { continue }
         now = after
     }
@@ -240,7 +240,7 @@ func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: Stri
     // The heading's strip, less the window's edges.
     let heading = panelHeadingRegion(seen.upgradePanel).insetBy(dx: 0.1, dy: 0)
     let before = picture(of: seen.window).flatMap { regionSignature($0, region: heading) }
-    tapUntilChanged(pointIn(seen.window, fx: across, fy: down), region: heading, label: "the info pop-up", deadline: 0.8, in: seen.window)
+    tapUntilChanged(pointIn(seen.window, fx: across, fy: down), region: heading, label: "the info pop-up", deadline: 0.8, in: seen.window, purpose: .info)
     var opened: Look? = nil
     for attempt in 0..<2 where !stopRequested {
         if attempt > 0 { pause(0.25) }

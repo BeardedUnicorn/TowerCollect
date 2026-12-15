@@ -799,7 +799,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     let catalog = perkCatalog()
     // What the screen already says that reads like a perk (a free upgrade's notice) is not the list's.
     let already = Set(first.words.map { $0.text.trimmingCharacters(in: .whitespaces) })
-    tap(opener, wait: 0.7)
+    tap(opener, wait: 0.7, purpose: .info)
     guard !stopRequested, let seen = look() else { return nil }
     if seen.popUp?.popUp.name == tournamentHeatPopUp {
         // A tournament: the bar is the heat's, and the tap opened its modal. There are no perks
@@ -839,7 +839,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         driver.perks.choiceDue = true
         if keepPicture(seen.image, to: "\(outDir)/perk-choice-\(stampName).png") {}
         for attempt in closeAttempts(seen) where !stopRequested {
-            tap(attempt.point, wait: 0.6)
+            tap(attempt.point, wait: 0.6, purpose: .close)
             if let after = look(), back(after) { return PerkListRead([], after: driver.perks.listed) }
         }
         driver.perks.listGivenUp = true
@@ -885,7 +885,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     // it, and the panel gone is watched for on the frames: no look.
     var closedBy: String? = !filmed && back(now) ? "it was not in the way" : nil
     if filmed, let attempt = closeAttempts(seen).first, !stopRequested {
-        tap(attempt.point, wait: 0)
+        tap(attempt.point, wait: 0, purpose: .close)
         if waitUntil("the perk list closed", deadline: 1.0, in: seen.window, { bareBattle($0) }) != nil {
             closedBy = attempt.name
         } else {
@@ -895,7 +895,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     }
     for _ in 0..<2 where closedBy == nil {
         for attempt in closeAttempts(now) where closedBy == nil && !stopRequested {
-            tap(attempt.point, wait: 0.6)
+            tap(attempt.point, wait: 0.6, purpose: .close)
             guard let after = look() else { continue }
             now = after
             if back(after) { closedBy = attempt.name }
@@ -1012,7 +1012,7 @@ func offerPerkChoice(home: Bool = false) {
         for _ in 0..<2 {
             if bareBattle(now) { return true }
             for attempt in closeAttempts(now) where !stopRequested {
-                tap(attempt.point, wait: 0.6)
+                tap(attempt.point, wait: 0.6, purpose: .close)
                 guard let after = look() else { continue }
                 now = after
                 if bareBattle(after) { return true }
@@ -1032,7 +1032,7 @@ func offerPerkChoice(home: Bool = false) {
             break
         }
         guard waiting(now) else { break }
-        tap(perkBarPoint(now), wait: 0.7)
+        tap(perkBarPoint(now), wait: 0.7, purpose: .info)
         guard let opened = look() else { break }
         now = opened
         // The perks already selected, as the panel lists them under its heading now.

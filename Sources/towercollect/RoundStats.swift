@@ -383,7 +383,7 @@ func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool, misrea
 func readRoundStats(from first: Look, verbose: Bool = false) {
     let clock = TimedScope("ROUND STATS read"); defer { clock.end() }
     guard let button = first.word(#"^MORE\s*STATS$"#) else { return }
-    tap(first.point(button), wait: 0.8)
+    tap(first.point(button), wait: 0.8, purpose: .info)
     guard !stopRequested, var now = look() else { return }
     let stampName = captureStamp().name
     var files: [String] = []
@@ -452,7 +452,7 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         guard let seen = look() else { continue }
         if isGameStats(seen.words), !open(seen) { closed = true; break }
         guard let close = seen.popUpClose else { break }
-        tap(close, wait: 0.6)
+        tap(close, wait: 0.6, purpose: .close)
     }
     if !closed, let seen = look() { closed = isGameStats(seen.words) && !open(seen) }
     let misread = read.misread

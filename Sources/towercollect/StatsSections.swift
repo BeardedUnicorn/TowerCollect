@@ -557,7 +557,7 @@ func passDownStats(keep: ((Look, Int) -> Void)? = nil, deferReading: Bool, film:
             guard !stopRequested, let seen = look() else { Thread.sleep(forTimeInterval: 0.3); continue }
             if unreadable(seen) != nil { return nil }
             if !seen.modalOpen { guard openModal() != nil else { return nil }; continue }
-            if seen.onWaveInfo { if let tab = seen.tab(stats: true) { tap(tab) }; continue }
+            if seen.onWaveInfo { if let tab = seen.tab(stats: true) { tap(tab, purpose: .modal) }; continue }
             return seen
         }
         return nil

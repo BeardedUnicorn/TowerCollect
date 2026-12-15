@@ -103,7 +103,7 @@ func openGameMenu() -> Look? {
         if closePopUp(seen) { continue }
         guard case .battle = seen.screen, tapped < 3 else { break }
         tapped += 1
-        tap(pointIn(seen.window, fx: MenuPlace.button.fx, fy: MenuPlace.button.fy), wait: 0.9)
+        tap(pointIn(seen.window, fx: MenuPlace.button.fx, fy: MenuPlace.button.fy), wait: 0.9, purpose: .menu)
     }
     // Kept, to see what was in the way.
     if let last = last {
@@ -117,7 +117,7 @@ func openGameMenu() -> Look? {
 func closeGameMenu() {
     for _ in 0..<3 where !stopRequested {
         guard let seen = look(), exitBattleButton(in: seen.words) != nil else { return }
-        tap(pointIn(seen.window, fx: MenuPlace.button.fx, fy: MenuPlace.button.fy), wait: 0.6)
+        tap(pointIn(seen.window, fx: MenuPlace.button.fx, fy: MenuPlace.button.fy), wait: 0.6, purpose: .menu)
     }
 }
 
@@ -143,7 +143,7 @@ private func seenModalOpen() -> Bool { look()?.modalOpen ?? false }
 
 private func surrenderPaused() -> DriverOutcome {
     guard let menu = openGameMenu(), let exit = exitBattleButton(in: menu.words) else { return .failed("the game's menu did not open") }
-    tap(menu.point(exit), wait: 0.8)
+    tap(menu.point(exit), wait: 0.8, purpose: .menu)
     var asked = false
     for _ in 0..<8 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
@@ -159,7 +159,7 @@ private func surrenderPaused() -> DriverOutcome {
         }
     }
     // Left as it was found: the box closed, the column closed.
-    if let seen = look(), let close = exitBoxClose(in: seen.words) { tap(seen.point(close.title, right: close.right, up: close.up), wait: 0.6) }
+    if let seen = look(), let close = exitBoxClose(in: seen.words) { tap(seen.point(close.title, right: close.right, up: close.up), wait: 0.6, purpose: .close) }
     closeGameMenu()
     return .failed(asked ? "Surrender was tapped and the battle did not end" : "the EXIT BATTLE box did not open")
 }
@@ -194,7 +194,7 @@ func tapCardPreset(_ name: String) -> CardSwitch {
         if cardPresetChosen(button, in: seen.image) { return taps == 0 ? .already : .switched }
         guard taps < 2 else { return .refused }
         taps += 1
-        tap(seen.point(button), wait: 0.9)
+        tap(seen.point(button), wait: 0.9, purpose: .menu)
     }
     return .unread
 }
@@ -344,22 +344,22 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
                 continue
             }
             opened += 1
-            tap(seen.point(button), wait: 0.9)
+            tap(seen.point(button), wait: 0.9, purpose: .menu)
             continue
         }
         let has = dissonantChoice(in: seen.words)
         if let tab = tab, has != tab {
             guard chosen < 3, let word = seen.word(tab.word) else {
                 // Left closed: the X is to the right of the title and above it.
-                if let title = menuWord(#"(?i)^Dissonant\s*Run$"#, in: seen.words, where: { $0.box.midY > 0.5 }) { tap(seen.point(title, right: 0.30, up: 0.10), wait: 0.5) }
+                if let title = menuWord(#"(?i)^Dissonant\s*Run$"#, in: seen.words, where: { $0.box.midY > 0.5 }) { tap(seen.point(title, right: 0.30, up: 0.10), wait: 0.5, purpose: .menu) }
                 return .failed("the \(tab.name) tab could not be chosen in the Dissonant Run box")
             }
             chosen += 1
-            tap(seen.point(word), wait: 0.7)
+            tap(seen.point(word), wait: 0.7, purpose: .menu)
             continue
         }
         guard let battle = dissonantBattleButton(in: seen.words) else { pause(0.4); continue }
-        tap(seen.point(battle), wait: 0.2)
+        tap(seen.point(battle), wait: 0.2, purpose: .start)
         let name = (has ?? tab)?.name
         remoteFacts.withLock { $0.dissonant = name ?? "on" }
         return .did(name.map { "\($0) disabled" } ?? "the tab the game had")

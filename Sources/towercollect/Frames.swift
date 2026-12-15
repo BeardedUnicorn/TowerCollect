@@ -114,10 +114,10 @@ func waitUntilStill(_ label: String, region: CGRect, frames: Int = 2, tolerance:
 /// come to rest: the screen has answered. For a tap whose effect shows in a part of the screen
 /// that is still at rest (a panel's heading, a card's price). Gives up quietly at the deadline
 /// (the look after it says how things stand); it was a fixed wait of 0.25 to 0.4 s.
-func tapUntilChanged(_ point: CGPoint, region: CGRect, label: String, deadline: Double = 0.6, in window: GameWindow? = nil) {
+func tapUntilChanged(_ point: CGPoint, region: CGRect, label: String, deadline: Double = 0.6, in window: GameWindow? = nil, purpose: TapPurpose = .step) {
     let window = window ?? clickWindow
     let before = window.flatMap { picture(of: $0) }.flatMap { regionSignature($0, region: region) }
-    tap(point, wait: 0)
+    tap(point, wait: 0, purpose: purpose)
     var changed = before == nil
     var still = StillWatch(frames: 2)
     _ = waitUntil("a tap answered: " + label, deadline: deadline, in: window) { image in

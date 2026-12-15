@@ -26,6 +26,8 @@ private let windowFound = Mutex<(owner: String, window: GameWindow, at: UInt64)?
 let windowCacheSeconds = 0.5
 
 func findWindow(owner: String) -> GameWindow? {
+    // (A test's game: the window its screens are of.)
+    if let game = scriptedGame { return game.showing?.window }
     let now = DispatchTime.now().uptimeNanoseconds
     // (Clicks with the real mouse go to the window's place on the screen: they ask every time.)
     if clickMode == .background, let found = windowFound.withLock({ $0 }), found.owner == owner, Double(now - found.at) / 1e9 < windowCacheSeconds { return found.window }
@@ -521,6 +523,8 @@ func reportCamera() {
 }
 /// The game window's picture, in memory.
 func picture(of window: GameWindow) -> CGImage? {
+    // (A test's game: the screen it is showing.)
+    if let game = scriptedGame { return game.showing?.image }
     let image = timed("picture") { camera.picture(of: window) }
     // The window may have gone or changed: it is looked for again next time.
     if image == nil { forgetWindow() }
@@ -768,7 +772,7 @@ func pickTier(_ wanted: Int) {
         stuck = shown.tier == last ? stuck + 1 : 0
         if stuck > 3 { fail("--tier \(wanted): the main menu stays on Tier \(shown.tier). Is Tier \(wanted) unlocked? No battle was started.") }
         last = shown.tier
-        tap(seen.point(shown.word, right: step), wait: 0.5)
+        tap(seen.point(shown.word, right: step), wait: 0.5, purpose: .menu)
     }
     if !stopRequested { fail("--tier \(wanted) could not be picked on the main menu. No battle was started.") }
 }
@@ -782,7 +786,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     // Read anew for each battle. Left unread here (the modal or a pop-up over the control), the
     // set-up reads it.
     speedFoundRead = false
-    guard AXIsProcessTrusted(), foreground || setWindowLocation != nil else { return }
+    guard scriptedGame != nil || (AXIsProcessTrusted() && (foreground || setWindowLocation != nil)) else { return }
     var waiting = false
     var nextStart = Date()
     var unfoldTries = 0
@@ -795,7 +799,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
         if !foreground { clickMode = .background }
         doDriverCommands(at: .waitingForBattle)
         guard let window = findWindow(owner: app), let image = picture(of: window) else {
-            Thread.sleep(forTimeInterval: 0.5)
+            settle(0.5)
             continue
         }
         if let speed = speedInStrip(image) {
@@ -825,9 +829,9 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
                 case .burst(let clicks):
                     // The buttons sit either side of the number.
                     burst(pointIn(window, fx: Double(place.x - 0.075), fy: Double(1 - place.y)), count: clicks)
-                    Thread.sleep(forTimeInterval: 0.25)
+                    settle(0.25)
                 case .look:
-                    Thread.sleep(forTimeInterval: 0.1)
+                    settle(0.1)
                 case .unconfirmed:
                     break checking
                 }
@@ -924,7 +928,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
             fflush(stdout)
         }
-        Thread.sleep(forTimeInterval: 0.2)
+        settle(0.2)
     }
 }
 

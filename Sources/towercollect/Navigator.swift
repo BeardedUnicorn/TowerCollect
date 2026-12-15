@@ -62,13 +62,13 @@ func closeModalQuick() -> CGImage? {
     if bareBattle(now) { return now }
     guard let closeAt = healthPlaces.close, modalShowing(now) else { return carefulClose("the modal's X is not known, or the modal is not what is in front") }
     let point = pointIn(window, fx: Double(closeAt.x), fy: Double(closeAt.y))
-    tap(point, wait: 0)
+    tap(point, wait: 0, purpose: .modal)
     var clicked = Date()
     let closed = waitUntil("the modal closed", deadline: QuickTiming.modalDeadline, in: window) { image in
         if bareBattle(image) { return true }
         // Still showing the modal after a while: the click did not take.
         if Date().timeIntervalSince(clicked) > QuickTiming.clickAgainAfter, modalShowing(image) {
-            tap(point, wait: 0)
+            tap(point, wait: 0, purpose: .modal)
             clicked = Date()
         }
         return false
@@ -100,13 +100,13 @@ func openModalQuick() -> (shot: Screenshot, key: String)? {
     // Bonuses covers it) would take the click, and so would the box a battle ends on.
     guard readHealth(now.image, words: [], mayVote: false).map(tileMayBeClicked) ?? true, tileInSight(now.image) else { return nil }
     let tile = pointIn(window, fx: Double(tileAt.x), fy: Double(tileAt.y))
-    tap(tile, wait: 0)
+    tap(tile, wait: 0, purpose: .modal)
     var clicked = Date()
     guard let opened = waitUntil("the modal opened", deadline: QuickTiming.modalDeadline, in: window, { image in
         if modalShowing(image) { return true }
         if Date().timeIntervalSince(clicked) > QuickTiming.clickAgainAfter,
            readHealth(image, words: [], mayVote: false).map(tileMayBeClicked) ?? false, tileInSight(image) {
-            tap(tile, wait: 0)
+            tap(tile, wait: 0, purpose: .modal)
             clicked = Date()
         }
         return false
@@ -197,12 +197,12 @@ func unfoldUpgradePanel(_ window: GameWindow, why: String) -> Bool {
     defer { clock.end() }
     clickWindow = window
     let icon = pointIn(window, fx: upgradeTabAcross[.attack]!, fy: upgradeTabsDown)
-    tap(icon, wait: 0)
+    tap(icon, wait: 0, purpose: .panel)
     var clicked = Date(), taps = 1
     let opened = waitUntil("the upgrade panel unfolded", deadline: QuickTiming.modalDeadline, in: window) { image in
         if speedInStrip(image) != nil { return true }
         if Date().timeIntervalSince(clicked) > QuickTiming.clickAgainAfter, taps < 2, panelFolded(recogniseParts(image, [foldedBand])) {
-            tap(icon, wait: 0)
+            tap(icon, wait: 0, purpose: .panel)
             clicked = Date()
             taps += 1
         }

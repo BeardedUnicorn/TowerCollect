@@ -352,7 +352,7 @@ func closePopUp(_ seen: Look) -> Bool {
     say(warning("the game's \(open.popUp.name) pop-up is open: closing it."))
     // An upgrade's info says its level: read and logged before it goes.
     if open.popUp.name == upgradeInfoPopUp, let read = UpgradeInfoRead(seen.words) { noteUpgradeInfo(seen, read, why: "found open") }
-    tap(close, wait: 0.5)
+    tap(close, wait: 0.5, purpose: .close)
     return true
 }
 
@@ -457,11 +457,11 @@ func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)
         if let step = speedStep, step > 0 {
             // The size of a step is known: send the rest of the clicks together, then look once.
             sent = max(1, speedClicks(from: speed.value, to: target, step: step))
-            burst(button, count: sent)
+            burst(button, count: sent, purpose: .speed)
             pause(0.25)
         } else {
             sent = 1
-            tap(button, wait: 0.3)
+            tap(button, wait: 0.3, purpose: .speed)
         }
     }
     guard must else { return .unread }
@@ -475,7 +475,7 @@ func openModal() -> Look? {
           missing: "The tool could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
           until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
-        tap(seen.point(tile))
+        tap(seen.point(tile), purpose: .modal)
         return true
     }
 }
@@ -489,7 +489,7 @@ func closeModal() -> Look? {
         guard let title = seen.title else { return false }
         // The X is a third of the window to the right of the title's middle and sits a little
         // higher than the title's own middle line.
-        tap(seen.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012))
+        tap(seen.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012), purpose: .modal)
         return true
     }
 }
@@ -498,7 +498,7 @@ func closeModal() -> Look? {
 func showWaveInfo() -> Bool {
     return nil != bring("switch to the WAVE INFO tab", until: { $0.onWaveInfo }) { seen in
         guard let tab = seen.tab(stats: false) else { return false }
-        tap(tab)
+        tap(tab, purpose: .modal)
         return true
     }
 }
@@ -572,7 +572,7 @@ func showStats(back startBack: Bool = false) -> Look? {
             continue
         }
         if seen.onWaveInfo {
-            if let tab = seen.tab(stats: true) { tap(tab) }
+            if let tab = seen.tab(stats: true) { tap(tab, purpose: .modal) }
             continue
         }
         if statsInView(seen) {
@@ -773,7 +773,7 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
         let limit = Date().addingTimeInterval(2.2)
         while Date() < limit {
             guard !stopRequested else { return nil }
-            tap(point, wait: 0.05)
+            tap(point, wait: 0.05, purpose: .modal)
             taps += 1
             let again = Date().addingTimeInterval(0.5)
             while Date() < again {
@@ -802,7 +802,7 @@ func switchTo(stats: Bool) -> (shot: Screenshot, key: String)? {
         // The tab by a look: where its list stands does not matter, each wave's film starts by
         // flinging it to its top (Home.swift).
         guard let seen = look(), let tab = seen.tab(stats: true) else { return nil }
-        tap(tab)
+        tap(tab, purpose: .modal)
     } else {
         guard showWaveInfo() else { return nil }
     }
@@ -1076,6 +1076,24 @@ func afterWake(slept seconds: Double) {
 /// The name the screen a battle ended on is kept under. With --auto-restart a run has several.
 func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp().name).png" : "battle-ended.png" }
 
+/// Clicks RETRY on the box a battle ended on until the box has gone: true when it has. A panel
+/// left open over the box is closed first. A box with no RETRY (a tournament's) is never tapped,
+/// and stays: false.
+func clickRetry() -> Bool {
+    for _ in 0..<6 where !stopRequested {
+        guard let seen = look() else { pause(0.5); continue }
+        // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
+        if closePopUp(seen) { continue }
+        guard let retry = retryButton(in: seen.words) else {
+            if seen.screen != .battleEnded { return true }
+            pause(0.5)
+            continue
+        }
+        tap(seen.point(retry), wait: 1.2, purpose: .retry)
+    }
+    return false
+}
+
 /// --auto-restart: the battle has ended on its GAME STATS box. Clicks RETRY, waits for the new
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
 func restartBattle() -> Bool {
@@ -1117,13 +1135,7 @@ func restartBattle() -> Bool {
         by = tier.map { "BATTLE on Tier \($0)" } ?? "BATTLE"
         left = true
     }
-    for _ in 0..<6 where !stopRequested && !left {
-        guard let seen = look() else { pause(0.5); continue }
-        // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
-        if closePopUp(seen) { continue }
-        guard let retry = retryButton(in: seen.words) else { left = seen.screen != .battleEnded; if left { break }; pause(0.5); continue }
-        tap(seen.point(retry), wait: 1.2, purpose: .retry)
-    }
+    if !left { left = clickRetry() }
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")
     driver.battles += 1
@@ -1181,12 +1193,12 @@ func findTheWayBack() -> String? {
         // bar, the tile and the speed have dropped below where they are watched for. Opened, and
         // the loop finds the battle screen it knows.
         if panelFolded(seen.words) { unfoldUpgradePanel(seen.window, why: "way back") }
-        else if let tile = seen.tile { tap(seen.point(tile)) }
+        else if let tile = seen.tile { tap(seen.point(tile), purpose: .modal) }
     case .battle:
         // The loop could not tell the tab by its pixels, so no WAVE INFO screenshot has been cut
         // since the screen last changed: bring WAVE INFO up, and the loop takes it from there.
         nothingKnownSince = nil
-        if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab) }
+        if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab, purpose: .modal) }
     case .battleEnded:
         let box = endBox(seen.words) ?? .game
         var seen = seen
@@ -1387,14 +1399,14 @@ func probeClicks() {
     let before = cursor(), frontBefore = front()
     var opened: Bool? = nil, tabs: Bool? = nil, dragged: Bool? = nil, closed: Bool? = nil
     if let seen = look(), !seen.modalOpen, let tile = seen.tile {
-        tap(seen.point(tile), wait: 0.7)
+        tap(seen.point(tile), wait: 0.7, purpose: .modal)
         opened = look()?.modalOpen ?? false
     }
     if var seen = look(), seen.modalOpen {
         let wasOnWaveInfo = seen.onWaveInfo
-        if let tab = seen.tab(stats: wasOnWaveInfo) { tap(tab, wait: 0.7) }
+        if let tab = seen.tab(stats: wasOnWaveInfo) { tap(tab, wait: 0.7, purpose: .modal) }
         tabs = look().map { $0.modalOpen && $0.onWaveInfo != wasOnWaveInfo } ?? false
-        if let now = look(), now.onWaveInfo, let tab = now.tab(stats: true) { tap(tab, wait: 0.7) }
+        if let now = look(), now.onWaveInfo, let tab = now.tab(stats: true) { tap(tab, wait: 0.7, purpose: .modal) }
         // Drag the STATS list and see whether its labels moved. (Its counts change by themselves.)
         func rowPlaces(_ seen: Look) -> String {
             seen.words.filter { firstMatch(#"^[A-Za-z][A-Za-z /]+$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && $0.box.midY < 0.72 }
@@ -1410,7 +1422,7 @@ func probeClicks() {
         }
         if let now = look(), now.modalOpen { probeWindowOrder(now) }
         if let now = look(), let title = now.title {
-            tap(now.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012), wait: 0.7)
+            tap(now.point(title, right: 0.335 + (0.5 - title.box.midX), up: 0.012), wait: 0.7, purpose: .modal)
             closed = !(look()?.modalOpen ?? true)
         }
     }
