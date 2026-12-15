@@ -61,7 +61,8 @@ tools/capture-loop-test.sh
   Keep to that voice in code, tests and commit messages.
 - Test names are sentences that say what holds (`aTicketIsBoughtOnlyAtAPriceReadTwiceTheSame`).
 - A commit says what was wrong and what is now so, and what was not verified.
-- Dates of behaviour changes go in the docs beside the behaviour ("since 2026-12-14").
+- Dates of behaviour changes go in the docs beside the behaviour ("since 2026-12-14"); how it was
+  before goes in `docs/changelog.md`, under the day.
 
 ## Game facts
 

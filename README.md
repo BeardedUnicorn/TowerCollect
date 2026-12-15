@@ -173,6 +173,7 @@ What was one long page is now these, each whole (moved on 2026-12-14, nothing re
 | [The Mac app, the agent and the phone](docs/remote.md) | Setting them up, what each shows and does, the commands, and what the agent says. |
 | [How the game is read](docs/reading.md) | The readers and their checks, what is read each wave, how long things take, and what happens when a reading is incomplete. |
 | [What the tool does to the game](docs/driving.md) | Everything it taps and why: each wave's cycle, gems, starting battles, upgrades, the Workshop survey, perks, tournaments, Demon Mode. |
+| [What it did before](docs/changelog.md) | How things were before a change, by the day it was made. |
 | [Working on it](docs/development.md) | Running it without the game, the tests, what the tool tapped, making room, mending a run. |
 | [TowerCollect and TheTowerSDK](docs/sdk.md) | What comes from the SDK, and what goes to it: fixtures, the handoff, the checks. |
 | [How it is put together](ARCHITECTURE.md) | The parts, how they talk, who owns what, and where a change belongs. |

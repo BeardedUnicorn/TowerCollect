@@ -190,8 +190,7 @@ container and so another app's data (Full Disk Access, or App Data where System 
 macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
 them to TowerCollect once, and sign the app with one identity
 (an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. The
-identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here
-(until 2026-12-14 it was in `tauri.macos.conf.json`, by name, in a public repository). Its **Setup** tab checks each of these
+identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here. Its **Setup** tab checks each of these
 from the app itself, every two seconds while it shows, and opens System Settings at the right
 pane; the app opens on it when a capture would be missing one. It also checks that the agent is
 this app's: an agent started in a terminal, or left running by a TowerCollect that has since quit

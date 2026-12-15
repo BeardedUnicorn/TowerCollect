@@ -1,0 +1,56 @@
+# What it did before
+
+How the tool behaved before a change, by the day the change was made, the newest first. The
+reference (`docs/`) says what is so now, with the day beside it ("since 2026-12-14"); what was so
+until then is moved here, in the words it had there, under the page and the heading it stood
+under. A note that says how to read a file an older run left (a column or an event no longer
+written) stays in `files.md`, beside the file.
+
+## 2026-12-14
+
+- **[remote.md](remote.md), "The Mac app, and the remote: an Android companion"** (the identity the
+  Mac app is signed with)**.** Until 2026-12-14 it was in `tauri.macos.conf.json`, by name, in a public repository.
+
+## 2026-12-11
+
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-11 it was counted in waves shown,
+  and under Wave Skip a tournament shows about one wave number in ten: the Tournament preset's 50
+  came to some 500, and every visit of the tournament of 2026-12-11 18:27 was made when the export
+  was written.
+
+## 2026-12-08
+
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-08 the planned count was tapped
+  whatever it cost: 112 of 4,525 buying visits ended under the $72.6K held, two of them with under
+  $4K left.
+
+## 2026-12-05
+
+- **[driving.md](driving.md), "Gems".** Until 2026-12-05 the tool stayed on STATS: it closed the
+  modal to look only when a gem was due by the game's ten-minute rule, looked again after one
+  minute, then two, four, eight and ten when none was there, and opened STATS again.
+
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-05 a battle was bought for only
+  when the game wrote its export: on the farm of 2026-12-04 the next level was affordable two
+  seconds after each visit, the median, and the cash then waited 36 waves, five minutes, for the
+  next.
+
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-05 Utility was a visit
+  away from Total Enemies, left out of waves too short for it, and Counts was then only read at the
+  ten-wave sweeps: in the tournament of 2026-12-05, with waves of a second and a half, Second Wind
+  was seen eleven waves after the reading before it, and Demon Mode came half a minute after Second
+  Wind.
+
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-05, when the tool stayed
+  on STATS, the modal was kept closed for the watch and STATS, WAVE INFO, Utility, the sweeps, gems
+  and perks waited.
+
+- **[files.md](files.md), "What it writes".** Until 2026-12-05 it was the last look before the title
+  turned, short of the wave's end by up to half a second.
+
+- **[reading.md](reading.md), "More of STATS".** While the tool stayed on STATS, until 2026-12-05,
+  they were Orbs above Total Enemies and the first seven rows of "Coins" below it.
+
+- **[reading.md](reading.md), "The health trace".** Until 2026-12-05 it was an experiment,
+  `--health-trace K,M`, that kept the modal closed for K waves every M and left those waves without
+  rows; the option is refused now.

@@ -95,8 +95,7 @@ from, by glyph, and checked (its rows add up). Whatever other rows share its fra
 and written with the wave as `statsMore` in `readings.jsonl`, keyed `Section/Row`, as the text the
 tab wrote (`"1 [4.2%]"`). Where each wave's film stops for Total Enemies, those are the rows of
 "Killed With Effect Active" above it (Orbs, Death Wave, Black Hole, the bots and the rest), and now
-and then Coins Earned below it. (While the tool stayed on STATS, until 2026-12-05, they were Orbs
-above Total Enemies and the first seven rows of "Coins" below it.) Their figures have no rule to be
+and then Coins Earned below it. Their figures have no rule to be
 held to: they are what was read, unchecked. Every section's rows are in `stats-sections.jsonl`.
 
 ### Names
@@ -382,8 +381,7 @@ survival model assumes each of those.
 At home on the battle screen (see "What the tool does to the game") the bar is read on every
 frame, and every change goes to `health.csv`: the trace is always on, but for the four or five
 seconds of each wave the modal is open for its film. `--no-health-trace` writes the bar once a
-wave instead. (Until 2026-12-05 it was an experiment, `--health-trace K,M`, that kept the modal
-closed for K waves every M and left those waves without rows; the option is refused now.)
+wave instead.
 
 ## Round stats
 

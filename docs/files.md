@@ -63,8 +63,7 @@ shows the wave as soon as its WAVE INFO has been read.
 
 **How exact a count is.** The count is read on the film made as the wave turns, so it holds the
 wave that ended and the first second or two of the next, of a wave of seven to nine seconds at x5.
-(Until 2026-12-05 it was the last look before the title turned, short of the wave's end by up to
-half a second.) `statsCapturedAt` and `waveSeconds` are in the row for anyone who wants to allow
+`statsCapturedAt` and `waveSeconds` are in the row for anyone who wants to allow
 for it.
 
 **A wave number with no row.** With the Wave Skip card about one wave number in five never

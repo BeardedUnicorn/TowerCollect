@@ -136,9 +136,7 @@ while it stays, for gems stacked by the Vault's upgrade). The gem counter is rea
 a claim it bears out is `"confirmed": true` on the `adGems` line in `events.jsonl`. A battle is
 counted no more gems for a claim than the game pays (six, or two for the floating gem), whatever
 the counter read: it is misread now and then, and quests and guild boxes move it too. The picture the
-claim was made from is kept as `peek-<time>.png`. (Until 2026-12-05 the tool stayed on STATS: it
-closed the modal to look only when a gem was due by the game's ten-minute rule, looked again after
-one minute, then two, four, eight and ten when none was there, and opened STATS again.) The button is only clicked during a battle: the same tile
+claim was made from is kept as `peek-<time>.png`. The button is only clicked during a battle: the same tile
 on the main menu is left alone. It assumes the No Ads purchase: a click claims at once. Without it a click starts an
 advert, which the tool does not know how to sit through.
 
@@ -258,8 +256,7 @@ the cash on hand for it); with the panel's cash unread it stays the plan's own c
 is planned again at the next visit. Should a buy leave the cash under the held all the same (a cash
 misread, a tap that bought more than a level), the log warns, its `upgradeBought` line has how far
 under as `overspent`, and `events.jsonl` has an `upgradeOverspend` line with the stat, `held`,
-`cashBefore`, `cashAfter`, `under`, the taps and the levels counted. (Until 2026-12-08 the planned count was tapped whatever it
-cost: 112 of 4,525 buying visits ended under the $72.6K held, two of them with under $4K left.)
+`cashBefore`, `cashAfter`, `under`, the taps and the levels counted.
 
 **Levels.** The panel shows no levels, so they come from the game's own export, `tool_export.json`
 in its container under `~/Library/Containers` (or where `TOWER_TOOL_EXPORT` says). The game
@@ -340,12 +337,8 @@ could not be read back: with the game running, cash and levels move under the co
 so the tool knows at any moment whether it buys some level of the preset. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
 since the last visit, the panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's
 `"everyWaves"` also holds those visits that many wave numbers apart, as `--upgrades-replay` counts
-them (until 2026-12-11 it was counted in waves shown, and under Wave Skip a tournament shows about one
-wave number in ten: the Tournament preset's 50 came to some 500, and every visit of the tournament of
-2026-12-11 18:27 was made when the export was written);
-`--upgrade-every 0` visits only when the export is written. (Until 2026-12-05 a battle was bought
-for only when the game wrote its export: on the farm of 2026-12-04 the next level was affordable two
-seconds after each visit, the median, and the cash then waited 36 waves, five minutes, for the next.) A battle on a high tier
+them;
+`--upgrade-every 0` visits only when the export is written. A battle on a high tier
 can be over before the game has written its export twice (the T14 pushes of 2026-12-04 lasted 3m56s
 and 5m18s, and were bought for once, at wave 28, and not at all); this buys for it all the same.
 The levels are the last export's (or the workshop's, for a battle seen from its start) with what
@@ -625,13 +618,7 @@ before, so it fired between them (one wave apart, since every wave's film reads 
 first reading already shows fired before the tool was watching (`beforeWatching`). A count read
 lower than the last is held back, as Utility's are, so a misread makes no rise. The closing lines
 list each battle's. This is always on when the tool drives the game: it reads nothing each wave's film does not
-already take.
-
-Until 2026-12-05 Utility was a visit away from Total Enemies, left out of waves too short for it,
-and Counts was then only read at the ten-wave sweeps: in the tournament of 2026-12-05, with waves
-of a second and a half, Second Wind was seen eleven waves after the reading before it, and Demon
-Mode came half a minute after Second Wind. Every wave's film reads Counts now, so a rise is seen at
-the next wave's turn.
+already take. Every wave's film reads Counts, so a rise is seen at the next wave's turn.
 
 **Demon Mode after Second Wind** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
@@ -647,8 +634,7 @@ button is tapped as soon as it is enabled, as before: held for a health it canno
 could be lost with Demon Mode unused. Everything else goes on from home as before: each wave's
 cycle still opens the modal for its four or five seconds, when the bar is out of sight, and an
 upgrade visit pauses the game, so the health cannot fall during it. `demonModeArmed` marks the
-watch's start. (Until 2026-12-05, when the tool stayed on STATS, the modal was kept closed for the
-watch and STATS, WAVE INFO, Utility, the sweeps, gems and perks waited.)
+watch's start.
 
 **At the wave before a boss.** Where the battle's bosses come every 9 waves (Tier 14 and up: WAVE
 INFO shows Boss 100% at waves 9, 18, 27 ...), the button is also tapped, enabled, once the wave
