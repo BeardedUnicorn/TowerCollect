@@ -21,6 +21,19 @@ private func word(_ text: String, across: Double, down: Double, width: Double = 
         #expect(coinMultiplierIn([word("x74,92", across: 0.45, down: 0.55)])?.value == 74.92)
     }
 
+    @Test func theMultiplierReadIntoOneWordWithTheRegenerationIsPlacedByItsOwnPart() throws {
+        // As two kept pictures were read on 2026-12-15 (macOS 27.3): the word is 0.280 to 0.482 across and its
+        // middle is the coin's side of the regeneration, not the multiplier's.
+        for text in ["3.49K/s (C) x194.11", "2.45K/s (C) ×194.11"] {
+            let read = try #require(coinMultiplierIn([word(text, across: 0.381, down: 0.549, width: 0.202)]))
+            #expect(read.text == "x194.11" && read.value == 194.11)
+            // What is tapped to open All Coins Bonuses is the multiplier: its ink is 0.415 to 0.482.
+            #expect(abs(read.word.box.midX - 0.4485) < 0.01 && read.word.box.minX > 0.40)
+        }
+        // A figure of its form in a long word is still not it when its own part stands elsewhere.
+        #expect(coinMultiplierIn([word("x194.11 3.49K/s (C)", across: 0.45, down: 0.549, width: 0.30)]) == nil)
+    }
+
     @Test func theOtherFiguresWrittenLikeItAreNot() {
         // The speed, a card's figure, the panel's x1, the main menu's total, an info pop-up's row.
         #expect(coinMultiplierIn([word("x5.0", across: 0.70, down: 0.505)]) == nil)

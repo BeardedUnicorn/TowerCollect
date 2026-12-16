@@ -29,6 +29,11 @@ written) stays in `files.md`, beside the file.
   ROUND: the menu was opened, not recognised, closed and opened again, and the command failed with
   "the game's menu did not open" (2026-12-13 22:51 and 22:52 at waves 1 and 2; 2026-12-15 19:53 at wave 1, with
   a tournament open). The menu was left open over the battle.
+- **[reading.md](reading.md), "The coin multiplier and All Coins Bonuses".** Until 2026-12-15 the
+  multiplier was placed by the middle of the word it was read in. Read into one word with the
+  health regeneration, it was passed over: the set-up of 2026-12-14 22:17 said "the coin multiplier
+  was not read on the battle screen" and went without All Coins Bonuses. Ten other set-ups since
+  2026-12-05 said the same (some 136 read it); their cause was not looked into one by one.
 
 ## 2026-12-14
 

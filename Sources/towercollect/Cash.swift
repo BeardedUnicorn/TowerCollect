@@ -143,15 +143,24 @@ let coinMultiplierDown = 0.53...0.565
 /// the x-figure in its box on a battle screen with nothing over it. The coin drawn before it now
 /// and then comes back as a letter of the word ("@ x194.25"): the last part is taken. Nil when the
 /// modal or a pop-up is over it.
+///
+/// The figure is placed by its own share of the word, and the word given back is that share: the
+/// recogniser now and then reads the health regeneration, the coin and the multiplier as one word
+/// ("3.49K/s (C) x194.11", its middle 0.381 across). Placed by that middle the multiplier was
+/// passed over, as at the set-up of 2026-12-14 22:17, and a click there would have missed it.
 func coinMultiplierIn(_ words: [Word]) -> (text: String, value: Double, word: Word)? {
     for word in words {
-        let across = Double(word.box.midX), down = Double(1 - word.box.midY)
-        guard coinMultiplierAcross.contains(across), coinMultiplierDown.contains(down) else { continue }
-        for part in latin(word.text).split(separator: " ").reversed() {
+        guard coinMultiplierDown.contains(Double(1 - word.box.midY)) else { continue }
+        let whole = latin(word.text)
+        let letter = word.box.width / CGFloat(max(1, whole.count))
+        for part in whole.split(separator: " ").reversed() {
+            let box = CGRect(x: word.box.minX + letter * CGFloat(whole.distance(from: whole.startIndex, to: part.startIndex)), y: word.box.minY,
+                             width: letter * CGFloat(part.count), height: word.box.height)
+            guard coinMultiplierAcross.contains(Double(box.midX)) else { continue }
             let text = String(part)
             // Two decimals, as the game writes it: "x5.0" is the speed's form, not this one.
             guard firstMatch(#"^[xX]\d+[.,]\d{2}$"#, in: text) != nil, let value = speedValue(of: text) else { continue }
-            return ("x" + String(text.dropFirst()).replacingOccurrences(of: ",", with: "."), value, word)
+            return ("x" + String(text.dropFirst()).replacingOccurrences(of: ",", with: "."), value, Word(text: text, box: box, confidence: word.confidence))
         }
     }
     return nil

@@ -258,6 +258,8 @@ coin perk taken and raised, so when the tool drives the game it is read at each 
 is paused with the modal closed, and goes on every row of the battle as `coinMultiplier`. After
 that it is read once a wave at home, with the tower strip, and on every other look at the bare
 battle screen: a different figure read twice running is a `coinMultiplierChanged` event (`from`, `to`, `wave`).
+The recogniser now and then joins it to the health regeneration left of it ("3.49K/s (C) x194.11"):
+since 2026-12-15 it is placed, and clicked, by its own part of such a word.
 
 At the same set-up, once a battle, a click on the multiplier opens the game's All Coins Bonuses
 pop-up: a row for each thing that multiplies coins ("Disable ads x1.50", "Starter pack x2.00", a
