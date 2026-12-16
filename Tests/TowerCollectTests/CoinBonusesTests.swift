@@ -106,4 +106,75 @@ extension SharedStateTests {
         #expect(coinMultiplierIn(recognise(image))?.text == "x194.11")
     }
 }
+
+/// The second look the set-up takes when the first does not give the multiplier, on a scripted game.
+@Suite struct CoinMultiplierAtSetUpTests {
+    /// The battle screen's words, with no multiplier among them.
+    private let battle = [word("x0.0", across: 0.70, down: 0.505), word("Tier 7", across: 0.55, down: 0.548),
+                          word("Wave 3658", across: 0.61, down: 0.568), word("2.39T / 910.18B", across: 0.30, down: 0.583)]
+    private let multiplier = word("x250.59", across: 0.45, down: 0.549)
+
+    private func look(_ words: [Word], _ image: CGImage? = nil) -> Look {
+        let blank = CGContext(data: nil, width: 64, height: 96, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image ?? blank, words: words)
+    }
+    private func keptBattleScreen() throws -> CGImage {
+        try #require(loadImage(URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/upgrade-panel-greyed-health.png").path))
+    }
+
+    @Test func oneLookIsEnoughWhenItShowsTheMultiplier() {
+        let run = withScriptedGame([look(battle)]) { coinMultiplierAtSetUp(look(battle + [multiplier])) }
+        #expect(run.result.read?.text == "x250.59" && run.looks == 0 && run.taps.isEmpty)
+    }
+
+    @Test func aMultiplierMissedOnTheFirstLookIsReadOnTheSecond() {
+        let run = withScriptedGame([look(battle + [multiplier])]) { coinMultiplierAtSetUp(look(battle)) }
+        #expect(run.result.read?.text == "x250.59" && run.looks == 1 && run.taps.isEmpty)
+        // The look given back is the one it was read on: its window is the one clicked.
+        #expect(coinMultiplierIn(run.result.seen.words) != nil)
+    }
+
+    @Test func aMultiplierMissedOnBothWholeLooksIsReadFromThePanelByItself() throws {
+        let was = driver.coinMultiplier
+        defer { driver.coinMultiplier = was }
+        driver.coinMultiplier.newBattle()
+        // The picture shows x194.11, and the words of the whole window are without it.
+        let image = try keptBattleScreen()
+        let run = withScriptedGame([look(battle, image)]) { coinMultiplierAtSetUp(look(battle, image)) }
+        let read = try #require(run.result.read)
+        #expect(read.text == "x194.11" && run.looks == 1 && run.taps.isEmpty)
+        // Placed in the whole window, for the click; and it is the battle's multiplier from here on.
+        #expect(abs(read.word.box.midX - 0.4485) < 0.015 && coinMultiplierDown.contains(Double(1 - read.word.box.midY)))
+        #expect(driver.coinMultiplier.text == "x194.11")
+    }
+
+    @Test func underAPopUpThePanelIsNotReadByItself() throws {
+        // The figure can be made out in the picture, and a click there would be the pop-up's.
+        let under = look(battle + [word("All Coins Bonuses", across: 0.5, down: 0.30, width: 0.3)], try keptBattleScreen())
+        let run = withScriptedGame([under]) { coinMultiplierAtSetUp(look(battle)) }
+        #expect(run.result.read == nil && run.looks == 1 && run.taps.isEmpty)
+    }
+
+    @Test func aMultiplierNeverReadIsSaidWithAPictureKeptAndNothingTapped() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let before = (outDir, options, driver.coinBonusesGivenUp)
+        defer {
+            (outDir, options, driver.coinBonusesGivenUp) = before
+            try? FileManager.default.removeItem(atPath: folder)
+        }
+        var asked = Options()
+        asked.stats = true
+        (options, outDir, driver.coinBonusesGivenUp) = (asked, folder, false)
+        let run = withScriptedGame([look(battle)]) { readCoinBonusesAtSetUp(look(battle)) }
+        pictureWriter.drain()
+        #expect(run.looks == 1 && run.taps.isEmpty)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".png") }
+        #expect(kept.count == 1 && kept.first?.hasPrefix("coin-multiplier-not-read-") == true)
+        // A battle's miss is that battle's: the next set-up tries again.
+        #expect(!driver.coinBonusesGivenUp)
+    }
+}
 }

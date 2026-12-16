@@ -260,6 +260,10 @@ that it is read once a wave at home, with the tower strip, and on every other lo
 battle screen: a different figure read twice running is a `coinMultiplierChanged` event (`from`, `to`, `wave`).
 The recogniser now and then joins it to the health regeneration left of it ("3.49K/s (C) x194.11"):
 since 2026-12-15 it is placed, and clicked, by its own part of such a word.
+When the set-up's look does not give it, one more is taken (since 2026-12-16): the whole window again, and
+then the panel beside the tile by itself, with nothing over the battle screen. When that does not give it
+either, the capture says so, keeps the picture as `coin-multiplier-not-read-<time>.png`, and goes without
+All Coins Bonuses for that battle.
 
 At the same set-up, once a battle, a click on the multiplier opens the game's All Coins Bonuses
 pop-up: a row for each thing that multiplies coins ("Disable ads x1.50", "Starter pack x2.00", a
