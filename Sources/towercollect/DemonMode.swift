@@ -865,6 +865,8 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     let waited = driver.demon.armedAt.map { Date().timeIntervalSince($0) }
     driver.demon.tapped(after: afterButton?.state)
+    // From here a card swap counts its waves, once the count bears the tap out (CardSwap.swift).
+    driver.cardSwap.tapWave = wave
     var fields: [String: Any] = ["why": due.why, "reason": reason, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,
                                  "buttonAfter": afterButton?.state.rawValue ?? "none", "taps": driver.demon.taps]
     if let wave = wave { fields["wave"] = wave }

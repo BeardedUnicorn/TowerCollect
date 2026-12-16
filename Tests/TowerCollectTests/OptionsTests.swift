@@ -163,6 +163,8 @@ import Testing
         #expect(try parseOptions(["--cards-probe"]).cardsProbe == .any)
         let probe = try parseOptions(["--cards-probe", "boss"])
         #expect(probe.cardsProbe == .boss && !probe.stats && !probe.gems)
+        #expect(try parseOptions(["--card-swap", "Cash, Land Mine Stun"]).cardSwapOnce == CardSwapOrder(out: "Cash", put: "Land Mine Stun"))
+        #expect(refused("--card-swap", "Cash")?.hasPrefix("--card-swap takes two cards") == true)
         #expect(refused("--cards-probe", "elite") == "--cards-probe takes boss or clear, or nothing")
         #expect(refused("--card-preset", "Farm", "--remote") == "--remote does not go with --card-preset")
         #expect(refused("--card-preset", "Farm", "--auto-start") == "--auto-start does not go with --card-preset")

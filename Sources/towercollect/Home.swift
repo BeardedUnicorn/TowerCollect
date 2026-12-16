@@ -641,6 +641,8 @@ func homeDuties() {
     } else if !WavePass.keepsSpeed(at: speedNow()),
               let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {
         lowerGameSpeed(to: speed)
+    } else if recogniser.failure == nil, cardSwapDuty() {
+        // A card swapped after Demon Mode, and the buying that goes before it (CardSwap.swift).
     } else if home.passed == nil, !demonGuardOn, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
         // The wave's WAVE INFO screenshot did not read completely: one more. (Not in a wave passed
         // over, whose WAVE INFO is its own.)

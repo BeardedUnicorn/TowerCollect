@@ -368,6 +368,8 @@ final class Driver: @unchecked Sendable {
     var standingProblem: (text: String, saidAt: Date)? = nil
     /// What the last look showed, and the unknown screens already kept as pictures.
     var screenSeen: Screen? = nil
+    /// The card swapped in this battle once Demon Mode has fired (CardSwap.swift).
+    var cardSwap = CardSwapWatch()
     /// Asked for from the phone, for the next battle the tool starts: its tier (by HOME and the
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil

@@ -21,7 +21,7 @@ private func keptWords(_ name: String) throws -> [Word] {
 }
 
 /// A Cards screen that plays by the game's rules, as far as they are known.
-private final class FakeCards {
+final class FakeCards {
     var presets: [String: Set<String>]
     var names = ["Push", "Farm", "DISSONANT"]
     var preset: String

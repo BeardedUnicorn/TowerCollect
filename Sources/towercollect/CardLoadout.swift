@@ -237,12 +237,13 @@ func surveyCards(preset: String, catalog: CardCatalog) -> (inUse: [String: Bool]
     return nil
 }
 
-/// What a try at one card came to.
-private enum CardTap { case set, unmoved, notFound, lost }
+/// What a try at one card came to. `seen` is whether it is in use, where that was all that was asked.
+enum CardTap: Equatable { case set, unmoved, notFound, lost, seen(Bool) }
 
 /// Brings a card into sight, and taps it once if its tick is not as wanted. `lost` is a screen that
-/// could not be read, or one with another preset in use: nothing more is tapped then.
-private func setCard(_ name: String, inUse wanted: Bool, preset: String, catalog: CardCatalog) -> CardTap {
+/// could not be read, or one with another preset in use: nothing more is tapped then. With `wanted` nil
+/// nothing is tapped at all: the card is found, and whether it is in use is given.
+func setCard(_ name: String, inUse wanted: Bool?, preset: String, catalog: CardCatalog) -> CardTap {
     guard let place = cardNamed(name, in: catalog)?.place else { return .notFound }
     var tapped = false, after = 0, unread = 0, ends = 0
     var step = CardPlace.drag, lastWay: Bool? = nil
@@ -257,6 +258,7 @@ private func setCard(_ name: String, inUse wanted: Bool, preset: String, catalog
         guard presetNameKey(current) == presetNameKey(preset) else { return .lost }
         let card = screen.cards.first { $0.name == name }
         if let card = card, let inUse = card.inUse {
+            guard let wanted = wanted else { return .seen(inUse) }
             if inUse == wanted { return .set }
             if tapped {
                 // The game may still be drawing the tick. Looked at again, never tapped again.
@@ -319,7 +321,7 @@ func equipCards(_ set: CardSet, catalog: CardCatalog) -> CardLoadout {
                 if wanted { result.put.append(name) } else { result.out.append(name) }
             case .unmoved:
                 if wanted { refused.insert(name) }
-            case .notFound:
+            case .notFound, .seen:
                 // The next reading of the list says what is wrong.
                 continue
             case .lost:
@@ -372,8 +374,10 @@ func keepCardsBefore(_ before: CardsBefore?) {
 /// worth more than a night with none. What went wrong is said, and kept as an event (`cardsSet`).
 func prepareCards(dissonant kind: String?) -> Bool {
     guard !observeOnly, !stopRequested else { return false }
-    guard let kind = kind else { return goBackToCards() }
-    return setDissonantCards(kind).moved
+    // A card the last battle swapped is put back first, whatever comes next (CardSwap.swift).
+    let undone = undoCardSwap()
+    guard let kind = kind else { return goBackToCards() || undone }
+    return setDissonantCards(kind).moved || undone
 }
 
 /// The cards for a Dissonant run of a kind, set from the main menu, and said. `moved` is whether the

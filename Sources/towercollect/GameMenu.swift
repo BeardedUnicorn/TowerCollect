@@ -354,6 +354,7 @@ func dissonantCardsNote() -> String? {
 func leaveForHome() -> String? {
     guard options.stats, driver.screenSeen == .battleEnded || (driver.screenSeen == .mainMenu && driver.endedByTool), !driver.tournament.isTournament, !stopRequested else { return nil }
     if let why = goToHomeTab(.battle).why { return "the game was not taken to its main menu: \(why)" }
+    _ = undoCardSwap()
     guard let cards = driver.nextCards else { return "the game is at its main menu" }
     driver.nextCards = nil
     remoteFacts.withLock { $0.cardPresetNext = nil }

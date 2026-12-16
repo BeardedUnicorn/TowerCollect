@@ -363,6 +363,8 @@ struct GameExport: Sendable {
     var cardsActive: [Bool] = []
     /// Each card's level, 1 to 7 (0 for one not owned), by the same index (`CardLevel`).
     var cardLevels: [Int] = []
+    /// Whether the player has each card, by the same index (`CardUnlocked`).
+    var cardsOwned: [Bool] = []
     /// Whether each card's mastery is unlocked, by the same index (`CardMasteryUnlocked`).
     var cardsMastery: [Bool] = []
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
@@ -500,6 +502,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     export.tournaments = tournamentsOf(root)
     export.dataVersion = number(field(root, "DataVersion")).map { Int($0) }
     if let active = field(root, "CardActive") as? [Any] { export.cardsActive = active.map { flag($0) ?? false } }
+    if let owned = field(root, "CardUnlocked") as? [Any] { export.cardsOwned = owned.map { flag($0) ?? false } }
     if let levels = field(root, "CardLevel") as? [Any] { export.cardLevels = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let mastery = field(root, "CardMasteryUnlocked") as? [Any] { export.cardsMastery = mastery.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
@@ -786,6 +789,8 @@ struct UpgradePreset: Sendable, Equatable {
     var dissonant: DissonantTab? = nil
     /// The cards those runs are played with, when it says.
     var cards: CardSet? = nil
+    /// The card swapped in its battles once Demon Mode has fired, when it says (CardSwap.swift).
+    var afterDemonMode: CardSwapOrder? = nil
     /// Other card presets this one is also bought by under "auto", beside the one of its own name.
     var cardPresets: [String] = []
     /// How far ahead free upgrades are counted on: levels a stat is expected to get free within
@@ -821,7 +826,7 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "cards", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "cards", "afterDemonMode", "notes", "why"]
 private let presetEntryKeys: Set<String> = ["stat", "to", "gain", "brackets", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
@@ -885,6 +890,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil) 
         if let set = body["cards"] {
             preset.cards = try parseCardSet(set, preset: name, dissonant: preset.dissonant != nil, catalog: cards)
         }
+        if let swap = body["afterDemonMode"] { preset.afterDemonMode = try parseCardSwap(swap, preset: name, catalog: cards) }
         for answering in preset.dissonant == nil ? [name] + preset.cardPresets : [] {
             let key = presetNameKey(answering)
             if let other = claimed[key], other != name {
@@ -956,6 +962,26 @@ private func parseCardSet(_ value: Any, preset name: String, dissonant: Bool, ca
         cards.append(card)
     }
     return CardSet(preset: into, equip: cards)
+}
+
+/// "afterDemonMode": the card taken out, the card put in, and how many waves after Demon Mode.
+private func parseCardSwap(_ value: Any, preset name: String, catalog: CardCatalog?) throws -> CardSwapOrder {
+    guard let body = value as? [String: Any], unknownKeys(body, known: ["out", "in", "waves", "notes", "why"]).isEmpty,
+          let out = (body["out"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !out.isEmpty,
+          let put = (body["in"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !put.isEmpty else {
+        throw UpgradeError("preset \(name): afterDemonMode has the card to take out (\"out\"), the card to put in (\"in\") and, if wanted, how many waves after (\"waves\")")
+    }
+    var order = CardSwapOrder(out: out, put: put)
+    if let waves = body["waves"] {
+        guard let count = number(waves), count >= 0, count == count.rounded() else { throw UpgradeError("preset \(name): afterDemonMode's \"waves\" is a whole number of waves, 0 or more") }
+        order.waves = Int(count)
+    }
+    if let why = order.refusal(catalog) { throw UpgradeError("preset \(name): afterDemonMode: \(why)") }
+    if let catalog = catalog {
+        order.out = catalog.index(of: out).flatMap(catalog.name(of:)) ?? out
+        order.put = catalog.index(of: put).flatMap(catalog.name(of:)) ?? put
+    }
+    return order
 }
 
 func loadPresets(_ path: String = upgradePresetsPath, table: UpgradeTable) throws -> [String: UpgradePreset] {

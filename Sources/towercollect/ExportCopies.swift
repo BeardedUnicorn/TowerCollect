@@ -182,6 +182,8 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         guard let export = readGameExport("\(outDir)/\(copy.file)") else { break }
         // Whether the card preset in use has Second Wind and Demon Mode (DemonMode.swift).
         noteCardsInUse(export, ageSeconds: copy.ageSeconds)
+        // And whether the cards to be swapped after Demon Mode can be (CardSwap.swift).
+        if copy.ageSeconds <= Int(exportStaleAfter) { driver.cardSwap.note(export, catalog: cardCatalog) }
         // A rewrite of the battle under way lists the perks it has taken: the bar's count is
         // set beside it. (With --upgrades the export has been read already; this is then a no-op.)
         if copy.why == .rewrite, exportBelongs(export, battleBegan: nil, tier: nil, wave: driver.waveNow) {

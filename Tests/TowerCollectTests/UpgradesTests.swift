@@ -441,7 +441,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: brackets, fromWave, gain, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: afterDemonMode, bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.

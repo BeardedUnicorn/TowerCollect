@@ -1134,7 +1134,8 @@ func restartBattle() -> Bool {
         }
     }
     // (A Dissonant run is started from the main menu each time: RETRY is not known to keep the kind.)
-    if !left, atMenu || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil {
+    // (So is one after a battle a card was swapped in: RETRY would start it on the swapped cards.)
+    if !left, atMenu || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil || cardsSwapped() != nil {
         // Asked for from the phone: another tier, or another card preset, and both are the main
         // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).
@@ -1163,6 +1164,7 @@ func restartBattle() -> Bool {
     driver.wavesUnseenThisBattle = 0
     // Before the new battle's export is read: it says the new battle's cards.
     driver.demon.newBattle()
+    driver.cardSwap = CardSwapWatch()
     driver.coinMultiplier.newBattle()
     driver.towerStats.newBattle()
     driver.upgradeMaps = [:]

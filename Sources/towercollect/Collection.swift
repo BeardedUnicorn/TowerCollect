@@ -139,6 +139,8 @@ func leanFilmDue(tile: Int) -> Bool {
     let now = driver.waveNow ?? filmed
     if tile < filmed || tile > now + 10 { return true }
     if options.demonOnSecondWind, !driver.demon.isOff, driver.demon.taps == 0 { return true }
+    // Tapped, and a card swap waits for the count to say so.
+    if driver.demon.tapUnconfirmed != nil, cardSwapOrder != nil { return true }
     if let next = collection.nextFilm, tile >= next { return true }
     if collection.nextFilm == nil { return true }
     return false

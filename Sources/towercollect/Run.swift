@@ -414,6 +414,7 @@ func runStats() -> Never {
             // (Slowed for the last battle's watch, the game still goes at x1: set from home.)
             if driver.demon.slowedFrom != nil { driver.speedOwed = true }
             driver.demon.newBattle()
+            driver.cardSwap = CardSwapWatch()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()
             driver.towerStats.newBattle()
@@ -440,6 +441,7 @@ func runStats() -> Never {
             sayStanding(warning("the battle screen is not showing. Waiting for it."))
         }
         guard let why = findTheWayBack() else { return false }
+        sayCardSwapAtTheEnd()
         if driver.screenSeen == .battleEnded, driver.tournament.isTournament {
             // A tournament the tool entered from a farm: its box is closed by OK (its rank recorded
             // first), and the farm started again; so is one entered from the main menu, with
@@ -457,6 +459,13 @@ func runStats() -> Never {
                     return false
                 }
                 print(timePrefix(stamp()) + paint("The TOURNAMENT STATS box did not close for the main menu. Stopping.", .bold, .yellow))
+                return true
+            }
+            // A card swapped in the battle is put back at once (the player's choice of 2026-12-16): the one
+            // thing the box is closed for here.
+            if cardsSwapped() != nil {
+                print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Its box is closed, to put the swapped card back. Another tournament battle takes a ticket, so none is started.", .bold, .yellow))
+                putBackAfterTournament()
                 return true
             }
             print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so nothing is tapped. Stopping.", .bold, .yellow))
@@ -1059,6 +1068,7 @@ func runMain() -> Never {
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
     if let tab = options.dissonantCardsOnce { dissonantCardsOnce(tab) }
     if let wanted = options.cardsProbe { probeBattleCards(wanted) }
+    if let order = options.cardSwapOnce { cardSwapOnce(order) }
 
     // --summary-json: a finished run's summary.json (or every run's under a folder of them), without the game.
     if let folder = options.summaryJson {
