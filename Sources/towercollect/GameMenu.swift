@@ -10,6 +10,12 @@
 //     stays open behind a screen opened from it.
 //   - EXIT BATTLE opens a box of that name: "What would you like to do?", Surrender, Go Home.
 //     Surrender ends the battle at once, with no second question, on the GAME STATS box.
+//   - In a battle's first waves the button says END ROUND, its name before the game's update of
+//     2025-12-18 (seen at waves 1 and 2, on 2026-12-13 22:51 and 2026-12-15 19:53; EXIT BATTLE at
+//     wave 4 and after; where between is not known, so nothing goes by the wave). While a
+//     tournament is open the column has a trophy more, and the button stands a row lower. What a
+//     tap on END ROUND shows is not known yet (2026-12-15): Surrender is pressed under a box of
+//     either name, the battle's end is taken as it comes, and anything else is kept as a picture.
 //   - GAME STATS has RETRY and HOME. HOME goes to the main menu, whose bar along the bottom has
 //     no words either: battle, workshop, cards, modules, labs, shop. Every other screen out of a
 //     battle, and the way from each to a tab of the bar, is HomeScreens.swift's (2026-12-14).
@@ -32,21 +38,34 @@ private func menuWord(_ pattern: String, in words: [Word], where test: (Word) ->
     words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
 }
 
-/// The open column's EXIT BATTLE button: at the right edge. (The box it opens has the same
-/// words for its title, in the middle.)
+/// The two names the game has for leaving a battle: the button's, and its box's title.
+private let exitNames = #"(?i)^(EXIT\s*BATTLE|END\s*ROUND)$"#
+
+/// The open column's EXIT BATTLE button (END ROUND in a battle's first waves): at the right edge.
+/// (The box it opens has the same words for its title, in the middle.)
 func exitBattleButton(in words: [Word]) -> Word? {
-    menuWord(#"(?i)^EXIT\s*BATTLE$"#, in: words) { $0.box.midX > 0.75 }
+    menuWord(exitNames, in: words) { $0.box.midX > 0.75 }
 }
 
-/// The EXIT BATTLE box's Surrender button: only under the box's own title.
+/// Whether the column's button is the one named END ROUND, whose tap may end the battle by itself.
+func saysEndRound(_ button: Word) -> Bool {
+    firstMatch(#"(?i)^END\s*ROUND$"#, in: button.text.trimmingCharacters(in: .whitespaces)) != nil
+}
+
+/// The exit box's title: one of the two names, in the middle.
+private func exitBoxTitle(in words: [Word]) -> Word? {
+    menuWord(exitNames, in: words) { (0.3...0.7).contains($0.box.midX) }
+}
+
+/// The exit box's Surrender button: only under the box's own title.
 func surrenderButton(in words: [Word]) -> Word? {
-    guard let title = menuWord(#"(?i)^EXIT\s*BATTLE$"#, in: words, where: { (0.3...0.7).contains($0.box.midX) }) else { return nil }
+    guard let title = exitBoxTitle(in: words) else { return nil }
     return menuWord(#"(?i)^Surrender$"#, in: words) { $0.box.midY < title.box.midY }
 }
 
-/// Where the EXIT BATTLE box's X is, from its title: to the right and a little above.
+/// Where the exit box's X is, from its title: to the right and a little above.
 func exitBoxClose(in words: [Word]) -> (right: CGFloat, up: CGFloat, title: Word)? {
-    menuWord(#"(?i)^EXIT\s*BATTLE$"#, in: words, where: { (0.3...0.7).contains($0.box.midX) }).map { (0.273, 0.014, $0) }
+    exitBoxTitle(in: words).map { (0.273, 0.014, $0) }
 }
 
 /// The HOME button of the box a battle ended on.
@@ -121,7 +140,7 @@ func closeGameMenu() {
     }
 }
 
-/// Ends the battle in hand: the menu, EXIT BATTLE, Surrender. Done when GAME STATS shows.
+/// Ends the battle in hand: the menu, EXIT BATTLE (or END ROUND), Surrender. Done when GAME STATS shows.
 ///
 /// The game is paused first (x0.0), unless it stands paused already: nothing goes by behind the
 /// menu while it is worked. If the battle does not end, the speed is put back.
@@ -143,12 +162,15 @@ private func seenModalOpen() -> Bool { look()?.modalOpen ?? false }
 
 private func surrenderPaused() -> DriverOutcome {
     guard let menu = openGameMenu(), let exit = exitBattleButton(in: menu.words) else { return .failed("the game's menu did not open") }
-    tap(menu.point(exit), wait: 0.8, purpose: .menu)
+    let name = saysEndRound(exit) ? "END ROUND" : "EXIT BATTLE"
+    // Once only. What END ROUND does is not known yet: it may end the battle with nothing asked, so
+    // its tap is written down as one that can.
+    tap(menu.point(exit), wait: 0.8, purpose: saysEndRound(exit) ? .surrender : .menu)
     var asked = false
     for _ in 0..<8 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
         if seen.screen == .battleEnded {
-            recordEvent("surrendered", ["by": "remote"])
+            recordEvent("surrendered", ["by": "remote", "button": name])
             return .did("the battle is ended")
         }
         if let surrender = surrenderButton(in: seen.words) {
@@ -158,10 +180,18 @@ private func surrenderPaused() -> DriverOutcome {
             pause(0.5)
         }
     }
+    // What came in the box's place is kept, to be learned from. Nothing on it is pressed.
+    var kept = ""
+    if !asked, !stopRequested, !outDir.isEmpty, let seen = look() {
+        let file = "end-battle-unknown-\(captureStamp().name).png"
+        if writePNG(seen.image, to: "\(outDir)/\(file)") { kept = " (kept as \(file))" }
+        print(timePrefix(stamp()) + warning("\(name) was tapped and no box with Surrender was read\(kept)."))
+    }
     // Left as it was found: the box closed, the column closed.
     if let seen = look(), let close = exitBoxClose(in: seen.words) { tap(seen.point(close.title, right: close.right, up: close.up), wait: 0.6, purpose: .close) }
     closeGameMenu()
-    return .failed(asked ? "Surrender was tapped and the battle did not end" : "the EXIT BATTLE box did not open")
+    return .failed(asked ? "Surrender was tapped and the battle did not end"
+                         : "\(name) was tapped, and no box with Surrender was read\(kept): a box may still be open in the game")
 }
 
 /// To the main menu: from the box a battle ended on by HOME, and from any other screen out of a

@@ -24,6 +24,11 @@ written) stays in `files.md`, beside the file.
   by Farm: its first visits looked for Damage, Critical Factor and Damage / Meter on a tab that
   reads DISABLED, the game paused for 83 to 119 seconds each time. The cards were the player's to
   change before each kind.
+- **[remote.md](remote.md), "end battle"** (and every start that ends the battle in hand)**.** Until
+  2026-12-15 the menu's button was known only as EXIT BATTLE. In a battle's first waves it says END
+  ROUND: the menu was opened, not recognised, closed and opened again, and the command failed with
+  "the game's menu did not open" (2026-12-13 22:51 and 22:52 at waves 1 and 2; 2026-12-15 19:53 at wave 1, with
+  a tournament open). The menu was left open over the battle.
 
 ## 2026-12-14
 

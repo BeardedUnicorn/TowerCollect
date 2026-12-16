@@ -44,7 +44,8 @@ enum TapPurpose: String, Sendable {
     case ticket
     /// The free ticket a tournament gives, claimed: nothing is spent.
     case claim
-    /// Surrender, in the game's exit box: the battle ends.
+    /// Surrender, in the game's exit box: the battle ends. And the menu's END ROUND, which may end
+    /// it by itself.
     case surrender
     /// RETRY on the box a battle ended on, and the main menu's BATTLE: a battle starts.
     case retry, start

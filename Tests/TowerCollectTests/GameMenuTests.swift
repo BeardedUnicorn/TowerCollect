@@ -21,6 +21,31 @@ final class GameMenuTests: XCTestCase {
 
     func testSurrenderElsewhereIsNotTheBoxs() {
         XCTAssertNil(surrenderButton(in: words([("Surrender", 0.361, 0.424)])))
+        // Nor with the menu's own button beside it: the title is in the middle.
+        XCTAssertNil(surrenderButton(in: words([("Surrender", 0.361, 0.424), ("END ROUND", 0.912, 0.564)])))
+    }
+
+    func testTheButtonIsFoundUnderItsOtherNameAndWhereverTheColumnEnds() throws {
+        // A battle's first waves, as kept by the two ends that failed: 2026-12-13 at wave 1, and
+        // 2026-12-15 with a tournament open, whose trophy puts the button a row lower.
+        for (name, down) in [("game-menu-end-round", 0.381), ("game-menu-end-round-tournament", 0.434)] {
+            let image = try XCTUnwrap(loadImage("\(testFixtures)/\(name).png"))
+            let read = recognise(image)
+            let button = try XCTUnwrap(exitBattleButton(in: read), name)
+            XCTAssertTrue(saysEndRound(button), name)
+            XCTAssertEqual(1 - button.box.midY, down, accuracy: 0.01, name)
+            XCTAssertNil(surrenderButton(in: read), name)
+            XCTAssertNil(exitBoxClose(in: read), name)
+        }
+    }
+
+    func testABoxUnderEitherNameHasItsSurrender() {
+        // (No box named END ROUND has been seen yet: what the tool would do with one.)
+        let box = words([("Surrender", 0.361, 0.424), ("What would you like to do?", 0.502, 0.522), ("END ROUND", 0.500, 0.571)])
+        XCTAssertNil(exitBattleButton(in: box))
+        XCTAssertEqual(surrenderButton(in: box)?.text, "Surrender")
+        XCTAssertNotNil(exitBoxClose(in: box))
+        XCTAssertFalse(saysEndRound(words([("EXIT BATTLE", 0.912, 0.564)])[0]))
     }
 
     func testHomeIsOnlyTheEndedBoxs() {

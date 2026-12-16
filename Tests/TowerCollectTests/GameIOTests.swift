@@ -164,6 +164,34 @@ extension SharedStateTests {
         driver.menuLooks = 0
     }
 
+    // MARK: A battle's end
+
+    @Test func aBattleIsEndedUnderEitherNameOfTheMenusButton() {
+        let stats = look([("GAME STATS", 0.5, 0.8), ("Tier 7", 0.5, 0.7), ("Wave 1", 0.5, 0.65), ("Killed By Boss", 0.5, 0.6), ("RETRY", 0.35, 0.2), ("HOME", 0.65, 0.2)])
+        func column(_ name: String) -> Look { look(battle + [(name, 0.912, 0.564)]) }
+        func box(_ title: String) -> Look { look([(title, 0.5, 0.571), ("What would you like to do?", 0.502, 0.522), ("Surrender", 0.361, 0.424), ("Go Home", 0.64, 0.424)]) }
+        // The menu's button, then the box, its Surrender, and the battle's end.
+        let usual = withScriptedGame([look(battle), column("EXIT BATTLE"), box("EXIT BATTLE"), stats], answering: true) { surrenderBattle(paused: true) }
+        #expect(usual.result.done && purposes(usual.taps) == [.menu, .menu, .surrender] && usual.taps[2].across == 0.361)
+        // A battle's first waves: END ROUND, whose tap is written down as one that can end the battle.
+        for title in ["EXIT BATTLE", "END ROUND"] {
+            let early = withScriptedGame([look(battle), column("END ROUND"), box(title), stats], answering: true) { surrenderBattle(paused: true) }
+            #expect(early.result.done && purposes(early.taps) == [.menu, .surrender, .surrender])
+        }
+        // Or it ends with nothing asked: that is the end too, and nothing more is tapped.
+        let atOnce = withScriptedGame([look(battle), column("END ROUND"), stats], answering: true) { surrenderBattle(paused: true) }
+        #expect(atOnce.result.done && purposes(atOnce.taps) == [.menu, .surrender])
+    }
+
+    @Test func aBoxNotKnownAfterEndRoundIsNotAnswered() {
+        let strange = look([("END ROUND", 0.5, 0.571), ("Are you sure?", 0.5, 0.522), ("Yes", 0.361, 0.424), ("No", 0.64, 0.424)])
+        let run = withScriptedGame([look(battle + [("END ROUND", 0.912, 0.564)]), strange], answering: true) { surrenderBattle(paused: true) }
+        #expect(!run.result.done && run.result.message?.contains("END ROUND was tapped, and no box with Surrender was read") == true)
+        // The button once, and the box's X by its title: neither answer.
+        #expect(purposes(run.taps) == [.surrender, .close])
+        #expect(!run.taps.contains { $0.across == 0.361 || $0.across == 0.64 })
+    }
+
     // MARK: RETRY
 
     @Test func retryIsTappedOnABattlesBoxAndNeverOnATournaments() {
