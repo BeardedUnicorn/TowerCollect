@@ -31,7 +31,8 @@ const madeUpWidget: WidgetSummary = {
 };
 
 const madeUpCatalog: Catalog = {
-  cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push'], tier: 1, updatedAt: now,
+  cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push', 'No attack'], tier: 1, updatedAt: now,
+  dissonantPresets: { attack: { upgrades: 'No attack', cards: { in: 'Milestones', equip: ['Health', 'Extra Defense', 'Recovery Package Chance', 'Second Wind', 'Demon Mode', 'Extra Orb', 'Plasma Cannon', 'Slow Aura', 'Wave Skip'] } } },
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
 };

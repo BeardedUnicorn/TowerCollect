@@ -175,11 +175,20 @@ export function Start({ onStarted, roomy = false, expect }: {
       : null);
 
   // What the button starts, and with what, in one line.
-  const upgrades = readUpgradePreset();
+  const chosen = readUpgradePreset();
+  // A Dissonant run is bought for by the preset for its kind, whichever was chosen for usual battles
+  // (one for a Dissonant run, chosen by name, is taken as chosen), and has its own cards set first.
+  const forKinds = kind === 'dissonant' ? catalog?.dissonantPresets ?? null : null;
+  const own = forKinds && dissonant !== 'keep' ? forKinds[dissonant] : undefined;
+  const ownChosen = forKinds && Object.values(forKinds).some((each) => each.upgrades === chosen);
+  const upgrades = own && !ownChosen ? own.upgrades : chosen;
+  // "As last time": which tab that is, the game's own box says as the run is started.
+  const byKind = forKinds !== null && dissonant === 'keep' && !ownChosen;
+  const cardsIn = own?.cards?.in ?? catalog?.cardPreset;
   const summary = [
     kind === 'inHand' ? 'The battle in hand' : kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
-    catalog?.cardPreset ? `${catalog.cardPreset} cards` : null,
-    !now.attached && readWithout().includes('upgrades') ? 'no upgrades bought' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
+    byKind ? 'cards for the tab' : cardsIn ? `${cardsIn} cards` : null,
+    !now.attached && readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
     kind !== 'inHand' ? speedText(speed) : null,
     autoRestart ? 'auto-restart' : 'one battle',
     everyWave ? 'every wave filmed' : null,
@@ -227,6 +236,12 @@ export function Start({ onStarted, roomy = false, expect }: {
                 </button>
               ))}
             </div>
+            {forKinds && (
+              <p className="note under">{own
+                ? <>Upgrades: {upgrades}.{own.cards && <> Cards: {own.cards.in} is set first to {own.cards.equip.join(', ')} (as many as there are slots).</>}</>
+                : byKind ? 'Upgrades and cards: the ones kept for the tab the game has disabled.'
+                : 'No upgrade preset is kept for this tab: the cards are left, and upgrades are bought as in a usual battle.'}</p>
+            )}
           </div>
         )}
         {kind !== 'inHand' && (

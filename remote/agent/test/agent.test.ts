@@ -331,6 +331,13 @@ test('the phone is told the presets there are, before any battle', async () => {
   await agent.leave();
 });
 
+test('the phone is told what each kind of Dissonant run is bought for by and played with', async () => {
+  const attack = { upgrades: 'No attack', cards: { in: 'DISSONANT', equip: ['Health'] } };
+  const { agent, store } = await anAgent(({ machine }) => { machine.forDissonant = { attack }; });
+  assert.deepEqual(store.at('catalog/dissonantPresets'), { attack });
+  await agent.leave();
+});
+
 test('the card presets and the one in use are read from the game\'s export when the agent starts', async () => {
   const { agent, store, machine } = await anAgent(({ machine }) => {
     machine.exported = { found: true, refused: false, ageSeconds: 120, cardPresets: ['Push', 'Farm', 'Tournament'], cardPreset: 'Farm', tournament: { league: 'Gold', joined: false }, gameVersion: 1320 };

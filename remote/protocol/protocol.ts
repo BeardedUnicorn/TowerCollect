@@ -176,6 +176,9 @@ export interface Catalog {
   cardPresets?: string[];
   cardPreset?: string | null;
   upgradePresets?: string[];
+  /// What each kind of Dissonant run is bought for by and played with, by the tab it goes without
+  /// (upgrade-presets.json). Absent where no preset is for one.
+  dissonantPresets?: DissonantPresets | null;
   tier?: number | null;
   /// The account's tournaments, from the game's export.
   tournament?: TournamentStanding | null;
@@ -183,6 +186,11 @@ export interface Catalog {
   tournamentEntry?: boolean;
   updatedAt: number;
 }
+
+/// A Dissonant run's own upgrade preset, and the cards the tool puts into a card preset of the game
+/// for it (`in`), in the order they are wanted. A preset may have no cards: the game's are then left.
+export interface DissonantPreset { upgrades: string; cards?: { in: string; equip: string[] } }
+export type DissonantPresets = Partial<Record<Exclude<DissonantChoice, 'keep'>, DissonantPreset>>;
 
 /// The account's tournaments, as the game's export says them.
 export interface TournamentStanding {

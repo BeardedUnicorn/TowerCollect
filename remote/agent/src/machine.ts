@@ -4,8 +4,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
-import type { RunSummary, TournamentStanding } from '@towercollect/protocol';
-import { cardSwitchSaid, lastWords, presetNames } from './rules.ts';
+import type { DissonantPresets, RunSummary, TournamentStanding } from '@towercollect/protocol';
+import { cardSwitchSaid, dissonantPresets, lastWords, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
 export interface Ended {
@@ -33,6 +33,8 @@ export interface Machine {
   host: string;
   /// The upgrade presets the player has, by name.
   presets(): string[];
+  /// Those of them for Dissonant runs, with their cards; null where there is none.
+  dissonantPresets(): DissonantPresets | null;
   /// The runs there are. Rejects with why they could not be read.
   history(): Promise<RunSummary[]>;
   /// What the game's latest export says of the card presets and tournaments (`--catalog-json`).
@@ -132,6 +134,14 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
         return presetNames(readFileSync(`${repo}/upgrade-presets.json`, 'utf8'));
       } catch {
         return [];
+      }
+    },
+
+    dissonantPresets() {
+      try {
+        return dissonantPresets(readFileSync(`${repo}/upgrade-presets.json`, 'utf8'));
+      } catch {
+        return null;
       }
     },
 

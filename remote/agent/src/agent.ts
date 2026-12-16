@@ -434,8 +434,10 @@ export class Agent {
   private tellPresets() {
     const upgradePresets = this.machine.presets();
     if (upgradePresets.length === 0) return;
-    void this.local.update(branch.catalog, { upgradePresets, updatedAt: this.local.stamp });
-    void this.store.update(branch.catalog, { upgradePresets, updatedAt: this.store.stamp });
+    // (Null takes away what an older file said.)
+    const dissonantPresets = this.machine.dissonantPresets();
+    void this.local.update(branch.catalog, { upgradePresets, dissonantPresets, updatedAt: this.local.stamp });
+    void this.store.update(branch.catalog, { upgradePresets, dissonantPresets, updatedAt: this.store.stamp });
   }
 
   /// How the agent stands, for the Mac app's header (mac/agent).

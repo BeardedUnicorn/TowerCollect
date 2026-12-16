@@ -15,6 +15,7 @@ import {
   type CommandArgs,
   type CommandType,
   type DissonantChoice,
+  type DissonantPresets,
   type CollectAsked,
   type StartKind,
   type StartWhen,
@@ -164,6 +165,26 @@ export function presetNames(json: string): string[] {
   } catch {
     return [];
   }
+}
+
+/// The presets for Dissonant runs, by the tab each goes without, as `parsePresets` reads them; null
+/// where there is none. (What the tool would refuse is left out: the app only shows them.)
+export function dissonantPresets(json: string): DissonantPresets | null {
+  const found: DissonantPresets = {};
+  try {
+    const said = JSON.parse(json) as Record<string, { dissonant?: unknown; cards?: { preset?: unknown; equip?: unknown } } | null>;
+    for (const name of presetNames(json)) {
+      const tab = dissonantAsked(typeof said[name]?.dissonant === 'string' ? (said[name].dissonant as string).trim().toLowerCase() : null);
+      if (!tab || tab === 'keep' || found[tab]) continue;
+      const { preset, equip } = said[name]?.cards ?? {};
+      const cards = typeof preset === 'string' && Array.isArray(equip) && equip.length > 0 && equip.every((each) => typeof each === 'string')
+        ? { cards: { in: preset.trim(), equip: equip as string[] } } : {};
+      found[tab] = { upgrades: name, ...cards };
+    }
+  } catch {
+    return null;
+  }
+  return Object.keys(found).length > 0 ? found : null;
 }
 
 /// The upgrade preset a run is asked to buy by: null for the card preset's own ("auto"). One

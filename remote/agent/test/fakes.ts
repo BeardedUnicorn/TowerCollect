@@ -4,7 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
+import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
@@ -144,6 +144,8 @@ export class FakeMachine implements Machine {
   captures: Array<FakeChild & { args: string[]; again?: { starts: number; reason: string } }> = [];
   viewers: FakeChild[] = [];
   presets() { return this.upgradePresets; }
+  forDissonant: DissonantPresets | null = null;
+  dissonantPresets() { return this.forDissonant; }
   /// What the game's export says (--catalog-json), and how often it was asked.
   exported: ExportCatalog = { found: false, refused: false, cardPresets: [] };
   exportAsks = 0;

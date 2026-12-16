@@ -187,6 +187,28 @@ test('the card preset is changed with no capture running, as long as the Mac is 
   expect(card('DISSONANT').disabled).toBe(true);
 });
 
+test('a Dissonant run says the upgrades and the cards of its own it will have, whatever is chosen for usual battles', () => {
+  localStorage.setItem('towercollect.upgradePreset', 'Farm');
+  localStorage.setItem('towercollect.startKind', 'dissonant');
+  localStorage.setItem('towercollect.dissonant', 'attack');
+  const dissonantPresets = { attack: { upgrades: 'No attack', cards: { in: 'DISSONANT', equip: ['Health', 'Slow Aura'] } } };
+  const catalog = { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'Farm', upgradePresets: ['Farm', 'No attack'], dissonantPresets, tier: 7, updatedAt: now };
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start roomy /></RemoteContext.Provider>);
+  expect(screen.getByText('DISSONANT cards')).toBeTruthy();
+  expect(screen.getByText('No attack upgrades')).toBeTruthy();
+  expect(screen.getByText(/DISSONANT is set first to Health, Slow Aura/)).toBeTruthy();
+  // A tab with none of its own, and the game's own last choice, say so.
+  fireEvent.click(screen.getByRole('button', { name: /^Defense/ }));
+  expect(screen.getByText(/No upgrade preset is kept for this tab/)).toBeTruthy();
+  expect(screen.getByText('Farm upgrades')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'As last time' }));
+  expect(screen.getByText('upgrades for the tab')).toBeTruthy();
+  // And a usual battle goes by what was chosen.
+  fireEvent.click(screen.getByRole('button', { name: 'Battle' }));
+  expect(screen.getByText('Farm upgrades')).toBeTruthy();
+  expect(screen.getByText('Farm cards')).toBeTruthy();
+});
+
 // MARK: - Tournaments
 
 test('a tournament battle is shown by its league, its heat and its rank', () => {

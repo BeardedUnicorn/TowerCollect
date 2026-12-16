@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
-  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, outageNews, outageOverMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
@@ -59,6 +59,13 @@ test("the upgrade presets' names, from the file as the tool reads it", () => {
   assert.deepEqual(presetNames('not json'), []);
   assert.deepEqual(presetNames('[]'), []);
   assert.deepEqual(presetNames('null'), []);
+});
+
+test('the presets for Dissonant runs are known by the tab each goes without, with their cards', () => {
+  const file = { _about: 'x', Farm: { buy: [] }, 'No attack': { dissonant: 'Attack', cards: { preset: 'DISSONANT', equip: ['Health', 'Coins'] }, buy: [] }, 'No utility': { dissonant: 'utility', buy: [] }, Odd: { dissonant: 'orbs', buy: [] } };
+  assert.deepEqual(dissonantPresets(JSON.stringify(file)), { attack: { upgrades: 'No attack', cards: { in: 'DISSONANT', equip: ['Health', 'Coins'] } }, utility: { upgrades: 'No utility' } });
+  assert.equal(dissonantPresets('{"Farm":{"buy":[]}}'), null);
+  assert.equal(dissonantPresets('not json'), null);
 });
 
 test('the upgrade preset a run asks for: one there is, or the card preset decides', () => {

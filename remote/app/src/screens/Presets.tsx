@@ -17,6 +17,7 @@ export function Presets({ roomy = false }: {
   const running = now.running;
   const cards = catalog?.cardPresets ?? [];
   const upgrades = catalog?.upgradePresets ?? [];
+  const forDissonant = !!catalog?.dissonantPresets;
   // With no capture the status is the last run's: the catalog has what the game is on now.
   const cardNow = (running ? status?.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset) ?? null;
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
@@ -78,7 +79,7 @@ export function Presets({ roomy = false }: {
         </Fold>
 
         <Fold startOpen={roomy} label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
-          <p className="note">What the tool buys in a battle. "auto" follows the card preset.</p>
+          <p className="note">What the tool buys in a battle. "auto" follows the card preset.{forDissonant ? ' A Dissonant run has its own for the tab it goes without, whatever is chosen here.' : ''}</p>
           <ul className="choices upgrades">
             {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
               <li key={name}>
