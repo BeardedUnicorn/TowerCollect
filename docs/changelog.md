@@ -19,6 +19,9 @@ written) stays in `files.md`, beside the file.
 - **[files.md](files.md)** (`slept`)**.** Until 2026-12-16 the speed was tried once after a sleep. The window gave
   no picture yet on ten of the eleven sleeps of 2026-12-15, so it was not set, and "Set it by hand" was said
   also where the game was at the highest speed it had.
+- **[reading.md](reading.md), "The coin multiplier and All Coins Bonuses".** Until 2026-12-16 the
+  set-up read the multiplier on one look: missed there, All Coins Bonuses was not read that battle, and
+  no picture was kept of what the look had shown.
 
 ## 2026-12-15
 
@@ -47,7 +50,10 @@ written) stays in `files.md`, beside the file.
   multiplier was placed by the middle of the word it was read in. Read into one word with the
   health regeneration, it was passed over: the set-up of 2026-12-14 22:17 said "the coin multiplier
   was not read on the battle screen" and went without All Coins Bonuses. Ten other set-ups since
-  2026-12-05 said the same (some 136 read it); their cause was not looked into one by one.
+  2026-12-05 said the same (some 141 read it). All eleven joined a battle past wave 1000, where the
+  regeneration is long ("548.57K/s") and runs up to the coin: 11 of 46 such set-ups missed it, and none
+  of 106 earlier in a battle. Looked into on 2026-12-16: kept pictures of five of the eleven runs show
+  the joined word, three more read well a little later, and three runs had no picture to go by.
 
 ## 2026-12-14
 

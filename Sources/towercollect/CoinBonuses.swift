@@ -108,16 +108,39 @@ func noteCoinMultiplier(words: [Word]) {
     }
 }
 
+/// The coin multiplier at the set-up, and the look it was read on: from the look the modal was
+/// closed by, else from one more. The game is paused, so a second picture may well read as the
+/// first did: read whole it is tried again, and then the panel beside the tile is read by itself,
+/// as it is at home. (In the kept pictures of five set-ups that missed the multiplier, the whole
+/// window read it into one word with the regeneration. Read alone, the panel gave the multiplier as
+/// its own word in all six pictures tried: 2026-12-16.) Only on the bare battle screen: under a
+/// pop-up the figure can still be made out, and a click there would be the pop-up's.
+func coinMultiplierAtSetUp(_ closed: Look) -> (seen: Look, read: (text: String, value: Double, word: Word)?) {
+    if let read = coinMultiplierIn(closed.words) { return (closed, read) }
+    timings.add("coin bonuses: the multiplier looked for again", 0)
+    guard let again = look() else { return (closed, nil) }
+    if let read = coinMultiplierIn(again.words) { return (again, read) }
+    guard again.screen == .battle(modal: .none, popUp: nil) else { return (again, nil) }
+    let words = recogniseParts(again.image, [towerStripAndMultiplierRegion])
+    noteCoinMultiplier(words: words)
+    return (again, coinMultiplierIn(words))
+}
+
 /// At the set-up, with the game paused and the modal closed: the coin multiplier the battle
 /// screen shows, then All Coins Bonuses opened by a click on it, read, kept as a picture, recorded
 /// (`coinBonuses`) and closed by its X. Once a battle. If the click opens anything else, or the
 /// pop-up will not close, it is said, the picture kept, and it is not tried again this run.
 func readCoinBonusesAtSetUp(_ closed: Look?) {
-    guard options.stats, !driver.coinBonusesGivenUp, let closed = closed else { return }
+    guard options.stats, !driver.coinBonusesGivenUp, let first = closed else { return }
     let clock = TimedScope("coin bonuses"); defer { clock.end() }
-    // (The multiplier on this look was noted when it was made: `look`.)
-    guard let multiplier = coinMultiplierIn(closed.words) else {
-        say(warning("the coin multiplier was not read on the battle screen: All Coins Bonuses is not read this battle."))
+    // (The multiplier on a look is noted when the look is made: `look`.)
+    let (bare, read) = coinMultiplierAtSetUp(first)
+    guard let multiplier = read else {
+        // What the battle screen showed is kept: of the eleven set-ups that said this from 2026-12-05
+        // to 2026-12-15 none had kept it, and the cause could be shown for some of them only.
+        let file = "coin-multiplier-not-read-\(captureStamp().name).png"
+        let kept = !outDir.isEmpty && keepPicture(bare.image, to: "\(outDir)/\(file)")
+        say(warning("the coin multiplier was not read on the battle screen in two looks: All Coins Bonuses is not read this battle" + (kept ? " (kept as \(file))." : ".")))
         return
     }
     say(paint("✓", .green) + " coin multiplier \(multiplier.text)")
@@ -126,8 +149,8 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
     // part looking as it did again is it gone. Each way was a fixed 0.4 s and up to three looks of
     // the whole window.
     let around = multiplier.word.box.insetBy(dx: -0.02, dy: -0.01).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-    let before = picture(of: closed.window).flatMap { regionSignature($0, region: around) }
-    tapUntilChanged(closed.point(multiplier.word), region: around, label: "All Coins Bonuses", deadline: 0.8, in: closed.window, purpose: .info)
+    let before = picture(of: bare.window).flatMap { regionSignature($0, region: around) }
+    tapUntilChanged(bare.point(multiplier.word), region: around, label: "All Coins Bonuses", deadline: 0.8, in: bare.window, purpose: .info)
     var opened: Look? = nil
     var last: Look? = nil
     for attempt in 0..<2 where !stopRequested {
