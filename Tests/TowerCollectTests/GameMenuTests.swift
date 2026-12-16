@@ -40,12 +40,33 @@ final class GameMenuTests: XCTestCase {
     }
 
     func testABoxUnderEitherNameHasItsSurrender() {
-        // (No box named END ROUND has been seen yet: what the tool would do with one.)
+        // (END ROUND's own box asks otherwise, below; one with a Surrender would be taken too.)
         let box = words([("Surrender", 0.361, 0.424), ("What would you like to do?", 0.502, 0.522), ("END ROUND", 0.500, 0.571)])
         XCTAssertNil(exitBattleButton(in: box))
         XCTAssertEqual(surrenderButton(in: box)?.text, "Surrender")
         XCTAssertNotNil(exitBoxClose(in: box))
         XCTAssertFalse(saysEndRound(words([("EXIT BATTLE", 0.912, 0.564)])[0]))
+    }
+
+    func testEndRoundsBoxIsAnsweredOnlyWhenItAsksToEndTheRound() throws {
+        // The box as it was kept on 2026-12-16 06:58, at wave 1, when nothing on it was known.
+        let read = recognise(try XCTUnwrap(loadImage("\(testFixtures)/game-menu-end-round-box.png")))
+        let box = try XCTUnwrap(endRoundBox(in: read))
+        XCTAssertEqual(box.yes.box.midX, 0.639, accuracy: 0.02)
+        XCTAssertEqual(box.no.box.midX, 0.360, accuracy: 0.02)
+        XCTAssertEqual(1 - box.yes.box.midY, 0.588, accuracy: 0.02)
+        XCTAssertTrue(exitBoxOpen(read))
+        XCTAssertNil(surrenderButton(in: read))
+        // Without its title, with another question, or with an answer missing, it is not that box.
+        let said = [("END ROUND", 0.5, 0.585), ("Are you sure you want to end the", 0.5, 0.538), ("round?", 0.5, 0.512), ("No", 0.36, 0.412), ("Yes", 0.639, 0.412)]
+        XCTAssertNotNil(endRoundBox(in: words(said)))
+        for gone in [0, 1, 3, 4] {
+            var less = said
+            less.remove(at: gone)
+            XCTAssertNil(endRoundBox(in: words(less)), said[gone].0)
+        }
+        XCTAssertNil(endRoundBox(in: words([("END ROUND", 0.5, 0.585), ("Are you sure you want to spend 50 gems?", 0.5, 0.538), ("No", 0.36, 0.412), ("Yes", 0.639, 0.412)])))
+        XCTAssertNil(endRoundBox(in: words([("EXIT BATTLE", 0.5, 0.585)] + said.dropFirst())))
     }
 
     func testHomeIsOnlyTheEndedBoxs() {

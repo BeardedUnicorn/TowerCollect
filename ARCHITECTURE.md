@@ -131,7 +131,7 @@ What stands between a misread screen and a tap that costs something:
 |---|---|---|
 | Any tap | A screen is named from its words before it is acted on; the battle screen needs two signs of itself; an unknown screen is not tapped. | `Screen.swift` `classify`, `battleWitnesses` |
 | A tournament ticket (gems) | Only from a box the tool opened, at a price read the same twice, within the gems allowed (200 at most) and held. | `Tournament.swift` `ticketVerdict`, `enterTournament` |
-| Surrender | Only under the exit box's own title (EXIT BATTLE, or END ROUND); a box not known is not answered; never a tournament's battle. | `GameMenu.swift`; `RemoteCommands.swift` |
+| Surrender | Only under the exit box's own title (EXIT BATTLE's Surrender; END ROUND's Yes, with its question read too); a box not known is not answered; never a tournament's battle, nor a battle the command was not sent in. | `GameMenu.swift`; `RemoteCommands.swift` |
 | In-run upgrades (the battle's cash) | The game paused, each price read before and after, a floor of cash kept, no card with an unread price. | `UpgradePanel.swift` `buyLevels` |
 | A card in the player's presets | Only with the Dissonant run's own preset seen in use in the same look, under the INVENTORY heading, once, its tick looked at after. | `CardLoadout.swift` `equipCards` |
 | The Workshop survey | A verdict for each tap, with zones nothing may tap. | `WorkshopGuard.swift` |

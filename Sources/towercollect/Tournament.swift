@@ -776,6 +776,24 @@ func nextBattleComes(autoRestart: Bool) -> Bool {
     autoRestart || driver.nextTier != nil || driver.nextTournament != nil
 }
 
+/// Whether the run goes on to another battle from the screen a battle ended on: not after End battle.
+/// From the main menu only when the tool ended the battle itself, or a battle was asked for after it:
+/// a player who went there by hand is not given a battle by auto-restart.
+func goesOn(after screen: Screen?, autoRestart: Bool) -> Bool {
+    guard !driver.stopAfterBattle, nextBattleComes(autoRestart: autoRestart) else { return false }
+    return screen == .battleEnded || (screen == .mainMenu && (driver.endedByTool || nextBattleComes(autoRestart: false)))
+}
+
+/// A new battle has been counted (`driver.battles`): what was so of the last one's end is not of this,
+/// and a command is told by this number which battle it was sent in.
+func battleCounted() {
+    driver.endedByTool = false
+    driver.stopAfterBattle = false
+    driver.battleLeftSince = nil
+    let battle = driver.battles
+    remoteFacts.withLock { $0.battle = battle }
+}
+
 /// The farm the battle in hand is: its tier (the title's), and its Dissonant tab. Nil in a tournament.
 func farmInHand() -> Driver.Farm? {
     guard !driver.tournament.isTournament else { return nil }

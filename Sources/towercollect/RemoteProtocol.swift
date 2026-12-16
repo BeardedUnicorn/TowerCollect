@@ -245,6 +245,8 @@ struct RemoteFacts: Sendable, Equatable {
     var collectWhy: String? = nil
     var collectAsked: String? = nil
     var driving = false
+    /// Which battle of the run is in hand (`driver.battles`).
+    var battle = 1
     /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
     var dissonant: String? = nil
     /// Gems taken, Demon Mode tapped, upgrades bought: as the run was started, and as the phone has switched them since.

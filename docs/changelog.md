@@ -6,6 +6,20 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-16
+
+- **[remote.md](remote.md), "end battle"** (and every start that ends the battle in hand)**.** Until 2026-12-16 the
+  box END ROUND opens was not known: a battle in its first waves was not ended, its box was left open
+  over the paused game, and a minute later the run took that for the battle's end and stopped
+  (2026-12-16 06:58, wave 1). With auto-restart on, End battle started the next battle. Pressed while the run was
+  paused, it ended the battle and the tool stood on GAME STATS until Resume. Pressed twice, it could end
+  the battle after too. A start whose battle could not be ended left its kind, speed and auto-restart behind.
+- **[driving.md](driving.md), "What is not a battle's end".** Until 2026-12-16 a main menu with RESUME BATTLE was recorded
+  as the battle's end, and the run stopped.
+- **[files.md](files.md)** (`slept`)**.** Until 2026-12-16 the speed was tried once after a sleep. The window gave
+  no picture yet on ten of the eleven sleeps of 2026-12-15, so it was not set, and "Set it by hand" was said
+  also where the game was at the highest speed it had.
+
 ## 2026-12-15
 
 - **[driving.md](driving.md), "Tournaments"** (starting one, and after it)**.** Until 2026-12-15 Start refused a

@@ -1062,8 +1062,16 @@ func afterWake(slept seconds: Double) {
     if speed != options.gameSpeed, !stopRequested {
         let back = setSpeedQuick(options.gameSpeed)
         fields["speedSet"] = back.isAt(options.gameSpeed)
+        // Nothing could be read yet: the window gives no picture for a while after a wake (ten of the
+        // eleven sleeps of 2026-12-15 ended so). Set from home when it does (`homeDuties`).
+        driver.speedOwed = back == .unread
         said += speed.map { "; the game was at x\($0)" } ?? "; the game's speed could not be read"
-        said += back.isAt(options.gameSpeed) ? " and is set going again at x\(options.gameSpeed)." : " and could not be set to x\(options.gameSpeed). Set it by hand."
+        switch back {
+        case .notOffered(let nearest): said += " and is at x\(nearest), the nearest to x\(options.gameSpeed) the game offers."
+        case .reached: said += " and is set going again at x\(options.gameSpeed)."
+        case .unread: said += " yet: it is set to x\(options.gameSpeed) when it can be."
+        case .battleOver: said += "; the battle is over."
+        }
     } else {
         said += "; the game is at x\(options.gameSpeed)."
     }
@@ -1101,6 +1109,8 @@ func clickRetry() -> Bool {
 func restartBattle() -> Bool {
     var left = false
     var by = "RETRY"
+    // At the main menu already (a battle the tool ended may come out there): no RETRY to click.
+    var atMenu = driver.screenSeen == .mainMenu
     // A tournament asked for after this battle: entered from the main menu. One that cannot be
     // entered is said, and the run goes on as it was.
     if let gems = driver.nextTournament {
@@ -1108,6 +1118,7 @@ func restartBattle() -> Bool {
         // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
         driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()
         guard goHome(), !stopRequested else { return false }
+        atMenu = true
         _ = prepareCards(dissonant: nil)
         let entered = enterTournament(ticketGems: gems)
         print(timePrefix(stamp()) + paint("tournament: " + (entered.message ?? (entered.done ? "entered" : "not entered")), entered.done ? .cyan : .yellow))
@@ -1122,7 +1133,7 @@ func restartBattle() -> Bool {
         }
     }
     // (A Dissonant run is started from the main menu each time: RETRY is not known to keep the kind.)
-    if !left, driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil {
+    if !left, atMenu || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil {
         // Asked for from the phone: another tier, or another card preset, and both are the main
         // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).
@@ -1144,6 +1155,7 @@ func restartBattle() -> Bool {
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")
     driver.battles += 1
+    battleCounted()
     // The battle's own counts of waves not shown start again here: when the new battle's WAVE INFO
     // is not read, no lower wave is seen to reset them (`startNextTrip`).
     driver.wavesNotShownThisBattle = 0
@@ -1189,6 +1201,20 @@ func findTheWayBack() -> String? {
     let clock = TimedScope("findTheWayBack"); defer { clock.end() }
     guard let seen = look() else { return nil }
     let screen = seen.screen
+    // The box that asks how to leave the battle: the battle is on behind it. The player may have opened
+    // it, so it is left for a minute; then it is closed and the game set going. (On 2026-12-16 one the
+    // tool had left open was taken after that minute for the battle's end, and the run stopped.)
+    if exitBoxOpen(seen.words) {
+        sawScreen(screen)
+        guard driver.nothingKnown(at: Date()) else { return nil }
+        nothingKnownSince = nil
+        print(timePrefix(stamp()) + warning("the game's box to leave the battle has been open for a minute: closing it, and the battle goes on."))
+        if closeExitBox() {
+            closeGameMenu()
+            setSpeed(options.gameSpeed, must: false)
+        }
+        return nil
+    }
     sawScreen(screen, image: seen.image)
     switch screen {
     case .battle(_, popUp: .some):
@@ -1248,7 +1274,20 @@ func findTheWayBack() -> String? {
         return "the game shows \(box.rawValue)" + ((said["wave"] as? Int).map { ", at wave \($0)" } ?? "") + ((said["killedBy"] as? String).map { ", killed by \($0)" } ?? "")
             + ((said["league"] as? String).map { ", \($0) League" } ?? "") + ((said["rank"] as? Int).map { ", at rank \($0)" } ?? "")
             + (said["rankShown"] as? Bool == false ? " (the box had not shown the rank: \"currently at rank: ...\")" : "")
+    case .mainMenu where battleInHand(seen.words):
+        // The battle was left for the main menu and is still in hand (RESUME BATTLE): not its end. The
+        // player is waited for as long as for a window that has gone.
+        nothingKnownSince = nil
+        let since = driver.battleLeftSince ?? Date()
+        if driver.battleLeftSince == nil {
+            driver.battleLeftSince = since
+            print(timePrefix(stamp()) + warning("the game is at its main menu with the battle still in hand (RESUME BATTLE). Waiting for it to be resumed."))
+        }
+        guard WindowGone.ends(since: since) else { return nil }
+        recordEvent("battleLeft", ["seconds": Int(Date().timeIntervalSince(since))])
+        return "The battle was left for the main menu \(Int(WindowGone.patience / 60)) minutes ago and has not been resumed"
     case .mainMenu:
+        driver.battleLeftSince = nil
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
         driver.menuLooks += 1
         guard driver.menuLooks >= 2 else { return nil }

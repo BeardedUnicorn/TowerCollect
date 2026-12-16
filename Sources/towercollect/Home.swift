@@ -599,7 +599,15 @@ func homeDuties() {
     home.filmsSinceDuties = 0
     var didDuty = true
     defer { if currentTrip == trip, didDuty { home.extraThisWave = true } }
-    if let speed = speedRaiseDue() {
+    if driver.speedOwed, recogniser.failure == nil, let window = findWindow(owner: options.app), let image = picture(of: window), tileInSight(image) {
+        // After a sleep (`afterWake`): the window gives pictures again.
+        let back = setSpeedQuick(options.gameSpeed)
+        if back != .unread {
+            driver.speedOwed = false
+            recordEvent("speedSet", ["speed": driver.speedSeen ?? options.gameSpeed, "by": "after a sleep"])
+            print(timePrefix(stamp()) + "the game's speed is set again after the sleep: x\(driver.speedSeen ?? options.gameSpeed)")
+        }
+    } else if let speed = speedRaiseDue() {
         raiseGameSpeed(to: speed)
     } else if !WavePass.keepsSpeed(at: speedNow()),
               let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {

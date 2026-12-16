@@ -13,9 +13,10 @@
 //   - In a battle's first waves the button says END ROUND, its name before the game's update of
 //     2025-12-18 (seen at waves 1 and 2, on 2026-12-13 22:51 and 2026-12-15 19:53; EXIT BATTLE at
 //     wave 4 and after; where between is not known, so nothing goes by the wave). While a
-//     tournament is open the column has a trophy more, and the button stands a row lower. What a
-//     tap on END ROUND shows is not known yet (2026-12-15): Surrender is pressed under a box of
-//     either name, the battle's end is taken as it comes, and anything else is kept as a picture.
+//     tournament is open the column has a trophy more, and the button stands a row lower. END ROUND
+//     opens a box of its own (kept on 2026-12-16 06:58, wave 1): "Are you sure you want to end the
+//     round?", No and Yes, and no X. What follows Yes has not been seen yet: GAME STATS and the main
+//     menu with no battle in hand are both taken for the battle's end.
 //   - GAME STATS has RETRY and HOME. HOME goes to the main menu, whose bar along the bottom has
 //     no words either: battle, workshop, cards, modules, labs, shop. Every other screen out of a
 //     battle, and the way from each to a tab of the bar, is HomeScreens.swift's (2026-12-14).
@@ -63,9 +64,35 @@ func surrenderButton(in words: [Word]) -> Word? {
     return menuWord(#"(?i)^Surrender$"#, in: words) { $0.box.midY < title.box.midY }
 }
 
-/// Where the exit box's X is, from its title: to the right and a little above.
+/// The box END ROUND opens: its Yes, which ends the battle, and its No. Only with the box's title, its
+/// question and both answers read: a box that says anything else is not this one.
+func endRoundBox(in words: [Word]) -> (yes: Word, no: Word)? {
+    guard let title = exitBoxTitle(in: words), saysEndRound(title),
+          let question = menuWord(#"(?i)^Are\s*you\s*sure\s*you\s*want\s*to\s*end\s*the\b"#, in: words, where: { $0.box.midY < title.box.midY }) else { return nil }
+    func answer(_ pattern: String) -> Word? {
+        menuWord(pattern, in: words) { $0.box.midY < question.box.midY && (0.2...0.8).contains($0.box.midX) }
+    }
+    guard let yes = answer(#"(?i)^Yes$"#), let no = answer(#"(?i)^No$"#) else { return nil }
+    return (yes, no)
+}
+
+/// Whether a box that asks how to leave the battle is open, as the tool knows them.
+func exitBoxOpen(_ words: [Word]) -> Bool { surrenderButton(in: words) != nil || endRoundBox(in: words) != nil }
+
+/// Where the exit box's X is, from its title: to the right and a little above. (END ROUND's has none:
+/// its No closes it.)
 func exitBoxClose(in words: [Word]) -> (right: CGFloat, up: CGFloat, title: Word)? {
     exitBoxTitle(in: words).map { (0.273, 0.014, $0) }
+}
+
+/// Whether a look shows that the battle is over: the box it ended on, or the main menu with a BATTLE
+/// to start. (With a battle left in hand the main menu's button says RESUME BATTLE.)
+func battleIsOver(_ seen: Look) -> Bool {
+    switch seen.screen {
+    case .battleEnded: return true
+    case .mainMenu: return !battleInHand(seen.words) && battleButton(in: seen.words) != nil
+    default: return false
+    }
 }
 
 /// The HOME button of the box a battle ended on.
@@ -117,7 +144,8 @@ func openGameMenu() -> Look? {
     for _ in 0..<10 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
         last = seen
-        if exitBattleButton(in: seen.words) != nil { return seen }
+        if exitBattleButton(in: seen.words) != nil || exitBoxOpen(seen.words) { return seen }
+        if battleIsOver(seen) { return nil }
         if seen.modalOpen { closeModal(); continue }
         if closePopUp(seen) { continue }
         guard case .battle = seen.screen, tapped < 3 else { break }
@@ -140,16 +168,44 @@ func closeGameMenu() {
     }
 }
 
-/// Ends the battle in hand: the menu, EXIT BATTLE (or END ROUND), Surrender. Done when GAME STATS shows.
+/// Closes the exit box if one is open, with the battle left as it was: END ROUND's by its No, EXIT
+/// BATTLE's by its X. True when none is open any more.
+@discardableResult
+func closeExitBox() -> Bool {
+    for _ in 0..<3 where !stopRequested {
+        guard let seen = look() else { pause(0.4); continue }
+        if let box = endRoundBox(in: seen.words) {
+            tap(seen.point(box.no), wait: 0.6, purpose: .close)
+        } else if let close = exitBoxClose(in: seen.words) {
+            tap(seen.point(close.title, right: close.right, up: close.up), wait: 0.6, purpose: .close)
+        } else {
+            return true
+        }
+    }
+    return look().map { exitBoxClose(in: $0.words) == nil } ?? false
+}
+
+/// Ends the battle in hand: the menu, then EXIT BATTLE and Surrender, or END ROUND and Yes. Done when
+/// the battle is seen to be over (`battleIsOver`), and when it was over before anything was tapped.
 ///
 /// The game is paused first (x0.0), unless it stands paused already: nothing goes by behind the
 /// menu while it is worked. If the battle does not end, the speed is put back.
 func surrenderBattle(paused: Bool) -> DriverOutcome {
+    let outcome = surrender(paused: paused)
+    if outcome.done { driver.endedByTool = true }
+    return outcome
+}
+
+private let endedAlready = DriverOutcome.did("the battle had ended already")
+
+private func surrender(paused: Bool) -> DriverOutcome {
     if !paused {
         if seenModalOpen() { closeModal() }
         switch setSpeed(0, must: false) {
         case .reached, .notOffered: break
-        case .battleOver: return .failed("the battle has ended")
+        case .battleOver:
+            // (The main menu is told as the battle's end there, and a battle may be left behind it.)
+            return look().map(battleIsOver) == true ? endedAlready : .failed("the battle screen is not showing: the game is at its main menu with the battle in hand")
         case .unread: return .failed("the game could not be paused before its menu was opened")
         }
     }
@@ -161,37 +217,47 @@ func surrenderBattle(paused: Bool) -> DriverOutcome {
 private func seenModalOpen() -> Bool { look()?.modalOpen ?? false }
 
 private func surrenderPaused() -> DriverOutcome {
-    guard let menu = openGameMenu(), let exit = exitBattleButton(in: menu.words) else { return .failed("the game's menu did not open") }
-    let name = saysEndRound(exit) ? "END ROUND" : "EXIT BATTLE"
-    // Once only. What END ROUND does is not known yet: it may end the battle with nothing asked, so
-    // its tap is written down as one that can.
-    tap(menu.point(exit), wait: 0.8, purpose: saysEndRound(exit) ? .surrender : .menu)
-    var asked = false
-    for _ in 0..<8 where !stopRequested {
+    guard let menu = openGameMenu() else {
+        return look().map(battleIsOver) == true ? endedAlready : .failed("the game's menu did not open")
+    }
+    let name: String
+    if exitBoxOpen(menu.words) {
+        // Left open, by hand or by a try before this one.
+        name = endRoundBox(in: menu.words) != nil ? "END ROUND" : "EXIT BATTLE"
+    } else if let exit = exitBattleButton(in: menu.words) {
+        name = saysEndRound(exit) ? "END ROUND" : "EXIT BATTLE"
+        // Once only: it opens a box that asks.
+        tap(menu.point(exit), wait: 0.8, purpose: .menu)
+    } else {
+        return .failed("the game's menu did not open")
+    }
+    var answers = 0
+    for _ in 0..<12 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
-        if seen.screen == .battleEnded {
+        if battleIsOver(seen) {
             recordEvent("surrendered", ["by": "remote", "button": name])
             return .did("the battle is ended")
         }
-        if let surrender = surrenderButton(in: seen.words) {
-            asked = true
-            tap(seen.point(surrender), wait: 1.2, purpose: .surrender)
+        if let ends = surrenderButton(in: seen.words) ?? endRoundBox(in: seen.words)?.yes, answers < 3 {
+            answers += 1
+            tap(seen.point(ends), wait: 1.2, purpose: .surrender)
         } else {
             pause(0.5)
         }
     }
     // What came in the box's place is kept, to be learned from. Nothing on it is pressed.
     var kept = ""
-    if !asked, !stopRequested, !outDir.isEmpty, let seen = look() {
+    if !stopRequested, !outDir.isEmpty, scriptedGame == nil, let seen = look() {
         let file = "end-battle-unknown-\(captureStamp().name).png"
         if writePNG(seen.image, to: "\(outDir)/\(file)") { kept = " (kept as \(file))" }
-        print(timePrefix(stamp()) + warning("\(name) was tapped and no box with Surrender was read\(kept)."))
     }
+    let why = answers > 0 ? "\(name) was answered, and the battle was not seen to end\(kept)"
+                          : "\(name) was tapped, and no box the tool knows was read\(kept)"
+    print(timePrefix(stamp()) + warning(why + "."))
     // Left as it was found: the box closed, the column closed.
-    if let seen = look(), let close = exitBoxClose(in: seen.words) { tap(seen.point(close.title, right: close.right, up: close.up), wait: 0.6, purpose: .close) }
+    let closed = closeExitBox()
     closeGameMenu()
-    return .failed(asked ? "Surrender was tapped and the battle did not end"
-                         : "\(name) was tapped, and no box with Surrender was read\(kept): a box may still be open in the game")
+    return .failed(why + (closed ? "" : ": a box may still be open in the game"))
 }
 
 /// To the main menu: from the box a battle ended on by HOME, and from any other screen out of a
@@ -258,7 +324,7 @@ func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
 }
 
 /// The same for a run: the phone is told the preset in use, and the change is kept as an event.
-func switchCardPresetAtHome(_ name: String) -> DriverOutcome {
+func switchCardPresetAtHome(_ name: String, stopping: Bool = false) -> DriverOutcome {
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { return .failed(tried.why ?? "the Cards screen did not open") }
     if outcome == .switched || outcome == .already {
@@ -267,19 +333,28 @@ func switchCardPresetAtHome(_ name: String) -> DriverOutcome {
         keepCardsBefore(nil)
     }
     if outcome == .switched { recordEvent("cardPreset", ["to": name, "by": "remote"]) }
-    return cardSwitchSaid(outcome, name)
+    var said = cardSwitchSaid(outcome, name)
+    // (2026-12-16 06:57: "on the card preset Farm" was said to the phone, and three seconds later the
+    // Dissonant run that was being started took DISSONANT.)
+    if said.done, !stopping, let more = dissonantCardsNote() { said.message = (said.message ?? name) + more }
+    return said
+}
+
+/// What to add to a card preset's answer when a Dissonant run is what comes next: it has its own.
+func dissonantCardsNote() -> String? {
+    options.dissonant == nil ? nil : "; a Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
 }
 
 /// When a run stops on the box a battle ended on: the game is left at its main menu, and a card
 /// preset that was waiting for the main menu is taken there. (A tournament's box is the
 /// player's to close.) What was done, in words, or nil when there was nothing to do.
 func leaveForHome() -> String? {
-    guard options.stats, driver.screenSeen == .battleEnded, !driver.tournament.isTournament, !stopRequested else { return nil }
+    guard options.stats, driver.screenSeen == .battleEnded || (driver.screenSeen == .mainMenu && driver.endedByTool), !driver.tournament.isTournament, !stopRequested else { return nil }
     guard goHome() else { return "the game was left on the box the battle ended on: HOME did not lead to the main menu" }
     guard let cards = driver.nextCards else { return "the game is at its main menu" }
     driver.nextCards = nil
     remoteFacts.withLock { $0.cardPresetNext = nil }
-    let outcome = switchCardPresetAtHome(cards)
+    let outcome = switchCardPresetAtHome(cards, stopping: true)
     return "the game is at its main menu; cards: " + (outcome.message ?? cards)
 }
 

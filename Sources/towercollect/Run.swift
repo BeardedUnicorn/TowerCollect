@@ -46,17 +46,30 @@ func waitWhilePaused() {
     }
     if !stopRequested { print(timePrefix(stamp()) + warning(said + " Press u to carry on.")) }
     onMain { dashboardModel.pauseTaken = true }
+    let endedBefore = driver.endedByTool
+    var ended = false
     while pauseRequested, !stopRequested {
         pollStop()
         // The phone's commands are taken while standing too: a speed asked for now is the one
         // the game is set going at.
         doDriverCommands(at: .playerPause)
+        // A command has ended the battle: there is nothing left to stand paused for, and what comes
+        // after it is the loop's to do. (Until 2026-12-16 the tool stood on the end box until Resume.)
+        if driver.endedByTool, !endedBefore {
+            ended = true
+            requestResume()
+            onMain { if dashboardModel.status == .paused { dashboardModel.status = .capturing } }
+            break
+        }
         Thread.sleep(forTimeInterval: 0.1)
     }
     var carrying = "carrying on"
     if let held = held {
         if stopRequested {
             if held.paused { carrying = "stopping with the game paused at x0.0: it is left that way." }
+        } else if ended {
+            // No speed to set again: the battle is over.
+            if held.paused { driver.stoodForPlayer(held.since.seconds()) }
         } else {
             let resumed = resumeAfterWork(held, what: "while the script was paused")
             // The wave stood still for the pause: its length leaves it out.
@@ -395,6 +408,7 @@ func runStats() -> Never {
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
         if let before = before, let wave = driver.wave, wave < before {
             driver.battles += 1
+            battleCounted()
             // Before the new battle's export is read: it says the new battle's cards (as in
             // `restartBattle`). Reset after it, the cards it said were lost until the next rewrite.
             driver.demon.newBattle()
@@ -445,7 +459,10 @@ func runStats() -> Never {
             }
             print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so nothing is tapped. Stopping.", .bold, .yellow))
             return true
-        } else if nextBattleComes(autoRestart: options.autoRestart), driver.screenSeen == .battleEnded {
+        } else if driver.battleLeftSince != nil {
+            print(timePrefix(stamp()) + paint("\(why). Stopping.", .bold, .yellow))
+            return true
+        } else if goesOn(after: driver.screenSeen, autoRestart: options.autoRestart) {
             print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
             if restartBattle() {
                 lost = 0

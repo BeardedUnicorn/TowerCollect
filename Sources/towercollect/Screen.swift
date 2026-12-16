@@ -440,7 +440,10 @@ func sawScreen(_ screen: Screen, image: CGImage? = nil) {
     guard screen != driver.screenSeen else { return }
     let before = driver.screenSeen
     driver.screenSeen = screen
-    if screen != .mainMenu { driver.menuLooks = 0 }
+    if screen != .mainMenu {
+        driver.menuLooks = 0
+        driver.battleLeftSince = nil
+    }
     // The battle is over: the next one's max health is its own, and no change from this one's.
     if screen == .battleEnded || screen == .mainMenu { healthTrack = HealthTrack() }
     var fields: [String: Any] = ["to": screen.name]

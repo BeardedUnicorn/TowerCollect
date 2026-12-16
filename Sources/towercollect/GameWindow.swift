@@ -817,11 +817,13 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // A battle found in hand, with one asked for (--auto-start --tier, or a Dissonant run):
             // this one is recorded, and the one asked for started when it ends, by HOME and the
             // main menu (`restartBattle`); or, --start-when now, it is ended first.
-            if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil || options.tournament {
+            // (Waited for, only a start not taken yet: one that came in the moment after BATTLE was
+            // tapped was lost, and its tier left behind. It comes after this battle.)
+            if options.autoStart, options.tier != nil || options.tournament || (!waiting && options.dissonant != nil) {
                 // (A start after a crash, of a run that had started the battle asked for: this is
                 // that battle or one after it, and nothing is queued behind it. A tournament still
                 // asked for was not entered: `optionsOnRelaunch` takes out one that was.)
-                if options.askedBattleDone, !options.tournament { options.tier = nil } else { queueAskedBattle(found: true) }
+                if options.askedBattleDone, !options.tournament { options.tier = nil } else { queueAskedBattle(found: !waiting) }
             }
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }

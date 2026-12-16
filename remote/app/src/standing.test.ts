@@ -53,6 +53,10 @@ test('the run\'s controls are offered by one rule: the tool\'s to set when it dr
   const tournament = offered(situation(data({ status: { ...status, tournament: true } })));
   expect(tournament).toMatchObject({ speed: true, autoRestart: true, endBattle: false });
   expect(tournament.endBattleWhy).toMatch(/tournament/i);
+  // Nor with no battle in hand: while one is waited for, and while the run stops. Paused, it is offered.
+  for (const [state, may] of [['starting', false], ['stopping', false], ['paused', true]] as const) {
+    expect(offered(situation(data({ status: { ...status, state } }))).endBattle).toBe(may);
+  }
   // With no capture there is nothing to offer.
   expect(offered(situation(data({ status: null, agent: { ...agent, capture: 'none' } }))).endBattle).toBe(false);
 });

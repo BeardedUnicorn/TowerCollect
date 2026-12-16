@@ -378,6 +378,16 @@ final class Driver: @unchecked Sendable {
     /// A start asked for with the battle in hand to be ended first (--start-when now): the battle
     /// found at the start is ended once it is set up, and the one asked for started.
     var endForStart = false
+    /// The battle in hand has been ended by the tool (`surrenderBattle`): what comes after it may be
+    /// started from the main menu too, and a pause it was ended in is over. Until the next battle.
+    var endedByTool = false
+    /// End battle was pressed: the game goes to its main menu and the run stops, auto-restart or not
+    /// (the player's choice of 2026-12-16). Until the next battle, or a start asked for after it.
+    var stopAfterBattle = false
+    /// Since when the main menu has shown with the battle still in hand (RESUME BATTLE).
+    var battleLeftSince: Date? = nil
+    /// The speed could not be set after the Mac slept, for want of a picture: it is set when there is one.
+    var speedOwed = false
     /// A tournament asked for after the battle in hand: the most gems a ticket may cost (0: the
     /// free ticket only). And the farm it breaks into, started again once the tournament has ended.
     var nextTournament: Int? = nil

@@ -171,8 +171,13 @@ running `--tier` does nothing, and says so. RETRY repeats the tier of the battle
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
 folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
 `battleEnded` line (wave, tier, what killed the tower) and a `battleStarted` line between them.
-The run then only ends when it is stopped, or after `--hours`. If a new battle's set-up cannot
+The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`. If a new battle's set-up cannot
 be done (the speed control cannot be found, say) the run ends with a message, as at the start.
+
+**What is not a battle's end** (since 2026-12-16). The box that asks how to leave the battle (EXIT BATTLE, END
+ROUND), met open, is left for a minute in case the player opened it, then closed, and the battle goes on. A
+main menu that says RESUME BATTLE has the battle in hand still: it is waited for ten minutes, and then the
+run ends with a `battleLeft` event and no `battleEnded`.
 
 ## Buying upgrades
 

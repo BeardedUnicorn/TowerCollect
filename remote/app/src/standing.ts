@@ -47,7 +47,8 @@ export interface Offered {
   speed: boolean;
   autoRestart: boolean;
   collection: boolean;
-  /// Ending the battle: when the tool drives the game, and never a tournament's (it takes a
+  /// Ending the battle: when the tool drives the game and has a battle in hand (not while it waits for
+  /// one, or stops: the tool refuses both), and never a tournament's (it takes a
   /// ticket to play another: ending it is the player's to do, in the game).
   endBattle: boolean;
   /// Why the battle cannot be ended, where that needs saying.
@@ -55,13 +56,17 @@ export interface Offered {
 }
 
 export function offered(now: Situation): Offered {
-  const { driving } = now, tournament = !!now.status?.tournament;
+  const { driving, phase } = now, tournament = !!now.status?.tournament;
   return {
     speed: driving, autoRestart: driving, collection: driving,
-    endBattle: driving && !tournament,
+    endBattle: driving && !tournament && (phase === 'running' || phase === 'paused'),
     endBattleWhy: driving && tournament ? 'A tournament battle is not ended from here: another takes a ticket' : null,
   };
 }
+
+/// What End battle asks before it is sent, for the phone and the Mac alike: what the tool then does
+/// (the player's choice of 2026-12-16: home and stop, auto-restart or not).
+export const endBattleQuestion = 'The round is over as if the tower had fallen. The game goes to its main menu and the tool stops, even with auto-restart on. A battle you asked for after this one is still started.';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'idle';
 

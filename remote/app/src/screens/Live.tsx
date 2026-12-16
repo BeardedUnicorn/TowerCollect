@@ -5,8 +5,8 @@ import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText } from '../blocks/format';
 import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
-import { useRemote } from '../remote';
-import { offered, situation, trouble, type Situation, type Tone } from '../standing';
+import { stillWaiting, useRemote } from '../remote';
+import { endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, Stat, Stepper, Switch } from '../ui';
 
@@ -226,8 +226,8 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
                 </button>
                 <div className="pair">
                   <ConfirmButton
-                    label="End battle" tone="warn" disabled={!may.endBattle} title={may.endBattleWhy ?? undefined}
-                    question="End the battle in the game now? The round is over as if the tower had fallen." confirm="End the battle"
+                    label="End battle" tone="warn" disabled={!may.endBattle} busy={data.commands.some((command) => command.type === 'endBattle' && stillWaiting(command))}
+                    title={may.endBattleWhy ?? undefined} question={'End the battle now? ' + endBattleQuestion} confirm="End the battle"
                     onConfirm={() => actions.send('endBattle')}
                   />
                   <ConfirmButton

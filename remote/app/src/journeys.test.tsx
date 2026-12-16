@@ -176,6 +176,17 @@ test('the game speed is at hand, and the other controls are a tap away', () => {
   expect(document.querySelector('[aria-current="page"]')?.textContent).toBe('Start');
 });
 
+test('End battle says that the tool stops, and cannot be sent twice', () => {
+  const page = render(<App remote={remote(running)} />);
+  unfold('More controls');
+  fireEvent.click(screen.getByRole('button', { name: 'End battle' }));
+  expect(screen.getByText(/goes to its main menu and the tool stops, even with auto-restart on/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'End the battle' }));
+  expect(sent).toEqual([['endBattle', undefined]]);
+  page.rerender(<App remote={remote({ ...running, commands: [command({ type: 'endBattle', state: 'running' })] })} />);
+  expect((screen.getByRole('button', { name: 'End battle' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 test('a paused run can be resumed without looking for how', () => {
   render(<App remote={remote({ ...running, status: { ...status, state: 'paused' } })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));

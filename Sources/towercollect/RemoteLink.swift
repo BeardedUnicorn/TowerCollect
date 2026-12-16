@@ -300,7 +300,8 @@ final class RemoteLink {
             guard model.status != .stopping, model.status != .stopped else { return reply("failed", "the run is stopping") }
             guard remoteFacts.withLock({ $0.driving }) else { return reply("failed", "the run does not drive the game (--no-stats)") }
             queueDriverCommand(DriverCommand(id: request.id, name: name, args: request.args ?? RemoteArgs(),
-                                             notAfter: request.notAfter.map { Date(timeIntervalSince1970: $0 / 1000) }))
+                                             notAfter: request.notAfter.map { Date(timeIntervalSince1970: $0 / 1000) },
+                                             battle: remoteFacts.withLock { $0.battle }))
         default:
             reply("failed", "this build of the tool does not know the command \(name)")
         }

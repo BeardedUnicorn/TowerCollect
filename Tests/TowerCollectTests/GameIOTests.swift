@@ -166,30 +166,168 @@ extension SharedStateTests {
 
     // MARK: A battle's end
 
-    @Test func aBattleIsEndedUnderEitherNameOfTheMenusButton() {
-        let stats = look([("GAME STATS", 0.5, 0.8), ("Tier 7", 0.5, 0.7), ("Wave 1", 0.5, 0.65), ("Killed By Boss", 0.5, 0.6), ("RETRY", 0.35, 0.2), ("HOME", 0.65, 0.2)])
-        func column(_ name: String) -> Look { look(battle + [(name, 0.912, 0.564)]) }
-        func box(_ title: String) -> Look { look([(title, 0.5, 0.571), ("What would you like to do?", 0.502, 0.522), ("Surrender", 0.361, 0.424), ("Go Home", 0.64, 0.424)]) }
-        // The menu's button, then the box, its Surrender, and the battle's end.
-        let usual = withScriptedGame([look(battle), column("EXIT BATTLE"), box("EXIT BATTLE"), stats], answering: true) { surrenderBattle(paused: true) }
-        #expect(usual.result.done && purposes(usual.taps) == [.menu, .menu, .surrender] && usual.taps[2].across == 0.361)
-        // A battle's first waves: END ROUND, whose tap is written down as one that can end the battle.
-        for title in ["EXIT BATTLE", "END ROUND"] {
-            let early = withScriptedGame([look(battle), column("END ROUND"), box(title), stats], answering: true) { surrenderBattle(paused: true) }
-            #expect(early.result.done && purposes(early.taps) == [.menu, .surrender, .surrender])
+    private func column(_ name: String) -> Look { look(battle + [(name, 0.912, 0.564)]) }
+    private var ended: Look { look([("GAME STATS", 0.5, 0.8), ("Tier 7", 0.5, 0.7), ("Wave 1", 0.5, 0.65), ("RETRY", 0.35, 0.2), ("HOME", 0.65, 0.2)]) }
+    private var exitBox: Look { look([("EXIT BATTLE", 0.5, 0.571), ("What would you like to do?", 0.502, 0.522), ("Surrender", 0.361, 0.424), ("Go Home", 0.64, 0.424)]) }
+    /// The box of 2026-12-16 06:58, over the column its button stands in.
+    private var roundBox: Look {
+        look([("END ROUND", 0.912, 0.564), ("END ROUND", 0.5, 0.585), ("Are you sure you want to end the", 0.5, 0.538), ("round?", 0.5, 0.512), ("No", 0.36, 0.412), ("Yes", 0.639, 0.412)])
+    }
+
+    /// Runs `body` with the driver and the options as a run's are at a battle, and puts both back.
+    private func inABattle<T>(_ body: () throws -> T) rethrows -> T {
+        let (was, asked, facts) = (driver, options, remoteFacts.withLock { $0 })
+        let before = (driver.endedByTool, driver.stopAfterBattle, driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.battleLeftSince, driver.screenSeen, driver.tournament, driver.menuLooks)
+        defer {
+            options = asked
+            remoteFacts.withLock { $0 = facts }
+            (was.endedByTool, was.stopAfterBattle, was.nextTier, was.nextTournament, was.farmAfterTournament, was.battleLeftSince, was.screenSeen, was.tournament, was.menuLooks) = before
+            nothingKnownSince = nil
         }
-        // Or it ends with nothing asked: that is the end too, and nothing more is tapped.
-        let atOnce = withScriptedGame([look(battle), column("END ROUND"), stats], answering: true) { surrenderBattle(paused: true) }
-        #expect(atOnce.result.done && purposes(atOnce.taps) == [.menu, .surrender])
+        options = Options()
+        options.stats = true
+        (driver.endedByTool, driver.stopAfterBattle, driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.battleLeftSince, driver.menuLooks) = (false, false, nil, nil, nil, nil, 0)
+        driver.tournament = TournamentWatch()
+        nothingKnownSince = nil
+        _ = takeDriverCommands()
+        return try body()
+    }
+
+    @Test func aBattleIsEndedUnderEitherNameOfTheMenusButton() {
+        inABattle {
+            let usual = withScriptedGame([look(battle), column("EXIT BATTLE"), exitBox, ended], answering: true) { surrenderBattle(paused: true) }
+            #expect(usual.result.done && purposes(usual.taps) == [.menu, .menu, .surrender] && usual.taps[2].across == 0.361)
+            // A battle's first waves: END ROUND, and its Yes, once.
+            let early = withScriptedGame([look(battle), column("END ROUND"), roundBox, ended], answering: true) { surrenderBattle(paused: true) }
+            #expect(early.result.done && purposes(early.taps) == [.menu, .menu, .surrender] && early.taps[2].across == 0.639)
+            // It may come out at the main menu: over too, but not with the battle left in hand there.
+            let home = withScriptedGame([look(battle), column("END ROUND"), roundBox, look(menu)], answering: true) { surrenderBattle(paused: true) }
+            #expect(home.result.done && driver.endedByTool)
+            driver.endedByTool = false
+            let left = withScriptedGame([look(battle), column("END ROUND"), roundBox, look(menuInBattle)], answering: true) { surrenderBattle(paused: true) }
+            #expect(!left.result.done && !driver.endedByTool)
+        }
+    }
+
+    @Test func aBoxLeftOpenIsAnsweredAndABattleAlreadyOverIsNotTapped() {
+        inABattle {
+            let open = withScriptedGame([roundBox, ended], answering: true) { surrenderBattle(paused: true) }
+            #expect(open.result.done && purposes(open.taps) == [.surrender])
+            let over = withScriptedGame([ended], answering: true) { surrenderBattle(paused: true) }
+            #expect(over.result.done && over.taps.isEmpty && driver.endedByTool)
+        }
+    }
+
+    @Test func aBattleThatWillNotEndIsGivenBackWithItsBoxClosedByNo() {
+        inABattle {
+            // Yes does nothing three times; then No closes the box, and the column is closed after it.
+            let stuck = withScriptedGame([column("END ROUND"), roundBox, roundBox, roundBox, roundBox, column("END ROUND"), look(battle)], answering: true) { surrenderBattle(paused: true) }
+            #expect(!stuck.result.done && purposes(stuck.taps) == [.menu, .surrender, .surrender, .surrender, .close, .menu])
+            #expect(stuck.taps[4].across == 0.36 && stuck.result.message?.contains("still be open") == false && !driver.endedByTool)
+        }
     }
 
     @Test func aBoxNotKnownAfterEndRoundIsNotAnswered() {
-        let strange = look([("END ROUND", 0.5, 0.571), ("Are you sure?", 0.5, 0.522), ("Yes", 0.361, 0.424), ("No", 0.64, 0.424)])
-        let run = withScriptedGame([look(battle + [("END ROUND", 0.912, 0.564)]), strange], answering: true) { surrenderBattle(paused: true) }
-        #expect(!run.result.done && run.result.message?.contains("END ROUND was tapped, and no box with Surrender was read") == true)
-        // The button once, and the box's X by its title: neither answer.
-        #expect(purposes(run.taps) == [.surrender, .close])
-        #expect(!run.taps.contains { $0.across == 0.361 || $0.across == 0.64 })
+        inABattle {
+            let strange = look([("END ROUND", 0.5, 0.571), ("Claim a reward first?", 0.5, 0.522), ("Yes", 0.361, 0.424), ("No", 0.64, 0.424)])
+            let run = withScriptedGame([column("END ROUND"), strange], answering: true) { surrenderBattle(paused: true) }
+            #expect(!run.result.done && run.result.message?.contains("no box the tool knows was read") == true && run.result.message?.contains("still be open") == true)
+            #expect(!purposes(run.taps).contains(.surrender) && !run.taps.contains { $0.across == 0.361 || $0.across == 0.64 })
+        }
+    }
+
+    // MARK: What follows
+
+    @Test func endBattleStopsTheRunWhateverAutoRestartSaysButForABattleAskedFor() {
+        func end() -> Bool {
+            queueDriverCommand(DriverCommand(name: "endBattle", battle: driver.battles))
+            // (The game stands at x0.0 already: its pause takes no click.)
+            let paused = battle.map { $0.0 == "x5.0" ? ("x0.0", $0.1, $0.2) : $0 }
+            return withScriptedGame([look(paused), column("END ROUND"), roundBox, ended], answering: true) { doDriverCommands(at: .battle); return driver.endedByTool }.result
+        }
+        for restart in [true, false] {
+            inABattle {
+                options.autoRestart = restart
+                #expect(goesOn(after: .battleEnded, autoRestart: restart) == restart)
+                #expect(end() && driver.stopAfterBattle && !goesOn(after: .battleEnded, autoRestart: restart) && !goesOn(after: .mainMenu, autoRestart: restart))
+                // The setting is the player's, and is left.
+                #expect(options.autoRestart == restart)
+                // HOME is the one tap that follows.
+                driver.screenSeen = .battleEnded
+                let home = withScriptedGame([ended, look(menu)], answering: true) { leaveForHome() }
+                #expect(home.result == "the game is at its main menu" && home.taps.count == 1 && home.taps[0].across == 0.65)
+            }
+        }
+        inABattle {
+            driver.nextTier = 9
+            #expect(end() && !driver.stopAfterBattle && goesOn(after: .battleEnded, autoRestart: false) && goesOn(after: .mainMenu, autoRestart: false))
+        }
+        // A player gone to the main menu by hand is not given a battle by auto-restart.
+        inABattle { #expect(!goesOn(after: .mainMenu, autoRestart: true)) }
+    }
+
+    @Test func aBattleEndedFromAPauseDoesNotWaitForResume() {
+        inABattle {
+            options.app = "no such game"
+            requestPause()
+            defer { requestResume() }
+            queueDriverCommand(DriverCommand(name: "endBattle", battle: driver.battles))
+            _ = withScriptedGame([look(battle), column("EXIT BATTLE"), exitBox, ended], answering: true) { waitWhilePaused() }
+            #expect(!pauseRequested && driver.endedByTool && driver.stopAfterBattle)
+        }
+    }
+
+    @Test func aStartWhoseBattleDoesNotEndLeavesAllAsItWas() {
+        inABattle {
+            (options.autoRestart, options.dissonant) = (false, "defense")
+            (driver.nextTier, driver.nextTournament) = (5, 20)
+            let speed = options.gameSpeed
+            var asked = RemoteArgs()
+            (asked.kind, asked.when, asked.tier, asked.on, asked.speed) = ("battle", "now", 7, true, speed + 1)
+            let strange = look([("SOMETHING NEW", 0.5, 0.6)])
+            queueDriverCommand(DriverCommand(name: "start", args: asked, battle: driver.battles))
+            _ = withScriptedGame([column("END ROUND"), strange], answering: true) { doDriverCommands(at: .playerPause) }
+            #expect(options.dissonant == "defense" && !options.autoRestart && options.gameSpeed == speed && driver.nextTier == 5 && driver.nextTournament == 20)
+            // And one that ends it is what comes, in place of all asked before.
+            queueDriverCommand(DriverCommand(name: "start", args: asked, battle: driver.battles))
+            _ = withScriptedGame([column("END ROUND"), roundBox, ended], answering: true) { doDriverCommands(at: .playerPause) }
+            #expect(options.dissonant == nil && options.autoRestart && driver.nextTier == 7 && driver.nextTournament == nil && goesOn(after: .battleEnded, autoRestart: false))
+        }
+    }
+
+    @Test func aCommandDoesNotEndABattleItWasNotSentIn() {
+        inABattle {
+            var now = RemoteArgs(), next = RemoteArgs()
+            (now.when, now.tier, next.when, next.tier) = ("now", 7, "next", 7)
+            #expect(DriverCommand(name: "start", args: now).endsBattle && DriverCommand(name: "startRun").endsBattle && !DriverCommand(name: "start", args: next).endsBattle)
+            for command in [DriverCommand(name: "endBattle", battle: driver.battles - 1), DriverCommand(name: "start", args: now, battle: driver.battles - 1)] {
+                queueDriverCommand(command)
+                let run = withScriptedGame([look(battle), column("EXIT BATTLE"), exitBox, ended], answering: true) { doDriverCommands(at: .battle) }
+                #expect(run.taps.isEmpty && driver.nextTier == nil && !driver.endedByTool)
+            }
+        }
+    }
+
+    @Test func theBoxToLeaveABattleIsNotTheBattlesEnd() {
+        inABattle {
+            // Left for the player at first; after a minute closed by its No, and the battle goes on.
+            let first = withScriptedGame([roundBox]) { findTheWayBack() }
+            #expect(first.result == nil && first.taps.isEmpty)
+            nothingKnownSince = Date().addingTimeInterval(-61)
+            options.gameSpeed = 5
+            let later = withScriptedGame([roundBox, look(battle)], answering: true) { findTheWayBack() }
+            #expect(later.result == nil && purposes(later.taps) == [.close] && later.taps[0].across == 0.36)
+        }
+    }
+
+    @Test func aBattleLeftForTheMainMenuIsWaitedForAndNotSaidToHaveEnded() {
+        inABattle {
+            let left = withScriptedGame([look(menuInBattle)]) { [findTheWayBack(), findTheWayBack(), findTheWayBack()] }
+            #expect(left.result == [nil, nil, nil] && left.taps.isEmpty && driver.battleLeftSince != nil)
+            driver.battleLeftSince = Date().addingTimeInterval(-601)
+            let given = withScriptedGame([look(menuInBattle)]) { findTheWayBack() }
+            #expect(given.result?.contains("has not been resumed") == true && given.taps.isEmpty)
+        }
     }
 
     // MARK: RETRY

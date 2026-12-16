@@ -17,7 +17,7 @@ import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
-import { offered, situation } from '../standing';
+import { endBattleQuestion, offered, situation } from '../standing';
 import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Icon, Mark, PauseIcon, PlayIcon, Sheet, Stepper, Switch } from '../ui';
 import { whenOf } from './clock';
@@ -253,7 +253,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
           : <button type="button" className={'button' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || stale || waiting('pause')} aria-busy={waiting('pause') || undefined} aria-keyshortcuts="p" onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}<kbd aria-hidden="true">p</kbd></button>}
         <ConfirmButton
           label="End battle" className="quiet warn" tone="warn" disabled={!may.endBattle || stale} busy={waiting('endBattle')}
-          title={may.endBattleWhy ?? 'End the battle now?'} question="The round is over in the game as if the tower had fallen. With auto-restart on, the next battle starts." confirm="End the battle"
+          title={may.endBattleWhy ?? 'End the battle now?'} question={endBattleQuestion} confirm="End the battle"
           onConfirm={() => actions.send('endBattle')}
         />
         <ConfirmButton

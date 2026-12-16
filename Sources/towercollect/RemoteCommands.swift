@@ -18,6 +18,11 @@ struct DriverCommand: Sendable, Equatable {
     /// commands between its steps, and a step can be long. One it comes to after this is not done:
     /// the phone has been told it failed, and a tap in the game must not follow minutes later.
     var notAfter: Date? = nil
+    /// Which battle of the run was in hand when it was sent (`RemoteFacts.battle`).
+    var battle: Int? = nil
+
+    /// Whether it would end the battle in hand.
+    var endsBattle: Bool { name == "endBattle" || name == "startRun" || (name == "start" && args.when == "now" && args.kind != "inHand") }
 
     /// Whether it has waited too long to be done, and for how long past its time.
     func tooLate(now: Date = Date()) -> TimeInterval? {
@@ -127,7 +132,10 @@ func doDriverCommands(at moment: DriverMoment) {
             continue
         }
         if let id = id { onMain { remoteLink?.answer(id, state: "running", message: nil) } }
-        let outcome = perform(command, at: moment)
+        // One that ends a battle ends the one it was sent in: pressed twice, or as the battle ended by
+        // itself, it must not end the next. (Waiting for a battle there is none to end.)
+        let another = command.endsBattle && moment != .waitingForBattle && command.battle.map { $0 != driver.battles } ?? false
+        let outcome = another ? .failed("the battle it was sent in is over, and another is in hand: nothing was done") : perform(command, at: moment)
         print(timePrefix(stamp()) + paint("remote: \(command.name) " + (outcome.done ? "done" : "not done") + (outcome.message.map { ": \($0)" } ?? ""), outcome.done ? .dim : .yellow))
         if let id = id { onMain { remoteLink?.answer(id, state: outcome.done ? "done" : "failed", message: outcome.message) } }
     }
@@ -243,50 +251,21 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         decideCollection(force: true)
         return .did(collection.why)
     case "startRun":
-        guard let tier = command.args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
-        if let on = command.args.on {
-            if on, options.noSetup { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
-            options.autoRestart = on
-            remoteFacts.withLock { $0.autoRestart = on }
-        }
-        if let speed = speedAsked(command.args.speed) {
-            runAtSpeed(speed)
-            chooseSpeed(speed)
-        }
-        // The kind of battle is said each time: a Dissonant run and its tab, or a usual battle.
-        if let kind = command.args.dissonant, !kind.isEmpty {
-            guard kind == "keep" || DissonantTab(rawValue: kind) != nil else { return .failed("a Dissonant run disables attack, defense, utility or weapons") }
-            options.dissonant = kind
-        } else {
-            options.dissonant = nil
-            remoteFacts.withLock { $0.dissonant = nil }
-        }
-        let kindSaid = options.dissonant == nil ? "a battle" : "a Dissonant run"
-        guard moment != .waitingForBattle else {
-            options.autoStart = true
-            options.tier = tier
-            return .did("starting \(kindSaid) on Tier \(tier) from the main menu")
-        }
-        // A battle is in hand: it is ended, and the loop, finding it ended, goes by HOME to the
-        // main menu for the tier (`restartBattle`).
-        guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do") }
-        guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
-        // (What was asked before stands if this one does not end the battle: a command sent
-        // twice must not undo itself.)
-        let before = driver.nextTier
-        driver.nextTier = tier
-        let ended = surrenderBattle(paused: moment == .playerPause)
-        guard ended.done else {
-            driver.nextTier = before
-            return ended
-        }
-        return .did("the battle is ended: starting \(kindSaid) on Tier \(tier) from the main menu")
+        // The older name of a start that ends the battle in hand. The kind is said each time.
+        var asked = command
+        asked.args.kind = (command.args.dissonant ?? "").isEmpty ? "battle" : "dissonant"
+        asked.args.when = "now"
+        return start(asked, at: moment)
     case "endBattle":
         guard moment != .waitingForBattle else { return .failed("no battle is in hand") }
         guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do") }
         let ended = surrenderBattle(paused: moment == .playerPause)
         guard ended.done else { return ended }
-        return .did(options.autoRestart ? "the battle is ended: the next is started (auto-restart is on)" : "the battle is ended: the tool stops (auto-restart is off)")
+        // Home, and the run stops, auto-restart or not (the player's choice of 2026-12-16; until then
+        // auto-restart started the next battle). What was asked for after this battle still comes.
+        let next = driver.nextTournament != nil ? "the tournament" : driver.nextTier.map { "the battle on Tier \($0)" }
+        driver.stopAfterBattle = next == nil
+        return .did(next.map { "the battle is ended: \($0) asked for after it is started" } ?? "the battle is ended: the game goes to its main menu and the tool stops")
     case "setCardPreset":
         guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }
         if moment == .waitingForBattle {
@@ -308,7 +287,8 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         driver.nextCards = name
         remoteFacts.withLock { $0.cardPresetNext = name }
         return .did("the game changes cards only between battles: \(name) is taken at the main menu before the next battle the tool starts"
-                    + (options.autoRestart ? "" : " (auto-restart is off: it is taken when this battle ends and the tool goes home)"))
+                    + (options.autoRestart ? "" : " (auto-restart is off: it is taken when this battle ends and the tool goes home)")
+                    + (nextBattleComes(autoRestart: options.autoRestart) ? dissonantCardsNote() ?? "" : ""))
     default:
         return .failed("this build of the tool does not know the command \(command.name)")
     }
@@ -317,17 +297,17 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
 /// A start (the agent's one command for every kind of start): the battle asked for, a battle or a
 /// Dissonant run on a tier, or the battle in hand ("inHand"), recorded as it stands. Waiting for a
 /// battle, it is the one started from the main menu. With a battle in hand it comes after it ends
-/// ("next"), or the battle in hand is ended first ("now", as startRun did; never a tournament's).
+/// ("next"), or the battle in hand is ended first ("now"; never a tournament's).
+///
+/// Nothing of what was asked is taken until it is known to be done: until 2026-12-16 a start whose battle
+/// could not be ended left its kind, its speed and its auto-restart behind for the battle in hand.
 private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverOutcome {
     let args = command.args
     let kind = args.kind ?? (args.dissonant != nil ? "dissonant" : "battle")
-    if let on = args.on {
-        if on, options.noSetup { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
-        options.autoRestart = on
-        remoteFacts.withLock { $0.autoRestart = on }
-    }
+    if args.on == true, options.noSetup { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
     if kind == "inHand" {
         // Nothing is to be started: the battle in hand, or the next the game shows, is recorded.
+        takeAutoRestart(args)
         driver.nextTier = nil
         driver.nextTournament = nil
         driver.endForStart = false
@@ -341,46 +321,53 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     if kind == "tournament" { return startTournament(args, at: moment) }
     guard kind == "battle" || kind == "dissonant" else { return .failed("this build of the tool does not start \(kind)") }
     guard let tier = args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
-    if let speed = speedAsked(args.speed) {
-        runAtSpeed(speed)
-        chooseSpeed(speed)
-    }
-    if kind == "dissonant" {
-        let tab = args.dissonant ?? "keep"
-        guard tab == "keep" || DissonantTab(rawValue: tab) != nil else { return .failed("a Dissonant run disables attack, defense, utility or weapons") }
+    let tab = kind == "dissonant" ? args.dissonant ?? "keep" : nil
+    if let tab = tab, tab != "keep", DissonantTab(rawValue: tab) == nil { return .failed("a Dissonant run disables attack, defense, utility or weapons") }
+    func take() {
+        takeAutoRestart(args)
+        if let speed = speedAsked(args.speed) {
+            runAtSpeed(speed)
+            chooseSpeed(speed)
+        }
         options.dissonant = tab
-    } else {
-        options.dissonant = nil
-        remoteFacts.withLock { $0.dissonant = nil }
+        if tab == nil { remoteFacts.withLock { $0.dissonant = nil } }
     }
     let what = (kind == "dissonant" ? "a Dissonant run" : "a battle") + " on Tier \(tier)"
     if moment == .waitingForBattle {
+        take()
+        // (Asked for now: not what a start before a crash had asked for and been given.)
+        options.askedBattleDone = false
         options.autoStart = true
         options.tier = tier
         return .did("starting \(what) from the main menu")
     }
-    if args.when == "now" {
-        // The battle in hand is ended, and the loop, finding it ended, goes by HOME to the main
-        // menu for the tier (`restartBattle`).
-        guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand: ending it is the player's to do (ask for the battle after it instead)") }
-        guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
-        let before = driver.nextTier
-        driver.nextTier = tier
-        let ended = surrenderBattle(paused: moment == .playerPause)
-        guard ended.done else {
-            driver.nextTier = before
-            return ended
-        }
-        return .did("the battle is ended: starting \(what) from the main menu")
-    }
+    let now = args.when == "now"
+    if now, driver.tournament.isTournament { return .failed("a tournament battle is in hand: ending it is the player's to do (ask for the battle after it instead)") }
     guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+    if now {
+        // The battle in hand is ended, and the loop, finding it ended, goes by HOME to the main
+        // menu for the tier (`restartBattle`). Not ended, all that was asked before stands.
+        let ended = surrenderBattle(paused: moment == .playerPause)
+        guard ended.done else { return ended }
+    }
+    take()
     driver.nextTier = tier
+    driver.stopAfterBattle = false
+    driver.endForStart = false
     // What was asked for last is what comes: in place of a tournament waiting for this battle's
     // end, and, behind a tournament's battle, in place of the farm it would go back to.
     driver.nextTournament = nil
+    if now { return .did("the battle is ended: starting \(what) from the main menu") }
     if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: options.dissonant) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did("\(what) is started when the battle in hand ends")
+}
+
+/// Auto-restart, as a start asks for it. (With --no-setup it was refused before.)
+private func takeAutoRestart(_ args: RemoteArgs) {
+    guard let on = args.on else { return }
+    options.autoRestart = on
+    remoteFacts.withLock { $0.autoRestart = on }
 }
 
 /// A tournament asked for: entered from the main menu with the free ticket, or one bought for at most
@@ -393,6 +380,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     let gems = max(0, args.ticketGems ?? 0)
     guard tournamentEntryKnown else { return enterTournament(ticketGems: gems) }
     if moment == .waitingForBattle {
+        takeAutoRestart(args)
         options.autoStart = true
         options.tournament = true
         options.ticketGems = gems
@@ -402,16 +390,17 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     }
     guard !driver.tournament.isTournament else { return .failed("a tournament battle is in hand already") }
     guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
+    let now = args.when == "now"
+    if now {
+        let ended = surrenderBattle(paused: moment == .playerPause)
+        guard ended.done else { return ended }
+    }
+    takeAutoRestart(args)
     driver.farmAfterTournament = farmInHand()
     driver.nextTournament = gems
-    if args.when == "now" {
-        let ended = surrenderBattle(paused: moment == .playerPause)
-        guard ended.done else {
-            driver.nextTournament = nil
-            return ended
-        }
-        return .did("the battle is ended: entering the tournament, and the farm after it")
-    }
+    driver.stopAfterBattle = false
+    driver.endForStart = false
+    if now { return .did("the battle is ended: entering the tournament, and the farm after it") }
     recordEvent("startQueued", ["kind": "tournament", "when": "next", "ticketGems": gems])
     return .did("the tournament is entered when the battle in hand ends, and the farm started again after it")
 }
