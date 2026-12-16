@@ -196,6 +196,24 @@ extension SharedStateTests {
         driver.menuLooks = 0
     }
 
+    // MARK: A tournament's end box
+
+    private var tournamentBox: Look { look([("TOURNAMENT STATS", 0.5, 0.776), ("Gold League", 0.5, 0.716), ("Wave 936", 0.5, 0.67), ("currently at rank: 4", 0.5, 0.567), ("More Stats", 0.5, 0.492), ("OK", 0.5, 0.222)]) }
+
+    // 2026-12-16 15:22: OK was tapped, and what came was neither the box nor the main menu.
+    @Test func aTournamentsBoxIsLeftForTheMainMenuByWayOfTheTournamentsOwnScreen() {
+        let by = withScriptedGame([tournamentBox, look(tournament), look(menu)], answering: true) { closeTournamentBox() }
+        #expect(by.result && purposes(by.taps) == [.close, .menu])
+        #expect(by.taps.last?.down == 0.952)
+        let straight = withScriptedGame([tournamentBox, look(menu)], answering: true) { closeTournamentBox() }
+        #expect(straight.result && purposes(straight.taps) == [.close])
+    }
+
+    @Test func aScreenNotKnownAfterATournamentsBoxIsNotTapped() {
+        let unknown = withScriptedGame([tournamentBox, look([("SOMETHING NEW", 0.5, 0.5), ("CONTINUE", 0.5, 0.2)])], answering: true) { closeTournamentBox() }
+        #expect(!unknown.result && purposes(unknown.taps) == [.close])
+    }
+
     // MARK: A battle's end
 
     private func column(_ name: String) -> Look { look(battle + [(name, 0.912, 0.564)]) }

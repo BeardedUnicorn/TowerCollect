@@ -157,6 +157,8 @@ final class Recording: @unchecked Sendable {
     var tripSeconds: [Int: Double] = [:]
     /// How many waves after its own each finished trip covers: those passed over (`WavePass`).
     var tripPassedOver: [Int: Int] = [:]
+    /// The last wave passed over in a trip, by the tile.
+    var tripPassedLast: [Int: Int] = [:]
     /// When each trip was said to have ended (`tripLasted`): its row waits for its count from then.
     var tripEndedAt: [Int: Date] = [:]
     /// Rows written without their STATS reading because it had not come in time, by trip: the
@@ -270,6 +272,7 @@ final class Driver: @unchecked Sendable {
         tripSkippedBefore = 0
         tripUnseenBefore = 0
         tripPassedBefore = 0
+        tripPassedThrough = passed > 0 ? spineWave : nil
         if let before = wave, let now = titleWave(key) {
             if now > before + 1 {
                 tripPassedBefore = min(passed, now - before - 1)
@@ -325,6 +328,8 @@ final class Driver: @unchecked Sendable {
     /// Waves the tool let by unfilmed (`WavePass`): on the way to the trip under way, which the
     /// trip before it covers, and in the run.
     var tripPassedBefore: Int = 0
+    /// The last of them, by the tile: in the Intro Sprint each is ten waves on from the one before.
+    var tripPassedThrough: Int? = nil
     var wavesPassedOver: Int = 0
     /// When a look last showed the title.
     var titleSeenAt: Date = Date()
@@ -516,6 +521,7 @@ var finishedTrips: Set<Int> { get { recording.finishedTrips } set { recording.fi
 var statsByWave: [String: StatsReading] { get { recording.statsByWave } set { recording.statsByWave = newValue } }
 var statsMeta: [String: (trip: Int, at: String)] { get { recording.statsMeta } set { recording.statsMeta = newValue } }
 var tripSeconds: [Int: Double] { get { recording.tripSeconds } set { recording.tripSeconds = newValue } }
+var tripPassedLast: [Int: Int] { get { recording.tripPassedLast } set { recording.tripPassedLast = newValue } }
 var tripPassedOver: [Int: Int] { get { recording.tripPassedOver } set { recording.tripPassedOver = newValue } }
 var tripEndedAt: [Int: Date] { get { recording.tripEndedAt } set { recording.tripEndedAt = newValue } }
 var rowsWithoutStats: [Int: (battle: Int, tier: Int, wave: Int)] { get { recording.rowsWithoutStats } set { recording.rowsWithoutStats = newValue } }

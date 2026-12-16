@@ -115,5 +115,20 @@ extension SharedStateTests {
             #expect(driver.tripPassedBefore == 49 && driver.wave == 1050 && driver.waveNow == 1050 && driver.passedSinceTrip == 0 && driver.spineWave == nil)
             #expect(driver.tripsBegun == 5 + 1 + 49)
         }
+
+        // 2026-12-16: waves 890 to 920 of an Intro Sprint let by, and the next row said "since W884".
+        @Test func wavesLetByInTensAreCountedToTheLastOfThem() {
+            let (optionsBefore, keyBefore, tripsBefore, homeBefore, collectionBefore, wavePassed) = (options, driver.lastPanelKey, driver.tripsBegun, home, collection, driver.wavesPassedOver)
+            defer { (options, driver.lastPanelKey, driver.tripsBegun, home, collection, driver.wavesPassedOver) = (optionsBefore, keyBefore, tripsBefore, homeBefore, collectionBefore, wavePassed) }
+            fresh(at: 880)
+            for tile in [890, 900, 910, 920] { letLeanWaveBy(tile) }
+            driver.startNextTrip("Tier5-Wave921", away: 0.2, passed: max(1, driver.passedSinceTrip))
+            #expect(driver.tripPassedBefore == 4 && driver.tripPassedThrough == 920)
+            var record = StatsRecord(wave: 880)
+            (record.passedOver, record.passedLast) = (4, 920)
+            #expect(record.lastWave == 920)
+            record.passedLast = nil
+            #expect(record.lastWave == 884)
+        }
     }
 }

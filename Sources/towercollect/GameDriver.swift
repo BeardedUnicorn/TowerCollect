@@ -914,7 +914,7 @@ func setUpForStats(again: Bool = false) {
     showWaveInfo()
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         if again {
-            pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip)
+            pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
             pipeline.battleBegins()
             driver.startNextTrip(key)
         } else {
@@ -932,7 +932,7 @@ func setUpForStats(again: Bool = false) {
         // The new battle's table not read: the old battle's trip is ended all the same, and its
         // last wave forgotten. Kept, the new battle's first wave is lower than it, and `newWave`
         // counts the battle `restartBattle` has already counted a second time.
-        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip)
+        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
         pipeline.battleBegins()
         lastPanelKey = nil
     }

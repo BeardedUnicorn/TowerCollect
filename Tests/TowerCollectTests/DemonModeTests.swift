@@ -265,26 +265,38 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
 
     // 2026-12-15: no overheal from wave 850, the sprint's last wave 980, and a Basic's hit 16.44B of
     // 43.70B. Second Wind's count was read by no film made in time.
-    @Test func atTheSprintsEndOneHitIsAnsweredWithNoSecondWindCounted() {
+    @Test func atTheSprintsEndAFallUnderHalfIsAnsweredWithNoSecondWindCounted() {
         var watch = guarded()
         // Through the sprint the button is disabled, however low the health, and nothing is said of it.
         #expect(frame(&watch, "10.78B", "40.57B", button: .disabled, wave: 970) == .hold)
         #expect(frame(&watch, "43.69B", "43.69B", button: .disabled, wave: 980) == .hold)
         #expect(frame(&watch, "43.70B", "43.70B", button: .enabled, wave: 981) == .hold)
-        #expect(frame(&watch, "27.26B", "43.70B", button: .enabled, wave: 981) == .tap("health 62% (27.26B / 43.70B)"))
+        #expect(frame(&watch, "27.26B", "43.70B", button: .enabled, wave: 981) == .hold)
+        #expect(frame(&watch, "10.82B", "43.70B", button: .enabled, wave: 981) == .tap("health 24% (10.82B / 43.70B)"))
         watch.tapped(after: nil)
         #expect(!watch.guarding && !watch.armed)
     }
 
-    @Test func inATournamentItIsTappedUnderEightyPercentAndElsewhereUnderHalf() {
-        var eighty = guarded()
-        #expect(frame(&eighty, "8.00B", "10.00B", button: .enabled, wave: 981) == .hold)
-        #expect(frame(&eighty, "7.90B", "10.00B", button: .enabled, wave: 981) == .tap("health 79% (7.90B / 10.00B)"))
-        // Second Wind counted by a film, in a tournament: the same.
-        var counted = armed()
-        #expect(counted.look(button: .enabled, health: bar("7.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at, tournament: true) == .tap("health 79% (7.90B / 10.00B)"))
-        var farm = armed()
-        #expect(farm.look(button: .enabled, health: bar("6.20B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+    // The part was 80% in a tournament for one run, 2026-12-16 15:09.
+    @Test func inATournamentAsElsewhereItIsTappedUnderHalf() {
+        for tournament in [true, false] {
+            var watch = armed()
+            #expect(watch.look(button: .enabled, health: bar("7.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at, tournament: tournament) == .hold)
+            #expect(watch.look(button: .enabled, health: bar("4.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at, tournament: tournament) == .tap("health 49% (4.90B / 10.00B)"))
+        }
+    }
+
+    // 2026-12-16 15:19:38, as health.csv has it, with the button taken as enabled from Second Wind on. At
+    // 80% the tap came with Second Wind, and the game was never slowed.
+    @Test func secondWindsHalfIsNotTappedAtAndTheGameWaitsAtX1ForTheNextFallUnderIt() {
+        var watch = guarded()
+        for health in ["35.08B", "31.06B", "23.21B", "19.21B", "15.12B"] { #expect(frame(&watch, health, "42.38B", button: .disabled, wave: 920) == .hold) }
+        #expect(!watch.wantsSlow)
+        #expect(frame(&watch, "21.19B", "42.38B", button: .enabled, wave: 920, after: 0.02) == .hold)
+        #expect(watch.armed && watch.wantsSlow)
+        #expect(frame(&watch, "42.38B", "42.38B", button: .enabled, wave: 920, after: 0.4) == .hold)
+        #expect(frame(&watch, "30.00B", "42.38B", button: .enabled, wave: 920, after: 5) == .hold)
+        #expect(frame(&watch, "20.10B", "42.38B", button: .enabled, wave: 920, after: 5.1) == .tap("health 47% (20.10B / 42.38B)"))
     }
 
     @Test func aGuardWithNoButtonIsHeldHalfAMinuteAndThenGivenUp() {
@@ -301,9 +313,9 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
 
     // MARK: Second Wind on the bar
 
-    // 2026-12-11 22:46:43 and 2026-12-13 21:30:20, as health.csv has them.
-    @Test func aRiseFromNextToNothingToExactlyHalfIsSecondWind() {
-        for (low, half, max) in [("39.83M", "8.11B", "16.22B"), ("128.46M", "20.84B", "41.68B"), ("1", "5", "10")] {
+    // 2026-12-11 22:46:43, 2026-12-13 21:30:20 and 2026-12-16 15:19:38, as health.csv has them.
+    @Test func aRiseFromUnderHalfToExactlyHalfIsSecondWind() {
+        for (low, half, max) in [("39.83M", "8.11B", "16.22B"), ("128.46M", "20.84B", "41.68B"), ("15.12B", "21.19B", "42.38B"), ("1", "5", "10")] {
             var watch = DemonWatch()
             #expect(!watch.noteHealth(bar(low, max), knownMax: max, tournament: false, wave: 790, at: at).secondWind)
             #expect(watch.noteHealth(bar(half, max), knownMax: max, tournament: false, wave: 790, at: at.addingTimeInterval(0.1)).secondWind)
@@ -364,7 +376,7 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
     @Test func aTowerOneHitWouldEndIsTappedForAsSoonAsSecondWindIsSeen() {
         var watch = armed()
         watch.sawAttack(AttackSighting(wave: 1595, attack: 2.55e9))
-        #expect(watch.look(button: .enabled, health: bar("127", "10"), knownMax: "10", healthReadable: true, at: at, wave: 1596) == .tap("one hit would end it (127 / 10, a hit at wave 1595 is 2.55e+09)"))
+        #expect(watch.look(button: .enabled, health: bar("127", "10"), knownMax: "10", healthReadable: true, at: at, wave: 1596) == .tap("one hit would end it (127 / 10, a hit at wave 1595 is 2.68e+09)"))
         // Not before Second Wind.
         var before = DemonWatch()
         before.sawAttack(AttackSighting(wave: 1595, attack: 2.55e9))
@@ -384,6 +396,100 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         watch.sawAttack(AttackSighting(wave: 55, attack: 95.72e9))
         #expect(watch.look(button: .enabled, health: bar("12.75B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 56) == .hold)
         #expect(watch.look(button: .enabled, health: bar("12.75B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 62) == .tap("boss due at wave 63"))
+    }
+
+    // MARK: A boss one hit of which ends the tower
+
+    /// A frame at home of a battle with no Second Wind: what the watch makes of a boss, then of the button.
+    private func bossFrame(_ watch: inout DemonWatch, _ current: String, _ max: String, boss: Bool, wave: Int = 54) -> DemonStep {
+        _ = watch.noteBoss(alive: { boss }, bar(current, max), knownMax: max)
+        return watch.look(button: .enabled, health: bar(current, max), knownMax: max, healthReadable: true, at: at, wave: wave)
+    }
+
+    // 2026-12-11, Tier 14: the attack at wave 45 is 60.40B, and one hit took 39.15B to 19.74B, with a
+    // Defense % of 69.10. The boss of wave 54 (90.9B) took what the tower held, and Second Wind.
+    @Test func aHitIsTheAttackLessTheDefense() throws {
+        var watch = DemonWatch()
+        #expect(watch.hit == nil)
+        watch.sawAttack(AttackSighting(wave: 45, attack: 60.40e9))
+        watch.defense = 0.691
+        let hit = try #require(watch.hit)
+        #expect(hit >= 39.15e9 - 19.74e9 && hit < 1.05 * (39.15e9 - 19.74e9))
+        // Not known, all of it.
+        watch.defense = nil
+        #expect(try #require(watch.hit) > 60e9)
+    }
+
+    @Test func aLiveBossThatWouldEndTheTowerIsTappedForBeforeSecondWind() {
+        var watch = DemonWatch()
+        watch.defense = 0.691
+        watch.sawAttack(AttackSighting(wave: 45, attack: 60.40e9))
+        #expect(bossFrame(&watch, "39.15B", "6.95B", boss: true, wave: 45) == .hold)
+        #expect(watch.bossOutlasted)
+        watch.sawAttack(AttackSighting(wave: 54, attack: 90.90e9))
+        // No boss alive, or more held than its hit: nothing.
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: false) == .hold)
+        #expect(bossFrame(&watch, "42.00B", "6.95B", boss: true) == .hold)
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) == .tap("a boss is alive, and one hit of it would end the tower (24.30B / 6.95B, a hit at wave 54 is 2.95e+10)"))
+        // A disabled button, or none, is waited for; the preset without the card is let be.
+        #expect(watch.look(button: .disabled, health: bar("24.30B", "6.95B"), knownMax: "6.95B", healthReadable: true, at: at, wave: 54) == .hold)
+        watch.cards = (true, false)
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) == .hold)
+    }
+
+    // The battles of 2026-12-15: a most of 2 at wave 10, a boss's hit 3.56K, no Defense %. They went on
+    // for some 1,500 waves, and Demon Mode spent at wave 10 would have been spent for nothing.
+    @Test func aBattleWhoseFirstBossWouldEndTheTowerDoesNotSpendItBeforeSecondWind() {
+        for defense in [nil, 0.691] as [Double?] {
+            var watch = DemonWatch()
+            watch.defense = defense
+            watch.sawAttack(AttackSighting(wave: 10, attack: 3560))
+            for wave in [10, 20, 30] { #expect(bossFrame(&watch, "3", "2", boss: true, wave: wave) == .hold) }
+            // With Second Wind fired it is another matter.
+            _ = watch.saw(sighting(0, 0, wave: 1471))
+            _ = watch.saw(sighting(1, 0, wave: 1472))
+            let threat = watch.noteBoss(alive: { true }, bar("3", "2"), knownMax: "2")
+            #expect(threat)
+        }
+        // An earlier boss outlasted, but the Defense % not read: the hit may be three times too high.
+        var unread = DemonWatch()
+        unread.sawAttack(AttackSighting(wave: 9, attack: 1.0e9))
+        _ = bossFrame(&unread, "5.00B", "5.00B", boss: true, wave: 9)
+        unread.sawAttack(AttackSighting(wave: 36, attack: 37.48e9))
+        #expect(unread.bossOutlasted)
+        #expect(bossFrame(&unread, "26.58B", "6.00B", boss: true, wave: 36) == .hold)
+    }
+
+    @Test func aBossAfterDemonModeIsSpentIsLeftAlone() {
+        var watch = DemonWatch()
+        watch.defense = 0.691
+        watch.sawAttack(AttackSighting(wave: 45, attack: 1e9))
+        _ = bossFrame(&watch, "39.15B", "6.95B", boss: true, wave: 45)
+        watch.sawAttack(AttackSighting(wave: 54, attack: 90.90e9))
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) != .hold)
+        watch.tapped(after: nil, wave: 54)
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) == .hold)
+    }
+
+    // 2026-12-16: tapped at wave 920, and the film of wave 921 counted the Second Wind of 920.
+    @Test func aSecondWindCountedOnlyAfterTheTapDoesNotMakeItDueAgain() {
+        var watch = guarded()
+        _ = watch.saw(sighting(0, 0, wave: 880))
+        watch.due = ("the tower's overheal was gone", 920, 0)
+        watch.tapped(after: nil, wave: 920)
+        #expect(watch.saw(sighting(1, 1, wave: 921)).map(\.name) == ["Demon Mode", "Second Wind"])
+        #expect(watch.due == nil && !watch.armed)
+        // One that fires later (its lab recharges it) does.
+        _ = watch.saw(sighting(2, 1, wave: 1400))
+        #expect(watch.armed && !watch.wantsSlow)
+    }
+
+    @Test func eachChangeOfTheButtonIsRecordedOnceAndFortyABattleAtTheMost() {
+        var watch = DemonWatch()
+        let said = [nil, nil, .disabled, .disabled, .enabled].map { (state: DemonButtonState?) in watch.buttonTurned(state) }
+        #expect(said == [true, false, true, false, true])
+        let more = (0..<100).filter { watch.buttonTurned($0 % 2 == 0 ? .disabled : .enabled) }.count
+        #expect(more == 37)
     }
 
     @Test func nothingIsTappedForATowerAtNought() {
@@ -549,7 +655,7 @@ extension SharedStateTests {
             let run = try secondWindWatched(cards: cards)
             #expect(run.watched)
             // No button for three seconds: given up, and said.
-            #expect(run.kinds == ["demonModeArmed", "demonModeTap"])
+            #expect(run.kinds == ["demonModeArmed", "demonModeButton", "demonModeTap"])
         }
     }
 

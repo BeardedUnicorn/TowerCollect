@@ -1,7 +1,7 @@
 // Second Wind and Demon Mode: each time either fires is recorded with its wave, read off the
 // STATS tab's Counts rows. And with --demon-on-second-wind, once Second Wind fires Demon Mode's
 // button is watched from home with the tower's health, the game slowed to x1, and tapped when the
-// health falls under half (under 80% in a tournament), when one hit would end the tower, or, where
+// health falls under half, when one hit (a live boss's, or after Second Wind any) would end the tower, or, where
 // bosses come every 9 waves, as the wave before the next boss begins. In a tournament the watch
 // begins before Second Wind, once the tower's overheal is gone (`DemonWatch.guarding`).
 
@@ -299,8 +299,9 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // filmed, and the battle was over before the modal would close: the tool learnt of Second Wind two
 // seconds before it saw the end box. 2026-12-08 went the same way at wave 702. So in a tournament
 // the watch begins before that, when the tower's overheal is gone, and from then the modal stays
-// closed (`guarding`); and it is tapped under 80%, for a Basic's hit at wave 981 was 16.44B of the
-// tower's 43.7B: one leaves 62%, and three end it.
+// closed (`guarding`). (It was tapped under 80% there for one tournament, 2026-12-16 15:09. Second
+// Wind leaves exactly half, so the tap came with it, under Second Wind's own shield and before the
+// game could be slowed. Under half again since, the user's choice: the shield runs out at x1.)
 //
 // Once Second Wind has fired the game goes at x1 until Demon Mode is tapped (the user's choice,
 // 2026-12-16): the two seconds there were at x5 are ten.
@@ -308,14 +309,20 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // And a farm's tower may be one that any hit ends: in the three Tier 7 battles of 2026-12-15 its
 // most health was 10, against hits of 1.73B and more, and the bar went from full to 0. There it is
 // tapped as soon as Second Wind is seen.
+//
+// A boss that one hit of which would end the tower is answered as soon as it is alive, Second Wind
+// seen or not (the user's choice, 2026-12-16). WAVE INFO gives a boss the attack of a Basic, before
+// the tower's Defense %: with 69.10% the hits on the bar were 0.31 and 0.32 of it in four runs of
+// Tier 14 and of tournaments (the second hit of an enemy is 4% more). On the runs kept it would have
+// come first at the boss that took Second Wind, or a later one that ended the battle.
 
 /// The boss spacing for which Demon Mode is tapped ahead of the next boss.
 let demonBossSpacing = 9
 
 /// The part of the tower's health under which Demon Mode is tapped.
 let demonHealthPart = 0.5
-/// The same in a tournament (the user's choice, 2026-12-16).
-let demonHealthPartInTournament = 0.8
+/// What is added to a hit worked out from WAVE INFO: an enemy's second hit is 4% more than its first.
+let demonHitMargin = 1.05
 /// The speed the game goes at from Second Wind until Demon Mode is tapped.
 let demonWaitSpeed = 1.0
 
@@ -364,13 +371,26 @@ struct DemonWatch: Sendable {
     private(set) var spentBeforeWatching: (wave: Int?, count: Int)? = nil
     /// The last wave WAVE INFO was read for, and what one hit of its Basic enemies is.
     private(set) var attack: AttackSighting? = nil
+    /// The tower's Defense %, from 0 to 1, off its upgrade card. Nil while it has not been read.
+    var defense: Double? = nil
+    /// A boss was alive this battle with the tower holding more than its hit. Until one was, a boss
+    /// that would end the tower says nothing: in the battles of 2026-12-15 with a most of 10 every boss
+    /// would have from wave 10, none came near, and they went on for 1,500 waves.
+    private(set) var bossOutlasted = false
+    /// The last frame showed a boss alive, one hit of which would end the tower.
+    private(set) var bossThreat = false
+    private var bossGivenUp = false
+    /// The wave Demon Mode was tapped at.
+    private var tapWave: Int? = nil
+    /// The button as last recorded, and how often it was (`buttonTurned`).
+    private var buttonSaid: (state: DemonButtonState?, times: Int)? = nil
     /// The tower has held more than its most health this battle: every battle begins without.
     private(set) var overhealSeen = false
     /// A tournament's overheal is gone (`noteHealth`).
     private(set) var guardSet = false
     /// Demon Mode was tapped and the button then no longer showed enabled.
     private(set) var used = false
-    /// The last reading of the bar `noteHealth` was given, and the last under a fifth it believed.
+    /// The last reading of the bar `noteHealth` was given, and the last under half it believed.
     private var lastBarMax: String? = nil
     private var lastLow: (max: String, at: Date)? = nil
     /// The Second Wind count a rise on the bar stood for, and the films since that count fewer.
@@ -383,6 +403,30 @@ struct DemonWatch: Sendable {
     var slowTries = 0
 
     mutating func sawAttack(_ sighting: AttackSighting) { attack = sighting }
+
+    /// What one hit of the wave's enemies takes, a boss's among them: the attack less the Defense %,
+    /// where it is known, and a little over.
+    var hit: Double? { attack.map { $0.attack * (1 - min(max(defense ?? 0, 0), 1)) * demonHitMargin } }
+
+    /// One frame at home, before `noteHealth`: whether a boss is alive and one hit of it would end the
+    /// tower. Before Second Wind that counts only with the Defense % known and an earlier boss outlasted.
+    mutating func noteBoss(alive: () -> Bool, _ read: HealthRead, knownMax: String?) -> Bool {
+        bossThreat = false
+        guard !isOff, !spent, taps < 2, !bossGivenUp, let hit = hit, let current = panelAmount(read.current), current > 0,
+              read.max == knownMax || read.max == lastBarMax else { return false }
+        let ends = hit >= current
+        // The picture is asked only where the answer matters.
+        guard ends ? due != nil || (defense != nil && bossOutlasted) : !bossOutlasted, alive() else { return false }
+        if ends { bossThreat = true } else { bossOutlasted = true }
+        return bossThreat
+    }
+
+    /// Whether the button shows otherwise than it was last recorded, forty times a battle at the most.
+    mutating func buttonTurned(_ state: DemonButtonState?) -> Bool {
+        if let said = buttonSaid, said.state == state || said.times >= 40 { return false }
+        buttonSaid = (state, (buttonSaid?.times ?? 0) + 1)
+        return true
+    }
 
     mutating func sawBoss(wave: Int) { bossWaves.insert(wave) }
 
@@ -423,14 +467,16 @@ struct DemonWatch: Sendable {
     /// Whether the game is to go at x1 for the watch: Second Wind has fired, and Demon Mode is there
     /// to answer it. (A second Second Wind with Demon Mode spent would slow the rest of the battle
     /// for a button that may never come back.)
-    var wantsSlow: Bool { armed && !spent }
+    var wantsSlow: Bool { armed && !spent && (due?.secondWind ?? 0) > 0 }
 
     /// One reading of the bar at home, before `look`: whether the guard begins with it, and whether
     /// it shows Second Wind firing. Believed when its max is the one the battle's readings agree on
     /// (`knownMax`), or the last reading's.
     ///
-    /// Second Wind leaves the tower at exactly half its most, from next to nothing: 39.83M, then
-    /// 8.11B / 16.22B (2026-12-11 22:46:43); 128.46M, then 20.84B / 41.68B (2026-12-13 21:30:20).
+    /// Second Wind leaves the tower at exactly half its most, from anywhere under it: 39.83M, then
+    /// 8.11B / 16.22B (2026-12-11 22:46:43); 128.46M, then 20.84B / 41.68B (2026-12-13 21:30:20); and
+    /// 15.12B, then 21.19B / 42.38B (2026-12-16 15:19:38), which a rise from under a fifth alone missed.
+    /// The three are all the rises to exactly half in the readings kept.
     mutating func noteHealth(_ read: HealthRead, knownMax: String?, tournament: Bool, wave: Int?, at now: Date) -> (guardBegan: Bool, secondWind: Bool) {
         defer { lastBarMax = read.max }
         guard !isOff, !spent, let current = panelAmount(read.current), let max = panelAmount(read.max), max > 0,
@@ -438,7 +484,7 @@ struct DemonWatch: Sendable {
         // Second Wind, on the bar.
         var fired = false
         let digit = lastDigit(of: read.current), maxDigit = lastDigit(of: read.max)
-        if current < max * 0.2 {
+        if current + digit < max / 2 {
             lastLow = (read.max, now)
         } else {
             if let low = lastLow, low.max == read.max, now.timeIntervalSince(low.at) <= 1.5, due == nil,
@@ -452,9 +498,9 @@ struct DemonWatch: Sendable {
             lastLow = nil
         }
         // The guard: no overheal, where there has been some; or, met too late to have seen any (a
-        // capture started part way), the health already under the tournament's part.
+        // capture started part way), the health already under half.
         if current > max { overhealSeen = true }
-        let gone = overhealSeen ? current <= max : current > 0 && current + digit < max * demonHealthPartInTournament
+        let gone = overhealSeen ? current <= max : current > 0 && current + digit < max * demonHealthPart
         let began = tournament && !guardSet && gone
         if began {
             guardSet = true
@@ -475,6 +521,9 @@ struct DemonWatch: Sendable {
             rises.append(rise)
             if let onBar = barSecondWind, rise.count <= onBar {
                 // The bar showed this one as it fired: it is due already, or answered.
+            } else if spent, let tapped = tapWave, (rise.since ?? 0) <= tapped {
+                // Counted by the first film after the tap, and it may have fired before it: Demon Mode
+                // has answered. (On 2026-12-16 it was said to be due again twelve seconds after the tap.)
             } else if !rise.beforeWatching {
                 due = ("second wind seen", sighting.wave, rise.count)
             } else if counts.count(demonModeName) == 0 {
@@ -482,7 +531,7 @@ struct DemonWatch: Sendable {
             } else if counts.count(demonModeName) == nil {
                 spentBeforeWatching = (sighting.wave, rise.count)
             }
-            if due != nil, barSecondWind.map({ rise.count > $0 }) ?? true { newlyDue() }
+            if due?.secondWind == rise.count, barSecondWind.map({ rise.count > $0 }) ?? true { newlyDue() }
         }
         // Demon Mode's count read for the first time at 0, after a Second Wind spent before watching.
         if due == nil, taps == 0, let spent = spentBeforeWatching, counts.count(demonModeName) == 0 {
@@ -525,14 +574,15 @@ struct DemonWatch: Sendable {
     ///
     /// Outside a tournament, with the battle's bosses every `demonBossSpacing` waves, it is also
     /// tapped once `wave` is the wave before the next boss after the one Second Wind was seen at
-    /// (`due.wave`): whichever comes first. In a tournament the part is four fifths, and the guard
-    /// (`guarding`) is answered as Second Wind is. Outside one, and with no such bosses, it is tapped
-    /// too when one Basic's hit (`attack`) is as much as the tower holds, overheal and all. A tower
+    /// (`due.wave`): whichever comes first. A tournament's guard (`guarding`) and a boss that would end
+    /// the tower (`bossThreat`) are answered as Second Wind is. With Second Wind seen, outside a
+    /// tournament and with no such bosses, it is tapped
+    /// too when one hit (`hit`) is as much as the tower holds, overheal and all. A tower
     /// at 0 is dead, and nothing is tapped: the eight taps at 0 of 2026-12-11 to 16 left the button
     /// as it was, the battle over.
     mutating func look(button: DemonButtonState?, health: HealthRead?, knownMax: String?, healthReadable: Bool, at now: Date,
                        wave: Int? = nil, tournament: Bool = false) -> DemonStep {
-        guard armed || guarding else { return .hold }
+        guard armed || guarding || bossThreat else { return .hold }
         if let health = health, panelAmount(health.current) == 0 { return .hold }
         // The button out of sight, look upon look: the three seconds below start again with each
         // stretch at home, which is a second long, and a guard would wait for good on a card preset
@@ -544,6 +594,7 @@ struct DemonWatch: Sendable {
             if gone >= 30 {
                 due = nil
                 guardSet = false
+                (bossThreat, bossGivenUp) = (false, true)
                 buttonGone = nil
                 return .gaveUp
             }
@@ -567,6 +618,9 @@ struct DemonWatch: Sendable {
         case .enabled?:
             buttonMissingSince = nil
         }
+        if bossThreat, let health = health, let attack = attack {
+            return .tap("a boss is alive, and one hit of it would end the tower (\(health.current) / \(health.max), a hit at wave \(attack.wave) is \(String(format: "%.3g", hit ?? 0)))")
+        }
         if !tournament, let wave = wave, let boss = nextBossWave(after: due?.wave ?? wave), wave >= boss - 1 {
             return .tap("boss due at wave \(boss)")
         }
@@ -578,14 +632,13 @@ struct DemonWatch: Sendable {
         }
         healthUnreadSince = nil
         let fraction = current / max
-        let part = tournament ? demonHealthPartInTournament : demonHealthPart
-        let oneHit = !tournament && due != nil && nextBossWave(after: due?.wave ?? wave ?? 0) == nil && (attack?.attack ?? 0) >= current
-        // Under half (or the tournament's part) for certain. The bar cuts its figures to two decimals: the tower's health is
+        let oneHit = !tournament && due != nil && nextBossWave(after: due?.wave ?? wave ?? 0) == nil && (hit ?? 0) >= current
+        // Under half for certain. The bar cuts its figures to two decimals: the tower's health is
         // under the figure shown plus one in its last place, and its most at least the figure
         // shown. Taken as shown, exactly half was under it whenever the most's last digit was odd
         // (Second Wind leaves half of 3.0549B, shown 1.52B / 3.05B: 0.498).
         let digit = lastDigit(of: health.current)
-        guard oneHit || (digit > 0 ? current + digit <= max * part : current < max * part) else {
+        guard oneHit || (digit > 0 ? current + digit <= max * demonHealthPart : current < max * demonHealthPart) else {
             lastDip = nil
             return .hold
         }
@@ -593,7 +646,7 @@ struct DemonWatch: Sendable {
             lastDip = health.max
             return .hold
         }
-        if oneHit, let attack = attack { return .tap("one hit would end it (\(health.current) / \(health.max), a hit at wave \(attack.wave) is \(String(format: "%.3g", attack.attack)))") }
+        if oneHit, let attack = attack { return .tap("one hit would end it (\(health.current) / \(health.max), a hit at wave \(attack.wave) is \(String(format: "%.3g", hit ?? 0)))") }
         return .tap("health \(Int((fraction * 100).rounded(.down)))% (\(health.current) / \(health.max))")
     }
 
@@ -605,8 +658,9 @@ struct DemonWatch: Sendable {
     }
 
     /// The button was tapped, and after the tap showed so. Done with this Second Wind unless it still shows enabled (at most two taps).
-    mutating func tapped(after: DemonButtonState?) {
+    mutating func tapped(after: DemonButtonState?, wave: Int? = nil) {
         taps += 1
+        tapWave = wave ?? tapWave
         tapUnconfirmed = 0
         if after != .enabled { used = true }
         if after != .enabled || taps >= 2 { due = nil }
@@ -720,7 +774,7 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
     case .waiting:
         fields["button"] = "disabled"
         recordEvent("demonModeWaiting", fields)
-        print(timePrefix(stamp()) + paint("😈 Demon Mode is due, and its button is disabled: the watch goes on, and it is tapped once enabled with the tower under \(demonPartNow) its health (or, with bosses every \(demonBossSpacing) waves, the wave before the next boss).", .magenta))
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due, and its button is disabled: the watch goes on, and it is tapped once enabled with the tower under half its health (or, with bosses every \(demonBossSpacing) waves, the wave before the next boss).", .magenta))
     case .gaveUp:
         fields["found"] = false
         fields["tapped"] = false
@@ -748,8 +802,13 @@ func demonGuardLetsBy(tile: Int?) -> Bool {
     return tile > now && tile <= now + 40
 }
 
-/// How the log says the part of its health the tower is to be under.
-private var demonPartNow: String { driver.tournament.isTournament ? "80% of" : "half" }
+/// Whether a boss is alive that one hit of which would end the tower (`DemonWatch.noteBoss`): asked of
+/// each frame at home with the tower alive, before its health is noted.
+func demonBossThreat(_ health: HealthRead, pixels: () -> Pixels?) -> Bool {
+    guard options.demonOnSecondWind else { return false }
+    if let card = driver.towerStats.latest["Defense %"]?.value, card.unit == "%" { driver.demon.defense = card.number / 100 }
+    return driver.demon.noteBoss(alive: { pixels().map(bossBarShown) ?? false }, health, knownMax: healthTrack.accepted?.text)
+}
 
 /// One reading of the bar at home, with --demon-on-second-wind: the guard's beginning and a Second
 /// Wind the bar shows, recorded and said.
@@ -760,7 +819,7 @@ func noteDemonHealth(_ health: HealthRead, at now: Date) {
     let bar = "\(health.current) / \(health.max)"
     if seen.guardBegan {
         recordEvent("demonModeGuard", ["wave": wave ?? 0, "health": bar])
-        print(timePrefix(stamp()) + paint("😈 The tower's overheal is gone (\(bar)) at wave \(wave.map(String.init) ?? "?"): the modal stays closed, and Demon Mode is tapped once its button is enabled with the health under 80%. No wave is filmed until then.", .bold, .magenta))
+        print(timePrefix(stamp()) + paint("😈 The tower's overheal is gone (\(bar)) at wave \(wave.map(String.init) ?? "?"): the modal stays closed, and Demon Mode is tapped once its button is enabled with the health under half, or a boss is alive that would end the tower in one hit. No wave is filmed until then.", .bold, .magenta))
     }
     if seen.secondWind {
         recordEvent("secondWindOnBar", ["wave": wave ?? 0, "health": bar])
@@ -818,7 +877,7 @@ func armDemonWatch(first: CGImage?) {
         if let wave = driver.wave { fields["wave"] = wave }
         if let health = first.flatMap({ readHealth($0, words: [], mayVote: false) }) { fields["health"] = "\(health.current) / \(health.max)" }
         recordEvent("demonModeArmed", fields)
-        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is watched from home with the tower's health, and tapped once the health is under \(driver.tournament.isTournament ? "80%" : "half")"
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is watched from home with the tower's health, and tapped once the health is under half"
             + (driver.demon.nextBossWave(after: due.wave ?? driver.wave ?? 0).map { " or at wave \($0 - 1), the wave before the next boss" } ?? "") + ".", .bold, .magenta)
             + paint(" Each wave's cycle still opens the modal for a few seconds; everything else goes on as before.", .dim))
         if !readable { print(timePrefix(stamp()) + warning("health-glyphs.json is missing, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
@@ -829,6 +888,13 @@ func armDemonWatch(first: CGImage?) {
 /// `DemonWatch.look` says. True when the watch is over for this Second Wind (tapped, or given up).
 func demonModeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window: GameWindow, at now: Date) -> Bool {
     let button = findDemonButton(pixels)
+    // Each change of the button: on 2026-12-16 it was not tapped for a seventh of a second of the dip
+    // that took Second Wind, and nothing said whether it was still disabled or not found.
+    if demonWatchOn || driver.demon.bossThreat, driver.demon.buttonTurned(button?.state) {
+        var fields: [String: Any] = ["wave": driver.waveNow ?? 0, "button": button?.state.rawValue ?? "none"]
+        if let health = health { fields["health"] = "\(health.current) / \(health.max)" }
+        recordEvent("demonModeButton", fields)
+    }
     switch driver.demon.look(button: button?.state, health: health, knownMax: healthTrack.accepted?.text, healthReadable: !healthTemplates.isEmpty, at: now,
                              wave: driver.waveNow, tournament: driver.tournament.isTournament) {
     case .tap(let reason):
@@ -849,8 +915,8 @@ func demonModeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in wi
 /// Taps the Demon Mode button the watch found enabled. A picture before the tap and one after
 /// are kept, and `demonModeTap` says what each showed, why it was tapped, and how long it waited.
 private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture image: CGImage, reason: String, health: HealthRead?) {
-    // Tapped for the guard, with no Second Wind seen: due from here, for the second tap and its count.
-    if driver.demon.due == nil { driver.demon.due = ("the tower's overheal was gone", driver.waveNow, driver.demon.counts.count(secondWindName) ?? 0) }
+    // Tapped for the guard or a boss, with no Second Wind seen: due from here, for the second tap and its count.
+    if driver.demon.due == nil { driver.demon.due = (driver.demon.bossThreat ? "a boss that would end the tower" : "the tower's overheal was gone", driver.waveNow, driver.demon.counts.count(secondWindName) ?? 0) }
     guard let due = driver.demon.due else { return }
     let wave = driver.waveNow
     let stampName = captureStamp().name
@@ -864,7 +930,7 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     let afterButton = after.flatMap { Pixels($0) }.flatMap(findDemonButton)
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     let waited = driver.demon.armedAt.map { Date().timeIntervalSince($0) }
-    driver.demon.tapped(after: afterButton?.state)
+    driver.demon.tapped(after: afterButton?.state, wave: wave)
     // From here a card swap counts its waves, once the count bears the tap out (CardSwap.swift).
     driver.cardSwap.tapWave = wave
     var fields: [String: Any] = ["why": due.why, "reason": reason, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,

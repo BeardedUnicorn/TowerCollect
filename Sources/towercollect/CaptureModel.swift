@@ -81,7 +81,9 @@ struct StatsRecord: Sendable {
     /// Waves after `wave` the count covers too: those the tool passed over (`WavePass`).
     var passedOver = 0
     /// The last wave the count covers.
-    var lastWave: Int { wave + passedOver }
+    var lastWave: Int { max(wave + passedOver, passedLast ?? 0) }
+    /// The last wave passed over, as the tile said it, where it was kept.
+    var passedLast: Int? = nil
     /// The other sections' rows on the same screenshot, by "Section/Label", as written
     /// ("Coins/Coins Earned": "691.84M"). Not checked against anything.
     var more: [String: String] = [:]

@@ -177,10 +177,17 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                 home.healthTrip = currentTrip
                 recordHealth(health)
             }
+        }
+        // Demon Mode, when it is due, a tournament's guard is on, or a boss would end the tower: its
+        // button on every frame.
+        var pixels: Pixels? = nil
+        func framePixels() -> Pixels? { if pixels == nil { pixels = Pixels(image) }; return pixels }
+        var threatened = false
+        if let health = health, alive {
+            threatened = demonBossThreat(health, pixels: framePixels)
             noteDemonHealth(health, at: now)
         }
-        // Demon Mode, when it is due or a tournament's guard is on: its button on every frame.
-        if demonWatchOn, let pixels = Pixels(image) {
+        if demonWatchOn || threatened, let pixels = framePixels() {
             if demonModeFrame(image, pixels: pixels, health: health, in: window, at: now) { return .turn }
             // Second Wind has fired and this frame asked for no tap: the game slowed, once.
             if alive, driver.demon.wantsSlow, driver.demon.slowedFrom == nil { armDemonWatch(first: nil); settleDemonSpeed() }
@@ -568,7 +575,7 @@ func lowerGameSpeed(to speed: Double) {
 /// count, and the whole list read on the sweep lane and written as a line of stats-sections.jsonl.
 func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double, passedOver: Int, wave: (tier: Int, wave: Int)?)?, paused: Bool = false) {
     let clock = TimedScope("wave: STATS filmed"); defer { clock.end() }
-    defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds, passedOver: ending.passedOver) } }
+    defer { if let ending = ending { pipeline.finishTrip(ending.trip, seconds: ending.seconds, passedOver: ending.passedOver, through: driver.tripPassedThrough) } }
     guard let window = findWindow(owner: options.app) else { return }
     var image = shot.image
     var words = filmWords(image, regions: [statsReadRegion, statsTitleRegion])

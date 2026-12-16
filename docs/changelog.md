@@ -8,6 +8,13 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-16
 
+- **[driving.md](driving.md), "Second Wind and Demon Mode"** (again, the same day)**.** For one tournament
+  (2026-12-16 15:09) the part was 80% in a tournament: Demon Mode was tapped a tenth of a second after Second
+  Wind, which leaves half, under its shield and with the game never slowed. On the bar Second Wind was seen only
+  from under a fifth, and that one, from 36%, was missed. A boss's hit was not looked at, and WAVE INFO's attack
+  was taken whole, without the Defense %. The film after the tap made Demon Mode due again.
+- **[driving.md](driving.md), "Tournaments"** (after it)**.** Until then only the box's OK and the main menu were
+  known after a tournament: what OK led to that day was neither, nothing more was tapped, and a swapped card was left in.
 - **[driving.md](driving.md), "Tournaments"** (starting one)**.** Until 2026-12-16 the Buy Ticket box was known only with
   a price in gems. The first extra ticket has a play sign in its place: the entry stopped there with "the game
   showed unknown" (14:35), the free ticket not taken and the box left open, where the next start did not know

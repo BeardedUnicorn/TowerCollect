@@ -376,11 +376,11 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     }
     let first = driver.tournament.lastHeat.isEmpty
     let changed = heat.map { heatChanges($0.rows, since: driver.tournament.lastHeat) } ?? []
-    recordEvent("tournamentHeat", heatFields(heat: heat, overheat: overheat, changed: changed, wave: driver.wave, files: files, closedBy: closedBy))
+    recordEvent("tournamentHeat", heatFields(heat: heat, overheat: overheat, changed: changed, wave: driver.waveNow, files: files, closedBy: closedBy))
     if let heat = heat {
         if !heat.rows.isEmpty { driver.tournament.lastHeat = heat.rows }
         driver.tournament.heatDue = false
-        print(timePrefix(stamp()) + paint("🔥 heat at wave \(driver.wave.map(String.init) ?? "?"): " + heatText(heat.rows, changed: changed, first: first), .bold, .cyan)
+        print(timePrefix(stamp()) + paint("🔥 heat at wave \(driver.waveNow.map(String.init) ?? "?"): " + heatText(heat.rows, changed: changed, first: first), .bold, .cyan)
               + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if let overheat = overheat {
@@ -415,7 +415,7 @@ func readHeat(from seen: Look, back: (Look) -> Bool) {
     if !back(opened), let close = opened.popUpClose { tap(close, wait: 0.6, purpose: .close) }
     driver.tournament.heatGivenUp = true
     var fields: [String: Any] = ["screen": opened.screen.name, "opened": false]
-    if let wave = driver.wave { fields["wave"] = wave }
+    if let wave = driver.waveNow { fields["wave"] = wave }
     if kept { fields["file"] = file }
     recordEvent("tournamentHeat", fields)
     print(timePrefix(stamp()) + warning("tournament heat: the tap on the bar opened \(opened.screen.name), not the heat" + (kept ? " (kept as \(file))" : "") + ". It is not tried again this run."))
@@ -826,15 +826,33 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
 }
 
 /// Closes a tournament's end box by its OK, for the main menu. True at the main menu. (Only when the
-/// run goes on: a run that stops leaves the box for the player, as it always has.)
+/// run goes on, or a swapped card is to be put back: a run that stops leaves the box for the player,
+/// as it always has.)
+///
+/// What the OK led to on 2026-12-16 15:22 was neither the main menu nor the box, and was not kept: OK
+/// was tapped once, and five seconds of looks tapped nothing. The tournament's own screen, which the
+/// battle is entered from, is left by its way to the menu now; its free ticket is not claimed here. Any
+/// other screen is left alone, and kept.
 func closeTournamentBox() -> Bool {
-    for _ in 0..<8 where !stopRequested {
+    var last: Look? = nil
+    for _ in 0..<12 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
         if seen.screen == .mainMenu { return true }
         // ROUND STATS left open over the box hides its OK.
         if closePopUp(seen) { continue }
-        guard let ok = tournamentBoxOK(in: seen.words) else { pause(0.5); continue }
-        tap(seen.point(ok), wait: 1.5, purpose: .close)
+        last = seen
+        if let ok = tournamentBoxOK(in: seen.words) {
+            tap(seen.point(ok), wait: 1.5, purpose: .close)
+        } else if let way = tournamentWayToMenu(seen), way.purpose != .claim {
+            tap(way.point, wait: 1.0, purpose: way.purpose)
+        } else {
+            pause(0.5)
+        }
+    }
+    if let last = last, !stopRequested {
+        let file = "tournament-box-\(captureStamp().name).png"
+        let kept = scriptedGame == nil && keepPicture(last.image, to: "\(outDir)/\(file)")
+        print(timePrefix(stamp()) + warning("after the tournament's box the game showed \(last.screen.name), not its main menu" + (kept ? " (kept as \(file))" : "") + "."))
     }
     return false
 }

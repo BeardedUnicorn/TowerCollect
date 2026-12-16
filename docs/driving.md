@@ -597,7 +597,8 @@ after a tournament takes its place. Start offers a tournament when the tool as b
 enter one, which the agent asks of it with or without a capture (`--catalog-json`, since 2026-12-15).
 
 **After it.** A tournament the tool entered from a farm ends as below, and then its
-box is closed by its OK and the farm started again, its tier and kind as they were. One it entered
+box is closed by its OK (and the tournament's own screen, if that comes, by Tap To Return To Game; any
+other screen is kept as `tournament-box-<time>.png` and not tapped) and the farm started again, its tier and kind as they were. One it entered
 from the main menu is followed by a farm only with auto-restart on as it ends: on the tier the menu
 was on, with the cards as they are (since 2026-12-15). Any other tournament's end ends the run, the
 box left for the player, unless a card was swapped in the battle: then it is closed, and the card put
@@ -684,11 +685,11 @@ already take. Every wave's film reads Counts, so a rise is seen at the next wave
 
 **Demon Mode after Second Wind** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
-Mode not. So does Second Wind seen on the health bar (since 2026-12-16): from next to nothing to
-exactly half the most, in one step ("39.83M", then "8.11B / 16.22B", 2026-12-11), recorded as
+Mode not. So does Second Wind seen on the health bar (since 2026-12-16): from anywhere under half to
+exactly half the most, in one step ("15.12B", then "21.19B / 42.38B", 2026-12-16), recorded as
 `secondWindOnBar`; the film's count of it later is the same one. It is not tapped then: Second Wind
 leaves the tower at half its health, and Demon Mode is
-kept for when the health falls under half again (under 80% in a tournament, since 2026-12-16). From then until the tap the bar and the button
+kept for when the health falls under half again. From then until the tap the bar and the button
 are read on every frame at home (the game draws about sixty a second; health comes back fast, so a
 dip may show for a moment only). Every
 reading of the bar that changes goes to `health.csv`. The button is tapped when it is enabled and a
@@ -704,8 +705,9 @@ watch's start.
 
 **At x1 meanwhile** (since 2026-12-16). From Second Wind until Demon Mode is tapped or given up the game
 goes at x1.0, so that what was two seconds at x5.0 is ten; a pause of the tool's goes back to x1.0
-too. Then it goes on at the speed it had. `demonModeSpeed` says when, each way. It is not slowed
-where the frame that showed Second Wind already asks for the tap, where Demon Mode is spent, or again
+too. Then it goes on at the speed it had. `demonModeSpeed` says when, each way. Second Wind leaves exactly
+half, which is not under it: its shield runs out at x1.0, and the next fall under half is tapped for. It
+is not slowed where the frame that showed Second Wind already asks for the tap (a boss, or one hit that would end the tower), where Demon Mode is spent, or again
 once the phone has asked for a speed. A wait takes five times as long: the longest kept, 290 s at x5.0
 (2026-12-09, Tier 7), would be some 24 minutes.
 
@@ -716,17 +718,31 @@ filmed, and the battle was over before the modal closed; 2026-12-08 went the sam
 once the tower has no more than its most health, having had more (its overheal is gone), the modal
 stays closed: no film, no WAVE INFO and no heat read, until Demon Mode is tapped (`demonModeGuard`
 marks the start). Upgrade visits go on, for they pause the game. The button is tapped when it is
-enabled and the health under 80%, Second Wind seen or not: its count is read by films only, and it
+enabled and the health under half, Second Wind seen or not: its count is read by films only, and it
 fires by itself whichever comes first. Overheal that comes back does not end the guard. The waves let
 by have no row: from wave 850 to 981 on 2026-12-15 it would have been 13. A battle joined part way, its overheal never
-seen, is guarded from its first reading under 80%. With no button on the screen for half a minute in
+seen, is guarded from its first reading under half. With no button on the screen for half a minute in
 all, the guard is given up.
 
-**Where one hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
-come every 9 waves, the button is tapped as soon as Second Wind is seen if one Basic's hit, as WAVE INFO
-last gave it, is as much as the tower holds, overheal and all. In the three Tier 7 battles of
-2026-12-15 the tower's most was 10 and a hit 1.73B or more: the bar went from full to 0 and never showed
-under half. WAVE INFO's attack is before the tower's defenses, so this taps sooner than it need.
+**A boss that would end the tower** (since 2026-12-16). With a boss alive (the Boss Stats bar shows), the
+button is tapped as soon as one hit of it is as much as the tower holds, overheal and all, in any kind
+of battle and whether Second Wind has fired or not. The hit is worked out: WAVE INFO gives a boss the
+attack of a Basic, before the tower's defenses, and that less the Defense % on its upgrade card is
+what the bar loses (with 69.10%, 0.31 to 0.32 of the attack on four runs of Tier 14 and of tournaments);
+5% is added, as an enemy's second hit is 4% more. Before Second Wind two things are asked besides: that the Defense % has been
+read, and that the tower held more than the hit of an earlier boss. In the Tier 7 battles of 2026-12-15,
+with a most of 2 at wave 10, every boss would have ended the tower from the first, and none came near
+it for 1,500 waves. On the runs kept the rule comes at Tier 14's bosses of waves 45 to 81, mostly the one
+that took Second Wind, and never in a tournament, where a boss's hit was about a tenth of the most.
+
+**Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
+come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same
+way, is as much as the tower holds. In those battles the most was 10 at the end and an attack 1.73B or more: the bar went from
+full to 0 and never showed under half. Where the Defense % has not been read the whole attack is taken.
+
+**The button's changes** while it is watched, between enabled, disabled and not found, are
+`demonModeButton` lines, forty a battle at the most (since 2026-12-16). A Second Wind that only the
+first film after the tap counts does not make Demon Mode due again.
 
 **At the wave before a boss.** Where the battle's bosses come every 9 waves (Tier 14 and up: WAVE
 INFO shows Boss 100% at waves 9, 18, 27 ...), the button is also tapped, enabled, once the wave
