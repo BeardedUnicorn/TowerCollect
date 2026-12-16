@@ -566,6 +566,13 @@ highest, the tournament under way and whether a run has been entered in it, the 
 Start's Tournament card has them, with whether one is open (they open every Wednesday and Saturday
 at 00:00 UTC) and how long until the next.
 
+**On battery.** Since 2026-12-16 a tournament is not entered with the Mac on battery under 25%
+(`Power.swift`): four times from 2026-12-10 to -16 text recognition stopped at about 11% or less, the last in a
+tournament's Intro Sprint. One asked for at a start, or in place of the battle in hand, is refused with
+the reason, and no battle is ended for it. One waiting for the battle in hand to end goes on waiting,
+the farm playing on (auto-restart or not), and is tried again at each battle's end (`tournamentHeld`; the phone is told).
+Plugged in, or with no charge to read, nothing is held back.
+
 **Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
 `--auto-start --tournament`): with the free ticket, or with none, the free extra one the game offers,
 or one bought for at most the gems the phone names (`--ticket-gems N`, asked first on the phone); after the battle

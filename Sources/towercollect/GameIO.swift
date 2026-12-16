@@ -90,6 +90,8 @@ final class ScriptedGame: @unchecked Sendable {
     private let answering: Bool
     private(set) var taps: [TapRecord] = []
     private(set) var looked = 0
+    /// The power a test's game is played on: plugged in, whatever the Mac the test runs on has.
+    var power = PowerState(charge: nil, onBattery: false)
     /// A game that plays: what it shows goes by what has been sent to it (`rule` is given each thing
     /// sent, and nil for a look), for a loop whose taps are not known beforehand.
     private var rule: ((TapRecord?) -> Look)? = nil

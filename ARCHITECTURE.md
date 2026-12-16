@@ -235,6 +235,8 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `GameIO.swift` | The one door to the game: what a tap is for, `taps.jsonl`, `--observe`, and a scripted game for tests. |
 | `StartCheck.swift` | What is looked at once before a run drives the game: disk, the recogniser, the window, the game's build. |
 | `RecogniserWorker.swift` | Text recognition asked of a process of its own (`--recogniser-worker`), ended and replaced when it hangs. |
+| `RecogniserTrouble.swift` | What is kept of a request to the recogniser that hung, failed or was slow, with the system's log of those minutes. |
+| `Power.swift` | The battery: said when it is low, and a tournament held back on one that is running out. |
 | `Prune.swift` | `--prune`: the pictures of complete readings taken out of finished runs. |
 | `Summary.swift`, `Audit.swift`, `Mend.swift` | `summary.json`; a run's figures held against its own witnesses; `--mend`. |
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |

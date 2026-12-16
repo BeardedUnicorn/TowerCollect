@@ -111,7 +111,8 @@ shown to be one's own, by the link in an email, before it is let in.
 | card preset | The game changes its card preset only with no battle in hand, so the tool never taps for it in one. The preset asked for is kept, and taken at the main menu (the Cards tab, then the preset's button, checked by its green edge) before the next battle the tool starts: that battle is started by HOME and BATTLE, not RETRY. With no battle in hand it is switched at once, from whatever screen out of a battle the game shows: each tab of the bottom bar, each page the Battle tab's buttons open (left by its "Tap To Return To Game"), and each box over them (closed by its X, found by its look) is known, and the game is left on its Battle tab. |
 
 **Notifications.** The phone is sent a push notification when a battle ends, when the
-capture stops or is started again after a crash, and when text recognition starts failing. The
+capture stops or is started again after a crash, when text recognition starts failing, and, since
+2026-12-16, when the Mac is on battery at 25% and at 15%, and when a tournament waits for it to be plugged in. The
 app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
 and the Cloud Function sends it; one not taken within a minute is taken back. The log says so once,
 and again when they get through, with how long they did not and the alerts that were lost; Live

@@ -258,7 +258,8 @@ struct RemoteFacts: Sendable, Equatable {
 let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
-let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "startCheck"]
+let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "startCheck",
+                                     "batteryLow", "tournamentHeld"]
 
 /// An event as a phone is told it, or nil for one that is not news to it. `title` is the wave
 /// the driver was on ("Tier7-Wave743").
@@ -287,6 +288,8 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "startCheck":
         let first = (fields["warnings"] as? [String])?.first ?? ""
         said = "Before the run: " + (first.split(separator: ":").first.map(String.init) ?? first)
+    case "batteryLow": said = "The Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%: plug it in, or text recognition may stop"
+    case "tournamentHeld": said = "The tournament waits: the Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%. Plug it in"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind

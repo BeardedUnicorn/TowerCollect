@@ -86,7 +86,17 @@ loop: at home a game paused in the game itself stays paused, and the dashboard's
 that sleeps takes the game with it; when it wakes the sleep is recorded (`slept`), taken off the wave's
 length, and the speed is looked at and set (at once, or, with no picture of the window yet, as soon as there
 is one: a `speedSet` line "after a sleep", since 2026-12-16). A Mac on battery sleeps when the battery runs low:
-plug it in for a long run (the tool says so at the start).
+plug it in for a long run (the tool says so at the start). Since 2026-12-16 it says so again at 25% and at 15%, to the phone
+too (`batteryLow`: the `charge`, and the `level` passed), and `startCheck` has the `charge` and `onBattery`.
+
+**A request to the recogniser that went wrong** is a `recogniserTrouble` line (since 2026-12-16). `what` is `hung` (others
+gave up waiting on it), `failed` (with its `error`) or `slow` (it answered, after 3 s or more). One that hung has a
+second line when it comes back. With it: the `seconds` it had taken, the `picture`'s size, whether only a `part` was
+asked for, the `asker` (driver, hud or lane), and how the Mac stood: `charge`, `onBattery`, `load` (the last minute's),
+`heat` (the system's word) and `lowPowerMode`. For the first, and one ten minutes on,
+`recogniser-<time>.txt` has the busiest processes as it was noted and the system's log of the minute before and after
+(the tool, the Neural Engine's services, the power). It is written two minutes later, by a process of
+its own at background priority, also when the run has ended by then.
 
 **A row without its count.** A row is written a minute and a half after its wave at the latest,
 with or without the wave's STATS count. A count that comes later is added as a `lateStats` line.

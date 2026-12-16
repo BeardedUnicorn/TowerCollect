@@ -4,7 +4,6 @@ import AppKit
 import CoreGraphics
 import CoreImage
 import Foundation
-import IOKit.ps
 import ImageIO
 import Synchronization
 import Vision
@@ -107,13 +106,6 @@ func watchForInterrupt() {
     signal(SIGHUP) { _ in
         if stopFlag.exchange(true, ordering: .relaxed) { _exit(129) }
     }
-}
-
-/// Whether the Mac is running from its battery.
-func onBattery() -> Bool {
-    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-          let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
-    return (source as String) == "Battery Power"
 }
 
 /// Which TheTowerSDK wrote the catalogs beside the tool ("@beardedunicorn/thetowersdk 3.9.0"):
@@ -380,7 +372,8 @@ func runStats() -> Never {
     driver.waveSeenAt = Date()
     var outageSaid = false
     var sleepWatch = SleepWatch()
-    if onBattery() {
+    var batteryWatch = BatteryWatch()
+    if PowerState.now.onBattery {
         say(warning("the Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
     }
     if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
@@ -510,6 +503,10 @@ func runStats() -> Never {
         // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
         if options.stats { takeCounts() }
         reportCamera()
+        // The battery said when it is low (Power.swift), and what went wrong with the recogniser
+        // written down (RecogniserTrouble.swift) before an outage ends the run.
+        watchBattery(&batteryWatch)
+        recordRecogniserTroubles()
         let failingSince = recogniser.failingSince
         if RecogniserOutage.restartDue(failingSince: failingSince, now: started, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck,
                                        failingsBegun: recogniser.failingsBegun) {

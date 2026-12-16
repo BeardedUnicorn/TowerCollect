@@ -27,6 +27,15 @@ describe('the Mac app\'s alerts', () => {
     expect(alertsBetween(look({ events: [ended] }), look({ events: [ended] }), 1000)).toEqual([]);
   });
 
+  it('says the battery is low, and that a tournament waits for it', () => {
+    const low: RemoteEvent = { at: 2000, kind: 'batteryLow', title: 'The Mac is on battery at 14%: plug it in, or text recognition may stop' };
+    const held: RemoteEvent = { at: 2001, kind: 'tournamentHeld', title: 'The tournament waits: the Mac is on battery at 14%. Plug it in' };
+    expect(alertsBetween(look({}), look({ events: [low, held] }), 1000)).toEqual([
+      { title: 'TowerCollect: the Mac\'s battery is low', body: low.title },
+      { title: 'TowerCollect: the tournament waits', body: held.title },
+    ]);
+  });
+
   it('says the capture stopped, and why, and that the reader is failing', () => {
     expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
     expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['TowerCollect: text recognition is failing']);

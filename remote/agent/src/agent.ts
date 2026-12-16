@@ -814,6 +814,8 @@ export class Agent {
     const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');
     if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
+    if (event.kind === 'batteryLow') this.notify('TowerCollect: the Mac\'s battery is low', event.title);
+    if (event.kind === 'tournamentHeld') this.notify('TowerCollect: the tournament waits', event.title);
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');

@@ -19,6 +19,8 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   for (const event of now.mac.events) {
     if (seen.has(`${event.at} ${event.kind}`) || event.at < since) continue;
     if (event.kind === 'battleEnded') alerts.push({ title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
+    if (event.kind === 'batteryLow') alerts.push({ title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
+    if (event.kind === 'tournamentHeld') alerts.push({ title: 'TowerCollect: the tournament waits', body: event.title });
     if (event.kind === 'relaunched') alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });
   }
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;

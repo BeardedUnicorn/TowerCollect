@@ -86,7 +86,10 @@ func queueAskedBattle(found: Bool) {
     if options.tournament {
         driver.nextTournament = options.ticketGems
         options.tournament = false
-        let now = found && options.startWhen == "now"
+        // (The battle in hand is not ended for a tournament the battery would hold back: Power.swift.)
+        let held = found && options.startWhen == "now" ? drivingPower.tournamentRefusal : nil
+        if let why = held { print(timePrefix(stamp()) + warning("the battle in hand is not ended for the tournament: \(why).")) }
+        let now = found && options.startWhen == "now" && held == nil
         if now { driver.endForStart = true }
         if found {
             print(timePrefix(stamp()) + paint(now ? "A battle is in hand: it is ended once it is set up, and the tournament is entered."
@@ -384,6 +387,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     let gems = max(0, args.ticketGems ?? 0)
     guard tournamentEntryKnown else { return enterTournament(ticketGems: gems) }
     if moment == .waitingForBattle {
+        if let why = drivingPower.tournamentRefusal { return .failed("\(why). Nothing was started") }
         takeAutoRestart(args)
         options.autoStart = true
         options.tournament = true
@@ -396,6 +400,9 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
     let now = args.when == "now"
     if now {
+        // Nothing is ended for a tournament the battery would hold back. (Asked for after this
+        // battle, it is looked at when that ends: the Mac may be plugged in by then.)
+        if let why = drivingPower.tournamentRefusal { return .failed("\(why). The battle in hand was not ended") }
         let ended = surrenderBattle(paused: moment == .playerPause)
         guard ended.done else { return ended }
     }

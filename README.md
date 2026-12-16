@@ -102,8 +102,9 @@ tool writes what it has and ends itself with status 75, and `./capture` starts i
 2026-12-14; until then these starts counted towards the three in ten minutes, and a farm stood
 for hours on 2026-12-10 and -13 with nobody to start it). It waits longer before each start while
 the outage lasts (2 s, 30 s, 2 minutes, then 5 minutes each time; a tool that read for ten minutes
-begins the waits again), and the start after an outage reads on the CPU
-(`TOWER_RECOGNISER_CPU=1`), which is where a new process's recogniser answered on 2026-12-13. The
+begins the waits again), and the start after an outage asks for the CPU
+(`TOWER_RECOGNISER_CPU=1`). On macOS 27.3 that changes nothing: the system's log showed the Neural
+Engine used all the same (2026-12-16). The
 phone is told once that text recognition is out and once that the tool reads again, not at each
 start. `tools/capture-loop-test.sh` runs the loop against a stand-in for the tool.
 

@@ -283,6 +283,8 @@ func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int
 func stopNow(code: Int32 = 0) -> Never {
     beginClosing()
     print("")
+    // (A recogniser out at the check before the run ends it before the first look of the loop.)
+    recordRecogniserTroubles()
     // With a request hung in the recogniser the lanes waiting on it never finish: what is
     // written stands, and the rest is let go. (Asked again while waiting: a request may hang
     // after the stop, or have hung just before it, with nothing yet waiting behind it to say so.)
@@ -1105,6 +1107,15 @@ func clickRetry() -> Bool {
     return false
 }
 
+/// Whether the tournament asked for waits for the Mac to be plugged in: said, in the log and to the
+/// phone, and it is asked again when the next battle ends.
+func tournamentHeld(_ power: PowerState) -> Bool {
+    guard let why = power.tournamentRefusal else { return false }
+    print(timePrefix(stamp()) + warning("the tournament is not entered yet: \(why). It is tried again when the next battle ends."))
+    recordEvent("tournamentHeld", ["charge": power.charge ?? NSNull(), "least": PowerState.tournamentLeast])
+    return true
+}
+
 /// --auto-restart: the battle has ended on its GAME STATS box. Clicks RETRY, waits for the new
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
 func restartBattle() -> Bool {
@@ -1114,7 +1125,8 @@ func restartBattle() -> Bool {
     var atMenu = driver.screenSeen == .mainMenu
     // A tournament asked for after this battle: entered from the main menu. One that cannot be
     // entered is said, and the run goes on as it was.
-    if let gems = driver.nextTournament {
+    // (On a battery that is running out it is kept for the next battle's end: Power.swift.)
+    if let gems = driver.nextTournament, !tournamentHeld(drivingPower) {
         driver.nextTournament = nil
         // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
         driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()

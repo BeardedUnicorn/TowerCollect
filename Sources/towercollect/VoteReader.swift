@@ -128,12 +128,19 @@ final class Recogniser: @unchecked Sendable {
     typealias Request = @Sendable (_ image: CGImage, _ region: CGRect?, _ level: VNRequestTextRecognitionLevel, _ onCPU: Bool) throws -> [Word]
     private let lock = NSLock()
     private var request: Request
+    private let gate: RecognitionGate
+    /// How long a request may take before it is noted as slow (RecogniserTrouble.swift).
+    private let slowAfter: Double
     private var failed: String? = nil
     /// When the failing began: the first failed request since the last one that answered.
     private var failedAt: Date? = nil
     /// When each failing of the last ten minutes began (`RecogniserOutage.restartDue`).
     private var begun: [Date] = []
     private var asked = 0
+    /// The request the recogniser is working on, and whether it was noted as hung.
+    private var underWay: (since: Date, width: Int, height: Int, part: Bool, asker: String, noted: Bool)? = nil
+    /// What went wrong since the driver last took it (`recordRecogniserTroubles`), the last fifty.
+    private var troubles: [RecogniserTrouble] = []
     /// TOWER_RECOGNISER_CPU=1 runs every request on the CPU.
     private var onCPU = environment["TOWER_RECOGNISER_CPU"] != nil
     /// TOWER_RECOGNISER_FAILS_AFTER=N makes every request after the Nth fail, to try what a run
@@ -141,7 +148,9 @@ final class Recogniser: @unchecked Sendable {
     private let failsAfter = environment["TOWER_RECOGNISER_FAILS_AFTER"].flatMap { Int($0) }
 
     /// (The system's recogniser, in this process or by a worker: `recogniserWords`.)
-    init(_ request: @escaping Request = recogniserWords) { self.request = request }
+    init(_ request: @escaping Request = recogniserWords, gate: RecognitionGate = recognitionGate, slowAfter: Double = RecogniserTrouble.slowAfter) {
+        (self.request, self.gate, self.slowAfter) = (request, gate, slowAfter)
+    }
 
     /// Why the last request failed, or nil when it did not.
     var failure: String? {
@@ -162,6 +171,27 @@ final class Recogniser: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return begun
+    }
+
+    /// What went wrong since this was last asked.
+    func takeTroubles() -> [RecogniserTrouble] {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { troubles = [] }
+        return troubles
+    }
+
+    /// Notes what is wrong with the request under way. One that hangs is noted once as hung,
+    /// however many wait on it, and once more when it comes back.
+    private func note(_ what: RecogniserTrouble.What, error: String? = nil) {
+        let mac = MacState.now
+        lock.lock()
+        defer { lock.unlock() }
+        guard let request = underWay, !(what == .hung && request.noted) else { return }
+        if what == .hung { underWay?.noted = true }
+        let now = Date()
+        troubles = troubles.suffix(49) + [RecogniserTrouble(what: what, at: now, seconds: now.timeIntervalSince(request.since), width: request.width, height: request.height,
+                                                            part: request.part, asker: request.asker, error: error, mac: mac)]
     }
 
     /// The words, or nil when the request failed.
@@ -187,14 +217,20 @@ final class Recogniser: @unchecked Sendable {
         }
         // One request at a time, the driver's first (`RecognitionGate`). A request that has hung
         // holding it is a failure like any other, and lasts while it hangs.
-        let outcome = recognitionGate.run(RecognitionPriority.current) { () -> [Word]? in
+        let asker = RecognitionPriority.current
+        let outcome = gate.run(asker) { () -> [Word]? in
+            let since = Date()
+            lock.withLock { underWay = (since, image.width, image.height, region != nil, asker.name, false) }
+            defer { lock.withLock { underWay = nil } }
             do {
                 if let limit = failsAfter, number > limit { throw RecogniserStopped() }
                 let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
+                if Date().timeIntervalSince(since) >= slowAfter { note(.slow) }
                 if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
                 return words
             } catch {
                 let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
+                note(.failed, error: why)
                 // The failure seen is the system's own (the Neural Engine losing its compiled
                 // model), and once it starts it lasts for the life of the process. The same request
                 // on the CPU does not go that way: it is tried, and if it answers the CPU is used
@@ -212,7 +248,8 @@ final class Recogniser: @unchecked Sendable {
             }
         }
         guard let answered = outcome else {
-            let why = String(format: "a request has not come back for %.0f s", recognitionGate.stuckAfter)
+            let why = String(format: "a request has not come back for %.0f s", gate.stuckAfter)
+            note(.hung)
             if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
             return nil
         }
@@ -226,6 +263,7 @@ final class Recogniser: @unchecked Sendable {
         failed = nil
         failedAt = nil
         begun = []
+        troubles = []
         lock.unlock()
     }
 

@@ -361,6 +361,27 @@ extension SharedStateTests {
         }
     }
 
+    // 2026-12-16 15:08: a tournament entered on a battery that ran out lost its text recognition.
+    @Test func noBattleIsEndedForATournamentTheBatteryHoldsBack() {
+        inABattle {
+            func ask(_ when: String, _ power: PowerState) -> [TapRecord] {
+                var asked = RemoteArgs()
+                (asked.kind, asked.when, asked.ticketGems) = ("tournament", when, 0)
+                queueDriverCommand(DriverCommand(name: "start", args: asked, battle: driver.battles))
+                let game = ScriptedGame([column("END ROUND"), roundBox, ended], answering: true)
+                game.power = power
+                return withScriptedGame(game) { doDriverCommands(at: .playerPause) }.taps
+            }
+            let low = PowerState(charge: 12, onBattery: true)
+            #expect(ask("now", low).isEmpty && !driver.endedByTool && driver.nextTournament == nil)
+            // After the battle in hand, it is asked for, and waits at the battle's end while the battery is low.
+            #expect(ask("next", low).isEmpty && driver.nextTournament == 0)
+            #expect(tournamentHeld(low) && !tournamentHeld(PowerState(charge: 12, onBattery: false)))
+            // Plugged in, the battle is ended for it.
+            #expect(!ask("now", PowerState(charge: 12, onBattery: false)).isEmpty && driver.endedByTool && driver.nextTournament == 0)
+        }
+    }
+
     @Test func aCommandDoesNotEndABattleItWasNotSentIn() {
         inABattle {
             var now = RemoteArgs(), next = RemoteArgs()

@@ -436,7 +436,8 @@ on it. A minute of nothing known still ends the run, as before.
   files and the `suspect` column of `utility.csv`. "not in view" means the film's stop did not put
   the section in view (a row the game has added above it moves it); a film dropped now and then
   leaves its wave without one.
-- **`✗ text recognition is failing`:** the system's text recogniser stopped answering, and it does
+- **`✗ text recognition is failing`:** (what was asked, and how the Mac stood, is in `recogniserTrouble`: see
+  [files.md](files.md)) the system's text recogniser stopped answering, and it does
   not come back for as long as the process lives. Seen on 2026-11-30, 2026-12-01 and 2026-12-02.
   On the last two, a Debug build of the tool (a `--ocr-file` or a probe, run from another
   checkout) had been started beside the run. The recogniser's model is compiled into a

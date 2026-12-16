@@ -81,6 +81,9 @@ func checkBeforeDriving() {
     if let window = window { fields["window"] = "\(Int(window.bounds.width.rounded()))x\(Int(window.bounds.height.rounded()))" }
     if let version = export?.gameVersion { fields["gameVersion"] = version }
     if let last = last { fields["lastGameVersion"] = last }
+    let power = PowerState.now
+    fields["onBattery"] = power.onBattery
+    if let charge = power.charge { fields["charge"] = charge }
     recordEvent("startCheck", fields)
     for warning in check.warnings { print(timePrefix(stamp()) + towercollect.warning("before the run: \(warning).")) }
     guard let refusal = check.refusals.first else { return }

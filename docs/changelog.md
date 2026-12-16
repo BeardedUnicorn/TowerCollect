@@ -8,6 +8,11 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-16
 
+- **[driving.md](driving.md), "Tournaments"** (on battery)**.** Until 2026-12-16 a tournament was entered whatever the
+  battery held, and a Mac on battery was said once, at the run's start. The tournament of 2026-12-16 15:01 was
+  played down to 4%, where text recognition stopped in its Intro Sprint.
+- **[files.md](files.md)** (`recogniserTrouble`)**.** Until 2026-12-16 an outage left only its reason (`recogniserRestart`) and the
+  log's lines: not what was asked, nor how the Mac stood.
 - **[driving.md](driving.md), "Second Wind and Demon Mode"** (again, the same day)**.** For one tournament
   (2026-12-16 15:09) the part was 80% in a tournament: Demon Mode was tapped a tenth of a second after Second
   Wind, which leaves half, under its shield and with the game never slowed. On the bar Second Wind was seen only

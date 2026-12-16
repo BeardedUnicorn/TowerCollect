@@ -911,6 +911,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 }
                 if button.name == "BATTLE", options.tournament {
                     // A tournament, entered from the main menu: a run of the wrong kind is worse than none.
+                    // (Not on a battery that is running out: Power.swift.)
+                    if let why = drivingPower.tournamentRefusal { fail("--tournament: \(why). No battle was started.") }
                     let entered = enterTournament(ticketGems: options.ticketGems)
                     guard entered.done else { fail("--tournament: \(entered.message ?? "the tournament could not be entered"). No battle was started.") }
                     recordEvent("battleStarted", ["by": "Tournament"])
