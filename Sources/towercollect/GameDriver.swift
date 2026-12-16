@@ -955,7 +955,7 @@ func setUpForStats(again: Bool = false) {
         if let window = findWindow(owner: options.app) { flingList(sweepRecording.kind, in: window, towardsTop: true, count: statsFlings) }
     }
     _ = closeModalQuick()
-    setSpeed(options.gameSpeed)
+    noteSpeedOffered(setSpeed(options.gameSpeed), asked: options.gameSpeed)
     home = HomeState()
     say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
     print("")
@@ -1059,21 +1059,22 @@ func afterWake(slept seconds: Double) {
         print(timePrefix(stamp()) + warning(said + "; the battle is over."))
         return
     }
-    if speed != options.gameSpeed, !stopRequested {
-        let back = setSpeedQuick(options.gameSpeed)
-        fields["speedSet"] = back.isAt(options.gameSpeed)
+    let wanted = speedToSet()
+    if speed != wanted, !stopRequested {
+        let back = setSpeedQuick(wanted)
+        fields["speedSet"] = back.isAt(wanted)
         // Nothing could be read yet: the window gives no picture for a while after a wake (ten of the
         // eleven sleeps of 2026-12-15 ended so). Set from home when it does (`homeDuties`).
         driver.speedOwed = back == .unread
         said += speed.map { "; the game was at x\($0)" } ?? "; the game's speed could not be read"
         switch back {
-        case .notOffered(let nearest): said += " and is at x\(nearest), the nearest to x\(options.gameSpeed) the game offers."
-        case .reached: said += " and is set going again at x\(options.gameSpeed)."
-        case .unread: said += " yet: it is set to x\(options.gameSpeed) when it can be."
+        case .notOffered(let nearest): said += " and is at x\(nearest), the nearest to x\(wanted) the game offers."
+        case .reached: said += " and is set going again at x\(wanted)."
+        case .unread: said += " yet: it is set to x\(wanted) when it can be."
         case .battleOver: said += "; the battle is over."
         }
     } else {
-        said += "; the game is at x\(options.gameSpeed)."
+        said += "; the game is at x\(wanted)."
     }
     recordEvent("slept", fields)
     print(timePrefix(stamp()) + warning(said))

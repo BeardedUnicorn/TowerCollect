@@ -12,8 +12,8 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-â
 - start a battle from the main menu, and retry it when it ends (`--auto-start`, `--auto-restart`);
 - record a tournament's heat, which it has in place of perks (`--perk-list`);
 - record each time Second Wind and Demon Mode fire, and once Second Wind has, tap Demon Mode when
-  the tower's health falls under half, or where bosses come every 9 waves at the wave before the
-  next boss (`--demon-on-second-wind`);
+  the tower's health falls under half (80% in a tournament), or where bosses come every 9 waves at
+  the wave before the next boss, with the game at x1 meanwhile (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 
 The Mac app shows the run as it goes on a dashboard, with every run before it, and starts and

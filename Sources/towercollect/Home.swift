@@ -147,6 +147,8 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     // home: the time away (a wave's film, a visit, a pop-up closed) was not watched.
     driver.demon.restartTimers()
     if demonWatchOn { armDemonWatch(first: nil) }
+    // Demon Mode tapped, or no longer waited for: the game goes on at the speed it had.
+    if driver.demon.slowedFrom != nil { settleDemonSpeed() }
     let began = Date()
     var frame: Int? = nil, seen = false
     let barKnown = !healthTemplates.isEmpty
@@ -175,11 +177,13 @@ func watchHome(for seconds: Double) -> HomeOutcome {
                 home.healthTrip = currentTrip
                 recordHealth(health)
             }
+            noteDemonHealth(health, at: now)
         }
-        // Demon Mode, when it is due: its button on every frame.
-        if demonWatchOn, let pixels = Pixels(image),
-           demonModeFrame(image, pixels: pixels, health: health, in: window, at: now) {
-            return .turn
+        // Demon Mode, when it is due or a tournament's guard is on: its button on every frame.
+        if demonWatchOn, let pixels = Pixels(image) {
+            if demonModeFrame(image, pixels: pixels, health: health, in: window, at: now) { return .turn }
+            // Second Wind has fired and this frame asked for no tap: the game slowed, once.
+            if alive, driver.demon.wantsSlow, driver.demon.slowedFrom == nil { armDemonWatch(first: nil); settleDemonSpeed() }
         }
         // The tile: read when its part of the picture has changed, or half a second on.
         var tileRead: Bool? = nil
@@ -256,6 +260,11 @@ func waveTurned(newWave: (String, Double) -> Void) {
     let listWaits = recogniser.failure == nil && perkListDue()
     // How much this battle is filmed (Collection.swift): a lean one lets the wave by, but for its samples.
     decideCollection()
+    // A tournament's guard (DemonMode.swift): the modal stays closed until Demon Mode is tapped.
+    if demonGuardLetsBy(tile: home.tileWave), let tile = home.tileWave {
+        letLeanWaveBy(tile)
+        return
+    }
     if collection.mode == .lean, let tile = home.tileWave, !leanFilmDue(tile: tile) {
         letLeanWaveBy(tile)
         if listWaits {
@@ -431,13 +440,33 @@ func speedNow() -> Double { WavePass.speed(asked: options.gameSpeed, seen: drive
 /// The speed the battle's perk lets it be set to, when it is yet to be. Not while text recognition
 /// fails: the perk was read by it, and the speed's control is.
 func speedRaiseDue() -> Double? {
-    guard recogniser.failure == nil else { return nil }
+    // Nor while the game is slowed for Demon Mode's watch (`settleDemonSpeed`).
+    guard recogniser.failure == nil, driver.demon.slowedFrom == nil else { return nil }
     let asked = SpeedPerk.asked(chosen: chosenGameSpeed, current: options.gameSpeed, keptAsFound: options.keepSpeed && !speedChosenByPhone)
     return SpeedPerk.target(taken: driver.perks.has(SpeedPerk.index), tries: driver.perks.speedTries, asked: asked, current: options.gameSpeed)
 }
 
 /// The speed asked for (--speed): put back at each battle's set-up.
 nonisolated(unsafe) var chosenGameSpeed: Double? = nil
+
+/// The most the game said it offers in the battle in hand, when asked for more: not asked again until
+/// the battle can have more. (The tournament of 2026-12-15 was asked for x6.0 after every pause,
+/// and told eighteen times that x5.0 was all: four seconds each with the game running.)
+nonisolated(unsafe) var speedOffered: (speed: Double, battle: Int)? = nil
+
+/// The speed to set the game to now: the run's, or the most this battle was found to offer. Only the
+/// speed perk raises that, so it holds in a tournament, which has no perks, and elsewhere while the
+/// perks are read and that one is not among them.
+func speedToSet() -> Double {
+    guard let offered = speedOffered, offered.battle == driver.battles,
+          driver.tournament.isTournament || options.perkList && !driver.perks.has(SpeedPerk.index) else { return options.gameSpeed }
+    return min(options.gameSpeed, offered.speed)
+}
+
+/// Keeps what setting the speed to `asked` said of the most the game offers.
+func noteSpeedOffered(_ outcome: SpeedOutcome?, asked: Double) {
+    if case .notOffered(let nearest)? = outcome, nearest > 0, nearest < asked { speedOffered = (nearest, driver.battles) }
+}
 
 /// Whether the phone has asked for a speed in this run (`chooseSpeed`): under --keep-speed, it is
 /// the one the perk holds to.
@@ -601,7 +630,7 @@ func homeDuties() {
     defer { if currentTrip == trip, didDuty { home.extraThisWave = true } }
     if driver.speedOwed, recogniser.failure == nil, let window = findWindow(owner: options.app), let image = picture(of: window), tileInSight(image) {
         // After a sleep (`afterWake`): the window gives pictures again.
-        let back = setSpeedQuick(options.gameSpeed)
+        let back = setSpeedQuick(speedToSet())
         if back != .unread {
             driver.speedOwed = false
             recordEvent("speedSet", ["speed": driver.speedSeen ?? options.gameSpeed, "by": "after a sleep"])
@@ -612,7 +641,7 @@ func homeDuties() {
     } else if !WavePass.keepsSpeed(at: speedNow()),
               let speed = SpeedGovernor.decide(recent: home.work, current: options.gameSpeed, step: speedStep ?? 1, sinceChange: home.wavesSinceSpeedChange) {
         lowerGameSpeed(to: speed)
-    } else if home.passed == nil, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+    } else if home.passed == nil, !demonGuardOn, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
         // The wave's WAVE INFO screenshot did not read completely: one more. (Not in a wave passed
         // over, whose WAVE INFO is its own.)
         driver.extraLooks += 1
@@ -624,7 +653,7 @@ func homeDuties() {
         // Perks and upgrades are found and read by the recogniser: they wait for it.
     } else if perkChoiceDue() {
         offerPerkChoice(home: true)
-    } else if perkListDue() || heatReadDue() {
+    } else if perkListDue() || (heatReadDue() && !demonGuardOn) {
         readPerksDuringRun(home: true)
     } else if let state = buyingUpgrades, upgradesDue(state) {
         buyDuringRun(state, why: "export", returnTo: .home)

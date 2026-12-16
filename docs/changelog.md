@@ -8,6 +8,13 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-16
 
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-16 a tournament was filmed every wave
+  like any battle, and Demon Mode was watched for only once a film had counted a Second Wind, and tapped
+  under half the health. The tournaments of 2026-12-08 and 2026-12-15 ended with it unused, seconds after
+  the Intro Sprint. The game stayed at its speed during the watch. A farm's tower that one hit ends was
+  waited on for a health under half it never showed, and was tapped for at 0, dead (eight taps, 2026-12-11 to 16).
+- **[driving.md](driving.md), the speed.** Until 2026-12-16 a speed the game does not offer was asked for after
+  every pause: x6.0 eighteen times in the tournament of 2026-12-15, the last for four seconds.
 - **[remote.md](remote.md), "end battle"** (and every start that ends the battle in hand)**.** Until 2026-12-16 the
   box END ROUND opens was not known: a battle in its first waves was not ended, its box was left open
   over the paused game, and a minute later the run took that for the battle's end and stopped

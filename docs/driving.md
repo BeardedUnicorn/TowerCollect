@@ -42,6 +42,10 @@ last three waves with nothing else to do ended before their cycle did, the game 
 from home, not paused: at most every three waves, never under x1, and the next battle starts at
 `--speed` again. `gameSpeedLowered` in `events.jsonl` says when.
 
+A speed the game does not offer (x6.0 without the perk) is asked for once a battle, and each pause then
+goes back to the most it offered (since 2026-12-16), in a tournament, or elsewhere until the list of
+perks has the speed perk. With `--no-perk-list` it is asked for each time, as before.
+
 Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
 fastest it then goes by halves (from x4.5 or less, if it had been slowed as above), and each pause
 of the tool's puts it back to that. The next battle starts at `--speed`. `gameSpeedRaised` in
@@ -671,8 +675,11 @@ already take. Every wave's film reads Counts, so a rise is seen at the next wave
 
 **Demon Mode after Second Wind** (`--demon-on-second-wind`). A rise of Second Wind makes Demon
 Mode due, and so does a battle met part way whose first reading shows Second Wind fired and Demon
-Mode not. It is not tapped then: Second Wind leaves the tower at half its health, and Demon Mode is
-kept for when the health falls under half again. From then until the tap the bar and the button
+Mode not. So does Second Wind seen on the health bar (since 2026-12-16): from next to nothing to
+exactly half the most, in one step ("39.83M", then "8.11B / 16.22B", 2026-12-11), recorded as
+`secondWindOnBar`; the film's count of it later is the same one. It is not tapped then: Second Wind
+leaves the tower at half its health, and Demon Mode is
+kept for when the health falls under half again (under 80% in a tournament, since 2026-12-16). From then until the tap the bar and the button
 are read on every frame at home (the game draws about sixty a second; health comes back fast, so a
 dip may show for a moment only). Every
 reading of the bar that changes goes to `health.csv`. The button is tapped when it is enabled and a
@@ -680,10 +687,37 @@ reading shows the health under half: one whose max is the one the battle's readi
 two running with the same max (a misread max, or one just raised). Exactly half is not under. If
 the bar cannot be read at all (no `health-glyphs.json`), or is not read for three seconds, the
 button is tapped as soon as it is enabled, as before: held for a health it cannot see, the battle
-could be lost with Demon Mode unused. Everything else goes on from home as before: each wave's
+could be lost with Demon Mode unused. A tower at 0 is dead, and nothing is tapped (since 2026-12-16).
+Outside a tournament everything else goes on from home as before: each wave's
 cycle still opens the modal for its four or five seconds, when the bar is out of sight, and an
 upgrade visit pauses the game, so the health cannot fall during it. `demonModeArmed` marks the
 watch's start.
+
+**At x1 meanwhile** (since 2026-12-16). From Second Wind until Demon Mode is tapped or given up the game
+goes at x1.0, so that what was two seconds at x5.0 is ten; a pause of the tool's goes back to x1.0
+too. Then it goes on at the speed it had. `demonModeSpeed` says when, each way. It is not slowed
+where the frame that showed Second Wind already asks for the tap, where Demon Mode is spent, or again
+once the phone has asked for a speed. A wait takes five times as long: the longest kept, 290 s at x5.0
+(2026-12-09, Tier 7), would be some 24 minutes.
+
+**In a tournament the watch begins before Second Wind** (since 2026-12-16). The game lets nobody turn
+Demon Mode on during the Intro Sprint, and in the five tournaments kept with a Second Wind, it fired
+within about a wave of the sprint's end. On 2026-12-15 it fired behind the modal while wave 980 was
+filmed, and the battle was over before the modal closed; 2026-12-08 went the same way at wave 702. So
+once the tower has no more than its most health, having had more (its overheal is gone), the modal
+stays closed: no film, no WAVE INFO and no heat read, until Demon Mode is tapped (`demonModeGuard`
+marks the start). Upgrade visits go on, for they pause the game. The button is tapped when it is
+enabled and the health under 80%, Second Wind seen or not: its count is read by films only, and it
+fires by itself whichever comes first. Overheal that comes back does not end the guard. The waves let
+by have no row: from wave 850 to 981 on 2026-12-15 it would have been 13. A battle joined part way, its overheal never
+seen, is guarded from its first reading under 80%. With no button on the screen for half a minute in
+all, the guard is given up.
+
+**Where one hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
+come every 9 waves, the button is tapped as soon as Second Wind is seen if one Basic's hit, as WAVE INFO
+last gave it, is as much as the tower holds, overheal and all. In the three Tier 7 battles of
+2026-12-15 the tower's most was 10 and a hit 1.73B or more: the bar went from full to 0 and never showed
+under half. WAVE INFO's attack is before the tower's defenses, so this taps sooner than it need.
 
 **At the wave before a boss.** Where the battle's bosses come every 9 waves (Tier 14 and up: WAVE
 INFO shows Boss 100% at waves 9, 18, 27 ...), the button is also tapped, enabled, once the wave

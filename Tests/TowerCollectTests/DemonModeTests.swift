@@ -11,6 +11,14 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
     CountsSighting(secondWind: secondWind, demonMode: demonMode, tier: 14, wave: wave)
 }
 
+/// A screen of a scripted game, by its words: each its text and its middle (across, and up from the bottom).
+private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
+    let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: context.makeImage()!,
+                words: given.map { Word(text: $0.0, box: CGRect(x: $0.1 - 0.05, y: $0.2 - 0.01, width: 0.1, height: 0.02)) })
+}
+
 @Suite struct CountsWatchTests {
     @Test func aRiseIsSeenWithTheWaveOfTheReadingBefore() {
         var watch = CountsWatch()
@@ -209,6 +217,185 @@ private func sighting(_ secondWind: Int?, _ demonMode: Int?, wave: Int) -> Count
         #expect(watch.nextBossWave(after: 0) == nil)
     }
 
+    // MARK: A tournament's guard
+
+    /// The bar as home gives it to the watch: noted, then looked at, with the max agreed on.
+    private func frame(_ watch: inout DemonWatch, _ current: String, _ max: String, button: DemonButtonState?, wave: Int, after seconds: Double = 0, tournament: Bool = true) -> DemonStep {
+        let now = at.addingTimeInterval(seconds)
+        _ = watch.noteHealth(bar(current, max), knownMax: max, tournament: tournament, wave: wave, at: now)
+        return watch.look(button: button, health: bar(current, max), knownMax: max, healthReadable: true, at: now, wave: wave, tournament: tournament)
+    }
+
+    /// A tournament's watch whose tower has had overheal and lost it.
+    private func guarded() -> DemonWatch {
+        var watch = DemonWatch()
+        _ = watch.noteHealth(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: true, wave: 400, at: at)
+        _ = watch.noteHealth(bar("40.36B", "40.36B"), knownMax: "40.36B", tournament: true, wave: 850, at: at)
+        return watch
+    }
+
+    @Test func theGuardBeginsOnceOverhealHasComeAndGoneAndStaysWhenItComesBack() {
+        var watch = DemonWatch()
+        // Every battle's first waves are without overheal.
+        #expect(!watch.noteHealth(bar("6.67B", "6.67B"), knownMax: "6.67B", tournament: true, wave: 1, at: at).guardBegan)
+        #expect(!watch.noteHealth(bar("30.00B", "6.67B"), knownMax: "6.67B", tournament: true, wave: 10, at: at).guardBegan)
+        #expect(!watch.guarding)
+        #expect(watch.noteHealth(bar("9.31B", "9.31B"), knownMax: "9.31B", tournament: true, wave: 660, at: at).guardBegan)
+        #expect(watch.guarding)
+        // 2026-12-08: twice its most again at wave 701, and dead at 702. It began once.
+        #expect(!watch.noteHealth(bar("20.88B", "9.97B"), knownMax: "9.97B", tournament: true, wave: 701, at: at).guardBegan)
+        #expect(watch.guarding)
+        watch.newBattle()
+        #expect(!watch.guarding)
+    }
+
+    @Test func noGuardBeginsOutsideATournamentNorWithoutTheCardNorOnAMaxReadOnce() {
+        var farm = DemonWatch()
+        _ = farm.noteHealth(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: false, wave: 400, at: at)
+        #expect(!farm.noteHealth(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: false, wave: 401, at: at).guardBegan)
+        var without = DemonWatch()
+        without.cards = (true, false)
+        _ = without.noteHealth(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: true, wave: 400, at: at)
+        _ = without.noteHealth(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: true, wave: 401, at: at)
+        #expect(!without.guarding)
+        var misread = DemonWatch()
+        _ = misread.noteHealth(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: true, wave: 400, at: at)
+        #expect(!misread.noteHealth(bar("90.00B", "300.00B"), knownMax: "30.00B", tournament: true, wave: 401, at: at).guardBegan)
+    }
+
+    // 2026-12-15: no overheal from wave 850, the sprint's last wave 980, and a Basic's hit 16.44B of
+    // 43.70B. Second Wind's count was read by no film made in time.
+    @Test func atTheSprintsEndOneHitIsAnsweredWithNoSecondWindCounted() {
+        var watch = guarded()
+        // Through the sprint the button is disabled, however low the health, and nothing is said of it.
+        #expect(frame(&watch, "10.78B", "40.57B", button: .disabled, wave: 970) == .hold)
+        #expect(frame(&watch, "43.69B", "43.69B", button: .disabled, wave: 980) == .hold)
+        #expect(frame(&watch, "43.70B", "43.70B", button: .enabled, wave: 981) == .hold)
+        #expect(frame(&watch, "27.26B", "43.70B", button: .enabled, wave: 981) == .tap("health 62% (27.26B / 43.70B)"))
+        watch.tapped(after: nil)
+        #expect(!watch.guarding && !watch.armed)
+    }
+
+    @Test func inATournamentItIsTappedUnderEightyPercentAndElsewhereUnderHalf() {
+        var eighty = guarded()
+        #expect(frame(&eighty, "8.00B", "10.00B", button: .enabled, wave: 981) == .hold)
+        #expect(frame(&eighty, "7.90B", "10.00B", button: .enabled, wave: 981) == .tap("health 79% (7.90B / 10.00B)"))
+        // Second Wind counted by a film, in a tournament: the same.
+        var counted = armed()
+        #expect(counted.look(button: .enabled, health: bar("7.90B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at, tournament: true) == .tap("health 79% (7.90B / 10.00B)"))
+        var farm = armed()
+        #expect(farm.look(button: .enabled, health: bar("6.20B", "10.00B"), knownMax: "10.00B", healthReadable: true, at: at) == .hold)
+    }
+
+    @Test func aGuardWithNoButtonIsHeldHalfAMinuteAndThenGivenUp() {
+        var watch = guarded()
+        for second in 0..<30 { #expect(frame(&watch, "43.70B", "43.70B", button: nil, wave: 981, after: Double(second)) == .hold) }
+        #expect(frame(&watch, "43.70B", "43.70B", button: nil, wave: 981, after: 30) == .gaveUp)
+        #expect(!watch.guarding)
+        // Seen meanwhile, the half minute starts again.
+        var seen = guarded()
+        for second in 0..<29 { _ = frame(&seen, "43.70B", "43.70B", button: nil, wave: 981, after: Double(second)) }
+        _ = frame(&seen, "43.70B", "43.70B", button: .enabled, wave: 981, after: 29)
+        for second in 30..<40 { #expect(frame(&seen, "43.70B", "43.70B", button: nil, wave: 981, after: Double(second)) == .hold) }
+    }
+
+    // MARK: Second Wind on the bar
+
+    // 2026-12-11 22:46:43 and 2026-12-13 21:30:20, as health.csv has them.
+    @Test func aRiseFromNextToNothingToExactlyHalfIsSecondWind() {
+        for (low, half, max) in [("39.83M", "8.11B", "16.22B"), ("128.46M", "20.84B", "41.68B"), ("1", "5", "10")] {
+            var watch = DemonWatch()
+            #expect(!watch.noteHealth(bar(low, max), knownMax: max, tournament: false, wave: 790, at: at).secondWind)
+            #expect(watch.noteHealth(bar(half, max), knownMax: max, tournament: false, wave: 790, at: at.addingTimeInterval(0.1)).secondWind)
+            #expect(watch.armed && watch.wantsSlow)
+        }
+    }
+
+    // 2026-12-11: healed from 2.83B and from 610.97M straight to its most. And a slow way back through half.
+    @Test func aTowerHealedToAnotherLevelIsNotSecondWind() {
+        for (after, seconds) in [("19.31B", 0.1), ("9.80B", 0.1), ("9.50B", 0.1), ("9.65B", 4.0)] {
+            var watch = DemonWatch()
+            _ = watch.noteHealth(bar("610.97M", "19.31B"), knownMax: "19.31B", tournament: false, wave: 870, at: at)
+            #expect(!watch.noteHealth(bar(after, "19.31B"), knownMax: "19.31B", tournament: false, wave: 870, at: at.addingTimeInterval(seconds)).secondWind)
+            #expect(!watch.armed)
+        }
+    }
+
+    /// A watch that saw Second Wind on the bar at wave 790.
+    private func onBar() -> DemonWatch {
+        var watch = DemonWatch()
+        _ = watch.saw(sighting(0, 0, wave: 780))
+        _ = watch.noteHealth(bar("39.83M", "16.22B"), knownMax: "16.22B", tournament: false, wave: 790, at: at)
+        _ = watch.noteHealth(bar("8.11B", "16.22B"), knownMax: "16.22B", tournament: false, wave: 790, at: at.addingTimeInterval(0.1))
+        return watch
+    }
+
+    @Test func theFilmsCountOfASecondWindSeenOnTheBarIsTheSameOne() {
+        var watch = onBar()
+        // A film made before it, read after it: not taken back.
+        _ = watch.saw(sighting(0, 0, wave: 790))
+        #expect(watch.armed)
+        watch.tapped(after: nil)
+        // The count is recorded as ever, and makes nothing due again.
+        #expect(watch.saw(sighting(1, 1, wave: 791)).map(\.name) == ["Demon Mode", "Second Wind"])
+        #expect(watch.due == nil && !watch.armed)
+    }
+
+    @Test func aSecondWindOnTheBarThatThreeLaterFilmsDoNotCountIsTakenBack() {
+        var watch = onBar()
+        for wave in 791...792 { _ = watch.saw(sighting(0, 0, wave: wave)) }
+        #expect(watch.armed)
+        _ = watch.saw(sighting(0, 0, wave: 793))
+        #expect(!watch.armed && !watch.wantsSlow)
+    }
+
+    @Test func aSecondWindWithDemonModeSpentDoesNotSlowTheGame() {
+        var watch = guarded()
+        _ = watch.saw(sighting(0, 0, wave: 840))
+        _ = frame(&watch, "20.00B", "43.70B", button: .enabled, wave: 981)
+        watch.tapped(after: nil)
+        _ = watch.saw(sighting(1, 1, wave: 982))
+        #expect(!watch.wantsSlow)
+    }
+
+    // MARK: A tower one hit ends
+
+    // The Tier 7 battles of 2026-12-15: a most of 10, and a Basic's hit of 2.55B.
+    @Test func aTowerOneHitWouldEndIsTappedForAsSoonAsSecondWindIsSeen() {
+        var watch = armed()
+        watch.sawAttack(AttackSighting(wave: 1595, attack: 2.55e9))
+        #expect(watch.look(button: .enabled, health: bar("127", "10"), knownMax: "10", healthReadable: true, at: at, wave: 1596) == .tap("one hit would end it (127 / 10, a hit at wave 1595 is 2.55e+09)"))
+        // Not before Second Wind.
+        var before = DemonWatch()
+        before.sawAttack(AttackSighting(wave: 1595, attack: 2.55e9))
+        #expect(before.look(button: .enabled, health: bar("127", "10"), knownMax: "10", healthReadable: true, at: at, wave: 1596) == .hold)
+        // 2026-12-09, Tier 7: 46.01B against 9.14B. The half is waited for, overheal or not.
+        for health in [bar("46.01B", "46.01B"), bar("60.00B", "5.00B")] {
+            var strong = armed()
+            strong.sawAttack(AttackSighting(wave: 1889, attack: 9.14e9))
+            #expect(strong.look(button: .enabled, health: health, knownMax: health.max, healthReadable: true, at: at, wave: 1889) == .hold)
+        }
+    }
+
+    // WAVE INFO's attack is before the tower's defenses: on Tier 14 it is always more than the tower
+    // holds, and those towers stood for many waves. The boss rule is theirs.
+    @Test func whereBossesComeEveryNineWavesOneHitDoesNotDecide() {
+        var watch = armedAt(55, bosses: [36, 45, 54])
+        watch.sawAttack(AttackSighting(wave: 55, attack: 95.72e9))
+        #expect(watch.look(button: .enabled, health: bar("12.75B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 56) == .hold)
+        #expect(watch.look(button: .enabled, health: bar("12.75B", "7.00B"), knownMax: "7.00B", healthReadable: true, at: at, wave: 62) == .tap("boss due at wave 63"))
+    }
+
+    @Test func nothingIsTappedForATowerAtNought() {
+        var dead = armed()
+        dead.sawAttack(AttackSighting(wave: 1620, attack: 2.65e9))
+        for seconds in [0.0, 0.5, 1.0] {
+            #expect(dead.look(button: .enabled, health: bar("0", "10"), knownMax: "10", healthReadable: true, at: at.addingTimeInterval(seconds), wave: 1620) == .hold)
+        }
+        var boss = armedAt(55, bosses: [36, 45, 54])
+        #expect(boss.look(button: .enabled, health: bar("0", "7.26B"), knownMax: "7.26B", healthReadable: true, at: at, wave: 63) == .hold)
+    }
+
     // Held for a health it cannot see, the battle could be lost with Demon Mode unused.
     @Test func aBarThatCannotBeReadDoesNotHoldItBack() {
         var none = armed()
@@ -363,6 +550,128 @@ extension SharedStateTests {
             #expect(run.watched)
             // No button for three seconds: given up, and said.
             #expect(run.kinds == ["demonModeArmed", "demonModeTap"])
+        }
+    }
+
+    // MARK: The guard and the speed, in the run
+
+    /// Runs `body` as a run's driver in a battle, its events in a folder of their own, and puts all
+    /// back. Gives the events written. A scripted game stands in front of the real one throughout:
+    /// a wave's cycle come to by mistake would otherwise work the game on this Mac.
+    private func inARun(tournament: Bool, _ body: () throws -> Void) throws -> [[String: Any]] {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let before = (outDir, options, home, collection, chosenGameSpeed, speedOffered, healthTrack)
+        let kept = (driver.demon, driver.tournament, driver.lastPanelKey, driver.tripsBegun, driver.spineWave, driver.passedSinceTrip, driver.speedStep, driver.speedSeen, driver.speedOwed, driver.perks)
+        defer {
+            (outDir, options, home, collection, chosenGameSpeed, speedOffered, healthTrack) = before
+            (driver.demon, driver.tournament, driver.lastPanelKey, driver.tripsBegun, driver.spineWave, driver.passedSinceTrip, driver.speedStep, driver.speedSeen, driver.speedOwed, driver.perks) = kept
+        }
+        outDir = folder
+        options = Options()
+        options.stats = true
+        options.demonOnSecondWind = true
+        options.gameSpeed = 5
+        (home, collection, chosenGameSpeed, speedOffered, healthTrack) = (HomeState(), CollectionState(), nil, nil, HealthTrack())
+        (driver.demon, driver.tournament, driver.perks) = (DemonWatch(), TournamentWatch(), PerkWatch())
+        if tournament { driver.tournament.tier = "5+" }
+        (driver.lastPanelKey, driver.tripsBegun, driver.spineWave, driver.passedSinceTrip) = ("Tier5-Wave850", 50, nil, 0)
+        // With no step known the speed is set by whole looks, which the scripted game answers.
+        (driver.speedStep, driver.speedSeen, driver.speedOwed) = (nil, nil, false)
+        let played = withScriptedGame([demonTestLook([])]) { Result { try body() } }
+        try played.result.get()
+        #expect(played.taps.isEmpty)
+        let text = (try? String(contentsOfFile: "\(folder)/events.jsonl", encoding: .utf8)) ?? ""
+        return text.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+
+    private func bar(_ current: String, _ max: String) -> HealthRead { HealthRead(current: current, max: max, reader: "glyph", corroborated: true) }
+
+    /// A battle whose speed control answers its two buttons, up to `top`.
+    private func battle(at speed: Double, top: Double) -> ScriptedGame {
+        var now = speed
+        return ScriptedGame(rule: { tap in
+            if let tap = tap, tap.purpose == .speed {
+                let more = (tap.across ?? 0) > 0.7
+                for _ in 0..<tap.count { now = more ? min(top, now < 1 ? 1 : now + 0.5) : (now <= 1 ? 0 : now - 0.5) }
+            }
+            return demonTestLook([("$1.89M", 0.1, 0.93), ("Tier 5", 0.55, 0.45), ("Wave 981", 0.6, 0.43), ("x\(now)", 0.7, 0.494)])
+        })
+    }
+
+    @Test func aGuardedWaveIsLetByUnfilmedAndFilmingResumesAfterTheTap() throws {
+        let events = try inARun(tournament: true) {
+            // As home does it: the bar recorded, which agrees on its max, and then the watch told.
+            _ = healthTrack.take(bar("90.00B", "30.00B"), wave: 850, at: "")
+            noteDemonHealth(bar("90.00B", "30.00B"), at: at)
+            home.tileWave = 860
+            #expect(!demonGuardLetsBy(tile: 860))
+            noteDemonHealth(bar("30.00B", "30.00B"), at: at)
+            noteDemonHealth(bar("30.00B", "30.00B"), at: at)
+            #expect(demonGuardOn && demonWatchOn)
+            var filmed = 0
+            waveTurned { _, _ in filmed += 1 }
+            #expect(filmed == 0 && home.passed == 860 && driver.waveNow == 860)
+            // A lower tile (a new battle), or one far off (a misread), is asked of the modal's title.
+            #expect(demonGuardLetsBy(tile: 870) && !demonGuardLetsBy(tile: 1) && !demonGuardLetsBy(tile: 8600))
+            driver.demon.tapped(after: nil)
+            #expect(!demonGuardOn && !demonGuardLetsBy(tile: 870))
+        }
+        let guards = events.filter { $0["kind"] as? String == "demonModeGuard" }
+        #expect(guards.count == 1 && guards.first?["health"] as? String == "30.00B / 30.00B")
+    }
+
+    @Test func secondWindSlowsTheGameToOneUntilDemonModeIsTapped() throws {
+        let events = try inARun(tournament: false) {
+            _ = driver.demon.saw(sighting(0, 0, wave: 970))
+            let game = battle(at: 5, top: 5)
+            _ = withScriptedGame(game) {
+                settleDemonSpeed()
+                #expect(options.gameSpeed == 5)
+                _ = driver.demon.saw(sighting(1, 0, wave: 980))
+                settleDemonSpeed()
+                // What each pause puts the game back to, and what the next battle starts at.
+                #expect(options.gameSpeed == 1 && speedToSet() == 1 && driver.speedSeen == 1 && chosenGameSpeed == 5)
+                #expect(speedRaiseDue() == nil)
+                // Once.
+                let sent = game.taps.count
+                settleDemonSpeed()
+                #expect(game.taps.count == sent)
+                driver.demon.tapped(after: nil)
+                settleDemonSpeed()
+                #expect(options.gameSpeed == 5 && driver.speedSeen == 5 && driver.demon.slowedFrom == nil)
+            }
+            #expect(game.taps.allSatisfy { $0.purpose == .speed })
+        }
+        let speeds = events.filter { $0["kind"] as? String == "demonModeSpeed" }.compactMap { $0["to"] as? Double }
+        #expect(speeds == [1, 5])
+    }
+
+    @Test func aSpeedNotOnOfferIsAskedForOnceABattle() throws {
+        _ = try inARun(tournament: true) {
+            options.gameSpeed = 6
+            #expect(speedToSet() == 6)
+            noteSpeedOffered(.notOffered(5), asked: 6)
+            #expect(speedToSet() == 5)
+            // A speed under it is the run's own.
+            options.gameSpeed = 1
+            #expect(speedToSet() == 1)
+            options.gameSpeed = 6
+            // The next battle is asked again; so is a farm whose perks are not read, for the speed
+            // perk may have come.
+            speedOffered?.battle -= 1
+            #expect(speedToSet() == 6)
+            noteSpeedOffered(.notOffered(5), asked: 6)
+            driver.tournament = TournamentWatch()
+            options.perkList = false
+            #expect(speedToSet() == 6)
+            options.perkList = true
+            #expect(speedToSet() == 5)
+            // Reached, or not read: nothing is learnt.
+            speedOffered = nil
+            noteSpeedOffered(.reached, asked: 6)
+            noteSpeedOffered(.unread, asked: 6)
+            #expect(speedOffered == nil)
         }
     }
 }

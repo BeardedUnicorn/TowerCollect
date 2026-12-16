@@ -161,6 +161,10 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         let before = options.gameSpeed, chosenBefore = chosenGameSpeed, phoneBefore = speedChosenByPhone
         runAtSpeed(speed)
         chooseSpeed(speed)
+        // The player's word, over the slowing for Demon Mode's watch: not slowed again for this one.
+        speedOffered = nil
+        driver.demon.slowedFrom = nil
+        driver.demon.slowTries = 2
         switch moment {
         case .waitingForBattle:
             return .did("the next battle is set to x\(speed)")

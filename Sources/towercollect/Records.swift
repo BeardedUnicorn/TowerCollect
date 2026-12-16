@@ -339,6 +339,8 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
     }
     // A boss wave, for Demon Mode's timing (DemonMode.swift); taken by the driver with the counts.
     if options.stats, (waveRecord(reading).chances["Boss"] ?? 0) > 0 { bossSightings.withLock { $0.append(wave) } }
+    // And what one hit of the wave's Basic enemies is, for a tower that one would end.
+    if options.stats, let attack = waveRecord(reading).attack.flatMap(panelAmount) { attackSightings.withLock { $0.append(AttackSighting(wave: wave, attack: attack)) } }
     if watchedWave == nil || watchedWave!.tier != tier || watchedWave!.wave != wave {
         flushHeld()
         watchedWave = (tier, wave)

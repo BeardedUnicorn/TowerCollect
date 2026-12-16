@@ -74,12 +74,12 @@ func waitWhilePaused() {
             let resumed = resumeAfterWork(held, what: "while the script was paused")
             // The wave stood still for the pause: its length leaves it out.
             if held.paused { driver.stoodForPlayer(resumed.pausedSeconds) }
-            if let back = resumed.back, back.isAt(options.gameSpeed) { carrying += ": the game is at x\(options.gameSpeed)" }
+            if let back = resumed.back, back.isAt(speedToSet()) { carrying += ": the game is at x\(speedToSet())" }
             // As for a sweep or a visit: `pausedSeconds` is the part of `seconds` the game stood still.
             let seconds = (resumed.pausedSeconds * 100).rounded() / 100
             var fields: [String: Any] = ["paused": held.paused, "seconds": seconds]
             if held.paused { fields["pausedSeconds"] = seconds }
-            if let back = resumed.back { fields["speedSet"] = back.isAt(options.gameSpeed) }
+            if let back = resumed.back { fields["speedSet"] = back.isAt(speedToSet()) }
             recordEvent("playerPause", fields)
         }
     }
@@ -411,6 +411,8 @@ func runStats() -> Never {
             battleCounted()
             // Before the new battle's export is read: it says the new battle's cards (as in
             // `restartBattle`). Reset after it, the cards it said were lost until the next rewrite.
+            // (Slowed for the last battle's watch, the game still goes at x1: set from home.)
+            if driver.demon.slowedFrom != nil { driver.speedOwed = true }
             driver.demon.newBattle()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()

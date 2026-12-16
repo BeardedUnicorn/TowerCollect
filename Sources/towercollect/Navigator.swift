@@ -252,7 +252,9 @@ func pauseForWork(_ what: String) -> PausedForWork {
 func resumeAfterWork(_ paused: PausedForWork, what: String) -> (back: SpeedOutcome?, pausedSeconds: Double) {
     guard !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain else { return (nil, paused.since.seconds()) }
     let closed = closeModalQuick()
-    let back = setSpeedQuick(options.gameSpeed, from: closed, bare: true)
+    let asked = speedToSet()
+    let back = setSpeedQuick(asked, from: closed, bare: true)
+    noteSpeedOffered(back, asked: asked)
     let seconds = paused.since.seconds()
     if let text = AfterPause.warning(for: back, after: what) { print(timePrefix(stamp()) + warning(text)) }
     return (back, seconds)
