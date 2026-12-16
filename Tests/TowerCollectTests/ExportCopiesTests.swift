@@ -204,3 +204,11 @@ import Testing
     let refused = exportCatalog(path: path)
     #expect(!refused.found && refused.refused && refused.cardPresets.isEmpty)
 }
+
+/// Whether the tool can enter a tournament is the build's own, and is said whatever the export is:
+/// the agent has it from here when no capture has run since it started.
+@Test func theCatalogSaysATournamentCanBeEnteredWithOrWithoutAnExport() throws {
+    #expect(exportCatalog(path: nil).tournamentEntry == tournamentEntryKnown)
+    let said = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(exportCatalog(path: nil))) as? [String: Any])
+    #expect(said["found"] as? Bool == false && said["tournamentEntry"] as? Bool == true)
+}

@@ -365,6 +365,23 @@ test('a capture attached sends its own presets: the export is not read over it',
   await agent.leave();
 });
 
+test('with no capture, the tool says it can enter a tournament: with an export, with none, and once it is built', async () => {
+  const { agent, store, machine } = await anAgent(({ machine }) => {
+    // As the last build said it, before 2026-12-15: nothing of tournaments.
+    machine.exported = { found: true, refused: false, cardPresets: ['Push', 'Farm'], cardPreset: 'Farm' };
+  });
+  assert.equal(store.at('catalog/tournamentEntry') ?? null, null);
+  machine.exported = { ...machine.exported, tournamentEntry: true };
+  agent.toolBuilt();
+  await pause(5);
+  assert.equal(store.at('catalog/tournamentEntry'), true);
+  await agent.leave();
+  // An export macOS refuses has no say in it.
+  const other = await anAgent(({ machine: refused }) => { refused.exported = { found: false, refused: true, cardPresets: [], tournamentEntry: true }; });
+  assert.equal(other.store.at('catalog/tournamentEntry'), true);
+  await other.agent.leave();
+});
+
 test('an export macOS refuses is said once, and takes nothing away', async () => {
   const { agent, store, said } = await anAgent(({ store, machine }) => {
     void store.set('catalog', { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm' });

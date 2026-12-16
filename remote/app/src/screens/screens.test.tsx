@@ -230,7 +230,7 @@ test('a tournament is asked for from Start: refused while the tool cannot enter 
   expect(screen.getByText('Gold League')).toBeTruthy();
   expect(screen.getByText(/#324: wave 702, rank 9/)).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Enter the tournament' }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText(/cannot enter a tournament from the game's main menu yet/)).toBeTruthy();
+  expect(screen.getByText(/has not said that it can enter a tournament/)).toBeTruthy();
   cannot.unmount();
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, tournament, tournamentEntry: true, updatedAt: now } })}><Start /></RemoteContext.Provider>);
   // (The kind chosen is kept.) The free ticket only: no question.

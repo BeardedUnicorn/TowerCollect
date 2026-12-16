@@ -58,6 +58,9 @@ export interface ExportCatalog {
   cardPresets: string[];
   cardPreset?: string;
   tournament?: TournamentStanding;
+  /// Whether the tool as built can enter a tournament: said with no export too (a tool built
+  /// before 2026-12-15 does not say).
+  tournamentEntry?: boolean;
   gameVersion?: number;
 }
 

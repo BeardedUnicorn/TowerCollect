@@ -8,6 +8,16 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-15
 
+- **[driving.md](driving.md), "Tournaments"** (starting one, and after it)**.** Until 2026-12-15 Start refused a
+  tournament whenever the agent had been started again and no capture had run since: only a capture
+  said that the tool can enter one, and what was not said was taken for no. A tournament asked for
+  as the tool started, with a battle in hand, was never entered (`--start-when now` did not end the
+  battle either), and nor was one asked for during a battle with auto-restart off. One entered from
+  the main menu ended the run on its TOURNAMENT STATS box, auto-restart or not. The free ticket's
+  CLAIM, on the first visit to a tournament, was not known, and the trophy was not found with a
+  CLAIM tile over it: either way the free ticket could not have been used. And the
+  heat shown before the battle was taken for the battle: the first entry the tool made (2026-12-15 19:06)
+  says `entered` and started none.
 - **[driving.md](driving.md), "Buying upgrades"** (a Dissonant run has its own)**.** Until 2026-12-15 the
   upgrade preset went by the card preset, or by the name asked for, in every battle. There was one
   list for Dissonant runs, made for Utility disabled. The Attack-off run of that day was bought for

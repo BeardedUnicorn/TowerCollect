@@ -56,6 +56,54 @@ extension SharedStateTests {
         #expect(run.taps.allSatisfy { $0.kind == "tap" && !$0.sent })
     }
 
+    @Test func theFreeTicketIsClaimedOnTheWayInAndItsSkipIsNotTapped() {
+        // The first visit to a tournament (2026-12-15): the ticket given, then the tournament's screen.
+        let given = [("SKIP", 0.766, 0.938), ("1 TICKET", 0.504, 0.387), ("CLAIM", 0.497, 0.134)]
+        let run = withScriptedGame([look(menu), look(given), look(tournament), look(battle)]) { enterTournament(ticketGems: 0) }
+        #expect(run.result.done && run.result.message?.hasPrefix("entered with a ticket in hand") == true)
+        #expect(purposes(run.taps) == [.menu, .claim, .menu] && run.taps[1].across == 0.497)
+        // A CLAIM that does nothing is not tapped for ever.
+        let stuck = withScriptedGame([look(menu), look(given)]) { enterTournament(ticketGems: 0) }
+        #expect(!stuck.result.done && purposes(stuck.taps) == [.menu, .claim, .claim, .claim])
+    }
+
+    @Test func theHeatShownBeforeTheBattleIsNotTakenForTheBattle() {
+        // With a ticket in hand (2026-12-15): BATTLE opens the heat, and the BATTLE under it uses the ticket.
+        let heat = [("TOURNAMENT HEAT", 0.533, 0.869), ("Heat", 0.333, 0.731), ("Overheat", 0.673, 0.731), ("Armored Enemies", 0.29, 0.61), ("Level 1", 0.784, 0.61)]
+        let before = heat + [("BATTLE", 0.520, 0.067)]
+        let run = withScriptedGame([look(menu), look(tournament), look(before), look(battle)]) { enterTournament(ticketGems: 0) }
+        #expect(run.result.done && purposes(run.taps) == [.menu, .menu, .start])
+        // The heat that stays, its BATTLE read or not, is never said to be a battle entered.
+        let stuck = withScriptedGame([look(menu), look(tournament), look(before)]) { enterTournament(ticketGems: 0) }
+        #expect(!stuck.result.done && purposes(stuck.taps) == [.menu, .menu, .start, .start, .start])
+        let unread = withScriptedGame([look(menu), look(tournament), look(heat)]) { enterTournament(ticketGems: 0) }
+        #expect(!unread.result.done && purposes(unread.taps) == [.menu, .menu])
+        // Nor does it make the battle in hand a tournament's, before there is one.
+        let watch = driver.tournament
+        defer { driver.tournament = watch }
+        driver.tournament = TournamentWatch()
+        noteBattleKind(look(before))
+        #expect(!driver.tournament.isTournament)
+    }
+
+    @Test func aStartFromATournamentsOwnScreensGoesByTheMainMenu() {
+        let given = look([("SKIP", 0.766, 0.938), ("1 TICKET", 0.504, 0.387), ("CLAIM", 0.497, 0.134)])
+        let heat = look([("TOURNAMENT HEAT", 0.533, 0.869), ("Heat", 0.333, 0.731), ("Overheat", 0.673, 0.731), ("BATTLE", 0.520, 0.067)])
+        #expect(tournamentWayToMenu(given)?.purpose == .claim && tournamentWayToMenu(heat)?.purpose == .close)
+        #expect(tournamentWayToMenu(look(tournament))?.purpose == .menu)
+        // The main menu is there already, and a battle is not left.
+        #expect(tournamentWayToMenu(look(menu)) == nil && tournamentWayToMenu(look(battle)) == nil)
+    }
+
+    @Test func aScreenNotKnownAfterTheTournamentsBattleIsNotTapped() {
+        // A box nobody has seen yet, with a button that looks like one to press: left alone, and said.
+        let strange = [("Something New", 0.5, 0.6), ("BATTLE", 0.62, 0.36), ("Cancel", 0.36, 0.36)]
+        let run = withScriptedGame([look(menu), look(tournament), look(strange)]) { enterTournament(ticketGems: 50) }
+        #expect(!run.result.done && run.result.message?.contains("the game showed") == true)
+        // The trophy and the tournament's own BATTLE, and nothing after them.
+        #expect(purposes(run.taps) == [.menu, .menu])
+    }
+
     @Test func aTicketIsBoughtOnlyWhenItsPriceReadsTheSameTwice() {
         // The box says 20, and 20 again: bought, and the battle is seen to start.
         let bought = withScriptedGame([look(menu), look(tournament), look(ticket("20")), look(ticket("20")), look(battle)]) { enterTournament(ticketGems: 50) }

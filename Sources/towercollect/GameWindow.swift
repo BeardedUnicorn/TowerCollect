@@ -794,6 +794,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     var waiting = false
     var nextStart = Date()
     var unfoldTries = 0
+    var tournamentSteps = 0
     // The battle the cards have been set for: once for each kind asked for while one is waited for.
     var cardsReadyFor: String? = nil
     var boxesClosed = 0
@@ -816,10 +817,11 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // A battle found in hand, with one asked for (--auto-start --tier, or a Dissonant run):
             // this one is recorded, and the one asked for started when it ends, by HOME and the
             // main menu (`restartBattle`); or, --start-when now, it is ended first.
-            if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil {
+            if !waiting, options.autoStart, options.tier != nil || options.dissonant != nil || options.tournament {
                 // (A start after a crash, of a run that had started the battle asked for: this is
-                // that battle or one after it, and nothing is queued behind it.)
-                if options.askedBattleDone { options.tier = nil } else { queueAskedBattle(found: true) }
+                // that battle or one after it, and nothing is queued behind it. A tournament still
+                // asked for was not entered: `optionsOnRelaunch` takes out one that was.)
+                if options.askedBattleDone, !options.tournament { options.tier = nil } else { queueAskedBattle(found: true) }
             }
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }
@@ -889,6 +891,14 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 waiting = true
                 continue
             }
+            // A tournament asked for from one of its own screens: the main menu first.
+            if button == nil, options.autoStart, options.tournament, tournamentSteps < 5, let way = tournamentWayToMenu(seen) {
+                tournamentSteps += 1
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                tap(way.point, wait: 1.5, purpose: way.purpose)
+                continue
+            }
             if let button = button {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
@@ -902,6 +912,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                     let entered = enterTournament(ticketGems: options.ticketGems)
                     guard entered.done else { fail("--tournament: \(entered.message ?? "the tournament could not be entered"). No battle was started.") }
                     recordEvent("battleStarted", ["by": "Tournament"])
+                    // With auto-restart on at its end, a farm follows, on the tier the menu was on.
+                    driver.farmAfterTournament = Driver.Farm(tier: menuTier(in: seen.words)?.tier, dissonant: nil, onlyWithRestart: true)
                     driver.battleKind = .usual
                     options.tournament = false
                     nextStart = Date().addingTimeInterval(2)
@@ -945,7 +957,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             if words.contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
             // So is it under a pop-up of the battle's (an upgrade's info, the perks, the heat): the
             // set-up reads it, closes it and pauses. (Not ROUND STATS: that is over a battle's end.)
-            if knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { return }
+            // Nor the heat a tournament shows before its battle, which none has started behind.
+            if tournamentStartButton(in: words) == nil, knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { return }
             waiting = true
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
             fflush(stdout)

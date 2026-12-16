@@ -489,6 +489,10 @@ struct ExportCatalog: Encodable, Equatable {
     var cardPresets: [String] = []
     var cardPreset: String? = nil
     var tournament: RemoteTournament? = nil
+    /// Whether this build can enter a tournament from the main menu: the build's own, and no
+    /// export's, so it is said without one too. (Until 2026-12-15 only a capture said it, and an
+    /// agent started again with none since had Start refuse every tournament.)
+    var tournamentEntry = tournamentEntryKnown
     var gameVersion: Int? = nil
 }
 

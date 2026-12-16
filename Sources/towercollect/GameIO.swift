@@ -42,6 +42,8 @@ enum TapPurpose: String, Sendable {
     case survey
     /// Buying a tournament ticket: gems are spent.
     case ticket
+    /// The free ticket a tournament gives, claimed: nothing is spent.
+    case claim
     /// Surrender, in the game's exit box: the battle ends.
     case surrender
     /// RETRY on the box a battle ended on, and the main menu's BATTLE: a battle starts.

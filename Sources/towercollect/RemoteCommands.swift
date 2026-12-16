@@ -73,7 +73,23 @@ func speedAsked(_ value: Double?) -> Double? {
 /// The battle asked for (`options.tier`, `options.dissonant`) is to come after the battle in hand:
 /// HOME and the main menu once it ends, auto-restart or not (`restartBattle`). With --start-when
 /// now it is ended once set up (`endForStart`). `found` is a battle met at the start.
+///
+/// A tournament (--auto-start --tournament) waits for the battle in hand in the same way, and the
+/// farm that battle is goes on after it (`restartBattle`). (Until 2026-12-15 it was not queued: with
+/// a battle in hand, a tournament asked for at the start was never entered, and nothing said so.)
 func queueAskedBattle(found: Bool) {
+    if options.tournament {
+        driver.nextTournament = options.ticketGems
+        options.tournament = false
+        let now = found && options.startWhen == "now"
+        if now { driver.endForStart = true }
+        if found {
+            print(timePrefix(stamp()) + paint(now ? "A battle is in hand: it is ended once it is set up, and the tournament is entered."
+                                                  : "A battle is in hand: it is recorded, and the tournament is entered when it ends.", .bold, .cyan))
+        }
+        recordEvent("startQueued", ["kind": "tournament", "when": now ? "now" : "next", "ticketGems": options.ticketGems])
+        return
+    }
     driver.nextTier = options.tier
     options.tier = nil
     let kind = options.dissonant == nil ? "a battle" : "a Dissonant run"
@@ -313,6 +329,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     if kind == "inHand" {
         // Nothing is to be started: the battle in hand, or the next the game shows, is recorded.
         driver.nextTier = nil
+        driver.nextTournament = nil
         driver.endForStart = false
         options.tier = nil
         options.dissonant = nil
@@ -358,6 +375,10 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     }
     guard !options.noSetup else { return .failed("the run was started with --no-setup: a battle the tool starts has to be set up") }
     driver.nextTier = tier
+    // What was asked for last is what comes: in place of a tournament waiting for this battle's
+    // end, and, behind a tournament's battle, in place of the farm it would go back to.
+    driver.nextTournament = nil
+    if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: options.dissonant) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did("\(what) is started when the battle in hand ends")
 }

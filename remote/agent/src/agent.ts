@@ -311,6 +311,10 @@ export class Agent {
     this.timers.push(timer);
   }
 
+  /// The tool has been built as the agent started (main.ts): what it says is asked again, for the
+  /// one asked before was the last build.
+  toolBuilt() { void this.readExport('the tool was built', true); }
+
   /// How the phone link stands changed (main.ts): the Mac app is told.
   phoneLinkChanged() { this.tellMac(); }
 
@@ -466,6 +470,10 @@ export class Agent {
   /// starts, when the Mac app opens, when the phone link comes on, and every five minutes. Not with
   /// a capture attached: it sends its own as it reads the export. At most once a minute unless
   /// `now`. An export macOS refuses is said once, until one is read.
+  ///
+  /// With them comes whether the tool can enter a tournament (`tournamentEntry`). Until 2026-12-15
+  /// only a capture said so: with the agent started again and no capture since, Start refused every
+  /// tournament, the one open that evening among them.
   private async readExport(why: string, now = false) {
     if (this.tool?.mode === 'capture') return;
     if (!now && Date.now() - this.exportReadAt < minute) return;
@@ -482,16 +490,16 @@ export class Agent {
         this.exportRefusedSaid = true;
         this.log.warn('agent', 'the game\'s export cannot be read: macOS refuses it (another app\'s data). The Mac app\'s Setup says how to allow it; until then the card presets are known only from a battle.');
       }
-      return;
-    }
-    this.exportRefusedSaid = false;
-    const news = filled({ cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, tournament: said.tournament ?? null });
+    } else this.exportRefusedSaid = false;
+    // (What the tool as built can do is its own word, with or without an export.)
+    const news = filled({ ...(said.found ? { cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, tournament: said.tournament ?? null } : {}), tournamentEntry: said.tournamentEntry ?? null });
     if (Object.keys(news).length === 0) return;
     const told = JSON.stringify(news);
     if (told === this.exportTold) return;
     this.exportTold = told;
     void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
     void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
+    if (!said.found) return;
     const age = said.ageSeconds == null ? '' : `, written ${lasted(said.ageSeconds * 1000)} ago`;
     this.log.say('agent', `the game's export (${why}${age}): card preset ${said.cardPreset ?? 'not said'} of ${said.cardPresets.length}${said.tournament?.league ? `, ${said.tournament.league} league` : ''}`);
   }

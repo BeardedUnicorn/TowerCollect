@@ -1105,6 +1105,8 @@ func restartBattle() -> Bool {
     // entered is said, and the run goes on as it was.
     if let gems = driver.nextTournament {
         driver.nextTournament = nil
+        // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
+        driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()
         guard goHome(), !stopRequested else { return false }
         _ = prepareCards(dissonant: nil)
         let entered = enterTournament(ticketGems: gems)

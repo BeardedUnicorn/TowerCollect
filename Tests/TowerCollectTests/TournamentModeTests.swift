@@ -138,5 +138,71 @@ extension SharedStateTests {
             doDriverCommands(at: .waitingForBattle)
             #expect(options.autoStart && options.tournament && options.ticketGems == 20 && driver.nextTournament == nil)
         }
+
+        /// What these tests move, put back after each.
+        private func putBackAfter(_ body: () -> Void) {
+            let (optionsBefore, nextBefore, gemsBefore) = (options, driver.nextTier, driver.nextTournament)
+            let (farmBefore, endBefore, watchBefore) = (driver.farmAfterTournament, driver.endForStart, driver.tournament)
+            defer {
+                (options, driver.nextTier, driver.nextTournament) = (optionsBefore, nextBefore, gemsBefore)
+                (driver.farmAfterTournament, driver.endForStart, driver.tournament) = (farmBefore, endBefore, watchBefore)
+            }
+            options = Options()
+            options.stats = true
+            (driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.endForStart) = (nil, nil, nil, false)
+            body()
+        }
+
+        /// --tournament with a battle in hand: it waits for that battle's end, or ends it first.
+        @Test func aTournamentAskedForAtTheStartWaitsForTheBattleFoundInHand() {
+            putBackAfter {
+                options.autoStart = true
+                options.tournament = true
+                options.ticketGems = 20
+                queueAskedBattle(found: true)
+                #expect(driver.nextTournament == 20 && !options.tournament && !driver.endForStart && driver.nextTier == nil)
+                options.tournament = true
+                options.ticketGems = 0
+                options.startWhen = "now"
+                queueAskedBattle(found: true)
+                #expect(driver.nextTournament == 0 && driver.endForStart)
+            }
+        }
+
+        /// With auto-restart off, a tournament asked for still comes after the battle in hand.
+        @Test func aTournamentAskedForComesWithAutoRestartOff() {
+            putBackAfter {
+                #expect(!nextBattleComes(autoRestart: false) && nextBattleComes(autoRestart: true))
+                driver.nextTournament = 0
+                #expect(nextBattleComes(autoRestart: false))
+            }
+        }
+
+        /// After a tournament: the farm it broke into, whatever auto-restart is; with none broken
+        /// into, a farm only while auto-restart is on.
+        @Test func aTournamentEnteredFromTheMenuIsFollowedByAFarmOnlyWithAutoRestart() {
+            let brokenInto = Driver.Farm(tier: 7, dissonant: nil), fromTheMenu = Driver.Farm(tier: 7, dissonant: nil, onlyWithRestart: true)
+            #expect(farmGoesOn(brokenInto, autoRestart: false) && farmGoesOn(brokenInto, autoRestart: true))
+            #expect(!farmGoesOn(fromTheMenu, autoRestart: false) && farmGoesOn(fromTheMenu, autoRestart: true))
+            #expect(!farmGoesOn(Driver.Farm(tier: nil, dissonant: nil), autoRestart: false))
+        }
+
+        /// The battle asked for last is the one that comes: not the tournament asked for before it,
+        /// nor, behind a tournament's battle, the farm it would have gone back to.
+        @Test func aBattleAskedForAfterATournamentTakesItsPlace() {
+            putBackAfter {
+                driver.tournament = TournamentWatch()
+                driver.nextTournament = 20
+                _ = takeDriverCommands()
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(tier: 9, kind: "battle", when: "next")))
+                doDriverCommands(at: .battle)
+                #expect(driver.nextTier == 9 && driver.nextTournament == nil && driver.farmAfterTournament == nil)
+                driver.tournament.tier = "5+"
+                driver.farmAfterTournament = Driver.Farm(tier: 7, dissonant: nil)
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(tier: 10, kind: "battle", when: "next")))
+                doDriverCommands(at: .battle)
+                #expect(driver.farmAfterTournament == Driver.Farm(tier: 10, dissonant: nil))
+            }
+        }
     }
 }

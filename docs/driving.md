@@ -559,19 +559,31 @@ at 00:00 UTC) and how long until the next.
 the phone names (`--ticket-gems N`, asked first on the phone), never by an advert; after the battle
 in hand ends (the farm's), or in its place. From the main menu (never with a battle in hand: a
 farm's battle is ended through its own end box first) the tool taps the trophy while it says OPEN,
-then the tournament screen's BATTLE. With a ticket in hand that starts the battle. With none the
+claims the free ticket the first visit to each tournament gives ("1 TICKET", CLAIM; since 2026-12-15),
+then taps the tournament screen's BATTLE. With a ticket in hand that starts the battle; or it
+shows the tournament's heat first, and a second BATTLE under it uses the ticket (since 2026-12-15: on
+the evening of that day the heat came at the first press, and at the next the battle came at once). With none the
 game opens Buy Ticket with its price in gems (20 for the day's second extra ticket, 2026-12-12):
 the tool buys it only when the price is within the gems allowed and held, and the battle starts
 at once. Otherwise it presses Cancel and goes back to the main menu with nothing spent. The price
 is read on two looks, and bought only when both say the same (since 2026-12-14: one reading that
 drops a digit would pass a limit ten times too low); the gems allowed are 200 at the most, whoever
 asks (the stepper, the agent and the tool each refuse more). The gems before and after, the price
-and the league are recorded (`tournamentEntry`; `priceAgain` when the two looks differed). The screens were learned from
-pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`).
+the league and whether the free ticket was claimed are recorded (`tournamentEntry`; `priceAgain` when the two looks differed). The screens were learned from
+pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`). A screen that is
+none of them is not tapped: it is kept (`tournament-unknown-<time>.png`) and the entry given up.
+
+Asked for with a battle in hand, the tournament waits for that battle's end, or ends it first
+(`--start-when now`), with auto-restart on or off, and whether the tool was running already or was
+started for it (since 2026-12-15). The battle asked for last is the one that comes: one asked for
+after a tournament takes its place. Start offers a tournament when the tool as built says it can
+enter one, which the agent asks of it with or without a capture (`--catalog-json`, since 2026-12-15).
 
 **After it.** A tournament the tool entered from a farm ends as below, and then its
-box is closed by its OK and the farm started again, its tier and kind as they were. Any other
-tournament's end ends the run, the box left for the player.
+box is closed by its OK and the farm started again, its tier and kind as they were. One it entered
+from the main menu is followed by a farm only with auto-restart on as it ends: on the tier the menu
+was on, with the cards as they are (since 2026-12-15). Any other tournament's end ends the run, the
+box left for the player.
 
 A tournament battle has no perks. The bar at the top of the screen is its heat: drawn in flames,
 it says the wave and the wave the heat next steps up at ("751 / 800"), and a tap on it opens the
@@ -601,9 +613,9 @@ recorded (`tournament`). From then on, in that battle:
   first battle it can take longer: the second entry of 2026-12-11 still said "..." after ten
   seconds); not shown by then, `battleEnded` says `rankShown: false`. The tool keeps it (`battle-ended-<time>.png`), records it as `battleEnded` with
   `by` "TOURNAMENT STATS", `league`, `rank`, `coinsEarned` and `adCoinsEarned` as written
-  ("2.98M"), opens More Stats for ROUND STATS as at GAME STATS, and ends the run, with
-  `--auto-restart` or without: another tournament battle takes a ticket. It taps nothing else,
-  and leaves the box for you to close with OK.
+  ("2.98M"), and opens More Stats for ROUND STATS as at GAME STATS. No other tournament battle is
+  started, with `--auto-restart` or without: it takes a ticket. Where a farm follows (**After it**,
+  above) the box is closed by its OK; otherwise the run ends, and the box is left for you to close.
 
 **Reading the heat** (`--perk-list`, which reads what the bar opens). Once, as soon as the battle is
 known to be a tournament, the bar is tapped from home, as for the list of perks (the game is not

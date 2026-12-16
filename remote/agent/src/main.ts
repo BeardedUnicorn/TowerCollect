@@ -175,7 +175,10 @@ async function run(login: boolean) {
     log.say('agent', 'building the capture tool (swift build -c release)');
     const { seconds, why } = await buildTool(repo);
     if (why) log.warn('agent', `the capture tool did not build (${seconds}s): ${why}. ${toolIsBuilt(repo) ? 'Going on with the tool already built.' : 'There is no tool to go on with.'}`);
-    else log.say('agent', `the capture tool is built (${seconds}s)`);
+    else {
+      log.say('agent', `the capture tool is built (${seconds}s)`);
+      agent.toolBuilt();
+    }
   }
   await agent.refreshHistory();
 }

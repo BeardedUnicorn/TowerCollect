@@ -171,7 +171,7 @@ export function Start({ onStarted, roomy = false, expect }: {
       : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
       : kind === 'inHand' && now.attached ? 'The battle in hand is already being recorded.'
       : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'
-      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool cannot enter a tournament from the game\'s main menu yet: it learns the tournament\'s screens from pictures of them first. The league, the heat and the rank are shown meanwhile, for a tournament started in the game.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts. A tournament started in the game is recorded meanwhile, with its league, heat and rank.'
       : null);
 
   // What the button starts, and with what, in one line.

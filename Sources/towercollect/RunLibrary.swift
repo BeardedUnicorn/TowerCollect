@@ -714,7 +714,8 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
                 done.battleStarted = true
                 if event["by"] as? String == "Tournament" { done.tournamentEntered = true }
             case "tournamentEntry":
-                if event["entered"] as? Bool == true { done.tournamentEntered = true }
+                // (BATTLE tapped and no battle seen: a ticket may be used, or bought, and is not risked again.)
+                if event["entered"] as? Bool == true || event["pressed"] as? Bool == true { done.tournamentEntered = true }
             default: break
             }
         }

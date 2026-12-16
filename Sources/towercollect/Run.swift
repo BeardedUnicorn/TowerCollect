@@ -426,13 +426,16 @@ func runStats() -> Never {
         guard let why = findTheWayBack() else { return false }
         if driver.screenSeen == .battleEnded, driver.tournament.isTournament {
             // A tournament the tool entered from a farm: its box is closed by OK (its rank recorded
-            // first), and the farm started again. Otherwise the run ends, and the box is left for the
-            // player: another tournament battle takes a ticket, which is theirs to spend.
-            if let farm = driver.farmAfterTournament, options.autoRestart || farm.tier != nil {
+            // first), and the farm started again; so is one entered from the main menu, with
+            // auto-restart on. Otherwise the run ends, and the box is left for the player: another
+            // tournament battle takes a ticket, which is theirs to spend.
+            if let farm = driver.farmAfterTournament, farmGoesOn(farm, autoRestart: options.autoRestart) {
                 driver.farmAfterTournament = nil
                 print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Back to the farm" + (farm.tier.map { " on Tier \($0)" } ?? "") + ".", .bold, .cyan))
                 driver.nextTier = farm.tier
                 options.dissonant = farm.dissonant
+                // (Its tier not known, BATTLE is tapped on the tier the main menu is on.)
+                options.autoStart = true
                 if closeTournamentBox(), restartBattle() {
                     lost = 0
                     return false
@@ -442,7 +445,7 @@ func runStats() -> Never {
             }
             print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Another takes a ticket, so nothing is tapped. Stopping.", .bold, .yellow))
             return true
-        } else if options.autoRestart || driver.nextTier != nil, driver.screenSeen == .battleEnded {
+        } else if nextBattleComes(autoRestart: options.autoRestart), driver.screenSeen == .battleEnded {
             print(timePrefix(stamp()) + paint("The battle has ended: \(why).", .bold, .yellow))
             if restartBattle() {
                 lost = 0

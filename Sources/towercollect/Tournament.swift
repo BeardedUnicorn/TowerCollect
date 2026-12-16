@@ -90,6 +90,8 @@ func markTournament(tier given: String?, by: String) {
 /// A look the driver made: a tile that says "Tier 5+", or the heat modal, makes the battle a tournament.
 func noteBattleKind(_ seen: Look) {
     guard !driver.tournament.isTournament else { return }
+    // (The heat shown before the battle, with the BATTLE that starts it: none is under way yet.)
+    guard tournamentStartButton(in: seen.words) == nil else { return }
     if seen.popUp?.popUp.name == tournamentHeatPopUp { markTournament(tier: nil, by: "heat modal"); return }
     guard !seen.modalOpen, let tier = tournamentTier(in: seen.words) else { return }
     markTournament(tier: tier, by: "tile")
@@ -467,11 +469,19 @@ let tournamentEntryKnown = true
 // Vision's terms (the top is 1):
 //
 // - the main menu: a trophy at the top left, with "OPEN" under it (0.087 across, 0.769 up) while a
-//   tournament takes entries; the trophy itself is a fifteenth of the window above the word. The
+//   tournament takes entries (0.690 up with a CLAIM tile over it, 2026-12-15); the trophy itself is a fifteenth of the window above the word. The
 //   gems held are at the top, 0.433 across and 0.940 up, on every menu screen;
 // - the tournament's screen: "TOURNAMENT" at the top left (0.900 up, where the main menu says
 //   "BATTLE"), the league ("Gold League"), the board, the prizes, BATTLE low in the middle (0.189
 //   up), "Time left to join: 13m 20s" under it, and "Tap To Return To Game" at the foot (0.048 up);
+// - the first visit to each tournament: before its screen, the free ticket is given, "1 TICKET"
+//   (0.504 across, 0.387 up) over a CLAIM (0.497 across, 0.134 up), with a SKIP at the top right
+//   that is never tapped (2026-12-15, Tests/Fixtures/tournament-ticket-claim.png);
+// - with a ticket in hand, BATTLE starts the battle, or first shows the tournament's heat
+//   ("TOURNAMENT HEAT", as in a battle, but with no bar) with a second BATTLE under the box, the
+//   ticket on it (0.52 across, 0.067 up; Tests/Fixtures/tournament-heat-before-battle.png). On
+//   2026-12-15 the first press showed the heat, which was closed by its X, and the next press
+//   started the battle at once: the second BATTLE has not been tapped in the game yet;
 // - with no ticket, BATTLE opens "Buy Ticket" (0.635 up) with Cancel (0.362 across, 0.359 up) and
 //   the price beside a gem (0.633 across): 20 on the day's second extra ticket. There is no ad in
 //   the box. Its price is tapped to buy, and the battle starts at once.
@@ -482,8 +492,14 @@ private func tournamentWord(_ pattern: String, in words: [Word], where test: (Wo
 
 /// The main menu's "OPEN" under the trophy: a tournament takes entries. (Its other states, a time
 /// to the next, are not known yet: anything but OPEN is taken as closed.)
+///
+/// The column at the left moves down when gems are to be claimed, for the CLAIM tile at its top:
+/// OPEN is then 0.690 up, not 0.769 (2026-12-15; it was looked for above 0.7 alone until then, and
+/// a tournament that was open would have been said not to be). The highest in the column is the
+/// trophy's: what stands under it is the event's and the season's.
 func tournamentOpenWord(in words: [Word]) -> Word? {
-    tournamentWord(#"(?i)^OPEN$"#, in: words) { $0.box.midX < 0.2 && $0.box.midY > 0.7 }
+    words.filter { $0.box.midX < 0.2 && $0.box.midY > 0.6 && firstMatch(#"(?i)^OPEN$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }
+        .max { $0.box.midY < $1.box.midY }
 }
 
 /// How far above "OPEN" the trophy is, as a fraction of the window's height.
@@ -498,6 +514,37 @@ func battleInHand(_ words: [Word]) -> Bool {
 func isTournamentScreen(_ words: [Word]) -> Bool {
     tournamentWord(#"^TOURNAMENT$"#, in: words) { $0.box.midY > 0.85 && $0.box.midX < 0.4 } != nil
         && (tournamentWord(#"(?i)^Time\s*left\s*to\s*join"#, in: words) != nil || tournamentWord(#"(?i)^Tap\s*To\s*Return\s*To\s*Game$"#, in: words) != nil)
+}
+
+/// The CLAIM of the free ticket, when the words are of the screen a tournament gives it on. Both
+/// its signs are wanted: the main menu and the missions have a CLAIM of their own.
+func ticketClaimButton(in words: [Word]) -> Word? {
+    guard tournamentWord(#"(?i)^\d+\s*TICKETS?$"#, in: words, where: { abs($0.box.midX - 0.5) < 0.15 && $0.box.midY > 0.25 && $0.box.midY < 0.6 }) != nil else { return nil }
+    return tournamentWord(#"^CLAIM$"#, in: words) { abs($0.box.midX - 0.5) < 0.15 && $0.box.midY < 0.25 }
+}
+
+/// The BATTLE under the heat a tournament may show before its battle: the one that uses the ticket. The
+/// heat opened in a battle, or from the tournament's screen, has none. (On 2026-12-15 the heat box
+/// was taken for a battle under way: the entry was said to be made, and the ticket was not used.)
+func tournamentStartButton(in words: [Word]) -> Word? {
+    guard heatTab(in: words) != nil else { return nil }
+    return tournamentWord(#"^BATTLE$"#, in: words) { $0.box.midY < 0.15 && abs($0.box.midX - 0.5) < 0.15 }
+}
+
+/// Whether a look shows the battle entered. Not by the heat box alone, which opens before one too.
+func tournamentBattleShows(_ seen: Look) -> Bool {
+    guard case .battle = seen.screen else { return false }
+    return seen.popUp?.popUp.name != tournamentHeatPopUp
+}
+
+/// What takes a look at one of the tournament's own screens towards the main menu, where a start
+/// begins (its cards are set from there): the ticket's CLAIM, the X of the heat shown before a
+/// battle, or Tap To Return To Game.
+func tournamentWayToMenu(_ seen: Look) -> (point: CGPoint, purpose: TapPurpose)? {
+    if let claim = ticketClaimButton(in: seen.words) { return (seen.point(claim), .claim) }
+    if tournamentStartButton(in: seen.words) != nil { return seen.popUpClose.map { ($0, .close) } }
+    guard isTournamentScreen(seen.words), let back = tournamentReturnButton(in: seen.words) else { return nil }
+    return (seen.point(back), .menu)
 }
 
 /// The tournament screen's BATTLE, low in the middle.
@@ -580,12 +627,13 @@ func ticketVerdict(price: Int, again: Int?, allowed: Int, held: Int?, opened: Bo
 /// bought from, at a price read as more than 0.
 func enterTournament(ticketGems: Int) -> DriverOutcome {
     var gemsBefore: Int? = nil, league: String? = nil, timeLeft: String? = nil
-    var opened = 0, pressed = 0
+    var unknown: Look? = nil
+    var opened = 0, pressed = 0, claimed = 0, started = 0
     var bought: Int? = nil
     func leave(_ seen: Look) {
         if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0, purpose: .menu) }
     }
-    for _ in 0..<20 where !stopRequested {
+    for _ in 0..<30 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
         if let box = ticketBox(in: seen.words) {
             guard bought == nil else { pause(0.5); continue }
@@ -615,10 +663,20 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             tap(seen.point(box.buy), wait: 1.5, purpose: .ticket)
             continue
         }
-        if case .battle = seen.screen, pressed > 0 {
+        // The heat, shown before the battle: its BATTLE uses the ticket. Only behind the tool's own
+        // BATTLE, as with the ticket's box.
+        if let start = tournamentStartButton(in: seen.words), pressed > 0 {
+            unknown = seen
+            guard started < 3 else { break }
+            started += 1
+            tap(seen.point(start), wait: 1.5, purpose: .start)
+            continue
+        }
+        if tournamentBattleShows(seen), pressed > 0 {
             var fields: [String: Any] = ["entered": true, "ticket": bought == nil ? "held" : "bought"]
             if let price = bought { fields["price"] = price }
             if let held = gemsBefore { fields["gemsBefore"] = held }
+            if claimed > 0 { fields["claimed"] = true }
             // What a ticket bought took, by the gems the battle screen shows: said when it is not the price.
             if let price = bought, let held = gemsBefore, let after = seen.gemsShown {
                 fields["gemsAfter"] = after
@@ -632,6 +690,15 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             remoteFacts.withLock { $0.tournament = true }
             return .did((bought.map { "entered with a ticket bought for \($0) gems" } ?? "entered with a ticket in hand")
                         + (league.map { " (\($0) League)" } ?? ""))
+        }
+        // The free ticket, given at the first visit: claimed, and the tournament's screen follows.
+        if let claim = ticketClaimButton(in: seen.words) {
+            unknown = seen
+            guard claimed < 3 else { break }
+            claimed += 1
+            print(timePrefix(stamp()) + paint("🏆 claiming the tournament's free ticket", .bold, .cyan))
+            tap(seen.point(claim), wait: 1.5, purpose: .claim)
+            continue
         }
         if isTournamentScreen(seen.words) {
             gemsBefore = gemsBefore ?? menuGems(in: seen.words)
@@ -656,10 +723,29 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             tap(seen.point(open, up: tournamentTrophyAbove), wait: 1.2, purpose: .menu)
             continue
         }
+        // A screen that is none of them: never tapped, and the last of them kept below.
+        if opened > 0 { unknown = seen }
         pause(0.5)
     }
-    if let price = bought { return .failed("a ticket was bought for \(price) gems, but the battle was not seen to start") }
-    return .failed("the tournament could not be entered from the main menu")
+    // (The free ticket's CLAIM was not known before 2026-12-15, and the entry would have waited here
+    // for it and said nothing of why: what stands in the way is learned from its picture.)
+    var fields: [String: Any] = ["entered": false, "allowed": ticketGems]
+    // BATTLE was tapped, so a ticket may be gone: a start after a crash does not enter again (`doneBefore`).
+    if pressed > 0 { fields["pressed"] = true }
+    if let price = bought { fields["price"] = price }
+    var stoodOn = ""
+    if let unknown = unknown {
+        fields["screen"] = unknown.screen.name
+        stoodOn = ": the game showed \(unknown.screen.name)"
+        let file = "tournament-unknown-\(captureStamp().name).png"
+        if scriptedGame == nil, keepPicture(unknown.image, to: "\(outDir)/\(file)") {
+            fields["file"] = file
+            stoodOn += " (kept as \(file))"
+        }
+    }
+    recordEvent("tournamentEntry", fields)
+    if let price = bought { return .failed("a ticket was bought for \(price) gems, but the battle was not seen to start\(stoodOn)") }
+    return .failed("the tournament could not be entered from the main menu\(stoodOn)")
 }
 
 /// Closes a tournament's end box by its OK, for the main menu. True at the main menu. (Only when the
@@ -674,6 +760,20 @@ func closeTournamentBox() -> Bool {
         tap(seen.point(ok), wait: 1.5, purpose: .close)
     }
     return false
+}
+
+/// Whether a farm is started once the tournament has ended: the one it broke into, or one asked for
+/// after it, whenever its tier is known; and after a tournament entered from the main menu, only
+/// with auto-restart on as it ends (the player's choice of 2026-12-15).
+func farmGoesOn(_ farm: Driver.Farm, autoRestart: Bool) -> Bool {
+    autoRestart || (!farm.onlyWithRestart && farm.tier != nil)
+}
+
+/// Whether another battle comes after one that has ended (not a tournament's): auto-restart, or a
+/// battle or a tournament asked for. (A tournament was left out until 2026-12-15: with auto-restart
+/// off the run stopped, and the one asked for was never entered.)
+func nextBattleComes(autoRestart: Bool) -> Bool {
+    autoRestart || driver.nextTier != nil || driver.nextTournament != nil
 }
 
 /// The farm the battle in hand is: its tier (the title's), and its Dissonant tab. Nil in a tournament.

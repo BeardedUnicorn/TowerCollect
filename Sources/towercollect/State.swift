@@ -387,6 +387,9 @@ final class Driver: @unchecked Sendable {
     struct Farm: Equatable, Sendable {
         var tier: Int?
         var dissonant: String?
+        /// No farm was broken into, nor one asked for: the tournament was entered from the main
+        /// menu, and a farm comes after it only while auto-restart is on.
+        var onlyWithRestart = false
     }
     var unknownSaved: Set<String> = []
     /// When the title last showed a new wave, and how many times since the driver has closed

@@ -258,10 +258,27 @@ extension SharedStateTests {
         #expect(classify(held) == .mainMenu && tournamentOpenWord(in: held) != nil && battleInHand(held) && menuGems(in: held) == 292)
         let free = try seen("main-menu-no-battle.png")
         #expect(classify(free) == .mainMenu && tournamentOpenWord(in: free) != nil && !battleInHand(free))
+        // With gems to claim, a CLAIM tile stands over the trophy and "OPEN" is lower (2026-12-15).
+        let claim = try seen("main-menu-tournament-open-claim.png")
+        let open = try #require(tournamentOpenWord(in: claim), "OPEN is at \(claim.filter { $0.text.contains("OPEN") }.map { ($0.text, $0.box.midX, $0.box.midY) })")
+        #expect(classify(claim) == .mainMenu && !battleInHand(claim) && menuGems(in: claim) == 48 && menuTier(in: claim)?.tier == 7)
+        // Where the tap lands: on the trophy, between the tile's CLAIM and OPEN (0.752 up in the picture).
+        #expect(abs(open.box.midY + tournamentTrophyAbove - 0.752) < 0.02)
+        // The first visit to a tournament shows its free ticket, to be claimed (2026-12-15).
+        let given = try seen("tournament-ticket-claim.png")
+        #expect(ticketClaimButton(in: given)?.text == "CLAIM" && !isTournamentScreen(given))
+        // The main menu's own CLAIM, of gems, is not the ticket's.
+        #expect(ticketClaimButton(in: claim) == nil)
         let screen = try seen("tournament-menu-no-ticket.png")
         #expect(isTournamentScreen(screen) && tournamentBattleButton(in: screen) != nil && tournamentScreenLeague(in: screen) == "Gold")
         #expect(menuGems(in: screen) == 292 && tournamentTimeLeft(in: screen) != nil)
+        #expect(ticketClaimButton(in: screen) == nil)
         #expect(ticketBox(in: try seen("tournament-buy-ticket.png"))?.price == 20)
+        // The heat shown before the battle, with the BATTLE that uses the ticket under it: no battle yet.
+        let heat = try seen("tournament-heat-before-battle.png")
+        let start = try #require(tournamentStartButton(in: heat))
+        #expect(abs(start.box.midY - 0.067) < 0.01 && heatTab(in: heat) == .heat)
+        #expect(tournamentStartButton(in: screen) == nil && tournamentBattleButton(in: heat) == nil)
     }
 
     /// A Wave Info panel of the Intro Sprint (W250, its bar "241 / 250"), read as the lane reads it.
