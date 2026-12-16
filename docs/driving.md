@@ -234,6 +234,9 @@ Dissonant goes back to the card preset that was in use before (kept in
 in the app or by hand. A run started by hand has its upgrades by its kind, and its cards left alone.
 `./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
 
+A preset may also have one card swapped for another once Demon Mode has fired (`"afterDemonMode"`): see
+"A card swapped after Demon Mode".
+
 A preset named on the command line that is not in the file ends the run before it starts, and so
 does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys
 that start with `_`, and `notes` and `why`, are yours.
@@ -592,7 +595,8 @@ enter one, which the agent asks of it with or without a capture (`--catalog-json
 box is closed by its OK and the farm started again, its tier and kind as they were. One it entered
 from the main menu is followed by a farm only with auto-restart on as it ends: on the tier the menu
 was on, with the cards as they are (since 2026-12-15). Any other tournament's end ends the run, the
-box left for the player.
+box left for the player, unless a card was swapped in the battle: then it is closed, and the card put
+back (since 2026-12-16, "A card swapped after Demon Mode").
 
 A tournament battle has no perks. The bar at the top of the screen is its heat: drawn in flames,
 it says the wave and the wave the heat next steps up at ("751 / 800"), and a tap on it opens the
@@ -759,6 +763,63 @@ two frames is not tapped.
 ```bash
 ./capture --find-demon out/<run>/peek-<time>.png   # where the button is in a kept picture, and whether it is enabled
 ```
+
+## A card swapped after Demon Mode
+
+Since 2026-12-16 (`CardSwap.swift`). An upgrade preset may ask for one card to be changed for another
+in the battles it is used in, once Demon Mode has fired:
+
+```json
+"Tournament": { "afterDemonMode": { "out": "Cash", "in": "Land Mine Stun", "waves": 5 }, "buy": [] }
+```
+
+Without the key nothing is done, and it goes by the upgrade preset in use, so there is no option and no
+button for it (and nothing under `--no-upgrades`). It is for the end of a tournament: Cash multiplies the cash earned (by 2.4 at level 7),
+which is worth a slot only while there is something to buy, and Land Mine Stun may hold the last waves
+off longer (a mine has a 40% chance to stun any enemy but a boss for 3.8 s at level 7). That it does is
+the community's advice: it has not been measured here.
+
+**When.** Demon Mode's count in STATS has to rise, by the tool's tap or the player's, and nothing is
+begun while the tap is still waited for or the game is at x1 for it. Then the upgrade preset buys what
+the cash covers; `waves` waves after the tap (5 when it is not said) it buys once more, and the swap is
+made at the first moment no boss is alive. The wait is because nothing can hurt the tower meanwhile and
+Cash still earns: in the four battles kept, Demon Mode at level 2 lasted seven to eight waves. A boss that
+lives on past that only puts it off. Everything is done with the game paused (18 s and 14 s, the two made
+by hand on 2026-12-16), so it takes nothing from Demon Mode.
+
+**Whether a boss is alive.** The game changes no card while a boss or a fleet enemy is, and its Cards
+screen does not say so. WAVE INFO says only which wave a boss belongs to, and late in a battle one lives
+on into the waves after. The battle screen's Boss Stats bar, under the perk bar (or the heat's), is there
+while one is alive. It is found by the two bright lines of its frame, not by its words, which may be the
+boss's health ("162.12K / 352.44K"): on the 855 battle screens kept, each line is whole where the bar is
+and covers half at the most where it is not, and 49 of them were past the boss's own wave. A fleet enemy
+has no bar that is known: the game then refuses the tap, and nothing has changed.
+
+**The swap.** The menu, its Cards icon, and the INVENTORY list, worked as for a Dissonant run: with the
+expected card preset's button green, both cards are found and must be one in and the other out before
+either is tapped, and each is tapped once. "Tap To Return To Game" leads back. The locked cards (the ten
+with a padlock, Demon Mode and Second Wind among them) are refused when the presets are read. If the first
+card does not come out, nothing has changed, and it is tried at a later wave, three times in all. If the
+second does not go in, the first is put back. If the screen is lost with the slot empty, it is opened again
+and the slot filled. `cardSwap` says how each try ended, and `cardSwapOff`, once, why none is made: the cards
+in use rule it out, Demon Mode was not seen to fire, or no moment came.
+
+**Put back.** The game keeps a card changed in a battle in the card preset, for every battle after. So the
+swap is written to `~/Library/Application Support/towercollect/cards-swapped.json` before its first tap, and
+undone when the battle has ended (`cardSwapUndone`). A tournament's box, otherwise left for you, is then
+closed by its OK for it, once its rank and ROUND STATS are read. A farm with auto-restart goes on from the
+main menu and not by RETRY. After a run that was stopped in the battle it is put back before the next
+battle the tool starts: one started by hand before that has the swapped cards. Cards you have changed
+yourself since are left as they are.
+
+```bash
+./capture --card-swap "Cash,Land Mine Stun"   # the swap made once in the battle showing, and no more
+./capture --card-swap "Land Mine Stun,Cash"   # and undone
+./capture --cards-probe boss                  # a battle's Cards screen kept as pictures, no card tapped
+```
+
+The swap and its undoing were made on the game by `--card-swap` on 2026-12-16 (Tier 7, the Tournament
+preset). The whole of it in a tournament, after Demon Mode, has not been seen yet.
 
 ## A battle lost behind the modal
 

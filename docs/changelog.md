@@ -13,6 +13,9 @@ written) stays in `files.md`, beside the file.
   under half the health. The tournaments of 2026-12-08 and 2026-12-15 ended with it unused, seconds after
   the Intro Sprint. The game stayed at its speed during the watch. A farm's tower that one hit ends was
   waited on for a health under half it never showed, and was tapped for at 0, dead (eight taps, 2026-12-11 to 16).
+- **[driving.md](driving.md), "Tournaments"** (after it)**.** Until 2026-12-16 the tool changed no card with a battle in
+  hand, and a tournament's end box was closed only where a farm followed. It is closed now too where a
+  card was swapped in the battle, to put it back.
 - **[driving.md](driving.md), the speed.** Until 2026-12-16 a speed the game does not offer was asked for after
   every pause: x6.0 eighteen times in the tournament of 2026-12-15, the last for four seconds.
 - **[remote.md](remote.md), "end battle"** (and every start that ends the battle in hand)**.** Until 2026-12-16 the

@@ -23,7 +23,8 @@
 //   - The Cards screen (the bar's third tab at home) has a row of the player's presets between
 //     BUY NEW CARD and ACTIVE. The one in use has a green edge, and a tap on another switches.
 //     The game changes the preset only with no battle in hand: opened from a battle's menu the
-//     others are dimmed and a tap does nothing. So the tool never tries there.
+//     others are dimmed and a tap does nothing. So the tool never tries there. (A single card can be
+//     changed in a battle: CardSwap.swift.)
 
 import ApplicationServices
 import CoreGraphics

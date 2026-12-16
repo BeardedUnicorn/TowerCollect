@@ -16,6 +16,9 @@
 // boss and at wave 10 with one). It is the main menu's, with "Tap To Return To Game" where the bar of
 // tabs is, the locked cards' padlocks closed, and the list standing where it was last left. It says
 // nothing of a boss: with one alive it looks the same, so that is asked of the battle screen before.
+//
+// First done on the game the same day by --card-swap (Tier 7, the Tournament preset): Cash out and Land
+// Mine Stun in, in 18 seconds, and the two the other way round in 14.
 
 import ApplicationServices
 import CoreGraphics
@@ -417,9 +420,10 @@ func cardSwapDuty() -> Bool {
     guard !observeOnly, !driver.cardSwap.done, let order = cardSwapOrder else { return false }
     let wave = driver.waveNow
     let waiting = demonGuardOn || driver.demon.wantsSlow || driver.demon.slowedFrom != nil
-    let boss = findWindow(owner: options.app).flatMap { picture(of: $0) }.flatMap { Pixels($0) }.map(bossBarShown) ?? true
-    let fired = (driver.demon.counts.count(demonModeName) ?? 0) > 0
-    switch driver.cardSwap.step(order, fired: fired, waiting: waiting, wave: wave, boss: boss, standing: cardsSwapped()) {
+    let fired = (driver.demon.counts.count(demonModeName) ?? 0) > 0, standing = cardsSwapped()
+    // (Looked for only once it matters; a battle screen that gives no picture may have one.)
+    let boss = (fired || standing != nil) && (findWindow(owner: options.app).flatMap { picture(of: $0) }.flatMap { Pixels($0) }.map(bossBarShown) ?? true)
+    switch driver.cardSwap.step(order, fired: fired, waiting: waiting, wave: wave, boss: boss, standing: standing) {
     case .hold:
         return false
     case .off(let why):

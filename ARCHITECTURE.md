@@ -134,6 +134,7 @@ What stands between a misread screen and a tap that costs something:
 | Surrender | Only under the exit box's own title (EXIT BATTLE's Surrender; END ROUND's Yes, with its question read too); a box not known is not answered; never a tournament's battle, nor a battle the command was not sent in. | `GameMenu.swift`; `RemoteCommands.swift` |
 | In-run upgrades (the battle's cash) | The game paused, each price read before and after, a floor of cash kept, no card with an unread price. | `UpgradePanel.swift` `buyLevels` |
 | A card in the player's presets | Only with the Dissonant run's own preset seen in use in the same look, under the INVENTORY heading, once, its tick looked at after. | `CardLoadout.swift` `equipCards` |
+| A card in a battle | Only where the upgrade preset asks, with no boss bar on two looks of the paused battle, both cards seen as they should be, written down first to be put back; each tapped once. | `CardSwap.swift` `swapCardsPaused`, `swapCards` |
 | The Workshop survey | A verdict for each tap, with zones nothing may tap. | `WorkshopGuard.swift` |
 | A start after a crash | What the options asked for once is not done again. | `Options.swift` `optionsOnRelaunch`; `RunLibrary.swift` `doneBefore` |
 | A count of clicks | Forty at the most, whatever figure it was worked out from. | `GameWindow.swift` `burstLimit` |
@@ -208,6 +209,7 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
 | `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
 | `CardLoadout.swift` | The cards of a Dissonant run: the Cards screen's list read, the run's card preset made up for the tab it goes without, and the preset gone back to after. |
+| `CardSwap.swift` | A card swapped in a battle after Demon Mode (`"afterDemonMode"`): whether a boss is alive, the Cards screen of a battle, the swap, and the card put back after; `--card-swap`, `--cards-probe`. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
