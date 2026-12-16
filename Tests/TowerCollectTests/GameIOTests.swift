@@ -266,6 +266,22 @@ extension SharedStateTests {
         inABattle { #expect(!goesOn(after: .mainMenu, autoRestart: true)) }
     }
 
+    @Test func oneLookThatMissesHomeDoesNotLeaveTheGameOnItsEndBox() {
+        inABattle {
+            driver.screenSeen = .battleEnded
+            // HOME not read, and then a look that is taken for the battle: each is looked at again.
+            let noHome = look([("GAME STATS", 0.5, 0.8), ("Wave 2", 0.5, 0.65), ("RETRY", 0.35, 0.2)])
+            for missed in [noHome, look(battle)] {
+                let run = withScriptedGame([missed, ended, look(menu)]) { leaveForHome() }
+                #expect(run.result == "the game is at its main menu" && run.taps.count == 1 && run.taps[0].across == 0.65)
+            }
+            // A tournament's box that stays is the player's still, and the answer says so.
+            let box = look([("TOURNAMENT STATS", 0.5, 0.8), ("Wave 771", 0.5, 0.65), ("OK", 0.5, 0.2)])
+            let left = withScriptedGame([box]) { goToHomeTab(.battle) }
+            #expect(left.result.look == nil && left.result.why?.contains("player's to close") == true && left.taps.isEmpty)
+        }
+    }
+
     @Test func aBattleEndedFromAPauseDoesNotWaitForResume() {
         inABattle {
             options.app = "no such game"
