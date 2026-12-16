@@ -576,9 +576,9 @@ then taps the tournament screen's BATTLE. With a ticket in hand that starts the 
 shows the tournament's heat first, and a second BATTLE under it uses the ticket (since 2026-12-15: on
 the evening of that day the heat came at the first press, and at the next the battle came at once). With none the
 game opens Buy Ticket. For the first extra ticket its button has a play sign and no price: the ticket an
-advert pays for, free with the Disable Ads pack. The tool presses it whatever gems are allowed (since 2026-12-16),
-and goes on into the battle, or presses BATTLE again with the ticket in hand: which of the two the game does
-has not been seen yet. It assumes the pack, as `--gems` does: without it the press starts an advert, which the tool
+advert pays for, free with the Disable Ads pack. The tool presses it whatever gems are allowed (since 2026-12-16).
+The game then gives the ticket as it gives the free one ("1 TICKET", CLAIM), and BATTLE on the tournament's
+screen starts the battle with it (2026-12-16 15:01: no advert, and the battle five seconds after the press). It assumes the pack, as `--gems` does: without it the press starts an advert, which the tool
 does not sit through. The sign is known by its drawing, so a price that was not read is never taken for it.
 For the next ones the box has a price in gems (20 for the day's second extra ticket, 2026-12-12):
 the tool buys it only when the price is within the gems allowed and held, and the battle starts
@@ -586,7 +586,7 @@ at once. Otherwise it presses Cancel and goes back to the main menu with nothing
 is read on two looks, and bought only when both say the same (since 2026-12-14: one reading that
 drops a digit would pass a limit ten times too low); the gems allowed are 200 at the most, whoever
 asks (the stepper, the agent and the tool each refuse more). The gems before and after, the price
-the league and whether the free ticket was claimed are recorded (`tournamentEntry`, its `ticket` "held", "free" for the play sign's, or "bought"; `priceAgain` when the two looks differed). The screens were learned from
+the league and whether a ticket's CLAIM was pressed (the first free one's, or the play sign's) are recorded (`tournamentEntry`, its `ticket` "held", "free" for the play sign's, or "bought"; `priceAgain` when the two looks differed). The screens were learned from
 pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`). A Buy Ticket box left open is cancelled by the next start (since 2026-12-16). A screen that is
 none of them is not tapped: it is kept (`tournament-unknown-<time>.png`) and the entry given up.
 

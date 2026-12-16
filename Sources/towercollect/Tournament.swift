@@ -488,7 +488,8 @@ let tournamentEntryKnown = true
 // - the first extra ticket has a play button in the price's place, and no word on it (0.643 across,
 //   0.361 up; 2026-12-16 14:35, Tests/Fixtures/tournament-ticket-play.png). It is the ticket an advert
 //   pays for, and free with the Disable Ads pack (the game's notes of 2024-07-15), which the player
-//   has: pressed, it gives the ticket. What the game shows after the press has not been seen yet.
+//   has: pressed, it gives the ticket. The "1 TICKET" screen with its CLAIM comes next, then the
+//   tournament's own, and its BATTLE started the battle at once (2026-12-16 15:01, no advert).
 
 private func tournamentWord(_ pattern: String, in words: [Word], where test: (Word) -> Bool = { _ in true }) -> Word? {
     words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
@@ -722,8 +723,8 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             tap(seen.point(box.buy), wait: 1.5, purpose: .ticket)
             continue
         }
-        // The ticket given for a press of the play button: no gems, so whatever was allowed. The battle
-        // follows, or the tournament's screen with the ticket in hand: either is known here.
+        // The ticket given for a press of the play button: no gems, so whatever was allowed. Its CLAIM
+        // follows, and the tournament's screen with the ticket in hand: both are known below.
         if let free = freeTicketBox(seen) {
             guard pressed > 0 else {
                 tap(seen.point(free.cancel), wait: 0.8, purpose: .close)
