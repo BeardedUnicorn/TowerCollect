@@ -33,6 +33,9 @@ import Foundation
 enum MenuPlace {
     /// The battle screen's menu button, and the open column's X.
     static let button = (fx: 0.95, fy: 0.067)
+    /// The open column's Cards icon: the third row's left one, with a tournament's trophy further down
+    /// the column and without (kept on 2026-12-07 17:42 and 2026-12-15 19:58).
+    static let cards = (fx: 0.873, fy: 0.172)
 }
 
 private func menuWord(_ pattern: String, in words: [Word], where test: (Word) -> Bool = { _ in true }) -> Word? {

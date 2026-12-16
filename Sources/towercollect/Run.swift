@@ -1058,6 +1058,7 @@ func runMain() -> Never {
     // --card-preset: the game's card preset switched from its main menu, with no capture.
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
     if let tab = options.dissonantCardsOnce { dissonantCardsOnce(tab) }
+    if let wanted = options.cardsProbe { probeBattleCards(wanted) }
 
     // --summary-json: a finished run's summary.json (or every run's under a folder of them), without the game.
     if let folder = options.summaryJson {

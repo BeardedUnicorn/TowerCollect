@@ -34,6 +34,12 @@ Options:
                          that tab is played with (attack, defense, utility or weapons; the
                          "cards" of its preset in upgrade-presets.json), and exit. No battle is
                          started. The card preset they are in is left in use.
+  --cards-probe [boss|clear]
+                         With a battle showing: pause it, open the Cards screen from the game's
+                         menu, keep a picture and the words of each screen on the way, close it,
+                         and set the game going again. With boss, wait first for a boss to be
+                         alive; with clear, for none to be (five minutes at the most). Never taps
+                         a card. Not beside a capture that is working the game.
   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
                          oldest first, and exit. The agent reads the run history this way.
   --catalog-json         Print what the game's latest export says of the card presets (the

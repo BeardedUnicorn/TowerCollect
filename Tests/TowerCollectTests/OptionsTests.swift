@@ -159,6 +159,11 @@ import Testing
         let dissonant = try parseOptions(["--dissonant-cards", "Attack"])
         #expect(dissonant.dissonantCardsOnce == "attack" && !dissonant.stats && !dissonant.gems)
         #expect(refused("--dissonant-cards", "orbs") == "--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons")
+        // --cards-probe looks at the Cards screen of a battle and exits; what it waits for is optional.
+        #expect(try parseOptions(["--cards-probe"]).cardsProbe == .any)
+        let probe = try parseOptions(["--cards-probe", "boss"])
+        #expect(probe.cardsProbe == .boss && !probe.stats && !probe.gems)
+        #expect(refused("--cards-probe", "elite") == "--cards-probe takes boss or clear, or nothing")
         #expect(refused("--card-preset", "Farm", "--remote") == "--remote does not go with --card-preset")
         #expect(refused("--card-preset", "Farm", "--auto-start") == "--auto-start does not go with --card-preset")
         #expect(refused("--browse", "--gems") == "--gems does not go with --browse")

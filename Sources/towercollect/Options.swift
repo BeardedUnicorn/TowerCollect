@@ -67,6 +67,8 @@ struct Options: Sendable {
     var cardPresetOnce: String? = nil
     /// --dissonant-cards TAB: set the cards of a Dissonant run without that tab, and end.
     var dissonantCardsOnce: String? = nil
+    /// --cards-probe [boss|clear]: the Cards screen opened with a battle in hand, kept and closed, and end.
+    var cardsProbe: BossWanted? = nil
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
     var historyJson = false
     var historyDir: String? = nil
@@ -319,6 +321,14 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             let tab = try value(flag).lowercased()
             guard DissonantTab(rawValue: tab) != nil else { throw OptionError("--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons") }
             options.dissonantCardsOnce = tab
+        case "--cards-probe":
+            // What to wait for is optional: the battle is taken as it stands when it is not said.
+            options.cardsProbe = .any
+            if let next = args.first, !next.hasPrefix("--") {
+                guard let wanted = BossWanted(rawValue: next.lowercased()), wanted != .any else { throw OptionError("--cards-probe takes boss or clear, or nothing") }
+                options.cardsProbe = wanted
+                args.removeFirst()
+            }
         case "--history-json":
             options.historyJson = true
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
@@ -438,7 +448,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--dissonant-cards"]
+                               "--learn-survey", "--fold-names", "--mend", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--dissonant-cards", "--cards-probe"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).
@@ -480,7 +490,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }
     if given.contains("--upgrade-every"), options.upgrades == nil, options.upgradesReplay == nil { throw OptionError("--upgrade-every goes with --upgrades or --upgrades-replay") }
-    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey, !options.workshopSurvey { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
+    if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey, !options.workshopSurvey, options.cardsProbe == nil { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }

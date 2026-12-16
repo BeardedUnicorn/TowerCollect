@@ -169,7 +169,7 @@ struct CardLoadout: Equatable, Sendable {
 
 /// The list dragged `by` of the window's height, and watched until it has stopped: `down` brings
 /// later cards up.
-private func scrollInventory(_ window: GameWindow, down: Bool, by: Double = CardPlace.drag) {
+func scrollInventory(_ window: GameWindow, down: Bool, by: Double = CardPlace.drag) {
     let low = 0.85, high = low - by
     drag(from: pointIn(window, fx: CardPlace.gutter, fy: down ? low : high), to: pointIn(window, fx: CardPlace.gutter, fy: down ? high : low), settle: 0, slowing: true)
     // (A test's game has come to rest already.)
