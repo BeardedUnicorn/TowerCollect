@@ -15,8 +15,8 @@
 //     wave 4 and after; where between is not known, so nothing goes by the wave). While a
 //     tournament is open the column has a trophy more, and the button stands a row lower. END ROUND
 //     opens a box of its own (kept on 2026-12-16 06:58, wave 1): "Are you sure you want to end the
-//     round?", No and Yes, and no X. What follows Yes has not been seen yet: GAME STATS and the main
-//     menu with no battle in hand are both taken for the battle's end.
+//     round?", No and Yes, and no X. Yes ends the battle on GAME STATS, as Surrender does (2026-12-16
+//     13:13, wave 1). The main menu with no battle in hand is taken for the end too.
 //   - GAME STATS has RETRY and HOME. HOME goes to the main menu, whose bar along the bottom has
 //     no words either: battle, workshop, cards, modules, labs, shop. Every other screen out of a
 //     battle, and the way from each to a tab of the bar, is HomeScreens.swift's (2026-12-14).
