@@ -43,10 +43,15 @@ pnpm check      # every check there is, one after another (tools/check.sh); --no
 ```
 
 `pnpm check` is the agent's types and tests, the app's types and tests, the push function's tests,
-`./capture`'s restart loop and the tool's tests. The same runs on GitHub for every push to main
-and every pull request (`.github/workflows/check.yml`), where the database's rules are tested
-under its emulator and a live capture is not disturbed: a build at full speed has stalled a
-capture's text recognition, so with one running leave the Swift tests to GitHub (`--no-swift`).
+`./capture`'s restart loop and the tool's tests. A build at full speed has stalled a capture's text
+recognition, so with one running leave the Swift tests out (`--no-swift`), and run `swift test` here
+when it has ended.
+
+GitHub runs the rest for every push to main and every pull request (`.github/workflows/check.yml`),
+with the database's rules, under its emulator, and the Mac app's own side (Rust). It runs the tool's
+tests only where its Mac has the Swift that `Package.swift` asks for (6.4). Where it has not, the step
+"The tool's tests" is skipped with a warning and the job still passes: so it was in all six runs looked
+at on 2026-12-16. Until that step is seen to run, the only full run of the Swift tests is the one here.
 
 runs the tests that need no run's folder. (One reads `Tests/Fixtures/stats-utility.png`: the STATS
 tab on its Utility section, from the survey of 2026-12-01, with everything outside the modal

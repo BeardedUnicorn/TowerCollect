@@ -18,7 +18,11 @@ read the page for the part you are changing.
   `taskpolicy -b swift build --build-tests -j 2` and run only the tests you need
   (`swift test --skip-build --filter <Suite>`). A few timing tests fail at background priority and
   pass at normal priority (`WaitingTests`, two in `RunLibraryTests`, and `RecogniserWorkerTests`
-  when the whole suite runs beside it): run those without `taskpolicy`. Leave the full suite to GitHub.
+  when the whole suite runs beside it): run those without `taskpolicy`. The full suite
+  waits until no capture runs, and is then run here (`swift test`).
+- **A green check on GitHub does not say the Swift tests passed.** They need Swift 6.4; where
+  GitHub's Mac has an older one the step "The tool's tests" is skipped and the job still passes, as
+  in every run looked at up to 2026-12-16. Look at that step before saying they ran there.
 - **Never install on the phone that is attached.** The Android app is tried on the emulator
   (`pnpm --filter @towercollect/app dev:emulator`) or in the fixture build.
 - **Sign the Mac app only with the identity in `APPLE_SIGNING_IDENTITY`.** No name or team id

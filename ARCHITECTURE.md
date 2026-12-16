@@ -176,9 +176,10 @@ goes up when a field changes its meaning; a field added is optional and needs no
 | `cargo test` in `remote/app/src-tauri` | The Mac app's own side. | `pnpm --filter @towercollect/app build` first. |
 
 `pnpm check` (`tools/check.sh`) runs them one after another, and `.github/workflows/check.yml`
-runs the same on GitHub. A Swift build at full speed has stalled a live capture's text
-recognition: while one runs, build at background priority (`taskpolicy -b`, as `./capture` does)
-or leave the Swift tests to GitHub.
+runs the same on GitHub, but for `swift test` where GitHub's Mac has a Swift older than 6.4: that step
+is then skipped and the check still passes (docs/development.md). A Swift build at full speed has
+stalled a live capture's text recognition: while one runs, build at background priority
+(`taskpolicy -b`, as `./capture` does), and leave the whole of `swift test` until it has ended.
 
 ## Where to change what
 

@@ -1,12 +1,12 @@
 #!/bin/sh
 # Every check there is, one after another: the agent's types and tests, the app's types and tests,
 # the push function's tests, ./capture's restart loop, and the Swift tool's tests. It stops at the
-# first that fails. `pnpm check` runs it; .github/workflows/check.yml runs the same on GitHub, where
-# a live capture is not disturbed by it.
+# first that fails. `pnpm check` runs it; .github/workflows/check.yml runs the same on GitHub, but
+# for the Swift tests where GitHub's Mac has a Swift older than 6.4: it skips them and still passes.
 #
 #   tools/check.sh              everything
 #   tools/check.sh --no-swift   all but the Swift tests (a build at full speed has stalled a live
-#                               capture's text recognition: leave them to GitHub while one runs)
+#                               capture's text recognition: run them here when it has ended)
 #
 # The database rules' tests are passed over unless the database's emulator is running
 # (firebase emulators:start --only auth,database, in remote/firebase).
