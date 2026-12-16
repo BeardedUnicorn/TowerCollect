@@ -567,22 +567,27 @@ Start's Tournament card has them, with whether one is open (they open every Wedn
 at 00:00 UTC) and how long until the next.
 
 **Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
-`--auto-start --tournament`): with the free ticket, or with none, one bought for at most the gems
-the phone names (`--ticket-gems N`, asked first on the phone), never by an advert; after the battle
+`--auto-start --tournament`): with the free ticket, or with none, the free extra one the game offers,
+or one bought for at most the gems the phone names (`--ticket-gems N`, asked first on the phone); after the battle
 in hand ends (the farm's), or in its place. From the main menu (never with a battle in hand: a
 farm's battle is ended through its own end box first) the tool taps the trophy while it says OPEN,
 claims the free ticket the first visit to each tournament gives ("1 TICKET", CLAIM; since 2026-12-15),
 then taps the tournament screen's BATTLE. With a ticket in hand that starts the battle; or it
 shows the tournament's heat first, and a second BATTLE under it uses the ticket (since 2026-12-15: on
 the evening of that day the heat came at the first press, and at the next the battle came at once). With none the
-game opens Buy Ticket with its price in gems (20 for the day's second extra ticket, 2026-12-12):
+game opens Buy Ticket. For the first extra ticket its button has a play sign and no price: the ticket an
+advert pays for, free with the Disable Ads pack. The tool presses it whatever gems are allowed (since 2026-12-16),
+and goes on into the battle, or presses BATTLE again with the ticket in hand: which of the two the game does
+has not been seen yet. It assumes the pack, as `--gems` does: without it the press starts an advert, which the tool
+does not sit through. The sign is known by its drawing, so a price that was not read is never taken for it.
+For the next ones the box has a price in gems (20 for the day's second extra ticket, 2026-12-12):
 the tool buys it only when the price is within the gems allowed and held, and the battle starts
 at once. Otherwise it presses Cancel and goes back to the main menu with nothing spent. The price
 is read on two looks, and bought only when both say the same (since 2026-12-14: one reading that
 drops a digit would pass a limit ten times too low); the gems allowed are 200 at the most, whoever
 asks (the stepper, the agent and the tool each refuse more). The gems before and after, the price
-the league and whether the free ticket was claimed are recorded (`tournamentEntry`; `priceAgain` when the two looks differed). The screens were learned from
-pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`). A screen that is
+the league and whether the free ticket was claimed are recorded (`tournamentEntry`, its `ticket` "held", "free" for the play sign's, or "bought"; `priceAgain` when the two looks differed). The screens were learned from
+pictures kept with the tests (`Tests/Fixtures/main-menu-*.png`, `tournament-*.png`). A Buy Ticket box left open is cancelled by the next start (since 2026-12-16). A screen that is
 none of them is not tapped: it is kept (`tournament-unknown-<time>.png`) and the entry given up.
 
 Asked for with a battle in hand, the tournament waits for that battle's end, or ends it first

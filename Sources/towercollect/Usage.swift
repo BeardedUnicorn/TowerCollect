@@ -165,9 +165,10 @@ any app. docs/driving.md has the whole of it.
                          upgrade preset for that tab says which ("cards"), and the battle after
                          that is not Dissonant goes back to the card preset before.
   --tournament           With --auto-start: the battle started is a tournament's, entered from
-                         the main menu's trophy with a ticket in hand. Not with --tier or
+                         the main menu's trophy with a ticket in hand, or the free extra
+                         one the game offers by a play button. Not with --tier or
                          --dissonant. A tournament battle that ends is never started again.
-  --ticket-gems N        With --tournament and no ticket in hand: one may be bought for at most
+  --ticket-gems N        With --tournament and no free ticket left: one may be bought for at most
                          N gems (0, the default: none is bought, and nothing is spent).
   --start-when next|now  With --auto-start and a battle already in hand: "next" (the default)
                          records it and starts the battle asked for when it ends; "now" ends

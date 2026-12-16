@@ -132,6 +132,38 @@ extension SharedStateTests {
         #expect(!inHand.result.done && inHand.taps.isEmpty)
     }
 
+    @Test func theFreeExtraTicketIsTakenByItsPlayButtonWhateverGemsAreAllowed() throws {
+        // As the run of 2026-12-16 14:35 stood before it and stopped: Buy Ticket with a play button, no price.
+        let play = try screen("tournament-ticket-play.png")
+        // The battle follows the press, or the tournament's screen with the ticket in hand: both are entered.
+        let once = withScriptedGame([look(menu), look(tournament), play, look(battle)]) { enterTournament(ticketGems: 0) }
+        #expect(once.result.done && once.result.message?.hasPrefix("entered with the free extra ticket") == true)
+        #expect(purposes(once.taps) == [.menu, .menu, .claim])
+        #expect(once.taps.last?.across == 0.643 && once.taps.last?.down == 0.639)
+        let again = withScriptedGame([look(menu), look(tournament), play, look(tournament), look(battle)]) { enterTournament(ticketGems: 20) }
+        #expect(again.result.done && purposes(again.taps) == [.menu, .menu, .claim, .menu])
+        // A press that does nothing is not made for ever, and a box the tool did not open is cancelled.
+        let stuck = withScriptedGame([look(menu), look(tournament), play]) { enterTournament(ticketGems: 20) }
+        #expect(!stuck.result.done && purposes(stuck.taps) == [.menu, .menu, .claim, .claim, .claim])
+        let found = withScriptedGame([play, look(tournament), look(menu)]) { enterTournament(ticketGems: 20) }
+        #expect(!found.result.done && purposes(found.taps) == [.close, .menu])
+        // A start with the box left open goes by its Cancel to the main menu.
+        #expect(tournamentWayToMenu(play)?.purpose == .close)
+    }
+
+    @Test func aPriceThatWasNotReadIsNotTakenForTheFreeTicket() throws {
+        // The box that costs 20 gems, its figure missed by the recogniser: the words are the free ticket's.
+        let priced = try screen("tournament-buy-ticket.png")
+        let unread = Look(window: priced.window, image: priced.image, words: priced.words.filter { ticketBox(in: priced.words)?.buy.text != $0.text })
+        #expect(ticketBox(in: unread.words) == nil && freeTicketBox(unread) == nil)
+        let run = withScriptedGame([look(menu), look(tournament), unread]) { enterTournament(ticketGems: 20) }
+        #expect(!run.result.done && purposes(run.taps) == [.menu, .menu])
+        // Nor is a figure read beside the play button's drawing pressed as free.
+        let play = try screen("tournament-ticket-play.png")
+        #expect(freeTicketBox(play) != nil && ticketBox(in: play.words) == nil)
+        #expect(freeTicketBox(Look(window: play.window, image: play.image, words: words(ticket("20")))) == nil)
+    }
+
     @Test func aTapIsWrittenDownWithWhatItWasForAndWhereItWent() {
         let record = TapRecord(kind: "burst", purpose: .upgrade, across: 0.25, down: 0.75, count: 6, sent: false)
         let line = tapLine(record, at: "2026-12-14T10-00-00-000", title: "Tier7-Wave12")

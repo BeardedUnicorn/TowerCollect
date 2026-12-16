@@ -483,8 +483,12 @@ let tournamentEntryKnown = true
 //   2026-12-15 the first press showed the heat, which was closed by its X, and the next press
 //   started the battle at once: the second BATTLE has not been tapped in the game yet;
 // - with no ticket, BATTLE opens "Buy Ticket" (0.635 up) with Cancel (0.362 across, 0.359 up) and
-//   the price beside a gem (0.633 across): 20 on the day's second extra ticket. There is no ad in
-//   the box. Its price is tapped to buy, and the battle starts at once.
+//   the price beside a gem (0.633 across): 20 on the day's second extra ticket. Its price is tapped
+//   to buy, and the battle starts at once;
+// - the first extra ticket has a play button in the price's place, and no word on it (0.643 across,
+//   0.361 up; 2026-12-16 14:35, Tests/Fixtures/tournament-ticket-play.png). It is the ticket an advert
+//   pays for, and free with the Disable Ads pack (the game's notes of 2024-07-15), which the player
+//   has: pressed, it gives the ticket. What the game shows after the press has not been seen yet.
 
 private func tournamentWord(_ pattern: String, in words: [Word], where test: (Word) -> Bool = { _ in true }) -> Word? {
     words.first { firstMatch(pattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil && test($0) }
@@ -539,10 +543,12 @@ func tournamentBattleShows(_ seen: Look) -> Bool {
 
 /// What takes a look at one of the tournament's own screens towards the main menu, where a start
 /// begins (its cards are set from there): the ticket's CLAIM, the X of the heat shown before a
-/// battle, or Tap To Return To Game.
+/// battle, the Cancel of a Buy Ticket box left open (as the run of 2026-12-16 14:35 left one), or
+/// Tap To Return To Game.
 func tournamentWayToMenu(_ seen: Look) -> (point: CGPoint, purpose: TapPurpose)? {
     if let claim = ticketClaimButton(in: seen.words) { return (seen.point(claim), .claim) }
     if tournamentStartButton(in: seen.words) != nil { return seen.popUpClose.map { ($0, .close) } }
+    if let (cancel, _) = ticketBoxButtons(in: seen.words) { return (seen.point(cancel), .close) }
     guard isTournamentScreen(seen.words), let back = tournamentReturnButton(in: seen.words) else { return nil }
     return (seen.point(back), .menu)
 }
@@ -575,14 +581,67 @@ struct TicketBox: Sendable {
     var cancel: Word
 }
 
-/// The Buy Ticket box, when the words are of one whose price was read.
-func ticketBox(in words: [Word]) -> TicketBox? {
+/// The Buy Ticket box's Cancel, and the words on the button beside it.
+private func ticketBoxButtons(in words: [Word]) -> (cancel: Word, beside: [Word])? {
     guard let title = tournamentWord(#"(?i)^Buy\s*Ticket$"#, in: words),
           let cancel = tournamentWord(#"(?i)^Cancel$"#, in: words, where: { $0.box.midY < title.box.midY }) else { return nil }
-    let row = words.filter { abs($0.box.midY - cancel.box.midY) < 0.02 && $0.box.midX > cancel.box.midX + 0.1 }
+    return (cancel, words.filter { abs($0.box.midY - cancel.box.midY) < 0.02 && $0.box.midX > cancel.box.midX + 0.1 })
+}
+
+/// The Buy Ticket box, when the words are of one whose price was read.
+func ticketBox(in words: [Word]) -> TicketBox? {
+    guard let (cancel, row) = ticketBoxButtons(in: words) else { return nil }
     guard let buy = row.first(where: { firstMatch(#"^\D{0,2}\s*\d+\s*\D{0,2}$"#, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }),
           let m = firstMatch(#"(\d+)"#, in: buy.text), let price = Int(m[1]) else { return nil }
     return TicketBox(price: price, buy: buy, cancel: cancel)
+}
+
+/// The play button of the Buy Ticket box's free ticket: its middle and its frame's inside, in
+/// fractions of the window from its top left.
+enum TicketPlay {
+    static let middle = (across: 0.643, down: 0.639)
+    static let inside = (across: 0.624...0.661, down: 0.628...0.651)
+    /// Where each line of the frame is looked for, out from the inside.
+    static let reach = (across: 0.008, down: 0.006)
+}
+
+/// Whether the play button is drawn on the Buy Ticket box's right button: a square frame whole on its
+/// four sides, with the triangle's wide end at the left of it. A price whose digits the recogniser
+/// missed leaves the same words as the free ticket does, so the button is known by its own drawing
+/// and never by there being no price. Measured on the two kept pictures: each side is 1.00 of its
+/// length on the play button, and none is over 0.6 on "20" and its gem.
+func ticketPlayShown(_ pixels: Pixels) -> Bool {
+    let (w, h) = (Double(pixels.width), Double(pixels.height))
+    let x0 = Int(TicketPlay.inside.across.lowerBound * w), x1 = Int(TicketPlay.inside.across.upperBound * w)
+    let y0 = Int(TicketPlay.inside.down.lowerBound * h), y1 = Int(TicketPlay.inside.down.upperBound * h)
+    let outX = Int(TicketPlay.reach.across * w), outY = Int(TicketPlay.reach.down * h)
+    // (A test's picture may be one pixel.)
+    guard x1 - x0 > 8, y1 - y0 > 8, x0 - outX >= 0, y0 - outY >= 0, x1 + outX < pixels.width, y1 + outY < pixels.height else { return false }
+    func bright(_ x: Int, _ y: Int) -> Bool {
+        let i = (y * pixels.width + x) * 4
+        return pixels.data[i + 1] > 170 && pixels.data[i + 2] > 170
+    }
+    func share(row y: Int) -> Double { Double((x0..<x1).filter { bright($0, y) }.count) / Double(x1 - x0) }
+    func share(column x: Int) -> Double { Double((y0..<y1).filter { bright(x, $0) }.count) / Double(y1 - y0) }
+    guard ((y0 - outY)..<y0).contains(where: { share(row: $0) > 0.9 }), (y1..<(y1 + outY)).contains(where: { share(row: $0) > 0.9 }),
+          ((x0 - outX)..<x0).contains(where: { share(column: $0) > 0.9 }), (x1..<(x1 + outX)).contains(where: { share(column: $0) > 0.9 }) else { return false }
+    // The triangle: wide in the left third of the inside, and narrowing to nothing in the right.
+    let third = (x1 - x0) / 3
+    let left = (x0..<(x0 + third)).map { share(column: $0) }.max() ?? 0
+    let right = ((x1 - third)..<(x1 - third / 2)).map { share(column: $0) }.max() ?? 1
+    return left > 0.5 && right < left * 0.75
+}
+
+/// The Buy Ticket box that gives its ticket for a press of its play button: where that is, and the
+/// box's Cancel. Nil where a figure was read on the button, whatever is drawn there.
+///
+/// It is taken to give the ticket at once, as the ad gem's CLAIM is (`--gems`): that is the Disable
+/// Ads pack. Without the pack an advert would start, which the tool does not sit through: it is a
+/// screen not known, which is not tapped.
+func freeTicketBox(_ seen: Look) -> (press: CGPoint, cancel: Word)? {
+    guard let (cancel, beside) = ticketBoxButtons(in: seen.words), !beside.contains(where: { $0.text.contains(where: \.isNumber) }),
+          let pixels = Pixels(seen.image), ticketPlayShown(pixels) else { return nil }
+    return (pointIn(seen.window, fx: TicketPlay.middle.across, fy: TicketPlay.middle.down), cancel)
 }
 
 /// The gems held, as a menu screen's top bar writes them (0.433 across, 0.940 up). Nil when they
@@ -620,7 +679,7 @@ func ticketVerdict(price: Int, again: Int?, allowed: Int, held: Int?, opened: Bo
 }
 
 /// From the main menu, into a tournament: the trophy, its screen's BATTLE, and, with no ticket in
-/// hand, one bought for at most `ticketGems` gems (0: none is bought). Never with a battle in hand
+/// hand, the free one the game offers by a play button, or one bought for at most `ticketGems` gems (0: none is bought). Never with a battle in hand
 /// (the main menu's RESUME BATTLE): the tool ends a farm through its own end box first. The gems
 /// are read before a purchase and said; a price over the limit (or over the gems held) is cancelled
 /// and the screen left for the main menu, nothing bought. Only a box the tool's own BATTLE opened is
@@ -628,7 +687,7 @@ func ticketVerdict(price: Int, again: Int?, allowed: Int, held: Int?, opened: Bo
 func enterTournament(ticketGems: Int) -> DriverOutcome {
     var gemsBefore: Int? = nil, league: String? = nil, timeLeft: String? = nil
     var unknown: Look? = nil
-    var opened = 0, pressed = 0, claimed = 0, started = 0
+    var opened = 0, pressed = 0, claimed = 0, started = 0, played = 0
     var bought: Int? = nil
     func leave(_ seen: Look) {
         if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0, purpose: .menu) }
@@ -663,6 +722,22 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             tap(seen.point(box.buy), wait: 1.5, purpose: .ticket)
             continue
         }
+        // The ticket given for a press of the play button: no gems, so whatever was allowed. The battle
+        // follows, or the tournament's screen with the ticket in hand: either is known here.
+        if let free = freeTicketBox(seen) {
+            guard pressed > 0 else {
+                tap(seen.point(free.cancel), wait: 0.8, purpose: .close)
+                if let after = look() { leave(after) }
+                recordEvent("tournamentEntry", ["entered": false, "allowed": ticketGems])
+                return .failed("a ticket box the tool did not open was showing: it was cancelled. Nothing was spent")
+            }
+            unknown = seen
+            guard played < 3 else { break }
+            played += 1
+            print(timePrefix(stamp()) + paint("🏆 taking the tournament's free extra ticket", .bold, .cyan))
+            tap(free.press, wait: 1.5, purpose: .claim)
+            continue
+        }
         // The heat, shown before the battle: its BATTLE uses the ticket. Only behind the tool's own
         // BATTLE, as with the ticket's box.
         if let start = tournamentStartButton(in: seen.words), pressed > 0 {
@@ -673,7 +748,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             continue
         }
         if tournamentBattleShows(seen), pressed > 0 {
-            var fields: [String: Any] = ["entered": true, "ticket": bought == nil ? "held" : "bought"]
+            var fields: [String: Any] = ["entered": true, "ticket": bought != nil ? "bought" : played > 0 ? "free" : "held"]
             if let price = bought { fields["price"] = price }
             if let held = gemsBefore { fields["gemsBefore"] = held }
             if claimed > 0 { fields["claimed"] = true }
@@ -688,7 +763,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             if let left = timeLeft { fields["timeLeft"] = left }
             recordEvent("tournamentEntry", fields)
             remoteFacts.withLock { $0.tournament = true }
-            return .did((bought.map { "entered with a ticket bought for \($0) gems" } ?? "entered with a ticket in hand")
+            return .did((bought.map { "entered with a ticket bought for \($0) gems" } ?? (played > 0 ? "entered with the free extra ticket" : "entered with a ticket in hand"))
                         + (league.map { " (\($0) League)" } ?? ""))
         }
         // The free ticket, given at the first visit: claimed, and the tournament's screen follows.
@@ -733,6 +808,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
     // BATTLE was tapped, so a ticket may be gone: a start after a crash does not enter again (`doneBefore`).
     if pressed > 0 { fields["pressed"] = true }
     if let price = bought { fields["price"] = price }
+    if played > 0 { fields["played"] = true }
     var stoodOn = ""
     if let unknown = unknown {
         fields["screen"] = unknown.screen.name

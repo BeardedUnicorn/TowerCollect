@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-16
 
+- **[driving.md](driving.md), "Tournaments"** (starting one)**.** Until 2026-12-16 the Buy Ticket box was known only with
+  a price in gems. The first extra ticket has a play sign in its place: the entry stopped there with "the game
+  showed unknown" (14:35), the free ticket not taken and the box left open, where the next start did not know
+  it either.
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-16 a tournament was filmed every wave
   like any battle, and Demon Mode was watched for only once a film had counted a Second Wind, and tapped
   under half the health. The tournaments of 2026-12-08 and 2026-12-15 ended with it unused, seconds after
