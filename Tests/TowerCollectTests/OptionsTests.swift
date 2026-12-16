@@ -156,6 +156,9 @@ import Testing
         // --card-preset switches the cards from the main menu and exits: no run, no remote.
         let cards = try parseOptions(["--card-preset", "Farm"])
         #expect(cards.cardPresetOnce == "Farm" && !cards.stats && !cards.gems)
+        let dissonant = try parseOptions(["--dissonant-cards", "Attack"])
+        #expect(dissonant.dissonantCardsOnce == "attack" && !dissonant.stats && !dissonant.gems)
+        #expect(refused("--dissonant-cards", "orbs") == "--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons")
         #expect(refused("--card-preset", "Farm", "--remote") == "--remote does not go with --card-preset")
         #expect(refused("--card-preset", "Farm", "--auto-start") == "--auto-start does not go with --card-preset")
         #expect(refused("--browse", "--gems") == "--gems does not go with --browse")

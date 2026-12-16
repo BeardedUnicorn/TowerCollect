@@ -30,6 +30,10 @@ Options:
                          by its own way back), print how it went as one line of JSON, and
                          exit, the game left on its Battle tab. Refused with a battle in
                          progress. The agent runs it for the phone when no capture is attached.
+  --dissonant-cards <tab>  From any screen out of a battle: set the cards a Dissonant run without
+                         that tab is played with (attack, defense, utility or weapons; the
+                         "cards" of its preset in upgrade-presets.json), and exit. No battle is
+                         started. The card preset they are in is left in use.
   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
                          oldest first, and exit. The agent reads the run history this way.
   --catalog-json         Print what the game's latest export says of the card presets (the
@@ -145,7 +149,9 @@ any app. docs/driving.md has the whole of it.
                          button, then the BATTLE of its box). With a tab (attack, defense,
                          utility or weapons) that tab is the one disabled; without, the game's
                          own last choice stands. Each battle after is started the same way, by
-                         HOME and the main menu, not RETRY.
+                         HOME and the main menu, not RETRY. The cards are set first, when the
+                         upgrade preset for that tab says which ("cards"), and the battle after
+                         that is not Dissonant goes back to the card preset before.
   --tournament           With --auto-start: the battle started is a tournament's, entered from
                          the main menu's trophy with a ticket in hand. Not with --tier or
                          --dissonant. A tournament battle that ends is never started again.
@@ -177,7 +183,9 @@ any app. docs/driving.md has the whole of it.
                          On by default as auto (--no-upgrades: off). Buy in-run upgrades by a
                          preset of upgrade-presets.json ("auto": the one named like the card
                          preset in use, or that lists it
-                         under "cardPresets"; a preset named here must be in the file). Each stat's level
+                         under "cardPresets"; a preset named here must be in the file). A
+                         Dissonant run is bought for by the preset that says "dissonant" and the
+                         tab it goes without, whatever is named here. Each stat's level
                          comes from the export the game rewrites every five minutes; when it is
                          rewritten and its cash buys something of the preset, the modal is
                          closed, the game paused, and the levels bought at the x1 multiplier.

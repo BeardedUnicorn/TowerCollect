@@ -65,6 +65,8 @@ struct Options: Sendable {
     var noRemote = false
     /// --card-preset NAME: switch the game's card preset from its main menu, and end.
     var cardPresetOnce: String? = nil
+    /// --dissonant-cards TAB: set the cards of a Dissonant run without that tab, and end.
+    var dissonantCardsOnce: String? = nil
     /// --history-json: every run under out/ (or `historyDir`) printed as one line of JSON.
     var historyJson = false
     var historyDir: String? = nil
@@ -313,6 +315,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             let name = try value(flag).trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { throw OptionError("--card-preset needs the name of a card preset") }
             options.cardPresetOnce = name
+        case "--dissonant-cards":
+            let tab = try value(flag).lowercased()
+            guard DissonantTab(rawValue: tab) != nil else { throw OptionError("--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons") }
+            options.dissonantCardsOnce = tab
         case "--history-json":
             options.historyJson = true
             if let next = args.first, !next.hasPrefix("--") { options.historyDir = args.removeFirst() }
@@ -432,7 +438,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset"]
+                               "--learn-survey", "--fold-names", "--mend", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--dissonant-cards"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).

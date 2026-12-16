@@ -75,6 +75,10 @@ struct UpgradePanelView: Sendable {
     /// The multiplier choices, when their row is open, by label.
     var choices: [String: Double]? = nil
     var cards: [UpgradeCard] = []
+    /// Every card reads DISABLED: the tab a Dissonant run goes without. (On high tiers a Saboteur
+    /// does the same to a tab for a while.) No card is given then: the name, the value and the
+    /// price under the word are dimmed, and nothing can be bought.
+    var disabled = false
     /// The cash at the top left.
     var cash: Double? = nil
 }
@@ -130,6 +134,13 @@ func readUpgradePanel(_ words: [Word]) -> UpgradePanelView {
     }
     view.headingDown = headingDown
     let below = spots.filter { $0.down > headingDown + 0.02 && $0.down < cardsEndDown + 0.03 }
+    // (Two at the least: the panel shows two cards to a row, and one misread word is not a tab. The
+    // word is written over the card's name, and the two are read as one: "BOUNDISABLED™ Rang",
+    // "SUPSDISABLÈD® Mult", on the Attack-off run of 2026-12-15.)
+    if below.filter({ firstMatch(#"(?i)DISABL"#, in: $0.text) != nil }).count >= 2 {
+        view.disabled = true
+        return view
+    }
     for (column, buttonX) in cardButtonX.enumerated() {
         // A button's lower line: a price, or "Max", on a card that shows whole.
         let ends = below.filter { abs($0.across - buttonX) < 0.08 && ($0.text.hasPrefix("$") || $0.text.lowercased() == "max")
@@ -217,6 +228,9 @@ final class UpgradeState: @unchecked Sendable {
     var asked: String
     var preset: UpgradePreset? = nil
     var presetWhy = ""
+    /// What kind of battle is in hand, as far as is known: what the tool started, or an export of
+    /// the battle (`refresh`), or a tab seen DISABLED while neither has said (`sawDisabled`).
+    private(set) var kind: BattleKind
     /// The card preset the choice went by, and when the export that named it was written.
     var cardPreset: String? = nil
     var presetExportAt: Date? = nil
@@ -257,17 +271,18 @@ final class UpgradeState: @unchecked Sendable {
     /// been read.
     var levelsKnown: Bool { battleBegan != nil || levels.export != nil }
 
-    init(table: UpgradeTable, presets: [String: UpgradePreset], asked: String, exportPath: String?) {
+    init(table: UpgradeTable, presets: [String: UpgradePreset], asked: String, exportPath: String?, kind: BattleKind = .unknown) {
         self.table = table
         self.presets = presets
         self.asked = asked
+        self.kind = kind
         self.exportPath = exportPath
         let export = exportPath.flatMap(readGameExport)
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
         choose(from: export, announce: false)
     }
 
-    /// Picks the preset again: with "auto", the one that answers to the card preset in use. A
+    /// Picks the preset again: a Dissonant run's own, or with "auto" the one that answers to the card preset in use. A
     /// change is said and recorded (`upgradePreset` in events.jsonl): to another preset, to
     /// none, or from one reason for none to another. The first choice is said by whoever
     /// starts the upgrades.
@@ -276,7 +291,7 @@ final class UpgradeState: @unchecked Sendable {
         if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
             sayOnce("enhancements", paint("upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
         }
-        let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset)
+        let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset, kind: kind)
         cardPreset = export?.cardPreset
         presetExportAt = export?.writtenAt
         // What the phone shows and chooses from (RemoteProtocol.swift).
@@ -303,14 +318,17 @@ final class UpgradeState: @unchecked Sendable {
 
     /// How the choice was made, with the age of the export it went by when the card preset made it.
     func presetReason(now: Date = Date()) -> String {
-        guard upgradesAskedAuto(asked), let at = presetExportAt else { return presetWhy }
+        guard byCardPreset, let at = presetExportAt else { return presetWhy }
         return "\(presetWhy), by the export written \(ageText(now.timeIntervalSince(at))) ago"
     }
+
+    /// Whether the choice is the card preset's: asked for as "auto", and not a Dissonant run's own.
+    private var byCardPreset: Bool { upgradesAskedAuto(asked) && preset?.dissonant == nil }
 
     /// Whether the card preset is known too long ago to buy by: the choice is the card preset's
     /// ("auto") and the export that named it is older than the game leaves one while it runs.
     func presetIsStale(now: Date = Date()) -> Bool {
-        guard upgradesAskedAuto(asked) else { return false }
+        guard byCardPreset else { return false }
         guard let at = presetExportAt else { return true }
         return now.timeIntervalSince(at) > exportStaleAfter
     }
@@ -320,6 +338,7 @@ final class UpgradeState: @unchecked Sendable {
     /// not the workshop's and not known until an export of it is read, and nothing is bought by
     /// the workshop's meanwhile.
     func metPartWay() {
+        kind = .unknown
         let export = exportPath.flatMap(readGameExport)
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
         battleBegan = nil
@@ -333,8 +352,10 @@ final class UpgradeState: @unchecked Sendable {
         choose(from: export)
     }
 
-    /// A new battle: the levels start again from the workshop's.
-    func newBattle(at date: Date = Date()) {
+    /// A new battle: the levels start again from the workshop's. `kind` is what the tool started,
+    /// when it started it: the export there is at a battle's start is of the battle before.
+    func newBattle(at date: Date = Date(), kind: BattleKind = .unknown) {
+        self.kind = kind
         let export = exportPath.flatMap(readGameExport)
         levels = RunLevels(table: table, workshopFrom: export, at: date)
         battleBegan = date
@@ -355,8 +376,10 @@ final class UpgradeState: @unchecked Sendable {
         guard let path = exportPath, let at = modifiedAt(path), at != exportReadAt else { return false }
         exportReadAt = at
         guard let export = readGameExport(path) else { return false }
+        let belongs = exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave)
+        if belongs, let said = export.battleKind { kind = said }
         choose(from: export)
-        guard exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave) else { return false }
+        guard belongs else { return false }
         levels.adopt(export, table: table)
         keepExport(export)
         // The stats the cards showed since the last line, before levels move on.
@@ -374,7 +397,17 @@ final class UpgradeState: @unchecked Sendable {
     }
 
     func plan(wave: Int, cash: Double) -> UpgradePlan? {
-        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable, interest: interestReserve(), turns: turns) }
+        preset.map { planPurchases($0, table: table, levels: levels, wave: wave, cash: cash, unavailable: unavailable.union(table.keys(on: kind.disabledTab)),
+                                   interest: interestReserve(), turns: turns) }
+    }
+
+    /// A tab of the panel read DISABLED. While nothing better has said what kind of battle this is (a
+    /// battle started by hand, before its first export), it is a Dissonant run without that tab. Once
+    /// the kind is known it says nothing: on high tiers a Saboteur disables a tab for a while.
+    func sawDisabled(_ tab: UpgradeTab) {
+        guard kind == .unknown, let without = DissonantTab(tab) else { return }
+        kind = .dissonant(without)
+        choose(from: exportPath.flatMap(readGameExport))
     }
 
     /// The cash a wave's most interest needs, by the Interest / Wave level counted now and the labs
@@ -414,7 +447,7 @@ func loadUpgrades(_ asked: String) throws -> UpgradeState {
     let presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
     let path = findGameExport()
     if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
-    return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path)
+    return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
 }
 
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.
@@ -452,6 +485,7 @@ func panelLook() -> (look: Look, panel: UpgradePanelView)? {
     let panel = seen.upgradePanel
     // Every card's value goes into the battle's stats (TowerStats.swift).
     noteTowerStats(panel)
+    if panel.disabled, let tab = panel.tab { driver.upgrades?.sawDisabled(tab) }
     return panel.headingDown == nil ? nil : (seen, panel)
 }
 
@@ -556,6 +590,8 @@ enum CardSearch {
     case notOnTab
     /// The search did not get that far: the tab would not show, or the panel was not read.
     case unread
+    /// The tab reads DISABLED: its cards are there and none can be bought.
+    case disabled
 }
 
 /// What a card not found means for the rest of the battle.
@@ -579,6 +615,7 @@ func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
     let clock = TimedScope("upgrade: find a card"); defer { clock.end() }
     func found(_ pair: (look: Look, card: UpgradeCard)) -> CardSearch { .found(pair.look, pair.card) }
     guard var now = showUpgradeTab(info.key.tab) else { return .unread }
+    if now.panel.disabled { return .disabled }
     // TOWER_UPGRADE_FILM=film: the tab filmed the first time a visit opens it (every card's stat,
     // and a fresh map); otherwise by the map the set-up's film made (UpgradeFilm.swift).
     if upgradeFinding == .film, !driver.upgradeTabsFilmed.contains(info.key.tab) {
@@ -720,6 +757,8 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
                cashKnown: Double? = nil, held: Double = 0) -> BuyResult {
     let clock = TimedScope("upgrade: one stat bought"); defer { clock.end() }
     let search = searchCard(info, table: state.table)
+    // (No miss: the card is there, and on high tiers a Saboteur lets the tab go again.)
+    if case .disabled = search { return BuyResult(note: "the \(info.key.tab.rawValue) tab reads DISABLED: nothing can be bought on it") }
     guard case .found(let first, let firstCard) = search else {
         // What the screen showed is kept: nothing else says why the card was missed.
         let file = "upgrade-card-not-found-\(captureStamp().name).png"
@@ -926,9 +965,13 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     var infoTried: Set<UpgradeKey> = []
     // The cash the panel showed last: the game is paused, so what one buy leaves is what the next has.
     var cashKnown: Double? = now.panel.cash
+    let kind = state.kind
     let buys = visitOrder(plan.buys, startingOn: now.panel.tab, taps: taps)
     for (place, buy) in buys.enumerated() where !stopRequested && taps > 0 {
         guard let info = state.table[buy.key] else { continue }
+        // The kind of battle became known on the way (a tab read DISABLED): the plan was made by
+        // another list, and the next visit makes one by the run's own.
+        if state.kind != kind { break }
         // The cash left pays for no level of it: not looked for, and not tapped.
         let gained = state.levels.gained(info.key)
         if let cash = cashKnown, gained >= 0, gained < info.prices.count, shownCash(info.prices[gained]) > cash - plan.held {
@@ -1103,7 +1146,7 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int? = nil) {
     let (tier, titleWave) = titleTierWave(lastPanelKey)
     let wave = titleWave ?? seenWave
     if setUpIsFresh(again: again, wave: wave) {
-        state.newBattle(at: began)
+        state.newBattle(at: began, kind: driver.battleKind)
         // The battle has no export of its own yet, so the card preset is the last export's. One
         // written while the game ran (five minutes ago at most) is gone by; an older one is not.
         if state.presetIsStale(now: began) {
@@ -1264,6 +1307,16 @@ func showUpgradePlan(_ asked: String) {
     if export.roundActive == true { levels.adopt(export, table: table) }
     let age = Date().timeIntervalSince(export.writtenAt)
     print("the export is \(ageText(age)) old" + (age > exportStaleAfter ? paint(" (the game writes one every five minutes while it runs: this one is from before)", .yellow) : ""))
+    let kind = export.battleKind ?? .unknown
+    let own = presets.values.compactMap { preset in preset.dissonant.map { (tab: $0, preset: preset) } }
+    if !own.isEmpty {
+        print("Dissonant runs, and the upgrade preset and cards of each:")
+        for tab in DissonantTab.allCases {
+            let found = own.first { $0.tab == tab }?.preset
+            print("  " + (kind == .dissonant(tab) ? "▸ " : "  ") + "without \(tab.name)".padding(toLength: 26, withPad: " ", startingAt: 0)
+                  + (found.map { $0.name + ($0.cards.map { paint("  (\($0.equip.count) cards for \($0.preset))", .dim) } ?? "") } ?? paint("none: bought for as a usual battle", .dim)))
+        }
+    }
     if !export.cardPresetNames.isEmpty {
         print("card presets, and the upgrade preset each is bought by:")
         for name in export.cardPresetNames {
@@ -1272,7 +1325,7 @@ func showUpgradePlan(_ asked: String) {
             print("  " + (inUse ? "▸ " : "  ") + name.padding(toLength: 18, withPad: " ", startingAt: 0) + (serves?.name ?? paint("none: buys nothing", .dim)))
         }
     }
-    let chosen = choosePreset(asked, from: presets, cardPreset: export.cardPreset)
+    let chosen = choosePreset(asked, from: presets, cardPreset: export.cardPreset, kind: kind)
     guard let preset = chosen.preset else { fail("--upgrades-plan: \(chosen.why)") }
     print("preset \(preset.name) (\(chosen.why)): free upgrades counted on for \(preset.freeHorizonWaves) waves, $\(abbreviated(preset.keepCash)) kept"
           + (preset.everyWaves.map { ", a visit every \($0) wave\($0 == 1 ? "" : "s")" } ?? ", a visit when the export is written")
@@ -1290,7 +1343,7 @@ func showUpgradePlan(_ asked: String) {
     }
     print("")
     let interest = table.interest.flatMap { interest in table.named(interest.upgrade).map { interest.reserve(level: levels.level($0.key), labs: export.researchLevels) } }
-    let plan = planPurchases(preset, table: table, levels: levels, wave: export.wave ?? 0, cash: export.cash ?? 0, interest: interest)
+    let plan = planPurchases(preset, table: table, levels: levels, wave: export.wave ?? 0, cash: export.cash ?? 0, unavailable: table.keys(on: kind.disabledTab), interest: interest)
     print(interest.map { $0.text + (preset.keepCash > $0.cash ? " (keepCash $\(abbreviated(preset.keepCash)) is more, and is held instead)" : "") }
           ?? paint("no cash held for interest: \(upgradeTablePath) was written before it said what interest needs", .yellow))
     if !export.researchLevels.isEmpty, let interest = table.interest, export.researchLevels.count > max(interest.labIndex, interest.maxLabIndex) {

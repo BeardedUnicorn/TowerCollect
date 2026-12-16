@@ -191,7 +191,39 @@ export is rewritten; every change is said in the log and recorded (`upgradePrese
 reason. A battle's first choice goes by the export written before it: if that export is more than
 six minutes old (the game writes one every five while it runs) the card preset is not known, and
 the set-up's buying waits for the next export. `./capture --upgrades-plan` lists every card
-preset with the upgrade preset it would be bought by, and the export's age.
+preset with the upgrade preset it would be bought by, the preset and the cards of each kind of
+Dissonant run, and the export's age.
+
+**A Dissonant run has its own** (since 2026-12-15). A preset that says `"dissonant": "attack"`
+(or `defense`, `utility`, `weapons`) is for the runs that go without that tab. It is taken by the
+kind of run, whatever the cards in use and whatever `--upgrades` named: a preset named there is for
+usual battles. (One that is itself for a Dissonant run is taken as named.) It answers to no card
+preset, so a usual battle never has it. What kind a battle is, the tool knows from having started
+it; for one it only met, from a tab of the upgrade panel that reads DISABLED, and then from the
+first export the game writes in the battle, which has the last word. With the kind known from the
+start, the set-up buys at once, however old the export. A kind with no preset of its own is
+bought for as a usual battle, and that is said. Whichever preset is in use, nothing is planned on
+the tab the run goes without, and none of its cards is looked for.
+
+**The cards of a Dissonant run** (since 2026-12-15, `CardLoadout.swift`). Such a preset may say
+which cards the run is played with: `"cards": { "preset": "DISSONANT", "equip": ["Health", ...] }`.
+Before the tool starts one, at the main menu, it opens the Cards tab, takes that card preset, reads
+the whole INVENTORY list (a card in use has a green tick), takes out the cards that are not wanted
+and puts in those that are, and reads the list again. The first of the list that there are slots
+for go in; one that is not owned, or would not go in, gives its slot to the next. A card is tapped
+only with that preset's button green in the look just taken, only under the INVENTORY heading (BUY
+NEW CARD is over it), and once: its tick must be seen to change, and it is not tapped again if it is
+not. Cards that are right already are left, so a run of the same kind after another taps none.
+The list coasts after a drag and shows only cards that are owned, so a row gone by unread would look
+like cards not owned: each stop must share a card with the one before, and the ticks counted must be
+the slots taken ("17/17"), or nothing is tapped.
+With the tab left as the game has it (`--dissonant` alone), the Dissonant Run box is opened to read
+which it is, and closed, first. If the cards cannot all be set, the run is started all the same:
+it is said in the log, and in the `cardsSet` event. The next battle the tool starts that is not
+Dissonant goes back to the card preset that was in use before (kept in
+`~/Library/Application Support/towercollect/cards-before.json`), unless another has been chosen since,
+in the app or by hand. A run started by hand has its upgrades by its kind, and its cards left alone.
+`./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
 
 A preset named on the command line that is not in the file ends the run before it starts, and so
 does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys

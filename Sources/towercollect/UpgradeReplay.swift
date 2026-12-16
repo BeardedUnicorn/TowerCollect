@@ -23,6 +23,7 @@ struct ReplayPoint: Sendable, Equatable {
 struct ReplayRun: Sendable {
     var tier: Int? = nil
     var cardPreset: String? = nil
+    var kind = BattleKind.unknown
     var workshop: [UpgradeTab: [Int]] = [:]
     /// The stats free upgrades landed on: unlocked, not kept off them, and not at their highest.
     var eligible: Set<UpgradeKey> = []
@@ -157,7 +158,7 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
         }
         if lastVisit.map({ wave - $0 >= every }) ?? true {
             let reserve = interestStat.flatMap { stat in table.interest.map { $0.reserve(level: run.workshopLevel(stat.key) + (gained[stat.key] ?? 0), labs: run.labs) } }
-            let plan = planPurchases(preset, table: table, levels: levels, wave: wave, cash: cash, interest: reserve, turns: turns)
+            let plan = planPurchases(preset, table: table, levels: levels, wave: wave, cash: cash, unavailable: table.keys(on: run.kind.disabledTab), interest: reserve, turns: turns)
             var bought = 0
             for buy in plan.buys {
                 guard let info = table[buy.key] else { continue }
@@ -217,7 +218,7 @@ func loadReplayRun(folder: String, table: UpgradeTable) -> (run: ReplayRun, batt
         kept.append(export)
     }
     guard let first = kept.first, let last = kept.last else { return nil }
-    var run = ReplayRun(tier: last.tier, cardPreset: last.cardPreset, workshop: first.workshop, labs: last.researchLevels)
+    var run = ReplayRun(tier: last.tier, cardPreset: last.cardPreset, kind: last.battleKind ?? .unknown, workshop: first.workshop, labs: last.researchLevels)
     for info in table.upgrades {
         let workshop = first.workshopLevel(info.key)
         let locked = last.lockedFromFree[info.key.tab].flatMap { info.key.index < $0.count ? $0[info.key.index] : nil } ?? false
@@ -261,12 +262,14 @@ func showUpgradeReplay(folder: String, asked: String) {
     guard let (run, battle, exports) = loadReplayRun(folder: folder, table: table) else {
         fail("--upgrades-replay: \(folder)/exports has no export of a battle under way that says the cash it earned.")
     }
-    let chosen = choosePreset(asked, from: presets, cardPreset: run.cardPreset)
+    let chosen = choosePreset(asked, from: presets, cardPreset: run.cardPreset,
+                              // A preset named is the one played, to set it beside the run's own.
+                              kind: upgradesAskedAuto(asked) ? run.kind : .unknown)
     guard let preset = chosen.preset else { fail("--upgrades-replay: \(chosen.why)") }
     let checkpoints = replayCheckpoints(lastWave: run.lastWave)
     let result = replayPreset(preset, run: run, table: table, checkpoints: checkpoints, visitEvery: options.upgradeEvery)
     let last = run.points.last
-    print("run: \(folder), battle \(battle): tier \(run.tier.map(String.init) ?? "?"), \(exports.count) exports to wave \(run.lastWave), $\(abbreviated(last?.earned ?? 0)) earned in \(ageText(last?.seconds ?? 0)), card preset \(run.cardPreset ?? "?")")
+    print("run: \(folder), battle \(battle): tier \(run.tier.map(String.init) ?? "?"), \(exports.count) exports to wave \(run.lastWave), $\(abbreviated(last?.earned ?? 0)) earned in \(ageText(last?.seconds ?? 0)), card preset \(run.cardPreset ?? "?")" + { if case .dissonant(let tab) = run.kind { return ", a Dissonant run without \(tab?.name ?? "a tab not known")" }; return "" }())
     print("preset \(preset.name) (\(chosen.why)) from \(options.upgradePresets ?? upgradePresetsPath): \(preset.buy.count) entries, free upgrades counted on for \(preset.freeHorizonWaves) waves"
           + (preset.bracketMinutes.map { ", turns of \($0) min of cash" } ?? ", a strict order") + "; \(result.visits) buying visits")
 

@@ -211,6 +211,8 @@ func towerStatsPass() {
     defer { driver.towerStats.passing = false }
     for tab in UpgradeTab.allCases where !stopRequested {
         guard var now = showUpgradeTab(tab) else { continue }
+        // The tab a Dissonant run goes without: its stats do nothing, and no card of it can be read.
+        if now.panel.disabled { continue }
         // Filmed from its top to its end (UpgradeFilm.swift), which also maps where each card
         // stands for the visits; read a fifth of the window at a time when it cannot be.
         if upgradeFinding != .search, let table = towerStatsTable(), filmUpgradeTab(tab, from: now, table: table) != nil { continue }

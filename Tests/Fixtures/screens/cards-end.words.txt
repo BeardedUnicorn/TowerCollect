@@ -1,0 +1,43 @@
+screen: the Cards tab
+card preset: Push
+card preset: Farm  (in use)
+card preset: Tournament
+card preset: Rush
+card preset: DISSONANT
+0.115,0.122  w0.037  2/5
+0.115,0.270  w0.058  Nuke
+0.498,0.298  w0.041  3/5
+0.689,0.298  w0.037  2/5
+0.115,0.298  w0.032  1/5
+0.880,0.299  w0.034  3/5
+0.306,0.299  w0.037  4/5
+0.309,0.443  w0.149  preryy pnetu
+0.880,0.444  w0.146  ULLHHIGLE LI IL
+0.689,0.444  w0.105  DeI SeI ReI
+0.499,0.445  w0.151  VVaVE ALLELEI GLUI
+0.116,0.445  w0.142  DeIIViI PUuE
+0.500,0.469  w0.243  INVENTORY
+0.525,0.607  w0.026  J
+0.542,0.648  w0.186  Enemy Balance
+0.120,0.649  w0.073  Coins
+0.932,0.649  w0.131  Wave Accele
+0.752,0.649  w0.128  Wave Skip
+0.331,0.650  w0.151  Critical Coin
+0.500,0.682  w0.080  17/17
+0.499,0.706  w0.155  ACTIVE
+0.500,0.751  w0.140  Tournament
+0.813,0.751  w0.133  DISSONANT
+0.185,0.751  w0.056  Push
+0.656,0.751  w0.056  Rush
+0.340,0.751  w0.065  Farm
+0.155,0.813  w0.086  CARD
+0.698,0.828  w0.067  ×10
+0.427,0.828  w0.041  ×1
+0.563,0.828  w0.086  20 V
+0.820,0.828  w0.110  200 Ø
+0.184,0.841  w0.144  BUY NEW
+0.086,0.898  w0.133  CARDS
+0.671,0.938  w0.120  4 599
+0.111,0.938  w0.174  C 35.07B
+0.397,0.940  w0.088  V 16
+0.183,0.981  w0.103  The Tower

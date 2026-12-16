@@ -782,7 +782,11 @@ func pickTier(_ wanted: Int) {
 /// x5.0 last only a few seconds. One screenshot, one read of the speed strip, then enough quick
 /// clicks on "-" to reach zero from the speed shown (clicks past zero do nothing). The set-up
 /// that follows confirms the pause and finishes it step by step if the burst fell short.
-func pauseAtOnce(app: String, folder: String, foreground: Bool) {
+///
+/// Asked to, it starts the battle itself from the main menu, with the cards for it set first
+/// (`prepareCards`). `kind` is what the battle is known to be before it is seen (one begun by RETRY).
+func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind = .unknown) {
+    driver.battleKind = kind
     // Read anew for each battle. Left unread here (the modal or a pop-up over the control), the
     // set-up reads it.
     speedFoundRead = false
@@ -790,6 +794,10 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
     var waiting = false
     var nextStart = Date()
     var unfoldTries = 0
+    // The battle the cards have been set for: once for each kind asked for while one is waited for.
+    var cardsReadyFor: String? = nil
+    var boxesClosed = 0
+    var asked: String { options.tournament ? "usual" : options.dissonant ?? "usual" }
     let giveUp = Date().addingTimeInterval(600)
     while Date() < giveUp, !stopRequested {
         // (Waiting for a battle is going on, not being stuck: the agent's watch is told so.)
@@ -866,6 +874,12 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             if button == nil, options.autoStart, let kind = options.dissonant, dissonantBoostLine(in: seen.words) != nil {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
+                // The cards are set from the main menu: the box is closed first, and opened again.
+                if cardsReadyFor != asked, boxesClosed < 2 {
+                    boxesClosed += 1
+                    closeDissonantBox(seen)
+                    continue
+                }
                 let started = startDissonantRun(DissonantTab(rawValue: kind))
                 guard started.done else { fail("--dissonant: \(started.message ?? "the Dissonant run could not be started"). No battle was started.") }
                 print(paint("Starting a Dissonant run from its open box: \(started.message ?? "").", .bold, .cyan))
@@ -878,11 +892,17 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
             if let button = button {
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
+                // The cards first, while the main menu shows: a look away from it, and then the rest.
+                if button.name == "BATTLE", cardsReadyFor != asked {
+                    cardsReadyFor = asked
+                    if prepareCards(dissonant: asked == "usual" ? nil : asked) { continue }
+                }
                 if button.name == "BATTLE", options.tournament {
                     // A tournament, entered from the main menu: a run of the wrong kind is worse than none.
                     let entered = enterTournament(ticketGems: options.ticketGems)
                     guard entered.done else { fail("--tournament: \(entered.message ?? "the tournament could not be entered"). No battle was started.") }
                     recordEvent("battleStarted", ["by": "Tournament"])
+                    driver.battleKind = .usual
                     options.tournament = false
                     nextStart = Date().addingTimeInterval(2)
                     waiting = true
@@ -906,6 +926,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool) {
                 }
                 print(paint("Starting a battle: clicking \(button.name).", .bold, .cyan))
                 recordEvent("battleStarted", ["by": button.name])
+                // (RETRY, on a box found as the tool started: what it ended is not known.)
+                if button.name == "BATTLE" { driver.battleKind = .usual }
                 // No wait here: the speed control is looked for at once, and the pause goes the
                 // moment it shows. (The loop's own looks are a fifth of a second apart.)
                 tap(seen.point(button.word), wait: 0.2, purpose: button.name == "RETRY" ? .retry : .start)

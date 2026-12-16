@@ -410,6 +410,7 @@ func runStats() -> Never {
             // Seen from near its start, a battle is bought for from the workshop's levels. Met
             // further in (or a title misread lower), it waits for an export of its own: bought by
             // the workshop's levels it would be bought again for levels it has.
+            driver.battleKind = .unknown
             if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
             startAtChosenSpeed()
@@ -1034,6 +1035,7 @@ func runMain() -> Never {
 
     // --card-preset: the game's card preset switched from its main menu, with no capture.
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
+    if let tab = options.dissonantCardsOnce { dissonantCardsOnce(tab) }
 
     // --summary-json: a finished run's summary.json (or every run's under a folder of them), without the game.
     if let folder = options.summaryJson {

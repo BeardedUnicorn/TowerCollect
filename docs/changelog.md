@@ -6,6 +6,15 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-15
+
+- **[driving.md](driving.md), "Buying upgrades"** (a Dissonant run has its own)**.** Until 2026-12-15 the
+  upgrade preset went by the card preset, or by the name asked for, in every battle. There was one
+  list for Dissonant runs, made for Utility disabled. The Attack-off run of that day was bought for
+  by Farm: its first visits looked for Damage, Critical Factor and Damage / Meter on a tab that
+  reads DISABLED, the game paused for 83 to 119 seconds each time. The cards were the player's to
+  change before each kind.
+
 ## 2026-12-14
 
 - **[remote.md](remote.md), "The Mac app, and the remote: an Android companion"** (the identity the

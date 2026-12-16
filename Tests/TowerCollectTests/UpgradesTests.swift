@@ -441,7 +441,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: brackets, fromWave, gain, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: bracketMinutes, buy, cardPresets, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.
@@ -503,6 +503,58 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(ageText(-3) == "0s")
     }
 
+    @Test func aDissonantRunHasItsOwnPresetAndItsCards() throws {
+        let cards = CardCatalog(cards: [(0, "Damage"), (2, "Health"), (6, "Coins")])
+        func read(_ json: String) throws -> [String: UpgradePreset] { try parsePresets(Data(json.utf8), table: sdkTable, cards: cards) }
+        let presets = try read(#"""
+        { "DISSONANT": { "dissonant": "utility", "buy": [] },
+          "No attack": { "dissonant": "attack", "cards": { "preset": "DISSONANT", "equip": ["health", "Coins"], "why": "x" }, "buy": [] } }
+        """#)
+        #expect(presets["No attack"]?.dissonant == .attack && presets["DISSONANT"]?.dissonant == .utility)
+        #expect(presets["No attack"]?.cards == CardSet(preset: "DISSONANT", equip: ["Health", "Coins"]))
+        let wrong = [
+            (#"{ "A": { "dissonant": "orbs", "buy": [] } }"#, "preset A: dissonant is the tab the run goes without: attack, defense, utility or weapons"),
+            (#"{ "A": { "dissonant": "attack", "buy": [] }, "B": { "dissonant": "attack", "buy": [] } }"#, "presets A and B are both for a Dissonant run without Attack: only one may be"),
+            (#"{ "A": { "dissonant": "attack", "cardPresets": ["X"], "buy": [] } }"#, "preset A is for a Dissonant run, which is not told by its cards: it has no cardPresets"),
+            (#"{ "A": { "cards": { "preset": "X", "equip": ["Health"] }, "buy": [] } }"#, "preset A has cards and is for no Dissonant run: the tool sets the cards of Dissonant runs only"),
+            (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Healht"] }, "buy": [] } }"#, "preset A: no card is called \"Healht\""),
+            (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Health", "health"] }, "buy": [] } }"#, "preset A: the card Health is there twice"),
+            (#"{ "A": { "dissonant": "attack", "cards": ["Health"], "buy": [] } }"#, "preset A: cards has the game's card preset they go in (\"preset\") and the cards (\"equip\", a list of names)"),
+        ]
+        for (json, why) in wrong { #expect(throws: UpgradeError(why)) { try read(json) } }
+    }
+
+    @Test func aDissonantRunIsBoughtForByItsOwnPresetWhateverWasAskedFor() {
+        var attack = UpgradePreset(name: "Dissonant Attack"), utility = UpgradePreset(name: "DISSONANT")
+        (attack.dissonant, utility.dissonant) = (.attack, .utility)
+        let presets = ["Farm": UpgradePreset(name: "Farm"), "Dissonant Attack": attack, "DISSONANT": utility]
+        for asked in ["auto", "Farm"] {
+            #expect(choosePreset(asked, from: presets, cardPreset: "Farm", kind: .dissonant(.attack)).preset?.name == "Dissonant Attack")
+            #expect(choosePreset(asked, from: presets, cardPreset: "DISSONANT", kind: .dissonant(.attack)).why == "a Dissonant run without Attack")
+            // No preset for the kind: as ever, and it is said.
+            let none = choosePreset(asked, from: presets, cardPreset: "Farm", kind: .dissonant(.weapons))
+            #expect(none.preset?.name == "Farm" && none.why.hasSuffix("no preset is for a Dissonant run without Ultimate Weapons"))
+        }
+        // One for a Dissonant run, asked for by name, is the one.
+        #expect(choosePreset("dissonant", from: presets, cardPreset: "Farm", kind: .dissonant(.attack)).preset?.name == "DISSONANT")
+        // And a usual battle never has one by its cards' name.
+        for kind in [BattleKind.unknown, .usual] {
+            #expect(choosePreset("auto", from: presets, cardPreset: "DISSONANT", kind: kind).preset == nil)
+            #expect(choosePreset("Farm", from: presets, cardPreset: "DISSONANT", kind: kind).preset?.name == "Farm")
+        }
+    }
+
+    @Test func theExamplesPresetsAreRead() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let cards = try parseCardCatalog(Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/cards/card-catalog.json")))
+        // (The table above has the few upgrades the tests buy. The example names these besides.)
+        let others = [(UpgradeTab.defense, 2, "Defense Absolute"), (.utility, 2, "Coins / Kill Bonus"), (.utility, 11, "Enemy Attack Level Skip")]
+            .map { UpgradeInfo(key: UpgradeKey(tab: $0.0, index: $0.1), name: $0.2, stat: $0.2, maxLevel: 6000, prices: []) }
+        let table = UpgradeTable(upgrades: sdkTable.upgrades + others)
+        let presets = try parsePresets(Data(contentsOf: root.appendingPathComponent("upgrade-presets.example.json")), table: table, cards: cards)
+        #expect(presets["No attack"]?.dissonant == .attack && presets["No attack"]?.cards?.equip.first == "Health")
+    }
+
     @Test func theExportNamesEveryCardPreset() {
         let export = parseGameExport(["PresetName": ["Push", "Farm", "DATA"], "CurrentPreset": 1], path: "", writtenAt: Date())
         #expect(export.cardPreset == "Farm")
@@ -549,6 +601,68 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         state.metPartWay()
         #expect(!state.levelsKnown && state.battleBegan == nil && state.levels.export == nil)
         #expect(state.preset?.name == "Farm")
+    }
+
+    /// A state with a preset for the Attack-off run beside Farm, its export rewritten as a test asks.
+    private func dissonantState(_ asked: String) throws -> (state: UpgradeState, write: ([String: Any], Date) throws -> Void) {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("tool_export-\(UUID().uuidString).json").path
+        func write(_ export: [String: Any], at: Date) throws {
+            try JSONSerialization.data(withJSONObject: export).write(to: URL(fileURLWithPath: path))
+            try FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: path)
+        }
+        try write(usual, at: at)
+        var own = UpgradePreset(name: "Dissonant Attack")
+        own.dissonant = .attack
+        let farm = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Damage"), name: "Damage"), PresetEntry(key: key("Health"), name: "Health")])
+        return (UpgradeState(table: sdkTable, presets: ["Farm": farm, "Dissonant Attack": own], asked: asked, exportPath: path), { try write($0, at: $1) })
+    }
+    private let usual: [String: Any] = ["PresetName": ["Push", "Farm"], "CurrentPreset": 1, "RoundActiveBool": true, "CurrentTier": 7, "CurrentWave": 3000,
+                                        "DissonanceActive": false, "DissonanceSelected": 0]
+    private func inAttackOff(wave: Int) -> [String: Any] { usual.merging(["DissonanceActive": true, "DissonanceSelected": 1, "CurrentWave": wave]) { $1 } }
+
+    @Test func aRunTheToolStartedIsBoughtForAtOnceHoweverOldTheExport() throws {
+        let (state, _) = try dissonantState("Farm")
+        #expect(state.preset?.name == "Farm")
+        state.newBattle(at: at.addingTimeInterval(4000), kind: .dissonant(.attack))
+        #expect(state.preset?.name == "Dissonant Attack" && !state.presetIsStale(now: at.addingTimeInterval(4000)))
+        // The battle after it, not known to be one.
+        state.newBattle(at: at.addingTimeInterval(9000))
+        #expect(state.preset?.name == "Farm")
+    }
+
+    @Test func theKindIsTakenFromAnExportOfTheBattleAndNotFromOneBeforeIt() throws {
+        let (state, write) = try dissonantState("auto")
+        state.newBattle(at: at.addingTimeInterval(100), kind: .dissonant(.attack))
+        // Written before the battle began, and of another: the kind stands.
+        _ = state.refresh(tier: 7, wave: 3)
+        #expect(state.kind == .dissonant(.attack))
+        // One of the battle itself, met by hand.
+        state.newBattle(at: at.addingTimeInterval(200))
+        #expect(state.kind == .unknown && state.preset?.name == "Farm")
+        try write(inAttackOff(wave: 20), at.addingTimeInterval(300))
+        #expect(state.refresh(tier: 7, wave: 21))
+        #expect(state.kind == .dissonant(.attack) && state.preset?.name == "Dissonant Attack")
+    }
+
+    @Test func aDisabledTabSaysTheKindOnlyWhileNothingElseHas() throws {
+        let (state, _) = try dissonantState("auto")
+        state.newBattle(at: at)
+        state.sawDisabled(.attack)
+        #expect(state.kind == .dissonant(.attack) && state.preset?.name == "Dissonant Attack")
+        // A usual battle, known to be one: a Saboteur's doing.
+        state.newBattle(at: at, kind: .usual)
+        state.sawDisabled(.attack)
+        #expect(state.kind == .usual && state.preset?.name == "Farm")
+    }
+
+    @Test func nothingIsPlannedOnTheTabTheRunGoesWithout() throws {
+        let (state, _) = try dissonantState("Farm")
+        // Defense disabled, with no preset of its own: Farm's, less the stats that cannot be bought.
+        state.newBattle(at: at, kind: .dissonant(.defense))
+        #expect(state.preset?.name == "Farm")
+        #expect(Set(try #require(state.plan(wave: 5, cash: 1e6)).buys.map(\.name)) == ["Damage"])
+        state.newBattle(at: at, kind: .usual)
+        #expect(state.plan(wave: 5, cash: 1e15)?.buys.map(\.name) == ["Damage", "Health"])
     }
 
     @Test func theChoiceFollowsTheCardPreset() throws {
@@ -837,6 +951,20 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         split += words([("$131", 0.381, 0.740, 0.045, 0.018), (".03K", 0.419, 0.740, 0.040, 0.018)])
         let damage = readUpgradePanel(split).cards.first { $0.name == "Damage" }
         #expect(damage?.price == 131_030)
+    }
+
+    // upgrade-card-not-found-2026-12-15T00-31-32-058.png: the Attack tab of an Attack-off run. DISABLED
+    // is written over each card's name, and the two were read as one word.
+    @Test func aTabThatReadsDisabledHasNoCards() {
+        let heading: [(String, Double, Double, Double, Double)] = [("ATTACK UPGRADES", 0.298, 0.639, 0.368, 0.022), ("x1", 0.826, 0.639, 0.030, 0.016)]
+        let panel = readUpgradePanel(words(heading + [
+            ("BOUNDISABLED™ Rang", 0.27, 0.785, 0.27, 0.03), ("$ 84", 0.397, 0.803, 0.05, 0.015),
+            ("SUPSDISABLÈD® Mutt", 0.27, 0.888, 0.27, 0.03), ("$ 4.08K", 0.397, 0.908, 0.07, 0.015),
+        ]))
+        #expect(panel.disabled && panel.cards.isEmpty && panel.tab == .attack && panel.multiplier == "x1")
+        #expect(!readUpgradePanel(waveOne).disabled)
+        // One such word is not a tab.
+        #expect(!readUpgradePanel(words(heading + [("DISABLED", 0.27, 0.785, 0.27, 0.03)])).disabled)
     }
 
     @Test func theCardsOfAKeptPictureAreRead() {

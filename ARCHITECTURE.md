@@ -133,6 +133,7 @@ What stands between a misread screen and a tap that costs something:
 | A tournament ticket (gems) | Only from a box the tool opened, at a price read the same twice, within the gems allowed (200 at most) and held. | `Tournament.swift` `ticketVerdict`, `enterTournament` |
 | Surrender | Only under the EXIT BATTLE box's own title; never a tournament's battle. | `GameMenu.swift`; `RemoteCommands.swift` |
 | In-run upgrades (the battle's cash) | The game paused, each price read before and after, a floor of cash kept, no card with an unread price. | `UpgradePanel.swift` `buyLevels` |
+| A card in the player's presets | Only with the Dissonant run's own preset seen in use in the same look, under the INVENTORY heading, once, its tick looked at after. | `CardLoadout.swift` `equipCards` |
 | The Workshop survey | A verdict for each tap, with zones nothing may tap. | `WorkshopGuard.swift` |
 | A start after a crash | What the options asked for once is not done again. | `Options.swift` `optionsOnRelaunch`; `RunLibrary.swift` `doneBefore` |
 | A count of clicks | Forty at the most, whatever figure it was worked out from. | `GameWindow.swift` `burstLimit` |
@@ -205,6 +206,7 @@ or leave the Swift tests to GitHub.
 | `StatsReader.swift` | The STATS tab. |
 | `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
 | `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
+| `CardLoadout.swift` | The cards of a Dissonant run: the Cards screen's list read, the run's card preset made up for the tab it goes without, and the preset gone back to after. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |

@@ -372,6 +372,9 @@ final class Driver: @unchecked Sendable {
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil
     var nextCards: String? = nil
+    /// What kind of battle the one in hand is, when the tool started it (`pauseAtOnce`); unknown for
+    /// one it only met. The upgrades go by it until an export of the battle says (`UpgradeState.kind`).
+    var battleKind = BattleKind.unknown
     /// A start asked for with the battle in hand to be ended first (--start-when now): the battle
     /// found at the start is ended once it is set up, and the one asked for started.
     var endForStart = false

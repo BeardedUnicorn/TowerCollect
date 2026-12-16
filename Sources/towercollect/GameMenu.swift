@@ -231,7 +231,11 @@ func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
 func switchCardPresetAtHome(_ name: String) -> DriverOutcome {
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { return .failed(tried.why ?? "the Cards screen did not open") }
-    if outcome == .switched || outcome == .already { remoteFacts.withLock { $0.cardPreset = name } }
+    if outcome == .switched || outcome == .already {
+        remoteFacts.withLock { $0.cardPreset = name }
+        // The player's choice: there is no going back to the preset before a Dissonant run's.
+        keepCardsBefore(nil)
+    }
     if outcome == .switched { recordEvent("cardPreset", ["to": name, "by": "remote"]) }
     return cardSwitchSaid(outcome, name)
 }
@@ -270,6 +274,7 @@ func cardPresetOnce(_ name: String) -> Never {
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Cards screen did not open") }
     let said = cardSwitchSaid(outcome, name)
+    if said.done { keepCardsBefore(nil) }
     answer(said.done, said.message ?? name, current: said.done ? name : nil)
 }
 
@@ -303,6 +308,25 @@ enum DissonantTab: String, CaseIterable, Sendable {
         }
     }
     var name: String { self == .weapons ? "Ultimate Weapons" : rawValue.capitalized }
+
+    /// The tab of the upgrade panel that reads DISABLED in the run. Ultimate Weapons has none.
+    var upgradeTab: UpgradeTab? { UpgradeTab(rawValue: rawValue) }
+    init?(_ tab: UpgradeTab) { self.init(rawValue: tab.rawValue) }
+}
+
+/// What kind of battle is in hand, as far as is known: from what the tool started, from a tab of the
+/// upgrade panel that reads DISABLED, or from an export the game wrote in the battle. (The main
+/// menu and an export of the battle before say nothing of this one.)
+enum BattleKind: Equatable, Sendable {
+    case unknown, usual
+    /// The tab it goes without, or nil when only that it is Dissonant is known.
+    case dissonant(DissonantTab?)
+
+    /// The tab of the upgrade panel nothing can be bought on.
+    var disabledTab: UpgradeTab? {
+        if case .dissonant(let tab) = self { return tab?.upgradeTab }
+        return nil
+    }
 }
 
 /// The main menu's Dissonant Run button: low on the screen, under BATTLE. (The box it opens has
@@ -330,6 +354,36 @@ func dissonantBattleButton(in words: [Word]) -> Word? {
     return menuWord(#"^BATTLE$"#, in: words) { $0.box.midY < line.box.midY && abs($0.box.midX - 0.5) < 0.15 }
 }
 
+/// Closes the open box: by its X as it is drawn, or where it stands from the title, to the right and above.
+func closeDissonantBox(_ seen: Look) {
+    if let mark = boxCloseMark(seen.image) { tap(pointIn(seen.window, fx: mark.x, fy: mark.y), wait: 0.5, purpose: .close); return }
+    guard let title = menuWord(#"(?i)^Dissonant\s*Run$"#, in: seen.words, where: { $0.box.midY > 0.5 }) else { return }
+    tap(seen.point(title, right: 0.30, up: 0.10), wait: 0.5, purpose: .close)
+}
+
+/// From the main menu: the tab the game has disabled in its Dissonant Run box, the box opened to
+/// read it and closed again. Nil when it could not be read.
+func dissonantTabInBox() -> DissonantTab? {
+    var opened = 0, closed = 0
+    var read: DissonantTab? = nil
+    for _ in 0..<12 where !stopRequested {
+        guard let seen = look() else { pause(0.4); continue }
+        guard dissonantBoostLine(in: seen.words) != nil else {
+            if opened > 0, read != nil || closed > 0 { return read }
+            guard let button = dissonantButton(in: seen.words), opened < 3 else { pause(0.4); continue }
+            opened += 1
+            tap(seen.point(button), wait: 0.9, purpose: .menu)
+            continue
+        }
+        opened = max(1, opened)
+        read = read ?? dissonantChoice(in: seen.words)
+        guard closed < 3 else { break }
+        closed += 1
+        closeDissonantBox(seen)
+    }
+    return read
+}
+
 /// From the main menu: the Dissonant Run button, the tab asked for (nil: as the game has it),
 /// the box's BATTLE. Done when BATTLE has been tapped; the message is the tab disabled.
 func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
@@ -350,8 +404,7 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
         let has = dissonantChoice(in: seen.words)
         if let tab = tab, has != tab {
             guard chosen < 3, let word = seen.word(tab.word) else {
-                // Left closed: the X is to the right of the title and above it.
-                if let title = menuWord(#"(?i)^Dissonant\s*Run$"#, in: seen.words, where: { $0.box.midY > 0.5 }) { tap(seen.point(title, right: 0.30, up: 0.10), wait: 0.5, purpose: .menu) }
+                closeDissonantBox(seen)
                 return .failed("the \(tab.name) tab could not be chosen in the Dissonant Run box")
             }
             chosen += 1
@@ -361,6 +414,7 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
         guard let battle = dissonantBattleButton(in: seen.words) else { pause(0.4); continue }
         tap(seen.point(battle), wait: 0.2, purpose: .start)
         let name = (has ?? tab)?.name
+        driver.battleKind = .dissonant(has ?? tab)
         remoteFacts.withLock { $0.dissonant = name ?? "on" }
         return .did(name.map { "\($0) disabled" } ?? "the tab the game had")
     }

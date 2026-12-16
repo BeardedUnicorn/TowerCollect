@@ -36,6 +36,8 @@ enum TapPurpose: String, Sendable {
     case menu
     /// The upgrade panel's tabs and its multiplier.
     case panel
+    /// A card on the Cards screen, put into the preset in use or taken out of it (CardLoadout.swift).
+    case card
     /// The Workshop survey's taps, each allowed by its own verdict (WorkshopGuard.swift).
     case survey
     /// Buying a tournament ticket: gems are spent.
@@ -66,6 +68,8 @@ struct TapRecord: Equatable, Sendable {
     var down: Double? = nil
     /// How many clicks (a burst's), or 1.
     var count = 1
+    /// How far up the window a drag goes, in fractions of it (down: less than 0). Not written to taps.jsonl.
+    var by: Double? = nil
     var sent = true
 }
 
@@ -84,15 +88,21 @@ final class ScriptedGame: @unchecked Sendable {
     private let answering: Bool
     private(set) var taps: [TapRecord] = []
     private(set) var looked = 0
+    /// A game that plays: what it shows goes by what has been sent to it (`rule` is given each thing
+    /// sent, and nil for a look), for a loop whose taps are not known beforehand.
+    private var rule: ((TapRecord?) -> Look)? = nil
+    init(rule: @escaping (TapRecord?) -> Look) { (self.looks, self.answering, self.rule) = ([], true, rule) }
     init(_ looks: [Look], answering: Bool = false) { (self.looks, self.answering) = (looks, answering) }
     /// The screen showing.
-    var showing: Look? { looks.first }
+    var showing: Look? { rule?(nil) ?? looks.first }
     func look() -> Look? {
         looked += 1
+        if let rule = rule { return rule(nil) }
         return answering || looks.count <= 1 ? looks.first : looks.removeFirst()
     }
     func took(_ tap: TapRecord) {
         taps.append(tap)
+        if let rule = rule { _ = rule(tap); return }
         if answering, looks.count > 1 { looks.removeFirst() }
     }
 }
@@ -102,7 +112,11 @@ nonisolated(unsafe) var scriptedGame: ScriptedGame? = nil
 
 /// Runs `body` against a run of looks in place of the game, and gives back what was tapped.
 func withScriptedGame<T>(_ looks: [Look], answering: Bool = false, _ body: () -> T) -> (result: T, taps: [TapRecord], looks: Int) {
-    let game = ScriptedGame(looks, answering: answering)
+    withScriptedGame(ScriptedGame(looks, answering: answering), body)
+}
+
+/// The same against a game of the test's own.
+func withScriptedGame<T>(_ game: ScriptedGame, _ body: () -> T) -> (result: T, taps: [TapRecord], looks: Int) {
     let before = scriptedGame
     scriptedGame = game
     defer { scriptedGame = before }
@@ -114,11 +128,12 @@ func withScriptedGame<T>(_ looks: [Look], answering: Bool = false, _ body: () ->
 var sendsToGame: Bool { !observeOnly && scriptedGame == nil }
 
 /// Writes down something sent to the game: for a test's game, and in the run's `taps.jsonl`.
-func recordTap(_ kind: String, at point: CGPoint?, purpose: TapPurpose, count: Int = 1) {
+func recordTap(_ kind: String, at point: CGPoint?, to end: CGPoint? = nil, purpose: TapPurpose, count: Int = 1) {
     var record = TapRecord(kind: kind, purpose: purpose, count: count, sent: sendsToGame)
     if let point = point, let window = clickWindow, window.bounds.width > 0, window.bounds.height > 0 {
         record.across = (Double((point.x - window.bounds.minX) / window.bounds.width) * 1000).rounded() / 1000
         record.down = (Double((point.y - window.bounds.minY) / window.bounds.height) * 1000).rounded() / 1000
+        if let end = end { record.by = Double((point.y - end.y) / window.bounds.height) }
     }
     if let game = scriptedGame {
         game.took(record)

@@ -114,7 +114,8 @@ clicks, the wave's title, and whether it was `sent`. The purposes: the ones that
 end something or start a battle (`ticket`, `surrender`, `retry`, `start`, `upgrade`, `gem`,
 `demon`), and the steps on the way by what they are steps of (`modal`: the Tier / Wave modal's
 tile, tabs and X; `close`: a pop-up or a box closed; `info`: something opened only to be read;
-`menu`: the game's menus, the main menu, a card preset, the tournament's screen; `panel`: the
+`menu`: the game's menus, the main menu, a card preset, the tournament's screen; `card`: a card put
+into the preset in use or taken out of it, for a Dissonant run; `panel`: the
 upgrade panel's tabs and multiplier; `speed`; `list`; `survey`: the Workshop survey's). `step` is
 a probe's tap.
 

@@ -236,7 +236,9 @@ func tap(_ point: CGPoint, wait: Double = 0.4, purpose: TapPurpose = .step) {
 func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false, shortFirst: Bool = false) {
     if scriptedGame == nil { yieldToUser() }
     guard !stopRequested else { return }
-    recordTap("drag", at: start, purpose: .list)
+    recordTap("drag", at: start, to: end, purpose: .list)
+    // (A test's game has moved its list by now: there is no finger to wait for.)
+    guard scriptedGame == nil else { return }
     var laps = Laps()
     defer { laps.lap("drag") }
     // The STATS list may be about to move: what the reader keeps of where its rows are is for
@@ -1104,6 +1106,7 @@ func restartBattle() -> Bool {
     if let gems = driver.nextTournament {
         driver.nextTournament = nil
         guard goHome(), !stopRequested else { return false }
+        _ = prepareCards(dissonant: nil)
         let entered = enterTournament(ticketGems: gems)
         print(timePrefix(stamp()) + paint("tournament: " + (entered.message ?? (entered.done ? "entered" : "not entered")), entered.done ? .cyan : .yellow))
         if entered.done {
@@ -1158,7 +1161,10 @@ func restartBattle() -> Bool {
     driver.gems.newBattle()
     driver.perks.newBattle()
     driver.tournament.newBattle()
-    pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
+    // RETRY starts the same battle again: after a usual one, a usual one. (After a Dissonant run it is
+    // not known to keep the kind.) By HOME, the kind is known once the battle is started there.
+    let kind: BattleKind = by == "Tournament" || (by == "RETRY" && driver.battleKind == .usual) ? .usual : .unknown
+    pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks, kind: kind)
     if stopRequested { stopNow() }
     setUpForStats(again: true)
     driver.waveSeenAt = Date()
