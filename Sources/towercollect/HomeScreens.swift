@@ -230,9 +230,9 @@ func homeStep(to wanted: HomeTab, screen: Screen, words: [Word], closeMark: CGPo
     case .battle:
         return .refuse("a battle is showing")
     case .battleEnded:
-        guard endBox(words) == .game, let home = homeButton(in: words) else {
-            return .refuse("a tournament's end box is showing: it is the player's to close")
-        }
+        guard endBox(words) == .game else { return .refuse("a tournament's end box is showing: it is the player's to close") }
+        // GAME STATS with its HOME not read on this look: looked at again.
+        guard let home = homeButton(in: words) else { return .wait }
         return at(home, "HOME, on the box the battle ended on")
     case .mainMenu, .home, .unknown, .unreadable:
         break
@@ -263,7 +263,7 @@ func homeStep(to wanted: HomeTab, screen: Screen, words: [Word], closeMark: CGPo
 /// always was. Gives the look at the tab, or why it was not reached; a picture of what showed in
 /// its place is kept when there is a folder for it.
 func goToHomeTab(_ wanted: HomeTab, taps limit: Int = 10) -> (look: Look?, why: String?) {
-    var taps = 0, waits = 0, popUps = 0
+    var taps = 0, waits = 0, popUps = 0, refused = 0
     var last: Look? = nil
     while !stopRequested {
         guard let seen = look() else { waits += 1; if waits > 6 { break }; pause(0.4); continue }
@@ -275,11 +275,16 @@ func goToHomeTab(_ wanted: HomeTab, taps limit: Int = 10) -> (look: Look?, why: 
         if case .battle = screen { mark = nil } else { mark = boxCloseMark(seen.image) }
         // The Cards screen is known by its own words too, as it was before the tabs were.
         if wanted == .cards, mark == nil, cardsHeading(in: seen.words) != nil { return (seen, nil) }
-        switch homeStep(to: wanted, screen: screen, words: seen.words, closeMark: mark) {
+        let step = homeStep(to: wanted, screen: screen, words: seen.words, closeMark: mark)
+        // A refusal is believed on two looks running. On 2026-12-16 13:25 one look, just as ROUND STATS was
+        // closed over GAME STATS, was enough: the game was left on that box, and why was not said.
+        if case .refuse = step { refused += 1 } else { refused = 0 }
+        switch step {
         case .arrived:
             return (seen, nil)
         case .refuse(let why):
-            return (nil, why)
+            guard refused >= 2 else { pause(0.6); continue }
+            return (nil, kept(seen, why))
         case .wait:
             waits += 1
             guard waits <= 4 else { return (nil, kept(last, "\(screen.name) is showing, and there is no known way from it to the \(wanted.name) tab")) }

@@ -350,7 +350,7 @@ func dissonantCardsNote() -> String? {
 /// player's to close.) What was done, in words, or nil when there was nothing to do.
 func leaveForHome() -> String? {
     guard options.stats, driver.screenSeen == .battleEnded || (driver.screenSeen == .mainMenu && driver.endedByTool), !driver.tournament.isTournament, !stopRequested else { return nil }
-    guard goHome() else { return "the game was left on the box the battle ended on: HOME did not lead to the main menu" }
+    if let why = goToHomeTab(.battle).why { return "the game was not taken to its main menu: \(why)" }
     guard let cards = driver.nextCards else { return "the game is at its main menu" }
     driver.nextCards = nil
     remoteFacts.withLock { $0.cardPresetNext = nil }

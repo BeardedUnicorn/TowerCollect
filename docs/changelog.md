@@ -23,6 +23,9 @@ written) stays in `files.md`, beside the file.
   the battle after too. A start whose battle could not be ended left its kind, speed and auto-restart behind.
 - **[driving.md](driving.md), "What is not a battle's end".** Until 2026-12-16 a main menu with RESUME BATTLE was recorded
   as the battle's end, and the run stopped.
+- **[driving.md](driving.md), "What is not a battle's end"** (the way home from a battle's end)**.** Until 2026-12-16 one look at
+  GAME STATS that did not read HOME was enough to leave the game there, with no reason given (13:25, after
+  End battle from a pause). A refusal is now believed on two looks running, its picture kept and its reason said.
 - **[files.md](files.md)** (`slept`)**.** Until 2026-12-16 the speed was tried once after a sleep. The window gave
   no picture yet on ten of the eleven sleeps of 2026-12-15, so it was not set, and "Set it by hand" was said
   also where the game was at the highest speed it had.
