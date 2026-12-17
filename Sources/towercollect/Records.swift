@@ -73,6 +73,8 @@ func jsonLine(_ reading: Reading, capturedAt: String, file: String, stats: Stats
     object["spawnRate"] = reading.spawnRate
     object["attackSkips"] = reading.attackSkips
     object["healthSkips"] = reading.healthSkips
+    // The panel had no skip counters to read (since 2026-12-17): absent, not 0 read.
+    if reading.skipsNotShown { object["skipCountersShown"] = false }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
           let text = String(data: data, encoding: .utf8) else { return "{}" }
     return text
@@ -279,6 +281,7 @@ func waveRecord(_ reading: Reading) -> WaveRecord {
     record.spawnRate = reading.spawnRate
     record.attackSkips = reading.attackSkips
     record.healthSkips = reading.healthSkips
+    record.skipsShown = !reading.skipsNotShown
     record.activeEnemies = reading.activeEnemies
     record.table = reading.enemies
     record.complete = reading.complete

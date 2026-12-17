@@ -645,8 +645,9 @@ let massFractionTolerance = 0.0056
 func rememberReading(_ reading: Reading) {
     guard reading.complete else { return }
     if let text = reading.enemies["Basic"], text.count > 1, let value = panelAmount(text[1]) { lastBasicHealth = value }
-    if let tier = reading.tier, let wave = reading.panelWave, let attack = reading.attackSkips, let health = reading.healthSkips {
-        lastSeen = (tier, wave, attack, health)
+    if let tier = reading.tier, let wave = reading.panelWave {
+        // A complete reading has both counters, or the panel showed neither.
+        lastSeen = (tier, wave, reading.attackSkips, reading.healthSkips)
         sequenceMisses = 0
     }
 }
@@ -701,6 +702,14 @@ struct Reading: Sendable {
     var spawnRate: Int? = nil
     var attackSkips: Int? = nil
     var healthSkips: Int? = nil
+    /// The panel has no Enemy Attack Level Skip or Enemy Health Level Skip row: seen by its pixels,
+    /// with neither label in sight (`PanelGlyphs.skipsShown`). A Dissonant run without Utility on
+    /// game build 1326 showed neither (out/2026-12-17T14-55-22), and every one of its 210 readings
+    /// was held incomplete for the counters it did not have. Its STATS list said 0 skipped of each.
+    var skipsNotShown = false
+    /// A preparation found the label of either skip counter on the panel (`parseOnce`), whether or
+    /// not the number beside it was read: the counters are shown.
+    var skipLabelSeen = false
     var rowsFoundByPosition: [String] = []
     var rowsReadAgain: [String] = []
     /// Values the preparations could not agree on (see readPanel). Any leaves the reading incomplete.
@@ -888,8 +897,10 @@ struct Reading: Sendable {
         guard wave >= last.wave else { return }
         // One a wave, and one more for a counter that moves before the wave number does.
         let room = wave - last.wave + 1
-        func settled(_ value: Int?, after previous: Int) -> Int? {
+        func settled(_ value: Int?, after previous: Int?) -> Int? {
             guard let value = value else { return nil }
+            // After a panel that did not show the counters there is nothing to hold one to.
+            guard let previous = previous else { return value }
             if value >= previous, value <= previous + room { return value }
             let candidates = Set(lookalikeSpellings(String(value)).compactMap { Int($0) }.filter { $0 >= previous && $0 <= previous + room })
             return candidates.count == 1 ? candidates.first : nil
@@ -909,9 +920,14 @@ struct Reading: Sendable {
     var complete: Bool {
         // Every row has five cells and every cell reads as the panel writes it: a percentage for
         // the chance, and a number with an optional K M B T q suffix for the rest.
-        guard panelOpen, unsettled.isEmpty, spawnRate != nil, attackSkips != nil, healthSkips != nil else { return false }
+        guard panelOpen, unsettled.isEmpty, spawnRate != nil, countersStand else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
         return chancesTotalFits && (!crossChecksEnabled || cellsAgree)
+    }
+
+    /// Both skip counters read, or a panel that shows neither (`skipsNotShown`) and none read.
+    var countersStand: Bool {
+        skipsNotShown ? attackSkips == nil && healthSkips == nil : attackSkips != nil && healthSkips != nil
     }
 
     /// Whether the title and the table passed their checks, whatever became of the footer. The
@@ -1049,6 +1065,9 @@ func parseOnce(_ words: [Word], shot: Shot, as preparation: Preparation) -> (rea
     // "Enemy Attack Level Skip" upgrade tile.
     if reading.panelOpen {
         for word in words {
+            if word.text.range(of: "Attack Level", options: .caseInsensitive) != nil || word.text.range(of: "Health Level", options: .caseInsensitive) != nil {
+                reading.skipLabelSeen = true
+            }
             if word.text.range(of: "Attack Level", options: .caseInsensitive) != nil, reading.attackSkips == nil {
                 reading.attackSkips = numberBeside(word, in: words, shot: shot, as: preparation)
                 panelText.append(word.box)
@@ -1240,6 +1259,14 @@ func votePanel(_ image: CGImage) -> Reading {
             reading.enemies[name] = agreed
             reading.unsettled.removeAll { $0.hasPrefix(name + " ") }
         }
+    }
+    // No counter read and no label of one seen: the panel may not show them. Its pixels say
+    // (`panelGlyphs`), and only when the rest of its layout is found too. (The recogniser now and
+    // then drops a small word, so its silence alone is not taken for a footer without them.)
+    if reading.attackSkips == nil, reading.healthSkips == nil, !reads.contains(where: { $0.reading.skipLabelSeen }),
+       let pixels = Pixels(image), let glyphs = panelGlyphs(pixels), !glyphs.skipsShown {
+        reading.skipsNotShown = true
+        reading.unsettled.removeAll { $0 == "attack skips" || $0 == "health skips" }
     }
     guard repairsEnabled else { return reading }
 

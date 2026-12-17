@@ -430,6 +430,18 @@ on it. A minute of nothing known still ends the run, as before.
   bar there is the heat's, kept as `heatBarWave`, and no row is called stale by it. Every row of the
   tournaments of 2026-12-05 was, by a bar nine behind the title.)
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
+- **A panel with no skip counters.** A Dissonant run without Utility (game build 1326, 2026-12-17)
+  showed no Enemy Attack Level Skip or Enemy Health Level Skip row in WAVE INFO's footer. Since
+  2026-12-17 such a panel reads complete without them, by the matcher or by the vote, when its
+  pixels show neither counter nor either label (one counter without the other is still a misread). The
+  row has `skipCountersShown: false` and no counters, and the dashboard says "not shown". Its STATS
+  list's Utility section counts the same two (`Enemy Attack Levels Skipped`, 0 in that run), and
+  `pnpm sdk-check` and `pnpm sdk-fixtures` take them from there.
+- **A second look at WAVE INFO.** An incomplete reading has the wave's WAVE INFO looked at again,
+  twice at most, between two waves. If the wave turns during that look, the wave that ended is not
+  filmed and its row has no STATS count. Since 2026-12-17 no second look is asked for once three
+  waves running have had no complete reading, until one does or a new battle begins; the log says when
+  it stops.
 - **STATS incomplete for a stretch:** look at the kept `-stats.png` files and `stats.csv`; the type
   rows did not add up to the total.
 - **Utility missing or `utilityComplete` false for a stretch:** look at the kept `-utility.png`

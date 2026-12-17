@@ -197,6 +197,44 @@ struct StatsJob: Sendable {
     var filmWave: (tier: Int, wave: Int)? = nil
 }
 
+/// Whether a wave's WAVE INFO is looked at again when its reading is incomplete. A second look
+/// reads a panel the first look caught mid-change, but costs a modal opened between two waves: if
+/// the wave turns while it is open, the wave that ended is never filmed, and its STATS count is
+/// lost. On 2026-12-17 (out/2026-12-17T14-55-22) every reading was incomplete for a footer the
+/// readers did not know, the looks went on all battle, and 50 of 210 waves lost their counts so.
+/// Once `incompleteAtMost` waves running have had no complete reading, no more are asked for
+/// until one does, or a new battle begins.
+struct SecondLooks: Sendable {
+    static let incompleteAtMost = 3
+    /// The trip last read, and whether any of its readings was complete.
+    private var trip: Int? = nil
+    private var tripComplete = false
+    private var battle: Int? = nil
+    /// Trips before the one being read, in a row, with no complete reading.
+    private(set) var incompleteTrips = 0
+    /// True at the one reading that gives up asking, for it to be said once.
+    private(set) var saysGivenUp = false
+
+    /// A reading of `trip`: whether to ask for another look at its wave, should it be incomplete.
+    mutating func read(trip: Int, battle: Int, complete: Bool) -> Bool {
+        saysGivenUp = false
+        if battle != self.battle { self = SecondLooks(); self.battle = battle }
+        let before = incompleteTrips
+        if trip != self.trip {
+            if self.trip != nil { incompleteTrips = tripComplete ? 0 : incompleteTrips + 1 }
+            self.trip = trip
+            tripComplete = false
+        }
+        if complete {
+            tripComplete = true
+            incompleteTrips = 0
+            return false
+        }
+        saysGivenUp = before < Self.incompleteAtMost && incompleteTrips == Self.incompleteAtMost
+        return incompleteTrips < Self.incompleteAtMost
+    }
+}
+
 final class ReadPipeline: @unchecked Sendable {
     let waveLane = Lane("wave info reader")
     let statsLane = Lane("stats reader")
@@ -210,6 +248,8 @@ final class ReadPipeline: @unchecked Sendable {
 
     // What the Wave Info lane asks of the driver: the trip it wants another screenshot for, or -1.
     private let frameWanted = Atomic<Int>(-1)
+    /// When it asks. Only the Wave Info lane touches it.
+    private var secondLooks = SecondLooks()
 
     /// Screenshots handed over and not yet read.
     var behind: Int { waveLane.waiting + statsLane.waiting }
@@ -357,8 +397,13 @@ final class ReadPipeline: @unchecked Sendable {
         if let trip = job.trip {
             // Only a complete reading's wave is trusted enough to hold the STATS title to.
             settle(trip, reading.complete ? (reading.tier!, reading.panelWave!) : nil)
-            // An incomplete reading: another look at the same wave may read completely.
-            if reading.panelOpen, !reading.complete { frameWanted.store(trip, ordering: .relaxed) }
+            // An incomplete reading: another look at the same wave may read completely. Not once
+            // three waves running have not (`SecondLooks`).
+            let ask = secondLooks.read(trip: trip, battle: job.battle, complete: reading.complete)
+            if secondLooks.saysGivenUp {
+                print(timePrefix(job.capturedAt) + warning("WAVE INFO has not read completely for \(SecondLooks.incompleteAtMost) waves running: it is not looked at again until a wave reads completely. A wave that turns during such a look loses its STATS count."))
+            }
+            if reading.panelOpen, !reading.complete, ask { frameWanted.store(trip, ordering: .relaxed) }
         }
         let read = reading
         writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,

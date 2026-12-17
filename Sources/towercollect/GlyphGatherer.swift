@@ -49,8 +49,8 @@ func collectPanelDrawings(from folder: String, note: (GlyphSet, String, GlyphSha
             }
         }
         if let active = object["activeEnemies"] as? Int, let rate = object["spawnRate"] as? Int { learnRun(glyphs.footer[0], "\(active)(\(rate))", white: false) }
-        if let skips = object["attackSkips"] as? Int { learnRun(glyphs.footer[1], String(skips), white: false) }
-        if let skips = object["healthSkips"] as? Int { learnRun(glyphs.footer[2], String(skips), white: false) }
+        if glyphs.skipsShown, let skips = object["attackSkips"] as? Int { learnRun(glyphs.footer[1], String(skips), white: false) }
+        if glyphs.skipsShown, let skips = object["healthSkips"] as? Int { learnRun(glyphs.footer[2], String(skips), white: false) }
         learnRun(glyphs.title, "Tier\(tier)-Wave\(wave)", white: true)
     } }
     return count

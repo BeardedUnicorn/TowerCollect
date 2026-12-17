@@ -56,6 +56,19 @@ type Json = Record<string, any>
 /** One enemy row of the panel, as written. */
 interface Cell { chance: string, health: string, attack: string, speed: string, mass: string }
 
+/**
+ * A row whose panel did not show the two skip counters (`skipCountersShown` false: a Dissonant run
+ * without Utility on game build 1326, 2026-12-17) has them from its Utility section, which counts
+ * the same two, where that writes them in full ("0", not "1.09K"). Otherwise they are NaN, and the
+ * row is left out of what needs them.
+ */
+function skipsFromUtility(row: { skipCountersShown?: boolean, attackSkips: number, healthSkips: number, utility?: Record<string, string> }) {
+  if (row.skipCountersShown !== false) return
+  const count = (name: string) => /^\d+$/.test(row.utility?.[name] ?? '') ? Number(row.utility![name]) : NaN
+  row.attackSkips = count('Enemy Attack Levels Skipped')
+  row.healthSkips = count('Enemy Health Levels Skipped')
+}
+
 /** A wave's line of `readings.jsonl`. */
 interface Row {
   tier: number
@@ -65,6 +78,9 @@ interface Row {
   stale?: boolean
   attackSkips: number
   healthSkips: number
+  /** False where the panel did not show the two counters (since 2026-12-17): see `skipsFromUtility`. */
+  skipCountersShown?: boolean
+  utility?: Record<string, string>
   activeEnemies: number
   spawnRate: number
   enemies: Record<string, Cell>
@@ -154,6 +170,7 @@ function readLines(file: string): Json[] {
 function loadRun(dir: string): Run {
   const lines = readLines(runFile(dir, 'readings.jsonl'))
   const rows = lines.filter(line => !('kind' in line)) as Row[]
+  for (const row of rows) skipsFromUtility(row)
   // A count read after its wave's row was written is a line of its own: put it back on its row.
   for (const late of lines.filter(line => line.kind === 'lateStats')) {
     const row = rows.find(r => r.battle === late.battle && r.panelWave === late.wave)

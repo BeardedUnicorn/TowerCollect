@@ -29,6 +29,8 @@ struct WaveRecord: Sendable {
     var attack: String? = nil
     var attackSkips: Int? = nil
     var healthSkips: Int? = nil
+    /// False where the panel did not show the two skip counters (`Reading.skipsNotShown`).
+    var skipsShown = true
     var activeEnemies: Int? = nil
     /// The whole table as written: name to chance, health, attack, speed, mass.
     var table: [String: [String]] = [:]
@@ -36,6 +38,10 @@ struct WaveRecord: Sendable {
     /// "glyph" or "vote".
     var reader = "glyph"
     var at = Date()
+
+    /// The two skip counters as the dashboard writes them: a figure, "?" for one not read, or the
+    /// panel not showing them.
+    func skipText(_ value: Int?) -> String { skipsShown ? value.map(String.init) ?? "?" : "not shown" }
     // How the capture itself went for this wave. Nil where a run did not record it.
     /// Seconds the driver was away from WAVE INFO on its visit to STATS.
     var visitSeconds: Double? = nil

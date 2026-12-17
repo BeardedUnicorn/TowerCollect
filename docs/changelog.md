@@ -8,6 +8,11 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[reading.md](reading.md), "When readings are incomplete"** (a panel with no skip counters; a second look at
+  WAVE INFO)**.** Until 2026-12-17 a panel had to show both skip counters to read complete, and the matcher
+  refused a panel without them. The Dissonant run without Utility of 2026-12-17 14:55 (game build 1326) showed
+  neither: all 210 of its waves were read by the vote and written incomplete, each asked for a second look, and
+  50 lost their STATS counts to a wave that turned during one. Read again from their pictures, all 210 are complete.
 - **[remote.md](remote.md), "Upcoming"** (Coming up; Labs)**.** For some hours of 2026-12-17 a lab's time was with no speed-up bought after
   the one there is: Spotlight Coin Bonus 18 stood for the 26th, and is done on the 20th with them kept up. A slot that stood idle
   was under Labs alone, the second tournament of a week and the lab that follows one were not listed, and a slot with no lab left that pays back in a

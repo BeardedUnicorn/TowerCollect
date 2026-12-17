@@ -165,7 +165,7 @@ extension CaptureModel {
             return Set(values).count == 1 ? values[0] : values.joined(separator: "/")
         }
         // Which skip is which is said: "3/1" alone was not.
-        let skips = "atk \(wave?.attackSkips.map(String.init) ?? "?") · hp \(wave?.healthSkips.map(String.init) ?? "?")"
+        let skips = wave.map { $0.skipsShown ? "atk \($0.skipText($0.attackSkips)) · hp \($0.skipText($0.healthSkips))" : "skips not shown" } ?? "atk ? · hp ?"
 
         var nextFacts: [DashSpan] = []
         if next.recogniserFailing { nextFacts.append(span("text recognition is failing", "bad")) }
@@ -326,7 +326,7 @@ extension CaptureModel {
         if !wave.complete { head.append(span("  ✗ incomplete", "bad", bold: true)) }
         if let header = wave.stale { head.append(span("  ⚠ stale: the header showed wave \(header)", "warn")) }
         head.append(span("   active \(wave.activeEnemies.map(String.init) ?? "?") · spawn rate \(wave.spawnRate.map(String.init) ?? "?")"
-            + " · skips: attack \(wave.attackSkips.map(String.init) ?? "?"), health \(wave.healthSkips.map(String.init) ?? "?")", "muted"))
+            + (wave.skipsShown ? " · skips: attack \(wave.skipText(wave.attackSkips)), health \(wave.skipText(wave.healthSkips))" : " · skips: not shown"), "muted"))
         let cols = [column("", 12, right: false)] + columnNames.map { column($0.capitalized, 11) }
         return DashDetail(back: back, head: head, table: DashTable(cols: cols, rows: enemyNames.map { name in
             let row = wave.table[name] ?? []

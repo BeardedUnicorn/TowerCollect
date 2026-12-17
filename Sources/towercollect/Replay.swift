@@ -47,6 +47,7 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
         wave.spawnRate = object["spawnRate"] as? Int
         wave.attackSkips = object["attackSkips"] as? Int
         wave.healthSkips = object["healthSkips"] as? Int
+        wave.skipsShown = object["skipCountersShown"] as? Bool ?? true
         wave.activeEnemies = object["activeEnemies"] as? Int
         wave.visitSeconds = object["tabVisitSeconds"] as? Double
         wave.readSeconds = object["readSeconds"] as? Double

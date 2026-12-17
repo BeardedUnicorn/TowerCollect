@@ -441,7 +441,7 @@ func learnFromVote(_ image: CGImage, _ voted: Reading) {
         for column in columnNames.indices { lessons.teach(.values, pixels, glyphs.table[index][column], values[column], cell: "\(name)/\(columnNames[column])") }
     }
     if let active = voted.activeEnemies, let rate = voted.spawnRate, !voted.unsettled.contains("spawn rate") { lessons.teach(.values, pixels, glyphs.footer[0], "\(active)(\(rate))", cell: "active enemies") }
-    if voted.complete {
+    if voted.complete, glyphs.skipsShown {
         if let skips = voted.attackSkips { lessons.teach(.values, pixels, glyphs.footer[1], String(skips), cell: "attack skips") }
         if let skips = voted.healthSkips { lessons.teach(.values, pixels, glyphs.footer[2], String(skips), cell: "health skips") }
     }

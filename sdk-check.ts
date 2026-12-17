@@ -118,6 +118,19 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 
 interface EnemyCell { chance?: string, health?: string, attack?: string, speed?: string, mass?: string }
 
+/**
+ * A row whose panel did not show the two skip counters (`skipCountersShown` false: a Dissonant run
+ * without Utility on game build 1326, 2026-12-17) has them from its Utility section, which counts
+ * the same two, where that writes them in full ("0", not "1.09K"). Otherwise they are NaN, and the
+ * row is left out of what needs them.
+ */
+function skipsFromUtility(row: { skipCountersShown?: boolean, attackSkips: number, healthSkips: number, utility?: Record<string, string> }) {
+  if (row.skipCountersShown !== false) return
+  const count = (name: string) => /^\d+$/.test(row.utility?.[name] ?? '') ? Number(row.utility![name]) : NaN
+  row.attackSkips = count('Enemy Attack Levels Skipped')
+  row.healthSkips = count('Enemy Health Levels Skipped')
+}
+
 /** A line of `readings.jsonl` that is a wave's row (see docs/files.md). */
 interface Reading {
   tier: number
@@ -127,6 +140,8 @@ interface Reading {
   stale?: boolean
   attackSkips: number
   healthSkips: number
+  /** False where the panel did not show the two counters (since 2026-12-17): see `skipsFromUtility`. */
+  skipCountersShown?: boolean
   spawnRate: number
   enemies: Record<string, EnemyCell>
   wavesSkippedBefore?: number
@@ -266,6 +281,7 @@ function loadRun(dir: string): Run {
     if (line.kind) continue
     const row = line as unknown as Reading
     row.time = localTime(row.capturedAt, offsetMinutes)
+    skipsFromUtility(row)
     rows.push(row)
   }
   for (const line of late) {
@@ -582,6 +598,8 @@ function checkWaveInfo(run: Run): Tally[] {
     for (const row of battle.rows) {
       if (!row.complete) continue
       if (row.stale && !tournament) continue
+      // A panel with no counters, and none in its Utility section either (`skipsFromUtility`).
+      if (Number.isNaN(row.attackSkips) || Number.isNaN(row.healthSkips)) continue
       used += 1
       const { tier, panelWave: wave } = row
       // Whether the wave before was this battle's last row: in a tournament only such a row is
@@ -901,7 +919,8 @@ function checkLevelSkips(run: Run): Tally[] {
   for (const battle of run.battles) {
     // The panel's counters against the utility list's, on the same row.
     for (const row of battle.rows) {
-      if (!row.utility) continue
+      // A panel with no counters has them from this very list (`skipsFromUtility`): nothing to hold apart.
+      if (!row.utility || row.skipCountersShown === false) continue
       for (const kind of SKIP_KINDS) {
         const counted = parseCount(row.utility[kind.utility])
         if (!counted || counted.step !== 1) continue

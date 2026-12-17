@@ -60,7 +60,8 @@ final class ReaderMemory: @unchecked Sendable {
     /// The last complete reading: Basic health for settleSuffixCase, and the wave and skip counters
     /// for settleBySequence.
     var lastBasicHealth: Double? = nil
-    var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? = nil
+    /// (The counters are nil where the panel does not show them: see `Reading.skipsNotShown`.)
+    var lastSeen: (tier: Int, wave: Int, attackSkips: Int?, healthSkips: Int?)? = nil
     /// Waves in a row whose counters would not follow on from `lastSeen`, and the last such wave.
     var sequenceMisses: Int = 0
     var lastSequenceMissWave: Int? = nil
@@ -68,7 +69,7 @@ final class ReaderMemory: @unchecked Sendable {
     /// The last wave a vote reading was announced for.
     var lastVoteSaidWave: Int = -1
     /// Finds the panel and cuts its text into glyphs. Nil when the panel is not showing, or is not
-    /// laid out as expected (twelve rows of five cells, three footer counters, a title).
+    /// laid out as expected (twelve rows of five cells, the spawn rate and both skip counters or neither, a title).
     /// How many readings each reader gave under --reader auto.
     var readerCounts: (match: Int, vote: Int) = (0, 0)
     /// The battle of the run (the driver's count) that what is remembered here comes from.
@@ -492,7 +493,7 @@ var deadline: Date? { get { settings.deadline } set { settings.deadline = newVal
 var launched: Date { get { settings.launched } set { settings.launched = newValue } }
 var outputView: OutputView { get { settings.outputView } set { settings.outputView = newValue } }
 var lastBasicHealth: Double? { get { readerMemory.lastBasicHealth } set { readerMemory.lastBasicHealth = newValue } }
-var lastSeen: (tier: Int, wave: Int, attackSkips: Int, healthSkips: Int)? { get { readerMemory.lastSeen } set { readerMemory.lastSeen = newValue } }
+var lastSeen: (tier: Int, wave: Int, attackSkips: Int?, healthSkips: Int?)? { get { readerMemory.lastSeen } set { readerMemory.lastSeen = newValue } }
 var sequenceMisses: Int { get { readerMemory.sequenceMisses } set { readerMemory.sequenceMisses = newValue } }
 var lastSequenceMissWave: Int? { get { readerMemory.lastSequenceMissWave } set { readerMemory.lastSequenceMissWave = newValue } }
 var lastVoteSaidWave: Int { get { readerMemory.lastVoteSaidWave } set { readerMemory.lastVoteSaidWave = newValue } }

@@ -123,6 +123,10 @@ func median(_ values: [Int]) -> Int? {
 struct PanelGlyphs: Sendable {
     var table: [[GlyphRun]] = [] // twelve enemy rows of five cells
     var footer: [GlyphRun] = [] // active enemies and spawn rate, attack skips, health skips
+    /// Whether the footer has the two skip counters. A Dissonant run without Utility on game build
+    /// 1326 showed neither, nor their labels (out/2026-12-17T14-55-22, all 210 waves): `footer` is
+    /// then the spawn rate alone.
+    var skipsShown = true
     var title: GlyphRun
     /// The columns and the rows of pixels the title is looked for in. The modal draws its title
     /// in the same place on both tabs.
@@ -183,8 +187,23 @@ func panelGlyphs(_ pixels: Pixels) -> PanelGlyphs? {
     var footer: [GlyphRun] = []
     for line in lines[12..<15] {
         let pieces = glyphPieces(pixels, white: false, x: counters..<panel.upperBound, line: line)
-        guard !pieces.isEmpty else { matchFailure = "step 6"; return nil }
         footer.append(GlyphRun(pieces: pieces, top: top(pieces), unit: unit))
+    }
+    // The spawn rate is always there. The two skip counters are there or gone together, with their
+    // labels: a Dissonant run without Utility (game build 1326, 2026-12-17) showed neither, and the
+    // whole panel was refused for it, every wave left to the vote. One counter without the other,
+    // or the counters gone with a label still in sight, is a panel not laid out as expected.
+    guard !footer[0].pieces.isEmpty else { matchFailure = "step 6"; return nil }
+    let counted = footer[1...].filter { !$0.pieces.isEmpty }.count
+    var skipsShown = true
+    if counted == 0 {
+        let labels = (panel.lowerBound + wide * 52 / 100)..<panel.upperBound
+        guard inkLines(pixels, white: true, x: labels, y: lines[13].lowerBound..<lines[14].upperBound).isEmpty else { matchFailure = "step 6"; return nil }
+        skipsShown = false
+        footer = [footer[0]]
+    } else if counted < 2 {
+        matchFailure = "step 6"
+        return nil
     }
     // The title is the first tall white line above the table. The close button to its right is
     // white too, so the last eighth of the panel is left out.
@@ -199,7 +218,7 @@ func panelGlyphs(_ pixels: Pixels) -> PanelGlyphs? {
     let bottom = lines[14].upperBound
     let box = CGRect(x: CGFloat(panel.lowerBound + wide * 12 / 100) / width, y: 1 - CGFloat(bottom) / height,
                      width: CGFloat(wide * 85 / 100) / width, height: CGFloat(bottom - titleLine.lowerBound) / height)
-    return PanelGlyphs(table: table, footer: footer, title: title, titleSpan: titleSpan, titleLine: titleLine, box: box)
+    return PanelGlyphs(table: table, footer: footer, skipsShown: skipsShown, title: title, titleSpan: titleSpan, titleLine: titleLine, box: box)
 }
 
 /// A glyph as the pixels it inks, at the size the game drew it: a window of rows that starts a
@@ -705,8 +724,12 @@ func matchPanel(_ image: CGImage) -> Reading {
         reading.activeEnemies = Int(m[1])
         reading.spawnRate = Int(m[2])
     }
-    reading.attackSkips = Int(value(glyphs.footer[1], "attack skips"))
-    reading.healthSkips = Int(value(glyphs.footer[2], "health skips"))
+    if glyphs.skipsShown {
+        reading.attackSkips = Int(value(glyphs.footer[1], "attack skips"))
+        reading.healthSkips = Int(value(glyphs.footer[2], "health skips"))
+    } else {
+        reading.skipsNotShown = true
+    }
     // "Tier 1 – Wave 5628" has no gaps once cut into glyphs: "Tier1-Wave5628".
     let title = spell(pixels, glyphs.title, with: templates.title, white: true)
     if let m = firstMatch(#"^Tier(\d+)-Wave(\d+)$"#, in: title.text) {
