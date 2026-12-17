@@ -205,6 +205,21 @@ import Testing
     #expect(!refused.found && refused.refused && refused.cardPresets.isEmpty)
 }
 
+/// Whether a battle is on is said as the export says it, and left out where it does not: the agent
+/// takes a tower for idle only on an export that says so.
+@Test func theCatalogSaysWhetherABattleIsOnOnlyWhereTheExportDoes() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appendingPathComponent("tool_export.json").path
+    for (said, expected) in [(true, true), (false, false), (nil, nil)] as [(Bool?, Bool?)] {
+        var export: [String: Any] = ["PresetName": ["Farm"], "CurrentPreset": 0, "VersionNumber": 1320]
+        if let said { export["RoundActiveBool"] = said }
+        try JSONSerialization.data(withJSONObject: export).write(to: URL(fileURLWithPath: path))
+        #expect(exportCatalog(path: path).roundActive == expected)
+    }
+}
+
 /// Whether the tool can enter a tournament is the build's own, and is said whatever the export is:
 /// the agent has it from here when no capture has run since it started.
 @Test func theCatalogSaysATournamentCanBeEnteredWithOrWithoutAnExport() throws {

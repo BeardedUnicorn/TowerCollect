@@ -39,7 +39,8 @@ import {
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
-import { labNews, type Account } from '@towercollect/protocol/account';
+import { boostNews, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
+import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
@@ -64,6 +65,8 @@ export interface Parts {
   toolWaitMs?: number;
   /// How a capture is watched by its heartbeat (rules.ts `stallTimes`).
   stallTimes?: StallTimes;
+  /// How long no battle must have been on to be told (the tests' are short).
+  idleTimes?: IdleTimes;
   /// The tool's terminal viewer: the Mac app's dashboard (macViewer.ts), when there is one.
   terminal?: TerminalViewer;
 }
@@ -196,6 +199,10 @@ export class Agent {
   /// The account as last read from the game's export (readAccount), and whether it could not be, as said.
   private account: Account | null = null;
   private accountUnreadSaid = false;
+  /// The lab speed-ups whose end has been told of.
+  private boostsTold: BoostTold[] = [];
+  /// Since when no battle has been on with no capture running (idle.ts).
+  private idle: Idle = notIdle;
   /// What the Mac runs on, as last read.
   private power: MacPower | null = null;
   /// The capture's last heartbeat (none from a tool that sends none, and none yet from one just
@@ -275,6 +282,7 @@ export class Agent {
       if (this.up && this.known) void this.store.update(branch.agent, { online: true, lastSeen: this.store.stamp });
       this.tellWidget();
       this.tellMac();
+      this.tellBoosts();
     });
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
     // The game writes its export every five minutes while it runs: read again as often.
@@ -437,7 +445,7 @@ export class Agent {
     this.store.onAway(branch.agent, { online: false, away: 'lost', lastSeen: this.store.stamp });
     void this.store.set(branch.agent, {
       online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
-      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null, power: this.power,
+      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null, power: this.power, idleSince: this.idleSince,
     });
     // A note left while the line was down was never taken back: it is too late for it now.
     void this.sweepOutbox();
@@ -484,6 +492,7 @@ export class Agent {
     // The widgets say whether a capture is running: its start and its end go to them at once.
     this.tellWidget(true);
     this.tellMac();
+    if (this.capturing) this.lookIdle({ ageMs: null });
   }
 
   /// What the Mac runs on: Start says on battery that a closed lid stops the farm.
@@ -511,7 +520,7 @@ export class Agent {
     const state: MacAgentState = {
       host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
       tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
-      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, updatedAt: Date.now(),
+      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, updatedAt: Date.now(),
     };
     void this.local.set(macBranch.agent, state);
   }
@@ -551,6 +560,7 @@ export class Agent {
         this.log.warn('agent', 'the game\'s export cannot be read: macOS refuses it (another app\'s data). The Mac app\'s Setup says how to allow it; until then the card presets are known only from a battle.');
       }
     } else this.exportRefusedSaid = false;
+    this.lookIdle({ ageMs: said.ageSeconds == null ? null : said.ageSeconds * 1000, ...(said.roundActive == null ? {} : { battle: said.roundActive }) });
     // (What the tool as built can do is its own word, with or without an export.)
     const news = filled({ ...(said.found ? { cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, tournament: said.tournament ?? null } : {}), tournamentEntry: said.tournamentEntry ?? null });
     if (Object.keys(news).length === 0) return;
@@ -586,6 +596,37 @@ export class Agent {
     this.account = account;
     void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
     void this.store.update(branch.catalog, { account, updatedAt: this.store.stamp });
+    this.tellBoosts();
+  }
+
+  /// The lab speed-ups about to end, told once. Asked every minute: the export they were read from may
+  /// not have changed since, and the hour goes on.
+  private tellBoosts() {
+    const { news, told } = boostNews(this.account, this.boostsTold, Date.now());
+    this.boostsTold = told;
+    if (!news) return;
+    this.log.event('agent', news.body);
+    this.notify(news.title, news.body);
+  }
+
+  /// A capture is running, or on its way.
+  private get capturing(): boolean { return this.tool?.mode === 'capture' || ['starting', 'running', 'stopping'].includes(this.captureState); }
+
+  /// Since when the tower has stood idle, once that has been told.
+  private get idleSince(): number | null { return this.idle.told ? this.idle.since : null; }
+
+  /// What a reading of the export, or a capture, says of whether the tower stands idle: told once.
+  private lookIdle(look: IdleLook) {
+    const before = this.idleSince;
+    const { idle, tell } = idleAfter(this.idle, this.capturing, look, Date.now(), this.parts.idleTimes);
+    this.idle = idle;
+    if (tell) {
+      this.log.event('agent', idleBody(idle.since!));
+      this.notify(idleTitle, idleBody(idle.since!));
+    }
+    if (this.idleSince === before) return;
+    if (this.up && this.known) void this.store.update(branch.agent, { idleSince: this.idleSince });
+    this.tellMac();
   }
 
   // MARK: - Pushes

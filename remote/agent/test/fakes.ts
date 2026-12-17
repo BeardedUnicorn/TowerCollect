@@ -6,6 +6,7 @@ import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
+import type { IdleTimes } from '@towercollect/protocol/idle';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
@@ -192,7 +193,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

@@ -3,6 +3,7 @@
 // work none of it out.
 
 import type { DissonantChoice } from './protocol.ts';
+import { clockOf } from './idle.ts';
 
 /// A lab slot the account has. With no `name` it stands idle.
 export interface AccountLab {
@@ -66,4 +67,36 @@ export function labNews(before: Account | null | undefined, now: Account | null 
     }
   }
   return news;
+}
+
+/// How long before the first of them ends the speed-ups are told of, how far ahead the others are
+/// named with it, how old an export may be and still be gone by, and how far apart two readings may
+/// put one end (each is worked out from its own export's seconds).
+const boostTimes = { aheadMs: 60 * 60_000, withinMs: 8 * 60 * 60_000, freshMs: 60 * 60_000, sameMs: 10 * 60_000 };
+
+/// A speed-up that has been told of: one bought again ends later, and is another.
+export interface BoostTold { slot: number; endsAt: number }
+
+/// The lab speed-ups about to end, told once: an hour before the first, with every other that ends in
+/// the eight hours after, so that a night's five are one message and not five. Nothing on this Mac or
+/// the phone said so until 2026-12-17, when the five of that day were to end between 22:10 and 05:46.
+/// `told` is what was told before; the caller keeps what comes back.
+export function boostNews(account: Account | null | undefined, told: BoostTold[], now: number): { news: LabNews | null; told: BoostTold[] } {
+  const kept = told.filter((each) => each.endsAt > now - boostTimes.sameMs);
+  // (An old export: the game is closed, or played on the phone, where they may have been bought again.)
+  if (!account || now - account.exportedAt > boostTimes.freshMs) return { news: null, told: kept };
+  const ending = (account.labs ?? [])
+    .filter((lab) => lab.name && lab.boost && lab.boostEndsAt != null && lab.boostEndsAt > now && lab.boostEndsAt <= now + boostTimes.withinMs)
+    .map((lab) => ({ slot: lab.slot, name: lab.name!, boost: lab.boost!, endsAt: lab.boostEndsAt! }))
+    .filter((each) => !kept.some((other) => other.slot === each.slot && Math.abs(other.endsAt - each.endsAt) <= boostTimes.sameMs))
+    .sort((a, b) => a.endsAt - b.endsAt);
+  if (ending.length === 0 || ending[0].endsAt > now + boostTimes.aheadMs) return { news: null, told: kept };
+  const one = ending.length === 1;
+  return {
+    news: {
+      title: `TowerCollect: ${one ? 'a lab speed-up ends' : `${ending.length} lab speed-ups end`} soon`,
+      body: `${ending.map((each) => `x${each.boost} on ${each.name} at ${clockOf(each.endsAt)}`).join(', ')}.`,
+    },
+    told: [...kept, ...ending.map(({ slot, endsAt }) => ({ slot, endsAt }))],
+  };
 }

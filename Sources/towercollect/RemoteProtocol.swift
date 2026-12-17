@@ -507,6 +507,9 @@ struct ExportCatalog: Encodable, Equatable {
     /// agent started again with none since had Start refuse every tournament.)
     var tournamentEntry = tournamentEntryKnown
     var gameVersion: Int? = nil
+    /// Whether a battle was on as the export was written, where it says: the agent tells the player
+    /// of a tower that stands idle by it (since 2026-12-17).
+    var roundActive: Bool? = nil
 }
 
 func exportCatalog(path: String?, now: Date = Date()) -> ExportCatalog {
@@ -523,6 +526,7 @@ func exportCatalog(path: String?, now: Date = Date()) -> ExportCatalog {
     said.cardPreset = export.cardPreset
     said.tournament = export.tournaments
     said.gameVersion = export.gameVersion
+    said.roundActive = export.roundActive
     return said
 }
 

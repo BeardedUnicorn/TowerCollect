@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup } from '@testing-library/react';
-import { labNews, type Account } from '@towercollect/protocol/account';
+import { boostNews, labNews, type Account } from '@towercollect/protocol/account';
 import { DissonantWorth, Labs, labsStand, left } from './account';
 
 afterEach(cleanup);
@@ -63,4 +63,26 @@ test('a slot first heard of idle is said, and one known to be is not said again'
   expect(labNews(null, idle).map((each) => each.title)).toEqual(['TowerCollect: a lab slot stands idle']);
   expect(labNews(idle, { ...idle, exportedAt: now + hour })).toEqual([]);
   expect(labNews(account, null)).toEqual([]);
+});
+
+test('the speed-ups about to end are told an hour before the first, all of a night in one, and once', () => {
+  const minute = 60_000;
+  const lab = (slot: number, boost: number, end: number) => ({ slot, name: `Lab ${slot}`, level: 1, boost, boostEndsAt: end });
+  const labs = [lab(1, 2, now + 5 * hour), lab(2, 3, now + 3 * hour), lab(3, 2, now + 11.5 * hour), { slot: 4 }, { slot: 5, name: 'Lab 5', level: 1 }];
+  const of = (at: number, its = labs): Account => ({ exportedAt: at - minute, labs: its });
+  // Three hours before the first, nothing.
+  expect(boostNews(of(now), [], now)).toEqual({ news: null, told: [] });
+  const at = now + 2 * hour;
+  const { news, told } = boostNews(of(at), [], at);
+  expect(news!.title).toBe('TowerCollect: 2 lab speed-ups end soon');
+  // The one that ends first is named first; the third, over eight hours on, waits for its own.
+  expect(news!.body).toMatch(/^x3 on Lab 2 at .+, x2 on Lab 1 at .+\.$/);
+  // Told once, though the next export puts an end a minute later.
+  expect(boostNews(of(at, [lab(1, 2, now + 5 * hour + minute), labs[1]]), told, at + 5 * minute).news).toBeNull();
+  // One bought again ends a day later, and is told of then.
+  const again = of(now + 26 * hour, [lab(2, 3, now + 27 * hour)]);
+  expect(boostNews(again, told, now + 26 * hour).news!.title).toBe('TowerCollect: a lab speed-up ends soon');
+  // An export hours old is not gone by: the game may be played on the phone, and they may have been bought again.
+  expect(boostNews({ exportedAt: now - hour, labs }, [], at).news).toBeNull();
+  expect(boostNews(null, [], now).news).toBeNull();
 });

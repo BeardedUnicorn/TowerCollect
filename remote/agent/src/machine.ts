@@ -67,6 +67,9 @@ export interface ExportCatalog {
   /// before 2026-12-15 does not say).
   tournamentEntry?: boolean;
   gameVersion?: number;
+  /// Whether a battle was on as the export was written (absent where it does not say, and from a
+  /// tool built before 2026-12-17).
+  roundActive?: boolean;
 }
 
 export interface Places {

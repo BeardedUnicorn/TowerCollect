@@ -1031,3 +1031,51 @@ test('a lab that is done is told with what its slot does now, and one swapped by
   await tool.gone();
   await all.agent.leave();
 });
+
+test('a tower that stands idle is told once, and is over with a capture', async () => {
+  const idle = { found: true, refused: false, cardPresets: ['Farm'], ageSeconds: 1, roundActive: false };
+  const all = await anAgent(({ machine }) => { machine.exported = { ...idle, roundActive: true }; }, { idleTimes: { afterMs: 1000, freshMs: 600_000 } });
+  await all.phone(true);
+  const told = () => all.pushed.filter((each) => /idle/.test(each.title ?? '')).length;
+  const look = async (exported: object) => { all.machine.exported = { ...idle, ...exported }; all.agent.toolBuilt(); await pause(10); };
+  // A battle is on; then none, for under the second asked; and an export ten minutes old says nothing.
+  await look({ roundActive: true });
+  await look({ ageSeconds: 0 });
+  await look({ ageSeconds: 4000 });
+  assert.equal(told(), 0);
+  assert.equal(all.store.at('agent/idleSince'), undefined);
+  await look({ ageSeconds: 2 });
+  assert.equal(told(), 1);
+  const since = all.store.at('agent/idleSince') as number;
+  assert.ok(Math.abs(Date.now() - 2000 - since) < 500);
+  assert.match(all.pushed.find((each) => /idle/.test(each.title ?? ''))!.body!, /^No battle has been on since .+, and no capture is running\.$/);
+  await look({ ageSeconds: 3 });
+  assert.equal(told(), 1);
+  // A capture comes: the tower is not idle, whatever the last export said.
+  const tool = await aTool(all.socketFile, 'capture');
+  assert.equal(all.store.at('agent/idleSince'), undefined);
+  await tool.gone();
+  await look({ ageSeconds: 2 });
+  assert.equal(told(), 2);
+  await all.agent.leave();
+});
+
+test('the lab speed-ups about to end are told in one message', async () => {
+  const minute = 60_000, at = Date.now();
+  const all = await anAgent(({ machine }) => {
+    machine.accounts = [
+      { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: at + 900 * minute, boost: 2, boostEndsAt: at + 300 * minute }] },
+      { exportedAt: at + 1, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: at + 900 * minute, boost: 2, boostEndsAt: at + 50 * minute }, { slot: 2, name: 'Health', level: 9, boost: 3, boostEndsAt: at + 400 * minute }] },
+    ];
+  });
+  await all.phone(true);
+  const told = () => all.pushed.filter((each) => /speed-up/.test(each.title ?? ''));
+  assert.equal(told().length, 0);
+  const tool = await aTool(all.socketFile, 'capture');
+  await tool.say({ type: 'event', event: { at, kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
+  await tool.say({ type: 'event', event: { at: at + 1, kind: 'battleEnded', title: 'The battle ended at wave 10' } });
+  assert.deepEqual(told().map((each) => each.title), ['TowerCollect: 2 lab speed-ups end soon']);
+  assert.match(told()[0].body!, /^x2 on Damage at .+, x3 on Health at .+\.$/);
+  await tool.gone();
+  await all.agent.leave();
+});

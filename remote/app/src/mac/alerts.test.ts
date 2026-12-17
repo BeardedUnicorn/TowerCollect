@@ -52,6 +52,23 @@ describe('the Mac app\'s alerts', () => {
   });
 });
 
+describe('the labs and the tower, while the phone link is off', () => {
+  it('says that the tower stands idle, as the agent does', () => {
+    const idle = (since: number | null) => { const now = look({ capture: 'none' }); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, idleSince: since } } }; };
+    expect(alertsBetween(idle(null), idle(5000), 0).map((alert) => alert.title)).toEqual(['TowerCollect: the tower stands idle']);
+    expect(alertsBetween(idle(5000), idle(5000), 0)).toEqual([]);
+    expect(alertsBetween(idle(5000), idle(null), 0)).toEqual([]);
+  });
+
+  it('says once that a speed-up is about to end', () => {
+    const at = 1_800_000_000_000, boosts = { current: [] };
+    const labs = look({}), now = { ...labs, data: { ...labs.data, catalog: { updatedAt: 1, account: { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, boost: 2, boostEndsAt: at + 30 * 60_000 }] } } } };
+    const titles = () => alertsBetween(now, now, 0, { current: null }, at, boosts).map((alert) => alert.title);
+    expect(titles()).toEqual(['TowerCollect: a lab speed-up ends soon']);
+    expect(titles()).toEqual([]);
+  });
+});
+
 describe('a recognition outage', () => {
   const started = (at: number, reason: string): RemoteEvent => ({ at, kind: 'relaunched', title: 'The tool was started again', reason });
   const reading = (part: Parameters<typeof look>[0] = {}) => {

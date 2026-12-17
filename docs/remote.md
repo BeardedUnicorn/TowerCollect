@@ -143,6 +143,13 @@ twenty waves. When the Mac is awake again the tool says how long it slept (`slep
 night of such sleeps, and the Mac app says it where the phone link is off. Start says, on battery, that a closed
 lid stops the farm. The function needs deploying (`firebase deploy --only functions`, in `remote/firebase`).
 
+**A speed-up about to end, and an idle tower** (since 2026-12-17). An hour before the first lab speed-up ends the phone is told,
+with every other that ends in the eight hours after: the five of that day were to end between 22:10 and 05:46. One
+bought again is told of again when its turn comes. And it is told once when no battle has been on in the game for a
+quarter of an hour with no capture running, and Live says since when: on 2026-12-16 the tower stood from 06:59 to 11:35, and all
+that was said was that the capture had stopped. Both go by the game's export, and only by a fresh one: an old one says that the game
+is closed, or played on the phone. The Mac app says both where the phone link is off. Neither taps anything.
+
 **Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
 wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the
 lock screen and with the wave in the status bar (`RunNotification.kt`); before that an ordinary

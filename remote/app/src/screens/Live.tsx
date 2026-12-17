@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DashEvent, DashPanels } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
-import { count, duration, figure, gained, hours, speedText } from '../blocks/format';
+import { count, duration, figure, gained, hours, speedText, when } from '../blocks/format';
 import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { Labs } from '../account';
@@ -193,6 +193,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
               : phase === 'starting' ? 'Waiting for the tool to say where the game is.'
               : agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}
           </p>
+          {!down && phase === 'none' && agent?.idleSince != null && <p className="note">No battle has been on since {when(agent.idleSince).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}.</p>}
           {!down && phase === 'none' && <button type="button" className="button solid" onClick={() => go('start')}>Start a run</button>}
         </section>
       )}

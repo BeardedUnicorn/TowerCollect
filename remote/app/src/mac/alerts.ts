@@ -6,7 +6,8 @@
 import { useEffect, useRef } from 'react';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
-import { labNews } from '@towercollect/protocol/account';
+import { boostNews, labNews, type BoostTold } from '@towercollect/protocol/account';
+import { idleBody, idleTitle } from '@towercollect/protocol/idle';
 import type { RemoteData } from '../remote';
 import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
@@ -16,8 +17,9 @@ export interface Alert { title: string; body: string }
 
 /// The alerts due between two looks at the run: what has changed since the one before. `outage` is the
 /// recognition outage in hand, kept from one asking to the next: it is said as it begins and as it
-/// ends, and the starts inside it are not (`outageNews`, which the phones' alerts go by too).
-export function alertsBetween(before: { data: RemoteData; mac: MacData } | null, now: { data: RemoteData; mac: MacData }, since: number, outage: { current: Outage | null } = { current: null }, at = Date.now()): Alert[] {
+/// ends, and the starts inside it are not (`outageNews`, which the phones' alerts go by too). `boosts`
+/// is the lab speed-ups whose end has been said, kept the same way.
+export function alertsBetween(before: { data: RemoteData; mac: MacData } | null, now: { data: RemoteData; mac: MacData }, since: number, outage: { current: Outage | null } = { current: null }, at = Date.now(), boosts: { current: BoostTold[] } = { current: [] }): Alert[] {
   if (!before) return [];
   const alerts: Alert[] = [];
   const outageSeen = (what: 'failing' | 'relaunched' | 'reading') => {
@@ -44,6 +46,12 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   // (The first account heard of says nothing of what has changed.)
   const account = now.data.catalog?.account;
   if (before.data.catalog?.account && account) alerts.push(...labNews(before.data.catalog.account, account));
+  const ending = boostNews(account, boosts.current, at);
+  boosts.current = ending.told;
+  if (ending.news) alerts.push(ending.news);
+  // (The agent has told of it once, and says since when.)
+  const idle = now.mac.agent?.idleSince;
+  if (idle != null && before.mac.agent && before.mac.agent.idleSince == null) alerts.push({ title: idleTitle, body: idleBody(idle) });
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
   if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
   // (An outage ends with the capture it was in: the next capture's is told afresh.)
@@ -81,6 +89,7 @@ export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) 
   const began = useRef(Date.now());
   const last = useRef<{ data: RemoteData; mac: MacData } | null>(null);
   const outage = useRef<Outage | null>(null);
+  const boosts = useRef<BoostTold[]>([]);
   const menu = menuState(data, mac);
   useEffect(() => {
     if (!inTheApp) return;
@@ -88,7 +97,7 @@ export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) 
   }, [menu.text, menu.line, menu.running, menu.paused, menu.away, inTheApp]);
   useEffect(() => {
     const now = { data, mac };
-    const alerts = alertsBetween(last.current, now, began.current, outage);
+    const alerts = alertsBetween(last.current, now, began.current, outage, Date.now(), boosts);
     last.current = now;
     if (!inTheApp || alerts.length === 0 || mac.agent?.phoneLink.status === 'on') return;
     void import('@tauri-apps/api/core').then(({ invoke }) => {
