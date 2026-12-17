@@ -35,6 +35,27 @@ const madeUpCatalog: Catalog = {
   dissonantPresets: { attack: { upgrades: 'No attack', cards: { in: 'Milestones', equip: ['Health', 'Extra Defense', 'Recovery Package Chance', 'Second Wind', 'Demon Mode', 'Extra Orb', 'Plasma Cannon', 'Slow Aura', 'Wave Skip'] } } },
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
+  account: {
+    exportedAt: now - 120_000, coinsPerDay: 10.7e9,
+    labs: [
+      { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * 3600_000, boost: 2, boostEndsAt: now + 12 * 3600_000 },
+      { slot: 2, name: 'Coins / Kill Bonus', level: 69, endsAt: now + 156 * 3600_000, boost: 2, boostEndsAt: now + 11 * 3600_000 },
+      { slot: 3, name: 'Spotlight Coin Bonus', level: 18, endsAt: now + 216 * 3600_000 },
+      { slot: 4, name: 'Workshop Enhancements', level: 1, endsAt: now + 5.2 * 3600_000, boost: 3, boostEndsAt: now + 16 * 3600_000 },
+      { slot: 5 },
+    ],
+    nextLabs: [
+      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 104, gain: 1.02e9 },
+      { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 440.9e6 },
+      { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6 },
+    ],
+    dissonant: [
+      { tier: 1, tab: 'attack', wave: 2113, boost: 1.89, rows: [{ wave: 2500, gain: 0.17 }, { wave: 3000, gain: 0.4 }, { wave: 3500, gain: 0.66 }] },
+      { tier: 1, tab: 'defense', wave: 0, boost: 1, rows: [{ wave: 1000, gain: 0.24 }, { wave: 1500, gain: 0.49 }, { wave: 2000, gain: 0.8 }] },
+      { tier: 1, tab: 'utility', wave: 3051, boost: 1.84, rows: [{ wave: 3500, gain: 0.13, days: 2.6 }, { wave: 4000, gain: 0.28, days: 1.2 }, { wave: 4500, gain: 0.44, days: 0.8 }] },
+      { tier: 1, tab: 'weapons', wave: 5000, boost: 5 },
+    ],
+  },
 };
 
 const madeUpHistory: RunSummary[] = [

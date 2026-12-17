@@ -89,6 +89,16 @@ shown to be one's own, by the link in an email, before it is let in.
   next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
   For a Dissonant run, Start says the upgrade preset and the cards kept for the tab chosen, which are
   the ones it will have (the catalog's `dissonantPresets`, read from the same file).
+  Under the tab chosen for a Dissonant run it says what the run is worth (since 2026-12-17): the best wave a run
+  without that tab has reached on the tier and the boost it gave, and what reaching each of the next waves would
+  add; for Utility on the tier farmed, also in how many days the coins make up for the farm's battle given up. With **End
+  it now** it says what the battle in hand is earning an hour: a farm earns most in its last waves.
+- **Labs** (on Live, and beside the Mac's dashboard; since 2026-12-17): what each lab slot is at work on, how long it has
+  left with its speed-up counted, which stands idle, and the labs worth most next, by the coins a day they are
+  reckoned to add. The phone is told when a lab is done and what its slot does then, and once of a slot
+  that stands idle. The agent reads them from the game's export every ten minutes, with a capture running or not,
+  by `account.ts`, which asks TheTowerSDK for every figure: the boosts are the game's own formula, the coins a day an
+  estimate from the account's last runs.
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
   its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
   battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells

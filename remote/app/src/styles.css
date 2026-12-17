@@ -448,3 +448,19 @@ button.setting { width: 100%; text-align: left; }
 [data-text='largest'] .totals-card .label { font-size: 10px; }
 [data-text='largest'] .totals-card dd { font-size: 11px; white-space: nowrap; }
 [data-text='largest'] .segments button { font-size: 11px; padding-inline: 2px; }
+
+/* The lab slots, and what a Dissonant run is worth (account.tsx). */
+.labs { display: flex; flex-direction: column; gap: var(--s-3); }
+.labs ul, .dissonant-worth ul { list-style: none; display: flex; flex-direction: column; }
+.labs li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: 7px 0; }
+.labs li + li { border-top: 1px solid var(--line); }
+.labs li > div { min-width: 0; }
+.labs li b { display: block; overflow-wrap: anywhere; }
+.labs li small { color: var(--text-2); font-size: var(--fs-1); }
+.labs li > span { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.labs li.idle b { color: var(--paused); }
+.labs li .coins { color: var(--coins); }
+.labs h4 { font: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.dissonant-worth li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); padding: 3px 0; font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+.dissonant-worth li > span { min-width: 92px; color: var(--text-2); }
+.dissonant-worth li small { color: var(--text-2); font-size: var(--fs-1); }

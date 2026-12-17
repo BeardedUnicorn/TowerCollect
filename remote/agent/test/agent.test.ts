@@ -1006,3 +1006,28 @@ test('what the Mac runs on is told with how the agent stands', async () => {
   assert.deepEqual(store.at('agent/power'), { onBattery: true, charge: 58 });
   await agent.leave();
 });
+
+test('a lab that is done is told with what its slot does now, and one swapped by the player is not', async () => {
+  const minute = 60_000, at = Date.now();
+  const labs = (exportedAt: number, ...slots: Array<[string, number, number] | null>) => ({ exportedAt, labs: slots.map((each, index) => (each ? { slot: index + 1, name: each[0], level: each[1], endsAt: each[2] } : { slot: index + 1 })) });
+  const all = await anAgent(({ machine }) => {
+    machine.accounts = [
+      labs(at, ['Damage', 5, at + 20 * minute], ['Health', 9, at + 5 * minute], ['Coins', 3, at + 900 * minute]),
+      labs(at + 21 * minute, ['Damage', 6, at + 600 * minute], null, ['Game Speed', 7, at + 60 * minute]),
+    ];
+  });
+  await all.phone(true);
+  const tool = await aTool(all.socketFile, 'capture');
+  await tool.say({ type: 'event', event: { at, kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
+  const told = all.pushed.filter((each) => /lab/.test(each.title ?? '')).map((each) => [each.title, each.body]);
+  assert.deepEqual(told, [
+    ['TowerCollect: a lab is done', 'Damage 5 is done. Slot 1 goes on with Damage 6.'],
+    ['TowerCollect: a lab is done', 'Health 9 is done. Slot 2 stands idle.'],
+  ]);
+  assert.equal((all.store.at('catalog/account') as { exportedAt: number }).exportedAt, at + 21 * minute);
+  // The same export again is nothing new; the idle slot was told of.
+  await tool.say({ type: 'event', event: { at: at + 1, kind: 'battleEnded', title: 'The battle ended at wave 10' } });
+  assert.equal(all.pushed.filter((each) => /lab/.test(each.title ?? '')).length, 2);
+  await tool.gone();
+  await all.agent.leave();
+});

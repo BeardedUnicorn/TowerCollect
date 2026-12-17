@@ -1,0 +1,66 @@
+// The lab slots and a Dissonant run's worth, as they are drawn from what the Mac says.
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { labNews, type Account } from '@towercollect/protocol/account';
+import { DissonantWorth, Labs, labsStand, left } from './account';
+
+afterEach(cleanup);
+
+const now = 1_800_000_000_000, hour = 3_600_000;
+const account: Account = {
+  exportedAt: now - 60_000,
+  labs: [
+    { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * hour, boost: 2, boostEndsAt: now + 12 * hour },
+    { slot: 2, name: 'Workshop Enhancements', level: 1, endsAt: now + 5 * hour, boost: 3, boostEndsAt: now - hour },
+  ],
+  nextLabs: [{ name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 230, gain: 1.02e9 }],
+  dissonant: [
+    { tier: 7, tab: 'utility', wave: 2423, boost: 1.572, rows: [{ wave: 2500, gain: 0.0202, days: 16.6 }, { wave: 3000, gain: 0.1623, days: 2.1 }, { wave: 4500, gain: 0.7, days: 0.5 }, { wave: 5000, gain: 0.9142, days: 0.4 }] },
+    { tier: 7, tab: 'weapons', wave: 0, boost: 1.007, rows: [{ wave: 1000, gain: 0.2376 }] },
+    { tier: 7, tab: 'attack', wave: 5000, boost: 5 },
+  ],
+};
+
+test('the labs say closed when the next is done, or that a slot stands idle, and open what each is at', () => {
+  expect(labsStand(account.labs!, now)).toBe('next in 5h 00m');
+  expect(labsStand([...account.labs!, { slot: 3 }], now)).toBe('1 idle');
+  expect(labsStand(account.labs!, now + 6 * hour)).toBe('one is due');
+  expect(left(54 * hour)).toBe('2d 6h');
+  render(<Labs account={account} now={now} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Labs/ }));
+  expect(screen.getByText('Golden Tower Bonus 18')).toBeTruthy();
+  expect(screen.getByText('x2 for 12h 00m')).toBeTruthy();
+  // A speed-up that has ended is none.
+  expect(screen.getByText('no speed-up')).toBeTruthy();
+  expect(screen.getByText('+1.02B a day')).toBeTruthy();
+});
+
+test('with no export read there are no labs to show', () => {
+  const { container } = render(<><Labs account={null} now={now} /><Labs account={{ exportedAt: now }} now={now} /></>);
+  expect(container.textContent).toBe('');
+});
+
+test('a Dissonant run says what it must beat, and what getting further would give', () => {
+  const { container, rerender } = render(<DissonantWorth account={account} tier={7} tab="utility" />);
+  expect(container.textContent).toContain('Best so far: wave 2,423, for x1.57 coins. A run that ends before it adds nothing.');
+  expect(container.textContent).toContain('Wave 3,000+16% coinsmade up for in 2.1 days');
+  expect(container.textContent).toContain('+70% coinsmade up for within a day');
+  rerender(<DissonantWorth account={account} tier={7} tab="weapons" />);
+  expect(container.textContent).toContain('None made without this tab on Tier 7 yet.');
+  rerender(<DissonantWorth account={account} tier={7} tab="attack" />);
+  expect(container.textContent).toContain('Nothing more is gained past wave 5,000.');
+  rerender(<DissonantWorth account={account} tier={9} tab="attack" />);
+  expect(container.textContent).toContain('No Dissonant run has been made on Tier 9 yet');
+  // Which tab "as last time" is, only the game's box says.
+  rerender(<DissonantWorth account={account} tier={7} tab="keep" />);
+  expect(container.textContent).toBe('');
+});
+
+test('a slot first heard of idle is said, and one known to be is not said again', () => {
+  const idle = { exportedAt: now, labs: [{ slot: 1 }] };
+  expect(labNews(null, idle).map((each) => each.title)).toEqual(['TowerCollect: a lab slot stands idle']);
+  expect(labNews(idle, { ...idle, exportedAt: now + hour })).toEqual([]);
+  expect(labNews(account, null)).toEqual([]);
+});

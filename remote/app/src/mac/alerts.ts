@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
+import { labNews } from '@towercollect/protocol/account';
 import type { RemoteData } from '../remote';
 import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
@@ -40,6 +41,9 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
     if (event.reason === 'recognition') outageSeen('relaunched');
     else alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });
   }
+  // (The first account heard of says nothing of what has changed.)
+  const account = now.data.catalog?.account;
+  if (before.data.catalog?.account && account) alerts.push(...labNews(before.data.catalog.account, account));
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
   if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
   // (An outage ends with the capture it was in: the next capture's is told afresh.)

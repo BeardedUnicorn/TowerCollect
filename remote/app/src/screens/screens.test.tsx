@@ -390,3 +390,21 @@ test('Start says on battery that a closed lid stops the farm, and nothing on the
   on({ onBattery: false, charge: 100 });
   expect(screen.queryByText(/on battery/)).toBeNull();
 });
+
+test('Start says what the battle in hand is earning before it is ended, and not where it is left to end', () => {
+  localStorage.setItem('towercollect.startKind', 'battle');
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, coinsPerHour: 9.31e9 } })}><Start /></RemoteContext.Provider>);
+  expect(screen.queryByText(/is earning/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'End it now' }));
+  expect(screen.getByText(/is earning 9\.31B an hour/)).toBeTruthy();
+});
+
+test('Start says under the tab chosen what a Dissonant run is worth', () => {
+  localStorage.setItem('towercollect.startKind', 'dissonant');
+  localStorage.setItem('towercollect.dissonant', 'utility');
+  localStorage.setItem('towercollect.startTier', '7');
+  const account = { exportedAt: now, dissonant: [{ tier: 7, tab: 'utility' as const, wave: 2423, boost: 1.572, rows: [{ wave: 3000, gain: 0.1623, days: 2.1 }] }] };
+  render(<RemoteContext.Provider value={remote({ agent, catalog: { cardPresets: [], cardPreset: null, upgradePresets: [], tier: 7, updatedAt: now, account } })}><Start /></RemoteContext.Provider>);
+  expect(screen.getByText(/Best so far: wave 2,423, for x1\.57 coins/)).toBeTruthy();
+  expect(screen.getByText('+16% coins')).toBeTruthy();
+});

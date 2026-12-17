@@ -39,6 +39,7 @@ import {
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
+import { labNews, type Account } from '@towercollect/protocol/account';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
@@ -192,6 +193,9 @@ export class Agent {
   private outage: Outage | null = null;
   /// When the last sleep of the Mac was heard of (sleep.ts), by the event's own time.
   private sleptAt: number | null = null;
+  /// The account as last read from the game's export (readAccount), and whether it could not be, as said.
+  private account: Account | null = null;
+  private accountUnreadSaid = false;
   /// What the Mac runs on, as last read.
   private power: MacPower | null = null;
   /// The capture's last heartbeat (none from a tool that sends none, and none yet from one just
@@ -275,6 +279,9 @@ export class Agent {
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
     // The game writes its export every five minutes while it runs: read again as often.
     this.every(5 * minute, () => void this.readExport('every five minutes'));
+    // The labs and what is worth doing next: some seconds of reckoning, so half as often.
+    void this.readAccount();
+    this.every(10 * minute, () => void this.readAccount());
     // A capture is watched by its heartbeat: one that stops answering is said, and started again.
     this.every((this.parts.stallTimes ?? stallTimes).everyMs, () => this.watchCapture());
   }
@@ -555,6 +562,30 @@ export class Agent {
     if (!said.found) return;
     const age = said.ageSeconds == null ? '' : `, written ${lasted(said.ageSeconds * 1000)} ago`;
     this.log.say('agent', `the game's export (${why}${age}): card preset ${said.cardPreset ?? 'not said'} of ${said.cardPresets.length}${said.tournament?.league ? `, ${said.tournament.league} league` : ''}`);
+  }
+
+  /// The labs, the Dissonant runs and the labs worth most next, from the game's export by TheTowerSDK
+  /// (`account.ts`). With a capture too: it does not read these. What has become of a lab slot since the
+  /// last reading is told to the phones.
+  private async readAccount() {
+    let account: Account | null;
+    try {
+      account = await this.machine.account();
+    } catch (problem) {
+      // (Said once: with no export yet, or one macOS refuses, every reading fails alike.)
+      if (!this.accountUnreadSaid) this.log.detail('agent', `the labs were not read from the game's export: ${String(problem)}`);
+      this.accountUnreadSaid = true;
+      return;
+    }
+    if (this.left || !account || account.exportedAt === this.account?.exportedAt) return;
+    this.accountUnreadSaid = false;
+    for (const { title, body } of labNews(this.account, account)) {
+      this.log.event('agent', body);
+      this.notify(title, body);
+    }
+    this.account = account;
+    void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
+    void this.store.update(branch.catalog, { account, updatedAt: this.store.stamp });
   }
 
   // MARK: - Pushes
@@ -877,6 +908,8 @@ export class Agent {
   private async tellEvent(event: RemoteEvent) {
     const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');
+    // (The boost of a Dissonant run, and the coins of any, are in the export written at its end.)
+    if (event.kind === 'battleEnded') void this.readAccount();
     if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
     if (event.kind === 'batteryLow') this.notify('TowerCollect: the Mac\'s battery is low', event.title);
     if (event.kind === 'tournamentHeld') this.notify('TowerCollect: the tournament waits', event.title);

@@ -192,7 +192,8 @@ upgrade presets and the generated upgrade table. The tool makes no network reque
 `swift build` and `pnpm install` fetch their packages).
 
 The phone link is the one exception, and only while it is on: the agent sends the run's figures,
-its graphs' data and the summaries of your past runs to a Firebase database, which only the account
+its graphs' data, the summaries of your past runs, and what your labs are at and your Dissonant runs have
+reached (since 2026-12-17) to a Firebase database, which only the account
 you sign in with can read, and whoever owns the Firebase project. No screenshot leaves the Mac.
 With the link off (the Mac app's switch), the agent serves the Mac app on 127.0.0.1 alone, and
 nothing leaves the Mac.

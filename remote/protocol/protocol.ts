@@ -10,6 +10,8 @@
 // dashboard does. In the database a frame is kept as its line of JSON (a string), because the
 // database drops empty lists and would change a frame's shape.
 
+import type { Account } from './account.ts';
+
 /// 2: the agent's own screen is a viewer of its own (`viewer: 'terminal'`, `SocketTerminal`).
 export const remoteProtocolVersion = 2;
 /// The dashboard protocol the frames are of (`dashboardProtocolVersion` in Swift).
@@ -198,6 +200,8 @@ export interface Catalog {
   tournament?: TournamentStanding | null;
   /// Whether the tool can enter a tournament from the game's main menu yet.
   tournamentEntry?: boolean;
+  /// The lab slots, what Dissonant runs have given and would give, and the labs worth most next.
+  account?: Account | null;
   updatedAt: number;
 }
 

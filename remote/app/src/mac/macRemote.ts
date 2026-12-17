@@ -48,7 +48,7 @@ function catalogOf(value: Partial<Catalog> | null): Catalog | null {
   return {
     cardPresets: list(value.cardPresets), cardPreset: value.cardPreset ?? null, upgradePresets: list(value.upgradePresets), dissonantPresets: value.dissonantPresets ?? null,
     tier: value.tier ?? null, updatedAt: value.updatedAt ?? 0,
-    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true,
+    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true, account: value.account ?? null,
   };
 }
 

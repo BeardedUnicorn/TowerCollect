@@ -5,6 +5,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
+import type { Account } from '@towercollect/protocol/account';
 import { cardSwitchSaid, dissonantPresets, lastWords, powerSaid, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
@@ -39,6 +40,8 @@ export interface Machine {
   history(): Promise<RunSummary[]>;
   /// What the game's latest export says of the card presets and tournaments (`--catalog-json`).
   exportCatalog(): Promise<ExportCatalog>;
+  /// The labs, the Dissonant runs and the labs worth most next (`account.ts`, at the root). Rejects with why not.
+  account(): Promise<Account | null>;
   /// What the Mac runs on, or null where the system does not say.
   power(): Promise<MacPower | null>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
@@ -173,6 +176,20 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
           if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
           try {
             done(JSON.parse(stdout) as ExportCatalog);
+          } catch (problem) {
+            fail(problem);
+          }
+        });
+      });
+    },
+
+    // At background priority, as the tool is built: it may run beside a capture.
+    account() {
+      return new Promise((done, fail) => {
+        execFile('/usr/sbin/taskpolicy', ['-b', process.execPath, `${repo}/node_modules/tsx/dist/cli.mjs`, `${repo}/account.ts`], { cwd: repo, timeout: 120_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
+          if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
+          try {
+            done(JSON.parse(stdout) as Account | null);
           } catch (problem) {
             fail(problem);
           }

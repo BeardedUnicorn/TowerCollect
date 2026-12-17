@@ -7,7 +7,8 @@ TypeScript SDK of The Tower's game data and save files. The tool's tables of the
 published [`@beardedunicorn/thetowersdk`](https://www.npmjs.com/package/@beardedunicorn/thetowersdk)
 package, written as JSON by `./capture`: the in-run upgrade table (each upgrade's name, tab, highest
 level and cash prices, `in-run-upgrades.ts`), the perks (`perks.ts`), and the cards and battle
-conditions (`names.ts`). So a value corrected in the SDK reaches the tool with the next `pnpm install`. In the other
+conditions (`names.ts`). The agent asks it what the labs are at and what a Dissonant run is worth (`account.ts`,
+since 2026-12-17). So a value corrected in the SDK reaches the tool with the next `pnpm install`. In the other
 direction, the SDK's Wave Info test fixtures (tiers 1 to 12) were read with TowerCollect.
 
 `pnpm sdk-fixtures` writes those fixtures from runs, in the shape of the SDK's

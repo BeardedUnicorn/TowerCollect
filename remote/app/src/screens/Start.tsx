@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { maxTicketGems, type RemoteStatus, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
-import { count, duration, speedText } from '../blocks/format';
+import { count, duration, figure, speedText } from '../blocks/format';
 import { keptEvent, readUpgradePreset, readWithout } from '../collect';
+import { DissonantWorth } from '../account';
 import { useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
 import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
@@ -155,6 +156,9 @@ export function Start({ onStarted, roomy = false, expect }: {
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
   const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && kind !== 'inHand' && when === 'now';
+  // What the battle in hand is earning: a farm earns most in its last waves (the Tier 7 ones of 2026-12-17
+  // 0.9B an hour over their first 400, and 13.7B over their last), so ending one early costs its best hours.
+  const earning = ending && !now.status?.tournament && now.status?.coinsPerHour ? now.status.coinsPerHour : null;
   // With no capture nothing says whether the game is in a battle: the capture finds it, and ends it.
   const mayEnd = !now.attached && kind !== 'inHand' && when === 'now';
   // Asked first: a battle in hand ended, or one there may be, or gems spent on a ticket.
@@ -250,6 +254,7 @@ export function Start({ onStarted, roomy = false, expect }: {
                 </button>
               ))}
             </div>
+            <DissonantWorth account={catalog?.account} tier={tier} tab={dissonant} />
             {forKinds && (
               <p className="note under">{own
                 ? <>Upgrades: {upgrades}.{own.cards && <> Cards: {own.cards.in} is set first to {own.cards.equip.join(', ')} (as many as there are slots).</>}</>
@@ -262,6 +267,7 @@ export function Start({ onStarted, roomy = false, expect }: {
           <div className="stacked">
             <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
             <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+            {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
           </div>
         )}
 

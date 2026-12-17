@@ -5,6 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
+import type { Account } from '@towercollect/protocol/account';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
@@ -161,6 +162,9 @@ export class FakeMachine implements Machine {
     if (this.historyMs > 0) await pause(this.historyMs);
     return runs;
   }
+  /// What the export says of the labs and the Dissonant runs (account.ts): none to be read until one is given.
+  accounts: Account[] = [];
+  async account() { const next = this.accounts.length > 1 ? this.accounts.shift()! : this.accounts[0]; if (!next) throw new Error('no export of the game was found'); return structuredClone(next); }
   powered: MacPower | null = { onBattery: false, charge: 100 };
   async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }

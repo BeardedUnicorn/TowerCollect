@@ -249,9 +249,10 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `sdk-check.ts` | Puts a run's figures beside what TheTowerSDK predicts for them (`pnpm sdk-check`). |
 | `workshop-check.ts` | Puts a Workshop survey beside TheTowerSDK (`pnpm workshop-check`): max levels, prices, values, weapon stone prices and values. |
 | `sdk-compare.ts` | What the two checks share: a figure as the screen writes it, whether a prediction is it, and the account a Workshop row is worked out with. |
+| `account.ts` | What the account has under way and what is worth doing next, from the game's export by TheTowerSDK: the lab slots, the Dissonant runs' boosts, the labs worth most. The agent runs it (`machine.ts` `account`) and keeps its answer in the catalog. |
 | `run-battles.ts` | Which battle each event of a run is of, for the two above: by time, for a run whose events do not name every battle its readings have. |
 | `tools/check.sh`, `tools/capture-loop-test.sh` | Every check, one after another (`pnpm check`); `./capture`'s restart loop against a stand-in tool. |
-| `remote/protocol/` | `protocol.ts`: the shapes the agent and the apps share. `days.ts`: the runs by the day. `outage.ts`: when a recognition outage is said. `fixtures/`: kept lines the Swift tests and the others both read. |
+| `remote/protocol/` | `protocol.ts`: the shapes the agent and the apps share. `days.ts`: the runs by the day. `outage.ts`: when a recognition outage is said. `sleep.ts`: when a sleep of the Mac is. `account.ts`: the labs and Dissonant runs, and when a lab is news. `fixtures/`: kept lines the Swift tests and the others both read. |
 | `remote/agent/` | The Mac agent (Node, TypeScript): `agent.ts`, its rules (`rules.ts`), the tool's socket, the Mac app's link, the phone link. |
 | `remote/app/` | The Mac app and the Android app (Tauri, React): `src/mac` the window, `src/screens` the phone, `src/blocks` what both draw frames with, `src-tauri` the app's own side. |
-| `remote/firebase/` | The database's rules and the function that sends a phone its alerts. |
+| `remote/firebase/` | The database's rules, the function that sends a phone its alerts (`deliver.js`), and the one that tells it the Mac is gone (`gone.js`). |

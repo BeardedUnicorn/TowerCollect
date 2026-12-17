@@ -285,7 +285,8 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
     /// Each weapon's line is perk 11 and that weapon, and none is near enough another perk to be it.
     @Test(.enabled(if: fullCatalog != nil)) func everyUnlockLineOfTheSDKsIsItsWeapon() throws {
         let full = try #require(fullCatalog)
-        #expect(full.unlocks.count == 9)
+        // (Ten since game v30, with The Dome: TheTowerSDK 4.3.0.)
+        #expect(full.unlocks.count == 10 && full.match("The Dome unlocked").unlock?.ultimateWeaponIndex == 9)
         for unlock in full.unlocks {
             let match = full.match(unlock.text)
             #expect(match.perk?.index == 11 && match.unlock == unlock, "\(unlock.text)")
