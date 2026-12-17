@@ -136,6 +136,7 @@ What stands between a misread screen and a tap that costs something:
 | A card in the player's presets | Only with the Dissonant run's own preset seen in use in the same look, under the INVENTORY heading, once, its tick looked at after. | `CardLoadout.swift` `equipCards` |
 | A card in a battle | Only where the upgrade preset asks, with no boss bar on two looks of the paused battle, both cards seen as they should be, written down first to be put back; each tapped once. | `CardSwap.swift` `swapCardsPaused`, `swapCards` |
 | The Workshop survey | A verdict for each tap, with zones nothing may tap. | `WorkshopGuard.swift` |
+| A Workshop preset | Only with no battle in hand (the main menu looked at first), on the button of that name read on the look just taken, through the Workshop's guard (the presets' row is a zone no other tap reaches), with exactly one button edged green; twice at most. | `WorkshopPresets.swift` `workshopPresetStep`; `WorkshopGuard.swift` |
 | A start after a crash | What the options asked for once is not done again. | `Options.swift` `optionsOnRelaunch`; `RunLibrary.swift` `doneBefore` |
 | A count of clicks | Forty at the most, whatever figure it was worked out from. | `GameWindow.swift` `burstLimit` |
 
@@ -216,6 +217,7 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `UpgradeInfoPopUp.swift` | An upgrade's info pop-up (a tap on a card's name): its level, max level and OTHER DETAILS read, logged and closed. |
 | `WorkshopPage.swift`, `WorkshopUltimate.swift` | `--workshop-survey`: the Workshop page read (its tabs, cards, prices, the multiplier, the locked groups' buttons), and the Ultimate tab and a weapon's info. |
 | `WorkshopGuard.swift` | What the Workshop survey may tap: the purposes, the zones nothing may tap, the verdict, and the checks that nothing was bought. |
+| `WorkshopPresets.swift` | The Workshop preset switched from the apps and by `--workshop-preset`: its buttons' green edge, the switch from a home screen, the one waiting for the main menu, and the levels a switch leaves until the next export. |
 | `WorkshopSurvey.swift` | The Workshop survey itself, the way its looks are read, and `--workshop-read`. |
 | `RoundStats.swift` | ROUND STATS at a battle's end. |
 | `CoinBonuses.swift` | The coin multiplier beside the tile, and the All Coins Bonuses pop-up read at the set-up. |

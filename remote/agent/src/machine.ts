@@ -7,7 +7,7 @@ import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
 import type { ChangesAt } from '@towercollect/protocol/changes';
-import { cardSwitchSaid, dissonantPresets, lastWords, powerSaid, presetNames } from './rules.ts';
+import { cardSwitchSaid, dissonantPresets, workshopSwitchSaid, lastWords, powerSaid, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
 export interface Ended {
@@ -60,6 +60,8 @@ export interface Machine {
   openGame(): void;
   /// Runs the tool once to switch the game's card preset at its main menu.
   switchCards(name: string): Promise<{ done: boolean; message: string; cardPreset?: string; presets: string[] }>;
+  /// Runs the tool once to switch the game's Workshop preset, with no battle in hand.
+  switchWorkshop(name: string): Promise<{ done: boolean; message: string; workshopPreset?: string; presets: string[] }>;
 }
 
 /// The tool's --catalog-json: the export it would read, and what it says. `refused`: the export is
@@ -71,6 +73,9 @@ export interface ExportCatalog {
   ageSeconds?: number;
   cardPresets: string[];
   cardPreset?: string;
+  /// The Workshop presets with levels kept, and the one in use (a tool built before 2026-12-17 does not say).
+  workshopPresets?: string[];
+  workshopPreset?: string;
   tournament?: TournamentStanding;
   /// Whether the tool as built can enter a tournament: said with no export too (a tool built
   /// before 2026-12-15 does not say).
@@ -303,6 +308,18 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
         execFile(binary, ['--card-preset', name], { cwd: repo, timeout: 60_000, maxBuffer: 1 << 20 }, (error, stdout) => {
           const said = cardSwitchSaid(String(stdout));
           // The tool ends with a status when the switch was not made: what it printed says why.
+          if (error && said.message === 'the tool did not say how the switch went') said.message = error.message.split('\n')[0];
+          done(said);
+        });
+      });
+    },
+
+    switchWorkshop(name) {
+      const binary = toolBinary(repo);
+      if (!binary) return Promise.resolve({ done: false, message: notBuilt, presets: [] });
+      return new Promise((done) => {
+        execFile(binary, ['--workshop-preset', name], { cwd: repo, timeout: 60_000, maxBuffer: 1 << 20 }, (error, stdout) => {
+          const said = workshopSwitchSaid(String(stdout));
           if (error && said.message === 'the tool did not say how the switch went') said.message = error.message.split('\n')[0];
           done(said);
         });

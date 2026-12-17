@@ -24,6 +24,9 @@ enum UpgradeTab: String, CaseIterable, Sendable, Comparable {
     /// upgrades are kept off (the Free Upgrades card's mastery).
     var levelsField: String { ["attack": "UpgradeLevel", "defense": "UpgradeDefenseLevel", "utility": "UpgradeUtilityLevel"][rawValue]! }
     var workshopField: String { ["attack": "UpgradeWorkshopLevel", "defense": "UpgradeWorkshopDefenseLevel", "utility": "UpgradeWorkshopUtilityLevel"][rawValue]! }
+    /// Every Workshop preset's levels, flat: preset p's stat s at p times the workshop list's length
+    /// plus s (the SDK's `normalizePresetLevelMatrix`; 100 entries to a 20-long list on 2026-12-17).
+    var presetWorkshopField: String { "Preset" + workshopField }
     var lockedFromFreeField: String { ["attack": "UpgradesLockedFreeUpgrades", "defense": "UpgradesDefenseLockedFreeUpgrades", "utility": "UpgradesUtilityLockedFreeUpgrades"][rawValue]! }
     var freeThisRoundField: String { "Free\(rawValue.prefix(1).uppercased() + rawValue.dropFirst())UpgradesThisRound" }
 }
@@ -355,6 +358,12 @@ struct GameExport: Sendable {
     var saysDissonance = false
     /// Whether it says the run is a Dissonant one, whichever tab it goes without.
     var dissonanceOn = false
+    /// The Workshop presets' names in the game's order ("Farm", "Dissonant", "Preset 3", …), the one
+    /// in use, and each preset's levels by tab (`WorkshopPresetName`, `CurrentWorkshopPreset`, the
+    /// `PresetUpgradeWorkshop…` arrays). Since v29 a preset is switched on the Workshop page, for coins.
+    var workshopPresetNames: [String] = []
+    var workshopPreset: String? = nil
+    var workshopPresetLevels: [[UpgradeTab: [Int]]] = []
     /// The name of the card preset in use ("Farm").
     var cardPreset: String? = nil
     /// Every card preset's name, in the game's order.
@@ -417,6 +426,24 @@ struct GameExport: Sendable {
 
     func workshopLevel(_ key: UpgradeKey) -> Int {
         workshop[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil } ?? 0
+    }
+
+    /// The Workshop presets the apps offer: those with levels kept. The game names five slots
+    /// whether or not they are unlocked ("Preset 3" to "Preset 5" on 2026-12-17, with only Farm and
+    /// Dissonant on the page), and a slot never saved keeps nothing but zeros, as the SDK's
+    /// `presetHasStoredSnapshot` judges. The page's own buttons have the last word at a switch.
+    var workshopPresetsSaved: [String] {
+        workshopPresetNames.enumerated().compactMap { index, name in
+            guard index < workshopPresetLevels.count else { return nil }
+            return workshopPresetLevels[index].values.contains { $0.contains { $0 > 0 } } ? name : nil
+        }
+    }
+
+    /// A Workshop preset's levels by name, as the export keeps them; nil for a name it does not have.
+    func workshopLevels(ofPreset name: String) -> [UpgradeTab: [Int]]? {
+        guard let index = workshopPresetNames.firstIndex(where: { presetNameKey($0) == presetNameKey(name) }),
+              index < workshopPresetLevels.count, !workshopPresetLevels[index].isEmpty else { return nil }
+        return workshopPresetLevels[index]
     }
     func runLevel(_ key: UpgradeKey) -> Int? {
         levels[key.tab].flatMap { key.index < $0.count ? $0[key.index] : nil }
@@ -507,6 +534,22 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     if let mastery = field(root, "CardMasteryUnlocked") as? [Any] { export.cardsMastery = mastery.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
     if let levels = field(root, "EnhancementUtilityLevel") as? [Any] { export.utilityEnhancements = levels.map { number($0).map { Int($0) } ?? 0 } }
+    if let names = field(root, "WorkshopPresetName") as? [Any] {
+        export.workshopPresetNames = names.map { ($0 as? String ?? "").trimmingCharacters(in: .whitespaces) }
+        if let current = number(field(root, "CurrentWorkshopPreset")).map({ Int($0) }), current >= 0, current < names.count {
+            export.workshopPreset = export.workshopPresetNames[current]
+        }
+        var presets = Array(repeating: [UpgradeTab: [Int]](), count: names.count)
+        for tab in UpgradeTab.allCases {
+            guard let width = export.workshop[tab]?.count, width > 0,
+                  let flat = field(root, tab.presetWorkshopField) as? [Any], flat.count % width == 0 else { continue }
+            let levels = flat.map { number($0).map { Int($0) } ?? 0 }
+            for preset in 0..<min(names.count, levels.count / width) {
+                presets[preset][tab] = Array(levels[(preset * width)..<((preset + 1) * width)])
+            }
+        }
+        export.workshopPresetLevels = presets
+    }
     if let names = field(root, "PresetName") as? [Any] {
         export.cardPresetNames = names.compactMap { $0 as? String }
         if let current = number(field(root, "CurrentPreset")).map({ Int($0) }), current >= 0, current < names.count {

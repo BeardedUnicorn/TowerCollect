@@ -323,6 +323,25 @@ test('a start is refused while the card preset is being switched with no capture
   await agent.leave();
 });
 
+test('the Workshop preset is switched with no capture, one switch at a time, and no start meanwhile', async () => {
+  const { agent, machine, tap, command } = await anAgentOnTheMac();
+  let release: () => void = () => {};
+  machine.switchWorkshop = () => new Promise((done) => { release = () => done({ done: true, message: 'the game is on the Workshop preset Dissonant', workshopPreset: 'Dissonant', presets: ['Farm', 'Dissonant'] }); });
+  const switching = await tap('setWorkshopPreset', { name: 'Dissonant' });
+  assert.equal(command(switching).state, 'running');
+  const cards = await tap('setCardPreset', { name: 'Push' });
+  assert.equal(command(cards).state, 'failed');
+  assert.match(command(cards).message ?? '', /Workshop preset is being switched/);
+  const start = await tap('startRun', { tier: 7, on: true });
+  assert.match(command(start).message ?? '', /Workshop preset is being switched/);
+  assert.equal(machine.captures.length, 0);
+  release();
+  await pause(10);
+  assert.equal(command(switching).state, 'done');
+  assert.equal(command(switching).message, 'the game is on the Workshop preset Dissonant');
+  await agent.leave();
+});
+
 test('a phone\'s command is answered in the database, and the Mac app\'s on this Mac', async () => {
   const { agent, local, tap, command, socketFile } = await anAgentOnTheMac();
   const store = new FakeStore();

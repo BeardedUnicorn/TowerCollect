@@ -51,6 +51,9 @@ enum WorkshopLayout {
     static let stonesAcross = 0.58...0.86
     /// "WORKSHOP" (0.100 down, 0.134 across) and Respec (0.895 across) on the line under it.
     static let headerDown = 0.08...0.12
+    /// The Workshop presets' buttons, one row under it: their names 0.154 down, Farm 0.25 across and
+    /// Dissonant 0.75 with two (workshop.png, 2026-12-07). Each button runs from 0.127 to 0.175 down.
+    static let presetsDown = 0.135...0.175
     /// The tab's heading is the only "… UPGRADES" this high (the battle's is at 0.64).
     static let headingAtMost = 0.30
     /// The list shows from under the heading's bar (a card higher is cut) to the tab icons.
@@ -231,6 +234,17 @@ struct WorkshopUnlock: Sendable, Equatable {
     var down: Double
 }
 
+/// A Workshop preset's button, by its name: where its words are, and the box they take up.
+struct WorkshopPresetButton: Sendable, Equatable {
+    var name: String
+    var across: Double
+    var down: Double
+    var left: Double
+    var right: Double
+    /// Its words' box, as the recogniser gives one (origin bottom left).
+    var box: CGRect
+}
+
 /// What a look shows of the Workshop.
 struct WorkshopPageView: Sendable {
     /// "WORKSHOP" is written at the top (it is not, dimmed, under a pop-up).
@@ -246,6 +260,8 @@ struct WorkshopPageView: Sendable {
     var choicesDown: Double? = nil
     var topBar = WorkshopTopBar()
     var respec: (across: Double, down: Double)? = nil
+    /// The Workshop presets' buttons, left to right, by the words in them.
+    var presets: [WorkshopPresetButton] = []
     var cards: [WorkshopCard] = []
     var unlocks: [WorkshopUnlock] = []
     var ultimate: UltimateTabView? = nil
@@ -259,6 +275,24 @@ func readWorkshopPage(_ words: [Word]) -> WorkshopPageView {
     page.isWorkshop = spots.contains { $0.text.uppercased() == "WORKSHOP" && WorkshopLayout.headerDown.contains($0.down) && $0.across < 0.4 }
     if let respec = spots.first(where: { $0.text.lowercased() == "respec" && WorkshopLayout.headerDown.contains($0.down) }) {
         page.respec = (respec.across, respec.down)
+    }
+    // A name of two words ("Preset 3") is read as one word or two: the words of a line within a
+    // button's width are one name.
+    if page.isWorkshop {
+        let row = spots.filter { WorkshopLayout.presetsDown.contains($0.down) && !$0.text.isEmpty }
+        for line in spotLines(row, tolerance: 0.015) {
+            var groups: [[WorkshopSpot]] = []
+            for spot in line {
+                if let last = groups.last?.last, spot.left - last.right < 0.03 { groups[groups.count - 1].append(spot) } else { groups.append([spot]) }
+            }
+            // (A name has a letter: "3" alone is the end of "Preset 3", read apart and too far off.)
+            for group in groups where group.contains(where: { $0.text.contains(where: \.isLetter) }) {
+                let box = group.map(\.word.box).reduce(group[0].word.box) { $0.union($1) }
+                page.presets.append(WorkshopPresetButton(name: group.map(\.text).joined(separator: " "), across: Double(box.midX), down: Double(1 - box.midY),
+                                                         left: Double(box.minX), right: Double(box.maxX), box: box))
+            }
+        }
+        page.presets.sort { $0.across < $1.across }
     }
     if let heading = spots.first(where: { $0.down < WorkshopLayout.headingAtMost && firstMatch(#"^(ATTACK|DEFENSE|UTILITY|ULTIMATE)\s*UPGRADES$"#, in: $0.text) != nil }) {
         page.headingDown = heading.down

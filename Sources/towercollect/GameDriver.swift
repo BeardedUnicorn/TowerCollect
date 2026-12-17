@@ -1161,9 +1161,9 @@ func restartBattle() -> Bool {
     // (A Dissonant run is started from the main menu: RETRY is not known to keep the kind.)
     // (So is one after a battle a card was swapped in: RETRY would start it on the swapped cards.)
     // (And so is the usual battle after a Dissonant run, its tier known or not.)
-    if !left, atMenu || dissonantMade || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil || cardsSwapped() != nil {
-        // Asked for from the phone: another tier, or another card preset, and both are the main
-        // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
+    if !left, atMenu || dissonantMade || driver.nextTier != nil || driver.nextCards != nil || driver.nextWorkshop != nil || options.dissonant != nil || cardsSwapped() != nil {
+        // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
+        // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).
         let tier = driver.nextTier, cards = driver.nextCards
         driver.nextTier = nil
@@ -1174,6 +1174,7 @@ func restartBattle() -> Bool {
             let outcome = switchCardPresetAtHome(cards)
             print(timePrefix(stamp()) + paint("cards: " + (outcome.message ?? cards), outcome.done ? .dim : .yellow))
         }
+        _ = takeWorkshopNext()
         options.autoStart = true
         options.tier = tier
         by = tier.map { "BATTLE on Tier \($0)" } ?? "BATTLE"

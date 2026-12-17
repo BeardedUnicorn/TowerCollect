@@ -18,7 +18,7 @@ let sent = 0;
 const madeUp: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 446.51e6, wavesPerHour: 450,
-  gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
+  gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', workshopPreset: 'Farm', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
   recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, gems: true, demon: true, buying: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
 
@@ -31,7 +31,7 @@ const madeUpWidget: WidgetSummary = {
 };
 
 const madeUpCatalog: Catalog = {
-  cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', upgradePresets: ['Farming', 'Push', 'No attack'], tier: 1, updatedAt: now,
+  cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: ['Farming', 'Push', 'No attack'], tier: 1, updatedAt: now,
   dissonantPresets: { attack: { upgrades: 'No attack', cards: { in: 'Milestones', equip: ['Health', 'Extra Defense', 'Recovery Package Chance', 'Second Wind', 'Demon Mode', 'Extra Orb', 'Plasma Cannon', 'Slow Aura', 'Wave Skip'] } } },
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
@@ -124,6 +124,8 @@ export function useFixtureRemote(scene = 'running'): Remote {
       setTimeout(() => {
         if (type === 'setCardPreset') setLive((before) => ({ ...before, cardPresetNext: args?.name ?? null }));
         if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
+        if (type === 'setWorkshopPreset') setLive((before) => ({ ...before, workshopPresetNext: args?.name ?? null }));
+        if (type === 'setWorkshopPreset') return step('done', 'the Workshop preset is changed only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
         step('done');
         if (type === 'stopTool') setStopped(true);
         // (`start` is every kind of start; the other two are an older app's.)

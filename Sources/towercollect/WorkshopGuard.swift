@@ -10,6 +10,12 @@
 // choices, the bottom bar's battle and workshop icons, and the blank margin left of the cards (to
 // close a pop-up, and to drag the list): each only where it was read on the look the tap is aimed
 // from, and never within reach of a figure, a Max, or a button that buys.
+//
+// A switch of the Workshop preset (since 2026-12-17, asked for from the apps) taps one more thing: a
+// preset's button, by the name read in it on the look the tap is aimed from. It can spend coins (v29's
+// notes say it is free; the game asked 1.09B more than there were on 2026-12-17: WorkshopPresets.swift),
+// and the presets' row is a zone of its own,
+// which only that purpose may reach; the top bar over it and Respec stay out of reach of every tap.
 
 import Foundation
 
@@ -27,6 +33,8 @@ enum WorkshopTapPurpose: Equatable, Sendable, CustomStringConvertible {
     case closePopUp
     /// Either end of a drag of the list, in the margin.
     case drag
+    /// A Workshop preset's button, by its name (WorkshopPresets.swift). Never a survey's tap.
+    case preset(String)
 
     var description: String {
         switch self {
@@ -39,6 +47,7 @@ enum WorkshopTapPurpose: Equatable, Sendable, CustomStringConvertible {
         case .weaponIcon(let name): return "the drawing of \(name)"
         case .closePopUp: return "the margin (to close the pop-up)"
         case .drag: return "the margin (to drag the list)"
+        case .preset(let name): return "the Workshop preset \(name)"
         }
     }
 }
@@ -78,7 +87,8 @@ struct WorkshopTapVerdict: Equatable, Sendable {
 /// the New Ultimate Weapon button and each weapon's boxes.
 func workshopForbiddenZones(_ words: [Word], page: WorkshopPageView) -> [ForbiddenZone] {
     var zones = [
-        ForbiddenZone(what: "the top bar, Respec and the workshop presets", across: 0...1, down: 0...0.205),
+        ForbiddenZone(what: "the top bar and Respec", across: 0...1, down: 0...0.125),
+        ForbiddenZone(what: "the workshop presets", across: 0...1, down: 0.125...0.205),
         ForbiddenZone(what: "the tab icons", across: 0...1, down: WorkshopLayout.tabBand),
         ForbiddenZone(what: "the bottom bar", across: 0...1, down: WorkshopLayout.navBand),
     ]
@@ -174,12 +184,23 @@ func workshopTapVerdict(_ purpose: WorkshopTapPurpose, at point: (across: Double
         guard point.across <= 0.07, ((WorkshopLayout.listTop + 0.02)...(WorkshopLayout.listBottom - 0.02)).contains(point.down) else {
             return .refused("not in the margin beside the list")
         }
+    case .preset(let name):
+        guard context == .workshop, page.isWorkshop else { return .refused("a Workshop preset is only tapped on the Workshop, with nothing over it") }
+        guard let button = page.presets.first(where: { presetNameKey($0.name) == presetNameKey(name) }) else {
+            return .refused("no Workshop preset named \(name) was read")
+        }
+        let top = Double(1 - button.box.maxY), bottom = Double(1 - button.box.minY)
+        guard ((button.left - 0.005)...(button.right + 0.005)).contains(point.across), ((top - 0.005)...(bottom + 0.005)).contains(point.down),
+              WorkshopLayout.presetsDown.contains(point.down) else {
+            return .refused("not on the name of the Workshop preset \(name)")
+        }
     }
     // Clear of everything that buys or leaves (the purpose's own band aside: a tab icon is in the
     // tab icons', the bottom bar's icons in its).
     for zone in zones where zone.contains(point) {
         if case .tab = purpose, zone.what == "the tab icons" { continue }
         if purpose == .navWorkshop || purpose == .navHome, zone.what == "the bottom bar" { continue }
+        if case .preset = purpose, zone.what == "the workshop presets" { continue }
         return .refused("it is on \(zone.what)")
     }
     return WorkshopTapVerdict(allowed: true, why: "")

@@ -21,6 +21,10 @@ export function Presets({ roomy = false }: {
   // With no capture the status is the last run's: the catalog has what the game is on now.
   const cardNow = (running ? status?.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset) ?? null;
   const cardNext = running && status?.cardPresetNext && status.cardPresetNext !== cardNow ? status.cardPresetNext : null;
+  // The Workshop's, the same way (since 2026-12-17).
+  const workshops = catalog?.workshopPresets ?? [];
+  const workshopNow = (running ? status?.workshopPreset ?? catalog?.workshopPreset : catalog?.workshopPreset ?? status?.workshopPreset) ?? null;
+  const workshopNext = running && status?.workshopPresetNext && status.workshopPresetNext !== workshopNow ? status.workshopPresetNext : null;
   const pending = (type: string, name: string) => data.commands.some((command) => command.type === type && command.args?.name === name && stillWaiting(command));
 
   // What the run does in the game. With a capture running the tool says what it does, and a
@@ -77,6 +81,26 @@ export function Presets({ roomy = false }: {
           )}
           {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its cards are yours to change.</Notice>}
         </Fold>
+
+        {workshops.length > 0 && (
+          <Fold startOpen={roomy} label="Workshop" value={(workshopNow ?? '–') + (workshopNext ? ` → ${workshopNext}` : '')}>
+            <p className="note">{running
+              ? 'The Workshop preset is changed only between battles: one you choose now is taken at the main menu before the next.'
+              : 'The Mac changes it on the game\'s Workshop page, so the game has to be open with no battle in progress.'}</p>
+            <ul className="choices workshops">
+              {workshops.map((name) => (
+                <li key={name}>
+                  <button type="button" className={name === workshopNow ? 'chosen' : name === workshopNext ? 'waiting' : ''} aria-pressed={name === workshopNow} disabled={!now.online || name === workshopNow || name === workshopNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => actions.send('setWorkshopPreset', { name })}>
+                    <i />
+                    <span>{name}</span>
+                    <em className={name === workshopNext ? 'next' : ''}>{name === workshopNow ? 'in use' : name === workshopNext ? 'next battle' : pending('setWorkshopPreset', name) ? 'asking…' : ''}</em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {running && status?.tournament && <Notice tone="info">A tournament battle is in hand: its Workshop is yours to change.</Notice>}
+          </Fold>
+        )}
 
         <Fold startOpen={roomy} label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
           <p className="note">What the tool buys in a battle. "auto" follows the card preset.{forDissonant ? ' A Dissonant run has its own for the tab it goes without, whatever is chosen here.' : ''}</p>

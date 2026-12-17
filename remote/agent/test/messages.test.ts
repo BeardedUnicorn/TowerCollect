@@ -31,7 +31,7 @@ test('its hello and its status have only the fields the agent knows them by', ()
 
 test('its events have only the fields the agent knows, and a start again says why', () => {
   const events = of('event').map((message) => message.event as Record<string, unknown>);
-  assert.equal(events.length, 4);
+  assert.equal(events.length, 5);
   for (const event of events) {
     assert.deepEqual(unknown(event, remoteEventFields), []);
     assert.equal(typeof event.at, 'number');
@@ -47,4 +47,12 @@ test('a reply says which command it is of, and a heartbeat how old the capture t
   assert.deepEqual(of('beat')[0], { type: 'beat', loopAge: 0.4 });
   const catalog = of('catalog')[0];
   assert.deepEqual(catalog.cardPresets, ['Farm', 'Push']);
+  // The Workshop's presets (since 2026-12-17): the catalog's, and the run's in use and waiting.
+  assert.deepEqual(catalog.workshopPresets, ['Farm', 'Dissonant']);
+  assert.equal(catalog.workshopPreset, 'Farm');
+  const status = of('remoteStatus')[0].status as Record<string, unknown>;
+  assert.equal(status.workshopPreset, 'Farm');
+  assert.equal(status.workshopPresetNext, 'Dissonant');
+  const events = of('event').map((message) => message.event as Record<string, unknown>);
+  assert.equal(events.find((event) => event.kind === 'workshopPreset')?.title, 'The Workshop preset was changed to Dissonant');
 });

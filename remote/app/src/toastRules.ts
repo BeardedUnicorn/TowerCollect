@@ -21,7 +21,7 @@ export interface Toast {
 
 const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
-  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
+  setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setWorkshopPreset: 'Workshop preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
 };
 
@@ -32,7 +32,7 @@ export function describe(command: SentCommand): string {
     case 'setSpeed': return `${names.setSpeed} ${args.speed != null ? speedText(args.speed) : ''}`.trim();
     case 'setAutoRestart': return `${names.setAutoRestart} ${args.on ? 'on' : 'off'}`;
     case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
-    case 'setUpgradePreset': case 'setCardPreset': return `${names[command.type]}: ${args.name}`;
+    case 'setUpgradePreset': case 'setCardPreset': case 'setWorkshopPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
       : args.kind === 'tournament' ? (args.when === 'now' ? 'Enter the tournament' : 'Next: the tournament')

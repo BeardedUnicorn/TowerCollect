@@ -350,17 +350,18 @@ func dissonantCardsNote() -> String? {
 }
 
 /// When a run stops on the box a battle ended on: the game is left at its main menu, and a card
-/// preset that was waiting for the main menu is taken there. (A tournament's box is the
+/// preset or a Workshop preset that was waiting for the main menu is taken there. (A tournament's box is the
 /// player's to close.) What was done, in words, or nil when there was nothing to do.
 func leaveForHome() -> String? {
     guard options.stats, driver.screenSeen == .battleEnded || (driver.screenSeen == .mainMenu && driver.endedByTool), !driver.tournament.isTournament, !stopRequested else { return nil }
     if let why = goToHomeTab(.battle).why { return "the game was not taken to its main menu: \(why)" }
     _ = undoCardSwap()
-    guard let cards = driver.nextCards else { return "the game is at its main menu" }
+    let workshop = takeWorkshopNext().map { "; workshop: " + $0 } ?? ""
+    guard let cards = driver.nextCards else { return "the game is at its main menu" + workshop }
     driver.nextCards = nil
     remoteFacts.withLock { $0.cardPresetNext = nil }
     let outcome = switchCardPresetAtHome(cards, stopping: true)
-    return "the game is at its main menu; cards: " + (outcome.message ?? cards)
+    return "the game is at its main menu; cards: " + (outcome.message ?? cards) + workshop
 }
 
 /// --card-preset NAME: switches the game's card preset with no capture running, and ends. The

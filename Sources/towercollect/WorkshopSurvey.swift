@@ -266,13 +266,14 @@ func plannedTaps(_ words: [Word], screen: WorkshopScreen, page: WorkshopPageView
 
 /// Every tap the guard would allow on what buys, as a look read it: each figure and Max in the
 /// list, each wide button, each weapon's boxes and each column of buttons, swept a hundredth across
-/// and half a hundredth down, for every purpose the survey has. None, as it should be.
+/// and half a hundredth down, for every purpose the survey has and a preset switch's. None, as it
+/// should be.
 func workshopTapLeaks(_ words: [Word], context: WorkshopTapContext, page: WorkshopPageView) -> [String] {
     let zones = workshopForbiddenZones(words, page: page)
     let buying = zones.filter { $0.what.hasPrefix("\"") || $0.what.hasPrefix("the button") || $0.what.hasSuffix("boxes") || $0.what.hasSuffix("column of buttons") }
     let purposes: [WorkshopTapPurpose] = page.cards.map { .cardName($0.name) } + (page.ultimate?.weapons.map { .weaponIcon($0.name) } ?? [])
         + [.drag, .closePopUp, .multiplierButton, .navHome, .navWorkshop] + WorkshopTab.allCases.map { .tab($0) }
-        + (page.choices?.keys.map { .multiplierChoice($0) } ?? [])
+        + (page.choices?.keys.map { .multiplierChoice($0) } ?? []) + page.presets.map { .preset($0.name) }
     var leaks: [String] = []
     for zone in buying {
         for across in stride(from: zone.across.lowerBound, through: zone.across.upperBound, by: 0.01) {

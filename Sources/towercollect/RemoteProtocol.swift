@@ -55,6 +55,9 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var cardPreset: String? = nil
     /// A card preset asked for during a battle: taken at the main menu before the next battle.
     var cardPresetNext: String? = nil
+    /// The Workshop preset in use, and one asked for during a battle, taken as the card preset is.
+    var workshopPreset: String? = nil
+    var workshopPresetNext: String? = nil
     /// The tab the Dissonant run in hand goes without ("on" when not known), or nil for a usual battle.
     var dissonant: String? = nil
     var upgradePreset: String? = nil
@@ -101,6 +104,9 @@ struct RemoteCatalog: Codable, Sendable, Equatable {
     var type = "catalog"
     var cardPresets: [String] = []
     var cardPreset: String? = nil
+    /// The Workshop presets with levels kept, and the one in use (`GameExport.workshopPresetsSaved`).
+    var workshopPresets: [String] = []
+    var workshopPreset: String? = nil
     var upgradePresets: [String] = []
     var tier: Int? = nil
     /// The account's tournaments, from the game's export.
@@ -230,6 +236,10 @@ struct RemoteFacts: Sendable, Equatable {
     /// The card preset waiting for the main menu (`driver.nextCards`).
     var cardPresetNext: String? = nil
     var cardPresets: [String] = []
+    var workshopPreset: String? = nil
+    /// The Workshop preset waiting for the main menu (`driver.nextWorkshop`).
+    var workshopPresetNext: String? = nil
+    var workshopPresets: [String] = []
     var upgradePreset: String? = nil
     var upgradePresets: [String] = []
     var autoRestart = false
@@ -260,7 +270,7 @@ struct RemoteFacts: Sendable, Equatable {
 let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
-let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "startCheck",
+let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "workshopPreset", "startCheck",
                                      "batteryLow", "tournamentHeld", "slept"]
 
 /// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
@@ -300,6 +310,7 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "slept": said = "The Mac slept for \(ageText(asleep ?? 0)), and the game stood still. With its lid closed it sleeps"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
+    case "workshopPreset": said = "The Workshop preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind
     }
     var tier: Int? = fields["tier"] as? Int, wave: Int? = fields["wave"] as? Int
@@ -338,6 +349,8 @@ extension CaptureModel {
         said.autoRestart = facts.autoRestart
         said.cardPreset = facts.cardPreset
         said.cardPresetNext = facts.cardPresetNext
+        said.workshopPreset = facts.workshopPreset
+        said.workshopPresetNext = facts.workshopPresetNext
         said.dissonant = facts.dissonant
         // The battle in hand's own account, as the Battles page has it.
         if let summary = battles.indices.contains(battle - 1) ? battles[battle - 1] : battles.last {
@@ -501,6 +514,8 @@ struct ExportCatalog: Encodable, Equatable {
     var ageSeconds: Int? = nil
     var cardPresets: [String] = []
     var cardPreset: String? = nil
+    var workshopPresets: [String] = []
+    var workshopPreset: String? = nil
     var tournament: RemoteTournament? = nil
     /// Whether this build can enter a tournament from the main menu: the build's own, and no
     /// export's, so it is said without one too. (Until 2026-12-15 only a capture said it, and an
@@ -524,6 +539,8 @@ func exportCatalog(path: String?, now: Date = Date()) -> ExportCatalog {
     said.ageSeconds = modifiedAt(path).map { max(0, Int(now.timeIntervalSince($0).rounded())) }
     said.cardPresets = export.cardPresetNames
     said.cardPreset = export.cardPreset
+    said.workshopPresets = export.workshopPresetsSaved
+    said.workshopPreset = export.workshopPreset
     said.tournament = export.tournaments
     said.gameVersion = export.gameVersion
     said.roundActive = export.roundActive

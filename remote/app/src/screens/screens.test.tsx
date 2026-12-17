@@ -16,6 +16,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const unfold = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 /// One of the choices of cards, by its name.
 const card = (name: string) => [...document.querySelectorAll('.choices.cards button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
+const workshop = (name: string) => [...document.querySelectorAll('.choices.workshops button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
 
 const now = 1_800_000_000_000;
 const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
@@ -110,6 +111,27 @@ test('a card preset asked for in a battle is shown as waiting for the next', () 
   expect(screen.getByText('next battle')).toBeTruthy();
   expect(screen.getByText('in use')).toBeTruthy();
   expect(card('Farm').disabled).toBe(true);
+});
+
+test('the Workshop preset is chosen like the cards: now with no capture, and for the next battle in one', () => {
+  sent.length = 0;
+  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped' }, catalog })}><Presets /></RemoteContext.Provider>);
+  unfold(/^Workshop/);
+  expect(workshop('Farm').className).toContain('chosen');
+  fireEvent.click(workshop('Dissonant'));
+  expect(sent).toEqual([['setWorkshopPreset', { name: 'Dissonant' }]]);
+  idle.unmount();
+  // In a battle: the one asked for waits for the next, and says so.
+  const waiting = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, workshopPreset: 'Farm', workshopPresetNext: 'Dissonant' }, catalog })}><Presets /></RemoteContext.Provider>);
+  expect(screen.getByText('Farm → Dissonant')).toBeTruthy();
+  unfold(/^Workshop/);
+  expect(workshop('Dissonant').disabled).toBe(true);
+  expect(screen.getAllByText('next battle').length).toBe(1);
+  waiting.unmount();
+  // A tool too old to say any: no row.
+  render(<RemoteContext.Provider value={remote({ agent, status, catalog: { ...catalog, workshopPresets: [] } })}><Presets /></RemoteContext.Provider>);
+  expect(screen.queryByText(/^Workshop/)).toBeNull();
 });
 
 test('what the tool does in the game is switched while it runs, and remembered for the next run', () => {

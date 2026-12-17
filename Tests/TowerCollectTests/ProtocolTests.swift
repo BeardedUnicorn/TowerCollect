@@ -255,12 +255,14 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             var facts = RemoteFacts()
             (facts.driving, facts.autoRestart, facts.gems, facts.demon, facts.buying) = (true, true, true, true, true)
             (facts.cardPreset, facts.cardPresets, facts.upgradePresets) = ("Farm", ["Farm", "Push"], ["Farm"])
+            (facts.workshopPreset, facts.workshopPresetNext, facts.workshopPresets) = ("Farm", "Dissonant", ["Farm", "Dissonant"])
             let at = Date(timeIntervalSince1970: 1_800_002_560)
             var said = Data()
             said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320"))
             said += dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts)))
-            said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets, tier: 1))
-            for (kind, fields) in [("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]), ("slept", ["seconds": 3960.0]),
+            said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, workshopPresets: facts.workshopPresets,
+                                                workshopPreset: facts.workshopPreset, upgradePresets: facts.upgradePresets, tier: 1))
+            for (kind, fields) in [("workshopPreset", ["to": "Dissonant", "by": "remote", "battle": 1] as [String: Any]), ("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]), ("slept", ["seconds": 3960.0]),
                                    ("startCheck", ["warnings": ["the game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
                 if let event = remoteEvent(kind, fields, title: "Tier1-Wave320", at: at) { said += dashboardLine(RemoteEventLine(event: event)) }
             }

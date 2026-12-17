@@ -30,6 +30,10 @@ Options:
                          by its own way back), print how it went as one line of JSON, and
                          exit, the game left on its Battle tab. Refused with a battle in
                          progress. The agent runs it for the phone when no capture is attached.
+  --workshop-preset NAME Switch the game's Workshop preset the same way, with no battle in hand
+                         (refused when the main menu says RESUME BATTLE), print how it went as
+                         one line of JSON, and exit. The agent runs it for the phone when no
+                         capture is attached.
   --dissonant-cards <tab>  From any screen out of a battle: set the cards a Dissonant run without
                          that tab is played with (attack, defense, utility or weapons; the
                          "cards" of its preset in upgrade-presets.json), and exit. No battle is

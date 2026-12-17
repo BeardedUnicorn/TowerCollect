@@ -187,6 +187,7 @@ export class FakeMachine implements Machine {
   whyNoCapture: string | null = null;
   openGame() { this.gameOpened += 1; }
   async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
+  async switchWorkshop(name: string) { return { done: true, message: `the game is on the Workshop preset ${name}`, workshopPreset: name, presets: ['Farm', 'Dissonant'] }; }
 }
 
 /// A capture's status as the tool sends it. Swift's encoder leaves out a field that is nil: what

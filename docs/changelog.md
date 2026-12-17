@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[remote.md](remote.md), "Workshop preset"; [driving.md](driving.md), "Workshop presets".** Until 2026-12-17 the Workshop
+  preset was changed only by hand in the game: the tool never tapped the presets' row (the survey's guard kept it out of
+  reach with the top bar and Respec, as one zone), and the apps did not say which was in use.
 - **[reading.md](reading.md), "When readings are incomplete"** (a panel with no skip counters; a second look at
   WAVE INFO)**.** Until 2026-12-17 a panel had to show both skip counters to read complete, and the matcher
   refused a panel without them. The Dissonant run without Utility of 2026-12-17 14:55 (game build 1326) showed

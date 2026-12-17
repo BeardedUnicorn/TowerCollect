@@ -388,6 +388,8 @@ final class Driver: @unchecked Sendable {
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil
     var nextCards: String? = nil
+    /// The Workshop preset to take at the main menu on the way, as the cards are (WorkshopPresets.swift).
+    var nextWorkshop: String? = nil
     /// What kind of battle the one in hand is, when the tool started it (`pauseAtOnce`); unknown for
     /// one it only met. The upgrades go by it until an export of the battle says (`UpgradeState.kind`).
     var battleKind = BattleKind.unknown

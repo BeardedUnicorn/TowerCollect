@@ -135,13 +135,26 @@ export function someoneListens(path: string, connect: (path: string) => { once(e
 /// to say of it, and the presets the Cards screen showed. Its last line is one of JSON; with none
 /// that can be read, the switch is not known to have been made.
 export function cardSwitchSaid(stdout: string): { done: boolean; message: string; cardPreset?: string; presets: string[] } {
+  const { now, ...said } = switchSaid(stdout, 'cardPreset');
+  return { ...said, ...(now !== undefined ? { cardPreset: now } : {}) };
+}
+
+/// What `towercollect --workshop-preset` printed, the same way: the Workshop's presets as its page
+/// showed them (since 2026-12-17).
+export function workshopSwitchSaid(stdout: string): { done: boolean; message: string; workshopPreset?: string; presets: string[] } {
+  const { now, ...said } = switchSaid(stdout, 'workshopPreset');
+  return { ...said, ...(now !== undefined ? { workshopPreset: now } : {}) };
+}
+
+function switchSaid(stdout: string, key: 'cardPreset' | 'workshopPreset'): { done: boolean; message: string; now?: string; presets: string[] } {
   const lines = stdout.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('{'));
   try {
-    const said = JSON.parse(lines[lines.length - 1] ?? '') as { done?: unknown; message?: unknown; cardPreset?: unknown; presets?: unknown };
+    const said = JSON.parse(lines[lines.length - 1] ?? '') as Record<string, unknown>;
+    const now = said[key];
     return {
       done: said.done === true,
       message: typeof said.message === 'string' ? said.message : 'the tool did not say how the switch went',
-      ...(typeof said.cardPreset === 'string' ? { cardPreset: said.cardPreset } : {}),
+      ...(typeof now === 'string' ? { now } : {}),
       presets: Array.isArray(said.presets) ? said.presets.filter((each): each is string => typeof each === 'string') : [],
     };
   } catch {

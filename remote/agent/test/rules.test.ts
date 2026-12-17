@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
-  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, workshopSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked, powerSaid,
 } from '../src/rules.ts';
@@ -526,6 +526,18 @@ test('what the one-off card switch printed is what the phone is told', () => {
   });
   assert.equal(cardSwitchSaid('').done, false);
   assert.equal(cardSwitchSaid('not json').message, 'the tool did not say how the switch went');
+});
+
+test('what the one-off Workshop switch printed is what the phone is told', () => {
+  assert.deepEqual(workshopSwitchSaid('{"done":true,"message":"the game is on the Workshop preset Dissonant","presets":["Farm","Dissonant"],"workshopPreset":"Dissonant"}\n'), {
+    done: true, message: 'the game is on the Workshop preset Dissonant', workshopPreset: 'Dissonant', presets: ['Farm', 'Dissonant'],
+  });
+  // A card preset's word is not the Workshop's.
+  assert.equal(workshopSwitchSaid('{"done":true,"message":"x","cardPreset":"Farm","presets":[]}').workshopPreset, undefined);
+  assert.deepEqual(workshopSwitchSaid('{"done":false,"message":"a battle is in hand (the main menu says RESUME BATTLE): the Workshop preset is changed only between battles","presets":[]}'), {
+    done: false, message: 'a battle is in hand (the main menu says RESUME BATTLE): the Workshop preset is changed only between battles', presets: [],
+  });
+  assert.equal(workshopSwitchSaid('').done, false);
 });
 
 test('an agent already listening is found, and a socket file nobody answers on is not', async () => {

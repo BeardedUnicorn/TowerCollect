@@ -131,6 +131,12 @@ final class ExportKeeper: @unchecked Sendable {
                 if let preset = export.cardPreset { $0.cardPreset = preset }
             }
         }
+        if !export.workshopPresetNames.isEmpty {
+            remoteFacts.withLock {
+                $0.workshopPresets = export.workshopPresetsSaved
+                if let preset = export.workshopPreset { $0.workshopPreset = preset }
+            }
+        }
         if let build = export.gameVersion { gameBuild = build }
         // The account's tournaments, and the league a tournament battle in hand is of.
         if let tournaments = export.tournaments {

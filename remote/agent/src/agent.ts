@@ -168,7 +168,9 @@ export class Agent {
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   /// A capture asked for that waits for the tool to be built: nothing is launched yet.
   private building: { id: string; since: number } | null = null;
-  private switchingCards = false;
+  /// A one-shot switch of a preset (the cards' or the Workshop's) is tapping the game: one at a time,
+  /// and no capture started meanwhile.
+  private switching: 'card' | 'Workshop' | null = null;
   /// The tools that said another version of the remote protocol: each is said once.
   private otherVersions = new Set<number>();
 
@@ -581,7 +583,10 @@ export class Agent {
     } else this.exportRefusedSaid = false;
     this.lookIdle({ ageMs: said.ageSeconds == null ? null : said.ageSeconds * 1000, ...(said.roundActive == null ? {} : { battle: said.roundActive }) });
     // (What the tool as built can do is its own word, with or without an export.)
-    const news = filled({ ...(said.found ? { cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, tournament: said.tournament ?? null } : {}), tournamentEntry: said.tournamentEntry ?? null });
+    const news = filled({
+      ...(said.found ? { cardPresets: said.cardPresets, cardPreset: said.cardPreset ?? null, workshopPresets: said.workshopPresets ?? [], workshopPreset: said.workshopPreset ?? null, tournament: said.tournament ?? null } : {}),
+      tournamentEntry: said.tournamentEntry ?? null,
+    });
     if (Object.keys(news).length === 0) return;
     const told = JSON.stringify(news);
     if (told === this.exportTold) return;
@@ -1386,7 +1391,7 @@ export class Agent {
         }
         if (this.capture || this.starting || this.building) return fail('a capture is already starting: wait for it to reach the game');
         // The one-shot card switch is tapping the game: two of the tool at once would tap it both.
-        if (this.switchingCards) return fail('the card preset is being switched: wait for it, then start');
+        if (this.switching) return fail(`the ${this.switching} preset is being switched: wait for it, then start`);
         this.finish(id, 'running', asked.kind === 'inHand' ? 'building the tool and starting a capture of the battle in hand: it starts none' : 'building the tool and starting the capture');
         return void this.startCapture(id, asked);
       }
@@ -1397,7 +1402,11 @@ export class Agent {
       case 'setCardPreset':
         // The game's card preset can be changed with no capture: the tool is run once to switch
         // it from the main menu, and says how it went.
-        if (!tool && !this.coming) return this.switchCards(id, args.name);
+        if (!tool && !this.coming) return this.switchPreset('card', id, args.name);
+        break;
+      case 'setWorkshopPreset':
+        // So can the Workshop's (since 2026-12-17), with no battle in hand.
+        if (!tool && !this.coming) return this.switchPreset('Workshop', id, args.name);
         break;
       case 'stopTool':
         if (!tool && this.building) return this.callOff(id);
@@ -1451,16 +1460,27 @@ export class Agent {
     void where.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: where.stamp });
   }
 
-  /// With no capture: the tool is run once to switch the card preset at the game's main menu.
-  private async switchCards(id: string, name: unknown) {
+  /// With no capture: the tool is run once to switch the card preset at the game's main menu, or the
+  /// Workshop preset on its page, and says how it went. One at a time: each taps the game.
+  private async switchPreset(what: 'card' | 'Workshop', id: string, name: unknown) {
     const fail = (message: string) => this.finish(id, 'failed', message);
     if (typeof name !== 'string' || name.trim() === '') return fail('no preset was named');
-    if (this.switchingCards) return fail('another card preset is being switched');
-    this.switchingCards = true;
-    this.finish(id, 'running', 'switching the cards at the game\'s main menu');
+    if (this.switching) return fail(`the ${this.switching} preset is being switched: wait for it`);
+    this.switching = what;
+    this.finish(id, 'running', what === 'card' ? 'switching the cards at the game\'s main menu' : 'switching the Workshop preset, with no battle in hand');
     try {
-      const said = await this.machine.switchCards(name.trim());
-      const news = filled({ cardPreset: said.cardPreset, cardPresets: said.presets.length >= 2 ? said.presets : [] });
+      let news: Partial<Catalog>;
+      let said: { done: boolean; message: string };
+      if (what === 'card') {
+        const cards = await this.machine.switchCards(name.trim());
+        news = filled({ cardPreset: cards.cardPreset, cardPresets: cards.presets.length >= 2 ? cards.presets : [] });
+        said = cards;
+      } else {
+        const workshop = await this.machine.switchWorkshop(name.trim());
+        // (The page shows the presets that are unlocked: its list is the one to offer.)
+        news = filled({ workshopPreset: workshop.workshopPreset, workshopPresets: workshop.presets.length >= 2 ? workshop.presets : [] });
+        said = workshop;
+      }
       if (Object.keys(news).length > 0) {
         this.exportTold = '';
         void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
@@ -1468,7 +1488,7 @@ export class Agent {
       }
       this.finish(id, said.done ? 'done' : 'failed', said.message);
     } finally {
-      this.switchingCards = false;
+      this.switching = null;
     }
   }
 

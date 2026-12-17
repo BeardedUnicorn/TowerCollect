@@ -277,7 +277,7 @@ final class UpgradeState: @unchecked Sendable {
         self.asked = asked
         self.kind = kind
         self.exportPath = exportPath
-        let export = exportPath.flatMap(readGameExport)
+        let export = exportPath.flatMap { readGameExport($0)?.withWorkshopNow().export }
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
         choose(from: export, announce: false)
     }
@@ -300,6 +300,10 @@ final class UpgradeState: @unchecked Sendable {
             if let export = export {
                 $0.cardPreset = export.cardPreset
                 $0.cardPresets = export.cardPresetNames
+                if !export.workshopPresetNames.isEmpty {
+                    $0.workshopPreset = export.workshopPreset
+                    $0.workshopPresets = export.workshopPresetsSaved
+                }
             }
             $0.upgradePreset = chosen.preset?.name
             $0.upgradePresets = names
@@ -339,7 +343,7 @@ final class UpgradeState: @unchecked Sendable {
     /// the workshop's meanwhile.
     func metPartWay() {
         kind = .unknown
-        let export = exportPath.flatMap(readGameExport)
+        let export = exportPath.flatMap(readExportNow)
         levels = RunLevels(table: table, workshopFrom: export, at: Date())
         battleBegan = nil
         unavailable = []
@@ -356,7 +360,9 @@ final class UpgradeState: @unchecked Sendable {
     /// when it started it: the export there is at a battle's start is of the battle before.
     func newBattle(at date: Date = Date(), kind: BattleKind = .unknown) {
         self.kind = kind
-        let export = exportPath.flatMap(readGameExport)
+        // (After a Workshop preset was switched at the main menu, the export before the battle has the
+        // preset before: WorkshopPresets.swift.)
+        let export = exportPath.flatMap(readExportNow)
         levels = RunLevels(table: table, workshopFrom: export, at: date)
         battleBegan = date
         unavailable = []
@@ -375,7 +381,7 @@ final class UpgradeState: @unchecked Sendable {
         if exportPath == nil { exportPath = findGameExport() }
         guard let path = exportPath, let at = modifiedAt(path), at != exportReadAt else { return false }
         exportReadAt = at
-        guard let export = readGameExport(path) else { return false }
+        guard let export = readExportNow(path) else { return false }
         let belongs = exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave)
         if belongs, let said = export.battleKind { kind = said }
         choose(from: export)
@@ -422,6 +428,18 @@ final class UpgradeState: @unchecked Sendable {
             sayOnce("no labs", paint("upgrades: no export has given the labs' levels yet: the interest reserve counts them at 0", .dim))
         }
         return interest.reserve(level: levels.level(info.key), labs: researchLevels)
+    }
+
+    /// The game's export, with the Workshop's levels as they are now: one written before the tool
+    /// switched the Workshop preset has the preset before, and the levels it keeps for the one
+    /// switched to stand in for its own.
+    private func readExportNow(_ path: String) -> GameExport? {
+        guard let read = readGameExport(path)?.withWorkshopNow() else { return nil }
+        if let preset = read.fromPreset {
+            sayOnce("workshop \(captureStampName(read.export.writtenAt))",
+                    paint("upgrades: the game's export was written before the Workshop was switched to \(preset): the levels it keeps for \(preset) are taken", .dim))
+        }
+        return read.export
     }
 
     private func sayOnce(_ key: String, _ text: String) {

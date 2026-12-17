@@ -491,6 +491,44 @@ pnpm workshop-check out/workshop-<time>           # the survey against TheTowerS
 survey would make and the guard's verdicts. It also sweeps every point of everything that buys, for
 every kind of tap, and says if any would be allowed.
 
+### Workshop presets
+
+Since 2026-12-17 the Workshop preset is switched when the phone or the Mac app asks
+(`setWorkshopPreset`, [remote.md](remote.md)), and by `./capture --workshop-preset NAME`, which
+switches it and exits. **A switch can spend coins.** The game's v29 notes say it is free, but on
+2026-12-17 a tap on Dissonant (Farm in use, 132.14B coins) opened "NOT ENOUGH COINS: You need 1.09B
+more coins to switch presets". Nothing was spent then, only because the coins fell short; how the
+price is worked out, and whether the game asks first when there are enough, is not known. The presets are a row of buttons under
+WORKSHOP and Respec, the one in use edged green and the others blue (Farm and Dissonant on the
+account the tool was made on). The export names them and says which is in use
+(`WorkshopPresetName`, `CurrentWorkshopPreset`), and keeps every preset's levels
+(`PresetUpgradeWorkshop…Level`, five presets of the tab's width end to end). The apps offer those
+with levels kept: the export names five slots whether they are unlocked or not.
+
+It is done only with no battle in hand. From any screen out of a battle the main menu is reached
+first, and a main menu that says RESUME BATTLE stops it there, nothing tapped. Then the Workshop tab
+(`WorkshopPresets.swift`): the preset's button is tapped only where its name was read on the look just
+taken, through the Workshop's guard (`WorkshopGuard.swift`), which keeps the presets' row a zone of its
+own: no tap of the survey's reaches it, and a preset's tap reaches nothing else (not Respec, the top
+bar or a figure). Nothing is tapped unless exactly one button shows the green edge, the edge must be
+seen to move after the tap, and a button is tapped twice at most. The game is left on its Battle tab.
+A `workshopPreset` event says each switch (`to`, `by`).
+
+The export is written every five minutes, so for up to five minutes after a switch it has the preset
+before. Until one written after the switch is read, the upgrades bought go by the levels the export
+keeps for the preset switched to, and that is said once.
+
+Not yet seen on the game: a switch that went through, and the page with another preset than Farm in
+use. The one try ended on the coins' box, which the tool does not know: it tapped nothing more and
+said "the Workshop could not be read", leaving the box open. The green is
+measured on one picture (workshop.png of 2026-12-07: Farm's edge 0.127 to 0.131 down, (146, 227, 99)).
+On 2026-12-17 the export's Dissonant preset kept no Utility levels at all (every one 0); what the
+Utility tab shows on it has not been looked at.
+
+```bash
+./capture --workshop-preset Dissonant     # with no battle in hand: taps the game
+```
+
 ## Perks
 
 A battle earns a perk every so many waves, and with the Auto Pick Perks lab the game takes it

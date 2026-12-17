@@ -32,7 +32,7 @@ struct DriverCommand: Sendable, Equatable {
 }
 
 /// The commands the capture thread does. (The others are flags, or the viewer's.)
-let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setCollect", "setCollection", "endBattle", "start", "startRun"]
+let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setWorkshopPreset", "setCollect", "setCollection", "endBattle", "start", "startRun"]
 
 private let waitingCommands = Mutex<[DriverCommand]>([])
 
@@ -299,6 +299,29 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         return .did("the game changes cards only between battles: \(name) is taken at the main menu before the next battle the tool starts"
                     + (options.autoRestart ? "" : " (auto-restart is off: it is taken when this battle ends and the tool goes home)")
                     + (nextBattleComes(autoRestart: options.autoRestart) ? dissonantCardsNote() ?? "" : ""))
+    case "setWorkshopPreset":
+        guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("no preset was named") }
+        // The player's rule (2026-12-17): only with no battle in hand, as the cards. With none showing
+        // and the tool on a screen it knows its way from, it is done at once; a main menu that says
+        // RESUME BATTLE leaves it for the next battle, as one asked for during a battle is.
+        if moment == .waitingForBattle {
+            switch look()?.screen {
+            case .mainMenu?, .home?, .battle(_, .some)?:
+                let tried = switchWorkshopPresetAtHome(name)
+                if tried.outcome != .battleInHand { return tried.said }
+            default:
+                break
+            }
+        }
+        // A tournament's battle is the player's: what comes after it is too (the tool goes home
+        // after one only when it farms on, and a switch then would change the farm).
+        if remoteFacts.withLock({ $0.tournament }) {
+            return .failed("a tournament battle is in hand: its Workshop is yours to change")
+        }
+        driver.nextWorkshop = name
+        remoteFacts.withLock { $0.workshopPresetNext = name }
+        return .did("the Workshop preset is changed only between battles: \(name) is taken at the main menu before the next battle the tool starts"
+                    + (options.autoRestart ? "" : " (auto-restart is off: it is taken when this battle ends and the tool goes home)"))
     default:
         return .failed("this build of the tool does not know the command \(command.name)")
     }
