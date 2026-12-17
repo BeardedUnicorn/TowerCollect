@@ -52,6 +52,9 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   // (The agent has told of it once, and says since when.)
   const idle = now.mac.agent?.idleSince;
   if (idle != null && before.mac.agent && before.mac.agent.idleSince == null) alerts.push({ title: idleTitle, body: idleBody(idle) });
+  // (The agent says when, and keeps what it has told: an app just opened is told of what comes after.)
+  const open = now.mac.agent?.tournamentNews;
+  if (open && before.mac.agent && before.mac.agent.tournamentNews?.at !== open.at) alerts.push({ title: open.title, body: open.body });
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
   if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
   // (An outage ends with the capture it was in: the next capture's is told afresh.)

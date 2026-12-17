@@ -30,6 +30,7 @@ import {
   type ToTool,
   type ViewRequest,
   type WidgetAsked,
+  tournamentOpenSince,
 } from '@towercollect/protocol';
 import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
@@ -40,6 +41,7 @@ import {
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
+import { tournamentNews, type TournamentNews, type TournamentTold } from '@towercollect/protocol/tournament';
 import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
 import { LocalStore, noStore } from './localStore.ts';
@@ -68,6 +70,9 @@ export interface Parts {
   stallTimes?: StallTimes;
   /// How long no battle must have been on to be told (the tests' are short).
   idleTimes?: IdleTimes;
+  /// What has been told of a tournament, kept from one start of the agent to the next (main.ts). With none, it
+  /// is told of at every start.
+  told?: { read(): unknown; write(value: unknown): void };
   /// How long a start that ends the battle in hand may have waited for the build and still do so.
   endsWithinMs?: number;
   /// The tool's terminal viewer: the Mac app's dashboard (macViewer.ts), when there is one.
@@ -208,6 +213,10 @@ export class Agent {
   private changesReading = false;
   /// The lab speed-ups whose end has been told of.
   private boostsTold: BoostTold[] = [];
+  /// The last alert of an open tournament, and the start that last asked for one, unless it failed: it is then
+  /// not told of.
+  private tournamentSaid: (TournamentNews & { at: number }) | null = null;
+  private tournamentAsked: { id: string; at: number } | null = null;
   /// Since when no battle has been on with no capture running (idle.ts).
   private idle: Idle = notIdle;
   /// What the Mac runs on, as last read.
@@ -290,6 +299,7 @@ export class Agent {
       this.tellWidget();
       this.tellMac();
       this.tellBoosts();
+      this.tellTournament();
     });
     this.every(5 * minute, () => { if (this.captureState === 'running') void this.refreshHistory(); });
     // The game writes its export every five minutes while it runs: read again as often.
@@ -529,7 +539,7 @@ export class Agent {
     const state: MacAgentState = {
       host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
       tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
-      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, buildingSince: this.building?.since ?? null, updatedAt: Date.now(),
+      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, buildingSince: this.building?.since ?? null, tournamentNews: this.tournamentSaid, updatedAt: Date.now(),
     };
     void this.local.set(macBranch.agent, state);
   }
@@ -606,6 +616,7 @@ export class Agent {
     void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
     void this.store.update(branch.catalog, { account: forPhones(account), updatedAt: this.store.stamp });
     this.tellBoosts();
+    this.tellTournament();
   }
 
   /// What was raised in the account between its battles (`changes.ts`), for the Mac app's All time alone.
@@ -631,6 +642,25 @@ export class Agent {
     if (!news) return;
     this.log.event('agent', news.body);
     this.notify(news.title, news.body);
+  }
+
+  /// An open tournament that has not been entered, told twice at the most. What has been told is kept on disk:
+  /// the agent is started again several times a day, and each would tell of it afresh.
+  private tellTournament() {
+    const catalog = this.local.get(branch.catalog) as Catalog | null, status = this.tool?.mode === 'capture' ? this.status : null;
+    const opened = tournamentOpenSince(Date.now());
+    const before = (this.parts.told?.read() ?? null) as TournamentTold | null;
+    const { news, told } = tournamentNews({
+      standing: catalog?.tournament, exportedAt: this.account?.exportedAt, canEnter: catalog?.tournamentEntry === true,
+      asked: opened !== null && (this.tournamentAsked?.at ?? 0) >= opened, playing: status?.tournament === true,
+      battle: status?.tier != null && status.wave != null && status.state !== 'stopped' ? `Tier ${status.tier}, wave ${status.wave.toLocaleString('en-US')}` : null,
+    }, before, Date.now());
+    if (!news) return;
+    this.parts.told?.write(told);
+    this.log.event('agent', news.body);
+    this.notify(news.title, news.body);
+    this.tournamentSaid = { ...news, at: Date.now() };
+    this.tellMac();
   }
 
   /// A capture this agent has started, or will once the tool is built.
@@ -1272,6 +1302,7 @@ export class Agent {
   /// is over, in the log.
   private finish(id: string, state: CommandState, message: string | null, from?: Origin) {
     const where = (this.origins.get(id) ?? from ?? 'phone') === 'mac' ? this.local : this.store;
+    if (state === 'failed' && this.tournamentAsked?.id === id) this.tournamentAsked = null;
     if (state === 'done' || state === 'failed') {
       const command = this.taken.get(id);
       this.taken.delete(id);
@@ -1333,6 +1364,7 @@ export class Agent {
       case 'startMonitor': {
         const asked = startAsked(command.type, args, tool !== null);
         if (typeof asked === 'string') return fail(asked);
+        if (asked.kind === 'tournament') this.tournamentAsked = { id, at: Date.now() };
         if (tool) {
           // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
           // it first ('now'). Its preset is changed in passing.

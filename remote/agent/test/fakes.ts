@@ -204,7 +204,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; told?: { read(): unknown; write(value: unknown): void }; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

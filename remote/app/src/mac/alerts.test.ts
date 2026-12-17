@@ -60,6 +60,14 @@ describe('the labs and the tower, while the phone link is off', () => {
     expect(alertsBetween(idle(5000), idle(null), 0)).toEqual([]);
   });
 
+  it('says what the agent does of an open tournament, once, and nothing of one told before the app was opened', () => {
+    const said = { at: 5000, title: 'TowerCollect: a tournament is open', body: 'You have not entered it yet.' };
+    const told = (news: typeof said | null) => { const now = look({}); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, tournamentNews: news } } }; };
+    expect(alertsBetween(told(null), told(said), 0)).toEqual([{ title: said.title, body: said.body }]);
+    expect(alertsBetween(told(said), told(said), 0)).toEqual([]);
+    expect(alertsBetween(null, told(said), 0)).toEqual([]);
+  });
+
   it('says once that a speed-up is about to end', () => {
     const at = 1_800_000_000_000, boosts = { current: [] };
     const labs = look({}), now = { ...labs, data: { ...labs.data, catalog: { updatedAt: 1, account: { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, boost: 2, boostEndsAt: at + 30 * 60_000 }] } } } };

@@ -171,6 +171,12 @@ quarter of an hour with no capture running, and Live says since when: on 2026-12
 that was said was that the capture had stopped. Both go by the game's export, and only by a fresh one: an old one says that the game
 is closed, or played on the phone. The Mac app says both where the phone link is off. Neither taps anything.
 
+**A tournament open and not entered** (since 2026-12-17). The phone is told as it opens (Wednesdays and Saturdays, 00:00 UTC), and once more
+four hours before its day is over, with the league, when it closes and where the farm stands. It is not told of one that the export says
+is entered or has a result of, one asked for on Start, or one being played; nor by an export over an hour old, or written before
+it opened. What has been told is kept in `tournament-told.json` beside `agent.log`, so an agent started again does not say it afresh. The Mac app says it
+where the phone link is off. It taps nothing.
+
 **Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
 wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the
 lock screen and with the wave in the status bar (`RunNotification.kt`); before that an ordinary

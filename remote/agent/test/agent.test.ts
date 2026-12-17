@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultShow, outboxLimits, type DashStatus, type RunSummary } from '@towercollect/protocol';
+import { defaultShow, outboxLimits, type DashStatus, type OutboxNote, type RunSummary } from '@towercollect/protocol';
 import { LocalStore } from '../src/localStore.ts';
-import { FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
+import { FakeMachine, FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
 
 const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
 const dashStatus = (scope: string, title = scope): Partial<DashStatus> => ({ type: 'status', scope, title });
@@ -1132,6 +1132,29 @@ test('the lab speed-ups about to end are told in one message', async () => {
   assert.match(told()[0].body!, /^x2 on Damage at .+, x3 on Health at .+\.$/);
   await tool.gone();
   await all.agent.leave();
+});
+
+test('an open tournament is told to the phones once, though the agent is started again', async (context) => {
+  const at = Date.parse('2026-12-19T01:00:00.000Z');
+  context.mock.timers.enable({ apis: ['Date'], now: at });
+  let kept: unknown = null;
+  const told = { read: () => kept, write: (value: unknown) => { kept = value; } };
+  const prepare = ({ machine }: { machine: FakeMachine }) => {
+    machine.exported = { found: true, refused: false, cardPresets: [], tournament: { league: 'Platinum', joined: false }, tournamentEntry: true };
+    machine.accounts = [{ exportedAt: at - 60_000 }];
+  };
+  const titles = (all: { pushed: OutboxNote[] }) => all.pushed.filter((each) => /tournament/.test(each.title ?? '')).map((each) => each.title);
+  const local = new LocalStore();
+  void local.update('catalog', { tournament: { league: 'Platinum', joined: false }, tournamentEntry: true });
+  const first = await anAgent((parts) => { prepare(parts); void parts.store.set('devices/dk3j9x0a1', { online: true, token: 'token' }); }, { told, local });
+  await pause(20);
+  assert.deepEqual(titles(first), ['TowerCollect: a tournament is open']);
+  assert.equal((local.get('mac/agent') as { tournamentNews?: { title: string } }).tournamentNews?.title, 'TowerCollect: a tournament is open');
+  await first.agent.leave();
+  const again = await anAgent((parts) => { prepare(parts); void parts.store.set('devices/dk3j9x0a1', { online: true, token: 'token' }); }, { told, local });
+  await pause(20);
+  assert.deepEqual(titles(again), []);
+  await again.agent.leave();
 });
 
 test('the coins and cells in hand stay on this Mac, by either way the account goes to the database', async () => {

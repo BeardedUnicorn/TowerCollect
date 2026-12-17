@@ -798,6 +798,8 @@ export interface MacAgentState {
   buildingSince?: number | null;
   /// Since when the tower has stood idle, once that has been told (as AgentState's).
   idleSince?: number | null;
+  /// The last alert of an open tournament, for the Mac app to give while the phone link is off (tournament.ts).
+  tournamentNews?: { at: number; title: string; body: string } | null;
   updatedAt: number;
 }
 

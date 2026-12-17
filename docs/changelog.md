@@ -8,6 +8,8 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[remote.md](remote.md), "A tournament open and not entered".** Until 2026-12-17 nothing said that one was open: Start had it, for who
+  looked there.
 - **[remote.md](remote.md), "Upcoming".** For some hours of 2026-12-17 Labs and Next moves stood folded in the Mac dashboard's side
   column. Agent was ⌘4 and Setup ⌘5. Nothing said what to put in a slot as it came free, and a lab "pays back in 6 days" with no word that
   the research comes first.

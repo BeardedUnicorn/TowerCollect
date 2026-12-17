@@ -117,12 +117,18 @@ async function run(login: boolean) {
   // What the Mac app is drawn from: the agent's own tree, on this Mac.
   const local = new LocalStore();
   const mac = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged() });
+  const toldFile = `${support}/tournament-told.json`;
+  const told = {
+    read: (): unknown => { try { return JSON.parse(readFileSync(toldFile, 'utf8')); } catch { return null; } },
+    write: (value: unknown) => { try { writeFileSync(toldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `what was told of the tournament was not kept: ${words(problem)}`); } },
+  };
   const machine = realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' });
   const agent = new Agent({
     store: null,
     local,
     phoneLink,
     machine,
+    told,
     log, socketFile, machineId: machineId(),
     terminal: mac.viewer,
     elsewhere(host) {
