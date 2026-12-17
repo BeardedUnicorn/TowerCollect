@@ -381,6 +381,15 @@ before, or missed because the tab could not be read, is looked for again at the 
 given up after three misses in a row. Nothing is bought on a visit whose pause
 could not be read back: with the game running, cash and levels move under the count.
 
+**How far apart.** Each visit holds the game paused for some four seconds and a ninth for each level, and
+a farm earns nothing meanwhile: 6 to 7% of the Tier 7 farms of 2026-12-14 and 17, and 20% of the Dissonant runs of the
+night of 2026-12-15. `--upgrades-replay` says how many visits a preset makes of a kept run and about how long the game
+would stand for them (since 2026-12-17), so `"everyWaves"` can be chosen by it. On those two farms visits every 30 waves
+in place of 12 came to 17 and 15 minutes of pauses in place of 28 and 24, with the same Max Recovery x Health by wave
+3,000 and under a hundredth fewer enemy level-ups skipped; and on the Dissonant run without Defense, every 12 in
+place of 5 to 10 minutes in place of 21, with all else the same. The visits made when the export is written come on
+top, five minutes apart.
+
 **When the cash buys something.** The cash is read on every look (see "The cash and the coins"),
 so the tool knows at any moment whether it buys some level of the preset. When it does, and `--upgrade-every` waves (3 unless said) or more have been shown
 since the last visit, the panel is visited (`upgradeVisit` with `"why": "cash"`). A preset's

@@ -77,7 +77,14 @@ struct ReplayResult: Sendable {
     /// The wave each stat reached the highest level the preset names for it.
     var finished: [UpgradeKey: Int] = [:]
     var visits = 0
+    /// About how long the game would have stood paused for the visits, in seconds (`visitPause`).
+    var paused = 0.0
 }
+
+/// How long a visit that buys `levels` levels holds the game paused, in seconds: four to get there and
+/// back, and a ninth for each level. (From the 858 visits of the Tier 7 farms of 2026-12-14 and
+/// 2026-12-17: 4.3 s at two to five levels, 5.1 at 13, 7.8 at 35.)
+func visitPause(levels: Int) -> Double { 4 + Double(levels) / 9 }
 
 /// The waves a replay reports: a few on the way, and the last.
 func replayCheckpoints(lastWave: Int) -> [Int] {
@@ -179,6 +186,7 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
             if !plan.buys.isEmpty {
                 lastVisit = wave
                 result.visits += 1
+                result.paused += visitPause(levels: bought)
             }
             if bought > 0 { turns = plan.turns }
         }
@@ -272,7 +280,7 @@ func showUpgradeReplay(folder: String, asked: String) {
     let last = run.points.last
     print("run: \(folder), battle \(battle): tier \(run.tier.map(String.init) ?? "?"), \(exports.count) exports to wave \(run.lastWave), $\(abbreviated(last?.earned ?? 0)) earned in \(ageText(last?.seconds ?? 0)), card preset \(run.cardPreset ?? "?")" + { if case .dissonant(let tab) = run.kind { return ", a Dissonant run without \(tab?.name ?? "a tab not known")" }; return "" }())
     print("preset \(preset.name) (\(chosen.why)) from \(options.upgradePresets ?? upgradePresetsPath): \(preset.buy.count) entries, free upgrades counted on for \(preset.freeHorizonWaves) waves"
-          + (preset.bracketMinutes.map { ", turns of \($0) min of cash" } ?? ", a strict order") + "; \(result.visits) buying visits")
+          + (preset.bracketMinutes.map { ", turns of \($0) min of cash" } ?? ", a strict order") + "; \(result.visits) buying visits, about \(ageText(result.paused)) of the game paused")
 
     // The stats the preset names, in its order, each once.
     var stats: [UpgradeInfo] = []

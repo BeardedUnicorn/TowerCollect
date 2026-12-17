@@ -919,6 +919,8 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         let result = replayPreset(preset, run: run, table: sdkTable, checkpoints: [10])
         // Met at wave 1, it is asked for no more: one visit, and not one at each that follows.
         #expect(result.finished[key("Health")] == 1 && result.visits == 1)
+        // The one visit stood the game still for its four seconds and some for the levels it bought.
+        #expect(result.paused > 4 && abs(visitPause(levels: 35) - 7.9) < 0.1)
     }
 
 }
