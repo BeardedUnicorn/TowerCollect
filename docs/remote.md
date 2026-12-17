@@ -94,11 +94,16 @@ shown to be one's own, by the link in an email, before it is let in.
   add; for Utility on the tier farmed, also in how many days the coins make up for the farm's battle given up. With **End
   it now** it says what the battle in hand is earning an hour: a farm earns most in its last waves.
 - **Labs** (on Live, and beside the Mac's dashboard; since 2026-12-17): what each lab slot is at work on, how long it has
-  left with its speed-up counted, which stands idle, and the labs worth most next, by the coins a day they are
-  reckoned to add. The phone is told when a lab is done and what its slot does then, and once of a slot
+  left with its speed-up counted, and which stands idle. The phone is told when a lab is done and what its slot does then, and once of a slot
   that stands idle. The agent reads them from the game's export every ten minutes, with a capture running or not,
   by `account.ts`, which asks TheTowerSDK for every figure: the boosts are the game's own formula, the coins a day an
   estimate from the account's last runs.
+- **Next moves** (under Labs; since 2026-12-17): the labs worth most next, by the coins a day they are reckoned to add for
+  each hour of a slot, with what each costs, whether the coins in hand pay for it, and in how many days it has made
+  up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first;
+  the speed-ups the cells earned keep up, by the wiki's prices; and a Dissonant run, where its coins make up
+  for the farm given up in under three days. All of it is TheTowerSDK's plan (`planSpendingFromSave`), and it buys nothing.
+  The coins and cells in hand are shown on the Mac alone: `forPhones` takes them out of what goes to the database.
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
   its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
   battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells

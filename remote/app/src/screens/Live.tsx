@@ -5,7 +5,7 @@ import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText, when } from '../blocks/format';
 import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
-import { Labs } from '../account';
+import { Labs, NextMoves } from '../account';
 import { stillWaiting, useRemote } from '../remote';
 import { endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
@@ -270,6 +270,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
       )}
 
       <Labs account={data.catalog?.account} now={Date.now()} />
+      <NextMoves account={data.catalog?.account} />
     </div>
   );
 }

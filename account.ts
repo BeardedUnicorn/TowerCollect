@@ -1,7 +1,8 @@
 /**
  * What the account has under way and what is worth doing next, from the game's export, as one line
  * of JSON for the agent (`machine.ts` `account`): the lab slots, and what a Dissonant run of each
- * tab is worth on each tier, and which labs add the most coins a day.
+ * tab is worth on each tier, which labs and other buys add the most coins a day, and the speed-ups
+ * the cells earned keep up.
  *
  * Every figure is TheTowerSDK's. Two kinds of them are not alike: the boosts of Dissonant runs are
  * the game's own formula (the Total Coin Bonus they are a row of matched on 187 of 187 readings),
@@ -24,7 +25,7 @@ import {
   readLabsFromSaveRoot,
 } from '@beardedunicorn/thetowersdk/save'
 
-import type { Account, AccountDissonant, AccountLab } from './remote/protocol/account.ts'
+import type { Account, AccountBuy, AccountDissonant, AccountLab } from './remote/protocol/account.ts'
 
 /** The tabs as a start names them, and as the SDK does. */
 const tabs = [['attack', 'attack'], ['defense', 'defense'], ['utility', 'utility'], ['weapons', 'uw']] as const
@@ -80,11 +81,29 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
 
   const made = planSpendingFromSave({ save: root, includeSurvival: false, ...(timeZone ? { timeZone } : {}) })
   const speed = made?.labSchedule?.labSpeed || 1
+  const inHand = made?.coins
+  const paid = (each: { totalCoins: number; paybackDays: number | null }) => ({
+    ...(each.paybackDays != null ? { paybackDays: round(each.paybackDays, 1) } : {}),
+    ...(inHand != null ? { covered: inHand >= each.totalCoins } : {}),
+  })
   const next = (made?.labQueue ?? []).filter((each) => each.lab && each.toLevel != null && each.gainPerDay.likely > 0)
-    .map((each) => ({ name: each.lab!, level: each.toLevel!, coins: each.totalCoins, hours: Math.round(each.totalSlotHours / speed), gain: Math.round(each.gainPerDay.likely) }))
+    .map((each) => ({ name: each.lab!, level: each.toLevel!, coins: each.totalCoins, hours: Math.round(each.totalSlotHours / speed), gain: Math.round(each.gainPerDay.likely), ...paid(each) }))
   if (next.length > 0) account.nextLabs = next
+  const buys = (made?.coinQueue ?? []).filter((each) => each.gainPerDay.likely > 0).map((each): AccountBuy => {
+    // What must be had first: what the SDK prices in, and what it says of the buy that it does not check.
+    const plain = each.candidate.replace(/ \d+ → \d+$/, '')
+    const first = [...(each.gates ?? []).map((gate) => gate.name), ...(made?.warnings ?? []).filter((said) => said.includes(plain)).map((said) => said.replace(`the ${plain} also needs `, ''))]
+    return { name: each.candidate, coins: each.totalCoins, gain: Math.round(each.gainPerDay.likely), ...paid(each), ...(first.length > 0 ? { first } : {}) }
+  })
+  if (buys.length > 0) account.nextBuys = buys
+  const kept = made?.boostPolicy
+  if (kept && kept.policy.length > 0) {
+    account.boosts = { slots: kept.policy.map((each) => ({ slot: each.slot + 1, boost: each.multiplier })), cellsADay: Math.round(kept.cellsPerDay), earned: Math.round(kept.income.median) }
+  }
   const perDay = made?.forecast?.coinsPerDay?.median
   if (perDay) account.coinsPerDay = Math.round(perDay)
+  if (perDay && made?.forecast?.hoursPerDay) account.hoursPerDay = round(made.forecast.hoursPerDay, 1)
+  if (inHand != null && made?.cells != null) account.balances = { coins: Math.round(inHand), cells: Math.round(made.cells) }
   return account
 }
 

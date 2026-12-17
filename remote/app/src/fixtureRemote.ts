@@ -36,7 +36,7 @@ const madeUpCatalog: Catalog = {
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
   account: {
-    exportedAt: now - 120_000, coinsPerDay: 10.7e9,
+    exportedAt: now - 120_000, coinsPerDay: 10.7e9, hoursPerDay: 20.3,
     labs: [
       { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * 3600_000, boost: 2, boostEndsAt: now + 12 * 3600_000 },
       { slot: 2, name: 'Coins / Kill Bonus', level: 69, endsAt: now + 156 * 3600_000, boost: 2, boostEndsAt: now + 11 * 3600_000 },
@@ -45,10 +45,13 @@ const madeUpCatalog: Catalog = {
       { slot: 5 },
     ],
     nextLabs: [
-      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 104, gain: 1.02e9 },
-      { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 440.9e6 },
-      { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6 },
+      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 104, gain: 1.02e9, paybackDays: 0, covered: true },
+      { name: 'Gold Bot - Duration', level: 1, coins: 86.8e9, hours: 41, gain: 1.04e9, paybackDays: 83.3, covered: true },
+      { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 440.9e6, paybackDays: 2.9, covered: true },
+      { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6, paybackDays: 16.2, covered: true },
     ],
+    nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 159.34e9, gain: 2.5e9, paybackDays: 23.7, covered: false, first: ['Workshop Enhancements lab', 'more than 50B spent on other Utility enhancements'] }],
+    boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521 },
     dissonant: [
       { tier: 1, tab: 'attack', wave: 2113, boost: 1.89, rows: [{ wave: 2500, gain: 0.17 }, { wave: 3000, gain: 0.4 }, { wave: 3500, gain: 0.66 }] },
       { tier: 1, tab: 'defense', wave: 0, boost: 1, rows: [{ wave: 1000, gain: 0.24 }, { wave: 1500, gain: 0.49 }, { wave: 2000, gain: 0.8 }] },

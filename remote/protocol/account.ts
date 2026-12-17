@@ -34,7 +34,21 @@ export interface AccountDissonant {
 
 /// A lab level worth its slot's time: what it costs, the hours it takes at the account's lab speed with
 /// no speed-up on the slot, and the coins a day it is worked out to add. Research cannot be undone.
-export interface AccountNextLab { name: string; level: number; coins: number; hours: number; gain: number }
+export interface AccountNextLab {
+  name: string; level: number; coins: number; hours: number; gain: number;
+  /// In how many days the gain makes up for the coins, and whether the coins in hand pay for it.
+  paybackDays?: number;
+  covered?: boolean;
+}
+
+/// Something else the coins could buy (an enhancement, say): what it costs in all, with what must be
+/// had first counted in, and what that is. Kept apart from the labs: a lab is held back by its slot's
+/// time, and these by coins alone.
+export interface AccountBuy { name: string; coins: number; gain: number; paybackDays?: number; covered?: boolean; first?: string[] }
+
+/// The speed-up each slot can be kept at by the cells the account earns, what that costs a day, and the
+/// cells a day it was set against. By the wiki's prices: none is read in the game.
+export interface AccountBoosts { slots: Array<{ slot: number; boost: number }>; cellsADay: number; earned: number }
 
 export interface Account {
   /// When the game wrote the export it was read from.
@@ -44,6 +58,19 @@ export interface Account {
   nextLabs?: AccountNextLab[];
   /// Coins the account makes a day at the hours it runs: what the figures above were reckoned with.
   coinsPerDay?: number;
+  /// The hours a day of battle that is reckoned at: the last day's.
+  hoursPerDay?: number;
+  nextBuys?: AccountBuy[];
+  boosts?: AccountBoosts;
+  /// The coins and cells in hand. This Mac's alone: `forPhones` takes them out.
+  balances?: { coins: number; cells: number };
+}
+
+/// The account as it may leave this Mac: without what is in hand (the player's choice of 2026-12-17).
+/// Everything that goes to the database goes through here.
+export function forPhones(account: Account): Account {
+  const { balances: _balances, ...rest } = account;
+  return rest;
 }
 
 /// A lab whose time was up this long before an export said another in its place was finished; one whose

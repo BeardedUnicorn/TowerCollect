@@ -13,6 +13,7 @@ import {
   remoteProtocolVersion,
   type AgentState,
   type CaptureState,
+  type Catalog,
   type Command,
   type CommandArgs,
   type CommandState,
@@ -39,7 +40,7 @@ import {
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
-import { boostNews, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
+import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -358,8 +359,9 @@ export class Agent {
     // (told once, to no database) and the runs are said to this one now.
     if (this.status) void store.set(branch.status, { ...this.status, updatedAt: store.stamp });
     // (The catalog this Mac holds, the tool's word on the card presets among it, as it stands.)
-    const catalog = this.local.get(branch.catalog);
-    if (catalog && typeof catalog === 'object') void store.update(branch.catalog, { ...catalog, updatedAt: store.stamp });
+    // Less what is in hand, which stays here.
+    const catalog = this.local.get(branch.catalog) as Partial<Catalog> | null;
+    if (catalog && typeof catalog === 'object') void store.update(branch.catalog, { ...catalog, ...(catalog.account ? { account: forPhones(catalog.account) } : {}), updatedAt: store.stamp });
     this.exportTold = '';
     void this.readExport('the phone link is on', true);
     void this.refreshHistory();
@@ -595,7 +597,7 @@ export class Agent {
     }
     this.account = account;
     void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
-    void this.store.update(branch.catalog, { account, updatedAt: this.store.stamp });
+    void this.store.update(branch.catalog, { account: forPhones(account), updatedAt: this.store.stamp });
     this.tellBoosts();
   }
 

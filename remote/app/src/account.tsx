@@ -1,8 +1,8 @@
-// What the account has under way and what is worth doing next: the lab slots, and what a Dissonant run
-// of a tab would give. Read from the game's export on the Mac with TheTowerSDK (`account.ts` at the
+// What the account has under way and what is worth doing next: the lab slots, the next moves, and what
+// a Dissonant run of a tab would give. Read from the game's export on the Mac with TheTowerSDK (`account.ts` at the
 // root, by way of the agent); nothing is worked out here but how long is left.
 
-import type { Account, AccountDissonant, AccountLab } from '@towercollect/protocol/account';
+import type { Account, AccountBuy, AccountDissonant, AccountLab, AccountNextLab } from '@towercollect/protocol/account';
 import type { DissonantChoice } from '@towercollect/protocol';
 import { count, duration, figure } from './blocks/format';
 import { Fold } from './ui';
@@ -24,11 +24,10 @@ export function labsStand(labs: AccountLab[], now: number): string {
   return Number.isFinite(next) ? `next in ${left(next - now)}` : `${labs.length} at work`;
 }
 
-/// The lab slots, and the levels worth most next. Nothing where the export has not been read.
+/// The lab slots. Nothing where the export has not been read.
 export function Labs({ account, now }: { account: Account | null | undefined; now: number }) {
   const labs = account?.labs ?? [];
   if (!account || labs.length === 0) return null;
-  const next = (account.nextLabs ?? []).slice(0, 5);
   return (
     <Fold cards label="Labs" value={labsStand(labs, now)}>
       <section className="card labs" aria-label="the lab slots">
@@ -45,32 +44,90 @@ export function Labs({ account, now }: { account: Account | null | undefined; no
             </li>
           ))}
         </ul>
-        {next.length > 0 && (
+      </section>
+    </Fold>
+  );
+}
+
+/// A lab that takes longer than this to make up for its coins is listed after the others, and said to
+/// be slow: Gold Bot Duration stood first on 2026-12-17 for 86.8B coins and 83 days.
+const slowDays = 30;
+/// A Dissonant run is a move when the coins make up for the farm given up in fewer days than this.
+const soonDays = 3;
+
+/// What something costs, whether the coins in hand pay for it, and how soon it has made up for them.
+function price(move: { coins: number; paybackDays?: number; covered?: boolean }): string {
+  return [
+    `${figure(move.coins)} coins${move.covered == null ? '' : move.covered ? ', in hand' : ', not in hand yet'}`,
+    move.paybackDays == null ? null : move.paybackDays < 1 ? 'made up for within a day' : `made up for in ${count(Math.round(move.paybackDays))} ${Math.round(move.paybackDays) === 1 ? 'day' : 'days'}`,
+  ].filter(Boolean).join(' · ');
+}
+
+function NextLab({ lab }: { lab: AccountNextLab }) {
+  return (
+    <li>
+      <div><b>{lab.name} {lab.level}</b><small>{price(lab)}</small><small>{left(lab.hours * 3_600_000)} in a slot without a speed-up</small></div>
+      <span className="coins">+{figure(lab.gain)} a day</span>
+    </li>
+  );
+}
+
+function NextBuy({ buy }: { buy: AccountBuy }) {
+  return (
+    <li>
+      <div><b>{buy.name}</b><small>{price(buy)}</small>{(buy.first ?? []).length > 0 && <small>First: {buy.first!.join('; ')}</small>}</div>
+      <span className="coins">+{figure(buy.gain)} a day</span>
+    </li>
+  );
+}
+
+/// What the coins, the cells and a run are best spent on next, as TheTowerSDK reckons it: the labs, what
+/// else coins buy, the speed-ups the cells keep up, and a Dissonant run that soon pays. Nothing where
+/// none of it is known.
+export function NextMoves({ account }: { account: Account | null | undefined }) {
+  const labs = (account?.nextLabs ?? []).slice(0, 5), buys = (account?.nextBuys ?? []).slice(0, 3);
+  const soon = labs.filter((lab) => (lab.paybackDays ?? 0) <= slowDays), slow = labs.filter((lab) => (lab.paybackDays ?? 0) > slowDays);
+  // For coins, on the tier farmed: the only one said in days. The first wave that pays soon enough.
+  const run = (account?.dissonant ?? []).flatMap((each) => {
+    const row = each.rows?.find((one) => one.days != null && one.days < soonDays);
+    return row ? [{ ...each, row }] : [];
+  })[0];
+  const boosts = account?.boosts;
+  if (!account || (labs.length === 0 && buys.length === 0 && !boosts && !run)) return null;
+  const first = soon[0] ?? slow[0];
+  return (
+    <Fold cards label="Next moves" value={first ? `${first.name} ${first.level}` : buys[0]?.name}>
+      <section className="card labs" aria-label="what is worth doing next">
+        {account.balances && <p className="note">In hand: {figure(account.balances.coins)} coins, {figure(account.balances.cells)} cells.</p>}
+        {soon.length > 0 && <><h4>Labs</h4><ul>{soon.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} />)}</ul></>}
+        {slow.length > 0 && <><h4>Slow to pay back</h4><ul>{slow.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} />)}</ul></>}
+        {labs.length > 0 && <p className="note">By coins a day for each hour of a slot. Research cannot be undone.</p>}
+        {buys.length > 0 && <><h4>For coins alone</h4><ul>{buys.map((buy) => <NextBuy key={buy.name} buy={buy} />)}</ul></>}
+        {boosts && (
           <>
-            <h4>Worth most next</h4>
-            <ul>
-              {next.map((lab) => (
-                <li key={`${lab.name} ${lab.level}`}>
-                  <div><b>{lab.name} {lab.level}</b><small>{figure(lab.coins)} coins · {left(lab.hours * 3_600_000)} without a speed-up</small></div>
-                  <span className="coins">+{figure(lab.gain)} a day</span>
-                </li>
-              ))}
-            </ul>
-            <p className="note">TheTowerSDK's estimate, by coins a day for each hour of a slot. Research cannot be undone.</p>
+            <h4>Lab speed-ups</h4>
+            <p className="note">Your cells keep up {boosts.slots.map((each) => `x${each.boost} in slot ${each.slot}`).join(', ')}: {figure(boosts.cellsADay)} a day of the {figure(boosts.earned)} you earn, by the wiki's prices. Check one on the Labs screen.</p>
           </>
         )}
+        {run && (
+          <>
+            <h4>A Dissonant run</h4>
+            <p className="note">Without {run.tab === 'utility' ? 'Utility' : run.tab} on Tier {run.tier}, one that reaches wave {count(run.row.wave)} adds {Math.round(run.row.gain * 100)}% {boostOf[run.tab]} for good, and makes up for the farm given up in {run.row.days! < 1 ? 'under a day' : `${run.row.days} days`}. The best so far reached wave {count(run.wave)}: how far the next gets is yours to judge.</p>
+          </>
+        )}
+        {account.coinsPerDay != null && <p className="note">TheTowerSDK's estimates, at {figure(account.coinsPerDay)} coins a day{account.hoursPerDay != null ? `, as earned in the last day's ${account.hoursPerDay} hours of battle` : ''}.</p>}
       </section>
     </Fold>
   );
 }
 
 /// What each tab's boost is of.
-const boosts: Record<AccountDissonant['tab'], string> = { attack: 'damage', defense: 'health', utility: 'coins', weapons: 'UW damage' };
+const boostOf: Record<AccountDissonant['tab'], string> = { attack: 'damage', defense: 'health', utility: 'coins', weapons: 'UW damage' };
 
 /// What a Dissonant run without `tab` has given on `tier`, and what one that gets further would.
 export function DissonantWorth({ account, tier, tab }: { account: Account | null | undefined; tier: number; tab: DissonantChoice }) {
   if (tab === 'keep' || !account?.dissonant) return null;
-  const of = boosts[tab];
+  const of = boostOf[tab];
   const has = account.dissonant.find((each) => each.tier === tier && each.tab === tab);
   if (!has) return <p className="note under">No Dissonant run has been made on Tier {tier} yet: its boost to {of} goes by the wave it reaches, and stays.</p>;
   const rows = (has.rows ?? []).slice(0, 3);

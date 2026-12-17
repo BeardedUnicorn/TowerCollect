@@ -172,7 +172,9 @@ export default function MacFixture({ tab, scene, state = 'running' }: { tab?: Ma
   // The sample's two runs, and three weeks of runs before them. (A fresh install has none.)
   const remote = useMemo(() => {
     const live = given.data.history.filter((run) => run.live).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
-    return { ...given, data: { ...given.data, connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
+    // (What is in hand is the Mac's alone: the phone's sample has none, as the phone has none.)
+    const catalog = given.data.catalog?.account ? { ...given.data.catalog, account: { ...given.data.catalog.account, balances: { coins: 99.45e9, cells: 66_554 } } } : given.data.catalog;
+    return { ...given, data: { ...given.data, catalog, connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
   }, [given, state]);
   const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on', state);
   const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'

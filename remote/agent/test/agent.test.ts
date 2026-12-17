@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, outboxLimits, type DashStatus, type RunSummary } from '@towercollect/protocol';
+import { LocalStore } from '../src/localStore.ts';
 import { FakeStore, aTool, anAgent, pause, status, watchingStatus } from './fakes.ts';
 
 const allRuns = { type: 'hello', v: 3, groups: [{ long: 'Run', short: 'Run', views: [{ id: 18, long: 'All runs', mid: 'Runs', short: 'Runs', inner: 1 }, { id: 9, long: 'Coins', mid: 'Coins', short: 'Coins', inner: 1 }] }], captureNames: [] };
@@ -1077,5 +1078,26 @@ test('the lab speed-ups about to end are told in one message', async () => {
   assert.deepEqual(told().map((each) => each.title), ['TowerCollect: 2 lab speed-ups end soon']);
   assert.match(told()[0].body!, /^x2 on Damage at .+, x3 on Health at .+\.$/);
   await tool.gone();
+  await all.agent.leave();
+});
+
+test('the coins and cells in hand stay on this Mac, by either way the account goes to the database', async () => {
+  const account = (exportedAt: number) => ({ exportedAt, coinsPerDay: 5, balances: { coins: 99, cells: 7 } });
+  const at = Date.now(), local = new LocalStore();
+  const all = await anAgent(({ machine }) => { machine.accounts = [account(at), account(at + 1)]; }, { local });
+  await pause(10);
+  const kept = () => local.get('catalog/account') as { balances?: object; coinsPerDay?: number };
+  // As it is read.
+  assert.deepEqual(kept().balances, { coins: 99, cells: 7 });
+  assert.equal(all.store.at('catalog/account/coinsPerDay'), 5);
+  assert.equal(all.store.at('catalog/account/balances'), undefined);
+  // And as the phone link comes on, when the catalog this Mac holds is said whole.
+  await all.agent.dropCloud();
+  const other = new FakeStore();
+  await all.agent.useCloud(other);
+  await pause(20);
+  assert.equal(other.at('catalog/account/coinsPerDay'), 5);
+  assert.equal(other.at('catalog/account/balances'), undefined);
+  assert.deepEqual(kept().balances, { coins: 99, cells: 7 });
   await all.agent.leave();
 });

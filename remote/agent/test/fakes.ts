@@ -8,6 +8,7 @@ import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType
 import type { Account } from '@towercollect/protocol/account';
 import type { IdleTimes } from '@towercollect/protocol/idle';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
+import { LocalStore } from '../src/localStore.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
 import { LineSplitter, type StallTimes } from '../src/rules.ts';
@@ -193,7 +194,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

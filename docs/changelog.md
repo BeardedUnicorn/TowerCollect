@@ -11,6 +11,9 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "The Mac app"** (what is usual)**.** Until 2026-12-17 a run or a battle was set beside the mean of every
   one recorded on its tier, those ended in their first wave among them. The Tier 7 farm had gone from some 2B coins an
   hour to 7B in a week: at wave 2,700 the usual was 2.36B, and the middle one of the last five battles 4.09B.
+- **[remote.md](remote.md), "Labs"** (Next moves)**.** For some hours of 2026-12-17 the labs worth most next were a list under Labs
+  with the coins each costs and adds, and nothing of how soon it pays back: first stood Gold Bot Duration, 86.8B
+  coins of the 99.5B in hand and 83 days.
 - **[driving.md](driving.md), "Starting battles".** Until 2026-12-17 auto-restart made a Dissonant run again each time it
   ended. In the night of 2026-12-15 four without Defense reached waves 1,489, 1,626, 1,620 and 286: the last two took
   three and a half hours and gave no boost.

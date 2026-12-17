@@ -15,7 +15,7 @@ import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
-import { Labs } from '../account';
+import { Labs, NextMoves } from '../account';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
 import { endBattleQuestion, offered, situation } from '../standing';
@@ -721,6 +721,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
           {panels && <ThisWave panels={panels} live={!away && (data.agent == null || data.agent.capture === 'running' || data.agent.capture === 'starting')} />}
           {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, !away && !!situation(remote).status?.coinsEarnedText)} title="Total enemies" />}
           <Labs account={remote.catalog?.account} now={Date.now()} />
+          <NextMoves account={remote.catalog?.account} />
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />
         <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} room={room} reveal={reveal} waveHints={waveHints} />

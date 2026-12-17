@@ -3,8 +3,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup } from '@testing-library/react';
-import { boostNews, labNews, type Account } from '@towercollect/protocol/account';
-import { DissonantWorth, Labs, labsStand, left } from './account';
+import { boostNews, forPhones, labNews, type Account } from '@towercollect/protocol/account';
+import { DissonantWorth, Labs, labsStand, left, NextMoves } from './account';
 
 afterEach(cleanup);
 
@@ -34,7 +34,6 @@ test('the labs say closed when the next is done, or that a slot stands idle, and
   expect(screen.getByText('x2 for 12h 00m')).toBeTruthy();
   // A speed-up that has ended is none.
   expect(screen.getByText('no speed-up')).toBeTruthy();
-  expect(screen.getByText('+1.02B a day')).toBeTruthy();
 });
 
 test('with no export read there are no labs to show', () => {
@@ -85,4 +84,44 @@ test('the speed-ups about to end are told an hour before the first, all of a nig
   // An export hours old is not gone by: the game may be played on the phone, and they may have been bought again.
   expect(boostNews({ exportedAt: now - hour, labs }, [], at).news).toBeNull();
   expect(boostNews(null, [], now).news).toBeNull();
+});
+
+test('the next moves say what each costs, whether it is in hand, and how soon it has paid', () => {
+  const moves: Account = {
+    ...account, coinsPerDay: 126e9, hoursPerDay: 20.4, balances: { coins: 99.45e9, cells: 66_554 },
+    nextLabs: [
+      { name: 'Gold Bot - Duration', level: 1, coins: 86.8e9, hours: 41, gain: 1.05e9, paybackDays: 82.6, covered: true },
+      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 104, gain: 1.06e9, paybackDays: 0, covered: true },
+    ],
+    nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 159e9, gain: 2.5e9, paybackDays: 23.3, covered: false, first: ['Workshop Enhancements lab'] }],
+    boosts: { slots: [{ slot: 1, boost: 2 }, { slot: 2, boost: 3 }], cellsADay: 22_560, earned: 80_154 },
+  };
+  const { container, rerender } = render(<NextMoves account={moves} />);
+  // Closed, it names the first that pays back within a month, not the one the list has first.
+  const head = screen.getByRole('button', { name: /^Next moves/ });
+  expect(head.textContent).toContain('Coins / Kill Bonus 70');
+  fireEvent.click(head);
+  const said = container.textContent!;
+  expect(said).toContain('In hand: 99.45B coins');
+  expect(said.indexOf('Coins / Kill Bonus 70', said.indexOf('In hand'))).toBeLessThan(said.indexOf('Slow to pay back'));
+  expect(said.indexOf('Slow to pay back')).toBeLessThan(said.indexOf('Gold Bot - Duration 1'));
+  expect(said).toContain('86.80B coins, in hand · made up for in 83 days');
+  expect(said).toContain('159.00B coins, not in hand yet · made up for in 23 days');
+  expect(said).toContain('First: Workshop Enhancements lab');
+  expect(said).toContain('Your cells keep up x2 in slot 1, x3 in slot 2');
+  // The first wave whose coins make up for the farm in under three days.
+  expect(said).toContain('reaches wave 3,000 adds 16% coins for good, and makes up for the farm given up in 2.1 days');
+  // On the phone the same, less what is in hand.
+  rerender(<NextMoves account={forPhones(moves)} />);
+  expect(container.textContent).not.toContain('In hand: ');
+  expect(container.textContent).toContain('86.80B coins, in hand');
+});
+
+test('with nothing worked out there are no next moves, and an agent that says less is shown as it was', () => {
+  const { container, rerender } = render(<><NextMoves account={null} /><NextMoves account={{ exportedAt: now }} /></>);
+  expect(container.textContent).toBe('');
+  rerender(<NextMoves account={{ exportedAt: now, nextLabs: account.nextLabs }} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Next moves/ }));
+  expect(container.textContent).toContain('1.39M coins9d 14h in a slot without a speed-up');
+  expect(screen.getByText('+1.02B a day')).toBeTruthy();
 });
