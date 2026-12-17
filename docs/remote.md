@@ -101,13 +101,17 @@ shown to be one's own, by the link in an email, before it is let in.
   Under each slot stands what is worth most in it next (since 2026-12-17): the lab, the coins to have ready, and how soon they are paid
   back. It is the SDK's schedule (`scheduleLabsFromSave`) of the labs that are paid back within thirty days (`slowDays`). Its own,
   left as it is, goes by the coins an hour of a slot adds and gave the next slot of that day to Gold Bot Duration: 86.8B coins of
-  106.6B in hand, and 82 days. The times have the speed-ups there are, and none bought later. An alert of a lab done, or of an idle slot, says the same.
+  106.6B in hand, and 82 days. Where none of those is left for a slot, Labs Speed is said for it, with how much faster every lab goes:
+  nobody has worked it out in coins. An alert of a lab done, or of an idle slot, says the same.
+  **The times** have each speed-up bought again as it ends, as far as the cells earned keep them up (`keptEndsAt`; since 2026-12-17),
+  with the time it would be without beside them: in the 2,617 exports kept since 2026-12-05 four slots of five always had one.
 - **Payback.** A lab is paid back by the coins a day it adds, so from when its level is **done**: "paid back 6 days after it finishes".
   The research comes on top; under a slot the day both come to is said too. The SDK ranks each lab's next level alone: of a later
   one the app says "payback not worked out".
 - **Next moves** (under Labs; since 2026-12-17): the labs worth most next, by the coins a day they are reckoned to add for
-  each hour of a slot, with what each costs, whether the coins in hand pay for it, and in how many days it has made
-  up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first;
+  each hour of a slot, with what each costs, whether it must wait for the level of it that is in a slot now, whether the coins in hand pay for it, and in how many days it has made
+  up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first and the days it pays back in by the SDK's likely gain and its least (first of all
+  where the coins in hand pay for it and it adds more than any lab; a lab it waits for that is in a slot is paid for, and not in its price);
   the speed-ups the cells earned keep up, by the wiki's prices; and a Dissonant run, where its coins make up
   for the farm given up in under three days. All of it is TheTowerSDK's plan (`planSpendingFromSave`), and it buys nothing.
   **To unlock** has the next ultimate weapon (stones) and what each Workshop tab opens next (coins), with what is short of each. What a
@@ -265,8 +269,9 @@ itself, in the Notification Center: a battle ended, the capture stopped, text re
 back again (each once an outage, however often the tool is started again inside it, as on the phone).
 
 **Upcoming** (⌘4; since 2026-12-17). What comes next, in one place. **Coming up** is a list by the clock of the next seven days: when the
-battle in hand ends as a rule, each lab done with what goes in its slot then, each lab speed-up ending, and the tournament that
-opens, or the open one that closes and whether it has been entered. A battle's end is told by the wave it is at: how much longer the last
+battle in hand ends as a rule, each lab done with what goes in its slot then and what it opens, the lab that follows where it is done in those
+days too, each lab speed-up ending, and the tournaments that open, or the open one that closes and whether it has been entered. Before them, under
+**Do now**, is each lab slot that stands idle, and the screen's name in the header has a mark while one does. A battle's end is told by the wave it is at: how much longer the last
 seven of its tier, kind and cards that fell to an enemy went on from there (`usualEnd`), the middle one, and nothing with under three to go
 by. Beside and under it are the labs, the next moves and what opens next. An export over an hour old is said to be.
 

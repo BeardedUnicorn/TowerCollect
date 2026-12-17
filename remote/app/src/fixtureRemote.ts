@@ -38,8 +38,8 @@ const madeUpCatalog: Catalog = {
   account: {
     exportedAt: now - 120_000, coinsPerDay: 10.7e9, hoursPerDay: 20.3,
     labs: [
-      { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * 3600_000, boost: 2, boostEndsAt: now + 12 * 3600_000 },
-      { slot: 2, name: 'Coins / Kill Bonus', level: 69, endsAt: now + 156 * 3600_000, boost: 2, boostEndsAt: now + 11 * 3600_000 },
+      { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * 3600_000, keptEndsAt: now + 33 * 3600_000, boost: 2, boostEndsAt: now + 12 * 3600_000 },
+      { slot: 2, name: 'Coins / Kill Bonus', level: 69, endsAt: now + 156 * 3600_000, keptEndsAt: now + 64 * 3600_000, boost: 2, boostEndsAt: now + 11 * 3600_000 },
       { slot: 3, name: 'Spotlight Coin Bonus', level: 18, endsAt: now + 216 * 3600_000 },
       { slot: 4, name: 'Workshop Enhancements', level: 1, endsAt: now + 5.2 * 3600_000, boost: 3, boostEndsAt: now + 16 * 3600_000 },
       { slot: 5 },
@@ -51,10 +51,10 @@ const madeUpCatalog: Catalog = {
       { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6, paybackDays: 16.2, covered: true },
     ],
     labPlan: [
-      { slot: 1, name: 'Golden Tower Bonus', level: 19, startsAt: now + 54 * 3600_000, endsAt: now + 357 * 3600_000, coins: 5.97e9, gain: 952e6, paybackDays: 6.3 },
-      { slot: 2, name: 'Coins / Kill Bonus', level: 70, startsAt: now + 156 * 3600_000, endsAt: now + 386 * 3600_000, coins: 1_388_800, gain: 1.02e9, paybackDays: 0 },
-      { slot: 4, name: 'Death Wave Coin Bonus', level: 14, startsAt: now + 5.2 * 3600_000, endsAt: now + 111 * 3600_000, coins: 1.32e9, gain: 440.9e6, paybackDays: 2.9 },
-      { slot: 5, name: 'Death Wave Coin Bonus', level: 15, startsAt: now, endsAt: now + 134 * 3600_000, coins: 1.86e9 },
+      { slot: 1, name: 'Golden Tower Bonus', level: 19, startsAt: now + 33 * 3600_000, endsAt: now + 134 * 3600_000, coins: 5.97e9, gain: 952e6, paybackDays: 6.3 },
+      { slot: 2, name: 'Coins / Kill Bonus', level: 70, startsAt: now + 64 * 3600_000, endsAt: now + 141 * 3600_000, coins: 1_388_800, gain: 1.02e9, paybackDays: 0 },
+      { slot: 4, name: 'Death Wave Coin Bonus', level: 14, startsAt: now + 5.2 * 3600_000, endsAt: now + 64 * 3600_000, coins: 1.32e9, gain: 440.9e6, paybackDays: 2.9 },
+      { slot: 5, name: 'Labs Speed', level: 58, startsAt: now, endsAt: now + 125 * 3600_000, coins: 3_133_480, faster: 0.0093 },
     ],
     unlocks: [
       { kind: 'weapon', currency: 'stones', name: 'Ultimate Weapon 7', price: 1750, covered: false },
@@ -62,7 +62,7 @@ const madeUpCatalog: Catalog = {
       { kind: 'workshop', currency: 'coins', name: 'Rend Armor Chance, Rend Armor Mult', price: 500e9, covered: false },
     ],
     sdkBehind: true,
-    nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 159.34e9, gain: 2.5e9, paybackDays: 23.7, covered: false, first: ['Workshop Enhancements lab', 'more than 50B spent on other Utility enhancements'] }],
+    nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 55e9, gain: 2.5e9, paybackDays: 22, paybackDaysAtMost: 44, covered: true, afterLab: 'Workshop Enhancements', first: ['more than 50B spent on other Utility enhancements'] }],
     boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521 },
     dissonant: [
       { tier: 1, tab: 'attack', wave: 2113, boost: 1.89, rows: [{ wave: 2500, gain: 0.17 }, { wave: 3000, gain: 0.4 }, { wave: 3500, gain: 0.66 }] },

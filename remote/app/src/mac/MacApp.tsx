@@ -18,6 +18,7 @@ import { kindWords, tabName, tabOf, tournamentBest, usualOn, type Kind } from '.
 import { Setup } from './Setup';
 import { textSizeEvent, useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
+import { idleSlots } from '../upcoming';
 import { Upcoming } from './Upcoming';
 import './mac.css';
 
@@ -301,9 +302,11 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     window.addEventListener('resize', look);
     return () => { gone = true; stop?.(); window.removeEventListener('resize', look); };
   }, []);
+  const idle = idleSlots(remote.data.catalog?.account).length;
   const tabButton = (each: (typeof tabs)[number]) => (
     <button key={each.id} type="button" className={tab === each.id ? 'on' : ''} aria-current={tab === each.id ? 'page' : undefined} title={`⌘${screens.indexOf(each) + 1}`} onClick={() => setTab(each.id)}>
       {each.label}{each.id === 'setup' && needed.length > 0 && <i className="setup-dot" role="img" aria-label={`${needed.length} needed`} />}
+      {each.id === 'upcoming' && idle > 0 && <i className="setup-dot" role="img" aria-label={`${idle} lab ${idle === 1 ? 'slot stands' : 'slots stand'} idle`} />}
     </button>
   );
   let body: ReactNode;

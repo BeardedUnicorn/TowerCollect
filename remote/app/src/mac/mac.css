@@ -652,6 +652,8 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-coming li.day h4 { font: 600 var(--fs-2) var(--ui); color: var(--text-2); }
 .mac-coming time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .mac-coming time small { display: block; font-weight: 500; }
+.mac-coming li > i { font-style: normal; font-weight: 600; color: var(--paused); }
+.mac-coming li.coming-idle b { color: var(--paused); }
 .mac-coming li b { display: block; overflow-wrap: anywhere; }
 .mac-coming li small { display: block; color: var(--text-2); font-size: var(--fs-1); }
 .mac-coming li > span { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }

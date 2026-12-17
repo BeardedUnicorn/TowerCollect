@@ -17,7 +17,8 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { dissonantBoostOfType } from '@beardedunicorn/thetowersdk/mechanics'
+import { MILESTONE_WAVES } from '@beardedunicorn/thetowersdk/data'
+import { dissonantBoostOfType, labCoinCostToReachLevel, labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics'
 import { decodePlayerInfoSaveBytes, findToolExport } from '@beardedunicorn/thetowersdk/node'
 import {
   planSpendingFromSave,
@@ -26,6 +27,7 @@ import {
   readExportInfoFromSaveRoot,
   readLabLevelsBySlugFromSaveRoot,
   readLabsFromSaveRoot,
+  readMilestonesFromSaveRoot,
   readUltimateWeaponsFromSaveRoot,
   readWorkshopUnlocksFromSaveRoot,
   readCurrenciesFromSaveRoot,
@@ -97,15 +99,16 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
   const next = (made?.labQueue ?? []).filter((each) => each.lab && each.toLevel != null && each.gainPerDay.likely > 0)
     .map((each) => ({ name: each.lab!, level: each.toLevel!, coins: each.totalCoins, hours: Math.round(each.totalSlotHours / speed), gain: Math.round(each.gainPerDay.likely), ...paid(each) }))
   if (next.length > 0) account.nextLabs = next
-  const buys = (made?.coinQueue ?? []).filter((each) => each.gainPerDay.likely > 0).map((each): AccountBuy => {
-    // What must be had first: what the SDK prices in, and what it says of the buy that it does not check.
-    const plain = each.candidate.replace(/ \d+ → \d+$/, '')
-    const first = [...(each.gates ?? []).map((gate) => gate.name), ...(made?.warnings ?? []).filter((said) => said.includes(plain)).map((said) => said.replace(`the ${plain} also needs `, ''))]
-    return { name: each.candidate, coins: each.totalCoins, gain: Math.round(each.gainPerDay.likely), ...paid(each), ...(first.length > 0 ? { first } : {}) }
-  })
+  const buys = (made?.coinQueue ?? []).filter((each) => each.gainPerDay.likely > 0).map((each) => buyOf(each, made?.warnings ?? [], root, account.labs ?? [], inHand ?? undefined))
   if (buys.length > 0) account.nextBuys = buys
-  const planned = made ? planOf(root, made) : []
-  if (planned.length > 0) account.labPlan = planned
+  if (made) {
+    const { plan, keptUp } = planOf(root, made)
+    if (plan.length > 0) account.labPlan = plan
+    for (const lab of account.labs ?? []) {
+      const at = keptUp.get(lab.slot)
+      if (lab.endsAt != null && at != null && at < lab.endsAt - 5 * 60_000) lab.keptEndsAt = at
+    }
+  }
   const stones = readCurrenciesFromSaveRoot(root)?.balances.stones
   const unlocks = unlocksOf(root, inHand ?? undefined, stones)
   if (unlocks.length > 0) account.unlocks = unlocks
@@ -120,28 +123,89 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
   return account
 }
 
+type Made = NonNullable<ReturnType<typeof planSpendingFromSave>>
+
+/** Something coins buy, with what must be had first. The SDK counts a lab that stands in its way at its full
+ * price, though it is in a slot and paid for (4.34B of the 59.34B of 2026-12-17), and names a milestone
+ * without looking whether it is claimed: both are looked at here. */
+export function buyOf(each: Pick<Made['coinQueue'][number], 'candidate' | 'totalCoins' | 'gainPerDay' | 'gates'>, warnings: readonly string[], root: Record<string, unknown>, labs: readonly AccountLab[], inHand?: number): AccountBuy {
+  const gates = each.gates ?? []
+  const paid = gates.filter((gate) => labs.some((lab) => lab.name && gate.name === `${lab.name} lab`))
+  const coins = each.totalCoins - paid.reduce((sum, gate) => sum + (gate.coins ?? 0), 0)
+  // What the SDK says of the buy that it does not check, but for a milestone the export has as claimed.
+  const plain = each.candidate.replace(/ \d+ → \d+$/, '')
+  const said = warnings.filter((one) => one.includes(plain) && !claimed(root, one)).map((one) => one.replace(`the ${plain} also needs `, ''))
+  const first = [...gates.filter((gate) => !paid.includes(gate)).map((gate) => gate.name), ...said]
+  const { low, likely } = each.gainPerDay
+  return {
+    name: each.candidate, coins, gain: Math.round(likely), paybackDays: round(coins / likely, 1),
+    ...(low > 0 && low < likely ? { paybackDaysAtMost: round(coins / low, 1) } : {}),
+    ...(inHand != null ? { covered: inHand >= coins } : {}),
+    ...(first.length > 0 ? { first } : {}),
+    ...(paid.length > 0 ? { afterLab: paid[0].name.replace(/ lab$/, '') } : {}),
+  }
+}
+
+/** Whether a warning is of a milestone that the export has as claimed. */
+function claimed(root: Record<string, unknown>, warning: string): boolean {
+  const named = /Tier (\d+) wave (\d+) milestone/.exec(warning)
+  if (!named) return false
+  const slot = MILESTONE_WAVES.indexOf(Number(named[2]))
+  return slot >= 0 && (readMilestonesFromSaveRoot(root)?.tiers.find((each) => each.tier === Number(named[1]))?.claimedSlots.includes(slot) ?? false)
+}
+
 /** What is worth most in each slot as it comes free, within two weeks: TheTowerSDK's schedule, made of the
  * labs that make up for their coins in a month (`slowDays`). Its own has the slow ones too, by the coins
- * each hour of a slot adds, whatever they cost. It is given no boosts to keep up, so a slot comes free when
- * `labs` says its lab is done: with the speed-up there is now, and none bought after it. */
-function planOf(root: Record<string, unknown>, made: NonNullable<ReturnType<typeof planSpendingFromSave>>): AccountPlannedLab[] {
+ * each hour of a slot adds, whatever they cost. And when the lab in each slot is done (`keptUp`), by slot.
+ *
+ * Both with the speed-ups the cells earned keep up bought again as they end. Until 2026-12-17 none was: but in the
+ * 2,617 exports kept from 2026-12-05 on, four slots of five always had one and the fifth in 93 of 100, and Coins /
+ * Kill Bonus 67, put at the 15th, was done on the 11th.
+ *
+ * Last in the queue is the next level of Labs Speed: nobody has worked it out in coins, so it goes only where
+ * no lab that has been is left. */
+export function planOf(root: Record<string, unknown>, made: Pick<Made, 'labQueue'> & { boostPolicy: { policy: Array<{ slot: number; multiplier: number }> } | null }): { plan: AccountPlannedLab[]; keptUp: Map<number, number> } {
   const ranked = made.labQueue.flatMap((each) => (each.lab && each.toLevel != null ? [{ ...each, lab: each.lab, toLevel: each.toLevel }] : []))
   const queue = ranked.filter((each) => each.gainPerDay.likely > 0 && each.paybackDays != null && each.paybackDays <= slowDays)
-  if (queue.length === 0) return []
-  const schedule = scheduleLabsFromSave({ save: root, labQueue: queue.map(({ lab, toLevel }) => ({ lab, toLevel })), horizonDays: 14 })
-  const first = new Map<number, AccountPlannedLab>()
+  const speed = labsSpeedOf(root)
+  const policy = made.boostPolicy?.policy ?? []
+  const schedule = scheduleLabsFromSave({
+    save: root, horizonDays: 14, labQueue: [...queue.map(({ lab, toLevel }) => ({ lab, toLevel })), ...(speed ? [{ lab: speed.lab, toLevel: speed.level }] : [])],
+    ...(policy.length > 0 ? { boostPolicy: policy } : {}),
+  })
+  const first = new Map<number, AccountPlannedLab>(), keptUp = new Map<number, number>()
+  const minute = (time: string) => Math.round(Date.parse(time) / 60_000) * 60_000
   for (const row of schedule?.rows ?? []) {
-    if (row.start === null || first.has(row.slot)) continue
+    if (row.start === null) {
+      if (policy.length > 0) keptUp.set(row.slot + 1, minute(row.finish))
+      continue
+    }
+    if (first.has(row.slot + 1)) continue
     const known = queue.find((each) => each.lab === row.lab && each.toLevel === row.toLevel)
     // (A lab left with nothing queued goes on with its own next level, which may be a slow one.)
     const slow = ranked.find((each) => each.lab === row.lab && each.toLevel === row.toLevel && each !== known && (each.paybackDays ?? Infinity) > slowDays)
     if (slow) continue
-    first.set(row.slot, {
-      slot: row.slot + 1, name: row.lab, level: row.toLevel, startsAt: Date.parse(row.start), endsAt: Date.parse(row.finish), coins: Math.round(row.coinsNeeded),
+    first.set(row.slot + 1, {
+      slot: row.slot + 1, name: row.lab, level: row.toLevel, startsAt: minute(row.start), endsAt: minute(row.finish), coins: Math.round(row.coinsNeeded),
       ...(known ? { gain: Math.round(known.gainPerDay.likely), paybackDays: round(known.paybackDays!, 1) } : {}),
+      ...(speed && row.lab === speed.lab && row.toLevel === speed.level ? { faster: speed.faster } : {}),
     })
   }
-  return [...first.values()].sort((a, b) => a.slot - b.slot)
+  return { plan: [...first.values()].sort((a, b) => a.slot - b.slot), keptUp }
+}
+
+/** The next level of Labs Speed that is in no slot, and how much faster every lab goes with it (0.009 for 0.9%). Null
+ * with none left, or where the export does not say what level it is at. */
+function labsSpeedOf(root: Record<string, unknown>): { lab: string; level: number; faster: number } | null {
+  const lab = 'Labs Speed'
+  const has = readLabLevelsBySlugFromSaveRoot(root)?.labs_speed
+  if (has == null) return null
+  const running = readLabsFromSaveRoot(root)?.activeQueue.some((slot) => slot.active && slot.research?.displayName === lab) ?? false
+  const level = has + (running ? 2 : 1)
+  // (One lab's time at each speed: the SDK's own, and the same share of any other's.)
+  const days = (at: number) => labDurationDaysToReachLevel('Coins / Kill Bonus', 1, { labSpeedLabLevel: at })
+  const before = days(level - 1), after = days(level)
+  return labCoinCostToReachLevel(lab, level) == null || !before || !after ? null : { lab, level, faster: round(before / after - 1, 4) }
 }
 
 /** The next ultimate weapon, and the next button of each Workshop tab that opens something. */

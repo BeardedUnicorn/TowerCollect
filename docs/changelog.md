@@ -8,6 +8,12 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[remote.md](remote.md), "Upcoming"** (Coming up; Labs)**.** For some hours of 2026-12-17 a lab's time was with no speed-up bought after
+  the one there is: Spotlight Coin Bonus 18 stood for the 26th, and is done on the 20th with them kept up. A slot that stood idle
+  was under Labs alone, the second tournament of a week and the lab that follows one were not listed, and a slot with no lab left that pays back in a
+  month had nothing said for it.
+- **[remote.md](remote.md), "Next moves".** For those hours the Coin Bonus enhancement stood last, at 59.34B coins with the 4.34B of a lab
+  already paid for in them, and asked for a milestone that was claimed. A lab whose last level was still in a slot was listed as any other.
 - **[remote.md](remote.md), "A tournament open and not entered".** Until 2026-12-17 nothing said that one was open: Start had it, for who
   looked there.
 - **[remote.md](remote.md), "Upcoming".** For some hours of 2026-12-17 Labs and Next moves stood folded in the Mac dashboard's side

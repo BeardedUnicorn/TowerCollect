@@ -1,20 +1,36 @@
 // What is coming up, in the order it comes: the battle in hand's likely end, each lab done and what is worth
-// most in its slot then, the lab speed-ups ending, and the tournament. From the game's export and the history,
+// most in its slot then, the lab speed-ups ending, and the tournaments; and before them what waits to be done
+// now, a lab slot that stands idle. From the game's export and the history,
 // with nothing drawn here, for the Mac's Upcoming screen.
 
-import { noLabLeft, paybackWords, type Account } from '@towercollect/protocol/account';
+import { doneAt, noLabLeft, worthWords, type Account, type AccountLab, type AccountPlannedLab } from '@towercollect/protocol/account';
+import { clockOf } from '@towercollect/protocol/idle';
 import { tournamentNow } from '@towercollect/protocol/tournament';
-import type { TournamentStanding } from '@towercollect/protocol';
+import { nextTournamentOpening, type TournamentStanding } from '@towercollect/protocol';
 import { count, figure } from './blocks/format';
 
-export type ComingKind = 'battle' | 'lab' | 'boost' | 'tournament';
-export interface Coming { at: number; kind: ComingKind; title: string; detail?: string; about?: boolean }
+export type ComingKind = 'idle' | 'battle' | 'lab' | 'boost' | 'tournament';
+export interface Coming { at: number; kind: ComingKind; title: string; detail?: string; about?: boolean;
+  /// It waits to be done now: it has no time, and stands before the rest.
+  due?: boolean }
 
 /// How far ahead is listed.
 export const aheadMs = 7 * 24 * 3_600_000;
 
 /// The battle in hand, and when the ones like it have ended (`usualEnd`, in mac/runs.ts).
 export interface BattleEnding { words: string; leftMs: number; wave: number; battles: number }
+
+/// The slots with nothing in them, which is what the screen's mark in the header says.
+export const idleSlots = (account: Account | null | undefined): AccountLab[] => (account?.labs ?? []).filter((lab) => !lab.name);
+
+const planWords = (plan: AccountPlannedLab) => `${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${worthWords(plan)}`;
+
+/// When a lab is done if its speed-ups are let end, where that is not what is said already.
+export function lapsedWords(lab: AccountLab, now: number): string | null {
+  if (lab.endsAt == null || doneAt(lab, now) === lab.endsAt) return null;
+  const days = daysAhead(lab.endsAt, now);
+  return `${days < 7 ? dayAhead(lab.endsAt, now) : new Date(lab.endsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${clockOf(lab.endsAt)} if the speed-ups lapse`.replace(/^(Today|Tomorrow)/, (day) => day.toLowerCase());
+}
 
 export function comingUp({ account, battle, standing, now }: {
   account: Account | null | undefined; battle?: BattleEnding | null; standing?: TournamentStanding | null; now: number;
@@ -24,26 +40,46 @@ export function comingUp({ account, battle, standing, now }: {
     coming.push({ at: now + battle.leftMs, kind: 'battle', about: true, title: `${battle.words} battle ends`, detail: `as a rule: the last ${battle.battles} like it fell at wave ${count(battle.wave)} or so` });
   }
   for (const lab of account?.labs ?? []) {
-    if (!lab.name) continue;
-    if (lab.endsAt != null) {
-      const plan = account!.labPlan?.find((each) => each.slot === lab.slot), none = noLabLeft(account!, lab);
+    const plan = account!.labPlan?.find((each) => each.slot === lab.slot), none = noLabLeft(account!, lab);
+    if (!lab.name) {
+      coming.push({ at: now, kind: 'idle', due: true, title: `Lab slot ${lab.slot} stands idle`, ...(plan ? { detail: `worth most there: ${planWords(plan)}` } : none ? { detail: none } : {}) });
+      continue;
+    }
+    const done = doneAt(lab, now);
+    if (done != null) {
+      // (What it opens is said with it: the Coin Bonus enhancement waited for a lab of 2026-12-17, and its line was of the next lab alone.)
+      const opens = (account!.nextBuys ?? []).find((each) => each.afterLab === lab.name);
+      const lapsed = lapsedWords(lab, now);
       coming.push({
-        at: lab.endsAt, kind: 'lab', title: `${lab.name} ${lab.level ?? ''} is done`.replace('  ', ' '),
-        detail: plan ? `then ${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${paybackWords(plan.paybackDays)}` : `slot ${lab.slot} is free${none ? `: ${none}` : ''}`,
+        at: done, kind: 'lab', title: `${lab.name} ${lab.level ?? ''} is done`.replace('  ', ' '),
+        detail: [
+          plan ? `then ${planWords(plan)}` : `slot ${lab.slot} is free${none ? `: ${none}` : ''}`,
+          opens && `it opens ${opens.name}: ${figure(opens.coins)} coins in all, +${figure(opens.gain)} a day`,
+          lapsed,
+        ].filter(Boolean).join(' · '),
       });
     }
-    if (lab.boost && lab.boostEndsAt != null) coming.push({ at: lab.boostEndsAt, kind: 'boost', title: `The x${lab.boost} in slot ${lab.slot} ends`, ...(lab.endsAt == null || lab.endsAt > lab.boostEndsAt ? { detail: `on ${lab.name}` } : {}) });
+    if (lab.boost && lab.boostEndsAt != null) coming.push({ at: lab.boostEndsAt, kind: 'boost', title: `The x${lab.boost} in slot ${lab.slot} ends`, ...(done == null || done > lab.boostEndsAt ? { detail: `on ${lab.name}` } : {}) });
   }
-  const tournament = tournamentNow(standing, now);
-  coming.push(tournament.open
-    ? { at: tournament.at, kind: 'tournament', title: 'The tournament closes', detail: tournament.entered ? 'you have entered it' : 'not entered yet' }
-    : { at: tournament.at, kind: 'tournament', title: 'A tournament opens', ...(standing?.league ? { detail: `${standing.league} League` } : {}) });
-  return coming.filter((each) => each.at > now && each.at <= now + aheadMs).sort((a, b) => a.at - b.at);
+  // The lab that follows, where it is done within the week too.
+  for (const plan of account?.labPlan ?? []) {
+    coming.push({ at: plan.endsAt, kind: 'lab', about: true, title: `${plan.name} ${plan.level} is done`, detail: `if it is put in slot ${plan.slot} ${idleSlots(account).some((lab) => lab.slot === plan.slot) ? 'now' : 'as that comes free'}` });
+  }
+  const tournament = tournamentNow(standing, now), league = standing?.league ? { detail: `${standing.league} League` } : {};
+  if (tournament.open) coming.push({ at: tournament.at, kind: 'tournament', title: 'The tournament closes', detail: tournament.entered ? 'you have entered it' : 'not entered yet' });
+  // (Two open in a week: until 2026-12-17 the first alone was listed.)
+  for (let at = nextTournamentOpening(now); at <= now + aheadMs; at = nextTournamentOpening(at)) coming.push({ at, kind: 'tournament', title: 'A tournament opens', ...league });
+  return coming.filter((each) => (each.due || each.at > now) && each.at <= now + aheadMs).sort((a, b) => a.at - b.at);
+}
+
+/// How many midnights lie between now and then.
+function daysAhead(at: number, now: number): number {
+  const midnight = (time: number) => { const date = new Date(time); date.setHours(0, 0, 0, 0); return date.getTime(); };
+  return Math.round((midnight(at) - midnight(now)) / 86_400_000);
 }
 
 /// The day something comes on, said from now: "Today", "Tomorrow", then its weekday.
 export function dayAhead(at: number, now: number): string {
-  const midnight = (time: number) => { const date = new Date(time); date.setHours(0, 0, 0, 0); return date.getTime(); };
-  const days = Math.round((midnight(at) - midnight(now)) / 86_400_000);
+  const days = daysAhead(at, now);
   return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : new Date(at).toLocaleDateString('en-US', { weekday: 'long' });
 }

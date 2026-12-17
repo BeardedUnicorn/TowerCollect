@@ -26,6 +26,8 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
   const end = status && phase === 'running' ? usualEnd(data.history, { tier: status.tier, kind, cardPreset: status.cardPreset, wave: status.wave }) : null;
   const battle: BattleEnding | null = end ? { ...end, words: kindWords(kind, status!.tier ?? null, 'plain') } : null;
   const coming = comingUp({ account, battle, standing, now });
+  // The tournament to enter next: the one open, or the first to open.
+  const toEnter = coming.find((each) => each.kind === 'tournament' && each.detail !== 'you have entered it');
   return (
     <div className="mac-upcoming">
       {!account ? (
@@ -42,16 +44,16 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
             {coming.length === 0 ? <EmptyState compact>Nothing is due in the next seven days.</EmptyState> : (
               <ol>
                 {coming.map((each, index) => {
-                  const day = dayAhead(each.at, now);
+                  const dayOf = (one: typeof each) => (one.due ? 'Do now' : dayAhead(one.at, now)), day = dayOf(each);
                   return (
-                    <Fragment key={`${each.kind} ${each.title}`}>
-                      {(index === 0 || dayAhead(coming[index - 1].at, now) !== day) && <li className="day"><h4>{day}</h4></li>}
+                    <Fragment key={`${each.kind} ${each.title} ${each.due ? '' : each.at}`}>
+                      {(index === 0 || dayOf(coming[index - 1]) !== day) && <li className="day"><h4>{day}</h4></li>}
                       <li className={`coming-${each.kind}`}>
-                        <time dateTime={new Date(each.at).toISOString()}>{each.about && <small>about</small>}{timeOf(each.at)}</time>
+                        {each.due ? <i aria-hidden="true">now</i> : <time dateTime={new Date(each.at).toISOString()}>{each.about && <small>about</small>}{timeOf(each.at)}</time>}
                         <div><b>{each.title}</b>{each.detail && <small>{each.detail}</small>}
-                          {each.kind === 'tournament' && each.detail !== 'you have entered it' && <button type="button" className="button small" onClick={() => { startOn('tournament'); onStart(); }}>Open it in Start</button>}
+                          {each === toEnter && <button type="button" className="button small" onClick={() => { startOn('tournament'); onStart(); }}>Open it in Start</button>}
                         </div>
-                        <span>in {left(each.at - now)}</span>
+                        {!each.due && <span>in {left(each.at - now)}</span>}
                       </li>
                     </Fragment>
                   );
@@ -63,7 +65,7 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
         </div>
         {account && (hasMoves(account) || (account.unlocks ?? []).length > 0) && (
           <div>
-            {hasMoves(account) && <div><h3 className="mac-section">Next moves</h3><Moves account={account} /></div>}
+            {hasMoves(account) && <div><h3 className="mac-section">Next moves</h3><Moves account={account} now={now} /></div>}
             {(account.unlocks ?? []).length > 0 && <div><h3 className="mac-section">To unlock</h3><section className="card labs" aria-label="what opens next"><Unlocks account={account} /></section></div>}
           </div>
         )}

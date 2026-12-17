@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountOf } from '../../../account.ts';
+import { LAB_RESEARCH_SLUG_TO_INDEX } from '@beardedunicorn/thetowersdk';
+import { accountOf, buyOf, planOf } from '../../../account.ts';
 
 const at = Date.parse('2026-12-17T17:00:00.000Z'), hour = 3_600_000;
 const levels = (given: Record<number, number>) => Array.from({ length: 260 }, (_, index) => given[index] ?? 0);
@@ -48,4 +49,50 @@ test('a Dissonant run is worth what it gets past the best wave, and nothing at w
   assert.equal(of('defense').wave, 0);
   // Only tiers a Dissonant run was made on.
   assert.deepEqual([...new Set(dissonant.map((each) => each.tier))], [7]);
+});
+
+test('a buy is priced without a lab that is in a slot and paid for, and a milestone claimed is not asked for', () => {
+  const each = {
+    candidate: 'Coin Bonus enhancement 0 → 1', totalCoins: 59.34e9, gainPerDay: { low: 1.3e9, likely: 2.6e9, high: 2.6e9 },
+    gates: [{ name: 'Workshop Enhancements lab', coins: 4.34e9, slotHours: 72 }, { name: 'more than 50B spent on other Utility enhancements', coins: 50e9 }],
+  };
+  const warnings = ['the Coin Bonus enhancement also needs the Tier 12 wave 60 milestone claimed, which costs no coins and is not checked here'];
+  const lab = [{ slot: 4, name: 'Workshop Enhancements', level: 1 }];
+  const none = buyOf(each, warnings, root(), [], 57e9);
+  assert.equal(none.coins, 59.34e9);
+  assert.equal(none.covered, false);
+  assert.deepEqual(none.first?.slice(0, 2), ['Workshop Enhancements lab', 'more than 50B spent on other Utility enhancements']);
+  assert.match(none.first![2], /^the Tier 12 wave 60 milestone claimed/);
+  assert.equal(none.afterLab, undefined);
+  const paid = buyOf(each, [], root(), lab, 57e9);
+  assert.equal(paid.coins, 55e9);
+  assert.equal(paid.covered, true);
+  assert.equal(paid.afterLab, 'Workshop Enhancements');
+  assert.deepEqual(paid.first, ['more than 50B spent on other Utility enhancements']);
+  assert.deepEqual([paid.paybackDays, paid.paybackDaysAtMost], [21.2, 42.3]);
+  // Tier 12's sixth milestone is wave 60; the fifth is not it.
+  const claimed = (slot: number) => ({ ...root(), milestonesRewardClaimed: Array.from({ length: 25 * 23 }, (_, index) => index === 12 * 23 + slot) });
+  assert.equal(buyOf(each, warnings, claimed(5), lab).first!.length, 1);
+  assert.equal(buyOf(each, warnings, claimed(4), lab).first!.length, 2);
+});
+
+test('the slots are planned with the speed-ups bought again, and Labs Speed goes where no lab that pays back is left', () => {
+  const speedAt = LAB_RESEARCH_SLUG_TO_INDEX.labs_speed;
+  const save = { ...root(), coins: 100e9, researchLevel: levels({ 60: 17, 22: 68, [speedAt]: 57 }) };
+  const lab = (name: string, toLevel: number, paybackDays: number) => ({
+    candidate: `${name} ${toLevel}`, kind: 'lab', coins: 1e9, totalCoins: 1e9, slotHours: 100, totalSlotHours: 100, gainPerDay: { low: 1e9, likely: 1e9, high: 1e9 },
+    permanent: true, confidence: null, model: '', lab: name, toLevel, paybackDays, gainPerSlotHour: 1, gainPerCoin: 1, overlaps: [],
+  }) as Parameters<typeof planOf>[1]['labQueue'][number];
+  const labQueue = [lab('Gold Bot - Duration', 1, 80), lab('Golden Tower Bonus', 18 + 1, 6)];
+  const { plan, keptUp } = planOf(save, { labQueue, boostPolicy: { policy: [{ slot: 0, multiplier: 2 }] } });
+  // Ten hours at the slot's own pace: five at x2, where with the one there is let end after an hour it is nine.
+  assert.equal(keptUp.get(1), at + 5 * hour);
+  assert.equal(plan.find((each) => each.slot === 1)?.name, 'Golden Tower Bonus');
+  assert.equal(plan.find((each) => each.slot === 1)?.startsAt, at + 5 * hour);
+  // The slow one is in no slot. The empty slot has Labs Speed, with what it does: 1 + 0.02 x 58 over 1 + 0.02 x 57.
+  const speed = plan.find((each) => each.slot === 3)!;
+  assert.deepEqual([speed.name, speed.level, speed.faster, speed.paybackDays], ['Labs Speed', 58, 0.0093, undefined]);
+  assert.ok(!plan.some((each) => each.name.startsWith('Gold Bot')));
+  // With no speed-ups known to be kept up, no time is said to be of them.
+  assert.equal(planOf(save, { labQueue, boostPolicy: null }).keptUp.size, 0);
 });

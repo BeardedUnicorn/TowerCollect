@@ -15,6 +15,9 @@ export interface AccountLab {
   level?: number;
   /// When that level is done (ms since 1970), its speed-up counted for as long as it runs.
   endsAt?: number;
+  /// When it is done with the speed-ups the cells earned keep up bought again as they end, where that is
+  /// sooner (since 2026-12-17). `endsAt` is with the one there is now left to end.
+  keptEndsAt?: number;
   /// The speed-up on the slot (2 for x2), and when it ends.
   boost?: number;
   boostEndsAt?: number;
@@ -49,12 +52,15 @@ export const slowDays = 30;
 
 /// What is worth most in a slot once it is free: the first lab of the schedule TheTowerSDK makes of the labs
 /// that are not slow. `paybackDays` is counted from when the level is done, and absent where the SDK
-/// has not worked it out (it ranks each lab's next level alone). The times have no speed-up but those there
-/// are now: with more bought they come sooner.
+/// has not worked it out (it ranks each lab's next level alone). The times have the speed-ups the cells earned
+/// keep up bought again as they end, as `keptEndsAt` has.
 export interface AccountPlannedLab {
   slot: number; name: string; level: number;
   startsAt: number; endsAt: number;
   coins: number; gain?: number; paybackDays?: number;
+  /// Of Labs Speed alone, which goes where no lab that pays back in coins is left: how much faster every lab
+  /// goes with it (0.009 for 0.9%).
+  faster?: number;
 }
 
 /// The next thing a currency opens, and whether what is in hand pays for it. What opening it would add is
@@ -63,8 +69,9 @@ export interface AccountUnlock { kind: 'weapon' | 'workshop'; currency: 'stones'
 
 /// Something else the coins could buy (an enhancement, say): what it costs in all, with what must be
 /// had first counted in, and what that is. Kept apart from the labs: a lab is held back by its slot's
-/// time, and these by coins alone.
-export interface AccountBuy { name: string; coins: number; gain: number; paybackDays?: number; covered?: boolean; first?: string[] }
+/// time, and these by coins alone. `paybackDaysAtMost` is by the least the SDK reckons it adds. `afterLab` is
+/// a lab it waits for that is in a slot now, and so paid for: it is in neither `coins` nor `first`.
+export interface AccountBuy { name: string; coins: number; gain: number; paybackDays?: number; paybackDaysAtMost?: number; covered?: boolean; first?: string[]; afterLab?: string }
 
 /// The speed-up each slot can be kept at by the cells the account earns, what that costs a day, and the
 /// cells a day it was set against. By the wiki's prices: none is read in the game.
@@ -100,18 +107,29 @@ export function paybackWords(days: number | null | undefined): string {
   return `paid back ${whole.toLocaleString('en-US')} ${whole === 1 ? 'day' : 'days'} after it finishes`;
 }
 
+/// When a lab is done, as far as is known: with its speed-ups bought again, or without where that time has gone by
+/// and it is still at work.
+export function doneAt(lab: AccountLab, now: number): number | undefined {
+  return lab.keptEndsAt != null && lab.keptEndsAt > now ? lab.keptEndsAt : lab.endsAt;
+}
+
+/// What a planned lab is good for: how soon it is paid back or, of Labs Speed, what it does.
+export function worthWords(plan: AccountPlannedLab): string {
+  return plan.faster != null ? `makes every lab ${Number((plan.faster * 100).toFixed(1))}% faster, which nobody has worked out in coins` : paybackWords(plan.paybackDays);
+}
+
 /// How far ahead the plan looks (`account.ts`).
 const planAheadMs = 14 * 24 * 60 * 60_000;
 
 /// What is said of a slot the plan has nothing for, or null where that is not known: from an agent of before the
 /// plan, and of a slot that comes free after the days it looks ahead.
 export function noLabLeft(account: Account, lab: AccountLab): string | null {
-  if (!account.labPlan || account.labPlan.some((each) => each.slot === lab.slot) || (lab.endsAt ?? 0) > account.exportedAt + planAheadMs) return null;
-  return `no lab is left for it that pays back within ${slowDays} days`;
+  if (!account.labPlan || account.labPlan.some((each) => each.slot === lab.slot) || (lab.keptEndsAt ?? lab.endsAt ?? 0) > account.exportedAt + planAheadMs) return null;
+  return `no lab is left for it that pays back in coins within ${slowDays} days`;
 }
 
 /// A lab of the plan in a line: "Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes".
-const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${paybackWords(lab.paybackDays)}`;
+const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${worthWords(lab)}`;
 
 /// The account as it may leave this Mac: without what is in hand (the player's choice of 2026-12-17).
 /// Everything that goes to the database goes through here.

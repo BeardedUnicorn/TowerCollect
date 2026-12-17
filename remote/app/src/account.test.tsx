@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { boostNews, forPhones, labNews, type Account } from '@towercollect/protocol/account';
-import { DissonantWorth, Labs, labsStand, left, NextMoves } from './account';
+import { DissonantWorth, Labs, labsStand, left, Moves, NextMoves } from './account';
 import { comingUp, dayAhead } from './upcoming';
 
 afterEach(cleanup);
@@ -153,7 +153,7 @@ test('each slot says what is worth most after its lab, what it costs, and how so
   // A level the SDK has not ranked has no payback made up for it.
   expect(said).toContain('then Death Wave Coin Bonus 15 · 1.86B coins · payback not worked out');
   expect(said).toContain('worth most here: Death Wave Coin Bonus 14 · 1.32B coins · paid back within a day of finishing');
-  expect(said).toContain('no lab is left for it that pays back within 30 days');
+  expect(said).toContain('no lab is left for it that pays back in coins within 30 days');
 });
 
 test('what opens next has its price and what is short of it, on the Mac alone, and is not called advice', () => {
@@ -185,13 +185,19 @@ test('what is coming up is in the order it comes, for seven days, and without wh
   const battle = { words: 'Tier 7', leftMs: 2 * hour, wave: 4373, battles: 5 };
   const coming = comingUp({ account: planned, battle, standing: { league: 'Platinum' }, now });
   expect(coming.map((each) => each.at)).toEqual([...coming.map((each) => each.at)].sort((a, b) => a - b));
-  expect(coming[0]).toMatchObject({ kind: 'battle', title: 'Tier 7 battle ends', about: true });
+  // What waits to be done now stands before all that has a time.
+  expect(coming[0]).toMatchObject({ kind: 'idle', due: true, title: 'Lab slot 4 stands idle', detail: 'worth most there: Death Wave Coin Bonus 14: have 1.32B coins ready, paid back within a day of finishing' });
+  expect(coming[1]).toMatchObject({ kind: 'battle', title: 'Tier 7 battle ends', about: true });
   expect(coming.find((each) => each.title === 'Golden Tower Bonus 18 is done')?.detail).toBe('then Golden Tower Bonus 19: have 5.97B coins ready, paid back 6 days after it finishes');
   // A slot with no quick lab left for it is said in the words it has under Labs; one nothing is known of, only to be free.
-  expect(coming.find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free: no lab is left for it that pays back within 30 days');
+  expect(coming.find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free: no lab is left for it that pays back in coins within 30 days');
   const unplanned = { ...planned, labPlan: undefined };
   expect(comingUp({ account: unplanned, now }).find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free');
-  expect(coming.filter((each) => each.kind === 'tournament')).toHaveLength(1);
+  // A Friday: Saturday's and Wednesday's both open within the week.
+  expect(coming.filter((each) => each.kind === 'tournament').map((each) => new Date(each.at).getUTCDay())).toEqual([6, 3]);
+  // The lab that follows one is listed where it is done within the week too.
+  expect(coming.find((each) => each.title === 'Death Wave Coin Bonus 14 is done')).toMatchObject({ at: now + 127 * hour, about: true, detail: 'if it is put in slot 4 now' });
+  expect(coming.find((each) => each.title === 'Death Wave Coin Bonus 15 is done')?.detail).toBe('if it is put in slot 2 as that comes free');
   // The x3 ended an hour ago; a lab done in eight days is for next week.
   expect(coming.filter((each) => each.kind === 'boost').map((each) => each.title)).toEqual(['The x2 in slot 1 ends']);
   expect(comingUp({ account: { exportedAt: now, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: now + 8 * 24 * hour }] }, now }).some((each) => each.kind === 'lab')).toBe(false);
@@ -205,4 +211,48 @@ test('a tournament open is said to be entered by the export or by its result, an
   expect(line({ joined: true }).detail).toBe('you have entered it');
   expect(line({ results: [{ number: 327, date: '2026-12-19T00:00:00.000Z', wave: 900, rank: 9 }] }).detail).toBe('you have entered it');
   expect(line({ results: [{ number: 326, date: '2026-12-16T00:00:00.000Z', wave: 1011, rank: 4 }] }).detail).toBe('not entered yet');
+});
+
+test('a lab is said to be done with its speed-ups kept up, and when it would be without', () => {
+  const labs = [{ slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * hour, keptEndsAt: now + 22 * hour, boost: 2, boostEndsAt: now + 9 * hour }];
+  const kept: Account = { exportedAt: now, labs };
+  const line = (at: number) => comingUp({ account: kept, now: at }).find((each) => each.kind === 'lab')!;
+  expect(line(now).at).toBe(now + 22 * hour);
+  expect(line(now).detail).toMatch(/^slot 1 is free · .+ if the speed-ups lapse$/);
+  // That time gone by and the lab still at work, they were let end: the later one is what is left.
+  expect(line(now + 23 * hour)).toMatchObject({ at: now + 54 * hour, detail: 'slot 1 is free' });
+  expect(labsStand(labs, now)).toBe('next in 22h 00m');
+  const { container } = render(<Labs account={kept} now={now} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Labs/ }));
+  expect(container.textContent).toContain('if the speed-ups lapse');
+  expect(container.textContent).toContain('With each speed-up bought again as it ends');
+});
+
+test('where no lab that pays back in coins is left, Labs Speed is said for what it does', () => {
+  const plan = [{ slot: 1, name: 'Labs Speed', level: 58, startsAt: now, endsAt: now + 90 * hour, coins: 3_133_480, faster: 0.0093 }];
+  expect(labNews(null, { exportedAt: now, labs: [{ slot: 1 }], labPlan: plan })[0].body)
+    .toBe('Lab slot 1 has nothing in it. Worth most there: Labs Speed 58, 3.13M coins, makes every lab 0.9% faster, which nobody has worked out in coins.');
+});
+
+test('a buy says what it waits for, between what days it pays back, and comes first where it adds most', () => {
+  const buy = { name: 'Coin Bonus enhancement 0 → 1', coins: 55e9, gain: 2.65e9, paybackDays: 20.8, paybackDaysAtMost: 41.7, covered: true, first: ['more than 50B spent on other Utility enhancements'], afterLab: 'Workshop Enhancements' };
+  const moves: Account = { ...account, nextBuys: [buy], nextLabs: [
+    { name: 'Golden Tower Bonus', level: 19, coins: 5.97e9, hours: 137, gain: 982e6, paybackDays: 6.1 },
+    { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 480e6, paybackDays: 2.7 },
+  ] };
+  const { container, rerender } = render(<Moves account={moves} now={now} />);
+  expect(container.textContent).toContain('55.00B coins, in hand · pays back in 21 to 42 days');
+  expect(container.textContent).toContain('after Workshop Enhancements, in a slot now and paid for: done in 5h 00m');
+  expect(container.textContent!.indexOf('For coins alone')).toBeLessThan(container.textContent!.indexOf('Golden Tower Bonus 19'));
+  // The next level of a lab that is in a slot cannot be begun yet; another's can.
+  expect(container.textContent!.match(/not yet: level 18 is in slot 1/g)).toHaveLength(1);
+  // And what the lab opens is said where the lab is done.
+  expect(comingUp({ account: moves, now }).find((each) => each.title === 'Workshop Enhancements 1 is done')?.detail)
+    .toContain('it opens Coin Bonus enhancement 0 → 1: 55.00B coins in all, +2.65B a day');
+  // One not in hand is after the labs.
+  rerender(<Moves account={{ ...moves, nextBuys: [{ ...buy, covered: false }] }} now={now} />);
+  expect(container.textContent!.indexOf('For coins alone')).toBeGreaterThan(container.textContent!.indexOf('Golden Tower Bonus 19'));
+  // Folded, the moves name a lab that can be begun.
+  rerender(<NextMoves account={moves} />);
+  expect(screen.getByRole('button', { name: /^Next moves/ }).textContent).toContain('Death Wave Coin Bonus 14');
 });
