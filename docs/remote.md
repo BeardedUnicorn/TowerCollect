@@ -37,7 +37,8 @@ there (`--no-remote` leaves it alone), so a run started in a terminal is in the 
    there too, or from `~/Library/Application Support/towercollect/remote.json` (`apiKey`,
    `authDomain`, `databaseURL`, `projectId`, `appId`). None of them is a secret.
 3. `firebase deploy --only database,functions` in `remote/firebase` (`npm install` in its
-   `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 21 or later.
+   `functions` first). The Firebase CLI is 15 or later, and its emulators need Java 25 or later
+   (the newest CLI refuses an older one, as seen on GitHub on 2026-12-16).
 4. `pnpm install`, then open the Mac app (below), turn its **Phone link** on, and sign in in the
    window the browser opens. (Or `pnpm agent --login` in a Terminal tab, and leave it running: a
    capture it starts then has that terminal's Screen Recording and Accessibility grants.)
