@@ -53,7 +53,7 @@ export function TotalsCard({ widget, now = Date.now() }: { widget: WidgetSummary
   ];
   const rows: Array<[string, (totals: Totals) => string, string?]> = [
     ['Coins', (totals) => figure(totals.coins), 'coins'],
-    ['Cells', (totals) => figure(totals.cells)],
+    ['Cells', (totals) => figure(Math.round(totals.cells))],
     ['Gems', (totals) => gained(totals.gems)],
     ['Captured', (totals) => hours(totals.capturedMs)],
   ];

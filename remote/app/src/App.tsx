@@ -9,7 +9,7 @@ import { Toasts } from './Toasts';
 import { Graphs } from './screens/Graphs';
 import { History } from './screens/History';
 import { Live } from './screens/Live';
-import { Start } from './screens/Start';
+import { Start, useRestartKept } from './screens/Start';
 
 export { standing } from './standing';
 
@@ -142,6 +142,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
   const [show, setShow] = useState<DashShow | null>(null);
   const stepOnce = useRef<Step | null>(null);
   const [speedWidget, setSpeedWidget] = useState(false);
+  useRestartKept(situation(remote.data).status);
 
   // A home-screen widget opens the app on its own screen: the stats widget on History, the run
   // widget on Live. Asked once as the app starts, and again when the phone says a widget was

@@ -123,6 +123,9 @@ export function Chart({ block, slicing }: { block: DashBlock; slicing?: Slicing 
                 labelStyle={{ color: chrome.text2 }} labelFormatter={(x) => `${noun} ${count(Number(x))}`}
                 formatter={(value, key) => {
                   const each = series[Number(String(key).slice(1))];
+                  // (A line drawn over its own range has no axis: its height is of that range, no figure of the
+                  // game's. Its name says what it goes from and to.)
+                  if (hidden) return [each?.name ?? '', null as unknown as string];
                   const figure = typeof value === 'number' ? (percent ? `${value.toFixed(1)}%` : abbreviated(value)) : String(value);
                   return [figure, each?.name ?? ''];
                 }}

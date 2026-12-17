@@ -75,11 +75,19 @@ function Said({ text }: { text: string }) {
 }
 
 export function Events({ events }: { events: DashEvent[] }) {
+  // By what each is, not where it is: a new event at the head must not open or fold another, nor must
+  // the oldest going from a list that is of the newest few. (Of two that are the same, by how many stand
+  // under it.)
+  const under = new Map<string, number>();
+  const keys = [...events].reverse().map((event) => {
+    const said = `${event.wave ?? ''}:${event.text}`, times = under.get(said) ?? 0;
+    under.set(said, times + 1);
+    return `${said}:${times}`;
+  }).reverse();
   return (
     <ul className="events rows">
       {events.map((event, index) => (
-        // (By what it is, not where it is: a new event at the head must not open or fold another.)
-        <li key={`${event.wave ?? ''}:${event.text}:${index - events.length}`} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span><Said text={event.text} /></li>
+        <li key={keys[index]} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span><Said text={event.text} /></li>
       ))}
     </ul>
   );

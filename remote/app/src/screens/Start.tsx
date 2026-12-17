@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { maxTicketGems, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { maxTicketGems, type RemoteStatus, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
 import { count, duration, speedText } from '../blocks/format';
 import { keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { useRemote } from '../remote';
@@ -35,6 +35,16 @@ function keptNumber(key: string, least: number, most: number): number | null {
 function keptSwitch(key: string): boolean | null {
   const kept = localStorage.getItem(key);
   return kept === '1' ? true : kept === '0' ? false : null;
+}
+
+/// A run's own auto-restart, kept for the next start from here: it may be turned off on the dashboard,
+/// with this screen closed. Only a run's that is running (`situation`): the agent keeps the last one's
+/// status after it has ended, and that wrote over what had been chosen here since. (Its game speed is
+/// kept only while this screen is open: it stands at x1 while Demon Mode is waited for, and is then not
+/// what anyone chose.)
+export function useRestartKept(running: RemoteStatus | null) {
+  const on = running?.autoRestart;
+  useEffect(() => { if (on != null) localStorage.setItem(restartKey, on ? '1' : '0'); }, [on]);
 }
 
 /// The account's tournaments: the league, whether one is open and for how long, whether a run has
@@ -112,13 +122,14 @@ export function Start({ onStarted, roomy = false, expect }: {
     return () => window.removeEventListener(keptEvent, again);
   }, []);
   // As the capture has them while one runs, else as they were last set (here, or on the capture).
-  const [autoRestart, setAutoRestartState] = useState(() => status?.autoRestart ?? keptSwitch(restartKey) ?? true);
+  const [autoRestart, setAutoRestartState] = useState(() => now.status?.autoRestart ?? keptSwitch(restartKey) ?? true);
   const setAutoRestart = (on: boolean) => { setAutoRestartState(on); localStorage.setItem(restartKey, on ? '1' : '0'); };
-  const [speed, setSpeedState] = useState(() => status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
+  const [speed, setSpeedState] = useState(() => now.status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
   const setSpeed = (value: number) => { setSpeedState(value); localStorage.setItem(speedKey, String(value)); };
-  // A capture's own are remembered too: its auto-restart may be turned off on the dashboard, not here.
-  useEffect(() => { if (status?.autoRestart != null) localStorage.setItem(restartKey, status.autoRestart ? '1' : '0'); }, [status?.autoRestart]);
-  useEffect(() => { if (status?.gameSpeed != null) localStorage.setItem(speedKey, String(status.gameSpeed)); }, [status?.gameSpeed]);
+  // A capture's own are remembered too.
+  useRestartKept(now.status);
+  const runsSpeed = now.status?.gameSpeed;
+  useEffect(() => { if (runsSpeed != null) localStorage.setItem(speedKey, String(runsSpeed)); }, [runsSpeed]);
   const [when, setWhen] = useState<StartWhen>('next');
   // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
   const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
@@ -144,11 +155,14 @@ export function Start({ onStarted, roomy = false, expect }: {
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
   const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && kind !== 'inHand' && when === 'now';
-  // Asked first: a battle in hand ended, or gems spent on a ticket.
+  // With no capture nothing says whether the game is in a battle: the capture finds it, and ends it.
+  const mayEnd = !now.attached && kind !== 'inHand' && when === 'now';
+  // Asked first: a battle in hand ended, or one there may be, or gems spent on a ticket.
   // (By the game's timetable, as the card above says it: it is not known from the game itself.)
   const closed = kind === 'tournament' && tournamentOpenSince(clock) === null;
-  const question = closed ? `No tournament is open now: the next opens in ${duration(nextTournamentOpening(clock) - clock)}. ${ending ? 'End the battle in hand and ask for one anyway?' : 'Ask for one anyway?'}`
+  const question = closed ? `No tournament is open now: the next opens in ${duration(nextTournamentOpening(clock) - clock)}. ${ending ? 'End the battle in hand and ask for one anyway?' : mayEnd ? 'If the game is in a battle, end it and ask for one anyway?' : 'Ask for one anyway?'}`
     : ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
+    : mayEnd ? (kind === 'tournament' ? `If the game is in a battle, end it and enter the tournament${ticketGems > 0 ? `, with the free ticket or one bought for up to ${ticketGems} gems` : ''}?` : `If the game is in a battle, end it and start ${what} on Tier ${tier}?`)
     : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
   const start = () => {

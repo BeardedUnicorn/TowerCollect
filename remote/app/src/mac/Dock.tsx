@@ -221,14 +221,17 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
     const from = event.clientY, was = folded ? foldedHeight : fits.height;
     const top = most();
     let now = was;
+    const dock = document.querySelector<HTMLElement>('.mac-dock'), drawn = dock?.style.height ?? '';
     const moved = (move: PointerEvent) => {
       now = Math.round(Math.min(top, Math.max(foldedHeight, was + from - move.clientY)));
-      const dock = document.querySelector<HTMLElement>('.mac-dock');
       if (dock) dock.style.height = `${Math.max(now, foldedHeight)}px`;
     };
     const done = () => {
       window.removeEventListener('pointermove', moved);
       window.removeEventListener('pointerup', done);
+      // The height is React's again. Left as it was dragged, a dock that stays folded (or as tall as it
+      // was) is not drawn anew, and stood open and empty.
+      if (dock) dock.style.height = drawn;
       // Dragged nearly shut, it folds; otherwise it is as tall as it was left.
       if (now < minHeight - 40) setFolded(true);
       else {

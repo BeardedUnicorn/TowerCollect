@@ -4,28 +4,41 @@
 // they are left to the phone, and while it is off they come here, so that one is told once.
 
 import { useEffect, useRef } from 'react';
+import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import type { RemoteData } from '../remote';
-import { count, figure } from '../blocks/format';
+import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
 import type { MacData } from './macRemote';
 
 export interface Alert { title: string; body: string }
 
-/// The alerts due between two looks at the run: what has changed since the one before.
-export function alertsBetween(before: { data: RemoteData; mac: MacData } | null, now: { data: RemoteData; mac: MacData }, since: number): Alert[] {
+/// The alerts due between two looks at the run: what has changed since the one before. `outage` is the
+/// recognition outage in hand, kept from one asking to the next: it is said as it begins and as it
+/// ends, and the starts inside it are not (`outageNews`, which the phones' alerts go by too).
+export function alertsBetween(before: { data: RemoteData; mac: MacData } | null, now: { data: RemoteData; mac: MacData }, since: number, outage: { current: Outage | null } = { current: null }, at = Date.now()): Alert[] {
   if (!before) return [];
   const alerts: Alert[] = [];
+  const outageSeen = (what: 'failing' | 'relaunched' | 'reading') => {
+    const was = outage.current, news = outageNews(was, what, at);
+    outage.current = news.outage;
+    if (news.say === 'out') alerts.push({ title: 'TowerCollect: text recognition is out', body: 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.' });
+    else if (news.say === 'back' && was) alerts.push({ title: 'TowerCollect: reading again', body: `Text recognition is back after ${duration(at - was.since)}.` });
+  };
   const seen = new Set(before.mac.events.map((event) => `${event.at} ${event.kind}`));
   for (const event of now.mac.events) {
     if (seen.has(`${event.at} ${event.kind}`) || event.at < since) continue;
     if (event.kind === 'battleEnded') alerts.push({ title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
-    if (event.kind === 'relaunched') alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });
+    if (event.kind !== 'relaunched') continue;
+    if (event.reason === 'recognition') outageSeen('relaunched');
+    else alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });
   }
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
   if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
-  if (!before.data.status?.recogniserFailing && now.data.status?.recogniserFailing) {
-    alerts.push({ title: 'TowerCollect: text recognition is failing', body: 'The capture reads by glyph meanwhile and starts itself again if it does not come back.' });
-  }
+  // (An outage ends with the capture it was in: the next capture's is told afresh.)
+  if (is === 'none') outage.current = null;
+  const status = now.data.status;
+  if (status?.recogniserFailing) { if (!before.data.status?.recogniserFailing) outageSeen('failing'); }
+  else if (status?.state === 'capturing' && status.wave != null) outageSeen('reading');
   return alerts;
 }
 
@@ -55,6 +68,7 @@ export function menuState(data: RemoteData, mac: MacData): MenuState {
 export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) {
   const began = useRef(Date.now());
   const last = useRef<{ data: RemoteData; mac: MacData } | null>(null);
+  const outage = useRef<Outage | null>(null);
   const menu = menuState(data, mac);
   useEffect(() => {
     if (!inTheApp) return;
@@ -62,7 +76,7 @@ export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) 
   }, [menu.text, menu.line, menu.running, menu.paused, menu.away, inTheApp]);
   useEffect(() => {
     const now = { data, mac };
-    const alerts = alertsBetween(last.current, now, began.current);
+    const alerts = alertsBetween(last.current, now, began.current, outage);
     last.current = now;
     if (!inTheApp || alerts.length === 0 || mac.agent?.phoneLink.status === 'on') return;
     void import('@tauri-apps/api/core').then(({ invoke }) => {

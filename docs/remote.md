@@ -73,8 +73,9 @@ shown to be one's own, by the link in an email, before it is let in.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
   tier, or the **Battle in hand** (the battle the game is already in, recorded as it stands: what
   monitoring was). With a battle in hand the one asked for comes **after it ends** (the default: it is
-  recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first;
-  never a tournament's). With no capture running the agent starts
+  recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first,
+  also with no capture running to say whether there is one; never a tournament's). The game's speed chosen
+  there is set when the battle asked for starts. With no capture running the agent starts
   `./capture --remote --plain --auto-start --tier N` (and `--start-when now`, `--auto-restart`,
   `--speed`), or for the battle in hand `--keep-speed`. Its presets
   are the card presets the game's export names (and the one in use), and your upgrade presets
@@ -203,7 +204,8 @@ entries (`tccutil reset`) to be turned on again. Closing
 the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
 stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
 or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
-itself, in the Notification Center: a battle ended, the capture stopped, the reader failing.
+itself, in the Notification Center: a battle ended, the capture stopped, text recognition out and
+back again (each once an outage, however often the tool is started again inside it, as on the phone).
 
 **All time.** The Mac app's History has a second view beside its runs (Runs, All time at its
 top): all of them together by the day, for 14, 30 or 90 days or as far back as they go. It is for

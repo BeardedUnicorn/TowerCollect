@@ -330,6 +330,19 @@ test('Start is as it was left when the app is opened again: its tier, auto-resta
   expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5.5 }]);
 });
 
+test('what was chosen on Start stands over what a run that has ended was left with', () => {
+  // The agent keeps the last run's status, as stopped, until the next run.
+  const ended = () => remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped', autoRestart: true, gameSpeed: 5 }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } });
+  sent.length = 0;
+  const first = render(<RemoteContext.Provider value={ended()}><Start roomy /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('switch', { name: 'auto-restart' }));
+  fireEvent.click(screen.getByRole('button', { name: 'more game speed' }));
+  first.unmount();
+  render(<RemoteContext.Provider value={ended()}><Start roomy /></RemoteContext.Provider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5.5 }]);
+});
+
 test('Start remembers the auto-restart a capture was left with, turned off on the dashboard', () => {
   const running = remote({ agent, status: { ...status, autoRestart: false, gameSpeed: 4 } });
   render(<RemoteContext.Provider value={running}><Start roomy /></RemoteContext.Provider>).unmount();
@@ -337,6 +350,25 @@ test('Start remembers the auto-restart a capture was left with, turned off on th
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } })}><Start roomy /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
   expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4 }]);
+});
+
+test('an event that was opened stays open as others come and the oldest go', async () => {
+  const { Events } = await import('./Live');
+  const long = (name: string) => `✦ perks: ${name} ` + 'x'.repeat(120);
+  const event = (wave: number, text: string) => ({ wave, kind: 'game' as const, text });
+  // The list is of the newest few: one comes at its head, and the last goes.
+  const first = [event(30, long('three')), event(20, long('two')), event(10, long('one'))];
+  const { rerender } = render(<Events events={first} />);
+  fireEvent.click(screen.getByRole('button', { name: long('two') }));
+  rerender(<Events events={[event(40, long('four')), ...first.slice(0, 2)]} />);
+  expect(screen.getByRole('button', { name: long('two') }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: long('three') }).getAttribute('aria-expanded')).toBe('false');
+});
+
+test('the totals are of whole cells, as the widget says them', () => {
+  // (A battle that runs past midnight has its cells shared between the two days.)
+  render(<TotalsCard widget={{ ...widget, today: { ...widget.today, cells: 412.37 } }} now={now} />);
+  expect(screen.getByText('412')).toBeTruthy();
 });
 
 test('a long event is folded to two lines and opened by a press; a short one is said whole', async () => {

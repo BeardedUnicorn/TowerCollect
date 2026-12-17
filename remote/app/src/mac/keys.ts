@@ -87,7 +87,9 @@ export function answered(ui: DashUi, show: DashShow, askedSeq: number): DashUi {
   // is the range from then on. A view that is not by wave answers with none, and the range stays
   // as it was for the views that are.
   const slice = ui.slice && show.from != null && show.to != null ? { from: show.from, to: show.to } : ui.slice;
-  return { ...ui, capture: show.capture, infoType: show.infoType, trendSection: show.trendSection, pick: show.pick, slice };
+  // (A wave stepped to past the oldest is the oldest: kept past it, as many steps back did nothing.)
+  const detail = ui.detail >= 0 ? show.detail : ui.detail;
+  return { ...ui, capture: show.capture, infoType: show.infoType, trendSection: show.trendSection, pick: show.pick, detail, slice };
 }
 
 /// A key as KeyboardEvent.key says it, under the name the keys below go by.

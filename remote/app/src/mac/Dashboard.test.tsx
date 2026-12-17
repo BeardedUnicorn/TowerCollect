@@ -79,6 +79,30 @@ describe('the Mac app\'s dashboard', () => {
     expect(groups.map((each) => each.textContent)).toEqual(frames.hello.groups.map((group, index) => `${index + 1}${group.long}`));
   });
 
+  it('shows its keys when they were asked for from another screen, once', () => {
+    const shown = { current: 0 };
+    const dashboard = () => <RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} keysAsked={1} keysShown={shown} /></RemoteContext.Provider>;
+    // Help > Keys brings the dashboard up and asks for them in one step: it is drawn with the asking made.
+    const first = render(dashboard());
+    expect(first.queryByRole('dialog')).not.toBeNull();
+    first.unmount();
+    expect(render(dashboard()).queryByRole('dialog')).toBeNull();
+  });
+
+  it('a folded dock whose edge is dragged a little is as it was when it is let go', () => {
+    const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
+    const dock = container.querySelector('.mac-dock') as HTMLElement, edge = container.querySelector('.mac-dock-edge') as HTMLElement;
+    if (!dock.classList.contains('folded')) fireEvent.doubleClick(edge);
+    const folded = dock.style.height;
+    expect(dock.classList.contains('folded')).toBe(true);
+    const at = (type: string, clientY: number) => act(() => { (type === 'pointerdown' ? edge : window).dispatchEvent(new MouseEvent(type, { bubbles: true, clientY })); });
+    at('pointerdown', 500);
+    at('pointermove', 470);
+    expect(dock.style.height).not.toBe(folded);
+    at('pointerup', 470);
+    expect([dock.classList.contains('folded'), dock.style.height]).toEqual([true, folded]);
+  });
+
   it('asks for the view its keys choose, and draws the tool\'s answer', () => {
     const { asked, steps, again } = drawn();
     expect(asked.at(-1)?.view).toBe(frames.status.defaultView);

@@ -535,7 +535,7 @@ function Starting({ data }: { data: MacData }) {
   );
 }
 
-export function Dashboard({ data, viewer, onStart, onHistory, state, stale = false, keysAsked = 0 }: {
+export function Dashboard({ data, viewer, onStart, onHistory, state, stale = false, keysAsked = 0, keysShown: shownElsewhere }: {
   data: MacData; viewer: MacViewer; onStart?: () => void; onHistory?: () => void;
   /// What the keys have chosen, where the window keeps it (MacApp); else the dashboard's own.
   state?: [DashUi, Dispatch<SetStateAction<DashUi>>];
@@ -543,6 +543,9 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
   stale?: boolean;
   /// When it changes: the keys are shown (the menu bar's Help asks for them).
   keysAsked?: number;
+  /// The last of those askings that was answered. The window's, as the count is: a dashboard drawn anew
+  /// with one not answered yet (Help > Keys, from another screen) shows them.
+  keysShown?: { current: number };
 }) {
   const { actions, data: remote } = useRemote();
   const { history } = remote;
@@ -551,12 +554,13 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
   const [ui, setUi] = state ?? own;
   const [help, setHelp] = useState(false);
   const [reveal, setReveal] = useState(0);
-  const keysShown = useRef(keysAsked);
+  const ownShown = useRef(keysAsked);
+  const keysShown = shownElsewhere ?? ownShown;
   useEffect(() => {
     if (keysAsked === keysShown.current) return;
     keysShown.current = keysAsked;
     setHelp(true);
-  }, [keysAsked]);
+  }, [keysAsked, keysShown]);
   const seq = useRef(0);
   const asked = useRef('');
 
