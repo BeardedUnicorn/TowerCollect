@@ -6,6 +6,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
+import type { ChangesAt } from '@towercollect/protocol/changes';
 import { cardSwitchSaid, dissonantPresets, lastWords, powerSaid, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
@@ -42,6 +43,8 @@ export interface Machine {
   exportCatalog(): Promise<ExportCatalog>;
   /// The labs, the Dissonant runs and the labs worth most next (`account.ts`, at the root). Rejects with why not.
   account(): Promise<Account | null>;
+  /// What was raised in the account between the battles recorded (`changes.ts`, at the root), the oldest first.
+  changes(): Promise<ChangesAt[]>;
   /// What the Mac runs on, or null where the system does not say.
   power(): Promise<MacPower | null>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
@@ -137,6 +140,19 @@ function addedSince(file: string, from: number): string {
 export function realMachine({ repo, support, socketFile, game }: Places): Machine {
   // The runs' folder, where it is not the repository's own (for trying the agent out).
   const out = process.env.TOWER_REMOTE_OUT;
+  /// What one of the scripts at the root works out with TheTowerSDK, as the line of JSON it prints. At
+  /// background priority, as the tool is built: it may run beside a capture.
+  const reckoned = <T>(script: string) => new Promise<T>((done, fail) => {
+    execFile('/usr/sbin/taskpolicy', ['-b', process.execPath, `${repo}/node_modules/tsx/dist/cli.mjs`, `${repo}/${script}`], { cwd: repo, timeout: 120_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
+      if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
+      try {
+        done(JSON.parse(stdout) as T);
+      } catch (problem) {
+        fail(problem);
+      }
+    });
+  });
+
   return {
     host: hostname(),
 
@@ -186,19 +202,8 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
       });
     },
 
-    // At background priority, as the tool is built: it may run beside a capture.
-    account() {
-      return new Promise((done, fail) => {
-        execFile('/usr/sbin/taskpolicy', ['-b', process.execPath, `${repo}/node_modules/tsx/dist/cli.mjs`, `${repo}/account.ts`], { cwd: repo, timeout: 120_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
-          if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
-          try {
-            done(JSON.parse(stdout) as Account | null);
-          } catch (problem) {
-            fail(problem);
-          }
-        });
-      });
-    },
+    account: () => reckoned<Account | null>('account.ts'),
+    changes: () => reckoned<ChangesAt[]>('changes.ts'),
 
     power() {
       return new Promise((done) => {

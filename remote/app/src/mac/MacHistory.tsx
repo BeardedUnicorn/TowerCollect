@@ -181,7 +181,7 @@ export function MacHistory({ shown, onOpen, known, now = Date.now() }: {
       <div className="mac-history all">
         <div className="mac-history-top"><Modes mode={mode} onMode={setMode} /></div>
         <AllTime
-          history={data.history} now={now}
+          history={data.history} changes={data.changes} now={now}
           live={going ? { coinsEarned: data.status!.coinsEarned, cellsEarned: data.status!.cellsEarned } : null}
           onPick={(run) => { setPicked(run); setOnly(null); setMode('runs'); }}
         />

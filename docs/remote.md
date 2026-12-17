@@ -258,6 +258,16 @@ with the stopped hours left out), and the wave each battle seen to end reached, 
 tier's best so far. The graphs by the day share one axis and one pointer, so a day that earned
 little is seen at once to be one that was not recorded, or one that was and earned less.
 
+**What changed** (under All time's graphs; since 2026-12-17). What was raised in the account, by the day a battle first showed
+it: labs done, cards, the weapons' stats, the Workshop's levels (a line to a tab), the best wave of a Dissonant run, and the coin
+bonus's relics, themes, packs and enhancement. Its days are marked on the graph of coins per hour. It is for the
+question the graph leaves open: the Tier 7 farm went from some 2B coins an hour to 7B between 2026-12-10 and -17, and
+nothing said what had been bought meanwhile. `changes.ts` reads the first and the last copy of the export kept of each
+battle (`exports/`); the agent runs it as it starts and as a battle ends (six seconds for the 230 copies of that day), and
+its answer stays on this Mac. A level counts once it is over every one seen before, so a Workshop preset taken and put back is no
+purchase. Beside a day stands what the farm earned an hour before and after it: the middle one of the five battles
+nearest on each side (three at least) that got half as far as the tier's best. That is before and after, not cause.
+
 A day's figures are what was earned in it (`remote/protocol/days.ts`, which the agent's totals
 use too). A battle's course says what it had earned by when: the coins, and since 2026-12-14 the
 cells, that the game's Battle Report gave at every fiftieth wave, with the seconds the battle had

@@ -200,6 +200,8 @@ export class Agent {
   /// The account as last read from the game's export (readAccount), and whether it could not be, as said.
   private account: Account | null = null;
   private accountUnreadSaid = false;
+  /// What changed between the battles is being read (readChanges).
+  private changesReading = false;
   /// The lab speed-ups whose end has been told of.
   private boostsTold: BoostTold[] = [];
   /// Since when no battle has been on with no capture running (idle.ts).
@@ -290,6 +292,7 @@ export class Agent {
     this.every(5 * minute, () => void this.readExport('every five minutes'));
     // The labs and what is worth doing next: some seconds of reckoning, so half as often.
     void this.readAccount();
+    void this.readChanges();
     this.every(10 * minute, () => void this.readAccount());
     // A capture is watched by its heartbeat: one that stops answering is said, and started again.
     this.every((this.parts.stallTimes ?? stallTimes).everyMs, () => this.watchCapture());
@@ -599,6 +602,21 @@ export class Agent {
     void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
     void this.store.update(branch.catalog, { account: forPhones(account), updatedAt: this.store.stamp });
     this.tellBoosts();
+  }
+
+  /// What was raised in the account between its battles (`changes.ts`), for the Mac app's All time alone.
+  /// It reads two copies of the export for every battle there is: as the agent starts, and as one ends.
+  private async readChanges() {
+    if (this.changesReading) return;
+    this.changesReading = true;
+    try {
+      const changes = await this.machine.changes();
+      if (!this.left) void this.local.set(macBranch.changes, changes);
+    } catch (problem) {
+      this.log.detail('agent', `what changed in the account was not read: ${String(problem)}`);
+    } finally {
+      this.changesReading = false;
+    }
   }
 
   /// The lab speed-ups about to end, told once. Asked every minute: the export they were read from may
@@ -952,7 +970,10 @@ export class Agent {
     const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');
     // (The boost of a Dissonant run, and the coins of any, are in the export written at its end.)
-    if (event.kind === 'battleEnded') void this.readAccount();
+    if (event.kind === 'battleEnded') {
+      void this.readAccount();
+      void this.readChanges();
+    }
     if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
     if (event.kind === 'batteryLow') this.notify('TowerCollect: the Mac\'s battery is low', event.title);
     if (event.kind === 'tournamentHeld') this.notify('TowerCollect: the tournament waits', event.title);

@@ -758,6 +758,8 @@ export interface MacLinkPlace { port: number; token: string; pid: number; v: num
 export const macBranch = {
   /// A MacAgentState.
   agent: 'mac/agent',
+  /// What was raised in the account between its battles: a ChangesAt[] (changes.ts).
+  changes: 'mac/changes',
 } as const;
 
 /// The device the Mac app's commands are said to come from.

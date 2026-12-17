@@ -6,6 +6,7 @@ import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
+import type { ChangesAt } from '@towercollect/protocol/changes';
 import type { IdleTimes } from '@towercollect/protocol/idle';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { LocalStore } from '../src/localStore.ts';
@@ -167,6 +168,10 @@ export class FakeMachine implements Machine {
   /// What the export says of the labs and the Dissonant runs (account.ts): none to be read until one is given.
   accounts: Account[] = [];
   async account() { const next = this.accounts.length > 1 ? this.accounts.shift()! : this.accounts[0]; if (!next) throw new Error('no export of the game was found'); return structuredClone(next); }
+  /// What was raised between the battles (changes.ts), and how often it was asked.
+  raised: ChangesAt[] = [];
+  changesAsks = 0;
+  async changes() { this.changesAsks += 1; return structuredClone(this.raised); }
   powered: MacPower | null = { onBattery: false, charge: 100 };
   async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }

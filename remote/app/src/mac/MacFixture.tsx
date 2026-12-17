@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
+import type { ChangesAt } from '@towercollect/protocol/changes';
 import { useFixtureRemote } from '../fixtureRemote';
 import { MacApp, type MacTab } from './MacApp';
 import type { MacData, MacViewer } from './macRemote';
@@ -103,6 +104,17 @@ function saidOf(state: MacState, status: DashStatus): DashStatus {
   }
 }
 
+/// What was raised in the account, on some of the sample's days.
+function madeUpChanges(): ChangesAt[] {
+  const at = (daysAgo: number) => Date.now() - daysAgo * 24 * 3600_000;
+  return [
+    { at: at(9), changes: [{ kind: 'lab', what: 'Golden Tower Duration', from: 18, to: 19 }] },
+    { at: at(6), changes: [{ kind: 'weapon', what: 'Death Wave Cooldown', from: 0, to: 3 }, { kind: 'workshop', what: 'Defense', from: 0, to: 300 }, { kind: 'dissonant', what: 'Tier 7 without Utility', from: 2080, to: 2423 }] },
+    { at: at(5), changes: [{ kind: 'bonus', what: 'Relics', from: 1.16, to: 1.21 }, { kind: 'card', what: 'Cells', from: 6, to: 7 }, { kind: 'lab', what: 'Improve Trade-off Perks', from: 6, to: 7 }] },
+    { at: at(1), changes: [{ kind: 'card', what: 'Ultimate Crit', from: 0, to: 1 }, { kind: 'lab', what: 'Death Wave Coin Bonus', from: 12, to: 13 }] },
+  ];
+}
+
 export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] = 'on', state: MacState = 'running'): { data: MacData; viewer: MacViewer } {
   const [view, setView] = useState<DashViewFrame | null>(null);
   // The run shown, counted back from the newest: the strip's arrows and a run opened move it.
@@ -174,7 +186,7 @@ export default function MacFixture({ tab, scene, state = 'running' }: { tab?: Ma
     const live = given.data.history.filter((run) => run.live).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
     // (What is in hand is the Mac's alone: the phone's sample has none, as the phone has none.)
     const catalog = given.data.catalog?.account ? { ...given.data.catalog, account: { ...given.data.catalog.account, balances: { coins: 99.45e9, cells: 66_554 } } } : given.data.catalog;
-    return { ...given, data: { ...given.data, catalog, connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
+    return { ...given, data: { ...given.data, catalog, changes: state === 'fresh' ? [] : madeUpChanges(), connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
   }, [given, state]);
   const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on', state);
   const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'

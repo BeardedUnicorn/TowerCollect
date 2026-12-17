@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
+import type { ChangesAt } from '@towercollect/protocol/changes';
 import { daysOf, localMidnight, type Day } from '@towercollect/protocol/days';
 import { emptyData, RemoteContext, type Remote } from '../remote';
 import { AllTime, rangeOf, stoppedIn, sumOf, wavesReached } from './AllTime';
@@ -135,6 +136,33 @@ describe('the All time view', () => {
     view.unmount();
     render(<AllTime history={history} live={null} now={now} onPick={() => {}} />);
     expect(screen.getByLabelText('the 40 days shown, together')).toBeTruthy();
+  });
+
+  it('says what was raised in the account, by the day, beside what the farm earned before and after', () => {
+    const at = (daysAgo: number) => now - daysAgo * 24 * 3_600_000;
+    const changes: ChangesAt[] = [
+      { at: at(60), changes: [{ kind: 'lab', what: 'Too long ago', from: 1, to: 2 }] },
+      { at: at(6), changes: [{ kind: 'weapon', what: 'Death Wave Cooldown', from: 0, to: 2 }, { kind: 'workshop', what: 'Defense', from: 0, to: 200 }] },
+      { at: at(6) + 60_000, changes: [{ kind: 'weapon', what: 'Death Wave Cooldown', from: 2, to: 3 }, { kind: 'workshop', what: 'Defense', from: 0, to: 100 }, { kind: 'card', what: 'Ultimate Crit', from: 0, to: 1 }] },
+      { at: at(0), changes: [{ kind: 'dissonant', what: 'Tier 7 without Utility', from: 2080, to: 2423 }, { kind: 'bonus', what: 'Relics', from: 1.16, to: 1.21 }] },
+    ];
+    render(<AllTime history={history} changes={changes} live={null} now={now} onPick={() => {}} />);
+    const rows = within(screen.getByLabelText('what was raised in the account')).getAllByRole('listitem');
+    // The newest first; two raises of one thing in a day are one; what is older than the days shown is not here.
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Tier 7 without Utility: wave 2,080 → 2,423');
+    expect(rows[0].textContent).toContain('Relics x1.16 → x1.21');
+    expect(rows[1].textContent).toContain('Death Wave Cooldown 0 → 3');
+    expect(rows[1].textContent).toContain('Workshop Defense +300');
+    expect(rows[1].textContent).toContain('Ultimate Crit card, new');
+    // Nothing has been played since today's: only the older day has battles on both sides.
+    expect(rows[0].textContent).not.toContain('/h before');
+    expect(rows[1].textContent).toMatch(/\/h before, .+\/h after/);
+  });
+
+  it('has no list of changes where none is known', () => {
+    render(<AllTime history={history} live={null} now={now} onPick={() => {}} />);
+    expect(screen.queryByLabelText('what was raised in the account')).toBeNull();
   });
 
   it('says so where there is nothing yet', () => {

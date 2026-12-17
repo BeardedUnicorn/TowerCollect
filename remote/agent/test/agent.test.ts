@@ -1101,3 +1101,18 @@ test('the coins and cells in hand stay on this Mac, by either way the account go
   assert.deepEqual(kept().balances, { coins: 99, cells: 7 });
   await all.agent.leave();
 });
+
+test('what was raised between the battles is read as the agent starts and as a battle ends, and stays on this Mac', async () => {
+  const local = new LocalStore();
+  const raised = [{ at: 1, changes: [{ kind: 'lab' as const, what: 'Labs Speed', from: 56, to: 57 }] }];
+  const all = await anAgent(({ machine }) => { machine.raised = raised; }, { local });
+  await pause(10);
+  assert.equal(all.machine.changesAsks, 1);
+  assert.deepEqual(local.get('mac/changes'), raised);
+  assert.equal(all.store.writes.some((each) => /changes/.test(each)), false);
+  const tool = await aTool(all.socketFile, 'capture');
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
+  assert.equal(all.machine.changesAsks, 2);
+  await tool.gone();
+  await all.agent.leave();
+});

@@ -12,8 +12,9 @@
 // one the farm was not running in, or one it ran in and earned less.
 
 import { useMemo } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
 import type { RunSummary } from '@towercollect/protocol';
+import type { ChangesAt } from '@towercollect/protocol/changes';
 import { daysOf, type Day, type Live } from '@towercollect/protocol/days';
 import { abbreviated, count, figure, gained, hours } from '../blocks/format';
 import { chrome, colour } from '../theme';
@@ -21,6 +22,7 @@ import { EmptyState, Stat } from '../ui';
 import { dateOf, dayOf, timeOf, whenOf } from './clock';
 import { useKept } from './kept';
 import { differenceOf, kindOfBattle } from './runs';
+import { WhatChanged } from './WhatChanged';
 
 const hourMs = 3_600_000;
 /// A day with less battle than this says nothing of what an hour earns.
@@ -171,8 +173,10 @@ export function stoppedIn(day: Day, now: number): [number, number] | null {
   return longest && longest[1] - longest[0] >= hourMs ? longest : null;
 }
 
-export function AllTime({ history, live, now, onPick }: {
+export function AllTime({ history, changes = [], live, now, onPick }: {
   history: RunSummary[];
+  /// What was raised in the account between its battles.
+  changes?: ChangesAt[];
   /// How the battle in hand stands, with a capture running: it goes on until now.
   live: Live | null;
   now: number;
@@ -190,6 +194,8 @@ export function AllTime({ history, live, now, onPick }: {
   }));
   const reached = useMemo(() => wavesReached(history, shown[0]?.start ?? 0), [history, shown[0]?.start]);
   const dots = [...reached.values()].flat();
+  // The days something was raised in, marked on the rate.
+  const raised = shown.filter((day) => changes.some((each) => each.at >= day.start && each.at < day.end)).map((day) => day.start);
 
   if (all.days.length === 0) {
     return <div className="mac-alltime empty"><EmptyState title="No runs yet">Each day is drawn here once a run's first battle is read.</EmptyState></div>;
@@ -256,17 +262,20 @@ export function AllTime({ history, live, now, onPick }: {
             </BarChart>
           )}
         </ByDay>
-        <ByDay title="Coins per hour of battle" note="the rate, with the stopped hours left out" rows={rows} now={now} last>
+        <ByDay title="Coins per hour of battle" note={'the rate, with the stopped hours left out' + (raised.length > 0 ? ' · a line where something in the account was raised' : '')} rows={rows} now={now} last>
           {({ axis, grid }) => (
             <LineChart data={rows} syncId="alltime" margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
               {grid}{axis}
               <YAxis width={56} domain={[0, 'auto']} tickFormatter={(value: number) => abbreviated(value)} tick={tick} axisLine={false} tickLine={false} tickCount={4} />
               <Tooltip isAnimationActive={false} cursor={{ stroke: chrome.text3, strokeDasharray: '3 3' }} contentStyle={tooltipStyle} labelStyle={{ color: chrome.text2 }} labelFormatter={dayLabel} formatter={(value) => [`${figure(Number(value))} / hour`, '']} separator="" />
+              {raised.map((start) => <ReferenceLine key={start} x={start} stroke={chrome.text3} strokeDasharray="2 4" ifOverflow="hidden" />)}
               <Line dataKey="rate" type="linear" stroke={chrome.coins} strokeWidth={2} dot={{ r: 2.5, fill: chrome.coins }} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
             </LineChart>
           )}
         </ByDay>
       </section>
+
+      <WhatChanged changes={changes} days={shown} history={history} now={now} />
 
       <WhenItRan days={shown} now={now} onPick={onPick} />
 
