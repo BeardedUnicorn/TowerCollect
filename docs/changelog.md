@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[driving.md](driving.md), "Starting battles".** Until 2026-12-17 auto-restart made a Dissonant run again each time it
+  ended. In the night of 2026-12-15 four without Defense reached waves 1,489, 1,626, 1,620 and 286: the last two took
+  three and a half hours and gave no boost.
 - **[driving.md](driving.md), "A card swapped after Demon Mode".** Until 2026-12-17 a tournament's box was taken for
   closed only at the main menu or the tournament's own page. After the tournament of 2026-12-16 15:09 its OK led to
   the ranking: the game was left there, and Cash stayed out of the preset. And the swap was made only in a

@@ -538,6 +538,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
 ///   - the battle `--tier` or `--dissonant` asks for, where the run had started a battle itself,
 ///     is in hand or over (`askedBattleDone`): a battle found in hand has none queued after it.
 ///     (Not known: it is queued after the battle in hand, as a first start would.)
+///   - a Dissonant run is made once (since 2026-12-17). One the run had started is in hand, or over:
+///     with auto-restart on, usual battles come after it.
 func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
     var options = given
     options.startWhen = "next"
@@ -547,5 +549,6 @@ func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
         options.autoStart = false
     }
     options.askedBattleDone = done?.battleStarted ?? false
+    if done?.dissonantStarted == true { options.dissonant = nil }
     return options
 }

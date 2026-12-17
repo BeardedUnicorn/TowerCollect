@@ -175,7 +175,11 @@ running `--tier` does nothing, and says so. RETRY repeats the tier of the battle
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
 folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
 `battleEnded` line (wave, tier, what killed the tower) and a `battleStarted` line between them.
-The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`. If a new battle's set-up cannot
+The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`.
+A Dissonant run is not made again (since 2026-12-17): its boost goes by the best wave its tab has
+reached on the tier, so a second that gets no further gives nothing. A usual battle on its tier comes
+after it, by HOME and the main menu, with the card preset there was before it. One ended for a
+tournament (`--start-when now`) was not played out, and is made again after the tournament. If a new battle's set-up cannot
 be done (the speed control cannot be found, say) the run ends with a message, as at the start.
 
 **What is not a battle's end** (since 2026-12-16). The box that asks how to leave the battle (EXIT BATTLE, END

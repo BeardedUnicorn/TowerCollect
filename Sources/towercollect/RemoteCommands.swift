@@ -423,7 +423,8 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     }
     takeAutoRestart(args)
     takeSpeed(args, atOnce: now)
-    driver.farmAfterTournament = farmInHand()
+    // (A Dissonant run ended for the tournament was not played out: it is made again after it.)
+    driver.farmAfterTournament = farmInHand(finished: !now)
     driver.nextTournament = gems
     driver.stopAfterBattle = false
     driver.endForStart = false

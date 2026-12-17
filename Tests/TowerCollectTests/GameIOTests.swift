@@ -380,6 +380,59 @@ extension SharedStateTests {
         }
     }
 
+    /// Runs `body` with a battle of `kind` on Tier 7 just ended, with auto-restart on, and puts all back.
+    private func afterABattle(_ kind: BattleKind, asked: String?, _ body: () -> Void) {
+        let (key, was) = (lastPanelKey, driver.battleKind)
+        defer { (lastPanelKey, driver.battleKind) = (key, was) }
+        inABattle {
+            (lastPanelKey, driver.battleKind) = ("Tier7-Wave1626", kind)
+            (options.autoRestart, options.dissonant) = (true, asked)
+            remoteFacts.withLock { $0.dissonant = nil }
+            body()
+        }
+    }
+
+    // The night of 2026-12-15: four runs without Defense, one after another, and only the second went further.
+    @Test func aDissonantRunIsMadeOnceAndAUsualBattleOnItsTierComesAfterIt() {
+        afterABattle(.dissonant(.defense), asked: "defense") {
+            remoteFacts.withLock { $0.dissonant = "Defense" }
+            #expect(farmAfterDissonant() && options.dissonant == nil && driver.nextTier == 7)
+            #expect(remoteFacts.withLock { $0.dissonant } == nil)
+        }
+        // After a crash only the game's export says what the battle was.
+        afterABattle(.unknown, asked: nil) {
+            #expect(!farmAfterDissonant() && driver.nextTier == nil)
+            remoteFacts.withLock { $0.dissonant = "Defense" }
+            #expect(farmAfterDissonant() && driver.nextTier == 7)
+        }
+    }
+
+    @Test func aDissonantRunAskedForBehindAnotherBattleIsStillStarted() {
+        // Behind a farm's battle, and behind a Dissonant run of another tab.
+        for kind in [BattleKind.usual, .dissonant(.attack)] {
+            afterABattle(kind, asked: "utility") {
+                driver.nextTier = 8
+                #expect(!farmAfterDissonant() && options.dissonant == "utility" && driver.nextTier == 8)
+            }
+        }
+        // A usual battle with nothing asked for after it is none of this.
+        afterABattle(.usual, asked: nil) { #expect(!farmAfterDissonant() && driver.nextTier == nil) }
+    }
+
+    @Test func aTournamentAfterADissonantRunGoesBackToAUsualFarm() {
+        afterABattle(.dissonant(.utility), asked: "utility") {
+            #expect(farmInHand() == Driver.Farm(tier: 7, dissonant: nil))
+            driver.nextTournament = 0
+            // The tournament comes first, and its own farm says the tier after it.
+            #expect(farmAfterDissonant() && options.dissonant == nil && driver.nextTier == nil && driver.nextTournament == 0)
+            // One cut short for the tournament was not played out: it is made again.
+            options.dissonant = "utility"
+            #expect(farmInHand(finished: false) == Driver.Farm(tier: 7, dissonant: "utility"))
+        }
+        // A farm's battle in hand with a Dissonant run asked for after it keeps what was asked.
+        afterABattle(.usual, asked: "utility") { #expect(farmInHand() == Driver.Farm(tier: 7, dissonant: "utility")) }
+    }
+
     @Test func aStartWhoseBattleDoesNotEndLeavesAllAsItWas() {
         inABattle {
             (options.autoRestart, options.dissonant) = (false, "defense")

@@ -1125,9 +1125,11 @@ func tournamentHeld(_ power: PowerState) -> Bool {
 
 /// --auto-restart: the battle has ended on its GAME STATS box. Clicks RETRY, waits for the new
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
+/// After a Dissonant run it is a usual battle that comes, by HOME (`farmAfterDissonant`).
 func restartBattle() -> Bool {
     var left = false
     var by = "RETRY"
+    let dissonantMade = farmAfterDissonant()
     // At the main menu already (a battle the tool ended may come out there): no RETRY to click.
     var atMenu = driver.screenSeen == .mainMenu
     // A tournament asked for after this battle: entered from the main menu. One that cannot be
@@ -1147,14 +1149,19 @@ func restartBattle() -> Bool {
             by = "Tournament"
             left = true
         } else {
-            // Not entered: the farm goes on from the main menu, as it was.
+            // Not entered: the farm goes on from the main menu, as it was. (As the tournament's own farm
+            // says it: a Dissonant run ended for the tournament is made again, one played out is not.)
+            if driver.nextTier == nil, let farm = driver.farmAfterTournament {
+                driver.nextTier = farm.tier
+                options.dissonant = farm.dissonant
+            }
             driver.farmAfterTournament = nil
-            if driver.nextTier == nil, let farm = farmInHand() { driver.nextTier = farm.tier }
         }
     }
-    // (A Dissonant run is started from the main menu each time: RETRY is not known to keep the kind.)
+    // (A Dissonant run is started from the main menu: RETRY is not known to keep the kind.)
     // (So is one after a battle a card was swapped in: RETRY would start it on the swapped cards.)
-    if !left, atMenu || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil || cardsSwapped() != nil {
+    // (And so is the usual battle after a Dissonant run, its tier known or not.)
+    if !left, atMenu || dissonantMade || driver.nextTier != nil || driver.nextCards != nil || options.dissonant != nil || cardsSwapped() != nil {
         // Asked for from the phone: another tier, or another card preset, and both are the main
         // menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).

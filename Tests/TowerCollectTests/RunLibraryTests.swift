@@ -665,6 +665,10 @@ final class MadeUpRuns {
         let pressed = MadeUpRuns()
         pressed.folder(at: 36000, waves: [5], events: [pressed.event(36001, "tournamentEntry", #""entered":false,"pressed":true,"allowed":50"#)])
         #expect(doneBefore("\(pressed.root)/\(MadeUpRuns.stamp(36200))") == DoneBefore(battleStarted: false, tournamentEntered: true))
+        // A Dissonant run started is said apart from any other battle.
+        let dissonant = MadeUpRuns()
+        dissonant.folder(at: 36000, waves: [5], events: [dissonant.event(36001, "battleStarted", #""by":"Dissonant Run","disabled":"Defense disabled""#)])
+        #expect(doneBefore("\(dissonant.root)/\(MadeUpRuns.stamp(36200))") == DoneBefore(battleStarted: true, dissonantStarted: true))
         // No folder carried on (none there, or the one there last written to too long ago): not known.
         #expect(doneBefore("\(MadeUpRuns().root)/\(MadeUpRuns.stamp(36200))") == nil)
         #expect(doneBefore(live, now: Date().addingTimeInterval(runRelaunchGapSeconds + 60)) == nil)

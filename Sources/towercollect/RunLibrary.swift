@@ -701,6 +701,8 @@ struct DoneBefore: Equatable {
     var battleStarted = false
     /// A tournament had been entered: its ticket is used, or was bought.
     var tournamentEntered = false
+    /// A Dissonant run had been started: it is in hand, or over, and is not made again.
+    var dissonantStarted = false
 }
 
 /// What the run `folder` carries on had done: read from the events of the folder before it, and
@@ -716,6 +718,7 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
             case "battleStarted":
                 done.battleStarted = true
                 if event["by"] as? String == "Tournament" { done.tournamentEntered = true }
+                if event["by"] as? String == "Dissonant Run" { done.dissonantStarted = true }
             case "tournamentEntry":
                 // (BATTLE tapped and no battle seen: a ticket may be used, or bought, and is not risked again.)
                 if event["entered"] as? Bool == true || event["pressed"] as? Bool == true { done.tournamentEntered = true }

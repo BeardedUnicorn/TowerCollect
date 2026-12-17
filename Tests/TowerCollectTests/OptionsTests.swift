@@ -222,6 +222,13 @@ import Testing
         // The crash came before the tournament was entered: it is entered as asked.
         let before = optionsOnRelaunch(tournament, done: DoneBefore())
         #expect(before.tournament && before.ticketGems == 50 && before.autoStart)
+        // A Dissonant run started is not made again: usual battles on its tier come after it.
+        let dissonant = try parseOptions(["--auto-start", "--tier", "7", "--dissonant", "defense", "--auto-restart"])
+        let made = optionsOnRelaunch(dissonant, done: DoneBefore(battleStarted: true, dissonantStarted: true))
+        #expect(made.dissonant == nil && made.tier == 7 && made.autoStart && made.autoRestart && made.askedBattleDone)
+        // Not started yet, or not known: it is still the one asked for.
+        #expect(optionsOnRelaunch(dissonant, done: DoneBefore(battleStarted: true)).dissonant == "defense")
+        #expect(optionsOnRelaunch(dissonant, done: nil).dissonant == "defense")
         // A run that asked for nothing of the kind is as it was.
         let plain = try parseOptions(["--auto-restart", "--keep-speed"])
         #expect(optionsOnRelaunch(plain, done: nil).autoRestart && optionsOnRelaunch(plain, done: nil).keepSpeed)

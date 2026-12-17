@@ -905,8 +905,38 @@ func battleCounted() {
 }
 
 /// The farm the battle in hand is: its tier (the title's), and its Dissonant tab. Nil in a tournament.
-func farmInHand() -> Driver.Farm? {
+/// A Dissonant run that has been played to its end (`finished`) is made once: the farm it leaves is of
+/// usual battles (since 2026-12-17, `farmAfterDissonant`).
+func farmInHand(finished: Bool = true) -> Driver.Farm? {
     guard !driver.tournament.isTournament else { return nil }
     let tier = firstMatch(#"Tier\s*(\d+)"#, in: lastPanelKey ?? "").flatMap { Int($0[1]) }
-    return Driver.Farm(tier: tier, dissonant: options.dissonant)
+    return Driver.Farm(tier: tier, dissonant: finished && inADissonantRun() ? nil : options.dissonant)
+}
+
+/// Whether the battle in hand, or the one that has just ended, is a Dissonant run: by what the tool
+/// started, else (a battle only met, as after a crash) by what the game's export said of it.
+func inADissonantRun() -> Bool {
+    switch driver.battleKind {
+    case .dissonant: return true
+    case .usual: return false
+    case .unknown: return remoteFacts.withLock { $0.dissonant } != nil
+    }
+}
+
+/// A Dissonant run has ended, and no other battle was asked for after it: what comes is a usual battle
+/// on its tier, from the main menu, with the cards that were in use before it (`prepareCards`). True
+/// when that is so.
+///
+/// Its boost goes by the best wave its tab has reached on the tier, and by nothing else. Until
+/// 2026-12-17 auto-restart made the same run again: in the night of 2026-12-15 four without Defense
+/// reached waves 1,489, 1,626, 1,620 and 286, and the last two took three and a half hours for no boost.
+func farmAfterDissonant() -> Bool {
+    guard driver.nextTier == nil, !driver.tournament.isTournament, inADissonantRun() else { return false }
+    let tier = farmInHand()?.tier
+    options.dissonant = nil
+    remoteFacts.withLock { $0.dissonant = nil }
+    // (With a tournament to come first, its own farm says the tier: `restartBattle`.)
+    if driver.nextTournament == nil { driver.nextTier = tier }
+    print(timePrefix(stamp()) + paint("The Dissonant run is made: usual battles" + (tier.map { " on Tier \($0)" } ?? "") + " come after it.", .bold, .cyan))
+    return true
 }

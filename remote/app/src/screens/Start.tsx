@@ -279,7 +279,7 @@ export function Start({ onStarted, roomy = false, expect }: {
 
         <Fold startOpen={roomy} label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
           <div className="rows">
-            <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'Start the same kind again each time a battle ends' : 'Retry the tier each time a battle ends'}>
+            <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
               <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
             </Setting>
             <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
