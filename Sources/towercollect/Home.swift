@@ -264,6 +264,8 @@ func watchHome(for seconds: Double) -> HomeOutcome {
 /// until 2,750, and at 2,837 the game was slowed with the speed still not set).
 func waveTurned(newWave: (String, Double) -> Void) {
     if let speed = speedRaiseDue() { raiseGameSpeed(to: speed) }
+    // So is a card swapped after Demon Mode, with a few waves to be made in (CardSwap.swift).
+    cardSwapAtTheTurn()
     let listWaits = recogniser.failure == nil && perkListDue()
     // How much this battle is filmed (Collection.swift): a lean one lets the wave by, but for its samples.
     decideCollection()

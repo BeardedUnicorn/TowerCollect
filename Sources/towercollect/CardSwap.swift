@@ -420,10 +420,27 @@ func swapCardsPaused(_ order: CardSwapOrder, expected: String?, wave: Int?, cata
     return result
 }
 
+/// The swap's turn as a wave begins, before the wave is filmed. At x5.0 a wave's film leaves less than the
+/// second at home that `homeDuties` waits for: on 2026-12-16 the swap due at wave 1,006 was first tried at
+/// 1,011, with the tower dying, and the one due at 925 was made at 927. What the cash buys and the swap
+/// after it are both done here where both are due.
+func cardSwapAtTheTurn() {
+    guard recogniser.failure == nil else { return }
+    let began = Date()
+    // (The driver's wave is still the last one's: the tile has the new one, where it is near enough to be read right.)
+    let tile = home.tileWave.flatMap { tile in driver.waveNow.flatMap { tile > $0 && tile <= $0 + WavePass.reach ? tile : nil } }
+    var took = false
+    for _ in 0..<2 where cardSwapDuty(at: tile) { took = true }
+    guard took else { return }
+    home.extraThisWave = true
+    // The game stood still for it: not time in which waves went by unseen.
+    driver.titleSeenAt.addTimeInterval(Date().timeIntervalSince(began))
+}
+
 /// What is due of the swap, from home. True when something was done that took the screen.
-func cardSwapDuty() -> Bool {
+func cardSwapDuty(at tile: Int? = nil) -> Bool {
     guard !observeOnly, !driver.cardSwap.done, let order = cardSwapOrder else { return false }
-    let wave = driver.waveNow
+    let wave = tile ?? driver.waveNow
     let waiting = demonGuardOn || driver.demon.wantsSlow || driver.demon.slowedFrom != nil
     let fired = (driver.demon.counts.count(demonModeName) ?? 0) > 0, standing = cardsSwapped()
     // (Looked for only once it matters; a battle screen that gives no picture may have one.)

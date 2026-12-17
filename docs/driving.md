@@ -812,7 +812,8 @@ begun while the tap is still waited for or the game is at x1 for it. Then the up
 the cash covers; `waves` waves after the tap (5 when it is not said) it buys once more, and the swap is
 made at the first moment no boss is alive. The wait is because nothing can hurt the tower meanwhile and
 Cash still earns: in the four battles kept, Demon Mode at level 2 lasted seven to eight waves. A boss that
-lives on past that only puts it off. Everything is done with the game paused (18 s and 14 s, the two made
+lives on past that only puts it off. Its turn comes as a wave begins, before the wave is filmed (since 2026-12-17): at
+x5.0 the films leave no second over for it, and on 2026-12-16 one due at wave 1,006 was first tried at 1,011. Everything is done with the game paused (18 s and 14 s, the two made
 by hand on 2026-12-16), so it takes nothing from Demon Mode.
 
 **Whether a boss is alive.** The game changes no card while a boss or a fleet enemy is, and its Cards
@@ -835,7 +836,8 @@ in use rule it out, Demon Mode was not seen to fire, or no moment came.
 **Put back.** The game keeps a card changed in a battle in the card preset, for every battle after. So the
 swap is written to `~/Library/Application Support/towercollect/cards-swapped.json` before its first tap, and
 undone when the battle has ended (`cardSwapUndone`). A tournament's box, otherwise left for you, is then
-closed by its OK for it, once its rank and ROUND STATS are read. A farm with auto-restart goes on from the
+closed by its OK for it, once its rank and ROUND STATS are read, and the ranking the OK may lead to is left by
+its own way back (since 2026-12-17). A farm with auto-restart goes on from the
 main menu and not by RETRY. After a run that was stopped in the battle it is put back before the next
 battle the tool starts: one started by hand before that has the swapped cards. Cards you have changed
 yourself since are left as they are.
@@ -847,7 +849,9 @@ yourself since are left as they are.
 ```
 
 The swap and its undoing were made on the game by `--card-swap` on 2026-12-16 (Tier 7, the Tournament
-preset). The whole of it in a tournament, after Demon Mode, has not been seen yet.
+preset). In the tournament of 15:09 that day it was made after Demon Mode (tapped at wave 920, swapped at 927, the
+battle lost at 936), and not put back: OK led to the ranking, and the tool stopped there. The card put back
+by itself after a tournament has not been seen yet.
 
 ## A battle lost behind the modal
 

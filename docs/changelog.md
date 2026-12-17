@@ -6,6 +6,13 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-17
+
+- **[driving.md](driving.md), "A card swapped after Demon Mode".** Until 2026-12-17 a tournament's box was taken for
+  closed only at the main menu or the tournament's own page. After the tournament of 2026-12-16 15:09 its OK led to
+  the ranking: the game was left there, and Cash stayed out of the preset. And the swap was made only in a
+  second left over between two films: at x5.0 it came two to five waves late, once as the tower died.
+
 ## 2026-12-16
 
 - **[driving.md](driving.md), "Tournaments"** (on battery)**.** Until 2026-12-16 a tournament was entered whatever the

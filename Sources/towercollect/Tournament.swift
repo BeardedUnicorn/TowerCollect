@@ -838,8 +838,10 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
 ///
 /// What the OK led to on 2026-12-16 15:22 was neither the main menu nor the box, and was not kept: OK
 /// was tapped once, and five seconds of looks tapped nothing. The tournament's own screen, which the
-/// battle is entered from, is left by its way to the menu now; its free ticket is not claimed here. Any
-/// other screen is left alone, and kept.
+/// battle is entered from, is left by its way to the menu now; its free ticket is not claimed here. The
+/// player says it was the tournament's ranking: so any page or box there is a way back from is left by
+/// it (`homeStep`: Tap To Return To Game, a box's X, the bar of tabs). Any other screen is left alone,
+/// and kept.
 func closeTournamentBox() -> Bool {
     var last: Look? = nil
     for _ in 0..<12 where !stopRequested {
@@ -856,6 +858,8 @@ func closeTournamentBox() -> Bool {
             tap(seen.point(ok), wait: 1.5, purpose: .close)
         } else if let way = tournamentWayToMenu(seen), way.purpose != .claim {
             tap(way.point, wait: 1.0, purpose: way.purpose)
+        } else if case .tap(let across, let down, _) = homeStep(to: .battle, screen: seen.screen, words: seen.words, closeMark: boxCloseMark(seen.image)) {
+            tap(pointIn(seen.window, fx: across, fy: down), wait: 1.0, purpose: .close)
         } else {
             pause(0.5)
         }

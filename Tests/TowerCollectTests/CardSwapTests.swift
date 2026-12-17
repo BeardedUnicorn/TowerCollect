@@ -211,13 +211,15 @@ private let allCards = cards32.cards.map(\.name)
 
 /// A battle whose Cards screen is a made-up one: the menu's button, its Cards icon, the strip back.
 private final class FakeBattle {
-    enum Place { case battle, menu, cards, tournamentEnd, gameStats, mainMenu }
+    enum Place { case battle, menu, cards, tournamentEnd, ranking, gameStats, mainMenu }
     let cards: FakeCards
     var place = Place.battle
     var speed = 5.0
     var boss = false
     /// What happens once, after the next tap on a card: the Cards screen is gone, and the battle shows.
     var losesTheScreen = false
+    /// A tournament's OK leads to a page of its own, not to the main menu.
+    var ranks = false
     /// The strip does nothing.
     var stuck = false
     init(_ inUse: Set<String>, slots: Int) {
@@ -237,6 +239,7 @@ private final class FakeBattle {
         case .battle: return Look(window: window, image: picture(), words: words(shown))
         case .menu: return Look(window: window, image: picture(), words: words(shown + [("EXIT BATTLE", 0.912, 0.564)]))
         case .tournamentEnd: return Look(window: window, image: picture(), words: words([("TOURNAMENT STATS", 0.5, 0.8), ("Wave 986", 0.5, 0.7), ("MORE STATS", 0.5, 0.4), ("OK", 0.5, 0.3)]))
+        case .ranking: return Look(window: window, image: picture(), words: words([("RANKING", 0.15, 0.9), ("1", 0.1, 0.7), ("BeardedUnicorn", 0.4, 0.7), ("936", 0.8, 0.7), ("Tap To Return To Game", 0.5, 0.048)]))
         case .gameStats: return Look(window: window, image: picture(), words: words([("GAME STATS", 0.5, 0.8), ("Wave 986", 0.5, 0.7), ("RETRY", 0.35, 0.3), ("HOME", 0.65, 0.3)]))
         case .mainMenu: return cards.answer(nil)
         case .cards:
@@ -273,7 +276,8 @@ private final class FakeBattle {
             _ = cards.answer(tap)
             cards.locked = locked
             if losesTheScreen, tap.purpose == .card { losesTheScreen = false; place = .battle }
-        case .tournamentEnd: if at(0.5, 0.7) { toTheMainMenu() }
+        case .tournamentEnd: if at(0.5, 0.7) { if ranks { place = .ranking } else { toTheMainMenu() } }
+        case .ranking: if at(0.5, 0.952) { toTheMainMenu() } else { Issue.record("a tap on the ranking, at \(x), \(down)") }
         case .gameStats: if at(0.65, 0.7) { toTheMainMenu() } else { Issue.record("RETRY, or nothing, tapped at \(x), \(down)") }
         case .mainMenu: _ = cards.answer(tap)
         }
@@ -460,6 +464,34 @@ extension SharedStateTests {
         }
     }
 
+    // 2026-12-16 16:25: due at wave 1,006, with no second over at home until 1,011.
+    @Test func atTheTurnOfTheWaveItIsDueAtTheSwapIsMadeBeforeTheWaveIsFilmed() throws {
+        try withFile {
+            options = Options()
+            (options.stats, options.gameSpeed, options.gems, speedStep) = (true, 5, false, nil)
+            let state = UpgradeState(table: UpgradeTable(upgrades: []), presets: [:], asked: "auto", exportPath: nil)
+            state.preset = UpgradePreset(name: "Tournament", afterDemonMode: order)
+            state.cardPreset = "Farm"
+            (driver.upgrades, driver.buying, driver.cardSwap, driver.demon) = (state, false, CardSwapWatch(), DemonWatch())
+            let (key, tile, titleAt) = (lastPanelKey, home.tileWave, driver.titleSeenAt)
+            defer { (lastPanelKey, home.tileWave, driver.titleSeenAt) = (key, tile, titleAt) }
+            _ = driver.demon.saw(CountsSighting(secondWind: 1, demonMode: 0, tier: 5, wave: 1000))
+            _ = driver.demon.saw(CountsSighting(secondWind: 1, demonMode: 1, tier: 5, wave: 1002))
+            (driver.cardSwap.tapWave, driver.cardSwap.bought) = (1001, 2)
+            let game = FakeBattle(had, slots: 4)
+            func turn(from wave: Int, to tile: Int) {
+                (lastPanelKey, home.tileWave) = ("Tier5-Wave\(wave)", tile)
+                _ = withScriptedGame(ScriptedGame(rule: game.answer)) { cardSwapAtTheTurn() }
+            }
+            turn(from: 1004, to: 1005)
+            // A tile misread far off is not gone by.
+            turn(from: 1004, to: 1905)
+            #expect(game.inUse == had && driver.cardSwap.tries == 0)
+            turn(from: 1005, to: 1006)
+            #expect(game.inUse == swapped && cardsSwapped()?.wave == 1006 && game.speed == 5 && game.place == .battle)
+        }
+    }
+
     @Test func aBossThatShowsOnlyOnceTheGameIsPausedCostsNoTry() throws {
         try withFile {
             options = Options()
@@ -485,6 +517,17 @@ extension SharedStateTests {
             let run = withScriptedGame(ScriptedGame(rule: game.answer)) { putBackAfterTournament() }
             #expect(game.inUse == had && cardsSwapped() == nil)
             #expect(game.place == .mainMenu && !game.cards.atCards && cardTaps(run.taps) == 2)
+        }
+    }
+
+    // 2026-12-16 15:22: OK led to the tournament's ranking, the game was left there, and Cash stayed out.
+    @Test func aTournamentsBoxThatLeadsToItsRankingIsLeftForTheMainMenuAndTheCardPutBack() throws {
+        try withFile {
+            kept()
+            let game = FakeBattle(swapped, slots: 4)
+            (game.place, game.ranks) = (.tournamentEnd, true)
+            _ = withScriptedGame(ScriptedGame(rule: game.answer)) { putBackAfterTournament() }
+            #expect(game.inUse == had && cardsSwapped() == nil && game.place == .mainMenu && !game.cards.atCards)
         }
     }
 
