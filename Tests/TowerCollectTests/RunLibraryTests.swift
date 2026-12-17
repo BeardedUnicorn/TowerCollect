@@ -224,6 +224,30 @@ final class MadeUpRuns {
         #expect(battles.first?.cardPreset == "Farm" && battles.last?.cardPreset == "Push")
     }
 
+    /// A tournament after a farm is said at its set-up, before it has a wave of its own.
+    @Test func theFarmBeforeATournamentIsNotOne() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [1, 2, 3, 1, 2, 3], events: [
+            runs.event(36032, "battleEnded", #""wave":4,"by":"GAME STATS""#),
+            runs.event(36036, "tournament", #""tier":"5+","by":"tile""#),
+            runs.event(36062, "battleEnded", #""wave":4,"by":"TOURNAMENT STATS","league":"Gold","rank":6"#),
+        ])
+        let battles = try #require(digestFolder("\(runs.root)/\(name)")?.battles)
+        #expect(battles.map(\.tournament) == [false, true])
+    }
+
+    /// A tournament the tool was started again in has its end, league and rank in the second folder.
+    @Test func aTournamentCarriedOverARestartKeepsItsLeagueAndRank() throws {
+        let runs = MadeUpRuns()
+        let first = runs.folder(at: 36000, waves: [1, 2, 3], events: [runs.event(36005, "tournament", #""tier":"5+","by":"tile""#)])
+        runs.folder(at: 36060, waves: [4, 5, 6], events: [runs.event(36095, "battleEnded", #""wave":7,"by":"TOURNAMENT STATS","league":"Gold","rank":6"#)], run: ["continues": first])
+        let run = try #require(stitchRuns(runs.digests()).first)
+        #expect(run.folders.count == 2 && run.battles.count == 1)
+        let battle = run.battles[0]
+        #expect(battle.tournament && battle.league == "Gold" && battle.rank == 6 && battle.endedAt == 7)
+    }
+
+
     @Test func aLongTimeWithNothingRecordedIsAGap() {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: [1])

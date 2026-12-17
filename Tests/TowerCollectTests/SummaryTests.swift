@@ -131,6 +131,32 @@ import Testing
         #expect((battles[1]["warnings"] as? [String] ?? []).contains { $0.contains("no battleEnded event") })
     }
 
+    /// The tool started again on the box of the battle before: the one its RETRY begins is seen from its start.
+    @Test func aBattleBegunHereCarriesNoOtherOn() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [], run: ["continues": "2026-12-02T09-00-00"])
+        let folder = "\(runs.root)/\(name)"
+        write(folder, "readings.jsonl", (1...5).map { Self.row($0, at: 36000 + 8 * $0) })
+        write(folder, "events.jsonl", [runs.event(36001, "battleStarted", #""battle":1,"by":"RETRY""#)])
+        let battle = try #require((folderSummary(folder)?["battles"] as? [[String: Any]])?.first)
+        #expect(battle["metPartWay"] as? Bool == false && battle["continues"] == nil)
+    }
+
+    /// A run mended while it stood paused, and carried on: what came after is not left out.
+    @Test func aMendedFileMadeBeforeTheRunsEndIsNotReadInItsPlace() throws {
+        let runs = MadeUpRuns()
+        let folder = "\(runs.root)/\(runs.folder(at: 36000, waves: []))"
+        write(folder, "readings.jsonl", (1...5).map { Self.row($0, at: 36000 + 8 * $0) })
+        func wavesRead() throws -> Int? { try #require((folderSummary(folder)?["battles"] as? [[String: Any]])?.first)["wavesRead"] as? Int }
+        write(folder, "readings.mended.jsonl", (1...3).map { Self.row($0, at: 36000 + 8 * $0) })
+        #expect(try wavesRead() == 5)
+        // One of the whole run is what is read.
+        write(folder, "readings.mended.jsonl", (1...5).map { Self.row($0, tier: 8, at: 36000 + 8 * $0) })
+        #expect(try wavesRead() == 5)
+        #expect(((folderSummary(folder)?["battles"] as? [[String: Any]])?.first?["tier"] as? Int) == 8)
+    }
+
+
     @Test func aTournamentCarriesItsLeagueRankAndHeat() throws {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 50000, waves: [])

@@ -11,6 +11,7 @@
 
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 @testable import towercollect
 
@@ -80,6 +81,19 @@ extension SharedStateTests {
         // It did not read completely, so its screenshot is kept: it is then the only record.
         #expect(FileManager.default.fileExists(atPath: "\(folder)/one-stats.png"))
     }
+
+    /// With the recogniser hung, what the writer still has to write is waited for all the same.
+    @Test func theLastRowsAreWrittenWithTheRecogniserHung() throws {
+        let folder = try freshRun()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let lanes = ReadPipeline(), written = Atomic<Bool>(false)
+        lanes.writer.async { Thread.sleep(forTimeInterval: 1.3) }
+        lanes.writer.async { written.store(true, ordering: .relaxed) }
+        lanes.drain(hung: { true })
+        let all = written.load(ordering: .relaxed)
+        #expect(all)
+    }
+
 
     @Test(.enabled(if: fixtures != nil, "set TOWER_FIXTURES to a driven run's folder"))
     func aSavedRunComesOutOfTheLanesAsItWasRecorded() throws {

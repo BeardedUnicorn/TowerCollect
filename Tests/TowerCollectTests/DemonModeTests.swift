@@ -304,6 +304,17 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         for second in 0..<30 { #expect(frame(&watch, "43.70B", "43.70B", button: nil, wave: 981, after: Double(second)) == .hold) }
         #expect(frame(&watch, "43.70B", "43.70B", button: nil, wave: 981, after: 30) == .gaveUp)
         #expect(!watch.guarding)
+        // Given up for the battle: the next reading of the bar has no overheal either, and does not begin it again.
+        #expect(frame(&watch, "43.70B", "43.70B", button: nil, wave: 982, after: 31) == .hold)
+        #expect(!watch.guarding)
+        // Second Wind seen later is answered all the same; and the next battle has its own guard.
+        _ = watch.saw(CountsSighting(secondWind: 0, demonMode: 0, tier: 5, wave: 983))
+        _ = watch.saw(CountsSighting(secondWind: 1, demonMode: 0, tier: 5, wave: 985))
+        #expect(watch.armed)
+        watch.newBattle()
+        _ = frame(&watch, "90.00B", "30.00B", button: .enabled, wave: 400)
+        _ = frame(&watch, "30.00B", "30.00B", button: .enabled, wave: 850)
+        #expect(watch.guarding)
         // Seen meanwhile, the half minute starts again.
         var seen = guarded()
         for second in 0..<29 { _ = frame(&seen, "43.70B", "43.70B", button: nil, wave: 981, after: Double(second)) }

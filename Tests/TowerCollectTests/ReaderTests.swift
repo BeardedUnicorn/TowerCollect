@@ -551,6 +551,20 @@ func waveFifteenTwentyOne() -> Reading {
         #expect(!lane.look(wave: 2, rows: 30, scatters: 0, untyped: 56))
     }
 
+    /// And takes a gap as any does, with no complete count of it yet: its first count may have a Scatter in it.
+    @Test func aNewBattlesFirstCountMayHaveAGap() {
+        for tier in [1, 9] {
+            let lane = laneWithTwoScatters()
+            #expect(!lane.look(wave: 100, rows: 900, scatters: 1, untyped: 30, tier: tier))
+            #expect(lane.look(wave: 100, rows: 902, scatters: 1, untyped: 30, tier: tier))
+            #expect(lane.gap.allowed == 30)
+            // Nor does the last battle's gap come into it.
+            let low = laneWithTwoScatters()
+            #expect(!low.look(wave: 100, rows: 900, scatters: 2, untyped: 56, tier: tier))
+        }
+    }
+
+
     @Test func ofTwoFailedAttemptsTheOneWithATitleOrMoreRowsGoesBack() {
         func attempt(rows: Int, wave: Int? = nil) -> StatsReading {
             var reading = StatsReading()

@@ -222,6 +222,7 @@ func emit(wave: WaveRecord, stats: StatsRecord?, capturedAt: String, stale: Int?
     switch outputView {
     case .dashboard:
         let line = stripColor(plainLine(wave: wave, stats: stats, capturedAt: capturedAt, stale: stale))
+        plainWaves += 1
         log(line)
         onMain {
             dashboardModel.record(wave, stats: stats)

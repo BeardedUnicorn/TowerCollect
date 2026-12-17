@@ -157,6 +157,9 @@ extension BattleSummary {
         endedBy = later.endedBy
         if kindSaid != true { (dissonant, kindSaid) = (later.dissonant, later.kindSaid) }
         cardPreset = later.cardPreset ?? cardPreset
+        tournament = tournament || later.tournament
+        league = later.league ?? league
+        rank = later.rank ?? rank
         for point in later.course { chart(point) }
         gems += later.gems
         upgradeLevels += later.upgradeLevels

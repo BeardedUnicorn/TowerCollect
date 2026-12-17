@@ -912,6 +912,15 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(bought > 0 && bought < damage.affordable(gained: 0, cash: 10_000, limit: 2000))
         #expect(end.spent <= 10_000)
     }
+
+    // The first wave has an export and a visit both: what is bought there is bought after the export.
+    @Test func whatIsBoughtOnAnExportsWaveIsCounted() {
+        let preset = UpgradePreset(name: "Farm", buy: [PresetEntry(key: key("Health"), name: "Health", to: nil, fromWave: nil, gain: 5)])
+        let result = replayPreset(preset, run: run, table: sdkTable, checkpoints: [10])
+        // Met at wave 1, it is asked for no more: one visit, and not one at each that follows.
+        #expect(result.finished[key("Health")] == 1 && result.visits == 1)
+    }
+
 }
 
 @Suite struct SetUpBuyingTests {
@@ -922,6 +931,22 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         // A wave that could not be read was once taken for wave 1.
         #expect(!setUpIsFresh(again: false, wave: nil))
         #expect(!setUpIsFresh(again: false, wave: 752))
+    }
+
+    /// With buying switched off as a battle starts, what was so of the last one is still not of it.
+    @Test func aBattleThatIsNotBoughtForIsANewOneAllTheSame() {
+        let was = driver.buying
+        defer { driver.buying = was }
+        driver.buying = false
+        let state = UpgradeState(table: sdkTable, presets: [:], asked: "auto", exportPath: nil)
+        state.levels.bought(key("Damage"), levels: 40, at: Date())
+        (state.lastVisitWave, state.unavailable) = (1000, [key("Health")])
+        upgradesAtSetUp(state, again: true, seenWave: nil)
+        #expect(state.lastVisitWave == nil && state.unavailable.isEmpty && state.levels.gained(key("Damage")) == 0)
+        // One met part way keeps what is known of it.
+        state.lastVisitWave = 300
+        upgradesAtSetUp(state, again: false, seenWave: 310)
+        #expect(state.lastVisitWave == 300)
     }
 }
 

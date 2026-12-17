@@ -272,6 +272,7 @@ final class Driver: @unchecked Sendable {
         tripSkippedBefore = 0
         tripUnseenBefore = 0
         tripPassedBefore = 0
+        lastWaveSeconds = nil
         tripPassedThrough = passed > 0 ? spineWave : nil
         if let before = wave, let now = titleWave(key) {
             if now > before + 1 {
@@ -342,6 +343,11 @@ final class Driver: @unchecked Sendable {
     /// The game stood paused for the player (the dashboard's p, until u): the wave's length
     /// leaves it out, and the tool's own pauses (`heldInAll`) do not count it.
     func stoodForPlayer(_ seconds: Double) { tripHeld += seconds }
+    /// How long the battle's last wave had been showing when the battle was seen to be over: its trip is
+    /// finished only as the next battle is set up, after the end box, ROUND STATS and the menus.
+    var lastWaveSeconds: Double? = nil
+    /// The battle has been seen to be over, the first time.
+    func battleSeenOver(at now: Date = Date()) { lastWaveSeconds = lastWaveSeconds ?? tripSeconds(at: now) }
     /// How long the wave under way has been showing, with the game running.
     func tripSeconds(at now: Date = Date()) -> Double { max(0, now.timeIntervalSince(tripBeganAt) - tripHeld) }
     /// Whether a WAVE INFO screenshot has been sent to be read for the wave the driver is on.
@@ -367,7 +373,9 @@ final class Driver: @unchecked Sendable {
     /// (and under --no-stats it ran on), so what it showed before says nothing now, and the
     /// minute starts again. (It once ran on through the pause: carrying on after more than a
     /// minute could end the run at the first look.)
-    func pauseEnded() { nothingKnownSince = nil; waveSeenAt = Date() }
+    /// (So do the ten minutes a battle left for the main menu is waited for: until 2026-12-16 a longer pause
+    /// ended the run as it was carried on.)
+    func pauseEnded() { nothingKnownSince = nil; battleLeftSince = nil; waveSeenAt = Date() }
     /// A problem that lasts (no window, a capture that fails) is said when it starts and then once a
     /// minute, not on every look.
     var standingProblem: (text: String, saidAt: Date)? = nil

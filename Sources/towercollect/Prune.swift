@@ -8,7 +8,9 @@
 //
 //   - a panel's picture (<time>.png) that a row of readings.jsonl names and calls complete;
 //   - a STATS picture (<time>-stats.png) that a line of stats.csv names and calls complete,
-//     but for every fiftieth wave's, which are kept for measuring the readers against.
+//     but for every fiftieth wave's, which are kept for measuring the readers against. Only in a run
+//     made with --save-all (or --keep-all): any other kept no picture of a complete count but its
+//     samples, one for every fifty counts, and those are what the readers are measured by.
 //
 // What stays: every file that is not a picture; the picture of any reading that was not
 // complete, and of any that no row names; every other kind of picture (peeks, perks, pop-ups,
@@ -53,6 +55,16 @@ func labelledPictures(root: String) -> [String: Set<String>] {
     return named
 }
 
+/// Whether a run kept the picture of every count, by the options it was started with (run.json). Where they
+/// are not known it is taken to have kept samples alone, and none of them is taken away. (The samples were
+/// told by their waves until 2026-12-16, and are kept by the count of them: with a Wave Skip the fiftieth
+/// is at no fiftieth wave, and a lean battle films few that are.)
+func keptEveryCount(_ folder: String) -> Bool {
+    guard let run = FileManager.default.contents(atPath: "\(folder)/run.json").flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+          let arguments = run["arguments"] as? [String] else { return false }
+    return arguments.contains("--save-all") || arguments.contains("--keep-all")
+}
+
 /// What a run's folder can lose: read from its own readings.jsonl and stats.csv, which are what
 /// say a picture's reading was complete. `labelled` are names that stay whatever they show.
 func prunePlan(run folder: String, labelled: Set<String> = []) -> PrunePlan {
@@ -67,7 +79,7 @@ func prunePlan(run folder: String, labelled: Set<String> = []) -> PrunePlan {
         complete.insert((file as NSString).lastPathComponent)
     }
     // The STATS pictures of counts that were complete, but for every fiftieth wave's.
-    let lines = (textOfFile("\(folder)/stats.csv") ?? "").split(whereSeparator: \.isNewline).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+    let lines = (keptEveryCount(folder) ? textOfFile("\(folder)/stats.csv") ?? "" : "").split(whereSeparator: \.isNewline).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
     if let header = lines.first, let fileAt = header.firstIndex(of: "file"), let waveAt = header.firstIndex(of: "wave"), let completeAt = header.firstIndex(of: "complete") {
         for line in lines.dropFirst() where line.count > max(fileAt, waveAt, completeAt) {
             guard line[completeAt] == "yes", let wave = Int(line[waveAt]), wave % pruneKeepsStatsEvery != 0, !line[fileAt].isEmpty else { continue }

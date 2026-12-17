@@ -199,7 +199,10 @@ final class Recogniser: @unchecked Sendable {
                 // model), and once it starts it lasts for the life of the process. The same request
                 // on the CPU does not go that way: it is tried, and if it answers the CPU is used
                 // from then on. Slower, and the run keeps its readings.
-                if !(error is RecogniserStopped), !onCPU, let words = try? request(image, region, level, true) {
+                // (A worker that has gone is no such failure, and another starts with the next request. Asked again
+                // here, the request held the gate past the fifteen seconds it has, and the run ended for a
+                // recogniser stuck; or it was answered, and the CPU was used from then on for nothing.)
+                if !(error is RecogniserStopped), (error as? WorkerFailed)?.gone != true, !onCPU, let words = try? request(image, region, level, true) {
                     lock.lock()
                     self.onCPU = true
                     lock.unlock()

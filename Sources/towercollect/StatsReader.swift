@@ -182,6 +182,8 @@ struct UntypedGap: Sendable {
     private(set) var seen: (gap: Double, look: Int)? = nil
     /// The wave of the accepted reading in which the Scatters row last rose.
     private(set) var scatterWave: Int? = nil
+    /// The battle after the last accepted reading's, as last looked at with none of its readings accepted yet.
+    private var begun: (tier: Int?, wave: Int)? = nil
 
     /// Whether `reading` is of the battle the last accepted reading was of. Counts only ever
     /// rise within a battle; a wave lower than the last one read is a new battle.
@@ -203,7 +205,14 @@ struct UntypedGap: Sendable {
     /// from; `last` is the last accepted reading. A new battle starts the figure again, and a
     /// higher gap that the Scatters row allows is taken once a second look shows the same one.
     mutating func allowance(for reading: StatsReading, after last: StatsReading?, look: Int) -> Double {
-        if !Self.sameBattle(reading, as: last), last != nil, reading.shownAt != nil { self = UntypedGap() }
+        if !Self.sameBattle(reading, as: last), last != nil, let wave = reading.shownAt {
+            // Once for the battle, not at each look at it: started again at each, a gap was never seen twice,
+            // and a battle with a Scatter in its first count had none complete.
+            if let begun = begun, begun.tier == reading.tier, wave >= begun.wave { self.begun = (reading.tier, wave) } else {
+                self = UntypedGap()
+                begun = (reading.tier, wave)
+            }
+        }
         if let gap = reading.untyped, gap > allowed, reading.shownAt != nil,
            let scatters = reading.value("Scatters"), gap <= Self.splitsPerScatter * scatters {
             if let seen = seen, seen.gap == gap, seen.look != look {
@@ -221,6 +230,7 @@ struct UntypedGap: Sendable {
         let before = Self.sameBattle(reading, as: last) ? last?.value("Scatters") ?? 0 : 0
         if let scatters = reading.value("Scatters"), scatters > before { scatterWave = reading.shownAt }
         seen = nil
+        begun = nil
     }
 }
 
@@ -493,6 +503,27 @@ func statsNotFallen(_ reading: inout StatsReading, look: Int) -> Bool {
     // (A row not read has not fallen: every reading taken is complete as well, which needs every row.
     // Counted as -1, it kept the one-row-unread learning from ever running within a battle.)
     return !sameBattle || statNames.allSatisfy { name in reading.value(name).map { $0 >= (lastStats!.value(name) ?? 0) * 0.999 } ?? true }
+}
+
+/// Puts a count down as the wave that ended, with the wave on its title kept beside it (`shownWave`).
+///
+/// One whose title was not read has no wave to be complete by, and nothing was held to the count before
+/// it (`readStats`). Given the wave here it would be complete unchecked, so it is checked here: against the
+/// wave its film was made at.
+func putDown(_ read: inout StatsReading, as ended: (tier: Int, wave: Int), filmWave: Int?) {
+    let untitled = read.wave == nil
+    read.shownWave = read.wave
+    (read.tier, read.wave) = (ended.tier, ended.wave)
+    guard untitled, read.texts["Total Enemies"] != nil else { return }
+    var checked = read
+    checked.shownWave = filmWave
+    let stands = statsNotFallen(&checked, look: statsLooks)
+    read.untypedAllowed = checked.untypedAllowed
+    if !stands {
+        read.texts["Total Enemies"] = nil
+        read.voteRows.removeAll { $0 == "Total Enemies" }
+        read.rejected = "a count below the last reading's"
+    }
 }
 
 /// Whether a STATS screenshot is read by glyph alone when it can be. TOWER_STATS_BY_GLYPH=0:

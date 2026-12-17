@@ -143,7 +143,9 @@ upgrade (no more clicks on the card than the visit had left, and none under the 
 
 `./capture --prune out` (or `--prune out/<run>`) takes the pictures of complete readings out of
 finished runs: a panel's picture that its row of `readings.jsonl` calls complete, and a STATS
-count's that `stats.csv` calls complete, but for every fiftieth wave's. They are most of what a
+count's that `stats.csv` calls complete, but for every fiftieth wave's. The counts' pictures are
+taken only from a run made with `--save-all` (or `--keep-all`): any other kept none of complete
+counts but its samples (`--keep-stats-every`), which stay (since 2026-12-16). They are most of what a
 run weighs, and every figure on them is in the run's files. Everything else stays: every file
 that is not a picture, the picture of any reading that was not complete or that no row names,
 the peeks, perks, pop-ups and ROUND STATS, and any file `out/labels.jsonl` names. Only runs

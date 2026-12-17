@@ -448,6 +448,8 @@ final class WorkshopSurvey {
     var stopped = false
     /// The first name tap is on a card that cannot be bought; until it has gone as it should, no other.
     var firstTapDone = false
+    /// Cards were in sight that could not be tapped before the first tap had gone well (`nextCard`).
+    var cardsPassedOver = false
     var infoCount = 0
 
     init(table: UpgradeTable) { self.table = table }
@@ -734,8 +736,17 @@ final class WorkshopSurvey {
         record.multiplier = seen.page.multiplier
         print(paint(tab.heading, .bold))
         var lastNames: [String]? = nil
+        // Twice where the first time passed cards over, waiting for one it might tap first (`nextCard`): they
+        // are up the list by then, and were never gone back to.
+        passes: for pass in 0..<2 {
+        if pass > 0 {
+            guard cardsPassedOver, firstTapDone else { break passes }
+            seen = toTop(seen)
+            lastNames = nil
+        }
+        cardsPassedOver = false
         for step in 1...20 {
-            record.pictures.append(keep(seen, as: "workshop-\(tab.rawValue)-\(String(format: "%02d", step)).png"))
+            record.pictures.append(keep(seen, as: "workshop-\(tab.rawValue)-\(String(format: "%02d", pass * 20 + step)).png"))
             tabs[tab] = record
             // The whole cards in sight, each new one's info opened. Until the first tap has gone as
             // it should, only a card that cannot be bought is tapped.
@@ -773,6 +784,7 @@ final class WorkshopSurvey {
             drag(down: true, on: seen)
             seen = look()
         }
+        }
         let seenKeys = Set(record.upgrades.values.compactMap { $0.info?.key })
         record.notSeen = table.tab(upgradeTab).filter { !seenKeys.contains($0.key) }.map(\.name)
         tabs[tab] = record
@@ -787,6 +799,7 @@ final class WorkshopSurvey {
         if firstTapDone { return pending.removeFirst() }
         guard let index = pending.firstIndex(where: { $0.maxed || (coins != nil && ($0.priceCoins ?? 0) > coins!) }) else {
             // None here: the cards already in the record are passed over; the rest wait.
+            cardsPassedOver = true
             pending.removeAll()
             return nil
         }

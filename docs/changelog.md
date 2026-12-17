@@ -8,6 +8,42 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-16
 
+- **A review of the whole code** (2026-12-16; found by reading, and none of it yet seen right on the game)**.** Until then:
+  - **[development.md](development.md), "What the tool tapped".** `--observe` began only with the loop, after the
+    pause at once: a battle in hand was paused at x0.0 and left so, and with `--auto-start` one was started.
+  - **[README](../README.md), the look before a run.** It came after the pause at once too: a run refused for want of
+    disk had paused the battle, or started one, and said that nothing was tapped.
+  - **[remote.md](remote.md), "start".** A battle asked for while one was waited for left a tournament asked for before
+    it standing, and that was entered, with the gems it was allowed. With GAME STATS showing, RETRY started the old
+    battle and the one asked for came behind it. A speed asked for with a battle to come after the one in hand was set
+    at the next pause of the one in hand, and one asked for with a tournament was not set. "End it now" was not asked
+    about with no capture running. Start took its auto-restart and speed from the last run, ended or not, over what was
+    chosen there. With the game closed, a tournament asked for did not open it.
+  - **[driving.md](driving.md), "Tournaments".** A tournament's BATTLE that did nothing was left with no event: a start
+    after a crash would have entered again, and bought another ticket. One entered from a Dissonant farm was taken for a
+    battle found in hand, and the farm's next run queued behind it.
+  - **[driving.md](driving.md), "Second Wind and Demon Mode".** A tournament's guard given up for want of a button began
+    again at the next frame, and no wave was filmed for the rest of the battle. A speed from the phone that could not
+    be read left the game at the x1 it waits at. A card swap was tried with the card to go not in use.
+  - **[driving.md](driving.md), upgrades and perks.** With buying switched off as a battle started, the last battle's
+    levels and last visit stood for the new one. A level an info pop-up gave and the tool refused was bought by all the
+    same. A perk the export listed before the bar had settled was counted twice. A choice of perks left in part was
+    opened again at once.
+  - **[driving.md](driving.md), "What is not a battle's end".** A pause of the tool longer than ten minutes, with the
+    battle left for the main menu or the window gone, ended the run as it was carried on.
+  - **[development.md](development.md), "Making room".** `--prune` took the sampled STATS pictures of runs that kept no
+    others: they are kept by the count of them, and were spared by their waves.
+  - **[files.md](files.md)** (`waveSeconds`)**.** A battle's first wave had the set-up's pause in it, its last the end box,
+    ROUND STATS and the next battle's set-up, and a wave the Mac slept in during the player's pause the sleep. The last
+    row of a lean battle followed by a RETRY by hand had no `wavesPassedOver`.
+  - **[files.md](files.md)** (the counts)**.** In a battle with a Scatter before its first complete count none was ever
+    complete. A count whose title was not read was complete without being held to the one before it.
+  - **[files.md](files.md)** (`summary.json`)**.** A battle begun after a start by `./capture` was said to be met part way. A
+    run mended before it had ended was summed up without what came after.
+  - **[dashboard.md](dashboard.md).** An incomplete last wave was counted as a battle of its own, a tournament carried over
+    a restart had no league or rank in History, and the farm before a tournament was shown as one.
+  - **[remote.md](remote.md), the Mac app and the agent.** The Mac app said each start inside a recognition outage. The
+    runs' history stood still, on the Mac too, once it was read with the database out of reach.
 - **[driving.md](driving.md), "Second Wind and Demon Mode"** (again, the same day)**.** For one tournament
   (2026-12-16 15:09) the part was 80% in a tournament: Demon Mode was tapped a tenth of a second after Second
   Wind, which leaves half, under its shield and with the game never slowed. On the bar Second Wind was seen only

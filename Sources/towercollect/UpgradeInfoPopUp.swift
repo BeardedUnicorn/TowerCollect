@@ -229,6 +229,16 @@ func levelFromInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why:
     return (result.read?.level, result.closed)
 }
 
+/// What the info said, without its level where that was not taken into the levels: below the workshop's, or
+/// above the most there are. A level that was taken is the stat's from then on, so any other was refused.
+/// (With no levels kept there is nothing to hold it to.)
+func levelTaken(_ read: UpgradeInfoRead, _ info: UpgradeInfo, levels: RunLevels?) -> UpgradeInfoRead {
+    guard let level = read.level, let levels = levels, levels.level(info.key) != level else { return read }
+    var read = read
+    read.level = nil
+    return read
+}
+
 /// Opens a card's info, reads it, logs it, and closes it: what it said (nil when it did not open,
 /// or said none of this upgrade), and whether it closed.
 func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: String) -> (read: UpgradeInfoRead?, closed: Bool) {
@@ -256,6 +266,8 @@ func readInfo(_ card: UpgradeCard, on seen: Look, _ info: UpgradeInfo, why: Stri
     }
     var said: UpgradeInfoRead? = nil
     if let read = UpgradeInfoRead(shown.words), noteUpgradeInfo(shown, read, expected: info, why: why)?.key == info.key {
+        // A level it refused (`RunLevels.shown`) is a misread, and is not bought by: the price says it.
+        let read = levelTaken(read, info, levels: driver.upgrades?.levels)
         said = read
         noteInfoLevel(card, info, level: read.level, tab: seen.upgradePanel.tab)
     }
@@ -304,13 +316,13 @@ func surveyInfo() {
     let speedBefore = paused.closed.flatMap { speedInStrip($0)?.value }
     var details: [(name: String, labels: [String])] = []
     var notFound: [String] = []
-    for tab in UpgradeTab.allCases where !stopRequested {
+    tabs: for tab in UpgradeTab.allCases where !stopRequested {
         print(paint(tab.heading, .bold))
         for info in table.tab(tab) where !stopRequested {
             guard let found = findCard(info, table: table) else { notFound.append(info.name); continue }
             let result = readInfo(found.card, on: found.look, info, why: "survey")
             if let read = result.read, !read.details.isEmpty { details.append((info.name, read.details.map(\.label))) }
-            if !result.closed { print(warning("the pop-up would not close: the survey stops here.")); break }
+            if !result.closed { print(warning("the pop-up would not close: the survey stops here.")); break tabs }
         }
     }
     if !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain {

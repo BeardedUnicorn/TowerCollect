@@ -159,6 +159,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
     case "setSpeed":
         guard let speed = speedAsked(command.args.speed) else { return .failed("not a speed the game has") }
         let before = options.gameSpeed, chosenBefore = chosenGameSpeed, phoneBefore = speedChosenByPhone
+        let slowedBefore = (from: driver.demon.slowedFrom, tries: driver.demon.slowTries)
         runAtSpeed(speed)
         chooseSpeed(speed)
         // The player's word, over the slowing for Demon Mode's watch: not slowed again for this one.
@@ -186,6 +187,8 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
                 runAtSpeed(before)
                 chosenGameSpeed = chosenBefore
                 speedChosenByPhone = phoneBefore
+                // (And slowed for Demon Mode's watch, if it was: forgotten, the battle went on at x1 to its end.)
+                (driver.demon.slowedFrom, driver.demon.slowTries) = slowedBefore
                 return .failed("the speed control could not be read: the speed may not be what it was")
             case .battleOver:
                 return .failed("the battle has ended")
@@ -314,9 +317,11 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         takeAutoRestart(args)
         driver.nextTier = nil
         driver.nextTournament = nil
+        driver.farmAfterTournament = nil
         driver.endForStart = false
         options.tier = nil
         options.dissonant = nil
+        (options.tournament, options.ticketGems) = (false, 0)
         remoteFacts.withLock { $0.dissonant = nil }
         guard moment == .waitingForBattle else { return .did("the battle in hand is recorded; no other is asked for") }
         options.autoStart = false
@@ -327,20 +332,22 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     guard let tier = args.tier, (1...99).contains(tier) else { return .failed("a run needs a tier from 1 to 99") }
     let tab = kind == "dissonant" ? args.dissonant ?? "keep" : nil
     if let tab = tab, tab != "keep", DissonantTab(rawValue: tab) == nil { return .failed("a Dissonant run disables attack, defense, utility or weapons") }
-    func take() {
+    /// `atOnce`: the battle asked for is the next thing. Behind the battle in hand its speed waits for
+    /// it (`startAtChosenSpeed`), as the app says ("Set when the run starts").
+    func take(atOnce: Bool) {
         takeAutoRestart(args)
-        if let speed = speedAsked(args.speed) {
-            runAtSpeed(speed)
-            chooseSpeed(speed)
-        }
+        takeSpeed(args, atOnce: atOnce)
         options.dissonant = tab
         if tab == nil { remoteFacts.withLock { $0.dissonant = nil } }
     }
     let what = (kind == "dissonant" ? "a Dissonant run" : "a battle") + " on Tier \(tier)"
     if moment == .waitingForBattle {
-        take()
+        take(atOnce: true)
         // (Asked for now: not what a start before a crash had asked for and been given.)
         options.askedBattleDone = false
+        // What was asked for last is what comes: a tournament asked for before it, and not entered yet,
+        // was entered in its place, with the gems it was allowed.
+        (options.tournament, options.ticketGems) = (false, 0)
         options.autoStart = true
         options.tier = tier
         return .did("starting \(what) from the main menu")
@@ -354,7 +361,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         let ended = surrenderBattle(paused: moment == .playerPause)
         guard ended.done else { return ended }
     }
-    take()
+    take(atOnce: now)
     driver.nextTier = tier
     driver.stopAfterBattle = false
     driver.endForStart = false
@@ -365,6 +372,13 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: options.dissonant) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did("\(what) is started when the battle in hand ends")
+}
+
+/// The game's speed, as a start asks for it: the run's at once, or the next battle's.
+private func takeSpeed(_ args: RemoteArgs, atOnce: Bool) {
+    guard let speed = speedAsked(args.speed) else { return }
+    if atOnce { runAtSpeed(speed) }
+    chooseSpeed(speed)
 }
 
 /// Auto-restart, as a start asks for it. (With --no-setup it was refused before.)
@@ -385,6 +399,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     guard tournamentEntryKnown else { return enterTournament(ticketGems: gems) }
     if moment == .waitingForBattle {
         takeAutoRestart(args)
+        takeSpeed(args, atOnce: true)
         options.autoStart = true
         options.tournament = true
         options.ticketGems = gems
@@ -400,6 +415,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
         guard ended.done else { return ended }
     }
     takeAutoRestart(args)
+    takeSpeed(args, atOnce: now)
     driver.farmAfterTournament = farmInHand()
     driver.nextTournament = gems
     driver.stopAfterBattle = false

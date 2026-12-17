@@ -1137,6 +1137,18 @@ func visitOrder(_ buys: [PlannedBuy], startingOn tab: UpgradeTab?, taps: Int) ->
 /// unread wave was once taken for wave 1, and a battle met at wave 752 bought from the workshop.)
 func setUpIsFresh(again: Bool, wave: Int?) -> Bool { again || (wave.map { $0 <= 1 } ?? false) }
 
+/// The upgrades at a battle's set-up: bought for, where buying is on. Off, the battle is another all the
+/// same, and what was so of the last one's levels, visits and cards is not of it. (Left as it was until
+/// 2026-12-16: buying switched on again later in the battle waited for the wave of the last one's last
+/// visit, and took its levels for this one's.)
+func upgradesAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int?) {
+    if driver.buying {
+        buyAtSetUp(state, again: again, seenWave: seenWave)
+    } else if setUpIsFresh(again: again, wave: titleTierWave(lastPanelKey).wave ?? seenWave) {
+        state.newBattle(kind: driver.battleKind)
+    }
+}
+
 /// At the set-up, with the game paused and the modal closed. A battle caught at its start (or
 /// begun by RETRY) starts from the workshop levels and buys with its starting cash. One caught
 /// later waits for an export of its own: the workshop levels are not its levels. The wave is the

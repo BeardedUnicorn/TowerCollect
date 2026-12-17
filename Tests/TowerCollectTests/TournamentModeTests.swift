@@ -204,5 +204,47 @@ extension SharedStateTests {
                 #expect(driver.farmAfterTournament == Driver.Farm(tier: 10, dissonant: nil))
             }
         }
+
+        /// So it is while a battle is waited for: the tournament asked for first had its gems spent.
+        @Test func waitingForABattleTheOneAskedForLastIsStartedToo() {
+            for args in [RemoteArgs(tier: 9, kind: "battle"), RemoteArgs(tier: 9, dissonant: "attack", kind: "dissonant"), RemoteArgs(kind: "inHand")] {
+                putBackAfter {
+                    (options.autoStart, options.tournament, options.ticketGems) = (true, true, 100)
+                    _ = takeDriverCommands()
+                    queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
+                    doDriverCommands(at: .waitingForBattle)
+                    #expect(!options.tournament && options.ticketGems == 0)
+                }
+            }
+            putBackAfter {
+                driver.farmAfterTournament = Driver.Farm(tier: 7, dissonant: nil)
+                _ = takeDriverCommands()
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "inHand")))
+                doDriverCommands(at: .battle)
+                #expect(driver.farmAfterTournament == nil)
+            }
+        }
+
+        /// A start's speed is the battle's it asks for: the one in hand goes on at its own.
+        @Test func aSpeedAskedForWithABattleToComeWaitsForIt() {
+            let (chosen, phone) = (chosenGameSpeed, speedChosenByPhone)
+            defer { (chosenGameSpeed, speedChosenByPhone) = (chosen, phone) }
+            for kind in ["battle", "tournament"] {
+                putBackAfter {
+                    driver.tournament = TournamentWatch()
+                    options.gameSpeed = 5
+                    chosenGameSpeed = nil
+                    var args = RemoteArgs(kind: kind, when: "next")
+                    (args.tier, args.speed) = (9, 3)
+                    _ = takeDriverCommands()
+                    queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
+                    doDriverCommands(at: .battle)
+                    #expect(options.gameSpeed == 5 && chosenGameSpeed == 3, "\(kind)")
+                    queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
+                    doDriverCommands(at: .waitingForBattle)
+                    #expect(options.gameSpeed == 3, "\(kind)")
+                }
+            }
+        }
     }
 }

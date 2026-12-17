@@ -311,6 +311,25 @@ private final class WeakBox: @unchecked Sendable {
         #expect(!driver.nothingKnown(at: start.addingTimeInterval(359)))
         #expect(driver.nothingKnown(at: start.addingTimeInterval(360)))
     }
+
+    /// So did the ten minutes a battle left for the main menu is waited for.
+    @Test func aBattleLeftForTheMenuIsGivenItsTimeAgainAfterAPause() {
+        let driver = Driver()
+        driver.battleLeftSince = Date().addingTimeInterval(-700)
+        driver.pauseEnded()
+        #expect(driver.battleLeftSince == nil)
+    }
+
+    /// A battle's last wave ends with the battle, not as the next one is set up.
+    @Test func theLastWavesLengthIsTakenAsTheBattleIsSeenToBeOver() {
+        let driver = Driver(), start = Date(timeIntervalSince1970: 1_800_000_000)
+        (driver.tripBeganAt, driver.tripHeld) = (start, 2)
+        driver.battleSeenOver(at: start.addingTimeInterval(10))
+        driver.battleSeenOver(at: start.addingTimeInterval(70))
+        #expect(driver.lastWaveSeconds == 8)
+        driver.startNextTrip("Tier7-Wave1")
+        #expect(driver.lastWaveSeconds == nil)
+    }
 }
 
 @Suite struct SpeedSettingTests {

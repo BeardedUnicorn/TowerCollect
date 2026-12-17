@@ -142,6 +142,24 @@ private let table = UpgradeTable(upgrades: [
         #expect(levels.level(key) == 1995)
     }
 
+    @Test func aLevelThatWasRefusedIsNotBoughtBy() throws {
+        let key = UpgradeKey(tab: .defense, index: 0), health = try #require(table.upgrades.first { $0.key == key })
+        var levels = RunLevels(table: table, workshopFrom: nil, at: Date(timeIntervalSince1970: 0))
+        levels.shown(key, level: 1563)
+        var read = try #require(UpgradeInfoRead(words(healthInfo)))
+        read.level = 99_999
+        let refused = !levels.shown(key, level: 99_999, maxLevel: 6000)
+        #expect(refused)
+        // The price is left to say it.
+        #expect(levelTaken(read, health, levels: levels).level == nil)
+        // One that was taken stands, and so does any where no levels are kept.
+        read.level = 1570
+        let taken = levels.shown(key, level: 1570, maxLevel: 6000)
+        #expect(taken && levelTaken(read, health, levels: levels).level == 1570)
+        #expect(levelTaken(read, health, levels: nil).level == 1570)
+    }
+
+
     @Test func theDashboardSaysTheLevelAndTheDetails() {
         #expect(gameEvent("upgradeInfo", ["stat": "Health", "level": 2009, "maxLevel": 6000, "wave": 250,
                                          "details": [["label": "Bonus from Death Wave", "value": "x1.96"]]])?.text

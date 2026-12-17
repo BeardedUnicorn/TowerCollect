@@ -398,6 +398,20 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aSlotIsFilledOnlyForASwapThatWasBegun() throws {
+        try withFile {
+            // Cash was never in this preset, and the export had not said so: nothing is put in its place.
+            let without = FakeBattle(had.subtracting(["Cash"]), slots: 4)
+            let run = swap(without)
+            #expect(run.result.end == .unchanged && run.result.why == "Cash is not among the cards in use")
+            #expect(cardTaps(run.taps) == 0 && cardsSwapped() == nil && without.place == .battle)
+            // Another swap's slot is not this one's.
+            keepCardsSwapped(CardsSwapped(preset: "Farm", out: "Health", put: "Land Mine Stun", whole: false, wave: 900))
+            #expect(cardTaps(swap(without).taps) == 0)
+        }
+    }
+
+
     @Test func aSwapThatCannotBeWrittenDownIsNotMade() throws {
         let game = FakeBattle(had, slots: 4)
         let run = withScriptedGame(ScriptedGame(rule: game.answer)) { swapCardsPaused(order, expected: nil, wave: 986, catalog: cards32, keep: { _ in false }) }

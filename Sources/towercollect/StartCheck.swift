@@ -9,6 +9,7 @@
 // log and to whoever watches the run, and the run goes on: a new build of the game may have
 // changed nothing the tool reads, and only the first battle shows.
 
+import CoreGraphics
 import Foundation
 
 /// The window the readers' drawings were made at, in the points macOS gives a window's size in
@@ -63,11 +64,18 @@ func lastGameVersion(before folder: String) -> Int? {
 /// `startCheck` event, and the run ended where one refuses. Started by `./capture`, a recogniser
 /// that does not answer ends the run for the script to start it again when it has waited
 /// (`RecogniserOutage`); by hand it ends with what is wrong.
-func checkBeforeDriving() {
+///
+/// What it found is recorded as the run begins (`recordStartCheck`), or at once where it refuses: a start
+/// that never finds a battle leaves no folder behind for having looked.
+///
+/// `again`: looked at once more as the run begins, where there was no window the first time (the game is
+/// opened as the capture is started, and waited for).
+func checkBeforeDriving(again: Bool = false) {
     let window = findWindow(owner: options.app)
-    // One request, of the window as it is: an answer of no words is an answer.
+    // One request, of the window as it is, or with none yet of a blank picture: an answer of no words is
+    // an answer.
     var recognition: String? = nil
-    if let window = window, let image = picture(of: window) {
+    if let image = window.flatMap({ picture(of: $0) }) ?? blankPicture() {
         _ = recognise(image)
         recognition = recogniser.failure
     }
@@ -81,13 +89,31 @@ func checkBeforeDriving() {
     if let window = window { fields["window"] = "\(Int(window.bounds.width.rounded()))x\(Int(window.bounds.height.rounded()))" }
     if let version = export?.gameVersion { fields["gameVersion"] = version }
     if let last = last { fields["lastGameVersion"] = last }
-    recordEvent("startCheck", fields)
-    for warning in check.warnings { print(timePrefix(stamp()) + towercollect.warning("before the run: \(warning).")) }
+    startCheckFound = fields
+    for warning in check.warnings where startCheckSaid.insert(warning).inserted { print(timePrefix(stamp()) + towercollect.warning("before the run: \(warning).")) }
     guard let refusal = check.refusals.first else { return }
+    recordStartCheck()
     if recognition != nil, check.refusals.count == 1, RecogniserOutage.underScript {
         print(timePrefix(stamp()) + paint("✗ before the run: \(refusal). Ending for ./capture to start the tool again when it has waited.", .bold, .red))
         recordEvent("recogniserRestart", ["failure": recognition ?? "no answer"])
         stopNow(code: RecogniserOutage.exitCode)
     }
-    fail("before the run: \(check.refusals.joined(separator: "; ")). Nothing was tapped.")
+    fail("before the run: \(check.refusals.joined(separator: "; ")). \(again ? "The game is left as it is." : "Nothing was tapped.")")
+}
+
+/// What the check before the run found, until it is recorded, and the warnings it has said.
+nonisolated(unsafe) private var startCheckFound: [String: Any]? = nil
+nonisolated(unsafe) private var startCheckSaid: Set<String> = []
+
+private func blankPicture() -> CGImage? {
+    CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+}
+
+/// The check's `startCheck` event, once: as the run begins, with the window looked at that there was not yet.
+func recordStartCheck() {
+    if let found = startCheckFound, found["window"] == nil, found["refusals"] as? [String] == [] { checkBeforeDriving(again: true) }
+    guard let found = startCheckFound else { return }
+    startCheckFound = nil
+    recordEvent("startCheck", found)
 }

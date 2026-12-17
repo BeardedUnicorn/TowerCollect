@@ -147,6 +147,25 @@ extension SharedStateTests {
         #expect(reading.whyKind == "title")
     }
 
+    /// A count whose title was not read is put down as the wave that ended, and is held to the last one then.
+    @Test func aCountWithNoTitleIsHeldToTheLastBeforeItIsTaken() {
+        afterW627()
+        defer { fresh() }
+        func count(summoned: String) -> StatsReading {
+            var read = StatsReading()
+            read.texts = lastStats!.texts
+            read.texts["Summoned Enemies"] = summoned
+            putDown(&read, as: (7, 677), filmWave: 727)
+            return read
+        }
+        #expect(statNames.last == "Summoned Enemies")
+        let good = count(summoned: "5.79K"), fallen = count(summoned: "5.18K")
+        #expect(good.complete && good.wave == 677 && good.shownWave == nil)
+        // (It was complete, and the last count from then on.)
+        #expect(!fallen.complete && fallen.why == "a count below the last reading's")
+    }
+
+
     /// Held to the film's own wave it reads complete on the second look, as the run's second frame
     /// of the stop would give it.
     @Test func aLeanCountHeldToItsFilmsWaveIsComplete() throws {

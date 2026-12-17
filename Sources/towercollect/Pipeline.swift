@@ -293,7 +293,9 @@ final class ReadPipeline: @unchecked Sendable {
     /// battle's waves went (the STATS lane, then the writer), so it hears after them.
     func battleBegins() {
         guard outputView == .dashboard else { return }
-        statsLane.async { self.writer.async { onMain { dashboardModel.battleBegins() } } }
+        // (The last battle's last wave, where it did not read completely, is held until another wave comes:
+        // told after this it was taken for the new battle's first, and the new battle for one more.)
+        statsLane.async { self.writer.async { flushHeld(); onMain { dashboardModel.battleBegins() } } }
     }
 
     /// No WAVE INFO screenshot could be taken for a wave: the STATS lane need not wait for its reading.
@@ -319,7 +321,9 @@ final class ReadPipeline: @unchecked Sendable {
             flushHeld()
             writeReadyRows(force: true)
         }
-        writer.drain(unless: hung)
+        // Waited for however the recogniser is: nothing the writer does asks it. (Given up on after a second
+        // with the recogniser hung, the rows held for their counts could go unwritten: what this is for.)
+        writer.drain()
         // The pictures the driver kept are written too.
         pictureWriter.drain()
     }
@@ -414,10 +418,7 @@ final class ReadPipeline: @unchecked Sendable {
         var read = timed("readStats") { readStats(image, expecting: expected, moment: job.moves.map { StatsMoment(trip: job.trip, moves: $0) },
                                                   regions: job.endOfWave ? [statsReadRegion, statsTitleRegion] : nil) }
         // Put down as the wave that ended; the wave on its title is kept beside it (`shownWave`).
-        if job.endOfWave, let ended = tripWave ?? job.endedWave {
-            read.shownWave = read.wave
-            (read.tier, read.wave) = (ended.tier, ended.wave)
-        }
+        if job.endOfWave, let ended = tripWave ?? job.endedWave { putDown(&read, as: ended, filmWave: job.filmWave?.wave) }
         let stats = read
         if !stats.complete, let kind = stats.whyKind { timings.add("readStats: incomplete, \(kind)", 0) }
         if job.endOfWave, stats.complete {

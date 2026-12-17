@@ -388,6 +388,8 @@ struct DemonWatch: Sendable {
     private(set) var overhealSeen = false
     /// A tournament's overheal is gone (`noteHealth`).
     private(set) var guardSet = false
+    /// The guard has been given up this battle, for want of a button (`look`): it does not begin again.
+    private var guardGivenUp = false
     /// Demon Mode was tapped and the button then no longer showed enabled.
     private(set) var used = false
     /// The last reading of the bar `noteHealth` was given, and the last under half it believed.
@@ -501,7 +503,7 @@ struct DemonWatch: Sendable {
         // capture started part way), the health already under half.
         if current > max { overhealSeen = true }
         let gone = overhealSeen ? current <= max : current > 0 && current + digit < max * demonHealthPart
-        let began = tournament && !guardSet && gone
+        let began = tournament && !guardSet && !guardGivenUp && gone
         if began {
             guardSet = true
             buttonGone = nil
@@ -593,7 +595,9 @@ struct DemonWatch: Sendable {
             buttonGone = (gone, now)
             if gone >= 30 {
                 due = nil
-                guardSet = false
+                // (Begun again at the next reading of the bar until 2026-12-16: it was given up for nothing, and
+                // no wave was filmed for the rest of the battle.)
+                if guardSet { (guardSet, guardGivenUp) = (false, true) }
                 (bossThreat, bossGivenUp) = (false, true)
                 buttonGone = nil
                 return .gaveUp

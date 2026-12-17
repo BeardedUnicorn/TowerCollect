@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct PruneTests {
     /// A run's folder with pictures of every kind, a moment old unless `age` says older.
-    private func madeRun(_ root: String, _ name: String, age: TimeInterval = 0) throws -> String {
+    private func madeRun(_ root: String, _ name: String, age: TimeInterval = 0, arguments: [String]? = ["--remote", "a.sock", "--save-all"]) throws -> String {
         let folder = "\(root)/\(name)"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         func file(_ name: String, _ text: String = "picture") throws { try text.write(toFile: "\(folder)/\(name)", atomically: true, encoding: .utf8) }
@@ -26,6 +26,7 @@ import Testing
             try file(picture)
         }
         try file("events.jsonl", "{}")
+        if let arguments = arguments { try file("run.json", #"{"arguments":["\#(arguments.joined(separator: "\",\""))"]}"#) }
         if age > 0 {
             for each in try FileManager.default.contentsOfDirectory(atPath: folder) {
                 try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: "\(folder)/\(each)")
@@ -46,6 +47,17 @@ import Testing
         // A picture a person has read by eye stays.
         #expect(prunePlan(run: folder, labelled: ["2026-12-01T10-00-17-000.png"]).files.count == 3)
     }
+
+    /// A run that keeps every fiftieth count's picture keeps it by the count, whatever wave it is of.
+    @Test func theSamplesOfARunThatKeptNoOthersStay() throws {
+        let root = NSTemporaryDirectory() + "tc-prune-\(UUID().uuidString.prefix(8))"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for (name, arguments) in [("2026-12-01T10-00-00", ["--remote", "a.sock"]), ("2026-12-01T11-00-00", nil)] as [(String, [String]?)] {
+            let plan = prunePlan(run: try madeRun(root, name, arguments: arguments))
+            #expect(plan.files == ["2026-12-01T10-00-01-000.png", "2026-12-01T10-00-17-000.png"])
+        }
+    }
+
 
     @Test func aRunIsPrunedOnlyWhenItHasBeenFinishedLongEnough() throws {
         let root = NSTemporaryDirectory() + "tc-prune-\(UUID().uuidString.prefix(8))"

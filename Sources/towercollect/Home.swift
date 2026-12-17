@@ -315,7 +315,9 @@ func waveCycle(newWave: (String, Double) -> Void) {
     }
     home.tileMisread = nil
     // The trip that ended: its count is the film's, so it is finished after the film.
-    let ended = driver.tripsBegun > 0 ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
+    // (With no title known the last battle's was finished at this one's set-up, whose WAVE INFO was not read:
+    // its trip is not given this battle's count.)
+    let ended = driver.tripsBegun > 0 && lastPanelKey != nil ? (trip: currentTrip, seconds: driver.tripSeconds()) : nil
     // The wave that ended, as its title said it: its count is put down as that wave's even when
     // its WAVE INFO did not read completely (the film's title shows the next wave).
     let endedWave: (tier: Int, wave: Int)? = {
@@ -326,7 +328,7 @@ func waveCycle(newWave: (String, Double) -> Void) {
     // battle's counts, which are not the last wave's. That trip is finished with no count, ahead of
     // the new battle on the lanes (`newWave` tells them of it).
     let newBattle = titleTierWave(key).wave.flatMap { now in driver.wave.map { now < $0 } } ?? false
-    if newBattle, let ended = ended { pipeline.finishTrip(ended.trip, seconds: ended.seconds) }
+    if newBattle, let ended = ended { pipeline.finishTrip(ended.trip, seconds: ended.seconds, passedOver: driver.passedSinceTrip, through: driver.spineWave) }
     newWave(key, turnedAt.timeIntervalSince(driver.titleSeenAt))
     home.passed = nil
     driver.titleSeenAt = turnedAt

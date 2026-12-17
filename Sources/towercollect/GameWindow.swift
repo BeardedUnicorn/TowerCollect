@@ -777,6 +777,14 @@ func pickTier(_ wanted: Int) {
     if !stopRequested { fail("--tier \(wanted) could not be picked on the main menu. No battle was started.") }
 }
 
+/// Whether a battle is asked for that only the main menu starts: one on a tier, a Dissonant run, a
+/// tournament. (A start after a crash, of a run that had started the battle it was asked for, starts another
+/// only with auto-restart on.)
+func battleAskedForByTheMenu(_ options: Options) -> Bool {
+    guard options.autoStart else { return false }
+    return options.tournament || ((options.tier != nil || options.dissonant != nil) && (!options.askedBattleDone || options.autoRestart))
+}
+
 /// Pauses the game as the very first thing a driven run does. Everything after it is slow (loading the
 /// readers, then the set-up), and until the game is paused waves go by unrecorded: early waves at
 /// x5.0 last only a few seconds. One screenshot, one read of the speed strip, then enough quick
@@ -794,7 +802,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     var waiting = false
     var nextStart = Date()
     var unfoldTries = 0
-    var tournamentSteps = 0
+    var tournamentSteps = 0, homeTaps = 0
     // The battle the cards have been set for: once for each kind asked for while one is waited for.
     var cardsReadyFor: String? = nil
     var boxesClosed = 0
@@ -817,9 +825,11 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // A battle found in hand, with one asked for (--auto-start --tier, or a Dissonant run):
             // this one is recorded, and the one asked for started when it ends, by HOME and the
             // main menu (`restartBattle`); or, --start-when now, it is ended first.
+            // (Nor is one the tool has just started itself, `kind`: a tournament entered from a Dissonant farm
+            // was taken for a battle found in hand, with the farm's next run to come after it.)
             // (Waited for, only a start not taken yet: one that came in the moment after BATTLE was
             // tapped was lost, and its tier left behind. It comes after this battle.)
-            if options.autoStart, options.tier != nil || options.tournament || (!waiting && options.dissonant != nil) {
+            if options.autoStart, options.tier != nil || options.tournament || (!waiting && kind == .unknown && options.dissonant != nil) {
                 // (A start after a crash, of a run that had started the battle asked for: this is
                 // that battle or one after it, and nothing is queued behind it. A tournament still
                 // asked for was not entered: `optionsOnRelaunch` takes out one that was.)
@@ -870,6 +880,16 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
         // is made again every two seconds while the screen stays.
         if options.autoStart || options.autoRestart, Date() >= nextStart {
             let seen = Look(window: window, image: image, words: recognise(image))
+            // The box of a battle that is over, with another asked for: by HOME and the main menu, where its
+            // tier, its kind or the tournament is. RETRY starts the old battle again, and the one asked for
+            // waited behind all of it.
+            if battleAskedForByTheMenu(options), homeTaps < 5, let home = homeButton(in: seen.words) {
+                homeTaps += 1
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                tap(seen.point(home), wait: 1.5, purpose: .menu)
+                continue
+            }
             let button: (word: Word, name: String)? = options.autoStart && seen.screen == .mainMenu ? battleButton(in: seen.words).map { ($0, "BATTLE") }
                 // (Not on a tournament's box, "Tier 5+": another tournament battle takes a ticket.)
                 : options.autoRestart && tournamentTier(in: seen.words) == nil ? retryButton(in: seen.words).map { ($0, "RETRY") } : nil

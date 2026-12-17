@@ -518,6 +518,9 @@ final class HudReader: @unchecked Sendable {
             track.newBattle()
         }
         let reading = HudReading(cash: cashIn(words), coins: coinsIn(words), at: place.at, reader: reader)
+        // (A picture neither figure was read in counts for nothing, however long it stands: the cash before it
+        // was said to be as new as the picture.)
+        if reader == "crop" { lastCounted = false }
         guard reading.cash != nil || reading.coins != nil else { return }
         let setAside = track.take(reading)
         if reader == "crop" { lastCounted = reading.cash != nil && setAside.cash == nil }
