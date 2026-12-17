@@ -31,6 +31,9 @@ export interface Child {
 /// (the tool is told it is a start again, and does not repeat what its options asked for once).
 export interface StartedAgain { starts: number; reason: string }
 
+/// How a build of the tool went: `why` is null where there is a new one, or nothing had changed.
+export interface Built { seconds: number; why: string | null }
+
 export interface Machine {
   host: string;
   /// The upgrade presets the player has, by name.
@@ -50,6 +53,9 @@ export interface Machine {
   /// Why a viewer of the past runs cannot be started, or null when it can.
   noViewer(): string | null;
   startViewer(): Child;
+  /// Builds the capture tool where its sources have changed, and says how long it took and why it
+  /// could not be. One asked for while another is under way is that one.
+  build(): Promise<Built>;
   startCapture(args: string[], again?: StartedAgain): Child;
   openGame(): void;
   /// Runs the tool once to switch the game's card preset at its main menu.
@@ -92,15 +98,29 @@ function toolBinary(repo: string): string | null {
 
 const notBuilt = 'the capture tool is not built yet (./capture builds it)';
 
-/// Builds the capture tool as the agent starts, so the tool it runs is never older than the
-/// sources beside it (a tool from before a change knows none of the change's options). It is
-/// swift's own incremental build: a second or two when nothing has changed. Says why, if it fails.
-export function buildTool(repo: string): Promise<{ seconds: number; why: string | null }> {
+/// Whether a capture is among the commands running on this Mac (`ps -axo args=`). A viewer of past
+/// runs is the same program and is none: it reads no screen, so a build does it no harm.
+export function captureAmong(commands: string): boolean {
+  return commands.split('\n').some((line) => /^(\S.*\/)?towercollect( |$)/.test(line.trim()) && !/ --(browse|replay|catalog-json|history-json|recogniser-worker)\b/.test(line));
+}
+
+/// Builds the capture tool as the agent starts, and before a capture, so the tool it runs is never
+/// older than the sources beside it (a tool from before a change knows none of the change's options).
+/// It is swift's own incremental build: a second or two when nothing has changed. Says why, if it fails.
+async function buildTool(repo: string): Promise<Built> {
+  // At background priority with a capture running (the agent may be started again beside one): a
+  // build at full speed comes with the capture's text recognition hanging. With none, at full
+  // speed: until 2026-12-17 every one was in the background, and those of that day took five minutes
+  // with nobody to give way to, and a start waited for them. (Where the commands cannot be read, one
+  // is taken to be running.)
+  const gently = await new Promise<boolean>((done) => {
+    execFile('/bin/ps', ['-axo', 'args='], { timeout: 10_000, maxBuffer: 16 << 20 }, (error, stdout) => done(error ? true : captureAmong(String(stdout))));
+  });
+  const swift = ['swift', 'build', '-c', 'release', '--package-path', repo];
+  const [program, args] = gently ? ['/usr/sbin/taskpolicy', ['-b', ...swift]] as const : ['/usr/bin/env', swift] as const;
   return new Promise((done) => {
     const began = Date.now();
-    // At background priority: the agent may start (or be started again) with a capture running, and
-    // a build at full speed comes with the capture's text recognition hanging.
-    execFile('/usr/sbin/taskpolicy', ['-b', 'swift', 'build', '-c', 'release', '--package-path', repo], { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
+    execFile(program, args, { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
       const seconds = Math.round((Date.now() - began) / 1000);
       const errors = (String(stdout) + String(stderr)).split('\n').filter((line) => /error/i.test(line)).slice(0, 3).join(' | ');
       done({ seconds, why: error ? errors || error.message.split('\n')[0] : null });
@@ -138,6 +158,7 @@ function addedSince(file: string, from: number): string {
 }
 
 export function realMachine({ repo, support, socketFile, game }: Places): Machine {
+  let building: Promise<Built> | null = null;
   // The runs' folder, where it is not the repository's own (for trying the agent out).
   const out = process.env.TOWER_REMOTE_OUT;
   /// What one of the scripts at the root works out with TheTowerSDK, as the line of JSON it prints. At
@@ -224,6 +245,13 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
         stream.on('data', (chunk: string) => { printed = (printed + chunk).slice(-4000); });
       }
       return { ended: ending(child, () => lastWords(printed)), stop: () => { child.kill('SIGTERM'); } };
+    },
+
+    build() {
+      // (TOWER_REMOTE_NO_BUILD=1: the tool is gone on with as it is, for trying the agent out.)
+      if (process.env.TOWER_REMOTE_NO_BUILD === '1') return Promise.resolve({ seconds: 0, why: null });
+      building ??= buildTool(repo).finally(() => { building = null; });
+      return building;
     },
 
     startCapture(args, again) {

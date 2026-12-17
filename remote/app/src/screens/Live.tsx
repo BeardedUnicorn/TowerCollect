@@ -6,6 +6,7 @@ import { count, duration, figure, gained, hours, speedText, when } from '../bloc
 import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
 import { runWords } from '../labels';
 import { Labs, NextMoves } from '../account';
+import { Building } from '../Building';
 import { stillWaiting, useRemote } from '../remote';
 import { endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
@@ -188,11 +189,13 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
       {status ? <Hero now={now_} wave={status.wave ?? dashStatus?.wave} /> : (
         <section className={'card hero ' + (down ? 'bad' : 'idle')}>
           <h2>{down ? down.title : phase === 'starting' ? 'Starting a capture…' : 'No capture running'}</h2>
-          <p className="note">
-            {down ? down.body
-              : phase === 'starting' ? 'Waiting for the tool to say where the game is.'
-              : agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}
-          </p>
+          {!down && phase === 'starting' && agent?.buildingSince != null ? <Building since={agent.buildingSince} /> : (
+            <p className="note">
+              {down ? down.body
+                : phase === 'starting' ? 'Waiting for the tool to say where the game is.'
+                : agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}
+            </p>
+          )}
           {!down && phase === 'none' && agent?.idleSince != null && <p className="note">No battle has been on since {when(agent.idleSince).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}.</p>}
           {!down && phase === 'none' && <button type="button" className="button solid" onClick={() => go('start')}>Start a run</button>}
         </section>

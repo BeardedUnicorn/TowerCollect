@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[remote.md](remote.md), "A start waits for the build".** Until 2026-12-17 `./capture` built the tool with the start's five
+  minutes running, and the agent built it in the background whether a capture ran or not, the two one after the other. A start of 2026-12-14
+  was said to have failed as it built, and two of 2026-12-17 came after 4 minutes 51, with nothing on the screens but that a
+  capture was starting.
 - **[remote.md](remote.md), "The Mac app"** (what is usual)**.** Until 2026-12-17 a run or a battle was set beside the mean of every
   one recorded on its tier, those ended in their first wave among them. The Tier 7 farm had gone from some 2B coins an
   hour to 7B in a week: at wave 2,700 the usual was 2.36B, and the middle one of the last five battles 4.09B.

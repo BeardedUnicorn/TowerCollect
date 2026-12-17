@@ -93,6 +93,9 @@ export interface AgentState {
   quit?: boolean | null;
   /// What the Mac runs on (absent where it could not be read, and from an older agent).
   power?: MacPower | null;
+  /// Since when the tool is being built for a capture that was asked for and waits for it; null or
+  /// absent otherwise. `capture` is 'starting' meanwhile.
+  buildingSince?: number | null;
   /// Since when no battle has been on in the game on this Mac, once that has been told (idle.ts);
   /// null or absent otherwise.
   idleSince?: number | null;
@@ -791,6 +794,8 @@ export interface MacAgentState {
   phonesOnline: number;
   /// What the Mac runs on, once it has been read.
   power?: MacPower | null;
+  /// Since when a capture asked for waits for the tool to be built (as AgentState's).
+  buildingSince?: number | null;
   /// Since when the tower has stood idle, once that has been told (as AgentState's).
   idleSince?: number | null;
   updatedAt: number;

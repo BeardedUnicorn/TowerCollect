@@ -240,6 +240,59 @@ test('a run asked for while one is starting is told so', async () => {
   await agent.leave();
 });
 
+// MARK: - A start that waits for the build
+
+test('a start waits for the tool to be built, says since when, and is launched when it is', async () => {
+  const { agent, machine, store, tap, command } = await anAgent(({ machine }) => { machine.buildMs = 60; });
+  const id = await tap('start', { kind: 'battle', tier: 7 });
+  assert.equal(machine.captures.length, 0);
+  assert.equal(command(id).state, 'running');
+  assert.equal(store.at('agent/capture'), 'starting');
+  assert.equal(typeof store.at('agent/buildingSince'), 'number');
+  // It is on its way: another is told so, a preset is kept for it, and nothing else taps the game.
+  assert.match(command(await tap('start', { kind: 'battle', tier: 9 })).message ?? '', /already starting/);
+  assert.equal(command(await tap('setUpgradePreset', { name: 'Push' })).state, 'done');
+  assert.match(command(await tap('setCardPreset', { name: 'Farm' })).message ?? '', /still starting/);
+  await pause(80);
+  assert.equal(machine.captures.length, 1);
+  assert.equal(store.at('agent/buildingSince'), undefined);
+  await agent.leave();
+});
+
+test('Stop tool calls off a start that waits for the build', async () => {
+  const { agent, machine, store, tap, command } = await anAgent(({ machine }) => { machine.buildMs = 60; });
+  const start = await tap('start', { kind: 'battle', tier: 7 });
+  const stop = await tap('stopTool');
+  assert.equal(command(stop).state, 'done');
+  assert.match(command(start).message ?? '', /called off/);
+  assert.equal(store.at('agent/capture'), 'none');
+  await pause(80);
+  assert.equal(machine.captures.length, 0);
+  await agent.leave();
+});
+
+test('a battle is not ended by a start that waited long for the build, and one that ends none goes on', async () => {
+  const late = await anAgent(({ machine }) => { machine.buildMs = 60; }, { endsWithinMs: 20 });
+  const now = await late.tap('start', { kind: 'battle', tier: 7, when: 'now' });
+  await pause(80);
+  assert.equal(late.machine.captures.length, 0);
+  assert.equal(late.command(now).state, 'failed');
+  assert.match(late.command(now).message ?? '', /ask again/);
+  assert.equal(late.store.at('agent/capture'), 'none');
+  await late.tap('start', { kind: 'battle', tier: 7, when: 'next' });
+  await pause(80);
+  assert.equal(late.machine.captures.length, 1);
+  await late.agent.leave();
+});
+
+test('a tool that does not build is gone on without, and that is said', async () => {
+  const { agent, machine, said, tap } = await anAgent(({ machine }) => { machine.whyNotBuilt = 'error: no such module'; });
+  await tap('start', { kind: 'battle', tier: 7 });
+  assert.equal(machine.captures.length, 1);
+  assert.ok(said.some((line) => /^! capture .*did not build: error: no such module/.test(line)));
+  await agent.leave();
+});
+
 // MARK: - The upgrade preset
 
 test('a run is started with the upgrade preset chosen on the phone', async () => {

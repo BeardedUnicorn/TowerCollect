@@ -176,6 +176,11 @@ export class FakeMachine implements Machine {
   async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }
   startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
+  /// How long the tool takes to build, why it does not, and how often it was asked for.
+  buildMs = 0;
+  whyNotBuilt: string | null = null;
+  builds = 0;
+  async build() { this.builds += 1; if (this.buildMs > 0) await pause(this.buildMs); return { seconds: 0, why: this.whyNotBuilt }; }
   startCapture(args: string[], again?: { starts: number; reason: string }) { if (this.whyNoCapture) throw new Error(this.whyNoCapture); const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }
   /// How often the game was opened, and why a capture cannot be started at all, when it cannot.
   gameOpened = 0;
@@ -199,7 +204,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

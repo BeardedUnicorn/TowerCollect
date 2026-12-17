@@ -34,7 +34,7 @@ import { keepAwake, type Awake } from './awake.ts';
 import { LocalStore } from './localStore.ts';
 import { Log, colourful } from './log.ts';
 import { MacLink } from './macLink.ts';
-import { buildTool, realMachine, toolIsBuilt } from './machine.ts';
+import { realMachine, toolIsBuilt } from './machine.ts';
 import { PhoneLink, named, notLetIn, restored, webConfig } from './phoneLink.ts';
 import { askedFor, someoneListens } from './rules.ts';
 import { fileKeep, keychain, type Keep } from './session.ts';
@@ -117,11 +117,12 @@ async function run(login: boolean) {
   // What the Mac app is drawn from: the agent's own tree, on this Mac.
   const local = new LocalStore();
   const mac = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged() });
+  const machine = realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' });
   const agent = new Agent({
     store: null,
     local,
     phoneLink,
-    machine: realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' }),
+    machine,
     log, socketFile, machineId: machineId(),
     terminal: mac.viewer,
     elsewhere(host) {
@@ -170,10 +171,10 @@ async function run(login: boolean) {
   else if (await phoneLink.wasOn()) void phoneLink.on();
   else log.say('sign-in', 'the phone link is off: the Mac app turns it on');
   if (env.TOWER_REMOTE_NO_BUILD !== '1') {
-    // The history and the viewer are the tool's to give: it is built first (a capture started
-    // from the phone builds the tool too, by ./capture). One that fails is gone on without.
+    // The history and the viewer are the tool's to give: it is built first. (A capture asked for
+    // meanwhile waits for this same build: agent.ts `startCapture`.) One that fails is gone on without.
     log.say('agent', 'building the capture tool (swift build -c release)');
-    const { seconds, why } = await buildTool(repo);
+    const { seconds, why } = await machine.build();
     if (why) log.warn('agent', `the capture tool did not build (${seconds}s): ${why}. ${toolIsBuilt(repo) ? 'Going on with the tool already built.' : 'There is no tool to go on with.'}`);
     else {
       log.say('agent', `the capture tool is built (${seconds}s)`);

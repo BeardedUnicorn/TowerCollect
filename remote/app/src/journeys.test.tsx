@@ -120,6 +120,13 @@ test('a preset chosen that is no longer on the Mac is said', () => {
 
 // MARK: - Starting
 
+test('Live says for how long the tool has been built for a start, and calls the start off', () => {
+  render(<App remote={remote({ ...idle, agent: { ...agent, capture: 'starting', buildingSince: Date.now() - 80_000 } })} />);
+  expect(screen.getByText(/Building the capture tool first, 1m 20s so far/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: "Don't start it" }));
+  expect(sent.at(-1)?.[0]).toBe('stopTool');
+});
+
 test('a run started over the one in hand does not claim what it leaves out', () => {
   localStorage.setItem('towercollect.without', JSON.stringify(['gems']));
   const first = render(<App remote={remote(running)} initialTab="start" />);

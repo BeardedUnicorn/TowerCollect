@@ -27,6 +27,8 @@ export const scenes: Record<string, Scene> = {
   'old-tool': (data) => status(data, { gems: undefined, demon: undefined, buying: undefined }),
   big: (data) => status(data, { tier: 18, wave: 12_483, battle: 14, relaunches: 2, cashText: '$812.44q', coinsEarnedText: '1.28Q', coinsPerHour: 3.42e17, wavesPerHour: 1125, gemsGained: 132, cardPresetNext: 'Tournament' }),
   starting: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting' }, status: null, dashStatus: null, panels: null }),
+  // Asked for, and waiting for the tool to be built.
+  building: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting', buildingSince: Date.now() - 80_000 }, status: null, dashStatus: null, panels: null }),
   stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
   // Nothing has been on for hours, with the game open (told once: protocol's idle.ts).
   'idle-tower': (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: null, idleSince: Date.now() - 4.6 * 3_600_000 }, panels: null }),

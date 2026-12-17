@@ -16,6 +16,7 @@ import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
 import { Labs, NextMoves } from '../account';
+import { Building } from '../Building';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
 import { endBattleQuestion, offered, situation } from '../standing';
@@ -219,7 +220,8 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
     return (
       <section className="card mac-controls idle" aria-label="the run's controls">
         <h3>{starting ? 'A capture is starting' : 'No capture running'}</h3>
-        <p className="note">{starting ? 'Waiting for the tool to say where the game is.' : data.agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}</p>
+        {starting && data.agent?.buildingSince != null ? <Building since={data.agent.buildingSince} small />
+          : <p className="note">{starting ? 'Waiting for the tool to say where the game is.' : data.agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}</p>}
         {!starting && onStart && <button type="button" className="button solid wide" disabled={stale} onClick={onStart}><PlayIcon />Start a run</button>}
       </section>
     );
@@ -514,6 +516,7 @@ function Footer({ data, onKeys }: { data: MacData; onKeys: () => void }) {
 function Starting({ data }: { data: MacData }) {
   const steps: Array<[string, boolean]> = [
     ['The agent is up', data.link.up && data.agent != null],
+    ['The capture tool is built', data.agent != null && data.agent.buildingSince == null],
     ['The capture tool is started', data.agent?.tool != null],
     ['The game is found', data.frames.hello != null],
     ['The first wave is read', data.frames.status?.wave != null],
@@ -531,6 +534,7 @@ function Starting({ data }: { data: MacData }) {
           </li>
         ))}
       </ol>
+      {data.agent?.buildingSince != null && <Building since={data.agent.buildingSince} />}
       {said && <p className="mac-said" title="The agent's latest line">{said.text}</p>}
     </div>
   );

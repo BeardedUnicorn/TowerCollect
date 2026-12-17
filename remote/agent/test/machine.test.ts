@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { realMachine } from '../src/machine.ts';
+import { captureAmong, realMachine } from '../src/machine.ts';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -30,4 +30,11 @@ test('stopping a capture stops the tool ./capture runs, as Ctrl-C in its termina
   } finally {
     delete process.env.TOWER_REMOTE_CAPTURE;
   }
+});
+
+test('a build gives way to a capture, and not to a viewer of past runs', () => {
+  const tool = '/Users/me/code/TowerCollect/.build/release/towercollect';
+  assert.equal(captureAmong(`/bin/sh /Users/me/code/TowerCollect/capture --plain\n${tool} --remote /Users/me/Library/Application Support/towercollect/remote.sock --plain --keep-speed`), true);
+  assert.equal(captureAmong(`${tool} --browse --remote /Users/me/Library/Application Support/towercollect/remote.sock`), false);
+  assert.equal(captureAmong(`${tool} --history-json\n/Applications/TowerCollect.app/Contents/MacOS/towercollect-remote\nnode /Users/me/code/towercollect/x.ts`), false);
 });

@@ -114,12 +114,18 @@ shown to be one's own, by the link in an email, before it is let in.
   group (`graphGroups.ts`). With no capture running the agent starts
   `towercollect --browse --remote` to serve them; it taps nothing.
 
+**A start waits for the build** (since 2026-12-17). The agent builds the tool before it starts `./capture`, and the start is
+timed from there: its five minutes are the game's and the main menu's. Live and the dashboard say for how long it has been built, with
+**Don't start it** beside it. With no capture running the build has the whole Mac; beside one it is made in the background. A start that
+was to end the battle in hand, and has waited over a minute for the build, is not made: it says that the tool is ready, and is asked
+for again.
+
 **Commands**, and what each does today:
 
 | Command | Does |
 |---|---|
 | pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
-| stop tool | As `q`: the tool stops after its look; the game is left as it is. |
+| stop tool | As `q`: the tool stops after its look; the game is left as it is. With a start waiting for the tool to be built, that start is called off. |
 | speed | Sets the game's speed and the speed the run keeps it at. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
 | upgrade preset | Buys by another preset, or `auto` (the card preset's own). A Dissonant run is bought for by the preset for its kind all the same (since 2026-12-15: [driving.md](driving.md), "Buying upgrades"). |

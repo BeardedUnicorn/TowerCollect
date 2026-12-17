@@ -68,6 +68,8 @@ export interface Parts {
   stallTimes?: StallTimes;
   /// How long no battle must have been on to be told (the tests' are short).
   idleTimes?: IdleTimes;
+  /// How long a start that ends the battle in hand may have waited for the build and still do so.
+  endsWithinMs?: number;
   /// The tool's terminal viewer: the Mac app's dashboard (macViewer.ts), when there is one.
   terminal?: TerminalViewer;
 }
@@ -159,6 +161,8 @@ export class Agent {
   private presetWanted: string | null = null;
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
+  /// A capture asked for that waits for the tool to be built: nothing is launched yet.
+  private building: { id: string; since: number } | null = null;
   private switchingCards = false;
   /// The tools that said another version of the remote protocol: each is said once.
   private otherVersions = new Set<number>();
@@ -450,7 +454,7 @@ export class Agent {
     this.store.onAway(branch.agent, { online: false, away: 'lost', lastSeen: this.store.stamp });
     void this.store.set(branch.agent, {
       online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
-      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null, power: this.power, idleSince: this.idleSince,
+      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null, power: this.power, idleSince: this.idleSince, buildingSince: this.building?.since ?? null,
     });
     // A note left while the line was down was never taken back: it is too late for it now.
     void this.sweepOutbox();
@@ -525,7 +529,7 @@ export class Agent {
     const state: MacAgentState = {
       host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
       tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
-      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, updatedAt: Date.now(),
+      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, buildingSince: this.building?.since ?? null, updatedAt: Date.now(),
     };
     void this.local.set(macBranch.agent, state);
   }
@@ -628,6 +632,9 @@ export class Agent {
     this.log.event('agent', news.body);
     this.notify(news.title, news.body);
   }
+
+  /// A capture this agent has started, or will once the tool is built.
+  private get coming(): boolean { return this.capture !== null || this.building !== null; }
 
   /// A capture is running, or on its way.
   private get capturing(): boolean { return this.tool?.mode === 'capture' || ['starting', 'running', 'stopping'].includes(this.captureState); }
@@ -1055,7 +1062,7 @@ export class Agent {
   /// A viewer of past runs, for a phone that asks for a graph while no capture runs. It reads the
   /// runs' folders and taps nothing. One that ends by itself is tried again half a minute later.
   private startViewer() {
-    if (this.tool || this.viewer || this.capture || this.left || Date.now() < this.viewerNotBefore) return;
+    if (this.tool || this.viewer || this.coming || this.left || Date.now() < this.viewerNotBefore) return;
     const why = this.machine.noViewer();
     if (why) {
       this.viewerNotBefore = Date.now() + minute / 2;
@@ -1088,7 +1095,7 @@ export class Agent {
     }, 5 * minute);
   }
 
-  private startCapture(id: string, asked: StartAsked) {
+  private async startCapture(id: string, asked: StartAsked) {
     this.stopViewer();
     const preset = presetAsked(asked.upgrades, this.machine.presets());
     if (preset.missing) this.log.event('capture', `there is no upgrade preset named ${preset.missing} in upgrade-presets.json: the run goes by the card preset`, true);
@@ -1102,7 +1109,45 @@ export class Agent {
     // tier, and until 2026-12-16 was left to wait for a window nobody opened.)
     if (asked.kind !== 'inHand') this.machine.openGame();
     this.captureStarts = 0;
+    // The tool is built here and not by ./capture alone, which then finds nothing to do: a build can
+    // take minutes, and the five a start is given were counted with it (on 2026-12-14 one was said to have
+    // failed as it built, and two of 2026-12-17 came nine seconds short of that).
+    const building = { id, since: Date.now() };
+    this.setBuilding(building);
+    const { why } = await this.machine.build();
+    // (Called off by Stop tool, or the agent has left: that has been answered.)
+    if (this.left || this.building !== building) return;
+    const waited = Date.now() - building.since;
+    this.setBuilding(null);
+    if (why) this.log.warn('capture', `the capture tool did not build: ${why}. Going on with the one already built, if there is one`);
+    else if (waited >= 5000) this.log.say('capture', `the tool is built, after ${lasted(waited)}: starting the capture`);
+    // One begun in a terminal meanwhile has the game.
+    if (this.tool?.mode === 'capture') return this.finish(id, 'failed', 'another capture was started while the tool was being built: ask again, and it takes the start');
+    // A battle is not ended long after it was asked for: whatever is on now was not what was looked at.
+    if (asked.when === 'now' && asked.kind !== 'inHand' && waited > (this.parts.endsWithinMs ?? minute)) {
+      const late = `the tool took ${lasted(waited)} to build, and a battle is not ended that long after it was asked for. The tool is ready now: ask again`;
+      this.setCapture('none', null);
+      this.finish(id, 'failed', late);
+      return this.settleViewer();
+    }
     this.launch(args, id);
+  }
+
+  /// A start waits for the build, or no longer does: the screens say so, and since when.
+  private setBuilding(building: { id: string; since: number } | null) {
+    this.building = building;
+    if (this.up && this.known) void this.store.update(branch.agent, { buildingSince: building?.since ?? null });
+    this.tellMac();
+  }
+
+  /// Stop tool, with the capture still waiting for the build: it is not started.
+  private callOff(id: string) {
+    const { id: start } = this.building!;
+    this.setBuilding(null);
+    this.setCapture('none', null);
+    this.finish(start, 'failed', 'it was called off before the tool was built');
+    this.finish(id, 'done', 'the capture is not started');
+    this.settleViewer();
   }
 
   /// Starts ./capture with `args`, and takes its end. `id` is the command that asked for it (none
@@ -1125,7 +1170,7 @@ export class Agent {
     if (id !== null) {
       this.starting = {
         id,
-        // The build, the game's start and the main menu can take a while.
+        // The game's start and the main menu can take a while. (The build is over by now: startCapture.)
         timer: setTimeout(() => {
           if (this.starting?.id !== id) return;
           this.starting = null;
@@ -1307,27 +1352,30 @@ export class Agent {
             ...(ticketGems ? { ticketGems } : {}),
           });
         }
-        if (this.capture || this.starting) return fail('a capture is already starting: wait for it to reach the game');
+        if (this.capture || this.starting || this.building) return fail('a capture is already starting: wait for it to reach the game');
         // The one-shot card switch is tapping the game: two of the tool at once would tap it both.
         if (this.switchingCards) return fail('the card preset is being switched: wait for it, then start');
         this.finish(id, 'running', asked.kind === 'inHand' ? 'building the tool and starting a capture of the battle in hand: it starts none' : 'building the tool and starting the capture');
-        return this.startCapture(id, asked);
+        return void this.startCapture(id, asked);
       }
       case 'setUpgradePreset':
-        if (this.capture && typeof args.name === 'string') this.presetWanted = args.name;
-        if (!tool && this.capture) return this.finish(id, 'done', `the capture is starting: it buys by ${args.name} from its first battle`);
+        if (this.coming && typeof args.name === 'string') this.presetWanted = args.name;
+        if (!tool && this.coming) return this.finish(id, 'done', `the capture is starting: it buys by ${args.name} from its first battle`);
         break;
       case 'setCardPreset':
         // The game's card preset can be changed with no capture: the tool is run once to switch
         // it from the main menu, and says how it went.
-        if (!tool && !this.capture) return this.switchCards(id, args.name);
+        if (!tool && !this.coming) return this.switchCards(id, args.name);
+        break;
+      case 'stopTool':
+        if (!tool && this.building) return this.callOff(id);
         break;
       default:
         break;
     }
 
     // Everything else is the running capture's to do.
-    if (!tool) return fail(this.capture ? 'the capture is still starting: try again when it has reached the game' : 'no capture is running on the Mac');
+    if (!tool) return fail(this.coming ? 'the capture is still starting: try again when it has reached the game' : 'no capture is running on the Mac');
     this.toTool(tool, id, toolCommandName(command.type), command.args);
   }
 
