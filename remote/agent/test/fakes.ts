@@ -32,6 +32,9 @@ export class FakeStore implements Store {
   /// and everything under it).
   failWrites = new Set<string>();
   failReads = new Set<string>();
+  /// Paths whose writes are heard by nobody: made here, and never answered, as the SDK's are with
+  /// the line down.
+  unheard = new Set<string>();
   private unreadable(path: string) { return [...this.failReads].some((each) => path === each || path.startsWith(`${each}/`)); }
   readonly stamp = { '.sv': 'timestamp' };
   writes: string[] = [];
@@ -86,6 +89,7 @@ export class FakeStore implements Store {
     this.writes.push(path);
     this.put(path, value);
     this.tell();
+    if (this.unheard.has(path)) await new Promise(() => {});
     return true;
   }
   async update(path: string, value: object) {
@@ -157,8 +161,11 @@ export class FakeMachine implements Machine {
   }
   noViewer() { return this.whyNoViewer; }
   startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
-  startCapture(args: string[], again?: { starts: number; reason: string }) { const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }
-  openGame() {}
+  startCapture(args: string[], again?: { starts: number; reason: string }) { if (this.whyNoCapture) throw new Error(this.whyNoCapture); const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }
+  /// How often the game was opened, and why a capture cannot be started at all, when it cannot.
+  gameOpened = 0;
+  whyNoCapture: string | null = null;
+  openGame() { this.gameOpened += 1; }
   async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
 }
 

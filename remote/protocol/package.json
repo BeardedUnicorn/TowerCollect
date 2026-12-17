@@ -5,5 +5,5 @@
   "type": "module",
   "main": "protocol.ts",
   "types": "protocol.ts",
-  "exports": { ".": "./protocol.ts", "./days": "./days.ts" }
+  "exports": { ".": "./protocol.ts", "./days": "./days.ts", "./outage": "./outage.ts" }
 }

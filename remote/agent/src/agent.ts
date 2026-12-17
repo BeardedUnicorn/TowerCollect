@@ -33,9 +33,10 @@ import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
 import {
-  PushPace, Throttle, captureArguments, filled, markLive, otherMac, outageNews, phoneName, presetAsked, refusal, safeKey, stallOf, stallTimes, startAsked, statusNews,
-  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type Outage, type StallTimes, type StartAsked,
+  PushPace, Throttle, captureArguments, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, stallOf, stallTimes, startAsked, statusNews,
+  stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type StallTimes, type StartAsked,
 } from './rules.ts';
+import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
@@ -127,6 +128,8 @@ export class Agent {
   private up = false;
   private everUp = false;
   private lostAt = 0;
+  /// Those waiting for a write the database may never hear (`unlessAway`): let go as the line drops.
+  private awayWaits = new Set<() => void>();
   /// Whether the database has this Mac down as the account's.
   private known = false;
 
@@ -193,6 +196,8 @@ export class Agent {
   /// again in place of one that stopped answering.
   private captureArgs: string[] | null = null;
   private captureStarts = 0;
+  /// When the capture's heartbeat was last looked at (`watchCapture`).
+  private watchedAt = Date.now();
   private restarting = false;
   private waveSeen = '';
   private runs: RunSummary[] = [];
@@ -206,6 +211,8 @@ export class Agent {
   private widgetWritten: string | null = null;
   private widgetWriting: string | null = null;
   private widgetPace = new PushPace(minute);
+  /// Figures that were to go to the phones at once came due with the database away.
+  private urgentMissed = false;
   /// Since when, by the server's clock, the push messages have not been taken, and the alerts
   /// that were lost meanwhile; null while they are taken.
   private unsent: { since: number; lost: string[] } | null = null;
@@ -286,6 +293,7 @@ export class Agent {
     }
     this.cloud = null;
     this.up = false;
+    this.letGo();
     this.everUp = false;
     this.known = false;
     this.frames.clear();
@@ -389,6 +397,7 @@ export class Agent {
     const before = this.up;
     this.up = up;
     if (!up) {
+      this.letGo();
       if (before) {
         this.lostAt = Date.now();
         this.log.event('database', 'the connection is lost: phones see this Mac as offline until it is back', true);
@@ -399,7 +408,12 @@ export class Agent {
     // Two Macs of one account would each do every command.
     const other = otherMac(valueOf(await this.store.read(branch.agent)) as Partial<AgentState> | null, this.parts.machineId, this.store.serverNow());
     if (this.left || !this.up) return;
-    if (other !== null) return this.parts.elsewhere(other);
+    if (other !== null) {
+      // (The account is the other's now: that this Mac goes is not to be written over it. A Mac that
+      // came back to find another at work did, and the phones saw that one as offline.)
+      this.known = false;
+      return this.parts.elsewhere(other);
+    }
     const first = !this.known;
     this.known = true;
     // Said again on every connection: the database clears it when this one drops.
@@ -416,13 +430,33 @@ export class Agent {
       if (this.status) void this.store.set(branch.status, { ...this.status, updatedAt: this.store.stamp });
       this.widgetWritten = null;
       this.widgetWriting = null;
-      this.tellWidget();
+      this.tellWidget(this.urgentMissed);
+      this.urgentMissed = false;
       this.frames.clear();
       this.tool?.send({ type: 'ready', v: dashboardProtocolVersion });
     }
     this.everUp = true;
     if (first) this.begin();
     this.tellMac();
+  }
+
+  /// Waits for a write, but not past the line's dropping: the SDK keeps one made with the line down and
+  /// sends it when the line is back, and until then never says whether it was made. Null where that
+  /// is not known.
+  private async unlessAway(write: Promise<boolean>): Promise<boolean | null> {
+    if (!this.up) return null;
+    let away = () => {};
+    const dropped = new Promise<null>((done) => { away = () => done(null); });
+    this.awayWaits.add(away);
+    try {
+      return await Promise.race([write, dropped]);
+    } finally {
+      this.awayWaits.delete(away);
+    }
+  }
+
+  private letGo() {
+    for (const away of [...this.awayWaits]) away();
   }
 
   private setCapture(state: CaptureState, exit?: string | null) {
@@ -516,7 +550,10 @@ export class Agent {
       if (note.title) this.log.event('push', `"${note.title}" was sent to nobody: no phone has signed up for notifications`, true);
       return;
     }
-    if (!this.up) return;
+    if (!this.up) {
+      if (note.title) this.log.event('push', `"${note.title}" was sent to nobody: the database is not reached`, true);
+      return;
+    }
     const key = await this.store.push(branch.outbox, { ...note, at: this.store.stamp });
     if (key === null) return;
     const said = `${phones} ${phones === 1 ? 'phone' : 'phones'}`;
@@ -610,7 +647,10 @@ export class Agent {
         if (made) this.widgetWritten = key;
       });
     }
-    if (this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: urgent ? 'high' : 'normal' });
+    // (With the line down nothing is sent, and nothing is taken as sent: they go when it is back, at
+    // once where they would have gone at once.)
+    if (!this.up) this.urgentMissed ||= urgent;
+    if (this.up && this.widgetPace.take(key, Date.now(), urgent)) void this.push({ widget: JSON.stringify(summary), priority: urgent ? 'high' : 'normal' });
   }
 
   /// An alert to every phone: a battle ended, the capture stopped, something needs a look. The
@@ -661,8 +701,11 @@ export class Agent {
     // battle beside others by the wave and its earnings on their days, and a course is fifty
     // numbers and more to a battle.
     const forPhones = Object.fromEntries(live.slice(-phoneHistoryRuns).map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, ...battle }) => battle) }]));
-    if (this.cloud && !(await this.store.set(branch.history, forPhones))) return 'the run history could not be written';
-    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (this.cloud ? ' and sent to the phone' : '');
+    // (Not waited for with the line down: the next reading waits for this one, and the Mac app's own
+    // history stood still until the line was back, or for good once the link was turned off.)
+    const written = this.cloud ? await this.unlessAway(this.store.set(branch.history, forPhones)) : null;
+    if (written === false) return 'the run history could not be written';
+    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (written ? ' and sent to the phone' : this.cloud ? ', to be sent to the phone when the database is reached' : '');
     if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
     else this.log.detail('history', said);
     this.runsSaid = this.runs.length;
@@ -723,6 +766,8 @@ export class Agent {
         const upgradePresets = catalog.upgradePresets.length > 0 ? catalog.upgradePresets : this.machine.presets();
         const known = filled({ ...catalog, upgradePresets });
         if (Object.keys(known).length > 0) {
+          // What the export said is no longer what is told: read again, it is told again.
+          this.exportTold = '';
           void this.local.update(branch.catalog, { ...known, updatedAt: this.local.stamp });
           void this.store.update(branch.catalog, { ...known, updatedAt: this.store.stamp });
         }
@@ -784,7 +829,7 @@ export class Agent {
     this.statusSaid = status;
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     // An outage is news once when it begins and once when it is over, however many times the tool
-    // is started again inside it (rules.ts `outageNews`).
+    // is started again inside it (outage.ts `outageNews`).
     if (status.recogniserFailing && !failing) this.outageSeen('failing');
     else if (!status.recogniserFailing && tool.mode === 'capture' && status.state === 'capturing' && status.wave != null) this.outageSeen('reading');
     // A battle's first wave: its row is in the run's folder a moment later, and the run in the history.
@@ -930,9 +975,10 @@ export class Agent {
     const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
     this.log.event('capture', `starting ./capture ${args.slice(2).join(' ')}`);
     this.setCapture('starting', null);
-    // The game is opened if it is not running; the tool waits for its window. (Not for a monitor:
-    // it is there to watch the game as it stands, and starts nothing.)
-    if (asked.tier !== null) this.machine.openGame();
+    // The game is opened if it is not running; the tool waits for its window. (Not for the battle in
+    // hand: that is there to be watched as it stands, and nothing is started. A tournament has no
+    // tier, and until 2026-12-16 was left to wait for a window nobody opened.)
+    if (asked.kind !== 'inHand') this.machine.openGame();
     this.captureStarts = 0;
     this.launch(args, id);
   }
@@ -941,7 +987,17 @@ export class Agent {
   /// for a start in place of a capture that stopped answering: `again` says so to the tool).
   private launch(args: string[], id: string | null, again?: { starts: number; reason: string }) {
     const began = Date.now();
-    const capture = this.machine.startCapture(args, again);
+    let capture: Child;
+    try {
+      capture = this.machine.startCapture(args, again);
+    } catch (problem) {
+      // (A full disk: its log could not be opened. The capture was left "starting" until another was.)
+      const why = `it could not be started: ${problem instanceof Error ? problem.message : problem}`;
+      this.log.event('capture', why, true);
+      this.setCapture('none', `The capture stopped: ${why}`);
+      if (id !== null) this.finish(id, 'failed', why);
+      return;
+    }
     this.capture = capture;
     this.captureArgs = args;
     if (id !== null) {
@@ -984,9 +1040,18 @@ export class Agent {
   /// A capture started in a terminal is said and left: it is its player's to stop.
   private watchCapture() {
     const tool = this.tool;
-    if (this.left || this.restarting || !tool || tool.mode !== 'capture') return;
     const times = this.parts.stallTimes ?? stallTimes;
-    const now = Date.now();
+    const now = Date.now(), away = now - this.watchedAt;
+    this.watchedAt = now;
+    if (this.left || this.restarting || !tool || tool.mode !== 'capture') return;
+    // This agent has not looked for long enough to make a heartbeat old by itself: the Mac slept, and
+    // the tool with it. The silence is counted from the wake. (Eight hours with the lid closed were
+    // told to the phones as eight hours without an answer.)
+    if (away >= times.silentMs - times.everyMs) {
+      if (this.beat) this.beat = { ...this.beat, at: now };
+      if (this.stall) this.stall.since += away;
+      return;
+    }
     const stalled = stallOf(this.beat, this.status?.state === 'capturing', now, times);
     if (!stalled) {
       if (this.stall) {
@@ -1106,7 +1171,11 @@ export class Agent {
           // it first ('now'). Its preset is changed in passing.
           if (args.upgrades !== undefined) {
             const preset = presetAsked(args.upgrades, this.machine.presets());
-            if (!preset.missing) this.sendPreset(tool, preset.name ?? 'auto');
+            if (!preset.missing) {
+              // (Kept as one chosen on its own is: ./capture starts the tool again with the first start's.)
+              if (this.capture) this.presetWanted = preset.name ?? 'auto';
+              this.sendPreset(tool, preset.name ?? 'auto');
+            }
           }
           const { kind, tier, when, autoRestart, speed, dissonant, ticketGems, collect } = asked;
           // (Said with no id: it is the start's, which is what is answered.)
@@ -1191,6 +1260,7 @@ export class Agent {
       const said = await this.machine.switchCards(name.trim());
       const news = filled({ cardPreset: said.cardPreset, cardPresets: said.presets.length >= 2 ? said.presets : [] });
       if (Object.keys(news).length > 0) {
+        this.exportTold = '';
         void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
         void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
       }

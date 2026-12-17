@@ -7,8 +7,9 @@ import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } f
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
-  battleMs, outageNews, outageOverMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked,
+  battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked,
 } from '../src/rules.ts';
+import { outageNews, outageOverMs } from '@towercollect/protocol/outage';
 
 test('a line may come in pieces, and several at once', () => {
   const splitter = new LineSplitter();
