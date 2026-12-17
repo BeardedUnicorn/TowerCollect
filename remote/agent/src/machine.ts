@@ -142,8 +142,8 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
   const out = process.env.TOWER_REMOTE_OUT;
   /// What one of the scripts at the root works out with TheTowerSDK, as the line of JSON it prints. At
   /// background priority, as the tool is built: it may run beside a capture.
-  const reckoned = <T>(script: string) => new Promise<T>((done, fail) => {
-    execFile('/usr/sbin/taskpolicy', ['-b', process.execPath, `${repo}/node_modules/tsx/dist/cli.mjs`, `${repo}/${script}`], { cwd: repo, timeout: 120_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
+  const reckoned = <T>(script: string, ...asked: string[]) => new Promise<T>((done, fail) => {
+    execFile('/usr/sbin/taskpolicy', ['-b', process.execPath, `${repo}/node_modules/tsx/dist/cli.mjs`, `${repo}/${script}`, ...asked], { cwd: repo, timeout: 120_000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
       if (error) return fail(new Error(lastWords(String(stderr)) ?? error.message.split('\n')[0]));
       try {
         done(JSON.parse(stdout) as T);
@@ -202,7 +202,7 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
       });
     },
 
-    account: () => reckoned<Account | null>('account.ts'),
+    account: () => reckoned<Account | null>('account.ts', '--in-hand'),
     changes: () => reckoned<ChangesAt[]>('changes.ts'),
 
     power() {

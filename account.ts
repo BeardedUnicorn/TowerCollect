@@ -10,7 +10,10 @@
  *
  * It reads the export and nothing else, and writes nothing.
  *
- *   tsx account.ts [export.json]
+ * The coins and cells in hand are said only when asked for (`--in-hand`): an agent of before
+ * 2026-12-17 runs this file too when it is pulled under it, and sends the database all it is told.
+ *
+ *   tsx account.ts [--in-hand] [export.json]
  */
 import { readFileSync } from 'node:fs'
 
@@ -25,7 +28,7 @@ import {
   readLabsFromSaveRoot,
 } from '@beardedunicorn/thetowersdk/save'
 
-import type { Account, AccountBuy, AccountDissonant, AccountLab } from './remote/protocol/account.ts'
+import { forPhones, type Account, type AccountBuy, type AccountDissonant, type AccountLab } from './remote/protocol/account.ts'
 
 /** The tabs as a start names them, and as the SDK does. */
 const tabs = [['attack', 'attack'], ['defense', 'defense'], ['utility', 'utility'], ['weapons', 'uw']] as const
@@ -112,8 +115,9 @@ function round(value: number, digits: number): number {
 }
 
 if (process.argv[1] && import.meta.url.endsWith(encodeURI(process.argv[1].split('/').pop()!))) {
-  const file = process.argv[2] ?? findToolExport().path
+  const given = process.argv.slice(2)
+  const file = given.find((each) => !each.startsWith('--')) ?? findToolExport().path
   if (!file) throw new Error('no export of the game was found')
   const account = accountOf(decodePlayerInfoSaveBytes(readFileSync(file)).parsedRoot, Intl.DateTimeFormat().resolvedOptions().timeZone)
-  process.stdout.write(`${JSON.stringify(account)}\n`)
+  process.stdout.write(`${JSON.stringify(account && !given.includes('--in-hand') ? forPhones(account) : account)}\n`)
 }
