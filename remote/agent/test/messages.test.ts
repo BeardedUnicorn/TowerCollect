@@ -31,13 +31,14 @@ test('its hello and its status have only the fields the agent knows them by', ()
 
 test('its events have only the fields the agent knows, and a start again says why', () => {
   const events = of('event').map((message) => message.event as Record<string, unknown>);
-  assert.equal(events.length, 3);
+  assert.equal(events.length, 4);
   for (const event of events) {
     assert.deepEqual(unknown(event, remoteEventFields), []);
     assert.equal(typeof event.at, 'number');
     assert.equal(typeof event.title, 'string');
   }
   assert.equal(events.find((event) => event.kind === 'relaunched')?.reason, 'recognition');
+  assert.equal(events.find((event) => event.kind === 'slept')?.seconds, 3960);
   assert.match(String(events.find((event) => event.kind === 'startCheck')?.title), /^Before the run: the game is on build 1326/);
 });
 

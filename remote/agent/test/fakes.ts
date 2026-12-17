@@ -4,7 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
+import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
 import { Log } from '../src/log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from '../src/machine.ts';
@@ -121,7 +121,9 @@ export class FakeStore implements Store {
     this.tell();
   }
   onConnected(take: (up: boolean) => void) { this.heard = take; take(true); }
-  onAway() {}
+  /// What the database writes by itself when the line drops.
+  away: Array<{ path: string; value: object }> = [];
+  onAway(path: string, value: object) { this.away.push({ path, value }); }
   /// The line to the database drops, or is back.
   reach(up: boolean) { this.heard?.(up); }
 }
@@ -159,6 +161,8 @@ export class FakeMachine implements Machine {
     if (this.historyMs > 0) await pause(this.historyMs);
     return runs;
   }
+  powered: MacPower | null = { onBattery: false, charge: 100 };
+  async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }
   startViewer() { const child = new FakeChild(); this.viewers.push(child); return child; }
   startCapture(args: string[], again?: { starts: number; reason: string }) { if (this.whyNoCapture) throw new Error(this.whyNoCapture); const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }

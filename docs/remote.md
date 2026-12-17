@@ -114,13 +114,24 @@ shown to be one's own, by the link in an email, before it is let in.
 
 **Notifications.** The phone is sent a push notification when a battle ends, when the
 capture stops or is started again after a crash, when text recognition starts failing, and, since
-2026-12-16, when the Mac is on battery at 25% and at 15%, and when a tournament waits for it to be plugged in. The
+2026-12-16, when the Mac is on battery at 25% and at 15%, and when a tournament waits for it to be plugged in. Since
+2026-12-17 it is also told that the Mac sleeps, or is gone, with a capture running (below). The
 app asks Android once whether it may show them. The agent leaves each in the account's `outbox`
 and the Cloud Function sends it; one not taken within a minute is taken back. The log says so once,
 and again when they get through, with how long they did not and the alerts that were lost; Live
 says meanwhile how long alerts have not reached the phone. The function runs only while the
 project has an open billing account: on 2026-12-11 the account was closed, and from 03:14 nothing
 was sent (`firebase functions:log --only sendtophones` said "billing is disabled").
+
+**The Mac asleep, or gone** (since 2026-12-17). A closed lid puts a Mac to sleep whatever keeps it awake, and
+the farm with it: in the night of 2026-12-15 one stood for eight hours, and nothing said so. Nothing on the Mac can say
+it at the time, so the database does: when the agent's line drops it writes `away: "lost"` by itself, and the Cloud
+Function `macgone` looks again two minutes later. If a capture was running, the agent had not been stopped (it says
+`quit` first), and the Mac is still away, the phone is told where the run was. A Mac asleep wakes for some
+seconds every quarter of an hour, and its line drops each time: it is told again only once the run has gone on
+twenty waves. When the Mac is awake again the tool says how long it slept (`slept`, five minutes or more), once for a
+night of such sleeps, and the Mac app says it where the phone link is off. Start says, on battery, that a closed
+lid stops the farm. The function needs deploying (`firebase deploy --only functions`, in `remote/firebase`).
 
 **Live battle.** While a run goes on, the battle in hand stays in the phone's notifications: its
 wave, the coins it has earned and the coins an hour. From Android 17 it is a Live Update, on the

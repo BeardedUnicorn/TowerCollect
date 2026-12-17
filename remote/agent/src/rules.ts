@@ -1,6 +1,7 @@
 // The agent's rules that need no database and no socket, so they can be tested alone.
 
 import {
+  type MacPower,
   maxTicketGems,
   type BattleSummary,
   collects,
@@ -633,4 +634,13 @@ export class PushPace {
     this.lastKey = key;
     return true;
   }
+}
+
+/// What `pmset -g batt` says the Mac runs on ("Now drawing from 'Battery Power'", and a line for the
+/// battery with "58%;"), or null where it says neither.
+export function powerSaid(text: string): MacPower | null {
+  const from = /drawing from '([^']+)'/.exec(text)?.[1];
+  if (!from) return null;
+  const charge = /InternalBattery[^\n]*?(\d{1,3})%/.exec(text)?.[1];
+  return { onBattery: from === 'Battery Power', charge: charge ? Number(charge) : null };
 }

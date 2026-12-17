@@ -4,6 +4,7 @@
 // (main.ts): the database while the link is on (store.ts), the Mac (machine.ts), the pushes, the log.
 
 import {
+  type MacPower,
   branch,
   dashboardProtocolVersion,
   macBranch,
@@ -37,6 +38,7 @@ import {
   stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type StallTimes, type StartAsked,
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
+import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
 import { ToolSocket, type AttachedTool } from './toolSocket.ts';
@@ -188,6 +190,10 @@ export class Agent {
   private statusSaid: RemoteStatus | null = null;
   /// A recognition outage the phones have been told of, until they are told it is over.
   private outage: Outage | null = null;
+  /// When the last sleep of the Mac was heard of (sleep.ts), by the event's own time.
+  private sleptAt: number | null = null;
+  /// What the Mac runs on, as last read.
+  private power: MacPower | null = null;
   /// The capture's last heartbeat (none from a tool that sends none, and none yet from one just
   /// attached), and, while it has stopped answering, since when.
   private beat: Beat | null = null;
@@ -259,7 +265,9 @@ export class Agent {
     this.every(60 * minute, () => void this.sweepCommands());
     // Still here. (Said whole: a Mac once taken for gone is not left so.) And the day may have
     // turned, which changes what "today" is with no run to say so.
+    void this.readPower();
     this.every(minute, () => {
+      void this.readPower();
       if (this.up && this.known) void this.store.update(branch.agent, { online: true, lastSeen: this.store.stamp });
       this.tellWidget();
       this.tellMac();
@@ -288,7 +296,7 @@ export class Agent {
     // (Two seconds at most: a write the database never hears, with the line down, never settles.)
     if (this.up && this.known) {
       let timer: NodeJS.Timeout | undefined;
-      await Promise.race([store.update(branch.agent, { online: false, lastSeen: store.stamp }), new Promise((done) => { timer = setTimeout(done, 2000); })]);
+      await Promise.race([store.update(branch.agent, { online: false, quit: true, lastSeen: store.stamp }), new Promise((done) => { timer = setTimeout(done, 2000); })]);
       clearTimeout(timer);
     }
     this.cloud = null;
@@ -383,7 +391,7 @@ export class Agent {
     this.stopViewer();
     this.socket.close();
     for (const id of [...this.taken.keys()]) this.finish(id, 'failed', 'the agent on the Mac was stopped before it heard how this went');
-    if (this.up && this.known) await this.store.update(branch.agent, { online: false, lastSeen: this.store.stamp });
+    if (this.up && this.known) await this.store.update(branch.agent, { online: false, quit: true, lastSeen: this.store.stamp });
   }
 
   private every(ms: number, work: () => void) {
@@ -417,10 +425,12 @@ export class Agent {
     const first = !this.known;
     this.known = true;
     // Said again on every connection: the database clears it when this one drops.
-    this.store.onAway(branch.agent, { online: false, lastSeen: this.store.stamp });
+    // (With the word that the line was lost: the phones are told of it when a capture was running. It is
+    // gone again with the whole of it written below. An agent that is stopped says `quit` first.)
+    this.store.onAway(branch.agent, { online: false, away: 'lost', lastSeen: this.store.stamp });
     void this.store.set(branch.agent, {
       online: true, lastSeen: this.store.stamp, host: this.machine.host, version: remoteProtocolVersion, capture: this.captureState, lastExit: this.lastExit,
-      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null,
+      machine: this.parts.machineId, pushFailingSince: this.unsent?.since ?? null, power: this.power,
     });
     // A note left while the line was down was never taken back: it is too late for it now.
     void this.sweepOutbox();
@@ -469,6 +479,15 @@ export class Agent {
     this.tellMac();
   }
 
+  /// What the Mac runs on: Start says on battery that a closed lid stops the farm.
+  private async readPower() {
+    const power = await this.machine.power();
+    if (this.left || JSON.stringify(power) === JSON.stringify(this.power)) return;
+    this.power = power;
+    if (this.up && this.known) void this.store.update(branch.agent, { power });
+    this.tellMac();
+  }
+
   private tellPresets() {
     const upgradePresets = this.machine.presets();
     if (upgradePresets.length === 0) return;
@@ -485,7 +504,7 @@ export class Agent {
     const state: MacAgentState = {
       host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
       tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
-      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, updatedAt: Date.now(),
+      phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, updatedAt: Date.now(),
     };
     void this.local.set(macBranch.agent, state);
   }
@@ -861,6 +880,10 @@ export class Agent {
     if (event.kind === 'battleEnded') this.notify(`TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
     if (event.kind === 'batteryLow') this.notify('TowerCollect: the Mac\'s battery is low', event.title);
     if (event.kind === 'tournamentHeld') this.notify('TowerCollect: the tournament waits', event.title);
+    if (event.kind === 'slept') {
+      if (sleepIsNews(this.sleptAt, event)) this.notify(sleptTitle, event.title);
+      this.sleptAt = event.at;
+    }
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');

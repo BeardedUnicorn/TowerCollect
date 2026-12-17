@@ -83,7 +83,19 @@ export interface AgentState {
   /// Since when (by the server's clock) the push messages the agent leaves have not reached the
   /// phones; null or absent while they do.
   pushFailingSince?: number | null;
+  /// 'lost' is written by the database itself when this Mac's line drops: the Mac slept, its battery
+  /// ran out, or the network went. The Cloud Function `macgone` tells the phones of it when a capture
+  /// was running. Absent while the line is up.
+  away?: 'lost' | null;
+  /// The agent was stopped, or its phone link turned off: its line drops after that, and is no news.
+  quit?: boolean | null;
+  /// What the Mac runs on (absent where it could not be read, and from an older agent).
+  power?: MacPower | null;
 }
+
+/// What the Mac runs on: its battery or the mains, and the battery's charge in hundredths (null in
+/// a Mac with none).
+export interface MacPower { onBattery: boolean; charge: number | null }
 
 export type RunState = 'starting' | 'capturing' | 'paused' | 'stopping' | 'stopped';
 
@@ -168,6 +180,8 @@ export interface RemoteEvent {
   tier?: number | null;
   /// Why, where the agent acts on it: a `relaunched`'s "recognition" or "crash".
   reason?: string | null;
+  /// How long, where it is of a stretch of time: the sleep a `slept` tells of.
+  seconds?: number | null;
 }
 
 /// tc/catalog. Only what is known is written, and the database keeps no null and no empty list:
@@ -766,6 +780,8 @@ export interface MacAgentState {
   phoneLink: PhoneLinkState;
   databaseUp: boolean;
   phonesOnline: number;
+  /// What the Mac runs on, once it has been read.
+  power?: MacPower | null;
   updatedAt: number;
 }
 
@@ -809,7 +825,7 @@ export type ToMac =
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
 export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'dissonant', 'upgradePreset', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
-export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
+export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;
 export const socketHelloFields = ['type', 'v', 'pid', 'mode', 'folder'] as const satisfies ReadonlyArray<keyof SocketHello>;
 export const socketHelloFieldsWhole: Listed<SocketHello, typeof socketHelloFields> = true;

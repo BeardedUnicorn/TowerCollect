@@ -7,7 +7,7 @@ import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } f
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
-  battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked,
+  battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked, powerSaid,
 } from '../src/rules.ts';
 import { outageNews, outageOverMs } from '@towercollect/protocol/outage';
 
@@ -603,4 +603,12 @@ test('a capture has stopped answering when its heartbeat stops, or its capture t
   assert.equal(stallOf({ at: t0, loopAge: 900 }, false, t0 + 60_000)?.kind, 'silent');
   // A replay or a viewer says no age: only silence is judged.
   assert.equal(stallOf({ at: t0, loopAge: null }, true, t0 + 20_000), null);
+});
+
+test('what the Mac runs on is read from what the system says', () => {
+  assert.deepEqual(powerSaid("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=37748835)\t58%; discharging; 2:15 remaining present: true\n"), { onBattery: true, charge: 58 });
+  assert.deepEqual(powerSaid("Now drawing from 'AC Power'\n -InternalBattery-0 (id=37748835)\t100%; charged; 0:00 remaining present: true\n"), { onBattery: false, charge: 100 });
+  // A Mac with no battery, and words that are none of it.
+  assert.deepEqual(powerSaid("Now drawing from 'AC Power'\n"), { onBattery: false, charge: null });
+  assert.equal(powerSaid(''), null);
 });

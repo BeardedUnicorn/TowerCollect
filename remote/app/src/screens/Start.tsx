@@ -266,6 +266,9 @@ export function Start({ onStarted, roomy = false, expect }: {
         )}
 
         {reason && <Notice>{reason}</Notice>}
+        {data.agent?.power?.onBattery && (
+          <p className="note">The Mac is on battery{data.agent.power.charge != null ? ` at ${data.agent.power.charge}%` : ''}. With its lid closed it sleeps, and the farm stands still.</p>
+        )}
         {roomy && <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>}
         {question ? (
           <ConfirmButton

@@ -58,6 +58,10 @@ import Testing
         #expect(picked?.title == "The main menu was set to Tier 9" && picked?.tier == 9 && picked?.wave == nil)
         #expect(remoteEvent("upgradePreset", ["to": ""], title: "Tier1-Wave5")?.title == "No upgrade preset to buy by")
         #expect(remoteEvent("upgradePreset", ["to": "Farm"], title: "Tier1-Wave5")?.wave == 5)
+        // The Mac asleep for five minutes and more, with how long: a doze is none of it.
+        let slept = remoteEvent("slept", ["seconds": 3960.4], title: "Tier7-Wave895")
+        #expect(slept?.title == "The Mac slept for 1h 6m, and the game stood still. With its lid closed it sleeps" && slept?.seconds == 3960.4 && slept?.wave == 895)
+        #expect(remoteEvent("slept", ["seconds": 246.0], title: "Tier7-Wave895") == nil)
     }
 
     /// A command's line from the agent: the dashboard's own, with the phone's id and arguments.

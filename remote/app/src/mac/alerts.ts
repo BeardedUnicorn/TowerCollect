@@ -5,6 +5,7 @@
 
 import { useEffect, useRef } from 'react';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
+import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
 import type { RemoteData } from '../remote';
 import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
@@ -30,6 +31,11 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
     if (event.kind === 'battleEnded') alerts.push({ title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
     if (event.kind === 'batteryLow') alerts.push({ title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
     if (event.kind === 'tournamentHeld') alerts.push({ title: 'TowerCollect: the tournament waits', body: event.title });
+    // (Each sleep is held to the one before it, told or not.)
+    if (event.kind === 'slept') {
+      const last = now.mac.events.filter((other) => other.kind === 'slept' && other.at < event.at).at(-1);
+      if (sleepIsNews(last?.at ?? null, event)) alerts.push({ title: sleptTitle, body: event.title });
+    }
     if (event.kind !== 'relaunched') continue;
     if (event.reason === 'recognition') outageSeen('relaunched');
     else alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });

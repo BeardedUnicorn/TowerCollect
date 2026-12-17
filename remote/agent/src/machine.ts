@@ -4,8 +4,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
-import type { DissonantPresets, RunSummary, TournamentStanding } from '@towercollect/protocol';
-import { cardSwitchSaid, dissonantPresets, lastWords, presetNames } from './rules.ts';
+import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
+import { cardSwitchSaid, dissonantPresets, lastWords, powerSaid, presetNames } from './rules.ts';
 
 /// How a program the agent started came to its end.
 export interface Ended {
@@ -39,6 +39,8 @@ export interface Machine {
   history(): Promise<RunSummary[]>;
   /// What the game's latest export says of the card presets and tournaments (`--catalog-json`).
   exportCatalog(): Promise<ExportCatalog>;
+  /// What the Mac runs on, or null where the system does not say.
+  power(): Promise<MacPower | null>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
   noViewer(): string | null;
   startViewer(): Child;
@@ -175,6 +177,12 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
             fail(problem);
           }
         });
+      });
+    },
+
+    power() {
+      return new Promise((done) => {
+        execFile('/usr/bin/pmset', ['-g', 'batt'], { timeout: 10_000 }, (error, stdout) => done(error ? null : powerSaid(String(stdout))));
       });
     },
 

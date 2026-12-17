@@ -381,3 +381,12 @@ test('a long event is folded to two lines and opened by a press; a short one is 
   fireEvent.click(folded);
   expect([folded.className, folded.getAttribute('aria-expanded')]).toEqual(['said', 'true']);
 });
+
+test('Start says on battery that a closed lid stops the farm, and nothing on the mains', () => {
+  const on = (power: { onBattery: boolean; charge: number | null }) => render(<RemoteContext.Provider value={remote({ agent: { ...agent, power } })}><Start /></RemoteContext.Provider>);
+  const battery = on({ onBattery: true, charge: 58 });
+  expect(screen.getByText(/on battery at 58%\. With its lid closed it sleeps/)).toBeTruthy();
+  battery.unmount();
+  on({ onBattery: false, charge: 100 });
+  expect(screen.queryByText(/on battery/)).toBeNull();
+});

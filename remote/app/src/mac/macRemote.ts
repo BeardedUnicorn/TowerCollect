@@ -59,7 +59,7 @@ function runOf(value: RunSummary): RunSummary {
 /// The agent as the phone's screens know one (AgentState), from what it tells the Mac app.
 export function agentOf(mac: MacAgentState | null, up: boolean): AgentState | null {
   if (!mac) return null;
-  return { online: up, lastSeen: mac.updatedAt, host: mac.host, version: 2, capture: mac.capture, lastExit: mac.lastExit };
+  return { online: up, lastSeen: mac.updatedAt, host: mac.host, version: 2, capture: mac.capture, lastExit: mac.lastExit, power: mac.power ?? null };
 }
 
 /// Takes a frame into what is shown: a hello is a new run or battle shown, whose log starts afresh.

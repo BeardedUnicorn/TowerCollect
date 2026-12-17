@@ -260,7 +260,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320"))
             said += dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts)))
             said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, upgradePresets: facts.upgradePresets, tier: 1))
-            for (kind, fields) in [("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]),
+            for (kind, fields) in [("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]), ("slept", ["seconds": 3960.0]),
                                    ("startCheck", ["warnings": ["the game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
                 if let event = remoteEvent(kind, fields, title: "Tier1-Wave320", at: at) { said += dashboardLine(RemoteEventLine(event: event)) }
             }

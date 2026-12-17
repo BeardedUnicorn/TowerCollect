@@ -36,6 +36,15 @@ describe('the Mac app\'s alerts', () => {
     ]);
   });
 
+  it('says that the Mac slept, once for a sleep it woke from for a moment', () => {
+    const minute = 60_000;
+    const slept = (at: number, minutes: number): RemoteEvent => ({ at, kind: 'slept', title: `The Mac slept for ${minutes}m`, seconds: minutes * 60 });
+    const one = slept(100 * minute, 17), on = slept(154 * minute, 53), another = slept(500 * minute, 30);
+    expect(alertsBetween(look({}), look({ events: [one] }), 0)).toEqual([{ title: 'TowerCollect: the Mac went to sleep', body: one.title }]);
+    expect(alertsBetween(look({ events: [one] }), look({ events: [one, on] }), 0)).toEqual([]);
+    expect(alertsBetween(look({ events: [one, on] }), look({ events: [one, on, another] }), 0)).toHaveLength(1);
+  });
+
   it('says the capture stopped, and why, and that the reader is failing', () => {
     expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
     expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['TowerCollect: text recognition is out']);

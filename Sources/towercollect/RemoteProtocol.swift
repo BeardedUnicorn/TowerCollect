@@ -142,6 +142,8 @@ struct RemoteEvent: Codable, Sendable, Equatable {
     var tier: Int? = nil
     /// Why, where the event has a reason the agent acts on: a `relaunched`'s "recognition" or "crash".
     var reason: String? = nil
+    /// How long, in seconds, where it is of a stretch of time: the sleep a `slept` tells of.
+    var seconds: Double? = nil
 }
 
 /// The tool's heartbeat, every `remoteBeatSeconds`: that the thread the link is on is going
@@ -259,7 +261,10 @@ let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
 let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "startCheck",
-                                     "batteryLow", "tournamentHeld"]
+                                     "batteryLow", "tournamentHeld", "slept"]
+
+/// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
+let sleepWorthTelling = 300.0
 
 /// An event as a phone is told it, or nil for one that is not news to it. `title` is the wave
 /// the driver was on ("Tier7-Wave743").
@@ -267,6 +272,8 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     guard remoteEventKinds.contains(kind) else { return nil }
     // (The checks before a run are news only where one found something: StartCheck.swift.)
     if kind == "startCheck", (fields["warnings"] as? [String] ?? []).isEmpty { return nil }
+    let asleep = kind == "slept" ? (fields["seconds"] as? NSNumber)?.doubleValue ?? 0 : nil
+    if let asleep = asleep, asleep < sleepWorthTelling { return nil }
     var said: String
     switch kind {
     case "battleStarted": said = "A battle was started" + ((fields["by"] as? String).map { " (\($0))" } ?? "")
@@ -290,6 +297,7 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         said = "Before the run: " + (first.split(separator: ":").first.map(String.init) ?? first)
     case "batteryLow": said = "The Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%: plug it in, or text recognition may stop"
     case "tournamentHeld": said = "The tournament waits: the Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%. Plug it in"
+    case "slept": said = "The Mac slept for \(ageText(asleep ?? 0)), and the game stood still. With its lid closed it sleeps"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind
@@ -304,7 +312,7 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         }
     }
     return RemoteEvent(at: (at.timeIntervalSince1970 * 1000).rounded(), kind: kind, title: said, battle: fields["battle"] as? Int, wave: wave, tier: tier,
-                       reason: kind == "relaunched" ? fields["reason"] as? String : nil)
+                       reason: kind == "relaunched" ? fields["reason"] as? String : nil, seconds: asleep)
 }
 
 extension CaptureModel {

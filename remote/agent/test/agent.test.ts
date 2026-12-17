@@ -963,3 +963,46 @@ test('a capture started in a terminal that stops answering is said, and left to 
   await old.gone();
   await agent.leave();
 });
+
+// MARK: - A Mac that sleeps, or is gone
+
+test('a sleep of the Mac is told to the phones once, however often it wakes for a moment inside it', async () => {
+  const all = await anAgent();
+  const { agent, socketFile } = all;
+  await all.phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  const minute = 60_000, began = Date.now();
+  const slept = (at: number, minutes: number) => tool.say({ type: 'event', event: { at, kind: 'slept', title: `The Mac slept for ${minutes}m`, tier: 7, wave: 895, seconds: minutes * 60 } });
+  const titles = () => all.pushed.filter((each) => each.title).map((each) => [each.title, each.body]);
+  await slept(began, 17);
+  // It woke for a minute, and slept on: the same sleep.
+  await slept(began + 54 * minute, 53);
+  assert.deepEqual(titles(), [['TowerCollect: the Mac went to sleep', 'The Mac slept for 17m']]);
+  // Awake for hours, and asleep again: another.
+  await slept(began + 400 * minute, 30);
+  assert.equal(titles().length, 2);
+  await tool.gone();
+  await agent.leave();
+});
+
+test('the database is left word that the line was lost, and an agent that is stopped says that it was', async () => {
+  const { agent, store } = await anAgent();
+  assert.deepEqual(store.away.at(-1), { path: 'agent', value: { online: false, away: 'lost', lastSeen: store.stamp } });
+  assert.equal(store.at('agent/quit'), undefined);
+  // The line drops and is back: the word is gone with what the agent writes of itself again.
+  await store.update('agent', { online: false, away: 'lost' });
+  store.reach(false);
+  store.reach(true);
+  await pause(10);
+  assert.equal(store.at('agent/away'), undefined);
+  assert.equal(store.at('agent/online'), true);
+  await agent.leave();
+  assert.equal(store.at('agent/quit'), true);
+  assert.equal(store.at('agent/online'), false);
+});
+
+test('what the Mac runs on is told with how the agent stands', async () => {
+  const { agent, store } = await anAgent(({ machine }) => { machine.powered = { onBattery: true, charge: 58 }; });
+  assert.deepEqual(store.at('agent/power'), { onBattery: true, charge: 58 });
+  await agent.leave();
+});
