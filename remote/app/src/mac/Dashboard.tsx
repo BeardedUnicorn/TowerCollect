@@ -15,7 +15,6 @@ import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, plain, plainSpans } from '../blocks/plain';
-import { Labs, NextMoves } from '../account';
 import { Building } from '../Building';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
@@ -42,7 +41,7 @@ const keysHelp: Array<[string, string]> = [
   ['l', 'The logs: the run\'s, its votes and training, the agent\'s'],
   ['p u', 'Pause, and carry on'],
   ['space e', 'In a replay: pause, and jump to the end'],
-  ['⌘1 – ⌘5', 'The screens: Dashboard, Start, History, Agent, Setup'],
+  ['⌘1 – ⌘6', 'The screens: Dashboard, Start, History, Upcoming, Agent, Setup'],
   ['⌘+ ⌘− ⌘0', 'Larger and smaller text, and the size it came with'],
   ['?', 'These keys'],
 ];
@@ -724,8 +723,6 @@ export function Dashboard({ data, viewer, onStart, onHistory, state, stale = fal
           {/* (With no capture the frames are a viewer's, of the run last captured: the agent says which.) */}
           {panels && <ThisWave panels={panels} live={!away && (data.agent == null || data.agent.capture === 'running' || data.agent.capture === 'starting')} />}
           {panels && <Enemies panels={panels} report={keptReport(panels.totals.report, !away && !!situation(remote).status?.coinsEarnedText)} title="Total enemies" />}
-          <Labs account={remote.catalog?.account} now={Date.now()} />
-          <NextMoves account={remote.catalog?.account} />
         </aside>
         <ViewArea data={data} ui={ui} setUi={setUi} viewer={viewer} current={current} shown={shown} />
         <Dock data={data} logFilter={ui.logFilter} onLogFilter={setLogFilter} room={room} reveal={reveal} waveHints={waveHints} />

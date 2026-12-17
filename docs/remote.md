@@ -93,17 +93,27 @@ shown to be one's own, by the link in an email, before it is let in.
   without that tab has reached on the tier and the boost it gave, and what reaching each of the next waves would
   add; for Utility on the tier farmed, also in how many days the coins make up for the farm's battle given up. With **End
   it now** it says what the battle in hand is earning an hour: a farm earns most in its last waves.
-- **Labs** (on Live, and beside the Mac's dashboard; since 2026-12-17): what each lab slot is at work on, how long it has
+- **Labs** (on Live, and on the Mac's Upcoming; since 2026-12-17): what each lab slot is at work on, how long it has
   left with its speed-up counted, and which stands idle. The phone is told when a lab is done and what its slot does then, and once of a slot
   that stands idle. The agent reads them from the game's export every ten minutes, with a capture running or not,
   by `account.ts`, which asks TheTowerSDK for every figure: the boosts are the game's own formula, the coins a day an
   estimate from the account's last runs.
+  Under each slot stands what is worth most in it next (since 2026-12-17): the lab, the coins to have ready, and how soon they are paid
+  back. It is the SDK's schedule (`scheduleLabsFromSave`) of the labs that are paid back within thirty days (`slowDays`). Its own,
+  left as it is, goes by the coins an hour of a slot adds and gave the next slot of that day to Gold Bot Duration: 86.8B coins of
+  106.6B in hand, and 82 days. The times have the speed-ups there are, and none bought later. An alert of a lab done, or of an idle slot, says the same.
+- **Payback.** A lab is paid back by the coins a day it adds, so from when its level is **done**: "paid back 6 days after it finishes".
+  The research comes on top; under a slot the day both come to is said too. The SDK ranks each lab's next level alone: of a later
+  one the app says "payback not worked out".
 - **Next moves** (under Labs; since 2026-12-17): the labs worth most next, by the coins a day they are reckoned to add for
   each hour of a slot, with what each costs, whether the coins in hand pay for it, and in how many days it has made
   up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first;
   the speed-ups the cells earned keep up, by the wiki's prices; and a Dissonant run, where its coins make up
   for the farm given up in under three days. All of it is TheTowerSDK's plan (`planSpendingFromSave`), and it buys nothing.
-  The coins and cells in hand are shown on the Mac alone: `forPhones` takes them out of what goes to the database.
+  **To unlock** has the next ultimate weapon (stones) and what each Workshop tab opens next (coins), with what is short of each. What a
+  Workshop unlock would add nobody has worked out, and it is not called advice. Where the game's build is newer than any the
+  SDK was checked against, that is said, with a word to check a price in the game first.
+  The coins, cells and stones in hand are shown on the Mac alone: `forPhones` takes them out of what goes to the database.
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
   its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
   battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells
@@ -220,7 +230,7 @@ of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST
 log with its filter (`l`), AGENT LOG; the footer. The keys are the ones the terminal dashboard had
 (`src/mac/keys.ts`, with that program's own tests kept in `keys.test.ts`), but for `q`, which stops nothing. With no capture
 running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
-History open any other. Its other tabs are the phone's Start (with Presets) and History, and Agent:
+History open any other. Its other tabs are the phone's Start (with Presets) and History, Upcoming (below), and Agent:
 how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
 its own, apart from the phone's.
 
@@ -247,6 +257,12 @@ stands, shows the window, and quits (the agent and a capture go on, and the app 
 or stops the agent and quits. While the phone link is off the Mac app gives the phone's alerts
 itself, in the Notification Center: a battle ended, the capture stopped, text recognition out and
 back again (each once an outage, however often the tool is started again inside it, as on the phone).
+
+**Upcoming** (⌘4; since 2026-12-17). What comes next, in one place. **Coming up** is a list by the clock of the next seven days: when the
+battle in hand ends as a rule, each lab done with what goes in its slot then, each lab speed-up ending, and the tournament that
+opens, or the open one that closes and whether it has been entered. A battle's end is told by the wave it is at: how much longer the last
+seven of its tier, kind and cards that fell to an enemy went on from there (`usualEnd`), the middle one, and nothing with under three to go
+by. Beside and under it are the labs, the next moves and what opens next. An export over an hour old is said to be.
 
 **What is usual.** The dashboard sets coins an hour beside what battles of the same tier, kind and cards had come to at
 the same wave; History sets a run beside those before it on its tier; and Start says what to expect. Each is the

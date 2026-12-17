@@ -174,6 +174,41 @@ export function perHourAt(battle: Pick<BattleSummary, 'course'>, wave: number): 
   return seconds > 0 ? (fromCoins + (toCoins - fromCoins) * part) / (seconds / 3600) : null;
 }
 
+/// The seconds a battle had run by `wave`, off its course as `perHourAt` reads it.
+function secondsAt(battle: Pick<BattleSummary, 'course'>, wave: number): number | null {
+  const course = battle.course ?? [];
+  if (course.length === 0 || wave < course[0][0] || wave > course[course.length - 1][0]) return null;
+  const after = course.findIndex(([at]) => at >= wave);
+  const [toWave, , toSeconds] = course[after];
+  const [fromWave, , fromSeconds] = course[Math.max(0, after - 1)];
+  return fromSeconds + (toSeconds - fromSeconds) * (toWave === fromWave ? 1 : (wave - fromWave) / (toWave - fromWave));
+}
+
+/// Ended by an enemy, and not by the player or the tool: the end box then names one.
+const killed = (battle: BattleSummary) => battle.endedAt != null && !!battle.endedBy && !/^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*|Apathy)$/i.test(battle.endedBy);
+
+/// How many battles there must be to go by before a battle's end is guessed at.
+export const endsByLeast = 3;
+
+/// How much longer a battle like this one goes on from `wave`, and the wave it ends at: the middle ones of the
+/// newest (`usualOf`) of its tier, kind and cards that were at the wave and fell to an enemy after it. By
+/// the wave and not by the time run, so a battle taken over part-way or paused a while is told all the
+/// same. Null with under three to go by: past the wave most of them fell at, nothing is guessed.
+export function usualEnd(history: RunSummary[], { tier, kind, cardPreset, wave }: {
+  tier: number | null | undefined; kind: Kind; cardPreset: string | null | undefined; wave: number | null | undefined;
+}): { battles: number; leftMs: number; wave: number } | null {
+  if (tier == null || wave == null || !cardPreset || kind.kind === 'tournament') return null;
+  const ended = history.flatMap((run) => (run.live ? run.battles.slice(0, -1) : run.battles))
+    .filter((battle) => battle.tier === tier && battle.cardPreset === cardPreset && sameKind(kindOfBattle(battle), kind) && killed(battle))
+    .sort((a, b) => b.began - a.began)
+    .flatMap((battle) => {
+      const whole = gameLength(battle.realTime), by = secondsAt(battle, wave);
+      return whole != null && by != null ? [{ leftMs: Math.max(0, whole - by * 1000), wave: battle.endedAt! }] : [];
+    })
+    .slice(0, usualOf);
+  return ended.length < endsByLeast ? null : { battles: ended.length, leftMs: median(ended.map((each) => each.leftMs))!, wave: Math.round(median(ended.map((each) => each.wave))!) };
+}
+
 export interface UsualAt { battles: number; perHour: number }
 
 /// What the battles of one tier, kind and card preset had come to, in coins an hour, by `wave`:

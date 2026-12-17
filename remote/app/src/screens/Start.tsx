@@ -21,6 +21,8 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
 /// battle the game is already in, recorded as it stands.
 type Kind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
 const kindsKey = 'towercollect.startKind';
+/// Start is opened next on this kind, as if it had been picked there.
+export const startOn = (kind: Kind) => localStorage.setItem(kindsKey, kind);
 const ticketKey = 'towercollect.ticketGems';
 /// The tier, the auto-restart and the game speed a run was last asked for with here: kept, as the
 /// kind and the tab are, so the screen is as it was left when the app is opened again. (With no

@@ -636,3 +636,28 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-changed li small i.good { color: var(--live); }
 .mac-changed li small i.warn { color: var(--paused); }
 .mac-changed .button { align-self: flex-start; }
+
+/* Upcoming: what is due by the clock and the lab slots at the left; what to buy and what opens next at the
+   right. One column where the window is narrow. */
+.mac-upcoming { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4) var(--s-5) var(--s-5); display: flex; flex-direction: column; gap: var(--s-3); }
+.mac-upcoming-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; width: 100%; max-width: 1240px; margin: 0 auto; }
+.mac-upcoming > .notice { width: 100%; max-width: 1240px; margin: 0 auto; }
+.mac-upcoming-columns > div { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.mac-upcoming-columns > div > div { display: flex; flex-direction: column; gap: var(--s-2); }
+.mac-upcoming-columns > div:only-child { grid-column: 1 / -1; }
+.mac-coming ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mac-coming li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; padding: 7px 0; }
+.mac-coming li:not(.day) + li:not(.day) { border-top: 1px solid var(--line); }
+.mac-coming li.day { display: block; padding: var(--s-2) 0 0; }
+.mac-coming li.day h4 { font: 600 var(--fs-2) var(--ui); color: var(--text-2); }
+.mac-coming time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.mac-coming time small { display: block; font-weight: 500; }
+.mac-coming li b { display: block; overflow-wrap: anywhere; }
+.mac-coming li small { display: block; color: var(--text-2); font-size: var(--fs-1); }
+.mac-coming li > span { color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mac-coming li.coming-boost b { font-weight: 500; }
+.mac-coming li .button { margin-top: var(--s-1); }
+@media (max-width: 979px) { .mac-upcoming-columns { grid-template-columns: minmax(0, 1fr); } }
+/* With a fourth screen the header has no room for the name in the narrowest window (960, its buttons at the
+   left): the mark stands for it. */
+@media (max-width: 1080px) { .mac-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

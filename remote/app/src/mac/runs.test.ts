@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { asItStands, differenceOf, gameLength, kindOf, kindWords, median, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualOn } from './runs';
+import { asItStands, differenceOf, gameLength, kindOf, kindWords, median, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualEnd, usualOn } from './runs';
 
 const hour = 3_600_000;
 const run = (id: string, tier: number, coins: number, hours: number, live = false): RunSummary => ({
@@ -182,6 +182,17 @@ describe('a battle beside others at the same wave', () => {
     // Nine at 1e8 an hour, then seven at 5e8, with one between them that fell before wave 200.
     const history = [run('old', Array.from({ length: 9 }, (_, index) => at(index, 1e8))), run('new', [...Array.from({ length: 4 }, (_, index) => at(10 + index, 5e8)), at(14, 9e8, 90), ...Array.from({ length: 3 }, (_, index) => at(15 + index, 5e8))])];
     expect(usualAt(history, { tier: 7, kind: { kind: 'battle' }, cardPreset: 'Farm', wave: 200 })).toEqual({ battles: 7, perHour: 5e8 });
+  });
+
+  it('says when a battle ends by the ones like it at its wave, and nothing with under three to go by', () => {
+    const fell = (began: number, endedAt: number, hours: number, endedBy = 'Fast') => battle({ began, endedAt, endedBy, realTime: `${hours}h 0m 0s`, course: [[1, 0, 0], [1000, 1e8, 3600], [endedAt, 5e9, hours * 3600]] });
+    const asked = { tier: 7, kind: { kind: 'battle' as const }, cardPreset: 'Farm', wave: 1000 };
+    const three = [fell(1, 4000, 6), fell(2, 4400, 7), fell(3, 3600, 5)];
+    expect(usualEnd([run('a', three)], asked)).toEqual({ battles: 3, leftMs: 5 * 3_600_000, wave: 4000 });
+    // One the player ended says nothing of when a battle falls, and nor does one that fell before this wave.
+    expect(usualEnd([run('a', [...three.slice(0, 2), fell(4, 1200, 1.2, 'GAME STATS')])], asked)).toBeNull();
+    expect(usualEnd([run('a', three)], { ...asked, wave: 3700 })).toBeNull();
+    expect(usualEnd([run('a', three)], { ...asked, cardPreset: null })).toBeNull();
   });
 
   it('says how far apart two figures of the same thing are, however far', () => {

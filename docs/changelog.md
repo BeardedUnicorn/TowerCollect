@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-17
 
+- **[remote.md](remote.md), "Upcoming".** For some hours of 2026-12-17 Labs and Next moves stood folded in the Mac dashboard's side
+  column. Agent was ⌘4 and Setup ⌘5. Nothing said what to put in a slot as it came free, and a lab "pays back in 6 days" with no word that
+  the research comes first.
 - **[remote.md](remote.md), "A start waits for the build".** Until 2026-12-17 `./capture` built the tool with the start's five
   minutes running, and the agent built it in the background whether a capture ran or not, the two one after the other. A start of 2026-12-14
   was said to have failed as it built, and two of 2026-12-17 came after 4 minutes 51, with nothing on the screens but that a

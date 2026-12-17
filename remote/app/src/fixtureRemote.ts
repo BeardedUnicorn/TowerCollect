@@ -50,6 +50,18 @@ const madeUpCatalog: Catalog = {
       { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 440.9e6, paybackDays: 2.9, covered: true },
       { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6, paybackDays: 16.2, covered: true },
     ],
+    labPlan: [
+      { slot: 1, name: 'Golden Tower Bonus', level: 19, startsAt: now + 54 * 3600_000, endsAt: now + 357 * 3600_000, coins: 5.97e9, gain: 952e6, paybackDays: 6.3 },
+      { slot: 2, name: 'Coins / Kill Bonus', level: 70, startsAt: now + 156 * 3600_000, endsAt: now + 386 * 3600_000, coins: 1_388_800, gain: 1.02e9, paybackDays: 0 },
+      { slot: 4, name: 'Death Wave Coin Bonus', level: 14, startsAt: now + 5.2 * 3600_000, endsAt: now + 111 * 3600_000, coins: 1.32e9, gain: 440.9e6, paybackDays: 2.9 },
+      { slot: 5, name: 'Death Wave Coin Bonus', level: 15, startsAt: now, endsAt: now + 134 * 3600_000, coins: 1.86e9 },
+    ],
+    unlocks: [
+      { kind: 'weapon', currency: 'stones', name: 'Ultimate Weapon 7', price: 1750, covered: false },
+      { kind: 'workshop', currency: 'coins', name: 'Wall Health, Wall Rebuild', price: 500e6, covered: true },
+      { kind: 'workshop', currency: 'coins', name: 'Rend Armor Chance, Rend Armor Mult', price: 500e9, covered: false },
+    ],
+    sdkBehind: true,
     nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 159.34e9, gain: 2.5e9, paybackDays: 23.7, covered: false, first: ['Workshop Enhancements lab', 'more than 50B spent on other Utility enhancements'] }],
     boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521 },
     dissonant: [

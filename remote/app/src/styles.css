@@ -459,6 +459,9 @@ button.setting { width: 100%; text-align: left; }
 .labs li small { display: block; color: var(--text-2); font-size: var(--fs-1); }
 .labs li > span { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .labs li.idle b { color: var(--paused); }
+.labs li .then { color: var(--text); margin-top: 2px; }
+.labs li .then em { font-style: normal; font-weight: 600; }
+.labs .behind { color: var(--paused); }
 .labs li .coins { color: var(--coins); }
 .labs h4 { font: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
 .dissonant-worth li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); padding: 3px 0; font-size: var(--fs-2); font-variant-numeric: tabular-nums; }

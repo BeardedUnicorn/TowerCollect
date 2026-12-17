@@ -3,6 +3,7 @@
 // work none of it out.
 
 import type { DissonantChoice } from './protocol.ts';
+import { figure } from './figures.ts';
 import { clockOf } from './idle.ts';
 
 /// A lab slot the account has. With no `name` it stands idle.
@@ -41,6 +42,25 @@ export interface AccountNextLab {
   covered?: boolean;
 }
 
+/// A lab that takes more days than this to make up for its coins is slow: it is listed after the others, and
+/// put into no slot. Gold Bot Duration stood first on 2026-12-17 for 86.8B coins of the 106.6B in hand and 82
+/// days, and TheTowerSDK's own schedule gave it the next slot, and its second level 130.2B three days later.
+export const slowDays = 30;
+
+/// What is worth most in a slot once it is free: the first lab of the schedule TheTowerSDK makes of the labs
+/// that are not slow. `paybackDays` is counted from when the level is done, and absent where the SDK
+/// has not worked it out (it ranks each lab's next level alone). The times have no speed-up but those there
+/// are now: with more bought they come sooner.
+export interface AccountPlannedLab {
+  slot: number; name: string; level: number;
+  startsAt: number; endsAt: number;
+  coins: number; gain?: number; paybackDays?: number;
+}
+
+/// The next thing a currency opens, and whether what is in hand pays for it. What opening it would add is
+/// not worked out by anybody.
+export interface AccountUnlock { kind: 'weapon' | 'workshop'; currency: 'stones' | 'coins'; name: string; price: number; covered?: boolean }
+
 /// Something else the coins could buy (an enhancement, say): what it costs in all, with what must be
 /// had first counted in, and what that is. Kept apart from the labs: a lab is held back by its slot's
 /// time, and these by coins alone.
@@ -61,10 +81,27 @@ export interface Account {
   /// The hours a day of battle that is reckoned at: the last day's.
   hoursPerDay?: number;
   nextBuys?: AccountBuy[];
+  /// What is worth most in each slot as it comes free, for the slots that do within two weeks.
+  labPlan?: AccountPlannedLab[];
+  unlocks?: AccountUnlock[];
+  /// The game is of a build newer than any TheTowerSDK was checked against: its prices may have changed.
+  sdkBehind?: boolean;
   boosts?: AccountBoosts;
-  /// The coins and cells in hand. This Mac's alone: `forPhones` takes them out.
-  balances?: { coins: number; cells: number };
+  /// The coins, cells and stones in hand. This Mac's alone: `forPhones` takes them out.
+  balances?: { coins: number; cells: number; stones?: number };
 }
+
+/// How soon a lab has made up for its coins. It is counted from when the level is done (its coins over what
+/// it adds a day), and said so: the research comes on top.
+export function paybackWords(days: number | null | undefined): string {
+  if (days == null) return 'payback not worked out';
+  if (days < 1) return 'paid back within a day of finishing';
+  const whole = Math.round(days);
+  return `paid back ${whole.toLocaleString('en-US')} ${whole === 1 ? 'day' : 'days'} after it finishes`;
+}
+
+/// A lab of the plan in a line: "Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes".
+const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${paybackWords(lab.paybackDays)}`;
 
 /// The account as it may leave this Mac: without what is in hand (the player's choice of 2026-12-17).
 /// Everything that goes to the database goes through here.
@@ -87,10 +124,13 @@ export function labNews(before: Account | null | undefined, now: Account | null 
   const news: LabNews[] = [];
   for (const slot of now?.labs ?? []) {
     const was = before?.labs?.find((each) => each.slot === slot.slot);
+    // What is worth most there: now where it stands idle, else once what is in it is done.
+    const plan = now!.labPlan?.find((each) => each.slot === slot.slot);
+    const worth = !plan ? '' : slot.name ? ` After that, worth most there: ${plannedWords(plan)}.` : ` Worth most there: ${plannedWords(plan)}.`;
     if (was?.name && (was.name !== slot.name || was.level !== slot.level) && was.endsAt != null && was.endsAt <= now!.exportedAt + doneWithin) {
-      news.push({ title: 'TowerCollect: a lab is done', body: `${was.name} ${was.level} is done. ` + (slot.name ? `Slot ${slot.slot} goes on with ${slot.name} ${slot.level}.` : `Slot ${slot.slot} stands idle.`) });
+      news.push({ title: 'TowerCollect: a lab is done', body: `${was.name} ${was.level} is done. ` + (slot.name ? `Slot ${slot.slot} goes on with ${slot.name} ${slot.level}.` : `Slot ${slot.slot} stands idle.`) + worth });
     } else if (!slot.name && (!was || was.name)) {
-      news.push({ title: 'TowerCollect: a lab slot stands idle', body: `Lab slot ${slot.slot} has nothing in it.` });
+      news.push({ title: 'TowerCollect: a lab slot stands idle', body: `Lab slot ${slot.slot} has nothing in it.` + worth });
     }
   }
   return news;

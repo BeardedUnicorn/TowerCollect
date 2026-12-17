@@ -2,8 +2,9 @@
 // a Dissonant run of a tab would give. Read from the game's export on the Mac with TheTowerSDK (`account.ts` at the
 // root, by way of the agent); nothing is worked out here but how long is left.
 
-import type { Account, AccountBuy, AccountDissonant, AccountLab, AccountNextLab } from '@towercollect/protocol/account';
+import { paybackWords, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from '@towercollect/protocol/account';
 import type { DissonantChoice } from '@towercollect/protocol';
+import type { ReactNode } from 'react';
 import { count, duration, figure } from './blocks/format';
 import { Fold } from './ui';
 
@@ -24,41 +25,64 @@ export function labsStand(labs: AccountLab[], now: number): string {
   return Number.isFinite(next) ? `next in ${left(next - now)}` : `${labs.length} at work`;
 }
 
-/// The lab slots. Nothing where the export has not been read.
-export function Labs({ account, now }: { account: Account | null | undefined; now: number }) {
-  const labs = account?.labs ?? [];
-  if (!account || labs.length === 0) return null;
+/// How far ahead the plan looks (`account.ts`): a slot that comes free later has nothing said of it.
+const planAheadMs = 14 * 24 * 3_600_000;
+const month = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+/// What is worth most in a slot once it is free: what it costs, and how soon it has made up for it. The
+/// day has the research in it, at the speed-ups there are now: one bought meanwhile brings it nearer.
+function Then({ lab, plan, account }: { lab: AccountLab; plan: AccountPlannedLab | undefined; account: Account }) {
+  if (plan) {
+    const paidBy = plan.paybackDays == null ? null : plan.endsAt + plan.paybackDays * 24 * 3_600_000;
+    return (
+      <small className="then">
+        {lab.name ? 'then' : 'worth most here:'} <em>{plan.name} {plan.level}</em> · {figure(plan.coins)} coins · {paybackWords(plan.paybackDays)}{paidBy != null && ` (around ${month(paidBy)} with no more speed-ups)`}
+      </small>
+    );
+  }
+  // (An agent from before the plan says nothing of it, and nor does one with nothing to rank.)
+  if (!account.labPlan || (lab.endsAt ?? 0) > account.exportedAt + planAheadMs) return null;
+  return <small className="then">no lab is left for it that pays back within {slowDays} days</small>;
+}
+
+/// Each slot: what it is at work on, how long is left, and what follows.
+export function LabSlots({ account, now }: { account: Account; now: number }) {
   return (
-    <Fold cards label="Labs" value={labsStand(labs, now)}>
       <section className="card labs" aria-label="the lab slots">
         <ul>
-          {labs.map((lab) => (
+          {(account.labs ?? []).map((lab) => (
             <li key={lab.slot} className={lab.name ? undefined : 'idle'}>
               <div>
                 <b>{lab.name ? `${lab.name} ${lab.level ?? ''}` : 'Nothing in it'}</b>
                 <small>{lab.name
                   ? lab.boost && lab.boostEndsAt != null && lab.boostEndsAt > now ? `x${lab.boost} for ${left(lab.boostEndsAt - now)}` : 'no speed-up'
                   : `slot ${lab.slot} stands idle`}</small>
+                <Then lab={lab} plan={account.labPlan?.find((each) => each.slot === lab.slot)} account={account} />
               </div>
               {lab.name && <span>{lab.endsAt == null ? '–' : timeUp(lab, now) ? 'due' : left(lab.endsAt - now)}</span>}
             </li>
           ))}
         </ul>
       </section>
-    </Fold>
   );
 }
 
-/// A lab that takes longer than this to make up for its coins is listed after the others, and said to
-/// be slow: Gold Bot Duration stood first on 2026-12-17 for 86.8B coins and 83 days.
-const slowDays = 30;
+/// The lab slots, folded. Nothing where the export has not been read.
+export function Labs({ account, now }: { account: Account | null | undefined; now: number }) {
+  const labs = account?.labs ?? [];
+  if (!account || labs.length === 0) return null;
+  return <Fold cards label="Labs" value={labsStand(labs, now)}><LabSlots account={account} now={now} /></Fold>;
+}
+
 /// A Dissonant run is a move when the coins make up for the farm given up in fewer days than this.
 const soonDays = 3;
 
-/// What something costs, whether the coins in hand pay for it, and how soon it has made up for them.
+const cost = (move: { coins: number; covered?: boolean }) => `${figure(move.coins)} coins${move.covered == null ? '' : move.covered ? ', in hand' : ', not in hand yet'}`;
+
+/// What a buy costs, whether the coins in hand pay for it, and how soon it has made up for them.
 function price(move: { coins: number; paybackDays?: number; covered?: boolean }): string {
   return [
-    `${figure(move.coins)} coins${move.covered == null ? '' : move.covered ? ', in hand' : ', not in hand yet'}`,
+    cost(move),
     move.paybackDays == null ? null : move.paybackDays < 1 ? 'pays back within a day' : `pays back in ${count(Math.round(move.paybackDays))} ${Math.round(move.paybackDays) === 1 ? 'day' : 'days'}`,
   ].filter(Boolean).join(' · ');
 }
@@ -66,7 +90,7 @@ function price(move: { coins: number; paybackDays?: number; covered?: boolean })
 function NextLab({ lab }: { lab: AccountNextLab }) {
   return (
     <li>
-      <div><b>{lab.name} {lab.level}</b><small>{price(lab)}</small><small>{left(lab.hours * 3_600_000)} in a slot without a speed-up</small></div>
+      <div><b>{lab.name} {lab.level}</b><small>{cost(lab)} · {paybackWords(lab.paybackDays)}</small><small>{left(lab.hours * 3_600_000)} in a slot without a speed-up · cannot be undone</small></div>
       <span className="coins">+{figure(lab.gain)} a day</span>
     </li>
   );
@@ -84,7 +108,7 @@ function NextBuy({ buy }: { buy: AccountBuy }) {
 /// What the coins, the cells and a run are best spent on next, as TheTowerSDK reckons it: the labs, what
 /// else coins buy, the speed-ups the cells keep up, and a Dissonant run that soon pays. Nothing where
 /// none of it is known.
-export function NextMoves({ account }: { account: Account | null | undefined }) {
+function movesOf(account: Account | null | undefined) {
   const labs = (account?.nextLabs ?? []).slice(0, 5), buys = (account?.nextBuys ?? []).slice(0, 3);
   const soon = labs.filter((lab) => (lab.paybackDays ?? 0) <= slowDays), slow = labs.filter((lab) => (lab.paybackDays ?? 0) > slowDays);
   // For coins, on the tier farmed: the only one said in days. The first wave that pays soon enough.
@@ -94,14 +118,24 @@ export function NextMoves({ account }: { account: Account | null | undefined }) 
   })[0];
   const boosts = account?.boosts;
   if (!account || (labs.length === 0 && buys.length === 0 && !boosts && !run)) return null;
-  const first = soon[0] ?? slow[0];
+  return { labs, buys, soon, slow, run, boosts };
+}
+
+/// Whether there is anything to say of the next moves.
+export const hasMoves = (account: Account | null | undefined) => movesOf(account) !== null;
+
+/// The next moves, open. `children` come under them, in the same card.
+export function Moves({ account, children }: { account: Account; children?: ReactNode }) {
+  const moves = movesOf(account);
+  if (!moves) return null;
+  const { labs, buys, soon, slow, run, boosts } = moves;
   return (
-    <Fold cards label="Next moves" value={first ? `${first.name} ${first.level}` : buys[0]?.name}>
       <section className="card labs" aria-label="what is worth doing next">
+        {account.sdkBehind && <p className="note behind">The game is newer than TheTowerSDK was checked against. Check a price in the game before you buy.</p>}
         {account.balances && <p className="note">In hand: {figure(account.balances.coins)} coins, {figure(account.balances.cells)} cells.</p>}
         {soon.length > 0 && <><h4>Labs</h4><ul>{soon.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} />)}</ul></>}
         {slow.length > 0 && <><h4>Slow to pay back</h4><ul>{slow.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} />)}</ul></>}
-        {labs.length > 0 && <p className="note">By coins a day for each hour of a slot. Research cannot be undone.</p>}
+        {labs.length > 0 && <p className="note">By coins a day for each hour of a slot.</p>}
         {buys.length > 0 && <><h4>For coins alone</h4><ul>{buys.map((buy) => <NextBuy key={buy.name} buy={buy} />)}</ul></>}
         {boosts && (
           <>
@@ -116,7 +150,50 @@ export function NextMoves({ account }: { account: Account | null | undefined }) 
           </>
         )}
         {account.coinsPerDay != null && <p className="note">TheTowerSDK's estimates, at {figure(account.coinsPerDay)} coins a day{account.hoursPerDay != null ? `, as earned in the last day's ${account.hoursPerDay} hours of battle` : ''}.</p>}
+        {children}
       </section>
+  );
+}
+
+/// The next weapon and what the Workshop opens next: what each costs, and what is short of it where what is in
+/// hand is known (on the Mac). None of it is advice: nobody has worked out what any of them would add.
+export function Unlocks({ account }: { account: Account }) {
+  const unlocks = account.unlocks ?? [];
+  const inHand = (each: AccountUnlock) => account.balances?.[each.currency];
+  const shown = (each: AccountUnlock, value: number) => (each.currency === 'stones' ? count(value) : figure(value));
+  const state = (each: AccountUnlock) => {
+    const has = inHand(each);
+    if (each.covered == null) return '';
+    return each.covered ? ', in hand' : has != null ? `, ${shown(each, each.price - has)} short` : ', not in hand yet';
+  };
+  if (unlocks.length === 0) return null;
+  return (
+    <>
+      <ul>
+        {unlocks.map((each) => (
+          <li key={each.name}>
+            <div>
+              <b>{each.name}</b>
+              <small>{shown(each, each.price)} {each.currency}{state(each)}</small>
+              {each.kind === 'weapon' && <small>which weapon is for good: it cannot be changed or refunded</small>}
+            </div>
+            {inHand(each) != null && <span>{each.covered ? 'in hand' : `${Math.floor((100 * inHand(each)!) / each.price)}%`}</span>}
+          </li>
+        ))}
+      </ul>
+      {unlocks.some((each) => each.kind === 'workshop') && <p className="note">What a Workshop unlock would add is not worked out: TheTowerSDK has no figure for it.</p>}
+    </>
+  );
+}
+
+/// The next moves and the unlocks, folded, for a screen with the run in hand on it.
+export function NextMoves({ account }: { account: Account | null | undefined }) {
+  const moves = movesOf(account);
+  if (!account || !moves) return null;
+  const first = moves.soon[0] ?? moves.slow[0];
+  return (
+    <Fold cards label="Next moves" value={first ? `${first.name} ${first.level}` : moves.buys[0]?.name}>
+      <Moves account={account}>{(account.unlocks ?? []).length > 0 && <><h4>To unlock</h4><Unlocks account={account} /></>}</Moves>
     </Fold>
   );
 }
