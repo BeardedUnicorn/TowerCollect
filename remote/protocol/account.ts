@@ -99,13 +99,14 @@ export function labNews(before: Account | null | undefined, now: Account | null 
 /// How long before the first of them ends the speed-ups are told of, how far ahead the others are
 /// named with it, how old an export may be and still be gone by, and how far apart two readings may
 /// put one end (each is worked out from its own export's seconds).
-const boostTimes = { aheadMs: 60 * 60_000, withinMs: 8 * 60 * 60_000, freshMs: 60 * 60_000, sameMs: 10 * 60_000 };
+const boostTimes = { aheadMs: 60 * 60_000, withinMs: 10 * 60 * 60_000, freshMs: 60 * 60_000, sameMs: 10 * 60_000 };
 
 /// A speed-up that has been told of: one bought again ends later, and is another.
 export interface BoostTold { slot: number; endsAt: number }
 
 /// The lab speed-ups about to end, told once: an hour before the first, with every other that ends in
-/// the eight hours after, so that a night's five are one message and not five. Nothing on this Mac or
+/// the ten hours after, so that a night's five are one message and not five (with eight, the fifth of
+/// 2026-12-17 would have been told at 04:47). Nothing on this Mac or
 /// the phone said so until 2026-12-17, when the five of that day were to end between 22:10 and 05:46.
 /// `told` is what was told before; the caller keeps what comes back.
 export function boostNews(account: Account | null | undefined, told: BoostTold[], now: number): { news: LabNews | null; told: BoostTold[] } {
