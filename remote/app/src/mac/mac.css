@@ -630,7 +630,7 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .mac-changed li + li { border-top: 1px solid var(--line); }
 .mac-changed li p { display: flex; flex-wrap: wrap; gap: 4px var(--s-3); margin: 0; }
 .mac-changed li p span { overflow-wrap: anywhere; }
-.mac-changed li p .workshop, .mac-changed li p .card { color: var(--text-2); }
+.mac-changed li p .minor { color: var(--text-2); }
 .mac-changed li small { color: var(--text-2); font-size: var(--fs-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mac-changed li small i { margin-left: var(--s-2); font-style: normal; font-weight: 600; }
 .mac-changed li small i.good { color: var(--live); }

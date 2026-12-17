@@ -456,7 +456,7 @@ button.setting { width: 100%; text-align: left; }
 .labs li + li { border-top: 1px solid var(--line); }
 .labs li > div { min-width: 0; }
 .labs li b { display: block; overflow-wrap: anywhere; }
-.labs li small { color: var(--text-2); font-size: var(--fs-1); }
+.labs li small { display: block; color: var(--text-2); font-size: var(--fs-1); }
 .labs li > span { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .labs li.idle b { color: var(--paused); }
 .labs li .coins { color: var(--coins); }

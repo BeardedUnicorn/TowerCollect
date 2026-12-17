@@ -105,8 +105,8 @@ test('the next moves say what each costs, whether it is in hand, and how soon it
   expect(said).toContain('In hand: 99.45B coins');
   expect(said.indexOf('Coins / Kill Bonus 70', said.indexOf('In hand'))).toBeLessThan(said.indexOf('Slow to pay back'));
   expect(said.indexOf('Slow to pay back')).toBeLessThan(said.indexOf('Gold Bot - Duration 1'));
-  expect(said).toContain('86.80B coins, in hand · made up for in 83 days');
-  expect(said).toContain('159.00B coins, not in hand yet · made up for in 23 days');
+  expect(said).toContain('86.80B coins, in hand · pays back in 83 days');
+  expect(said).toContain('159.00B coins, not in hand yet · pays back in 23 days');
   expect(said).toContain('First: Workshop Enhancements lab');
   expect(said).toContain('Your cells keep up x2 in slot 1, x3 in slot 2');
   // The first wave whose coins make up for the farm in under three days.

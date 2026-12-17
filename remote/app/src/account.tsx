@@ -59,7 +59,7 @@ const soonDays = 3;
 function price(move: { coins: number; paybackDays?: number; covered?: boolean }): string {
   return [
     `${figure(move.coins)} coins${move.covered == null ? '' : move.covered ? ', in hand' : ', not in hand yet'}`,
-    move.paybackDays == null ? null : move.paybackDays < 1 ? 'made up for within a day' : `made up for in ${count(Math.round(move.paybackDays))} ${Math.round(move.paybackDays) === 1 ? 'day' : 'days'}`,
+    move.paybackDays == null ? null : move.paybackDays < 1 ? 'pays back within a day' : `pays back in ${count(Math.round(move.paybackDays))} ${Math.round(move.paybackDays) === 1 ? 'day' : 'days'}`,
   ].filter(Boolean).join(' · ');
 }
 

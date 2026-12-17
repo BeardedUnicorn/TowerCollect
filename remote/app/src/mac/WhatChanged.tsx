@@ -53,7 +53,7 @@ export function WhatChanged({ changes, days, history, now }: { changes: ChangesA
           return (
             <li key={day.start}>
               <b>{dayOf(day.start, now)}</b>
-              <p>{some.map((change) => <span key={`${change.kind}/${change.what}`} className={change.kind}>{changeWords(change)}</span>)}</p>
+              <p>{some.map((change) => <span key={`${change.kind}/${change.what}`} className={change.kind === 'workshop' || change.kind === 'card' ? 'minor' : undefined}>{changeWords(change)}</span>)}</p>
               {beside && difference && <small title={`The middle one of the Tier ${beside.tier} battles nearest the day, on each side`}>{figure(beside.before)}/h before, {figure(beside.after)}/h after <i className={'beside ' + difference.tone}>{difference.text}</i></small>}
             </li>
           );
