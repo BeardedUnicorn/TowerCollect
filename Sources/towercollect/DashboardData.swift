@@ -163,7 +163,10 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
             if let league = facts.texts["league"], !league.isEmpty { (tournament, self.league) = (true, league) }
             if let rank = facts.int("rank") { (tournament, self.rank) = (true, rank) }
         case "tournament":
-            tournament = true
+            // Said at the set-up's first look, before the tournament's first wave: the battle in hand is then
+            // still the one before it, which has ended. (Its farm was told as a tournament in History. The
+            // tournament's own waves say it of it.)
+            if endedAt == nil { tournament = true }
         case "tournamentRank":
             if let rank = facts.int("rank") { self.rank = rank }
         case "exportSaved":
@@ -619,8 +622,13 @@ extension CaptureModel {
         return (last.value - first.value) / ended.timeIntervalSince(began) * 3600
     }
 
-    /// The share of the run the tool has held the game paused.
+    /// The share of the run the tool has held the game paused; or, an earlier battle being shown, of that
+    /// battle (whose pauses `pauses` then are).
     var pausedShare: Double? {
+        if !showsBattleInHand {
+            let ran = shownIndex < battles.count ? battles[shownIndex].seconds : 0
+            return ran > 60 && pauses.seconds > 0 ? min(1, pauses.seconds / ran) : nil
+        }
         let ran = replaying ? (waves.last.map { $0.at.timeIntervalSince(battles.first?.began ?? $0.at) } ?? 0) : now.timeIntervalSince(startedAt)
         return ran > 60 && pauses.seconds > 0 ? pauses.seconds / ran : nil
     }

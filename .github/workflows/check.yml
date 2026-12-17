@@ -29,11 +29,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: The agent's types
         run: pnpm --filter @towercollect/agent typecheck
-      # (Under the database's emulator, so that the rules' tests are run and not passed over.)
+      # (Under the database's emulator, so that the rules' tests are run and not passed over. The newest
+      # Firebase CLI, which is what is fetched below, refuses a Java older than 25: since 2026-12-16 at the latest.)
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - name: The agent's tests, with the database's rules
         working-directory: remote/firebase
         run: npx --yes firebase-tools@latest emulators:exec --only auth,database --project towercollect-remote "pnpm --filter @towercollect/agent test"

@@ -916,7 +916,7 @@ func setUpForStats(again: Bool = false) {
     showWaveInfo()
     if let shot = takeShot(), case .waveInfo(let key) = showing(shot.image) {
         if again {
-            pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
+            pipeline.finishTrip(currentTrip, seconds: driver.lastWaveSeconds ?? driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
             pipeline.battleBegins()
             driver.startNextTrip(key)
         } else {
@@ -934,19 +934,24 @@ func setUpForStats(again: Bool = false) {
         // The new battle's table not read: the old battle's trip is ended all the same, and its
         // last wave forgotten. Kept, the new battle's first wave is lower than it, and `newWave`
         // counts the battle `restartBattle` has already counted a second time.
-        pipeline.finishTrip(currentTrip, seconds: driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
+        // (So are the waves let by in it: `waveNow` went on saying the last battle's.)
+        pipeline.finishTrip(currentTrip, seconds: driver.lastWaveSeconds ?? driver.tripSeconds(), passedOver: driver.passedSinceTrip, through: driver.spineWave)
         pipeline.battleBegins()
         lastPanelKey = nil
+        driver.spineWave = nil
+        driver.passedSinceTrip = 0
     }
+    driver.lastWaveSeconds = nil
     let closed = closeModal()
     if seenWave == nil, let tile = closed?.tile, let m = firstMatch(#"Wave\s*(\d+)"#, in: tile.text) { seenWave = Int(m[1]) }
     // The coin multiplier, and the All Coins Bonuses pop-up it opens, while the game is paused.
     readCoinBonusesAtSetUp(closed)
-    if let state = buyingUpgrades { buyAtSetUp(state, again: again, seenWave: seenWave) }
+    // (Cleared before the buying, which reads some: cleared after it, Damage's was read again.)
+    driver.infoReadThisVisit = []
+    if let state = driver.upgrades { upgradesAtSetUp(state, again: again, seenWave: seenWave) }
     // Every card's value, the three tabs read through while the game is paused (TowerStats.swift).
     towerStatsPass()
     // Health and Damage's info pop-ups, read while the game is paused (UpgradeInfoPopUp.swift).
-    driver.infoReadThisVisit = []
     readScheduledInfo()
     // A battle starts at the speed asked for, whatever the last was slowed or raised to (Home.swift).
     startAtChosenSpeed()
@@ -958,6 +963,8 @@ func setUpForStats(again: Bool = false) {
     }
     _ = closeModalQuick()
     noteSpeedOffered(setSpeed(options.gameSpeed), asked: options.gameSpeed)
+    // The wave's length is counted from here: the game stood paused for all of the above.
+    (driver.tripBeganAt, driver.tripHeld) = (Date(), 0)
     home = HomeState()
     say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
     print("")
@@ -1249,6 +1256,7 @@ func findTheWayBack() -> String? {
         nothingKnownSince = nil
         if !seen.onWaveInfo, let tab = seen.tab(stats: false) { tap(tab, purpose: .modal) }
     case .battleEnded:
+        driver.battleSeenOver()
         let box = endBox(seen.words) ?? .game
         var seen = seen
         if box == .tournament, gameStats(seen.words)["rank"] == nil {
@@ -1303,6 +1311,7 @@ func findTheWayBack() -> String? {
         return "The battle was left for the main menu \(Int(WindowGone.patience / 60)) minutes ago and has not been resumed"
     case .mainMenu:
         driver.battleLeftSince = nil
+        driver.battleSeenOver()
         // Seen, not inferred. Twice, so a screen passing through is not taken for the end.
         driver.menuLooks += 1
         guard driver.menuLooks >= 2 else { return nil }

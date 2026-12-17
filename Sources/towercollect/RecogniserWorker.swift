@@ -50,6 +50,9 @@ struct WorkerAnswer: Codable {
 
 struct WorkerFailed: Error, LocalizedError {
     var why: String
+    /// The worker is gone: it did not answer and was ended, or went by itself. The next request starts
+    /// another; the same one is not asked again in its turn (`Recogniser.words`).
+    var gone = false
     var errorDescription: String? { why }
 }
 
@@ -193,12 +196,12 @@ final class RecogniserWorker: @unchecked Sendable {
             // Ended first, which closes its line: the thread above then comes back by itself.
             end()
             ended += 1
-            throw WorkerFailed(why: String(format: "the reading process did not answer for %.0f s: it was ended, and another is started for the next request", patience))
+            throw WorkerFailed(why: String(format: "the reading process did not answer for %.0f s: it was ended, and another is started for the next request", patience), gone: true)
         }
         guard let data = answer, let said = try? JSONDecoder().decode(WorkerAnswer.self, from: data) else {
             end()
             ended += 1
-            throw WorkerFailed(why: "the reading process went away as it was asked: another is started for the next request")
+            throw WorkerFailed(why: "the reading process went away as it was asked: another is started for the next request", gone: true)
         }
         if let why = said.error { throw WorkerFailed(why: why) }
         return said.words.map { Word(text: $0.t, box: CGRect(x: $0.x, y: $0.y, width: $0.w, height: $0.h), confidence: $0.c) }

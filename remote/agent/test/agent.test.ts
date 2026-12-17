@@ -284,6 +284,18 @@ test('a run started in place of the one in hand takes the preset chosen', async 
   await agent.leave();
 });
 
+test('a preset given with a start to the capture in hand is its preset again after a crash', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  await tap('start', { kind: 'battle', tier: 7, upgrades: 'Farm' });
+  const tool = await aTool(socketFile, 'capture', 1);
+  await tap('start', { kind: 'battle', tier: 9, upgrades: 'Push' });
+  await tool.gone();
+  // ./capture starts the tool again with the options of the first start, which said Farm.
+  const again = await aTool(socketFile, 'capture', 2);
+  assert.deepEqual(again.heard.filter((each) => each.name === 'setUpgradePreset').map((each) => each.args?.name), ['Push']);
+  await agent.leave();
+});
+
 test('every start is one command to the tool: the battle asked for, after the battle in hand or in its place', async () => {
   const { agent, tap, socketFile } = await anAgent();
   const tool = await aTool(socketFile, 'capture');
@@ -317,6 +329,16 @@ test('with no capture, a start starts one: the tier asked for, or the battle in 
   const wrong = await tap('start', { kind: 'battle' });
   assert.match(command(wrong).message ?? '', /a tier from 1 to 99/);
   await agent.leave();
+});
+
+test('the game is opened for every start but the battle in hand', async () => {
+  for (const [args, opened] of [[{ kind: 'battle', tier: 7 }, 1], [{ kind: 'tournament' }, 1], [{ kind: 'inHand' }, 0]] as const) {
+    const { agent, machine, tap } = await anAgent();
+    await tap('start', args);
+    assert.equal(machine.captures.length, 1);
+    assert.equal(machine.gameOpened, opened, args.kind);
+    await agent.leave();
+  }
 });
 
 test('the phone is told the presets there are, before any battle', async () => {
@@ -361,6 +383,22 @@ test('a capture attached sends its own presets: the export is not read over it',
   agent.macChanged();
   await pause(5);
   assert.equal(machine.exportAsks, asked);
+  assert.equal(store.at('catalog/cardPreset'), 'Farm');
+  await agent.leave();
+});
+
+test('a card preset gone back to after a capture is told again, though the export says what it said before', async () => {
+  const { agent, store, machine, socketFile } = await anAgent(({ machine }) => {
+    machine.exported = { found: true, refused: false, cardPresets: ['Push', 'Farm'], cardPreset: 'Farm' };
+  });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'catalog', cardPresets: ['Push', 'Farm'], cardPreset: 'Push', upgradePresets: [] });
+  assert.equal(store.at('catalog/cardPreset'), 'Push');
+  await tool.gone();
+  // The player takes Farm again in the game: the export reads as it did when the agent started.
+  agent.toolBuilt();
+  await pause(5);
+  assert.ok(machine.exportAsks > 1);
   assert.equal(store.at('catalog/cardPreset'), 'Farm');
   await agent.leave();
 });
@@ -438,6 +476,23 @@ test('the history asked for while it is being read is read again, and is answere
   assert.equal(await first, null);
   // Those that ask while a reading waits share it.
   assert.equal(third, again);
+  await agent.leave();
+});
+
+test('a history the database cannot hear holds up no later one', async () => {
+  const { agent, store, machine } = await anAgent();
+  const local = (agent as unknown as { local: { get(path: string): unknown } }).local;
+  machine.runs = [runOf('2026-12-08T00-00-00')];
+  // The line drops in the middle of the write, which is then never answered.
+  store.unheard.add('history');
+  const held = agent.refreshHistory();
+  await pause(5);
+  store.reach(false);
+  assert.equal(await Promise.race([held, pause(200).then(() => 'still held')]), null);
+  // With the line down from the start it is not waited for at all, and the Mac app has its runs.
+  machine.runs = [runOf('2026-12-08T00-00-00'), runOf('2026-12-09T19-42-43')];
+  assert.equal(await Promise.race([agent.refreshHistory(true), pause(200).then(() => 'still held')]), null);
+  assert.equal(local.get('history/2026-12-09T19-42-43/id'), '2026-12-09T19-42-43');
   await agent.leave();
 });
 
@@ -593,6 +648,19 @@ test('a capture that cannot be started at all does not end the agent', async () 
   await agent.leave();
 });
 
+test('a capture whose start fails at once is said to have failed, and another can be asked for', async () => {
+  const { agent, machine, store, tap, command } = await anAgent();
+  machine.whyNoCapture = 'ENOSPC: no space left on device';
+  const id = await tap('start', { kind: 'battle', tier: 7 });
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /no space left/);
+  assert.equal(store.at('agent/capture'), 'none');
+  machine.whyNoCapture = null;
+  await tap('start', { kind: 'battle', tier: 7 });
+  assert.equal(machine.captures.length, 1);
+  await agent.leave();
+});
+
 test('what goes on at the phone is logged', async () => {
   const { agent, said, phone, look, leaveGraphs, socketFile } = await anAgent();
   const tool = await aTool(socketFile, 'capture');
@@ -736,6 +804,20 @@ test('a Mac leaves an account that another is at work for, and does not say the 
   assert.equal(store.at('agent/machine'), 'another');
 });
 
+test('a Mac that comes back to find another at work does not say the other has gone', async () => {
+  const { agent, store, elsewhere } = await anAgent();
+  store.reach(false);
+  await store.set('agent', { online: true, machine: 'another', host: 'studio.local', lastSeen: Date.now() });
+  store.reach(true);
+  await pause(5);
+  assert.deepEqual(elsewhere, ['studio.local']);
+  // (What main.ts does of it: the phone link is turned off.)
+  await agent.dropCloud();
+  assert.equal(store.at('agent/online'), true);
+  assert.equal(store.at('agent/machine'), 'another');
+  await agent.leave();
+});
+
 test('while the database is away the run is not written, and is when it is back as it then stands', async () => {
   const { agent, store, said, socketFile } = await anAgent();
   const tool = await aTool(socketFile, 'capture');
@@ -749,6 +831,23 @@ test('while the database is away the run is not written, and is when it is back 
   assert.equal(store.at('status/wave'), 339);
   assert.ok(said.some((line) => /^! database .*the connection is lost/.test(line)));
   assert.ok(said.some((line) => /database {2}connected again after/.test(line)));
+  await agent.leave();
+});
+
+test("the widgets' figures due while the database is away are sent when it is back", async () => {
+  const all = await anAgent();
+  const { agent, store, socketFile } = all;
+  await all.phone(true);
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  store.reach(false);
+  const before = all.pushed.length;
+  await tool.say({ type: 'remoteStatus', status: { ...status, state: 'stopped' } });
+  await tool.gone();
+  assert.equal(all.pushed.length, before);
+  store.reach(true);
+  await pause(10);
+  assert.ok(all.pushed.length > before, 'nothing was sent of the run having stopped');
   await agent.leave();
 });
 
@@ -821,6 +920,23 @@ test('a capture that stops answering is said once, and one the agent started is 
   // The alert was the one: the stop it made itself is not "the capture stopped".
   assert.equal(alerts(/the capture stopped/), 0);
   assert.equal(alerts(/stopped answering/), 1);
+  await tool.gone();
+  await agent.leave();
+});
+
+test('a Mac that slept does not say the capture has stopped answering', async () => {
+  const stallTimes = { silentMs: 200, stuckMs: 2000, restartMs: 5000, stopMs: 60, everyMs: 20 };
+  const { agent, said, socketFile } = await anAgent(() => {}, { stallTimes });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  await tool.say({ type: 'beat', loopAge: 0.2 });
+  // Asleep, the agent looks at nothing either: this process held still is the same to it.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+  await pause(60);
+  assert.ok(!said.some((line) => /stopped answering/.test(line)));
+  // From there it is watched as before.
+  await pause(400);
+  assert.ok(said.some((line) => /stopped answering/.test(line)));
   await tool.gone();
   await agent.leave();
 });

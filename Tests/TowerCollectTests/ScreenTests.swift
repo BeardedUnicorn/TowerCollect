@@ -705,6 +705,23 @@ private func shapes(_ text: String) -> [GlyphShape] { text.map { drawn[String($0
         #expect(recogniser.words(blank, region: nil, level: .accurate) == nil)
         #expect(recogniser.failure != nil)
     }
+
+    /// A worker that hung was ended, and the next request has another: the same one is not asked again.
+    @Test func aWorkerThatHasGoneIsNotAskedAgainOnTheCPU() {
+        final class Calls: @unchecked Sendable { var onCPU: [Bool] = [] }
+        let calls = Calls()
+        let recogniser = Recogniser { _, _, _, onCPU in
+            calls.onCPU.append(onCPU)
+            if calls.onCPU.count == 1 { throw WorkerFailed(why: "did not answer", gone: true) }
+            return []
+        }
+        #expect(recogniser.words(blank, region: nil, level: .accurate) == nil && recogniser.failure != nil)
+        #expect(recogniser.words(blank, region: nil, level: .accurate) != nil && recogniser.failure == nil)
+        #expect(calls.onCPU == [false, false])
+        // One that answered with the recogniser's own failure is, as before.
+        let failing = Recogniser { _, _, _, onCPU in if onCPU { return [] } else { throw WorkerFailed(why: "the model is lost") } }
+        #expect(failing.words(blank, region: nil, level: .accurate) != nil)
+    }
 }
 
 // The recogniser is the program's own: the pictures are read with the others that use it, one at a time.

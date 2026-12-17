@@ -280,8 +280,9 @@ any app. docs/driving.md has the whole of it.
                          first, as --fold-names does. With --dry-run it only prints. No game needed.
   --prune <dir>          Make room in finished runs (a run's folder, or every run under <dir>):
                          the pictures of complete readings are deleted (a panel's that its row
-                         calls complete, a STATS count's but for every 50th wave's). Every
-                         other file stays, with the pictures of incomplete readings and any
+                         calls complete; and, in a run made with --save-all or --keep-all, a
+                         STATS count's but for every 50th wave's: other runs kept only samples
+                         of those, which stay). Every other file stays, with the pictures of incomplete readings and any
                          out/labels.jsonl names. A run pruned cannot be read again (--reread).
   --older-than <age>     With --prune: only runs finished that long ago (7d unless said; 36h).
   --dry-run              With --mend, --fold-names or --prune: only print what would be done.

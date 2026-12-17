@@ -3,8 +3,8 @@ import { macLinkVersion, type PhoneLinkState, type RunSummary, type TournamentSt
 import { Toasts } from '../Toasts';
 import { count, duration, figure } from '../blocks/format';
 import { RemoteContext, type Remote } from '../remote';
-import { Start } from '../screens/Start';
-import { standing } from '../standing';
+import { Start, useRestartKept } from '../screens/Start';
+import { situation, standing } from '../standing';
 import { EmptyState, Icon, Mark, Notice, Switch } from '../ui';
 import { dayOf, whenOf } from './clock';
 import { Dashboard } from './Dashboard';
@@ -229,6 +229,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
   // The screen is left as it was; one asked for by name (the fixture's, a test's) is opened on instead.
   const [kept, keep] = useKept<MacTab>('screen', 'dashboard', (value) => tabs.some((each) => each.id === value));
   const { history } = remote.data;
+  useRestartKept(situation(remote.data).status);
   const [asked, setAsked] = useState<MacTab | null>(initialTab ?? null);
   const tab: MacTab = (asked ?? kept) === 'setup' && !setup ? 'dashboard' : asked ?? kept;
   const setTab = useCallback((next: MacTab) => { setAsked(null); keep(next); }, [keep]);
@@ -274,6 +275,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
   // What the menus ask (the menu bar's View, Run and Help, and the menu bar item's own): each is
   // done as its button in the window would do it. In a browser there are no menus, and the keys do.
   const [keysAsked, setKeysAsked] = useState(0);
+  const keysShown = useRef(0);
   const asks = useRef<(id: string) => void>(() => {});
   asks.current = (id) => {
     const screen = id.startsWith('screen-') ? order.current.find((each) => each.id === id.slice(7)) : undefined;
@@ -307,7 +309,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     body = <Setup state={checks.state} failed={checks.failed} checkedAt={checks.checkedAt} actions={setup} onCheck={() => void checks.check()} onDone={() => setTab('dashboard')} />;
   } else if (!data.link.up && !heard) {
     body = <NoAgent why={why} onSetup={setup ? () => setTab('setup') : undefined} onRetry={onRetry} />;
-  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} keysAsked={keysAsked} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
+  } else if (tab === 'dashboard') body = <Dashboard data={data} viewer={viewer} state={dash} keysAsked={keysAsked} keysShown={keysShown} stale={!data.link.up} onStart={() => setTab('start')} onHistory={() => setTab('history')} />;
   else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier, kind, tab) => <Expect tier={tier} kind={kind} tab={tab} history={history} standing={remote.data.catalog?.tournament} now={Date.now()} />} /></div>;
   else if (tab === 'history') body = <MacHistory known={data.frames.status?.runs?.length} shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else body = <AgentScreen remote={remote} data={data} />;

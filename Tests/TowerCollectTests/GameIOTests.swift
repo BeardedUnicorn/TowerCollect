@@ -179,6 +179,33 @@ extension SharedStateTests {
         #expect((try? parseOptions(["--observe"]))?.observe == true)
     }
 
+    @Test func observingIsTakenWithTheOptionsBeforeAnythingIsTapped() throws {
+        let was = options
+        defer { options = was; observeOnly = false }
+        takeOptions(try parseOptions(["--observe", "--auto-start"]))
+        #expect(options.autoStart && !sendsToGame)
+        takeOptions(Options())
+        #expect(sendsToGame)
+    }
+
+    @Test func aTournamentsBattleThatDoesNothingIsRecordedWithWhatWasSpentOnIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let was = outDir
+        outDir = folder
+        defer { outDir = was; try? FileManager.default.removeItem(atPath: folder) }
+        // A ticket bought, and then the tournament's screen again, whose BATTLE starts nothing.
+        let run = withScriptedGame([look(menu), look(tournament), look(ticket("20")), look(ticket("20")), look(tournament)]) { enterTournament(ticketGems: 50) }
+        #expect(!run.result.done && run.result.message?.contains("bought for 20 gems") == true)
+        let events = try String(contentsOfFile: "\(folder)/events.jsonl", encoding: .utf8).split(separator: "\n").filter { $0.contains("tournamentEntry") }
+        #expect(events.count == 1)
+        #expect(events.first?.contains(#""pressed":true"#) == true && events.first?.contains(#""price":20"#) == true)
+        // With none bought it says what it was, and that BATTLE was pressed.
+        let idle = withScriptedGame([look(menu), look(tournament)]) { enterTournament(ticketGems: 0) }
+        #expect(idle.result.message == "the tournament's BATTLE did nothing" && purposes(idle.taps) == [.menu, .menu, .menu, .menu, .menu])
+    }
+
+
     // MARK: The way back
 
     @Test func theWayBackTapsTheTileOfTheBattleScreenAndNothingOnAScreenItDoesNotKnow() {
@@ -208,6 +235,16 @@ extension SharedStateTests {
         let straight = withScriptedGame([tournamentBox, look(menu)], answering: true) { closeTournamentBox() }
         #expect(straight.result && purposes(straight.taps) == [.close])
     }
+
+    @Test func theMainMenuATournamentsBoxIsLeftForIsKnownToBeShowing() {
+        let before = driver.screenSeen
+        defer { driver.screenSeen = before }
+        driver.screenSeen = .battleEnded
+        _ = withScriptedGame([tournamentBox, look(menu)], answering: true) { closeTournamentBox() }
+        // (What `restartBattle` goes by: at the menu there is no RETRY to tap, or to say was tapped.)
+        #expect(driver.screenSeen == .mainMenu)
+    }
+
 
     @Test func aScreenNotKnownAfterATournamentsBoxIsNotTapped() {
         let unknown = withScriptedGame([tournamentBox, look([("SOMETHING NEW", 0.5, 0.5), ("CONTINUE", 0.5, 0.2)])], answering: true) { closeTournamentBox() }
@@ -382,6 +419,21 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aSpeedThatCouldNotBeReadLeavesTheGameSlowedForDemonModeToBeSetBack() {
+        inABattle {
+            let (demon, chosen, phone, step) = (driver.demon, chosenGameSpeed, speedChosenByPhone, speedStep)
+            defer { (driver.demon, chosenGameSpeed, speedChosenByPhone, speedStep) = (demon, chosen, phone, step) }
+            options.gameSpeed = 1
+            (driver.demon.slowedFrom, driver.demon.slowTries) = (5, 1)
+            var asked = RemoteArgs()
+            asked.speed = 4
+            queueDriverCommand(DriverCommand(name: "setSpeed", args: asked, battle: driver.battles))
+            // The speed control is nowhere in what is read.
+            _ = withScriptedGame([look([("Tier 7", 0.58, 0.45), ("Wave 900", 0.582, 0.432)])], answering: true) { doDriverCommands(at: .battle) }
+            #expect(options.gameSpeed == 1 && driver.demon.slowedFrom == 5 && driver.demon.slowTries == 1)
+        }
+    }
+
     @Test func aCommandDoesNotEndABattleItWasNotSentIn() {
         inABattle {
             var now = RemoteArgs(), next = RemoteArgs()
@@ -462,6 +514,49 @@ extension SharedStateTests {
         #expect(started.taps.filter { $0.purpose == .start }.count == 1)
         #expect(started.taps.dropFirst().allSatisfy { $0.purpose == .speed })
     }
+
+    @Test func aBattleAskedForIsNotStartedByTheRetryOfTheOneThatIsOver() throws {
+        let (was, next, gems, end) = (options, driver.nextTier, driver.nextTournament, driver.endForStart)
+        defer { (options, driver.nextTier, driver.nextTournament, driver.endForStart) = (was, next, gems, end); recogniser.replace() }
+        let box = ended, panel = try screen("upgrade-panel-attack.png")
+        // The box is of words alone; the battle after it is a kept picture, read as it is.
+        recogniser.replace { image, region, level, onCPU in
+            image.width > 1 ? try recogniserWords(image, region: region, level: level, onCPU: onCPU) : box.words
+        }
+        func first(_ asked: (inout Options) -> Void) -> TapRecord? {
+            var given = Options()
+            (given.autoStart, given.autoRestart, given.stats) = (true, true, true)
+            asked(&given)
+            options = given
+            return withScriptedGame([box, panel], answering: true) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }.taps.first
+        }
+        // Another tier: by HOME, and the main menu. With none asked for, auto-restart's own RETRY.
+        let home = first { $0.tier = 11 }
+        #expect(home?.purpose == .menu && home?.across == 0.65)
+        #expect(first { _ in }?.purpose == .retry)
+    }
+
+    @Test func whatOnlyTheMainMenuStartsIsKnownFromTheOptions() {
+        func asked(_ set: (inout Options) -> Void) -> Bool { var given = Options(); given.autoStart = true; set(&given); return battleAskedForByTheMenu(given) }
+        #expect(asked { $0.tier = 11 } && asked { $0.dissonant = "attack" } && asked { $0.tournament = true })
+        #expect(!asked { _ in } && !asked { ($0.tier, $0.autoStart) = (11, false) })
+        // A start after a crash does not start it a second time, but where auto-restart starts another anyway.
+        #expect(!asked { ($0.tier, $0.askedBattleDone) = (11, true) } && asked { ($0.tier, $0.askedBattleDone, $0.autoRestart) = (11, true, true) })
+    }
+
+    @Test func aTournamentEnteredFromADissonantFarmIsNotTakenForABattleFoundInHand() throws {
+        recogniser.replace()
+        let (was, next, end) = (options, driver.nextTier, driver.endForStart)
+        defer { (options, driver.nextTier, driver.endForStart) = (was, next, end); recogniser.replace() }
+        for (kind, queued) in [(BattleKind.usual, false), (.unknown, true)] {
+            options = Options()
+            (options.stats, options.autoStart, options.dissonant, options.startWhen) = (true, true, "attack", "now")
+            (driver.nextTier, driver.endForStart) = (5, false)
+            _ = try withScriptedGame([screen("upgrade-panel-attack.png")], answering: true) { pauseAtOnce(app: "The Tower", folder: "", foreground: false, kind: kind) }
+            #expect(driver.endForStart == queued && driver.nextTier == (queued ? nil : 5))
+        }
+    }
+
 
     // MARK: Buying an upgrade
 

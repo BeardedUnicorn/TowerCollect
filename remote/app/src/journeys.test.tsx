@@ -144,6 +144,25 @@ test('a run started over the one in hand does not claim what it leaves out', () 
   expect(screen.getByText('for the next run')).toBeTruthy();
 });
 
+test('with no capture to say so, a battle the game may be in is not ended without asking', () => {
+  render(<App remote={remote(idle)} initialTab="start" />);
+  fireEvent.click(screen.getByRole('button', { name: 'End it now' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent).toEqual([]);
+  expect(screen.getByText('If the game is in a battle, end it and start a battle on Tier 7?')).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
+  expect(sent[0][1]).toMatchObject({ kind: 'battle', when: 'now' });
+});
+
+test('auto-restart turned off on Live is what Start has for the next run', () => {
+  localStorage.setItem('towercollect.startAutoRestart', '1');
+  // Start was not open while the run went on.
+  render(<App remote={remote({ ...running, status: { ...status, autoRestart: false } })} />).unmount();
+  render(<App remote={remote({ ...idle, status: { ...status, state: 'stopped', autoRestart: true } })} initialTab="start" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent[0][1]).toMatchObject({ on: false });
+});
+
 // MARK: - Live
 
 const panels = { type: 'panels', modeNote: '', notes: [], events: [], thisWave: { chances: [], lines: [], speed: '1', rate: '1', skips: '' }, totals: { none: true, rows: [], note: '' }, lastWaves: { cols: [], rows: [], keep: 'head' } } as unknown as RemoteData['panels'];

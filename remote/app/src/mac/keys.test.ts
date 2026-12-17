@@ -56,6 +56,17 @@ describe('the keys, as the terminal has them', () => {
     expect(viewOf(ui, status)).toBe(1);
   });
 
+  it('a wave stepped to past the oldest is the oldest, and the next step back is a newer one', () => {
+    const { ui } = press(startUi, 'd', ...Array<string>(20).fill(','));
+    expect(ui.detail).toBe(20);
+    // The tool has twelve waves: it shows the oldest, and says so.
+    const held = answered(ui, { ...showOf(ui, status), seq: 7, detail: 11 }, 7);
+    expect(held.detail).toBe(11);
+    expect(press(held, '.').ui.detail).toBe(10);
+    // With no wave's table open the answer opens none.
+    expect(answered(startUi, { ...showOf(startUi, status), seq: 7, detail: 3 }, 7).detail).toBe(-1);
+  });
+
   it('the tool\'s keys are asked of it; q stops nothing here (TestTheKeysThatAreTheCaptureToolsAreSentToIt)', () => {
     const { asked } = press(startUi, 'p', 'u', 'space', 'e', 'q');
     expect(asked.map((each) => each.command ?? each.step)).toEqual(['pause', 'resume', 'replayPause', 'replayEnd']);

@@ -91,10 +91,16 @@ private func sweepObjects(_ path: String, near: Set<Int>) -> [[String: Any]] {
     return lines.compactMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }.filter { $0["sections"] is [String: Any] }
 }
 
-/// A run's file as `--mend` left it, when it did (the same lines, misread figures put right).
+/// A run's file as `--mend` left it, when it did (the same lines, misread figures put right). One with
+/// fewer lines than the run's own was made before the run had ended, and hid all that came after: the run's
+/// own is read.
 private func runFile(_ folder: String, _ name: String) -> String {
-    let mended = "\(folder)/\((name as NSString).deletingPathExtension).mended.jsonl"
-    return FileManager.default.fileExists(atPath: mended) ? mended : "\(folder)/\(name)"
+    let own = "\(folder)/\(name)", mended = "\(folder)/\((name as NSString).deletingPathExtension).mended.jsonl"
+    guard FileManager.default.fileExists(atPath: mended) else { return own }
+    func lines(_ path: String) -> Int {
+        (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe))?.split(separator: 10).count ?? 0
+    }
+    return lines(mended) >= lines(own) ? mended : own
 }
 
 /// A folder's battles, each with its own rows, events and passes. Every line since 2026-12-04 names
@@ -192,9 +198,10 @@ func summariseBattle(_ part: SummaryPart, folder: String, first: Bool, runFacts:
     out["collect"] = kinds("collectMode").last?["mode"] ?? runFacts["collect"] ?? "full"
 
     // Met part way: a folder's first battle that did not start here (a later wave than 1 with no
-    // start seen, or a folder that says it carries on the one before).
+    // start seen, or a folder that says it carries on the one before). One seen to start here is neither,
+    // whatever its folder carries on: the tool started again on an end box begins a battle of its own.
     let started = !kinds("battleStarted").isEmpty
-    let continues = first ? runFacts["continues"] as? String : nil
+    let continues = first && !started ? runFacts["continues"] as? String : nil
     let metPartWay = first && (continues != nil || ((waves.first ?? 1) > 1 && !started))
     out["metPartWay"] = metPartWay
     if let continues = continues { out["continues"] = continues }
@@ -493,6 +500,8 @@ final class SummaryClock: @unchecked Sendable {
     private let lock = NSLock()
     private var lastWritten = Date.distantPast
     private var writing = false
+    /// The summary was asked for while it was being written: it is written once more.
+    private var askedMeanwhile = false
     let every: TimeInterval
     private let queue = DispatchQueue(label: "summary", qos: .background)
 
@@ -503,12 +512,21 @@ final class SummaryClock: @unchecked Sendable {
         guard !folder.isEmpty else { return }
         lock.lock()
         let due = (now || date.timeIntervalSince(lastWritten) >= every) && !writing
+        // (A battle's end is three events in a few seconds, and the first one's writing takes as long: what
+        // the others said was in no summary until the next was due, ten minutes on.)
+        if now, writing { askedMeanwhile = true }
         if due { writing = true; lastWritten = date }
         lock.unlock()
         guard due else { return }
         queue.async { [self] in
-            writeSummary(folder)
-            lock.lock(); writing = false; lock.unlock()
+            var again = true
+            while again {
+                writeSummary(folder)
+                lock.lock()
+                (again, askedMeanwhile) = (askedMeanwhile, false)
+                if !again { writing = false }
+                lock.unlock()
+            }
         }
     }
 

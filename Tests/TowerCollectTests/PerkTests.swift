@@ -608,6 +608,23 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
         // A battle met part way: the bar's count was never all of them.
         #expect(reconcilePerks(barTaken: 1, fromStart: false, picks: picks) == nil)
     }
+
+    // The export is read before the bar has shown its new number twice: the perk is the bar's to count.
+    @Test func aPerkTheBarIsAboutToCountIsNotCountedForIt() throws {
+        let taken = [PerkPick(wave: 193, perk: 10), PerkPick(wave: 300, perk: 41)]
+        #expect(reconcilePerks(barTaken: 1, fromStart: true, picks: taken, next: 300) == nil)
+        // Once the bar has gone on, one it missed is said.
+        #expect(reconcilePerks(barTaken: 1, fromStart: true, picks: taken, next: 450)?.exportTaken == 2)
+        // The twelve at wave 1350 are, with the one after them counted.
+        #expect(try #require(reconcilePerks(barTaken: 10, fromStart: true, picks: picks, next: 1458)).exportTaken == 21)
+    }
+
+    @Test func aChoiceLeftInPartIsOpenedAgainInTenMinutes() {
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(perkChoiceAgain(picked: 0, waiting: true, at: now) == now.addingTimeInterval(600))
+        #expect(perkChoiceAgain(picked: 1, waiting: true, at: now) == now.addingTimeInterval(600))
+        #expect(perkChoiceAgain(picked: 2, waiting: false, at: now) == nil)
+    }
 }
 
 // It reads through the recogniser in use, which other tests replace: it runs with them, one at a time.

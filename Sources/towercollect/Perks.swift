@@ -425,8 +425,11 @@ struct PerkReconcile: Sendable, Equatable {
 
 /// What the export's picks say the bar missed, or nil when they say nothing new: the battle was
 /// not watched from its start (the bar's count is then not all of them), or the export lists no
-/// more than the bar has counted (it may be older than the bar's last read).
-func reconcilePerks(barTaken: Int, fromStart: Bool, picks: [PerkPick]) -> PerkReconcile? {
+/// more than the bar has counted (it may be older than the bar's last read). `next` is the wave the bar
+/// says the next perk comes at: one taken there or after is the bar's still to count, once its new number
+/// has been read twice. (Counted here as well, it was counted twice, and every count after it was one high.)
+func reconcilePerks(barTaken: Int, fromStart: Bool, picks: [PerkPick], next: Int? = nil) -> PerkReconcile? {
+    let picks = picks.filter { pick in next.map { (pick.wave ?? 0) < $0 } ?? true }
     guard fromStart, picks.count > barTaken else { return nil }
     var crowded: [(wave: Int, perks: [Int])] = []
     for pick in picks {
@@ -439,7 +442,7 @@ func reconcilePerks(barTaken: Int, fromStart: Bool, picks: [PerkPick]) -> PerkRe
 /// An export of the battle under way has been read: when it lists perks the bar did not count,
 /// that is said and recorded (`perksReconciled`), and the bar's count becomes the export's.
 func reconcilePerks(with export: GameExport) {
-    guard let found = reconcilePerks(barTaken: driver.perks.bar.taken, fromStart: driver.perks.bar.fromStart, picks: export.perksPicked) else { return }
+    guard let found = reconcilePerks(barTaken: driver.perks.bar.taken, fromStart: driver.perks.bar.fromStart, picks: export.perksPicked, next: driver.perks.bar.next) else { return }
     let catalog = perkCatalog()
     driver.perks.bar.taken = found.exportTaken
     recordEvent("perksReconciled", found.fields(catalog))
@@ -973,6 +976,11 @@ func readPerksDuringRun(home: Bool = false) {
     }
 }
 
+/// When a choice of perks may be opened again: ten minutes after one the player left unpicked, all of it
+/// or a part (another perk waits behind the one picked), and at once when nothing is left of it. (With one
+/// picked and one left it was opened again at once, and the game stood for five minutes more.)
+func perkChoiceAgain(picked: Int, waiting: Bool, at now: Date) -> Date? { picked == 0 || waiting ? now.addingTimeInterval(600) : nil }
+
 /// The bar says "New Perk" (Auto Pick Perks is off): a wave is some eight seconds at x5 and the
 /// modal opens for each wave's cycle, so the player can hardly get at the choice. From home the
 /// game is paused and the bar tapped, which opens the choice; then the tool waits, clicking nothing,
@@ -1072,8 +1080,8 @@ func offerPerkChoice(home: Bool = false) {
         print(timePrefix(stamp()) + warning("perks: the choice would not close. It is left as it is and not opened again this run."))
         return
     }
+    driver.perks.choiceNotBefore = perkChoiceAgain(picked: picked, waiting: waiting(now), at: Date())
     if picked == 0 {
-        driver.perks.choiceNotBefore = Date().addingTimeInterval(600)
         print(timePrefix(stamp()) + warning("no perk was picked in \(Int(waited)) s: the capture carries on, and the choice is opened again in ten minutes if the bar still says New Perk."))
         return
     }

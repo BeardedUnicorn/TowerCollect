@@ -172,7 +172,8 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
                 cash -= cost
                 spent += cost
                 gained[buy.key, default: 0] += count
-                levels.bought(buy.key, levels: count, at: moment)
+                // (After the export of the same wave, as in a battle: at its very time they were taken to be in it.)
+                levels.bought(buy.key, levels: count, at: moment.addingTimeInterval(0.001))
                 bought += count
             }
             if !plan.buys.isEmpty {

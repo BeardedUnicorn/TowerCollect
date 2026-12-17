@@ -185,7 +185,7 @@ extension CaptureModel {
         if passed > 0 { waveFacts.append(span("\(passed) passed over", "muted")) }
         let unread = unreadThisBattle
         if unread > 0 { waveFacts.append(span("\(unread) shown and not read", "warn")) }
-        if let share = pausedShare { waveFacts.append(span(String(format: "paused %.0f%% of the run", 100 * share), share > 0.2 ? "warn" : "muted")) }
+        if let share = pausedShare { waveFacts.append(span(String(format: "paused %.0f%% of the \(showsBattleInHand ? "run" : "battle")", 100 * share), share > 0.2 ? "warn" : "muted")) }
 
         var last: DashFactLine
         // The cash and coins as the top left of the screen shows them, read on every look (Cash.swift).
@@ -848,7 +848,7 @@ extension CaptureModel {
                 : told ? "every wave the game showed has a row" + (passed > 0 ? ", but for those passed over" : "") : "", unread > 0 ? "warn" : "good"),
             .line("the game paused for the tool: \(pauses.sweeps) sweep\(pauses.sweeps == 1 ? "" : "s") of STATS, \(ageText(pauses.sweepSeconds))"
                 + " · \(pauses.visits) visit\(pauses.visits == 1 ? "" : "s") to the upgrade panel, \(ageText(pauses.visitSeconds))"
-                + (pausedShare.map { String(format: " · %.0f%% of the run", 100 * $0) } ?? "")),
+                + (pausedShare.map { String(format: " · %.0f%% of the \(showsBattleInHand ? "run" : "battle")", 100 * $0) } ?? "")),
         ]
         if let free = next.freeGB {
             out.append(.line(String(format: "disk: %.1f GB free", free) + (next.folderMB.map { String(format: " · this run's folder holds %.0f MB", $0) } ?? ""),

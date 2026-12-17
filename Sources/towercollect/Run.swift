@@ -351,14 +351,12 @@ func runStats() -> Never {
     if let asked = options.upgrades { driver.upgrades = startUpgrades(asked) }
     // (Switched off from the phone while the battle was waited for, it stays off.)
     remoteFacts.withLock { $0.buying = buyingUpgrades != nil }
-    // --observe: the run goes through every step, and sends the game nothing (GameIO.swift).
-    observeOnly = options.observe
+    // --observe: the run goes through every step, and sends the game nothing (GameIO.swift, `takeOptions`).
     if observeOnly {
         print(timePrefix(stamp()) + paint("observing: nothing is sent to the game. Each tap the run would make is written to taps.jsonl as not sent; the game does not answer them, so what is seen is what the tool would do first on each screen.", .bold, .cyan))
     }
-    // Before anything is tapped: room on the disk, a recogniser that answers, and the game as
-    // the tool last saw it (StartCheck.swift).
-    checkBeforeDriving()
+    // What was looked at before anything was tapped (`runAll`), in the run's record.
+    recordStartCheck()
     if !options.noSetup { setUpForStats() }
     // The account the battle is played with: the game's export, copied as it stands.
     keepExport(.start)
@@ -490,7 +488,16 @@ func runStats() -> Never {
         if !stopRequested { endForStartIfAsked(at: .battle) }
         // A Mac that slept since the last look: the game is where it was left, paused or not.
         // (After a pause of the player's own the game is theirs: the clocks are only read.)
-        if let asleep = sleepWatch.slept(), !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
+        let slept = sleepWatch.slept()
+        // Time asleep, or stood paused for the player, is none a window or a battle was waited for: one
+        // gone before it is given its ten minutes again. And what the Mac slept of a pause is none of the
+        // wave's: the pause is measured awake (`AwakeClock`).
+        if playerPaused || slept != nil {
+            windowGoneSince = nil
+            driver.battleLeftSince = nil
+        }
+        if playerPaused, let asleep = slept { driver.stoodForPlayer(asleep) }
+        if let asleep = slept, !playerPaused, !stopRequested, recogniser.failure == nil, findWindow(owner: options.app) != nil {
             autoreleasepool { afterWake(slept: asleep) }
         }
         let started = Date()
@@ -739,7 +746,11 @@ func sayClosingSummary() {
 func runAll() {
     // This thread works the game: its reads go to the recogniser before the lanes' (`RecognitionGate`).
     RecognitionPriority.mark(.driver)
-    // First, before anything slow: a driven run pauses the game the moment it can.
+    // Before anything is tapped: room on the disk, a recogniser that answers, and the game as the tool last
+    // saw it (StartCheck.swift). (Until 2026-12-16 it came after the pause at once, which had by then
+    // paused the battle in hand, or started one, for a run that was then refused.)
+    if options.stats { checkBeforeDriving() }
+    // Then, before anything slow: a driven run pauses the game the moment it can.
     if options.stats, !options.noSetup {
         pauseAtOnce(app: options.app, folder: outDir, foreground: options.foregroundClicks)
         // Asked to stop while it was still waiting for a battle.
@@ -824,9 +835,21 @@ func checkCapture() {
     }
 }
 
+/// The options are the program's from here on. --observe is taken with them, before anything can send the
+/// game a click: it was taken as the loop began, and the pause at once before that (`pauseAtOnce`) paused
+/// the live game, and with --auto-start would have started a battle in it.
+func takeOptions(_ asked: Options) {
+    options = asked
+    observeOnly = asked.observe
+}
+
 /// The program, start to finish: the option decides the mode.
 func runMain() -> Never {
     launched = Date()
+    // `./capture` runs the tool in the background, and a shell starts such a program with Ctrl-C ignored:
+    // until a run sets its own handler (`watchForInterrupt`) it ends the program, as it does any other. (A
+    // --prune, a --mend or a --reread could not be stopped from the keyboard until 2026-12-16.)
+    signal(SIGINT, SIG_DFL)
     // The reading process of a capture (RecogniserWorker.swift): it answers requests, and nothing else.
     if CommandLine.arguments.dropFirst().first == "--recogniser-worker" { runRecogniserWorker() }
     // However the program ends, the learned drawings and kept pictures still being written are
@@ -836,7 +859,7 @@ func runMain() -> Never {
         pictureWriter.drain()
         recogniserWorker?.stop()
     }
-    options = parseOptions()
+    takeOptions(parseOptions())
 
     if let folder = options.buildTemplates {
         buildTemplates(from: folder)

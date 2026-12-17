@@ -689,7 +689,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
     var gemsBefore: Int? = nil, league: String? = nil, timeLeft: String? = nil
     var unknown: Look? = nil
     var opened = 0, pressed = 0, claimed = 0, started = 0, played = 0
-    var bought: Int? = nil
+    var bought: Int? = nil, didNothing = false
     func leave(_ seen: Look) {
         if let back = tournamentReturnButton(in: seen.words) { tap(seen.point(back), wait: 1.0, purpose: .menu) }
     }
@@ -781,7 +781,13 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             league = league ?? tournamentScreenLeague(in: seen.words)
             timeLeft = timeLeft ?? tournamentTimeLeft(in: seen.words)
             guard let battle = tournamentBattleButton(in: seen.words), pressed < 3 else {
-                if pressed >= 3 { leave(seen); return .failed("the tournament's BATTLE did nothing") }
+                // (Recorded below with what was pressed and bought: left from here it was said to nobody, and
+                // a start after a crash would have entered again, and bought another ticket.)
+                if pressed >= 3 {
+                    didNothing = true
+                    leave(seen)
+                    break
+                }
                 pause(0.5)
                 continue
             }
@@ -822,6 +828,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
     }
     recordEvent("tournamentEntry", fields)
     if let price = bought { return .failed("a ticket was bought for \(price) gems, but the battle was not seen to start\(stoodOn)") }
+    if didNothing { return .failed("the tournament's BATTLE did nothing") }
     return .failed("the tournament could not be entered from the main menu\(stoodOn)")
 }
 
@@ -837,7 +844,11 @@ func closeTournamentBox() -> Bool {
     var last: Look? = nil
     for _ in 0..<12 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
-        if seen.screen == .mainMenu { return true }
+        if seen.screen == .mainMenu {
+            // (Known to be there: else the next battle was said to be begun by a RETRY nobody tapped.)
+            sawScreen(.mainMenu)
+            return true
+        }
         // ROUND STATS left open over the box hides its OK.
         if closePopUp(seen) { continue }
         last = seen

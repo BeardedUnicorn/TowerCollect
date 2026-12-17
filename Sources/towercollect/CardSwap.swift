@@ -322,8 +322,9 @@ private func put(_ name: String, inUse wanted: Bool, preset: String, catalog: Ca
 
 /// With the Cards screen showing: one card out and the other in. `expected` is the preset that should
 /// be in use (nil: the one that is). Nothing is tapped until both cards have been seen as they should
-/// be. `keep` writes the swap down as it goes (`CardsSwapped`), before the first tap.
-func swapCards(_ order: CardSwapOrder, expected: String?, wave: Int?, catalog: CardCatalog, keep: (CardsSwapped?) -> Bool) -> CardSwapResult {
+/// be. `keep` writes the swap down as it goes (`CardsSwapped`), before the first tap. `begun` is whether a
+/// swap of these cards was left half made: only then is a slot filled with neither of them in use.
+func swapCards(_ order: CardSwapOrder, expected: String?, wave: Int?, catalog: CardCatalog, begun: Bool, keep: (CardsSwapped?) -> Bool) -> CardSwapResult {
     var screen: CardsScreen? = nil
     for _ in 0..<4 where screen?.preset == nil && !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
@@ -345,6 +346,9 @@ func swapCards(_ order: CardSwapOrder, expected: String?, wave: Int?, catalog: C
         _ = keep(kept)
         return CardSwapResult(end: .swapped, preset: preset)
     }
+    // (The card to go was never there, and no slot is known to be empty: the preset would have been given a
+    // card it did not have, and after the battle the other as well.)
+    guard outIn || begun else { return CardSwapResult(end: .unchanged, why: "\(order.out) is not among the cards in use", preset: preset) }
     if outIn {
         guard keep(kept) else { return CardSwapResult(end: .unchanged, why: "the swap could not be written down, to be put back after the battle", preset: preset) }
         guard put(order.out, inUse: false, preset: preset, catalog: catalog) else {
@@ -386,10 +390,11 @@ private func noBossAlive() -> Bool? {
 
 /// With the game paused on the battle screen: the swap, from the menu to the battle screen again. A
 /// slot left empty is tried once more from the battle screen, for the list may have been lost and not
-/// the game.
-func swapCardsPaused(_ order: CardSwapOrder, expected: String?, wave: Int?, catalog: CardCatalog, keep: (CardsSwapped?) -> Bool) -> CardSwapResult {
+/// the game. `begun`: as `swapCards` has it, by the swap kept in the file unless it is said.
+func swapCardsPaused(_ order: CardSwapOrder, expected: String?, wave: Int?, catalog: CardCatalog, begun: Bool? = nil, keep: (CardsSwapped?) -> Bool) -> CardSwapResult {
     guard let clear = noBossAlive() else { return CardSwapResult(end: .unchanged, why: "the battle screen was not showing") }
     guard clear else { return CardSwapResult(end: .boss) }
+    let begun = begun ?? cardsSwapped().map { !$0.whole && $0.out == order.out && $0.put == order.put } ?? false
     var result = CardSwapResult(end: .unchanged)
     for round in 0..<2 where !stopRequested {
         guard let menu = openGameMenu(), exitBattleButton(in: menu.words) != nil else {
@@ -398,7 +403,7 @@ func swapCardsPaused(_ order: CardSwapOrder, expected: String?, wave: Int?, cata
             return result
         }
         if openBattleCards(from: menu) != nil {
-            let tried = swapCards(order, expected: expected, wave: wave, catalog: catalog, keep: keep)
+            let tried = swapCards(order, expected: expected, wave: wave, catalog: catalog, begun: begun || round > 0, keep: keep)
             // (Not read the second time: the slot the first left is empty still, as far as is known.)
             if round == 0 || tried.end != .unread { result = tried }
             if result.end == .unread { result.end = .unchanged }
@@ -600,7 +605,7 @@ func cardSwapOnce(_ order: CardSwapOrder) -> Never {
     if let why = order.refusal(catalog) { fail("--card-swap: \(why).") }
     let (goOn, found) = pausedForAMode("--card-swap", .clear)
     let began = Date()
-    let result = swapCardsPaused(order, expected: nil, wave: nil, catalog: catalog, keep: { _ in true })
+    let result = swapCardsPaused(order, expected: nil, wave: nil, catalog: catalog, begun: true, keep: { _ in true })
     let seconds = String(format: "%.0f s", Date().timeIntervalSince(began))
     say("\(order.out) for \(order.put)" + (result.preset.map { " in \($0)" } ?? "") + ": \(result.end.rawValue)" + (result.why.map { " (\($0))" } ?? "") + ", in \(seconds).")
     if result.stuck {
