@@ -2,7 +2,7 @@
 // a Dissonant run of a tab would give. Read from the game's export on the Mac with TheTowerSDK (`account.ts` at the
 // root, by way of the agent); nothing is worked out here but how long is left.
 
-import { paybackWords, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from '@towercollect/protocol/account';
+import { noLabLeft, paybackWords, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from '@towercollect/protocol/account';
 import type { DissonantChoice } from '@towercollect/protocol';
 import type { ReactNode } from 'react';
 import { count, duration, figure } from './blocks/format';
@@ -25,8 +25,6 @@ export function labsStand(labs: AccountLab[], now: number): string {
   return Number.isFinite(next) ? `next in ${left(next - now)}` : `${labs.length} at work`;
 }
 
-/// How far ahead the plan looks (`account.ts`): a slot that comes free later has nothing said of it.
-const planAheadMs = 14 * 24 * 3_600_000;
 const month = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /// What is worth most in a slot once it is free: what it costs, and how soon it has made up for it. The
@@ -40,9 +38,8 @@ function Then({ lab, plan, account }: { lab: AccountLab; plan: AccountPlannedLab
       </small>
     );
   }
-  // (An agent from before the plan says nothing of it, and nor does one with nothing to rank.)
-  if (!account.labPlan || (lab.endsAt ?? 0) > account.exportedAt + planAheadMs) return null;
-  return <small className="then">no lab is left for it that pays back within {slowDays} days</small>;
+  const none = noLabLeft(account, lab);
+  return none && <small className="then">{none}</small>;
 }
 
 /// Each slot: what it is at work on, how long is left, and what follows.

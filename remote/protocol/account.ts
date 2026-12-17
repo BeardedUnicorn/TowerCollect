@@ -100,6 +100,16 @@ export function paybackWords(days: number | null | undefined): string {
   return `paid back ${whole.toLocaleString('en-US')} ${whole === 1 ? 'day' : 'days'} after it finishes`;
 }
 
+/// How far ahead the plan looks (`account.ts`).
+const planAheadMs = 14 * 24 * 60 * 60_000;
+
+/// What is said of a slot the plan has nothing for, or null where that is not known: from an agent of before the
+/// plan, and of a slot that comes free after the days it looks ahead.
+export function noLabLeft(account: Account, lab: AccountLab): string | null {
+  if (!account.labPlan || account.labPlan.some((each) => each.slot === lab.slot) || (lab.endsAt ?? 0) > account.exportedAt + planAheadMs) return null;
+  return `no lab is left for it that pays back within ${slowDays} days`;
+}
+
 /// A lab of the plan in a line: "Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes".
 const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${paybackWords(lab.paybackDays)}`;
 

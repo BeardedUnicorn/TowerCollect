@@ -2,7 +2,7 @@
 // most in its slot then, the lab speed-ups ending, and the tournament. From the game's export and the history,
 // with nothing drawn here, for the Mac's Upcoming screen.
 
-import { paybackWords, type Account } from '@towercollect/protocol/account';
+import { noLabLeft, paybackWords, type Account } from '@towercollect/protocol/account';
 import { tournamentNow } from '@towercollect/protocol/tournament';
 import type { TournamentStanding } from '@towercollect/protocol';
 import { count, figure } from './blocks/format';
@@ -26,10 +26,10 @@ export function comingUp({ account, battle, standing, now }: {
   for (const lab of account?.labs ?? []) {
     if (!lab.name) continue;
     if (lab.endsAt != null) {
-      const plan = account!.labPlan?.find((each) => each.slot === lab.slot);
+      const plan = account!.labPlan?.find((each) => each.slot === lab.slot), none = noLabLeft(account!, lab);
       coming.push({
         at: lab.endsAt, kind: 'lab', title: `${lab.name} ${lab.level ?? ''} is done`.replace('  ', ' '),
-        detail: plan ? `then ${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${paybackWords(plan.paybackDays)}` : `slot ${lab.slot} is free`,
+        detail: plan ? `then ${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${paybackWords(plan.paybackDays)}` : `slot ${lab.slot} is free${none ? `: ${none}` : ''}`,
       });
     }
     if (lab.boost && lab.boostEndsAt != null) coming.push({ at: lab.boostEndsAt, kind: 'boost', title: `The x${lab.boost} in slot ${lab.slot} ends`, ...(lab.endsAt == null || lab.endsAt > lab.boostEndsAt ? { detail: `on ${lab.name}` } : {}) });

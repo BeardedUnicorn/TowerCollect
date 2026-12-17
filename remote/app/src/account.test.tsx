@@ -187,6 +187,10 @@ test('what is coming up is in the order it comes, for seven days, and without wh
   expect(coming.map((each) => each.at)).toEqual([...coming.map((each) => each.at)].sort((a, b) => a - b));
   expect(coming[0]).toMatchObject({ kind: 'battle', title: 'Tier 7 battle ends', about: true });
   expect(coming.find((each) => each.title === 'Golden Tower Bonus 18 is done')?.detail).toBe('then Golden Tower Bonus 19: have 5.97B coins ready, paid back 6 days after it finishes');
+  // A slot with no quick lab left for it is said in the words it has under Labs; one nothing is known of, only to be free.
+  expect(coming.find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free: no lab is left for it that pays back within 30 days');
+  const unplanned = { ...planned, labPlan: undefined };
+  expect(comingUp({ account: unplanned, now }).find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free');
   expect(coming.filter((each) => each.kind === 'tournament')).toHaveLength(1);
   // The x3 ended an hour ago; a lab done in eight days is for next week.
   expect(coming.filter((each) => each.kind === 'boost').map((each) => each.title)).toEqual(['The x2 in slot 1 ends']);
