@@ -230,6 +230,11 @@ or stops the agent and quits. While the phone link is off the Mac app gives the 
 itself, in the Notification Center: a battle ended, the capture stopped, text recognition out and
 back again (each once an outage, however often the tool is started again inside it, as on the phone).
 
+**What is usual.** The dashboard sets coins an hour beside what battles of the same tier, kind and cards had come to at
+the same wave; History sets a run beside those before it on its tier; and Start says what to expect. Each is the
+middle one of the last seven (since 2026-12-17), or of as many as there are, so it goes with the farm as it earns more. A run with under
+ten minutes of battle is left out. The best wave is of every run there is.
+
 **All time.** The Mac app's History has a second view beside its runs (Runs, All time at its
 top): all of them together by the day, for 14, 30 or 90 days or as far back as they go. It is for
 three questions. What is the farm earning, and is that going up: the coins and the cells earned

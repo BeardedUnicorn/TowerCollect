@@ -49,7 +49,7 @@ describe('the Mac app\'s history', () => {
     expect(picked()).toBe(rows[4]);
   });
 
-  it('lists a tier alone, and sets the run picked beside the others on its tier', () => {
+  it('lists a tier alone, and sets the run picked beside those before it on its tier', () => {
     // Three finished runs on Tier 7, one of them earning twice the others; two on Tier 9.
     const at = (day: number) => Date.UTC(2026, 11, day, 8);
     const on = (id: string, tier: number, coins: number, day: number): RunSummary => ({ id, folders: [id], started: at(day), lastAt: at(day) + 3_600_000, restarts: 0, live: false, battles: [{ ...battle(1, 1000, coins), tier }] });
@@ -67,12 +67,12 @@ describe('the Mac app\'s history', () => {
     // The newest of them is picked: it earned twice what the other two did.
     const detail = within(screen.getByLabelText('the run picked'));
     expect(detail.getAllByText('▲ 100% vs Tier 7').length).toBeGreaterThan(0);
-    expect(detail.getByText(/beside 2 other runs on Tier 7/)).toBeTruthy();
+    expect(detail.getByText(/beside the 2 runs before it on Tier 7/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'the tier listed' })).getByRole('button', { name: 'All' }));
     expect(rows().length).toBe(5);
   });
 
-  it('sets a run beside the others of its kind: a Dissonant run, a tournament', () => {
+  it('sets a run beside those of its kind: a Dissonant run, a tournament', () => {
     const at = (day: number) => Date.UTC(2026, 10, day, 8);
     const of = (id: string, day: number, more: object, wave = 2000): RunSummary => ({ id, folders: [id], started: at(day), lastAt: at(day) + 4 * 3_600_000, restarts: 0, live: false, battles: [{ ...battle(1, wave, 1000), began: at(day), ...more }] });
     const kinds = [
@@ -84,9 +84,9 @@ describe('the Mac app\'s history', () => {
     render(<RemoteContext.Provider value={given}><MacHistory shown={null} onOpen={() => {}} /></RemoteContext.Provider>);
     const rows = within(screen.getByRole('list', { name: 'runs' })).getAllByRole('button');
     const detail = () => screen.getByLabelText('the run picked');
-    // The Dissonant run without Utility has one other like it: not the one without Attack, nor the usual battle.
+    // The Dissonant run without Utility has one like it before it: not the one without Attack, nor the usual battle.
     expect(rows[0].textContent).toContain('Dissonant Tier 7');
-    expect(detail().textContent).toContain('beside 1 other Dissonant run on Tier 7 without Utility');
+    expect(detail().textContent).toContain('beside the Dissonant run before it on Tier 7 without Utility');
     fireEvent.click(rows[3]);
     expect(detail().textContent).not.toContain('beside');
     // A tournament has its rank and its wave, and the best of each.

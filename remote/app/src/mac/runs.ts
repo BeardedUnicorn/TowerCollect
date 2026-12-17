@@ -46,11 +46,14 @@ export function battleTimeOf(run: RunSummary): number {
   return run.battles.reduce((sum, battle) => sum + (gameLength(battle.realTime) ?? Math.max(0, battle.lastAt - battle.began)), 0);
 }
 
+/// Whether a run is long enough to say what its tier earns.
+const longEnough = (run: RunSummary) => (battleTimeOf(run) || lengthOf(run)) >= shortRunMs;
+
 /// Coins an hour of real time over the run's battles, or null where it has no coins or is too short.
 export function perHourOf(run: RunSummary): number | null {
   const coins = coinsOf(run);
   const length = battleTimeOf(run) || lengthOf(run);
-  return coins == null || length < shortRunMs ? null : coins / (length / hourMs);
+  return coins == null || !longEnough(run) ? null : coins / (length / hourMs);
 }
 
 /// The run being captured, as the capture says it stands now: the history is written every few
@@ -117,22 +120,39 @@ export function kindWords(kind: Kind, tier: number | null, how: 'full' | 'plain'
   return ['Dissonant', on, how === 'full' && kind.tab ? `without ${tabName(kind.tab)}` : ''].filter(Boolean).join(' ');
 }
 
+/// How many of the newest a "usual" figure is of. Until 2026-12-17 it was the mean of every one ever
+/// recorded: the Tier 7 farm had gone from some 2B coins an hour to 7B in a week, and at wave 2,700 the
+/// usual was still 2.36B, where the last five battles' middle one was 4.09B. Every ordinary run stood well over it.
+export const usualOf = 7;
+
+/// The middle one of some figures (between the two in the middle, where they are even), or null with
+/// none. The middle and not the mean: two like runs can differ two- or threefold by their perks.
+export function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/// `runs` is how many the figures are the middle of: none (and no figure) where every run was too
+/// short to say. The best wave is of every run there is.
 export interface Usual { runs: number; perHour: number | null; coins: number | null; cells: number | null; gems: number | null; length: number | null; bestWave: number; bestAt: number | null; lastAt: number }
 
-const mean = (values: number[]) => (values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length);
-
-/// What the finished runs of one kind on a tier come to, taken together; null where there is none.
-/// `kind` is a usual battle unless said. `except` is a run left out (the one being compared with
-/// the rest).
-export function usualOn(history: RunSummary[], tier: number | null, { kind = { kind: 'battle' }, except }: { kind?: Kind; except?: string } = {}): Usual | null {
+/// What a run of one kind on a tier usually comes to: the middle one of the newest finished runs
+/// (`usualOf`) with ten minutes of battle or more. Null where there is no run at all. `kind` is a
+/// usual battle unless said. `except` is a run left out (the one being compared with the rest), and
+/// `before` has only runs begun before that moment make the figures, so that a run of last week is
+/// set beside those that went before it and not beside this week's.
+export function usualOn(history: RunSummary[], tier: number | null, { kind = { kind: 'battle' }, except, before }: { kind?: Kind; except?: string; before?: number } = {}): Usual | null {
   if (tier == null || kind.kind === 'tournament') return null;
   const runs = history.filter((run) => !run.live && run.id !== except && tierOf(run) === tier && !run.battles.some((battle) => battle.tournament) && isOf(run, kind));
   if (runs.length === 0) return null;
   const best = runs.reduce((most, run) => (bestWaveOf(run) > bestWaveOf(most) ? run : most));
-  const numbers = <T,>(of: (run: RunSummary) => T | null) => runs.map(of).filter((value): value is T => value != null) as number[];
+  const newest = runs.filter((run) => longEnough(run) && (before == null || run.started < before))
+    .sort((a, b) => b.started - a.started).slice(0, usualOf);
+  const middle = (of: (run: RunSummary) => number | null) => median(newest.map(of).filter((value): value is number => value != null));
   return {
-    runs: runs.length,
-    perHour: mean(numbers(perHourOf)), coins: mean(numbers(coinsOf)), cells: mean(runs.map(cellsOf)), gems: mean(runs.map(gemsOf)), length: mean(runs.map(lengthOf)),
+    runs: newest.length,
+    perHour: middle(perHourOf), coins: middle(coinsOf), cells: middle(cellsOf), gems: middle(gemsOf), length: middle(lengthOf),
     bestWave: bestWaveOf(best), bestAt: bestWaveOf(best) > 0 ? best.started : null,
     lastAt: runs.reduce((latest, run) => Math.max(latest, run.started), 0),
   };
@@ -157,18 +177,20 @@ export function perHourAt(battle: Pick<BattleSummary, 'course'>, wave: number): 
 export interface UsualAt { battles: number; perHour: number }
 
 /// What the battles of one tier, kind and card preset had come to, in coins an hour, by `wave`:
-/// the mean over every one that reached it. The battle in hand (the last of the run being
-/// captured) is left out; the earlier battles of its run count. Null where none has been at the
-/// wave, or the cards in use are not known.
+/// the middle one of the newest (`usualOf`) that reached it. The battle in hand (the last of the run
+/// being captured) is left out; the earlier battles of its run count. Null where none has been at
+/// the wave, or the cards in use are not known.
 export function usualAt(history: RunSummary[], { tier, kind, cardPreset, wave }: {
   tier: number | null | undefined; kind: Kind; cardPreset: string | null | undefined; wave: number | null | undefined;
 }): UsualAt | null {
   if (tier == null || wave == null || !cardPreset) return null;
   const rates = history.flatMap((run) => (run.live ? run.battles.slice(0, -1) : run.battles))
     .filter((battle) => battle.tier === tier && battle.cardPreset === cardPreset && sameKind(kindOfBattle(battle), kind))
+    .sort((a, b) => b.began - a.began)
     .map((battle) => perHourAt(battle, wave))
-    .filter((rate): rate is number => rate != null);
-  return rates.length === 0 ? null : { battles: rates.length, perHour: mean(rates)! };
+    .filter((rate): rate is number => rate != null)
+    .slice(0, usualOf);
+  return rates.length === 0 ? null : { battles: rates.length, perHour: median(rates)! };
 }
 
 export interface Difference { text: string; tone: 'good' | 'warn' | 'idle'; percent: number }

@@ -92,7 +92,7 @@ function RunByRun({ runs, picked, onPick, now }: { runs: RunSummary[]; picked: s
 /// A figure's difference from what is usual of its kind on its tier, under the figure.
 function Beside({ difference, tier, kind, plain }: { difference: Difference | null; tier: number | null; kind: Kind; plain?: boolean }) {
   if (!difference || tier == null) return null;
-  return <span className={'beside ' + (plain ? 'idle' : difference.tone)} title={`Beside the other runs on ${kindWords(kind, tier)}`}>{difference.text} vs {kindWords(kind, tier, 'short')}</span>;
+  return <span className={'beside ' + (plain ? 'idle' : difference.tone)} title={`Beside the middle one of the runs before it on ${kindWords(kind, tier)}`}>{difference.text} vs {kindWords(kind, tier, 'short')}</span>;
 }
 
 function RunDetail({ run, shown, onOpen, history, standing, listed, onPick, now }: {
@@ -103,17 +103,17 @@ function RunDetail({ run, shown, onOpen, history, standing, listed, onPick, now 
   const tiers = new Set(run.battles.map((battle) => battle.tier)).size > 1;
   const coins = coinsOf(run), cells = cellsOf(run), gems = gemsOf(run), perHour = perHourOf(run);
   const tier = tierOf(run);
-  // What the other finished runs on its tier came to. A run still going is not set beside them
-  // for what it has earned so far, only for what it earns an hour.
+  // What the finished runs on its tier just before it came to. A run still going is not set beside
+  // them for what it has earned so far, only for what it earns an hour.
   // They are the others of its kind: a Dissonant run's are those that went without the same tab.
   const kind = kindOf(run);
-  const usual = usualOn(history, tier, { kind, except: run.id });
+  const usual = usualOn(history, tier, { kind, except: run.id, before: run.started });
   const whole = !run.live;
   // A tournament is not set beside a tier's runs: it has its rank and its wave, and the best of each.
   const tournament = kind.kind === 'tournament';
   const best = tournament ? tournamentBest(history, standing) : null;
   const rank = last?.rank ?? null, wave = bestWaveOf(run);
-  const others = usual ? `${usual.runs} other ${kind.kind === 'dissonant' ? 'Dissonant ' : ''}${usual.runs === 1 ? 'run' : 'runs'} on Tier ${tier}${kind.kind === 'dissonant' && kind.tab ? ` without ${tabName(kind.tab)}` : ''}` : null;
+  const others = usual && usual.runs > 0 ? `the ${usual.runs === 1 ? '' : `${usual.runs} `}${kind.kind === 'dissonant' ? 'Dissonant ' : ''}${usual.runs === 1 ? 'run' : 'runs'} before it on Tier ${tier}${kind.kind === 'dissonant' && kind.tab ? ` without ${tabName(kind.tab)}` : ''}` : null;
   return (
     <section className="mac-history-detail" aria-label="the run picked">
       <header>

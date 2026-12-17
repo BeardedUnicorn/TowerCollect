@@ -172,7 +172,7 @@ function Expect({ tier, kind, tab, history, standing, now }: {
   const battles = !usual && kind === 'dissonant' ? usualOn(history, tier) : null;
   return (
     <div className="mac-expect" aria-label={`what to expect on ${words.toLowerCase()}`}>
-      <h4>What to expect on {words}{usual ? <small> · from {usual.runs === 1 ? '1 run' : `${usual.runs} runs`}</small> : null}</h4>
+      <h4>What to expect on {words}{usual && usual.runs > 0 ? <small> · from {usual.runs === 1 ? '1 run' : `the last ${usual.runs} runs`}</small> : null}</h4>
       {usual ? (
         <>
           {any && asked.tab && <p className="note">None without {tabName(asked.tab)} yet: these are of every Dissonant run on Tier {tier}.</p>}

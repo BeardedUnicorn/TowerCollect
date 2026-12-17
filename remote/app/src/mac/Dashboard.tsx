@@ -172,7 +172,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now }: { data: MacData; vi
                   !usualHere && wave != null ? (run.cardPreset ? `No other ${like(false)} has been at wave ${count(wave)} yet: there is nothing to set it beside` : 'The card preset in use is not known: there is nothing to set it beside') : null,
                 ].filter(Boolean).join('. ') || undefined}>Coins / hour</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
                 {beside && usualHere && wave != null && (
-                  <dd className={'beside ' + beside.tone} title={`${usualHere.battles} ${like(usualHere.battles > 1)} had earned ${figure(usualHere.perHour)} an hour by wave ${count(wave)}${usualHere.battles > 1 ? ', on average' : ''}`}>
+                  <dd className={'beside ' + beside.tone} title={usualHere.battles > 1 ? `The middle one of the last ${usualHere.battles} ${like(true)} had earned ${figure(usualHere.perHour)} an hour by wave ${count(wave)}` : `1 ${like(false)} had earned ${figure(usualHere.perHour)} an hour by wave ${count(wave)}`}>
                     {beside.text} vs {run.cardPreset} at this wave
                   </dd>
                 )}

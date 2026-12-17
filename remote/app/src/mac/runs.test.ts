@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { asItStands, differenceOf, gameLength, kindOf, kindWords, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualOn } from './runs';
+import { asItStands, differenceOf, gameLength, kindOf, kindWords, median, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualOn } from './runs';
 
 const hour = 3_600_000;
 const run = (id: string, tier: number, coins: number, hours: number, live = false): RunSummary => ({
@@ -26,6 +26,32 @@ describe('what the history says of a run', () => {
     expect(usualOn(history, 6, { except: 'a' })?.perHour).toBe(200);
     expect(usualOn(history, 9)).toBeNull();
     expect(tiersIn(history)).toEqual([6, 7]);
+  });
+
+  const begun = (day: number, coins: number, hours = 4): RunSummary => ({ ...run(`d${day}`, 7, coins, hours), started: day * 24 * hour });
+
+  it('is of the newest runs, so that a farm that has come to earn more is not set beside what it was', () => {
+    // Ten runs at 100 an hour, then five at 300 and two at 500: the newest seven are of the last two kinds.
+    const history = [...Array.from({ length: 10 }, (_, day) => begun(day, 400)), ...Array.from({ length: 5 }, (_, day) => begun(10 + day, 1200)), begun(15, 2000), begun(16, 2000)];
+    const usual = usualOn(history, 7)!;
+    expect(usual).toMatchObject({ runs: 7, perHour: 300, coins: 1200 });
+    // In whatever order the history has them.
+    expect(usualOn([...history].reverse(), 7)).toMatchObject({ runs: 7, perHour: usual.perHour, coins: usual.coins, length: usual.length });
+    // A run picked is set beside those before it: the one of day 10 beside the ten at 100.
+    expect(usualOn(history, 7, { except: 'd10', before: history[10].started })).toMatchObject({ runs: 7, perHour: 100 });
+    // The first has none before it: no figure, and the best wave still said.
+    expect(usualOn(history, 7, { except: 'd0', before: history[0].started })).toMatchObject({ runs: 0, perHour: null, coins: null, bestWave: 3000 });
+  });
+
+  it('leaves out a run too short to say, but for the best wave', () => {
+    // Battles ended in their first wave (five of them on 2026-12-16) are no run's usual.
+    const history = [begun(1, 400), begun(2, 800), begun(3, 2, 0.001), begun(4, 0, 0.001), begun(5, 5000, 0.1)];
+    expect(usualOn(history, 7)).toMatchObject({ runs: 2, perHour: 150, coins: 600, bestWave: 6000 });
+    expect(usualOn([begun(3, 2, 0.001)], 7)).toMatchObject({ runs: 0, perHour: null });
+  });
+
+  it('takes the middle one, and between the two in the middle of an even number', () => {
+    expect([median([]), median([4]), median([9, 1, 2]), median([1, 2, 4, 90])]).toEqual([null, 4, 2, 3]);
   });
 
   it('says a figure beside what is usual', () => {
@@ -128,7 +154,7 @@ describe('a battle beside others at the same wave', () => {
     expect(perHourAt(battle({ course: undefined }), 100)).toBeNull();
   });
 
-  it('averages the battles of the same tier, kind and cards that reached the wave', () => {
+  it('takes the middle one of the battles of the same tier, kind and cards that reached the wave', () => {
     const history = [
       run('a', [battle()]),
       run('b', [battle({ course: [[1, 0, 2], [200, 6e8, 3600]] })]),
@@ -149,6 +175,13 @@ describe('a battle beside others at the same wave', () => {
     expect(usualAt(history, { ...asked, cardPreset: null, wave: 200 })).toBeNull();
     expect(usualAt(history, { ...asked, kind: { kind: 'dissonant', tab: 'utility' }, wave: 200 })).toEqual({ battles: 1, perHour: 3e8 });
     expect(usualAt(history, { ...asked, kind: { kind: 'dissonant', tab: 'attack' }, wave: 200 })).toBeNull();
+  });
+
+  it('takes the newest battles that reached the wave, and passes over those that did not', () => {
+    const at = (began: number, coins: number, reached = 200) => battle({ began, course: [[1, 0, 2], [reached, coins, 3600]] });
+    // Nine at 1e8 an hour, then seven at 5e8, with one between them that fell before wave 200.
+    const history = [run('old', Array.from({ length: 9 }, (_, index) => at(index, 1e8))), run('new', [...Array.from({ length: 4 }, (_, index) => at(10 + index, 5e8)), at(14, 9e8, 90), ...Array.from({ length: 3 }, (_, index) => at(15 + index, 5e8))])];
+    expect(usualAt(history, { tier: 7, kind: { kind: 'battle' }, cardPreset: 'Farm', wave: 200 })).toEqual({ battles: 7, perHour: 5e8 });
   });
 
   it('says how far apart two figures of the same thing are, however far', () => {
