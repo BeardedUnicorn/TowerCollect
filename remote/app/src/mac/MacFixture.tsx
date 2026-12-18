@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
+import { buildSteps, type Build, type BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { useFixtureRemote } from '../fixtureRemote';
 import { MacApp, type MacTab } from './MacApp';
@@ -36,6 +37,14 @@ const courseOf = (waves: number, coins: number, seconds: number, cells: number):
     .filter((wave, at, all) => all.indexOf(wave) === at)
     .map((wave) => [wave, (coins * wave) / waves, (seconds * wave) / waves, Math.round(cells * (wave / waves) ** 2)]);
 
+/// Its health by the wave: the maximum growing as it goes, the current sixteen times it until the last
+/// waves, where it falls to nothing.
+const healthOf = (waves: number, most: number): Array<[number, number, number, number]> =>
+  Array.from({ length: Math.ceil(waves / 50) }, (_, at) => Math.min(waves, at * 50 + 49)).map((wave) => {
+    const total = most * (0.02 + 0.98 * (wave / waves) ** 2), left = Math.min(1, (waves - wave) / (waves * 0.12));
+    return [wave, total, total * 16.5 * Math.max(0.02, left), wave === waves ? 0 : total * 16.5 * left ** 2];
+  });
+
 export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
   const started = Date.now() - (43 - index) * (day / 2) - 3_600_000;
   // Some are Dissonant runs (most without Utility, one without Attack), and some tournaments.
@@ -50,7 +59,7 @@ export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
     return {
       id: stamp(started), folders: [stamp(started)], started, lastAt: started + 3_600_000, restarts: 0, live: false,
       battles: [{ id: 1, tier: 5, firstWave: 1, lastWave: reached, rows: reached, skipped: 0, began: started, lastAt: started + 3_600_000, coins: '12.65M', coinsValue: 12.65e6, cells: '310', cellsValue: 310,
-        endedAt: reached, endedBy: 'Ranged', tournament: true, league: 'Gold', rank: 4 + (index % 9), gems: 0, upgradeLevels: 120, upgradeCost: 2e9, realTime: '58m 0s' }],
+        endedAt: reached, endedBy: 'Ranged', tournament: true, league: index < 20 ? 'Gold' : 'Platinum', cardPreset: 'Tournament', course: courseOf(reached, 12.65e6, 58 * 60, 310), health: healthOf(reached, 4e8 + index * 3e7), rank: 4 + (index % 9), gems: 0, upgradeLevels: 120, upgradeCost: 2e9, realTime: '58m 0s' }],
     };
   }
   // One run in nine had its recording started again: an hour and a half in, after forty minutes with nothing recorded.
@@ -61,7 +70,9 @@ export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
       ...(again ? { gaps: [[started + 50 * 60_000, started + 90 * 60_000] as [number, number]] } : {}),
       cells: String(600 + index * 11), cellsValue: 600 + index * 11, endedAt: wave, endedBy: index % 3 === 0 ? 'Boss' : 'Ranged', gems: index % 5, upgradeLevels: 300, upgradeCost: 4e9,
       coinsPerHourGame: `${(coins / 4e6).toFixed(2)}M`, cellsPerHourGame: '52.1', gameTime: '17h 40m', realTime: '3h 58m',
-      cardPreset: 'Farming', course: courseOf(wave, coins, 3 * 3600 + 58 * 60, 600 + index * 11) }],
+      cardPreset: 'Farming', course: courseOf(wave, coins, 3 * 3600 + 58 * 60, 600 + index * 11),
+      // (The first of them are of before the health was kept by the wave.)
+      ...(index >= 4 ? { health: healthOf(wave, (3 + index * 0.6) * 1e9) } : {}) }],
   };
 });
 const nameOf = (id: string) => `${id.slice(5, 10)} ${id.slice(11, 16).replace('-', ':')}`;
@@ -113,6 +124,20 @@ function madeUpChanges(): ChangesAt[] {
     { at: at(5), changes: [{ kind: 'bonus', what: 'Relics', from: 1.16, to: 1.21 }, { kind: 'card', what: 'Cells', from: 6, to: 7 }, { kind: 'lab', what: 'Improve Trade-off Perks', from: 6, to: 7 }] },
     { at: at(1), changes: [{ kind: 'card', what: 'Ultimate Crit', from: 0, to: 1 }, { kind: 'lab', what: 'Death Wave Coin Bonus', from: 12, to: 13 }] },
   ];
+}
+
+/// What each of the past runs was played with: the Workshop a little higher from one to the next, and now and
+/// then a card, a relic, a lab or a weapon's stat.
+function madeUpBuilds(): BuildStep[] {
+  return buildSteps(pastRuns.map((run, index) => {
+    const build: Build = {
+      'card/Coins': 7, 'card/Health': 7, 'card/Damage': 7, 'card/Cells': index < 14 ? 5 : index < 30 ? 6 : 7, 'card/Critical Coin': 6, ...(index >= 22 ? { 'card/Wave Accelerator': 2 } : {}),
+      'workshop/Defense/Health': 1800 + index * 40, 'workshop/Attack/Damage': 2000 + Math.floor(index / 3) * 100, 'workshop/Utility/Coins / Kill Bonus': 149,
+      'relic/CoinBonus/Silver Badge': 0.05, 'relic/TowerHealth/Iron Heart': 0.05, ...(index >= 26 ? { 'relic/CoinBonus/Rainfall': 0.05 } : {}),
+      'lab/Golden Tower Duration': index < 18 ? 18 : 19, 'weapon/Death Wave Cooldown': index < 33 ? 2 : 3, 'module/Nano Intercept (Legendary)': 100,
+    };
+    return { folder: run.id, at: run.started + 5 * 60_000, build };
+  }));
 }
 
 export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] = 'on', state: MacState = 'running'): { data: MacData; viewer: MacViewer } {
@@ -186,7 +211,7 @@ export default function MacFixture({ tab, scene, state = 'running' }: { tab?: Ma
     const live = given.data.history.filter((run) => run.live).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
     // (What is in hand is the Mac's alone: the phone's sample has none, as the phone has none.)
     const catalog = given.data.catalog?.account ? { ...given.data.catalog, account: { ...given.data.catalog.account, balances: { coins: 99.45e9, cells: 66_554, stones: 669 } } } : given.data.catalog;
-    return { ...given, data: { ...given.data, catalog, changes: state === 'fresh' ? [] : madeUpChanges(), connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
+    return { ...given, data: { ...given.data, catalog, changes: state === 'fresh' ? [] : madeUpChanges(), builds: state === 'fresh' ? [] : madeUpBuilds(), connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
   }, [given, state]);
   const { data, viewer } = useFixtureMac(scene === 'mac-off' ? 'off' : scene === 'mac-failed' ? 'failed' : 'on', state);
   const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'

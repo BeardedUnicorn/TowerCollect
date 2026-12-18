@@ -23,7 +23,7 @@ export default function Fixture() {
   // &state=paused, stalled, starting…: mac/MacFixture.tsx's `macStates`).
   if (scene.startsWith('mac')) {
     const state = new URLSearchParams(hash.replace(/^#/, '')).get('state') ?? 'running';
-    return <MacFixture key={scene + tab + state} scene={scene} state={state as never} tab={(['dashboard', 'start', 'history', 'upcoming', 'agent', 'setup'].includes(tab) ? tab : 'dashboard') as never} />;
+    return <MacFixture key={scene + tab + state} scene={scene} state={state as never} tab={(['dashboard', 'start', 'history', 'upcoming', 'performance', 'agent', 'setup'].includes(tab) ? tab : 'dashboard') as never} />;
   }
   if (scene === 'signin') {
     const soon = () => new Promise((done) => setTimeout(done, 1200));

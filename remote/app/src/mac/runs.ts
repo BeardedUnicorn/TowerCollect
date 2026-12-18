@@ -185,7 +185,7 @@ function secondsAt(battle: Pick<BattleSummary, 'course'>, wave: number): number 
 }
 
 /// Ended by an enemy, and not by the player or the tool: the end box then names one.
-const killed = (battle: BattleSummary) => battle.endedAt != null && !!battle.endedBy && !/^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*|Apathy)$/i.test(battle.endedBy);
+export const killed = (battle: BattleSummary) => battle.endedAt != null && !!battle.endedBy && !/^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*|Apathy)$/i.test(battle.endedBy);
 
 /// How many battles there must be to go by before a battle's end is guessed at.
 export const endsByLeast = 3;
@@ -269,7 +269,7 @@ export interface TournamentBest {
 }
 
 /// The wave a battle got to: where it ended, or the last wave read.
-const reached = (battle: BattleSummary) => Math.max(battle.endedAt ?? 0, battle.lastWave);
+export const reached = (battle: BattleSummary) => Math.max(battle.endedAt ?? 0, battle.lastWave);
 
 /// The best of the tournaments known: those the game's export lists (`standing.results`) and those
 /// recorded here. One in both (the same league and wave) is counted once. Null where none is known.

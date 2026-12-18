@@ -12,6 +12,7 @@ import { LogLines, LogTools, agentLines, found } from './Dock';
 import { readKept, useKept, writeKept } from './kept';
 import { startUi, type DashUi } from './keys';
 import { MacHistory, shownRunOf } from './MacHistory';
+import { Performance } from './Performance';
 import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
 import { kindWords, tabName, tabOf, tournamentBest, usualOn, type Kind } from './runs';
@@ -22,9 +23,9 @@ import { idleSlots } from '../upcoming';
 import { Upcoming } from './Upcoming';
 import './mac.css';
 
-export type MacTab = 'dashboard' | 'start' | 'history' | 'upcoming' | 'agent' | 'setup';
+export type MacTab = 'dashboard' | 'start' | 'history' | 'upcoming' | 'performance' | 'agent' | 'setup';
 
-/// The screens, in the order of their keys (⌘1 to ⌘6). The first four are where a day with the
+/// The screens, in the order of their keys (⌘1 to ⌘7). The first five are where a day with the
 /// tool is spent, and lead the header; the agent and the setup are this Mac's plumbing, and stand
 /// apart at its other end.
 const tabs: Array<{ id: MacTab; label: string; minor?: boolean }> = [
@@ -32,6 +33,7 @@ const tabs: Array<{ id: MacTab; label: string; minor?: boolean }> = [
   { id: 'start', label: 'Start' },
   { id: 'history', label: 'History' },
   { id: 'upcoming', label: 'Upcoming' },
+  { id: 'performance', label: 'Performance' },
   { id: 'agent', label: 'Agent', minor: true },
   { id: 'setup', label: 'Setup', minor: true },
 ];
@@ -261,7 +263,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
     if (stepsNeeded(checks.state).length > 0) setTab('setup');
   }, [checks.state, setTab]);
   const screens = tabs.filter((each) => each.id !== 'setup' || setup);
-  // ⌘1 to ⌘6: the screens, in their order.
+  // ⌘1 to ⌘7: the screens, in their order.
   const order = useRef(screens);
   order.current = screens;
   useEffect(() => {
@@ -318,7 +320,13 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
   else if (tab === 'start') body = <div className="mac-narrow mac-start"><Start roomy onStarted={() => setTab('dashboard')} expect={(tier, kind, tab) => <Expect tier={tier} kind={kind} tab={tab} history={history} standing={remote.data.catalog?.tournament} now={Date.now()} />} /></div>;
   else if (tab === 'history') body = <MacHistory known={data.frames.status?.runs?.length} shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else if (tab === 'upcoming') body = <Upcoming onStart={() => setTab('start')} onSetup={setup ? () => setTab('setup') : undefined} />;
-  else body = <AgentScreen remote={remote} data={data} />;
+  else if (tab === 'performance') {
+    body = <Performance history={history} loaded={remote.data.historyLoaded} builds={remote.data.builds} onOpen={(run) => {
+      // (The History opens on what it was left at: the run picked, among every tier's.)
+      writeKept('history.picked', run); writeKept('history.tier', null); writeKept('history.mode', 'runs');
+      setTab('history');
+    }} />;
+  } else body = <AgentScreen remote={remote} data={data} />;
   return (
     <RemoteContext.Provider value={remote}>
       <div className={'mac-app' + (isMacApp() && !fullScreen ? ' in-window' : '')}>

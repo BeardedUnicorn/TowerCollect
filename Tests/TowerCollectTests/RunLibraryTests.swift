@@ -207,6 +207,70 @@ final class MadeUpRuns {
         #expect(RemoteBattle(cells).course == [[10, 10e6, 20], [60, 60e6, 120, 1250]])
     }
 
+    /// health.csv for a folder: each line's second of the day, wave, current and maximum, and why it is suspect.
+    private func writeHealth(_ runs: MadeUpRuns, _ name: String, _ lines: [(at: Int, wave: Int?, current: Int, max: Int, suspect: String)]) throws {
+        let text = [healthCsvHeader] + lines.map { "\(MadeUpRuns.stamp($0.at))-500,7,\($0.wave.map(String.init) ?? ""),x,y,\($0.current),\($0.max),glyph,\(csvField($0.suspect))" }
+        try text.joined(separator: "\n").write(toFile: "\(runs.root)/\(name)/health.csv", atomically: true, encoding: .utf8)
+    }
+
+    @Test func aBattleKeepsItsHealthByTheWaveAndTheLeastItWas() throws {
+        let runs = MadeUpRuns()
+        // Two battles: rows at 10:00:10 to :30 and at :40 and :50.
+        let name = runs.folder(at: 36000, waves: [48, 60, 110, 1, 2])
+        try writeHealth(runs, name, [
+            (36005, nil, 900, 100, ""), (36010, 48, 1600, 100, ""), (36011, 49, 40, 100, ""), (36012, 49, 1500, 110, ""),
+            // (Suspect: a suffix misread. It says nothing of the battle.)
+            (36013, 49, 1, 110, "current is 0.01 of what it was, and back"),
+            (36020, 60, 1700, 120, ""), (36030, 110, 1800, 130, ""), (36032, 112, 0, 130, ""),
+            // Before the next battle's first row, at its wave 1.
+            (36036, 1, 50, 50, ""), (36050, 2, 45, 50, ""), (36051, 900, 7, 50, ""),
+        ])
+        let battles = try #require(digestFolder("\(runs.root)/\(name)")?.battles)
+        typealias Point = BattleSummary.HealthPoint
+        #expect(battles.count == 2)
+        #expect(battles[0].health == [Point(wave: 49, total: 110, current: 1500, lowest: 40), Point(wave: 60, total: 120, current: 1700, lowest: 1700), Point(wave: 112, total: 130, current: 0, lowest: 0)])
+        #expect(battles[1].health == [Point(wave: 2, total: 50, current: 45, lowest: 45)])
+        #expect(RemoteBattle(battles[1]).health == [[2, 50, 45, 45]])
+        // A later part's points follow on, and the stretch both were in is one point.
+        var joined = battles[0]
+        var later = BattleSummary(id: 1, tier: 7, firstWave: 112, lastWave: 160, began: joined.lastAt, lastAt: joined.lastAt)
+        later.health = [Point(wave: 140, total: 140, current: 90, lowest: 30), Point(wave: 160, total: 150, current: 80, lowest: 80)]
+        joined.absorb(later)
+        #expect(joined.health?.map(\.wave) == [49, 60, 140, 160] && joined.health?[2].lowest == 0 && joined.health?[2].total == 140)
+        // A folder with no health.csv says none, and the app is told none.
+        let bare = runs.folder(at: 50000, waves: [1, 2, 3])
+        let without = try #require(digestFolder("\(runs.root)/\(bare)")?.battles.first)
+        #expect(without.health == nil && RemoteBattle(without).health == nil)
+    }
+
+    @Test func aDigestKeptWithoutHealthHasOnlyThatFileRead() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...20)), cache = runs.root + "-cache"
+        defer { try? FileManager.default.removeItem(atPath: cache) }
+        try writeHealth(runs, name, [(36100, 10, 1600, 100, "")])
+        _ = folderDigests(under: runs.root, except: nil, cacheFolder: cache)
+        // The cache as a tool of before 2026-12-18 left it: no battle in it has its health.
+        let kept = "\(cache)/\(try #require(try FileManager.default.contentsOfDirectory(atPath: cache).first))"
+        func withoutHealth(_ value: Any) -> Any {
+            if let object = value as? [String: Any] { return object.filter { !["health", "healthRead"].contains($0.key) }.mapValues(withoutHealth) }
+            return (value as? [Any])?.map(withoutHealth) ?? value
+        }
+        let old = withoutHealth(try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: kept))))
+        try JSONSerialization.data(withJSONObject: old).write(to: URL(fileURLWithPath: kept))
+        // The rows blanked with their size and date as they were: a folder read again would have no battle.
+        let rows = "\(runs.root)/\(name)/readings.jsonl"
+        let attributes = try FileManager.default.attributesOfItem(atPath: rows)
+        try String(repeating: " ", count: (attributes[.size] as? NSNumber)?.intValue ?? 0).write(toFile: rows, atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: attributes[.modificationDate] as Any], ofItemAtPath: rows)
+        for _ in 1...2 {
+            let battle = try #require(folderDigests(under: runs.root, except: nil, cacheFolder: cache).first?.battles.first)
+            #expect(battle.lastWave == 20 && battle.health == [BattleSummary.HealthPoint(wave: 10, total: 100, current: 1600, lowest: 1600)])
+            // Kept now: the second time not even that file is read.
+            try FileManager.default.removeItem(atPath: "\(runs.root)/\(name)/health.csv")
+            try "".write(toFile: "\(runs.root)/\(name)/health.csv", atomically: true, encoding: .utf8)
+        }
+    }
+
     @Test func aCardPresetSwitchedBetweenBattlesIsTheNextBattles() throws {
         let runs = MadeUpRuns()
         // Two battles, their rows at 10:00:10 to :30 and :40 to :60. The phone switched the cards

@@ -425,6 +425,9 @@ struct RemoteBattle: Codable, Sendable, Equatable {
     /// it, and the seconds it had run by the game's Real Time. Absent for a battle with no pass.
     /// (A fourth figure where the pass said it: the cells earned by the wave.)
     var course: [[Double]]? = nil
+    /// The tower's health by the wave, a point in every fifty: the wave, the total (maximum) and the
+    /// current health as last read there, and the least it was in those waves. Absent where none was read.
+    var health: [[Double]]? = nil
 
     init(_ battle: BattleSummary) {
         id = battle.id
@@ -461,6 +464,7 @@ struct RemoteBattle: Codable, Sendable, Equatable {
         cardPreset = battle.cardPreset
         // (A fourth figure, the cells, where the point has them: an app that reads three is as before.)
         if !battle.course.isEmpty { course = battle.course.map { [Double($0.wave), $0.coins, $0.seconds] + ($0.cells.map { [$0] } ?? []) } }
+        if let points = battle.health { health = points.map { [Double($0.wave), $0.total, $0.current, $0.lowest] } }
     }
 }
 

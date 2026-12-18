@@ -8,6 +8,7 @@ import {
   branch, dashboardProtocolVersion, macBranch, macDevice, type AgentLogLine, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashLogLine,
   type DashPanels, type DashShow, type DashStatus, type DashViewFrame, type MacAgentState, type RemoteEvent, type RemoteStatus, type RunSummary, type WidgetSummary,
 } from '@towercollect/protocol';
+import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
 import type { LinkState, MacConnection } from './link';
@@ -114,6 +115,7 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
         history: Object.values((value ?? {}) as Record<string, RunSummary>).map(runOf).sort((a, b) => b.started - a.started), historyLoaded: value !== null,
       })),
       connection.watch(macBranch.changes, (value) => patch({ changes: list(value as ChangesAt[] | null) })),
+      connection.watch(macBranch.builds, (value) => patch({ builds: list(value as BuildStep[] | null) })),
       connection.watch(branch.widget, (value) => patch({ widget: value as WidgetSummary | null })),
       connection.watch(branch.commands, (value) => patch({
         commands: withRefused(Object.entries((value ?? {}) as Record<string, Command>)

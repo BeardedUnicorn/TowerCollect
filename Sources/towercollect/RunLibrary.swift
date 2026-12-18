@@ -37,6 +37,9 @@ struct FolderDigest: Codable, Sendable, Equatable {
     /// lean; none before 2026-12-12, when every wave was filmed), for the coverage (Collection.swift).
     var gameVersion: Int? = nil
     var collect: String? = nil
+    /// Whether its health.csv was read for its battles' health by the wave: nil in a digest kept
+    /// before 2026-12-18.
+    var healthRead: Bool? = nil
 }
 
 /// A run: one folder, or several that carry on from one another.
@@ -161,6 +164,7 @@ extension BattleSummary {
         league = later.league ?? league
         rank = later.rank ?? rank
         for point in later.course { chart(point) }
+        for point in later.health ?? [] { health(at: point) }
         gems += later.gems
         upgradeLevels += later.upgradeLevels
         upgradeCost += later.upgradeCost
@@ -252,6 +256,30 @@ private func jsonLines(_ path: String, having pieces: [String]? = nil) -> [[Stri
         }
         return (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any]
     }
+}
+
+/// Each battle's health by the wave, off the folder's health.csv: the readings not marked suspect.
+/// A line is a battle's by its time, as a pass through STATS is: one after a battle's last row, at a
+/// lower wave than it reached, is the next battle's. The file can have forty thousand lines, so a
+/// time is compared as it is written (the stamps sort as the times do) and not made a date of.
+func healthByWave(_ path: String, of battles: [BattleSummary]) -> [BattleSummary] {
+    var battles = battles
+    for index in battles.indices { battles[index].health = nil }
+    guard !battles.isEmpty, let data = FileManager.default.contents(atPath: "\(path)/health.csv") else { return battles }
+    let began = battles.map { stamp($0.began) }, lastAt = battles.map { stamp($0.lastAt) }
+    var here = 0
+    for line in data.split(separator: 10) {
+        // capturedAt,tier,wave,current,max,currentValue,maxValue,reader,suspect
+        let fields = line.split(separator: 44, maxSplits: 8, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        guard fields.count == 9, fields[8].isEmpty, let wave = Int(fields[2]), let current = Double(fields[5]), let total = Double(fields[6]), total > 0 else { continue }
+        let at = String(fields[0].prefix(19))
+        while here + 1 < battles.count, began[here + 1] <= at { here += 1 }
+        let index = here + 1 < battles.count && at >= lastAt[here] && wave < battles[here].lastWave ? here + 1 : here
+        // (A wave far past the battle's last is another battle's, or a misread tile. Rows can be fifty waves apart.)
+        guard wave <= max(battles[index].lastWave, battles[index].endedAt ?? 0) + courseStep else { continue }
+        battles[index].health(at: BattleSummary.HealthPoint(wave: wave, total: total, current: current, lowest: current))
+    }
+    return battles
 }
 
 /// A folder of out/ as its digest, or nil for a folder that is no run's (no run.json, rows or
@@ -369,7 +397,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
             battles[index].take(facts)
         }
     }
-    digest.battles = battles
+    (digest.battles, digest.healthRead) = (healthByWave(path, of: battles), true)
     return digest
 }
 
@@ -427,6 +455,13 @@ private func readFolders(under root: String, live: String?, liveDigest: FolderDi
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { continue }
         let print = fingerprint(path)
         if let entry = cache.folders[name], entry.print == print {
+            // A digest kept before 2026-12-18 has no health: its one file is read for it, and not the
+            // folder whole, as a new `version` would have it (half a gigabyte, beside a capture).
+            var entry = entry
+            if entry.digest.healthRead != true {
+                (entry.digest.battles, entry.digest.healthRead) = (healthByWave(path, of: entry.digest.battles), true)
+                read += 1
+            }
             found.append(entry.digest)
             kept.folders[name] = entry
             continue

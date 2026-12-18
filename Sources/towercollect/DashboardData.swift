@@ -117,6 +117,32 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
         if newestOnly || point.wave == last.wave { course[course.count - 1] = point } else { course.append(point) }
     }
 
+    /// The tower's health by the wave: a point for every `courseStep` waves, off the folder's
+    /// health.csv (`healthByWave`). Nil where the file says nothing of it, and for the battle in hand.
+    var health: [HealthPoint]? = nil
+
+    /// The health bar over one stretch of waves, at the last of them it was read in.
+    struct HealthPoint: Sendable, Codable, Equatable {
+        var wave: Int
+        /// The maximum and the current health as last read in the stretch. Current is mostly some
+        /// sixteen times the maximum (Recovery Packages heal past it).
+        var total: Double
+        var current: Double
+        /// The least the current health was read as in the stretch.
+        var lowest: Double
+    }
+
+    /// A reading of the bar (or a later part's point) is put on the battle's health by the wave. One
+    /// of an earlier stretch than the last is out of order, and left out.
+    mutating func health(at point: HealthPoint) {
+        guard let last = health?.last else { health = [point]; return }
+        if point.wave / courseStep == last.wave / courseStep {
+            health![health!.count - 1] = HealthPoint(wave: max(point.wave, last.wave), total: point.total, current: point.current, lowest: min(point.lowest, last.lowest))
+        } else if point.wave > last.wave {
+            health!.append(point)
+        }
+    }
+
     struct Gap: Sendable, Codable, Equatable {
         var from: Date
         var to: Date

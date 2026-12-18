@@ -408,6 +408,11 @@ export interface BattleSummary {
   /// earned (days.ts). It is the Mac app's and the agent's: the agent leaves it out of the copy
   /// the phones are sent. Absent for a battle with no pass, and from an older tool.
   course?: Array<[wave: number, coins: number, seconds: number, cells?: number]> | null;
+  /// The tower's health by the wave, a point in every fifty waves: [wave, the total (maximum) health,
+  /// the current health, both as last read in those waves, and the least the current health was in
+  /// them]. The Mac app's alone, as the course is. Absent where no reading of the bar was kept, and
+  /// from a tool before 2026-12-18.
+  health?: Array<[wave: number, total: number, current: number, lowest: number]> | null;
 }
 
 /// tc/history/{id}: one run (Swift's `RunSummary`).
@@ -773,6 +778,8 @@ export const macBranch = {
   agent: 'mac/agent',
   /// What was raised in the account between its battles: a ChangesAt[] (changes.ts).
   changes: 'mac/changes',
+  /// What each battle was played with: a BuildStep[] (builds.ts).
+  builds: 'mac/builds',
 } as const;
 
 /// The device the Mac app's commands are said to come from.

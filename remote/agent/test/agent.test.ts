@@ -916,13 +916,15 @@ test('a capture that goes leaves the past runs open to a dashboard still looking
   await agent.leave();
 });
 
-test("a battle's course is kept for the Mac app, and left out of what the phones are sent", async () => {
+test("a battle's course and its health by the wave are kept for the Mac app, and left out of what the phones are sent", async () => {
   const { agent, store, machine } = await anAgent();
-  machine.runs = [runOf('2026-12-08T00-00-00', { cardPreset: 'Farm', course: [[1, 0, 2], [50, 5e6, 100], [62, 6e6, 124]] })];
+  machine.runs = [runOf('2026-12-08T00-00-00', { cardPreset: 'Farm', course: [[1, 0, 2], [50, 5e6, 100], [62, 6e6, 124]], health: [[49, 100, 1600, 90]] })];
   assert.equal(await agent.refreshHistory(), null);
   const local = (agent as unknown as { local: { get(path: string): unknown } }).local;
   assert.deepEqual(local.get('history/2026-12-08T00-00-00/battles/0/course'), [[1, 0, 2], [50, 5e6, 100], [62, 6e6, 124]]);
   assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/course'), undefined);
+  assert.deepEqual(local.get('history/2026-12-08T00-00-00/battles/0/health'), [[49, 100, 1600, 90]]);
+  assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/health'), undefined);
   // (The card preset is a word: the phones have it too.)
   assert.equal(store.at('history/2026-12-08T00-00-00/battles/0/cardPreset'), 'Farm');
   await agent.leave();
@@ -1178,17 +1180,22 @@ test('the coins and cells in hand stay on this Mac, by either way the account go
   await all.agent.leave();
 });
 
-test('what was raised between the battles is read as the agent starts and as a battle ends, and stays on this Mac', async () => {
+test('what was raised between the battles, and what each was played with, is read as the agent starts and as a battle ends, and stays on this Mac', async () => {
   const local = new LocalStore();
   const raised = [{ at: 1, changes: [{ kind: 'lab' as const, what: 'Labs Speed', from: 56, to: 57 }] }];
-  const all = await anAgent(({ machine }) => { machine.raised = raised; }, { local });
+  const played = [{ folder: '2026-12-08T00-00-00', at: 1, set: { 'card/Cells': 7 } }];
+  const all = await anAgent(({ machine }) => { machine.raised = raised; machine.played = played; }, { local });
   await pause(10);
   assert.equal(all.machine.changesAsks, 1);
   assert.deepEqual(local.get('mac/changes'), raised);
-  assert.equal(all.store.writes.some((each) => /changes/.test(each)), false);
+  assert.equal(all.machine.buildsAsks, 1);
+  assert.deepEqual(local.get('mac/builds'), played);
+  assert.equal(all.store.writes.some((each) => /changes|builds/.test(each)), false);
   const tool = await aTool(all.socketFile, 'capture');
   await tool.say({ type: 'event', event: { at: Date.now(), kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
   assert.equal(all.machine.changesAsks, 2);
+  await pause(5);
+  assert.equal(all.machine.buildsAsks, 2);
   await tool.gone();
   await all.agent.leave();
 });

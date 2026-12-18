@@ -6,6 +6,12 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-18
+
+- **[remote.md](remote.md), "Performance".** Until 2026-12-18 the Mac app set like battles beside each other at one wave alone (the
+  dashboard's "vs usual"), the history did not say a battle's health, and what a battle was played with was in its export copies and nowhere
+  else. Agent was ⌘5 and Setup ⌘6.
+
 ## 2026-12-17
 
 - **[remote.md](remote.md), "Workshop preset"; [driving.md](driving.md), "Workshop presets".** Until 2026-12-17 the Workshop

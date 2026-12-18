@@ -242,7 +242,7 @@ of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST
 log with its filter (`l`), AGENT LOG; the footer. The keys are the ones the terminal dashboard had
 (`src/mac/keys.ts`, with that program's own tests kept in `keys.test.ts`), but for `q`, which stops nothing. With no capture
 running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
-History open any other. Its other tabs are the phone's Start (with Presets) and History, Upcoming (below), and Agent:
+History open any other. Its other tabs are the phone's Start (with Presets) and History, Upcoming and Performance (below), and Agent:
 how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
 its own, apart from the phone's.
 
@@ -276,6 +276,29 @@ days too, each lab speed-up ending, and the tournaments that open, or the open o
 **Do now**, is each lab slot that stands idle, and the screen's name in the header has a mark while one does. A battle's end is told by the wave it is at: how much longer the last
 seven of its tier, kind and cards that fell to an enemy went on from there (`usualEnd`), the middle one, and nothing with under three to go
 by. Beside and under it are the labs, the next moves and what opens next. An export over an hour old is said to be.
+
+**Performance** (⌘5; since 2026-12-18; the Mac app alone). Like runs beside each other by the wave: is this kind of run getting
+better, at which waves, and what was other in the tower when it did. The battles are chosen by kind (a tier's, a Dissonant run's by the tab
+it goes without, a tournament's by its league), by tier and by the cards they were played with; each can be any. It opens on those like the
+newest there is a line to draw of. Every battle that fits is taken, and one too short to draw is in the table at the foot.
+
+- **The graphs by the wave.** Coins and cells an hour, the total health, the current health and the margin (the least the current health
+  was, as a multiple of the total: some sixteen while Recovery Packages keep it past the maximum, and nought at the end). Every battle is a
+  line, the oldest dim and the newest bright. An hour is of the stretch of some fifty waves that ends at the point, or of the run so far. The
+  current health is the least it was in the stretch, or as last read in it. The two healths are on a scale of tens, with nought at its
+  foot. The battle nearest the pointer is lit in all of them and says what it was played with; a click opens its run in the History, and a
+  drag cuts every graph to the waves dragged over (Esc, or the button that names them, shows all).
+- **Battle by battle.** The wave each reached (hollow: not seen to end), and its coins an hour, cells an hour or total health at one wave,
+  chosen on a slider; it starts at the furthest wave that half of them got to.
+- **What changed.** What was other from one of these battles to the next: the cards in use, the Workshop's levels, the relics, the labs,
+  the weapons' stats and the modules worn. With one picked, the battles before it and those from it on are drawn in two colours, and the
+  middle one of the five nearest on each side that got to the wave is set beside the other (three at least to a figure), with what else had
+  changed between them. That is before and after, not cause.
+
+The health by the wave is a battle's `health` in the history (`RunLibrary.swift` `healthByWave`, off `health.csv`, its suspect lines left
+out). What each battle was played with is read by `builds.ts` from one copy of the export kept of it, the first the game wrote in it (the
+copy made as a battle starts can be of the battle before). The agent runs it after `changes.ts`, as it starts and as a battle ends (some
+twenty seconds at background priority, beside a capture, for the 171 battles of that day). Neither goes to the phones or leaves this Mac.
 
 **What is usual.** The dashboard sets coins an hour beside what battles of the same tier, kind and cards had come to at
 the same wave; History sets a run beside those before it on its tier; and Start says what to expect. Each is the

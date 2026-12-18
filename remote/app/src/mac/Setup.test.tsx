@@ -141,7 +141,7 @@ describe('the Mac app and its setup', () => {
     const send = vi.fn();
     const linked: MacData = { ...data(true), agent: { host: 'mac', capture: 'none', lastExit: null, startedCapture: false, tool: null, shown: null, phoneLink: { status: 'on', account: 'me@example.com' }, databaseUp: true, phonesOnline: 1, updatedAt: 0 } };
     render(<MacApp remote={{ ...remote, actions: { ...remote.actions, send } }} data={linked} viewer={viewer} setup={fixtureSetup(ready)} />);
-    expect(within(screen.getByRole('navigation', { name: 'screens' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Dashboard', 'Start', 'History', 'Upcoming']);
+    expect(within(screen.getByRole('navigation', { name: 'screens' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Dashboard', 'Start', 'History', 'Upcoming', 'Performance']);
     expect(within(screen.getByRole('navigation', { name: 'this Mac' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Agent', 'Setup']);
     // The switch is not in the header until it is asked for.
     expect(screen.queryByRole('switch', { name: 'phone link' })).toBeNull();
@@ -152,10 +152,12 @@ describe('the Mac app and its setup', () => {
     expect(send).toHaveBeenCalledWith('setPhoneLink', { on: false });
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'the phone link' })).toBeNull();
-    // The keys follow the screens' order: ⌘4 is Upcoming, and ⌘5 the agent's screen, with its whole log.
+    // The keys follow the screens' order: ⌘4 is Upcoming, ⌘5 Performance, and ⌘6 the agent's screen, with its whole log.
     fireEvent.keyDown(window, { key: '4', metaKey: true });
     expect(await screen.findByRole('region', { name: 'coming up' })).toBeTruthy();
     fireEvent.keyDown(window, { key: '5', metaKey: true });
+    expect(screen.getByRole('button', { name: 'Performance' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.keyDown(window, { key: '6', metaKey: true });
     expect(await screen.findByRole('log', { name: 'Agent log' })).toBeTruthy();
   });
 

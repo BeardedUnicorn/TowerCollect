@@ -111,7 +111,8 @@ to the game"), where the bar is read by its glyphs on every frame. Every change 
 and once each wave whatever it shows (`--no-health-trace`: once each wave only). The bar is also
 read on every other look made with the modal closed: a visit to the upgrade panel, the set-up.
 
-- Every such reading is a line of `health.csv`.
+- Every such reading is a line of `health.csv`. The history (`--history-json`) has it by the wave, a point in every fifty, for the Mac
+  app's Performance (since 2026-12-18).
 - The row of a wave that had one carries `"health"`: `current` and `max` from the last reading
   before the wave's title turned, `min` (the lowest `current` among the wave's readings),
   `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the

@@ -624,8 +624,10 @@ export class Agent {
     this.tellTournament();
   }
 
-  /// What was raised in the account between its battles (`changes.ts`), for the Mac app's All time alone.
-  /// It reads two copies of the export for every battle there is: as the agent starts, and as one ends.
+  /// What was raised in the account between its battles (`changes.ts`), and then what each battle was played
+  /// with (`builds.ts`), for the Mac app's All time and Performance alone. They read one or two copies of the
+  /// export for every battle there is: as the agent starts, and as one ends. One after the other, beside a
+  /// capture; one that fails does not keep the other back.
   private async readChanges() {
     if (this.changesReading) return;
     this.changesReading = true;
@@ -634,6 +636,14 @@ export class Agent {
       if (!this.left) void this.local.set(macBranch.changes, changes);
     } catch (problem) {
       this.log.detail('agent', `what changed in the account was not read: ${String(problem)}`);
+    }
+    try {
+      if (!this.left) {
+        const builds = await this.machine.battleBuilds();
+        if (!this.left) void this.local.set(macBranch.builds, builds);
+      }
+    } catch (problem) {
+      this.log.detail('agent', `what the battles were played with was not read: ${String(problem)}`);
     } finally {
       this.changesReading = false;
     }
@@ -850,10 +860,10 @@ export class Agent {
     this.tellWidget();
     void this.local.set(branch.history, byKey);
     // The Mac app has every run there is (its All time view is of all of them); the phones are
-    // sent the newest `phoneHistoryRuns`, and without their battles' courses: only the Mac sets a
+    // sent the newest `phoneHistoryRuns`, and without their battles' courses and health by the wave: only the Mac sets a
     // battle beside others by the wave and its earnings on their days, and a course is fifty
     // numbers and more to a battle.
-    const forPhones = Object.fromEntries(live.slice(-phoneHistoryRuns).map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, ...battle }) => battle) }]));
+    const forPhones = Object.fromEntries(live.slice(-phoneHistoryRuns).map((run) => [safeKey(run.id), { ...run, battles: run.battles.map(({ course: _course, health: _health, ...battle }) => battle) }]));
     // (Not waited for with the line down: the next reading waits for this one, and the Mac app's own
     // history stood still until the line was back, or for good once the link was turned off.)
     const written = this.cloud ? await this.unlessAway(this.store.set(branch.history, forPhones)) : null;

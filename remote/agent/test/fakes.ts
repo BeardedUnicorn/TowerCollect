@@ -6,6 +6,7 @@ import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
+import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import type { IdleTimes } from '@towercollect/protocol/idle';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
@@ -172,6 +173,10 @@ export class FakeMachine implements Machine {
   raised: ChangesAt[] = [];
   changesAsks = 0;
   async changes() { this.changesAsks += 1; return structuredClone(this.raised); }
+  /// What each battle was played with (builds.ts).
+  played: BuildStep[] = [];
+  buildsAsks = 0;
+  async battleBuilds() { this.buildsAsks += 1; return structuredClone(this.played); }
   powered: MacPower | null = { onBattery: false, charge: 100 };
   async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }

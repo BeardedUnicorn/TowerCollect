@@ -41,7 +41,7 @@ const keysHelp: Array<[string, string]> = [
   ['l', 'The logs: the run\'s, its votes and training, the agent\'s'],
   ['p u', 'Pause, and carry on'],
   ['space e', 'In a replay: pause, and jump to the end'],
-  ['⌘1 – ⌘6', 'The screens: Dashboard, Start, History, Upcoming, Agent, Setup'],
+  ['⌘1 – ⌘7', 'The screens: Dashboard, Start, History, Upcoming, Performance, Agent, Setup'],
   ['⌘+ ⌘− ⌘0', 'Larger and smaller text, and the size it came with'],
   ['?', 'These keys'],
 ];

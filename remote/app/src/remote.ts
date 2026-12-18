@@ -6,6 +6,7 @@ import type {
   AgentState, Catalog, Command, CommandArgs, CommandType, DashDetail, DashHello, DashPanels, DashShow, DashStatus,
   DashViewFrame, RemoteStatus, RunSummary, ViewRequest, WidgetSummary,
 } from '@towercollect/protocol';
+import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 
 /// "ok": this account has been let in. "denied": it has not. "unverified": its email address has
@@ -46,6 +47,8 @@ export interface RemoteData {
   historyLoaded: boolean;
   /// What was raised in the account between its battles, the oldest first: the Mac app's alone.
   changes?: ChangesAt[];
+  /// What each battle was played with, the oldest first: the Mac app's alone.
+  builds?: BuildStep[];
   /// Today's and the week's totals, as the widgets show them.
   widget: WidgetSummary | null;
   /// Null in a browser, and until it is known.

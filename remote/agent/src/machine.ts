@@ -6,6 +6,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
+import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { cardSwitchSaid, dissonantPresets, workshopSwitchSaid, lastWords, powerSaid, presetNames } from './rules.ts';
 
@@ -48,6 +49,8 @@ export interface Machine {
   account(): Promise<Account | null>;
   /// What was raised in the account between the battles recorded (`changes.ts`, at the root), the oldest first.
   changes(): Promise<ChangesAt[]>;
+  /// What each battle recorded was played with (`builds.ts`, at the root), the oldest first.
+  battleBuilds(): Promise<BuildStep[]>;
   /// What the Mac runs on, or null where the system does not say.
   power(): Promise<MacPower | null>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
@@ -229,7 +232,9 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
     },
 
     account: () => reckoned<Account | null>('account.ts', '--in-hand'),
-    changes: () => reckoned<ChangesAt[]>('changes.ts'),
+    // (Of the runs the history is of, where they are not the repository's own.)
+    changes: () => reckoned<ChangesAt[]>('changes.ts', ...(out ? [out] : [])),
+    battleBuilds: () => reckoned<BuildStep[]>('builds.ts', ...(out ? [out] : [])),
 
     power() {
       return new Promise((done) => {
