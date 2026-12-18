@@ -630,9 +630,11 @@ function checkWaveInfo(run: Run): Tally[] {
         }
       }
 
-      // The five ordinary chances, as one comparison a row. A tournament's are its league's, where
-      // the SDK has read it (Gold, from 3.10.0), and its tier's otherwise.
-      const sdkChances = waveInfoSpawnChances(tier, wave, { tournament, league })
+      // The five ordinary chances, as one comparison a row. A tournament's are its league's own, in
+      // every league from SDK 4.6.0 (before it Gold's alone, and any other's its tier's). Wave
+      // Accelerator's mastery moves them as it does the spawn rate.
+      const waveAcceleratorMastery = account?.waveAcceleratorMastery ?? null
+      const sdkChances = waveInfoSpawnChances(tier, wave, { tournament, league, waveAcceleratorMastery })
       const observedChances: Record<string, number | null> = {}
       let worst = 0
       let readable = true
@@ -653,6 +655,7 @@ function checkWaveInfo(run: Run): Tally[] {
           tournament,
           league,
           enemyBalanceMastery: account?.enemyBalanceMastery ?? null,
+          waveAcceleratorMastery,
           fastEnemySpeedLabLevel: account?.labs.get('fast_enemy_speed') ?? 0,
         }
         const observedChance = parsePercent(cell.chance)

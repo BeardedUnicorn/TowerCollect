@@ -110,7 +110,7 @@ shown to be one's own, by the link in an email, before it is let in.
   The research comes on top; under a slot the day both come to is said too. The SDK ranks each lab's next level alone: of a later
   one the app says "payback not worked out".
 - **Next moves** (under Labs; since 2026-12-17): the labs worth most next, by the coins a day they are reckoned to add for
-  each hour of a slot, with what each costs, whether it must wait for the level of it that is in a slot now, whether the coins in hand pay for it, and in how many days it has made
+  each hour of a slot, with what each costs, the hours it takes at the account's lab speed with no speed-up (right since 2026-12-18), whether it must wait for the level of it that is in a slot now, whether the coins in hand pay for it, and in how many days it has made
   up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first and the days it pays back in by the SDK's likely gain and its least (first of all
   where the coins in hand pay for it and it adds more than any lab; a lab it waits for that is in a slot is paid for, and not in its price);
   the speed-ups the cells earned keep up, by the wiki's prices; and a Dissonant run, where its coins make up

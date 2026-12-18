@@ -45,10 +45,10 @@ const madeUpCatalog: Catalog = {
       { slot: 5 },
     ],
     nextLabs: [
-      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 104, gain: 1.02e9, paybackDays: 0, covered: true },
-      { name: 'Gold Bot - Duration', level: 1, coins: 86.8e9, hours: 41, gain: 1.04e9, paybackDays: 83.3, covered: true },
-      { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 58, gain: 440.9e6, paybackDays: 2.9, covered: true },
-      { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 137, gain: 976.6e6, paybackDays: 16.2, covered: true },
+      { name: 'Coins / Kill Bonus', level: 70, coins: 1_388_800, hours: 218, gain: 1.02e9, paybackDays: 0, covered: true },
+      { name: 'Gold Bot - Duration', level: 1, coins: 86.8e9, hours: 86, gain: 1.04e9, paybackDays: 83.3, covered: true },
+      { name: 'Death Wave Coin Bonus', level: 14, coins: 1.32e9, hours: 121, gain: 440.9e6, paybackDays: 2.9, covered: true },
+      { name: 'Spotlight Coin Bonus', level: 19, coins: 16.44e9, hours: 288, gain: 976.6e6, paybackDays: 16.2, covered: true },
     ],
     labPlan: [
       { slot: 1, name: 'Golden Tower Bonus', level: 19, startsAt: now + 33 * 3600_000, endsAt: now + 134 * 3600_000, coins: 5.97e9, gain: 952e6, paybackDays: 6.3 },

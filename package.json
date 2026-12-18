@@ -20,7 +20,7 @@
     "check": "tools/check.sh"
   },
   "dependencies": {
-    "@beardedunicorn/thetowersdk": "^4.4.0"
+    "@beardedunicorn/thetowersdk": "^4.6.0"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

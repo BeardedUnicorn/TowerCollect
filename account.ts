@@ -34,7 +34,7 @@ import {
   scheduleLabsFromSave,
 } from '@beardedunicorn/thetowersdk/save'
 
-import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountPlannedLab, type AccountUnlock } from './remote/protocol/account.ts'
+import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from './remote/protocol/account.ts'
 
 /** The tabs as a start names them, and as the SDK does. */
 const tabs = [['attack', 'attack'], ['defense', 'defense'], ['utility', 'utility'], ['weapons', 'uw']] as const
@@ -90,14 +90,8 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
   }
 
   const made = planSpendingFromSave({ save: root, includeSurvival: false, ...(timeZone ? { timeZone } : {}) })
-  const speed = made?.labSchedule?.labSpeed || 1
   const inHand = made?.coins
-  const paid = (each: { totalCoins: number; paybackDays: number | null }) => ({
-    ...(each.paybackDays != null ? { paybackDays: round(each.paybackDays, 1) } : {}),
-    ...(inHand != null ? { covered: inHand >= each.totalCoins } : {}),
-  })
-  const next = (made?.labQueue ?? []).filter((each) => each.lab && each.toLevel != null && each.gainPerDay.likely > 0)
-    .map((each) => ({ name: each.lab!, level: each.toLevel!, coins: each.totalCoins, hours: Math.round(each.totalSlotHours / speed), gain: Math.round(each.gainPerDay.likely), ...paid(each) }))
+  const next = nextLabsOf(made?.labQueue ?? [], inHand ?? undefined)
   if (next.length > 0) account.nextLabs = next
   const buys = (made?.coinQueue ?? []).filter((each) => each.gainPerDay.likely > 0).map((each) => buyOf(each, made?.warnings ?? [], root, account.labs ?? [], inHand ?? undefined))
   if (buys.length > 0) account.nextBuys = buys
@@ -124,6 +118,16 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
 }
 
 type Made = NonNullable<ReturnType<typeof planSpendingFromSave>>
+
+/** The labs worth most next, as the SDK ranks them. Its slot hours are at the account's lab speed already: until
+ * 2026-12-18 they were divided by it once more, and Spotlight Coin Bonus 19, which takes 288 hours, stood at 123. */
+export function nextLabsOf(labQueue: Made['labQueue'], inHand?: number): AccountNextLab[] {
+  return labQueue.filter((each) => each.lab && each.toLevel != null && each.gainPerDay.likely > 0).map((each) => ({
+    name: each.lab!, level: each.toLevel!, coins: each.totalCoins, hours: Math.round(each.totalSlotHours), gain: Math.round(each.gainPerDay.likely),
+    ...(each.paybackDays != null ? { paybackDays: round(each.paybackDays, 1) } : {}),
+    ...(inHand != null ? { covered: inHand >= each.totalCoins } : {}),
+  }))
+}
 
 /** Something coins buy, with what must be had first. The SDK counts a lab that stands in its way at its full
  * price, though it is in a slot and paid for (4.34B of the 59.34B of 2026-12-17), and names a milestone

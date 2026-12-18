@@ -3,7 +3,7 @@ allowBuilds:
   '@firebase/util': false
   protobufjs: false
 minimumReleaseAgeExclude:
-  - '@beardedunicorn/thetowersdk@3.9.0 || 3.10.0 || 4.0.0 || 4.4.0'
+  - '@beardedunicorn/thetowersdk@3.9.0 || 3.10.0 || 4.0.0 || 4.4.0 || 4.6.0'
   - firebase-admin@14.6.0
 packages:
   - 'remote/*'

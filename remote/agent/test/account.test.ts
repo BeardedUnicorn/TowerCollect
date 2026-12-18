@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LAB_RESEARCH_SLUG_TO_INDEX } from '@beardedunicorn/thetowersdk';
-import { accountOf, buyOf, planOf } from '../../../account.ts';
+import { labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics';
+import { planSpendingFromSave } from '@beardedunicorn/thetowersdk/save';
+import { accountOf, buyOf, nextLabsOf, planOf } from '../../../account.ts';
 
 const at = Date.parse('2026-12-17T17:00:00.000Z'), hour = 3_600_000;
 const levels = (given: Record<number, number>) => Array.from({ length: 260 }, (_, index) => given[index] ?? 0);
@@ -74,6 +76,19 @@ test('a buy is priced without a lab that is in a slot and paid for, and a milest
   const claimed = (slot: number) => ({ ...root(), milestonesRewardClaimed: Array.from({ length: 25 * 23 }, (_, index) => index === 12 * 23 + slot) });
   assert.equal(buyOf(each, warnings, claimed(5), lab).first!.length, 1);
   assert.equal(buyOf(each, warnings, claimed(4), lab).first!.length, 2);
+});
+
+test('a lab worth researching next is said to take the hours it takes at the lab speed there is, counted once', () => {
+  // (The planner ranks nothing for an account with no farm run to reckon income from: one is enough.)
+  const run = { battleDate: new Date(at - 12 * hour).toISOString(), gameTime: 72_000, realTime: 18_000, isTournament: false, tier: 7, wave: 3000, killedBy: 8, coinsEarned: 40e9, cellsEarned: 2400 };
+  const save = { ...root(), coins: 100e9, researchLevel: levels({ 60: 17, 22: 68, [LAB_RESEARCH_SLUG_TO_INDEX.labs_speed]: 57 }), battleHistory: [run] };
+  const queue = planSpendingFromSave({ save, includeSurvival: false })!.labQueue.filter((each) => each.lab === 'Coins / Kill Bonus');
+  assert.equal(queue.length, 1);
+  const [next] = nextLabsOf(queue.map((each) => ({ ...each, gainPerDay: { low: 1e9, likely: 1e9, high: 1e9 } })), 100e9);
+  assert.deepEqual([next.name, next.level, next.covered], ['Coins / Kill Bonus', 70, true]);
+  assert.equal(next.hours, Math.round(labDurationDaysToReachLevel('Coins / Kill Bonus', 70, { labSpeedLabLevel: 57 })! * 24));
+  // One that adds nothing is not said to be worth it.
+  assert.deepEqual(nextLabsOf(queue.map((each) => ({ ...each, gainPerDay: { low: 0, likely: 0, high: 0 } }))), []);
 });
 
 test('the slots are planned with the speed-ups bought again, and Labs Speed goes where no lab that pays back is left', () => {

@@ -8,6 +8,14 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-18
 
+- **[remote.md](remote.md), "Next moves"** (the hours of a lab)**.** Until 2026-12-18 each lab worth most next was said to take less
+  than half of its time: the SDK's hours are at the account's lab speed already, and were divided by it once more. Spotlight
+  Coin Bonus 19, which takes 288 hours, stood at 123. What goes in each slot, and when it ends, was worked out elsewhere and was not so.
+- **TheTowerSDK 4.4.0.** Until 2026-12-18 the tool's tables and the labs came from it. Game build 1330 was newer than any it was checked
+  against, which the apps said under Next moves; the account's lab speed was taken as 2.247 where it is 2.333 (the 4% of the
+  relic Polar Village was left out), so a lab yet to start was put 4% too long; and The Dome's perk was in no catalog, so a list with it would have had
+  a row that is no perk. And of the Gold tournament of 2026-12-16 16:06, `sdk-check` had the spawn rate and every speed off on 19 of 99
+  waves, from wave 800 on. 4.6.0 is checked against build 1330, and has all 99.
 - **[remote.md](remote.md), "Performance".** Until 2026-12-18 the Mac app set like battles beside each other at one wave alone (the
   dashboard's "vs usual"), the history did not say a battle's health, and what a battle was played with was in its export copies and nowhere
   else. Agent was ⌘5 and Setup ⌘6.

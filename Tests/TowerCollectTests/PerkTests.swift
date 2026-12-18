@@ -294,6 +294,15 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(full.match("No Perks Unlocked").perk == nil)
     }
 
+    /// The Dome's own perk came with game v30 and into the SDK's catalog with 4.6.0. No list with it has been
+    /// seen: the name is the game's files', and what is held is that no other perk is taken for it, nor it for one.
+    @Test(.enabled(if: fullCatalog != nil)) func theDomesPerkIsItsOwnAndNoOthers() throws {
+        let full = try #require(fullCatalog)
+        let match = full.match("The Dome Cooldown -20%")
+        #expect(match.perk?.index == 29 && match.perk?.pool == "ultimate_weapon" && match.distance == 0 && match.unlock == nil)
+        for perk in full.perks { #expect(full.match(perk.name).perk?.index == perk.index, "\(perk.name)") }
+    }
+
     @Test func thePerksOfAListAreNamedOnceEachInOrder() {
         let listed = perksListed(in: probedWords(), catalog: catalog)
         // (The test's part of the catalog has no Inner Mines or Interest.)

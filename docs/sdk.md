@@ -97,8 +97,8 @@ disagreement to `out/<run>/sdk-check.jsonl` (or `<folder>/<run>.sdk-check.jsonl`
 `--out <folder>`) with a summary line per check. Every predicted figure
 is an SDK export's; the perk-wave check alone applies the SDK's stated rule, as it has no function
 for it. A run that may still be being written is left alone. A tournament is checked as its league,
-read from the game's export: TheTowerSDK has the Gold league's panel from 3.10.0, and gives any other
-its tier's. Its Boss row is compared only on a wave that follows the one before: the Intro Sprint
+read from the game's export: TheTowerSDK has every league's panel from 4.6.0, out of the game's own files
+(only Gold's has been held to a panel read here). Its Boss row is compared only on a wave that follows the one before: the Intro Sprint
 shows a boss on every wave it shows.
 
 - Exact: `waveInfo` (spawn rate, chances, elites, bosses, fleets, every row's speed and mass, and
