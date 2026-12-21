@@ -112,7 +112,7 @@ new. A view is drawn of another battle by `withBattle`, and of a range of its wa
   out again from the rows; a warning says when they differ (`battlesApart`, `Records.swift`).
 - A folder is read quickly into a `FolderDigest` (its battles in figures, with each battle's
   `course` and its `health` by the wave), kept in `~/Library/Caches/towercollect/` by the sizes and dates of its files
-  (`DigestCache`; its `version` goes up when a folder comes to be read otherwise).
+  (`DigestCache`; its `version` goes up when a folder comes to be read otherwise, and `healthReading` when only health.csv does).
   `--history-json` prints every run for the agent.
 - The runs by the day (what was earned in each, and when a capture was recording) are worked
   out from the runs' summaries in `remote/protocol/days.ts`, for the agent's totals and the Mac

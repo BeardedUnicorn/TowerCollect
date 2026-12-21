@@ -246,6 +246,17 @@ struct HealthTrack: Sendable {
     static let leastChange = 0.01
     private var pending: String? = nil
     private var wave: Int? = nil
+    /// The trip the driver was on when the battle was seen to end. Until the next begins the bar shows the next
+    /// battle's health, with no wave of its own yet: battle 1 of 2026-12-06 15:45 ended at wave 3,478 with
+    /// 137.86B, and its row there had 1.82B. (So 38 of the 82 that had ended by 2026-12-21.)
+    private(set) var endedOnTrip: Int? = nil
+
+    init() {}
+    /// A track for the next battle, the last having ended in `trip`.
+    init(endedOn trip: Int) { endedOnTrip = trip }
+
+    /// Whether a reading made in `trip` is the next battle's, before its first wave.
+    func isOver(trip: Int) -> Bool { endedOnTrip == trip }
 
     mutating func take(_ read: HealthRead, wave now: Int?, at: String) -> (sample: HealthSample, change: MaxHealthChange?) {
         var sample = HealthSample(current: read.current, max: read.max, currentValue: 0, maxValue: 0, at: at, reader: read.reader)
@@ -397,9 +408,11 @@ nonisolated(unsafe) var healthWritten = 0
 
 func recordHealth(_ read: HealthRead) {
     healthWritten += 1
-    let wave = driver.waveNow
-    let (sample, change) = healthTrack.take(read, wave: wave, at: captureStamp().name)
-    healthLog.note(sample, trip: currentTrip)
+    // (Read once the battle had ended: the next one's, and no wave's. It still goes to health.csv, with no wave.)
+    let over = healthTrack.isOver(trip: currentTrip)
+    let wave = over ? nil : driver.waveNow
+    var (sample, change) = healthTrack.take(read, wave: wave, at: captureStamp().name)
+    if over { change = nil } else { healthLog.note(sample, trip: currentTrip) }
     if !FileManager.default.fileExists(atPath: healthCsvPath) { append(healthCsvHeader, to: healthCsvPath) }
     append(healthCsvLine(sample, tier: titleTierWave(lastPanelKey).tier, wave: wave), to: healthCsvPath)
     if let change = change {

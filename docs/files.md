@@ -112,7 +112,9 @@ and once each wave whatever it shows (`--no-health-trace`: once each wave only).
 read on every other look made with the modal closed: a visit to the upgrade panel, the set-up.
 
 - Every such reading is a line of `health.csv`. The history (`--history-json`) has it by the wave, a point in every fifty, for the Mac
-  app's Performance (since 2026-12-18).
+  app's Performance (since 2026-12-18), up to the battle's own `battleEnded` (since 2026-12-21).
+- Once a battle has ended, the bar shows the next battle's health while the driver is still on the old wave. Since 2026-12-21 such a
+  reading is written to `health.csv` with no wave, and goes to no row and to no `maxHealthChanged` event, until the next battle's first wave.
 - The row of a wave that had one carries `"health"`: `current` and `max` from the last reading
   before the wave's title turned, `min` (the lowest `current` among the wave's readings),
   `currentValue`, `maxValue` and `minValue` (the same as numbers), `capturedAt` (to the

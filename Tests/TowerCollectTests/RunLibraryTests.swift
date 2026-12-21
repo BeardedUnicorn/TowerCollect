@@ -243,16 +243,37 @@ final class MadeUpRuns {
         #expect(without.health == nil && RemoteBattle(without).health == nil)
     }
 
-    @Test func aDigestKeptWithoutHealthHasOnlyThatFileRead() throws {
+    /// Once a battle has ended the bar shows the next one's health, and the tile the old wave for some ten seconds more.
+    @Test func whatTheBarShowsOnceABattleHasEndedIsNotItsHealth() throws {
+        let runs = MadeUpRuns()
+        // Rows at 10:00:10 to :30 and at :40 and :50; the first battle ends at :32, and the second at :55.
+        let name = runs.folder(at: 36000, waves: [48, 60, 110, 1, 2], events: [
+            runs.event(36032, "battleEnded", #""wave":112,"by":"GAME STATS""#), runs.event(36055, "battleEnded", #""wave":3,"by":"GAME STATS""#),
+        ])
+        try writeHealth(runs, name, [
+            (36010, 48, 1600, 100, ""), (36030, 110, 1800, 130, ""), (36031, 112, 0, 137, ""),
+            // The next battle's, under the last wave of this one; and then under its own.
+            (36034, 112, 18, 18, ""), (36036, 1, 18, 18, ""), (36050, 2, 45, 50, ""),
+            // Nobody's: no battle after the second is in this folder.
+            (36058, 3, 19, 19, ""), (36059, 1, 19, 19, ""),
+        ])
+        let battles = try #require(digestFolder("\(runs.root)/\(name)")?.battles)
+        typealias Point = BattleSummary.HealthPoint
+        #expect(battles[0].health == [Point(wave: 48, total: 100, current: 1600, lowest: 1600), Point(wave: 112, total: 137, current: 0, lowest: 0)])
+        #expect(battles[1].health == [Point(wave: 2, total: 50, current: 45, lowest: 18)])
+    }
+
+    @Test(arguments: [["health", "healthRead", "healthReadAs"], ["healthReadAs"]]) func aDigestKeptWithHealthReadOtherwiseHasOnlyThatFileRead(missing: [String]) throws {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: Array(1...20)), cache = runs.root + "-cache"
         defer { try? FileManager.default.removeItem(atPath: cache) }
         try writeHealth(runs, name, [(36100, 10, 1600, 100, "")])
         _ = folderDigests(under: runs.root, except: nil, cacheFolder: cache)
-        // The cache as a tool of before 2026-12-18 left it: no battle in it has its health.
+        // The cache as a tool of before 2026-12-18 left it: no battle in it has its health. And as one of before
+        // 2026-12-21 did: it has, and as it was then read, past the battle's end.
         let kept = "\(cache)/\(try #require(try FileManager.default.contentsOfDirectory(atPath: cache).first))"
         func withoutHealth(_ value: Any) -> Any {
-            if let object = value as? [String: Any] { return object.filter { !["health", "healthRead"].contains($0.key) }.mapValues(withoutHealth) }
+            if let object = value as? [String: Any] { return object.filter { !missing.contains($0.key) }.mapValues(withoutHealth) }
             return (value as? [Any])?.map(withoutHealth) ?? value
         }
         let old = withoutHealth(try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: kept))))

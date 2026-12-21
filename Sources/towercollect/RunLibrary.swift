@@ -37,9 +37,9 @@ struct FolderDigest: Codable, Sendable, Equatable {
     /// lean; none before 2026-12-12, when every wave was filmed), for the coverage (Collection.swift).
     var gameVersion: Int? = nil
     var collect: String? = nil
-    /// Whether its health.csv was read for its battles' health by the wave: nil in a digest kept
-    /// before 2026-12-18.
-    var healthRead: Bool? = nil
+    /// How its health.csv was read for its battles' health by the wave (`healthReading`): nil in a digest
+    /// kept before 2026-12-21, whose battles have no health, or the next battle's at their end.
+    var healthReadAs: Int? = nil
 }
 
 /// A run: one folder, or several that carry on from one another.
@@ -258,15 +258,31 @@ private func jsonLines(_ path: String, having pieces: [String]? = nil) -> [[Stri
     }
 }
 
+/// How health.csv is read by the wave now: raised when it comes to be read otherwise, so that a digest kept has that
+/// one file read again, and not its folder whole. (2: a battle's health ends with it, since 2026-12-21.)
+let healthReading = 2
+
+/// When each battle that ended in a folder did, as the tool stamped it.
+private func endStamps(_ path: String) -> [String] {
+    jsonLines("\(path)/events.jsonl", having: [#""kind":"battleEnded""#]).filter { $0["kind"] as? String == "battleEnded" }.compactMap { $0["at"] as? String }.sorted()
+}
+
 /// Each battle's health by the wave, off the folder's health.csv: the readings not marked suspect.
 /// A line is a battle's by its time, as a pass through STATS is: one after a battle's last row, at a
 /// lower wave than it reached, is the next battle's. The file can have forty thousand lines, so a
 /// time is compared as it is written (the stamps sort as the times do) and not made a date of.
+///
+/// A battle's health ends with it. The box it ends on covers the bar, and the next look at one is at the next battle's,
+/// with the tile still at the old wave for some ten seconds: battle 1 of 2026-12-06 15:45 ended at wave
+/// 3,478 with 137.86B, and had 1.82B there. So 24 of the 50 that had ended by 2026-12-21 ended.
 func healthByWave(_ path: String, of battles: [BattleSummary]) -> [BattleSummary] {
     var battles = battles
     for index in battles.indices { battles[index].health = nil }
     guard !battles.isEmpty, let data = FileManager.default.contents(atPath: "\(path)/health.csv") else { return battles }
     let began = battles.map { stamp($0.began) }, lastAt = battles.map { stamp($0.lastAt) }
+    let ends = endStamps(path)
+    // (Its own end is before the next battle's first row: one after it is that battle's.)
+    let ended = battles.indices.map { index in ends.first { $0 >= began[index] && (index + 1 == battles.count || $0 < began[index + 1]) } }
     var here = 0
     for line in data.split(separator: 10) {
         // capturedAt,tier,wave,current,max,currentValue,maxValue,reader,suspect
@@ -275,6 +291,7 @@ func healthByWave(_ path: String, of battles: [BattleSummary]) -> [BattleSummary
         let at = String(fields[0].prefix(19))
         while here + 1 < battles.count, began[here + 1] <= at { here += 1 }
         let index = here + 1 < battles.count && at >= lastAt[here] && wave < battles[here].lastWave ? here + 1 : here
+        if index == here, let over = ended[here], String(fields[0]) > over { continue }
         // (A wave far past the battle's last is another battle's, or a misread tile. Rows can be fifty waves apart.)
         guard wave <= max(battles[index].lastWave, battles[index].endedAt ?? 0) + courseStep else { continue }
         battles[index].health(at: BattleSummary.HealthPoint(wave: wave, total: total, current: current, lowest: current))
@@ -397,7 +414,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
             battles[index].take(facts)
         }
     }
-    (digest.battles, digest.healthRead) = (healthByWave(path, of: battles), true)
+    (digest.battles, digest.healthReadAs) = (healthByWave(path, of: battles), healthReading)
     return digest
 }
 
@@ -455,11 +472,11 @@ private func readFolders(under root: String, live: String?, liveDigest: FolderDi
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { continue }
         let print = fingerprint(path)
         if let entry = cache.folders[name], entry.print == print {
-            // A digest kept before 2026-12-18 has no health: its one file is read for it, and not the
-            // folder whole, as a new `version` would have it (half a gigabyte, beside a capture).
+            // A digest kept before 2026-12-21 has no health, or the next battle's at a battle's end: its one file is
+            // read for it (and when its battles ended), and not the folder whole, as a new `version` would have it (half a gigabyte, beside a capture).
             var entry = entry
-            if entry.digest.healthRead != true {
-                (entry.digest.battles, entry.digest.healthRead) = (healthByWave(path, of: entry.digest.battles), true)
+            if entry.digest.healthReadAs != healthReading {
+                (entry.digest.battles, entry.digest.healthReadAs) = (healthByWave(path, of: entry.digest.battles), healthReading)
                 read += 1
             }
             found.append(entry.digest)

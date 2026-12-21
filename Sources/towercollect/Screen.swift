@@ -444,8 +444,9 @@ func sawScreen(_ screen: Screen, image: CGImage? = nil) {
         driver.menuLooks = 0
         driver.battleLeftSince = nil
     }
-    // The battle is over: the next one's max health is its own, and no change from this one's.
-    if screen == .battleEnded || screen == .mainMenu { healthTrack = HealthTrack() }
+    // The battle is over: the next one's max health is its own, and no change from this one's; and what the bar
+    // shows before the next one's first wave is no wave's.
+    if screen == .battleEnded || screen == .mainMenu { healthTrack = HealthTrack(endedOn: currentTrip) }
     var fields: [String: Any] = ["to": screen.name]
     if let before = before { fields["from"] = before.name }
     if case .unknown(let signature) = screen, let image = image, !driver.unknownSaved.contains(signature), driver.unknownSaved.count < 20 {

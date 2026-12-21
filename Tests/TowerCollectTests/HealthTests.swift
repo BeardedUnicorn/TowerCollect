@@ -54,6 +54,16 @@ private func read(_ current: String, _ max: String, corroborated: Bool = true, r
         #expect(taken.change == nil)
     }
 
+    @Test func whatTheBarShowsOnceTheBattleHasEndedIsNoWavesUntilTheNextBegins() {
+        let track = HealthTrack(endedOn: 3478)
+        #expect(track.isOver(trip: 3478))
+        #expect(!track.isOver(trip: 3479))
+        #expect(!HealthTrack().isOver(trip: 0))
+        // (The next battle's maximum is its own: no change is said from the last one's.)
+        var next = track
+        #expect(next.take(read("1.82B", "1.82B"), wave: nil, at: "t1").change == nil)
+    }
+
     @Test func currentAHundredTimesMaxIsSuspect() {
         // A suffix read one step too high.
         var track = HealthTrack()

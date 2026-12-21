@@ -11,6 +11,12 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "Performance"** (Why it changed)**.** Until 2026-12-21 a click on a battle's line or dot opened its run in the History, and nothing
   said why a graph jumped: the farm of 2026-12-20 19:23 went from 8B to 17B coins an hour at wave 3,312, where it took the coin trade-off
   perk, and its perks were in its export copies and the Perks view alone.
+- **[files.md](files.md), "The tower's health".** Until 2026-12-21 what the bar showed between a battle's end and the next battle's first
+  wave was the old battle's last wave's: the next battle's health, in `health.csv` under that wave, in the last row's `health`, as
+  `maxHealthChanged` events, in `summary.json`'s curve, and as the last point of Performance's health graphs. Battle 1 of
+  2026-12-06 15:45 ended at wave 3,478 with 137.86B and was given 1.82B there; 24 of the 80 battles that had ended drew such a
+  point, and the last row of 38 of 82 had it. Kept runs keep their files as written: the history leaves those lines out by when the battle
+  ended. The rows and the summaries of runs made before are not read again.
 
 ## 2026-12-18
 
