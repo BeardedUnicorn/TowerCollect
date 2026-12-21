@@ -78,6 +78,16 @@ test('a buy is priced without a lab that is in a slot and paid for, and a milest
   assert.equal(buyOf(each, warnings, claimed(4), lab).first!.length, 2);
 });
 
+test('the next enhancement is priced from the level the account owns, not from none', () => {
+  // On 2026-12-21 the app offered level 1 for 5B coins to an account at level 4: TheTowerSDK 4.6.0 took every account for one with none.
+  const run = { battleDate: new Date(at - 12 * hour).toISOString(), gameTime: 72_000, realTime: 18_000, isTournament: false, tier: 7, wave: 3000, killedBy: 8, coinsEarned: 40e9, cellsEarned: 2400 };
+  const offered = (level: number) => accountOf({
+    ...root(), coins: 100e9, battleHistory: [run], researchLevel: levels({ 60: 17, 22: 68, [LAB_RESEARCH_SLUG_TO_INDEX.workshop_enhancements]: 1 }), enhancementUtilityLevel: [10, level, 0, 0, 0, 0], totalCoinsSpentUtilityEnhancements: 106_677_874_064,
+  })!.nextBuys?.find((each) => each.name.startsWith('Coin Bonus enhancement'));
+  assert.deepEqual([offered(4)?.name, offered(4)?.coins, offered(4)?.covered], ['Coin Bonus enhancement 4 → 5', 54.5e9, true]);
+  assert.equal(offered(0)?.name, 'Coin Bonus enhancement 0 → 1');
+});
+
 test('a lab worth researching next is said to take the hours it takes at the lab speed there is, counted once', () => {
   // (The planner ranks nothing for an account with no farm run to reckon income from: one is enough.)
   const run = { battleDate: new Date(at - 12 * hour).toISOString(), gameTime: 72_000, realTime: 18_000, isTournament: false, tier: 7, wave: 3000, killedBy: 8, coinsEarned: 40e9, cellsEarned: 2400 };
