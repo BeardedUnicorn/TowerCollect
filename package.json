@@ -15,6 +15,7 @@
     "sdk-fixtures": "tsx sdk-fixtures.ts",
     "sdk-check": "tsx sdk-check.ts",
     "sdk-handoff": "tsx sdk-handoff.ts",
+    "tournament-recordings": "tsx tournament-recordings.ts",
     "workshop-check": "tsx workshop-check.ts",
     "agent": "pnpm --silent --filter @towercollect/agent start",
     "check": "tools/check.sh"

@@ -112,6 +112,13 @@ shows a boss on every wave it shows.
 pnpm sdk-check out/2026-12-04T15-08-03 out/2026-12-05T02-45-46
 ```
 
+`pnpm tournament-recordings` writes the tournaments recorded under `out/` as one file,
+`out/tournament-recordings.json`, for the SDK's tournament planner (since 2026-12-20): of each battle
+seen to end, when and on what wave, its conditions, and wave by wave the running totals of enemies,
+damage taken and damage blocked. The planner measures from them how much faster enemies hit as they
+toughen. Give the file to `tournament_wave_plan` as `recordingsPath`. It reads the runs' files alone,
+so it can be run beside a capture.
+
 `pnpm workshop-check` does the same for a Workshop survey (`--workshop-survey`). It calls the SDK
 with what the survey read off the screen. From the export copy kept beside it, it takes only the
 account: each tab's Workshop Discount lab, and what adds to a row's value. It checks:
