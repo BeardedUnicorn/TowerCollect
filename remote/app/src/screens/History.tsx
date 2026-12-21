@@ -4,7 +4,10 @@ import { ago, count, duration, figure, gained, gameTime, hours, when } from '../
 import { endedByHand, killer } from '../ends';
 import { useRemote } from '../remote';
 import { situation } from '../standing';
-import { Chevron, EmptyState, Panel, Pill, Skeleton, Stat } from '../ui';
+import { Chevron, EmptyState, Panel, Pill, Sheet, Skeleton, Stat } from '../ui';
+import { useKept } from '../mac/kept';
+import { cleared, RunFilters } from '../RunFilters';
+import { everyRun, filtering, filterRuns, filterWords, isRunFilter, type RunFilter } from '../runFilter';
 
 function time(battle: BattleSummary): string {
   return battle.realTime ? gameTime(battle.realTime) : duration(battle.lastAt - battle.began);
@@ -29,7 +32,7 @@ export function Battle({ battle, head, tier, going }: { battle: BattleSummary; h
       )}
       <div className="stats three flat">
         <Stat tone="coins" label="Coins" value={battle.coins ?? '–'} />
-        <Stat label="Cells" value={battle.cells ?? '–'} />
+        <Stat tone="cells" label="Cells" value={battle.cells ?? '–'} />
         <Stat tone="gems" label="Gems" value={gained(battle.gems)} />
         <Stat label="Coins / hour" value={battle.coinsPerHourGame ?? '–'} />
         <Stat label="Cells / hour" value={battle.cellsPerHourGame ?? '–'} />
@@ -80,13 +83,33 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
   const { data } = useRemote();
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [filter, setFilter] = useKept<RunFilter>('phone.history.filter', everyRun, isRunFilter);
+  const [choosing, setChoosing] = useState(false);
   const online = situation(data).online;
-  const runs = all ? data.history : data.history.slice(0, listed);
+  const narrowed = filtering(filter), words = filterWords(filter);
+  const kept = filterRuns(data.history, filter);
+  const runs = all ? kept : kept.slice(0, listed);
   return (
     <div className="screen">
       {data.widget && <TotalsCard widget={data.widget} />}
       {!data.historyLoaded && <><Skeleton /><Skeleton /></>}
       {data.historyLoaded && data.history.length === 0 && <EmptyState title="No runs yet">The agent on the Mac sends them when it starts.</EmptyState>}
+      {data.history.length > 1 && (
+        <div className="filter-bar">
+          <button type="button" className="button" aria-haspopup="dialog" onClick={() => setChoosing(true)}>Filter and sort</button>
+          <p className="note">{narrowed ? `${kept.length} of ${data.history.length} runs` : `${data.history.length} runs`}{words && ` · ${words}`}</p>
+          {narrowed && <button type="button" className="text-button" onClick={() => setFilter(cleared(filter))}>Clear</button>}
+        </div>
+      )}
+      <Sheet open={choosing} onClose={() => setChoosing(false)} label="Filter and sort">
+        <h3>Filter and sort</h3>
+        <RunFilters history={data.history} filter={filter} onChange={setFilter} />
+        <div className="sheet-buttons">
+          <button type="button" className="button" disabled={!narrowed && filter.sort === 'newest'} onClick={() => setFilter(everyRun)}>Clear</button>
+          <button type="button" className="button solid" onClick={() => setChoosing(false)}>Show {kept.length} {kept.length === 1 ? 'run' : 'runs'}</button>
+        </div>
+      </Sheet>
+      {narrowed && kept.length === 0 && <EmptyState title="No run is like that">None of the {data.history.length} runs on this phone fits the filter.</EmptyState>}
       <ul className="runs">
         {runs.map((run) => {
           const last = run.battles[run.battles.length - 1];
@@ -118,7 +141,7 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
           );
         })}
       </ul>
-      {runs.length < data.history.length && <button type="button" className="button" onClick={() => setAll(true)}>Show all {data.history.length} runs</button>}
+      {runs.length < kept.length && <button type="button" className="button" onClick={() => setAll(true)}>Show all {kept.length} runs</button>}
     </div>
   );
 }

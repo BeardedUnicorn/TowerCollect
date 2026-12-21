@@ -47,10 +47,10 @@ export function SignIn({ onGoogle, byEmail }: { onGoogle: () => Promise<unknown>
           <button type="submit" className="button wide" disabled={busy || email.trim() === '' || password === ''}>Sign in</button>
           <div className="pair">
             {/* Never switched off for an empty field: a button that does nothing says nothing. They say what they need. */}
-            <button type="button" className="quiet" disabled={busy} onClick={() => (email.trim() === '' || password.length < 6
+            <button type="button" className="link-quiet" disabled={busy} onClick={() => (email.trim() === '' || password.length < 6
               ? setSaid({ tone: 'bad', text: 'To create an account, type an email and a password of six characters or more above, then press this again.' })
               : void doing('email', () => byEmail.create(email.trim(), password)))}>Create an account</button>
-            <button type="button" className="quiet" disabled={busy} onClick={() => (email.trim() === ''
+            <button type="button" className="link-quiet" disabled={busy} onClick={() => (email.trim() === ''
               ? setSaid({ tone: 'bad', text: 'Type your email above, then press this again: a link to set a new password is sent to it.' })
               : void doing('email', () => byEmail.reset(email.trim()), `If ${email.trim()} has an account, a link to set a new password is on its way.`))}>Forgot password?</button>
           </div>

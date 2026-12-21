@@ -35,7 +35,7 @@ describe('the Performance screen', () => {
   it('opens on the battles like the newest, each a line in every graph', () => {
     show();
     expect(screen.getByText(/Tier 7 · Farm cards · 9 battles since/)).toBeTruthy();
-    for (const name of ['Coins per hour', 'Cells per hour', 'Total health', 'Current health', 'Health margin']) expect(screen.getByRole('figure', { name: `${name} by wave, 9 battles` })).toBeTruthy();
+    for (const name of ['Coins / hour', 'Cells / hour', 'Total health', 'Current health', 'Health margin']) expect(screen.getByRole('figure', { name: `${name} by wave, 9 battles` })).toBeTruthy();
     expect(screen.getByRole('figure', { name: 'Wave reached, 9 battles' })).toBeTruthy();
   });
 
@@ -109,7 +109,7 @@ describe('the Performance screen', () => {
 
   it('pins the battle clicked, and says what made its jump', async () => {
     const ask = vi.fn(async () => ({ causes: jumped })), onOpen = show({ ask });
-    point('Coins per hour', 300);
+    point('Coins / hour', 300);
     expect(onOpen).not.toHaveBeenCalled();
     // (The newest is the highest line, and the click was at the top.)
     expect(ask).toHaveBeenCalledWith('r10', 1);
@@ -122,7 +122,7 @@ describe('the Performance screen', () => {
     expect(why.textContent).toContain('As it was: game speed');
     // Its perk is marked on the graphs it moves, and on no other.
     const marks = (figure: string) => screen.getByRole('figure', { name: new RegExp(`^${figure} by wave`) }).querySelectorAll('.perf-mark').length;
-    expect([marks('Coins per hour'), marks('Cells per hour')]).toEqual([1, 0]);
+    expect([marks('Coins / hour'), marks('Cells / hour')]).toEqual([1, 0]);
     fireEvent.click(within(why).getByRole('button', { name: "Show this battle's jumps" }));
     expect(within(why).getByRole('button', { name: /22.00B → 42.46B/ })).toBeTruthy();
     fireEvent.click(within(why).getByRole('button', { name: 'Open this run' }));
@@ -131,11 +131,11 @@ describe('the Performance screen', () => {
 
   it('sets the first wave dragged over against the last, and Esc takes the waves away and then the pin', async () => {
     show({ ask: async () => ({ causes: jumped }) });
-    point('Coins per hour', 300);
+    point('Coins / hour', 300);
     const why = screen.getByRole('region', { name: 'why the pinned battle changed' });
     await within(why).findByRole('button', { name: /22.00B → 42.46B/ });
     // (The graphs go to wave 1,200 with it pinned: from about 400 to 900.)
-    point('Coins per hour', 52 + (496 * 400) / 1200, 52 + (496 * 900) / 1200);
+    point('Coins / hour', 52 + (496 * 400) / 1200, 52 + (496 * 900) / 1200);
     expect(why.textContent).toContain('+20.46B');
     expect(why.textContent).toContain('Demon Mode');
     expect(screen.getByRole('button', { name: /show all/ })).toBeTruthy();
@@ -148,7 +148,7 @@ describe('the Performance screen', () => {
 
   it('says why there is no answer, and what a figure at nought has none of', async () => {
     show({ ask: async () => ({ why: 'The agent has not answered.' }) });
-    point('Coins per hour', 300);
+    point('Coins / hour', 300);
     expect(await screen.findByText('The agent has not answered.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unpin' }));
     expect(screen.queryByRole('region', { name: 'why the pinned battle changed' })).toBeNull();

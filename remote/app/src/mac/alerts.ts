@@ -8,12 +8,14 @@ import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
 import { boostNews, labNews, type BoostTold } from '@towercollect/protocol/account';
 import { idleBody, idleTitle } from '@towercollect/protocol/idle';
+import { alertWanted, type AlertKind } from '@towercollect/protocol/plans';
 import type { RemoteData } from '../remote';
 import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
 import type { MacData } from './macRemote';
 
-export interface Alert { title: string; body: string }
+/// `kind` is what it is told or held back by (the settings' choices: protocol's plans.ts).
+export interface Alert { kind: AlertKind; title: string; body: string }
 
 /// The alerts due between two looks at the run: what has changed since the one before. `outage` is the
 /// recognition outage in hand, kept from one asking to the next: it is said as it begins and as it
@@ -25,38 +27,41 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   const outageSeen = (what: 'failing' | 'relaunched' | 'reading') => {
     const was = outage.current, news = outageNews(was, what, at);
     outage.current = news.outage;
-    if (news.say === 'out') alerts.push({ title: 'TowerCollect: text recognition is out', body: 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.' });
-    else if (news.say === 'back' && was) alerts.push({ title: 'TowerCollect: reading again', body: `Text recognition is back after ${duration(at - was.since)}.` });
+    if (news.say === 'out') alerts.push({ kind: 'reading', title: 'TowerCollect: text recognition is out', body: 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.' });
+    else if (news.say === 'back' && was) alerts.push({ kind: 'reading', title: 'TowerCollect: reading again', body: `Text recognition is back after ${duration(at - was.since)}.` });
   };
   const seen = new Set(before.mac.events.map((event) => `${event.at} ${event.kind}`));
   for (const event of now.mac.events) {
     if (seen.has(`${event.at} ${event.kind}`) || event.at < since) continue;
-    if (event.kind === 'battleEnded') alerts.push({ title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
-    if (event.kind === 'batteryLow') alerts.push({ title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
-    if (event.kind === 'tournamentHeld') alerts.push({ title: 'TowerCollect: the tournament waits', body: event.title });
+    if (event.kind === 'battleEnded') alerts.push({ kind: 'battle', title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
+    if (event.kind === 'batteryLow') alerts.push({ kind: 'power', title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
+    if (event.kind === 'tournamentHeld') alerts.push({ kind: 'tournament', title: 'TowerCollect: the tournament waits', body: event.title });
     // (Each sleep is held to the one before it, told or not.)
     if (event.kind === 'slept') {
       const last = now.mac.events.filter((other) => other.kind === 'slept' && other.at < event.at).at(-1);
-      if (sleepIsNews(last?.at ?? null, event)) alerts.push({ title: sleptTitle, body: event.title });
+      if (sleepIsNews(last?.at ?? null, event)) alerts.push({ kind: 'power', title: sleptTitle, body: event.title });
     }
     if (event.kind !== 'relaunched') continue;
     if (event.reason === 'recognition') outageSeen('relaunched');
-    else alerts.push({ title: 'TowerCollect: the capture was started again', body: event.title });
+    else alerts.push({ kind: 'capture', title: 'TowerCollect: the capture was started again', body: event.title });
   }
   // (The first account heard of says nothing of what has changed.)
   const account = now.data.catalog?.account;
-  if (before.data.catalog?.account && account) alerts.push(...labNews(before.data.catalog.account, account));
+  if (before.data.catalog?.account && account) alerts.push(...labNews(before.data.catalog.account, account).map((news) => ({ kind: 'labs' as const, title: news.title, body: news.body })));
   const ending = boostNews(account, boosts.current, at);
   boosts.current = ending.told;
-  if (ending.news) alerts.push(ending.news);
+  if (ending.news) alerts.push({ kind: 'labs', title: ending.news.title, body: ending.news.body });
   // (The agent has told of it once, and says since when.)
   const idle = now.mac.agent?.idleSince;
-  if (idle != null && before.mac.agent && before.mac.agent.idleSince == null) alerts.push({ title: idleTitle, body: idleBody(idle) });
+  if (idle != null && before.mac.agent && before.mac.agent.idleSince == null) alerts.push({ kind: 'idle', title: idleTitle, body: idleBody(idle) });
   // (The agent says when, and keeps what it has told: an app just opened is told of what comes after.)
   const open = now.mac.agent?.tournamentNews;
-  if (open && before.mac.agent && before.mac.agent.tournamentNews?.at !== open.at) alerts.push({ title: open.title, body: open.body });
+  if (open && before.mac.agent && before.mac.agent.tournamentNews?.at !== open.at) alerts.push({ kind: 'tournament', title: open.title, body: open.body });
+  // (The queue waits for a word from the player: the agent says why.)
+  const waits = now.mac.agent?.plans?.queue?.waiting;
+  if (waits && before.mac.agent && !before.mac.agent.plans?.queue?.waiting && (before.mac.agent.plans?.queue?.entries ?? []).length > 0) alerts.push({ kind: 'capture', title: 'TowerCollect: the queue waits', body: `${waits[0].toUpperCase()}${waits.slice(1)}. Press Continue to go on with it.` });
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
-  if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
+  if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ kind: 'capture', title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
   // (An outage ends with the capture it was in: the next capture's is told afresh.)
   if (is === 'none') outage.current = null;
   const status = now.data.status;
@@ -102,9 +107,10 @@ export function useMacAlerts(data: RemoteData, mac: MacData, inTheApp: boolean) 
     const now = { data, mac };
     const alerts = alertsBetween(last.current, now, began.current, outage, Date.now(), boosts);
     last.current = now;
-    if (!inTheApp || alerts.length === 0 || mac.agent?.phoneLink.status === 'on') return;
+    const wanted = alerts.filter((alert) => alertWanted(mac.agent?.plans?.alerts, alert.kind));
+    if (!inTheApp || wanted.length === 0 || mac.agent?.phoneLink.status === 'on') return;
     void import('@tauri-apps/api/core').then(({ invoke }) => {
-      for (const alert of alerts) void invoke('mac_notify', { title: alert.title, body: alert.body }).catch(() => {});
+      for (const alert of wanted) void invoke('mac_notify', { title: alert.title, body: alert.body }).catch(() => {});
     });
   }, [data, mac, inTheApp]);
 }

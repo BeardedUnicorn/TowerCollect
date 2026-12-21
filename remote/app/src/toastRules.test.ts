@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { SentCommand } from './remote';
-import { describe, phaseWord, replyText, stayMs, toastsToShow } from './toastRules';
+import { describe, foremost, phaseWord, replyText, stayMs, toastsToShow } from './toastRules';
 
 const now = 1_000_000_000;
 let ids = 0;
@@ -62,6 +62,21 @@ test('held, what was shown stays; what had gone does not come back', () => {
   expect(toastsToShow([done, old], now + 60_000, { held })).toEqual([expect.objectContaining({ command: done })]);
   // Let go, it stays a moment more.
   expect(toastsToShow([done], now + 60_000, { held: { since: now, until: now + 63_000 } })[0].expiresAt).toBe(now + 63_000);
+});
+
+test('a failure since the app was opened stays until it is dismissed, and one of before it goes as it did', () => {
+  const failed = command({ state: 'failed', updatedAt: now - 1_000 });
+  expect(toastsToShow([failed], now + 3_600_000, { since: now - 5_000 })).toHaveLength(1);
+  expect(toastsToShow([failed], now + 3_600_000, { since: now - 5_000, hidden: new Set([failed.id]) })).toEqual([]);
+  expect(toastsToShow([failed], now + 3_600_000, { since: now })).toEqual([]);
+});
+
+test('where one toast stands for all, a failure comes before what was done after it', () => {
+  const done = command({ id: 'later', type: 'setSpeed', updatedAt: now });
+  const failed = command({ id: 'earlier', type: 'pause', state: 'failed', updatedAt: now - 1_000 });
+  expect(foremost(toastsToShow([done, failed], now))?.command.id).toBe('earlier');
+  expect(foremost(toastsToShow([done], now))?.command.id).toBe('later');
+  expect(foremost([])).toBeUndefined();
 });
 
 test('a failure can be sent again, unless it asked first', () => {

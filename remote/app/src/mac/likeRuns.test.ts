@@ -83,9 +83,9 @@ describe('a battle by the wave', () => {
     expect(valueAt([], 1)).toBeNull();
   });
 
-  it('is set beside the others at the furthest wave half of them got to', () => {
+  it('is set beside the others at the furthest wave three in four of them got to', () => {
     const { history } = runsOf([{ course: steady(1), lastWave: 420 }, { course: steady(1), lastWave: 910 }, { course: steady(1), lastWave: 2000 }, { lastWave: 5 }]);
-    expect(usualWave(battlesPlayed(history, []))).toBe(900);
+    expect(usualWave(battlesPlayed(history, []))).toBe(400);
     expect(usualWave([])).toBe(50);
   });
 });

@@ -277,6 +277,8 @@ fn menu_bar<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<(Menu<R>, MenuItem
     &[
       &PredefinedMenuItem::about(app, None, None)?,
       &line()?,
+      &item("screen-settings", "Settings…", Some("CmdOrCtrl+,"))?,
+      &line()?,
       &PredefinedMenuItem::hide(app, None)?,
       &PredefinedMenuItem::hide_others(app, None)?,
       &PredefinedMenuItem::show_all(app, None)?,
@@ -308,8 +310,6 @@ fn menu_bar<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<(Menu<R>, MenuItem
       &item("screen-history", "History", Some("CmdOrCtrl+3"))?,
       &item("screen-upcoming", "Upcoming", Some("CmdOrCtrl+4"))?,
       &item("screen-performance", "Performance", Some("CmdOrCtrl+5"))?,
-      &item("screen-agent", "Agent", Some("CmdOrCtrl+6"))?,
-      &item("screen-setup", "Setup", Some("CmdOrCtrl+7"))?,
       &line()?,
       &item("text-larger", "Larger Text", Some("CmdOrCtrl+="))?,
       &item("text-smaller", "Smaller Text", Some("CmdOrCtrl+-"))?,

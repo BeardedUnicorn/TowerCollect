@@ -4,7 +4,7 @@
 import { createContext, useContext } from 'react';
 import type {
   AgentState, Catalog, Command, CommandArgs, CommandType, DashDetail, DashHello, DashPanels, DashShow, DashStatus,
-  DashViewFrame, RemoteStatus, RunSummary, ViewRequest, WidgetSummary,
+  DashViewFrame, RemoteEvent, RemoteStatus, RunSummary, ViewRequest, WidgetSummary,
 } from '@towercollect/protocol';
 import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
@@ -41,6 +41,8 @@ export interface RemoteData {
   dashStatus: DashStatus | null;
   panels: DashPanels | null;
   catalog: Catalog | null;
+  /// The run's events that are news, the newest last (the phone's: the Mac app has its own list).
+  events?: RemoteEvent[];
   /// The newest first.
   history: RunSummary[];
   /// Whether the history has been heard at all (an empty one is then no runs, not no answer yet).

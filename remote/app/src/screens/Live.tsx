@@ -1,14 +1,18 @@
+import { GoalCard } from '../GoalCard';
+import { NextUp } from './Queue';
+import { plansOf } from '../plans';
 import { useEffect, useState } from 'react';
-import type { DashEvent, DashPanels } from '@towercollect/protocol';
+import type { DashEvent, DashPanels, RunSummary } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText, when } from '../blocks/format';
-import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, news, plain, plainSpans } from '../blocks/plain';
+import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, modeWords, news, plain, plainSpans, skipWords, wavesOnly } from '../blocks/plain';
 import { runWords } from '../labels';
 import { Labs, NextMoves } from '../account';
 import { Building } from '../Building';
 import { stillWaiting, useRemote } from '../remote';
-import { endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
+import { bestWaveOf, coinsOf, kindOf, kindWords, tabOf, tierOf, tournamentBest, usualOn, type Kind } from '../mac/runs';
+import { captureTrouble, endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
 import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, Stat, Stepper, Switch } from '../ui';
 
@@ -33,10 +37,22 @@ function AlertsUnsent({ since, clockOffset }: { since: number; clockOffset: numb
   return <Notice>Alerts have not reached this phone for {hours(minutes * 60_000)}. The Mac's log says why.</Notice>;
 }
 
+/// How far the battle has come beside the best there has been of its kind.
+function OfBest({ wave, best }: { wave: number; best: number }) {
+  const newBest = wave >= best;
+  return (
+    <div className="of-best">
+      <div role="img" aria-label={newBest ? 'the best wave yet' : `wave ${count(wave)} of your best, ${count(best)}`}><i className={newBest ? 'best' : ''} style={{ width: `${Math.min(100, (100 * wave) / best)}%` }} /></div>
+      <small>{newBest ? 'Your best yet' : `of your best, ${count(best)}`}</small>
+    </div>
+  );
+}
+
 /// The run in hand: how it stands, its tier and its wave, and how long it has been going.
-function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }) {
+function Hero({ now, wave, best }: { now: Situation; wave: number | null | undefined; best: number | null }) {
   const status = now.status!;
   const { tone, word } = state(now);
+  const wrong = captureTrouble(status.quiet, !!status.recogniserFailing);
   const [at, setAt] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setAt(Date.now()), 1000); return () => clearInterval(timer); }, []);
   return (
@@ -50,6 +66,8 @@ function Hero({ now, wave }: { now: Situation; wave: number | null | undefined }
         <HexBadge label="Tier" value={status.tier != null ? `${status.tier}${status.tournament ? '+' : ''}` : '–'} />
         <div className="hero-wave"><span className="label">Wave</span><b>{wave != null ? count(wave) : '–'}</b></div>
       </div>
+      {wrong && <p className={'hero-trouble ' + wrong.tone}>{wrong.text}</p>}
+      {wave != null && best != null && best > 0 && <OfBest wave={wave} best={best} />}
       {status.tournament && (status.heatNextWave != null || status.heatConditions != null || status.rank != null) && (
         <p className="meta heat">
           {status.rank != null && <span>Rank {status.rank}</span>}
@@ -89,7 +107,7 @@ export function Events({ events }: { events: DashEvent[] }) {
   return (
     <ul className="events rows">
       {events.map((event, index) => (
-        <li key={keys[index]} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? count(event.wave) : ''}</span><Said text={event.text} /></li>
+        <li key={keys[index]} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? <><em>Wave </em>{count(event.wave)}</> : ''}</span><Said text={event.text} /></li>
       ))}
     </ul>
   );
@@ -98,7 +116,7 @@ export function Events({ events }: { events: DashEvent[] }) {
 /// The wave in hand: its chances, elites and fleets, speed, spawn rate and skips, and the run's lines.
 export function ThisWave({ panels, title = 'This wave' }: { panels: DashPanels; title?: string }) {
   return (
-      <Panel title={title} aside={panels.modeNote}>
+      <Panel title={title} aside={modeWords(panels.modeNote)}>
         {(panels.thisWave.chances ?? []).length > 0 && (
           <div className="chances">
             {panels.thisWave.chances.map((chance) => (
@@ -113,7 +131,7 @@ export function ThisWave({ panels, title = 'This wave' }: { panels: DashPanels; 
           {panels.thisWave.fleets && <div><dt>Fleets</dt><dd style={{ color: colour('fleet') }}>{panels.thisWave.fleets}</dd></div>}
           <div><dt>Speed</dt><dd className={panels.thisWave.speedLit ? 'lit' : ''}>{panels.thisWave.speed}</dd></div>
           <div><dt>Spawn rate</dt><dd className={panels.thisWave.rateLit ? 'lit' : ''}>{panels.thisWave.rate}</dd></div>
-          <div><dt>Skips</dt><dd>{panels.thisWave.skips}</dd></div>
+          <div><dt>Skips</dt><dd>{skipWords(panels.thisWave.skips)}</dd></div>
           {panels.thisWave.active && <div><dt>Active</dt><dd>{panels.thisWave.active}</dd></div>}
           {(panels.thisWave.lines ?? []).map((line, index) => {
             const said = plainSpans(line.facts);
@@ -133,7 +151,8 @@ export function Enemies({ panels, report, title = 'Enemies' }: { panels: DashPan
       <Panel title={title} aside={panels.totals.note}>
         {panels.totals.none ? <EmptyState compact>No STATS reading yet.</EmptyState> : (
           <>
-            <p className="totals-head"><b>{panels.totals.total}</b><span>{panels.totals.gain}</span><span>{panels.totals.ratio}</span></p>
+            {/* (How many come for each unit of the spawn rate is for who asks: it is said on hover.) */}
+            <p className="totals-head" title={panels.totals.ratio ? `Enemies for the spawn rate: ${panels.totals.ratio}` : undefined}><b>{panels.totals.total}</b><span>{panels.totals.gain}</span></p>
             <ul className="totals rows">
               {(panels.totals.rows ?? []).map((row) => (
                 <li key={row.name}>
@@ -163,14 +182,30 @@ function WaveData({ panels, facts, report }: { panels: DashPanels; facts: string
         {(panels.events ?? []).length === 0 ? <EmptyState compact>Nothing yet.</EmptyState> : <Events events={panels.events} />}
       </Panel>
 
-      <Panel title="Last waves"><Table table={panels.lastWaves} /></Panel>
+      <Panel title="Last waves"><Table table={wavesOnly(panels.lastWaves)} /></Panel>
     </>
   );
 }
 
-export function Live({ go }: { go: (tab: 'start') => void }) {
+/// The last run there was, where none is on: what it came to, and the way to it.
+function LastRun({ run, onOpen }: { run: RunSummary; onOpen: () => void }) {
+  const battle = run.battles.at(-1), coins = coinsOf(run);
+  if (!battle) return null;
+  return (
+    <button type="button" className="card last-run" onClick={onOpen}>
+      <span><small>Last run · {when(run.lastAt)}</small><b>{kindWords(kindOf(run), tierOf(run))} · wave {count(bestWaveOf(run))}</b></span>
+      {coins != null && <strong>{figure(coins)}</strong>}
+      <Chevron />
+    </button>
+  );
+}
+
+export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
   const { data, actions } = useRemote();
   const { agent, dashStatus, panels } = data;
+  const plans = plansOf(agent);
+  // (The game's own, over the whole battle; else what the capture has seen, which says so.)
+  const perHour = gameCoinsPerHour(panels?.totals.report);
   const now_ = situation(data);
   const { status, phase, driving } = now_;
   const may = offered(now_);
@@ -178,6 +213,12 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
   useEffect(() => { if (data.status?.gameSpeed != null) setSpeed(data.status.gameSpeed); }, [data.status?.gameSpeed]);
 
   const down = trouble(now_);
+  // What is usual is of whole runs: the phone is not sent a battle's course, so it is said as that and not as a
+  // share at this wave (the Mac says it by the wave).
+  const kind: Kind = status?.dissonant ? { kind: 'dissonant', tab: tabOf(status.dissonant) } : { kind: 'battle' };
+  const usual = status && !status.tournament ? usualOn(data.history, status.tier ?? null, { kind }) : null;
+  const best = status?.tournament ? tournamentBest(data.history, data.catalog?.tournament)?.wave?.wave ?? null : usual?.bestWave ?? null;
+  const last = data.history.find((run) => run.battles.length > 0);
   const speedChanged = status?.gameSpeed != null && speed !== status.gameSpeed;
   const newest = news(panels?.events).slice(0, 5);
   // The presets in use, said once when the upgrades' is the cards' own.
@@ -186,7 +227,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
 
   return (
     <div className="screen">
-      {status ? <Hero now={now_} wave={status.wave ?? dashStatus?.wave} /> : (
+      {status ? <Hero now={now_} wave={status.wave ?? dashStatus?.wave} best={best} /> : (
         <section className={'card hero ' + (down ? 'bad' : 'idle')}>
           <h2>{down ? down.title : phase === 'starting' ? 'Starting a capture…' : 'No capture running'}</h2>
           {!down && phase === 'starting' && agent?.buildingSince != null ? <Building since={agent.buildingSince} /> : (
@@ -197,9 +238,14 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
             </p>
           )}
           {!down && phase === 'none' && agent?.idleSince != null && <p className="note">No battle has been on since {when(agent.idleSince).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}.</p>}
+          {down && agent?.lastSeen != null && now_.link === 'offline' && <p className="note">Last heard {when(agent.lastSeen).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}. This screen goes on by itself once the Mac is back.</p>}
+          {now_.link === 'disconnected' && <button type="button" className="button" onClick={() => window.location.reload()}>Try again</button>}
           {!down && phase === 'none' && <button type="button" className="button solid" onClick={() => go('start')}>Start a run</button>}
         </section>
       )}
+      {!status && phase === 'none' && last && <LastRun run={last} onOpen={() => go('history')} />}
+
+      <NextUp queue={plans.queue} onOpen={() => go('start')} />
 
       {/* (While the Mac is offline that says more.) */}
       {agent?.online && agent.pushFailingSince != null && <AlertsUnsent since={agent.pushFailingSince} clockOffset={data.clockOffset} />}
@@ -210,21 +256,21 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
         <>
           <div className="stats">
             <Stat big tone="coins" label={status.coinsEarnedText ? 'Coins earned' : 'Coins'} value={status.coinsEarnedText ?? status.coinsText ?? '–'} />
-            <Stat big tone="coins" label="Coins / hour" value={gameCoinsPerHour(panels?.totals.report) ?? (status.coinsPerHour != null ? figure(status.coinsPerHour) : '–')} />
-            <Stat label="Cells" value={status.cellsEarned != null ? figure(status.cellsEarned) : '–'} />
+            <Stat big tone="coins" label="Coins / hour" value={perHour ?? (status.coinsPerHour != null ? figure(status.coinsPerHour) : '–')} sub={perHour == null && status.coinsPerHour != null ? 'since capture began' : usual?.perHour != null ? `a usual run ${figure(usual.perHour)}` : undefined} />
+            <Stat tone="cells" label="Cells" value={status.cellsEarned != null ? figure(status.cellsEarned) : '–'} />
             <Stat tone="gems" label="Gems" value={status.gemsGained != null ? gained(status.gemsGained) : '–'} />
           </div>
 
           <section className="card">
             {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
-            {phase === 'paused' && <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>}
+            {phase === 'paused' ? <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>
+              : <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
             <div className="rows">
               <Setting label="Game speed" hint={speedChanged ? `now ${speedText(status.gameSpeed!)}` : undefined}>
                 {speedChanged && <button type="button" className="button" disabled={!may.speed} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
                 <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
               </Setting>
               <Fold label="More controls">
-                {phase !== 'paused' && <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
                 <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
                   <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
@@ -273,7 +319,8 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
       )}
 
       <Labs account={data.catalog?.account} now={Date.now()} />
-      <NextMoves account={data.catalog?.account} standing={data.catalog?.tournament} />
+      <NextMoves account={data.catalog?.account} standing={data.catalog?.tournament} saving={plans.known && agent?.online ? { goal: plans.goal?.name ?? null, save: (name, coins) => actions.send('setGoal', { goal: { name, coins } }) } : undefined} />
+      {plans.known && <GoalCard title="Saving for" goal={plans.goal} actions={actions} online={!!agent?.online} />}
     </div>
   );
 }

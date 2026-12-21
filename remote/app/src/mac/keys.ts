@@ -16,6 +16,8 @@ export const logOff: LogFilter = 2;
 
 /// What the keys have chosen.
 export interface DashUi {
+  /// The Overview is shown (Overview.tsx), which is the app's own and no view of the tool's. The view under it is kept.
+  overview: boolean;
   /// The view chosen, or null for the one the tool says to show first.
   chosen: number | null;
   capture: number;
@@ -25,6 +27,8 @@ export interface DashUi {
   detail: number;
   pick: number;
   logFilter: LogFilter;
+  /// The logs are open, over the views (`l`).
+  logs: boolean;
   help: boolean;
   /// The waves the graphs are of, when that is not all of the battle's: a range dragged on one of
   /// them (or typed), which every graph by wave then follows until it is let go.
@@ -34,7 +38,7 @@ export interface DashUi {
 /// A range of a battle's waves, its first and its last.
 export interface WaveSlice { from: number; to: number }
 
-export const startUi: DashUi = { chosen: null, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, logFilter: logAll, help: false, slice: null };
+export const startUi: DashUi = { overview: true, chosen: null, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, logFilter: logAll, logs: false, help: false, slice: null };
 
 /// A range of waves from its two ends in either order, as whole waves; null where it is no range
 /// (an end that is no number, or the two the same: a click is not a drag).
@@ -112,14 +116,35 @@ export function dashKey(key: string, before: DashUi, hello: DashHello | null, st
   // Any key puts the help away.
   if (ui.help) return { ui: { ...ui, help: false } };
   if (key === '?') return { ui: { ...ui, help: true } };
+  if (key === 'l') {
+    // Closed, the logs are opened at the run's (with no capture shown, at the agent's: it is the one there is); then each press goes to the next of them, and after the last shuts them.
+    if (!ui.logs) return { ui: { ...ui, logs: true, logFilter: hello ? logAll : logOff } };
+    return { ui: ui.logFilter === logOff ? { ...ui, logs: false, logFilter: logAll } : { ...ui, logFilter: (ui.logFilter + 1) as LogFilter } };
+  }
+  // The logs lie over the views: they are the first to go.
+  if (key === 'esc' && ui.logs) return { ui: { ...ui, logs: false } };
   const views = viewsOf(hello);
   if (views.length === 0) return { ui };
   const view = viewOf(ui, status);
   const [g, v] = placeOf(hello, view);
   const current = views.find((each) => each.id === view) ?? views[0];
   const at = Math.max(0, views.findIndex((each) => each.id === view));
-  const choose = (id: number) => { ui.chosen = id; ui.detail = -1; };
+  const choose = (id: number) => { ui.overview = false; ui.chosen = id; ui.detail = -1; };
   const groups = hello?.groups ?? [];
+
+  if (key === '0') return { ui: { ...ui, overview: true, detail: -1 } };
+  if (ui.overview) {
+    // From the Overview a group's key shows its first view, and the arrows the first and the last there is. What
+    // steps through a view (, . and Enter) has none to step through.
+    const all = groups.flatMap((group) => group.views ?? []);
+    const first = key.length === 1 && key >= '1' && key <= '9' ? groups[Number(key) - 1]?.views?.[0] : key === 'right' || key === 'tab' ? all[0] : key === 'left' ? all[all.length - 1] : undefined;
+    if (first) {
+      choose(first.id);
+      ui.capture = key === 'left' ? Math.max(0, first.inner - 1) : 0;
+      return { ui };
+    }
+    if (key === 'enter' || ((key === ',' || key === '.') && ui.detail < 0)) return { ui };
+  }
 
   if (key.length === 1 && key >= '1' && key <= '9' && Number(key) - 1 < groups.length) {
     // A group's key shows its first view; pressed again, the next of its views.
@@ -137,9 +162,6 @@ export function dashKey(key: string, before: DashUi, hello: DashHello | null, st
   }
 
   switch (key) {
-    case 'l':
-      ui.logFilter = ((ui.logFilter + 1) % 3) as LogFilter;
-      return { ui };
     case 'd':
       if (ui.detail >= 0) ui.detail = -1;
       else if (status?.hasWaves) ui.detail = 0;

@@ -1,11 +1,12 @@
-// The dock along the bottom of the dashboard: what the terminal has in four panels, in two panes
-// of tabs. On the left the waves (LAST WAVES, and the EVENTS); on the right the logs (the run's,
-// its votes and training alone, and the agent's), with a filter, a copy, and a way back to the
-// newest line. Its height is dragged (or stepped by the arrow keys on its edge), it folds away,
-// and it is left as it was. A log with warnings not yet seen has a mark on its tab.
+// Under the views: the last waves and the events, in the full width. Its height is dragged (or stepped by the
+// arrow keys on its edge), it folds away, and it is left as it was. And over the views, when they are asked for
+// (`l`, or See the log): the logs (the run's, its votes and training alone, and the agent's), with a filter, a
+// copy, and a way back to the newest line. Warnings not yet seen put a mark on the button that opens them.
+// Until 2026-12-21 the logs stood open beside the waves, and each had half the width.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentLogLine } from '@towercollect/protocol';
+import { wavesOnly } from '../blocks/plain';
 import { Table } from '../blocks/Table';
 import { Events } from '../screens/Live';
 import { Chevron, EmptyState, Icon } from '../ui';
@@ -36,7 +37,8 @@ const minHeight = 140;
 const foldedHeight = 38;
 /// What the views are left, whatever the dock was dragged to: in a short window the dock gives
 /// way, and folds itself where it would have less than its least.
-export const viewsLeast = 240;
+/// (The groups' row and the view's bar are 82 of it, so that a graph has 260 at the least.)
+export const viewsLeast = 354;
 const gap = 8;
 
 /// The dock's height in a place with `room` for the views and the dock together: as tall as it
@@ -176,43 +178,57 @@ function useNews<T>(lines: readonly T[], warns: (line: T) => boolean, showing: b
   return news;
 }
 
-export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hints }: {
-  data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void;
-  /// The height the views and the dock share, where it is known.
-  room?: number;
-  /// When it changes: the dock is opened and the log showing goes to its newest warning.
-  reveal?: number;
-  /// What the last waves' headings mean, for their hover.
-  waveHints?: Record<string, string>;
+/// Which logs have warnings that came while they were not in sight.
+export type LogNews = Partial<Record<LogTab, boolean>>;
+
+export function useLogNews(data: MacData, logFilter: LogFilter, open: boolean): LogNews {
+  const showing = open ? logTabOf[logFilter] : null;
+  const agent = useNews(data.agentLog, (line) => !!line.warn, showing === 'agent');
+  const run = useNews(data.log, (line) => line.kind === 'warning' || line.kind === 'problem', showing === 'run');
+  return { agent, run };
+}
+
+/// The logs, at the right over the views: they are looked at now and then, and the views are what is looked at.
+export function Logs({ data, logFilter, onLogFilter, onClose, news, reveal, revealed }: {
+  data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void; onClose: () => void; news: LogNews;
+  /// When it is not the one `revealed` has: the log goes to its newest warning.
+  reveal: number; revealed: { current: number | undefined };
 }) {
-  const { panels } = data.frames;
-  const [height, setHeight] = useKept('dock.height', 250, (value) => typeof value === 'number' && value >= minHeight && value < 2000);
-  const [keptFolded, setFolded] = useKept('dock.folded', false, (value) => typeof value === 'boolean');
-  const fits = dockHeight(height, keptFolded, room);
-  const folded = fits.folded;
-  const [waveTab, setWaveTab] = useKept<WaveTab>('dock.waves', 'waves', (value) => value === 'waves' || value === 'events');
   const [find, setFind] = useState('');
   const logTab = logTabOf[logFilter];
-
-  // Asked to show the log (the status bar's "See the log"): the dock opens.
-  const opened = useRef(reveal);
-  // (The log answers it for itself, once it is drawn: `revealed` is what it has answered.)
-  const revealed = useRef(reveal);
-  useEffect(() => {
-    if (reveal === opened.current) return;
-    opened.current = reveal;
-    if (keptFolded) setFolded(false);
-  }, [reveal, keptFolded, setFolded]);
-
-  // Warnings said while their log was not the one showing: a mark on its tab until it is.
-  const agentNews = useNews(data.agentLog, (line) => !!line.warn, logTab === 'agent' && !folded);
-  const runNews = useNews(data.log, (line) => line.kind === 'warning' || line.kind === 'problem', logTab === 'run' && !folded);
-
   const lines = useMemo<Line[]>(() => found(
     logTab === 'agent' ? agentLines(data.agentLog)
       : data.log.filter((line) => logShows(filterOf[logTab], line)).map((line) => ({ key: line.id, className: line.kind, plain: line.text, text: line.text })),
     find,
   ), [data.agentLog, data.log, logTab, find]);
+  const empty = find.trim() !== '' ? `No line has "${find.trim()}".`
+    : logTab === 'agent' ? 'The agent has said nothing yet.' : logTab === 'votes' ? 'No vote or training yet.' : 'The run has logged nothing yet.';
+  return (
+    <section className="mac-logs" aria-label="the logs">
+      <header>
+        <Tabs label="the logs" tabs={['run', 'votes', 'agent']} names={logNames} hints={logHints} on={logTab} marks={news} onPick={(tab) => onLogFilter(filterOf[tab])} />
+        <span className="grow" />
+        <button type="button" className="icon-button" onClick={onClose} aria-label="close the logs" title="Close  Esc"><Icon name="close" /></button>
+      </header>
+      <div className="mac-logs-tools"><LogTools find={find} onFind={setFind} lines={lines} /></div>
+      <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />
+    </section>
+  );
+}
+
+export function Dock({ data, room, waveHints: hints }: {
+  data: MacData;
+  /// The height the views and the dock share, where it is known.
+  room?: number;
+  /// What the last waves' headings mean, for their hover.
+  waveHints?: Record<string, string>;
+}) {
+  const { panels } = data.frames;
+  const [height, setHeight] = useKept('dock.height', 220, (value) => typeof value === 'number' && value >= minHeight && value < 2000);
+  const [keptFolded, setFolded] = useKept('dock.folded', false, (value) => typeof value === 'boolean');
+  const fits = dockHeight(height, keptFolded, room);
+  const folded = fits.folded;
+  const [waveTab, setWaveTab] = useKept<WaveTab>('dock.waves', 'waves', (value) => value === 'waves' || value === 'events');
 
   const most = () => Math.max(minHeight, room != null ? room - viewsLeast - gap : window.innerHeight * 0.7);
   // The edge between the views and the dock is dragged to give either more room.
@@ -258,10 +274,8 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
   };
 
   const events = panels?.events ?? [];
-  const empty = find.trim() !== '' ? `No line has "${find.trim()}".`
-    : logTab === 'agent' ? 'The agent has said nothing yet.' : logTab === 'votes' ? 'No vote or training yet.' : 'The run has logged nothing yet.';
   return (
-    <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${fits.height}px, 44vh)` }} aria-label="waves and logs">
+    <section className={'mac-dock' + (folded ? ' folded' : '')} style={{ height: folded ? foldedHeight : `min(${fits.height}px, 44vh)` }} aria-label="the waves and the events">
       <div
         className="mac-dock-edge" onPointerDown={drag} onDoubleClick={() => setFolded(!folded)} onKeyDown={edgeKey} tabIndex={0}
         role="separator" aria-orientation="horizontal" aria-label="the dock's height" aria-valuenow={folded ? 0 : Math.round(fits.height)} aria-valuemin={0} aria-valuemax={Math.round(most())}
@@ -270,26 +284,16 @@ export function Dock({ data, logFilter, onLogFilter, room, reveal, waveHints: hi
       <div className="mac-dock-pane waves">
         <header>
           <Tabs label="the waves" tabs={['waves', 'events']} names={waveNames} hints={waveHints} on={waveTab} onPick={(tab) => { setWaveTab(tab); setFolded(false); }} counts={{ events: events.length }} />
+          <span className="grow" />
+          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!folded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
         </header>
         {!folded && (
           <div className="mac-scroll" role="tabpanel" aria-label={waveNames[waveTab]}>
             {waveTab === 'waves'
-              ? (panels ? <Table table={panels.lastWaves} hints={hints} /> : <EmptyState compact>No wave yet.</EmptyState>)
+              ? (panels ? <Table table={wavesOnly(panels.lastWaves)} hints={hints} /> : <EmptyState compact>No wave yet.</EmptyState>)
               : (events.length > 0 ? <Events events={events} /> : <EmptyState compact>Nothing has happened yet.</EmptyState>)}
           </div>
         )}
-      </div>
-      <div className="mac-dock-pane logs">
-        <header>
-          <Tabs
-            label="the logs" tabs={['run', 'votes', 'agent']} names={logNames} hints={logHints} on={logTab} marks={{ agent: agentNews, run: runNews }}
-            onPick={(tab) => { onLogFilter(filterOf[tab]); setFolded(false); }}
-          />
-          <span className="grow" />
-          {!folded && <LogTools find={find} onFind={setFind} lines={lines} />}
-          <button type="button" className={'icon-button' + (folded ? ' up' : '')} onClick={() => setFolded(!folded)} aria-label={folded ? 'open the dock' : 'fold the dock away'} title={folded ? 'Open' : 'Fold away'}><Chevron down /></button>
-        </header>
-        {!folded && <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />}
       </div>
     </section>
   );

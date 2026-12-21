@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DashShow, RunSummary } from '@towercollect/protocol';
+import type { DashShow, RemoteEvent, RunSummary } from '@towercollect/protocol';
+import { AlertSettings } from './AlertSettings';
+import { AwayCard } from './AwayCard';
+import { useAway, type Stretch } from './away';
 import { openedEvent, openedOn } from './native';
+import { plansOf } from './plans';
 import { RemoteContext, useRemote, type Remote, type Step } from './remote';
 import { situation, standing } from './standing';
 import { signInTrouble } from './signInWords';
@@ -25,8 +29,8 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
 /// Whose app this is, behind a button: the account, its Mac, and the way out.
 function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
   const { data, actions, user } = useRemote();
-  const [open, setOpen] = useState(false);
-  const host = data.agent?.host;
+  const [open, setOpen] = useState(false), [alerts, setAlerts] = useState(false);
+  const host = data.agent?.host, plans = plansOf(data.agent), online = situation(data).online;
   return (
     <>
       <button type="button" className="account" aria-label="Account" onClick={() => setOpen(true)}>
@@ -37,6 +41,7 @@ function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
           <h3>{user?.email ?? 'Signed in'}</h3>
           {host && <p className="note">{situation(data).online ? `Connected to ${host}.` : `${host} can't be reached.`} The Mac has to be signed in to the same account.</p>}
         </div>
+        {plans.known && <button type="button" className="button wide" onClick={() => { setOpen(false); setAlerts(true); }}>Alerts and quiet hours</button>}
         {data.speedWidget?.placed && data.speedWidget.possible && !data.speedWidget.allowed && (
           <button type="button" className="button wide" onClick={() => { setOpen(false); onSpeedWidget(); }}>Set up the game speed widget</button>
         )}
@@ -48,6 +53,11 @@ function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
           <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>
           <button type="button" className="button bad" onClick={() => { setOpen(false); actions.signOut(); }}>Sign out</button>
         </div>
+      </Sheet>
+      <Sheet open={alerts} onClose={() => setAlerts(false)} label="alerts">
+        <div><h3>Alerts</h3><p className="note">{online ? 'The same on the Mac and on every phone.' : 'The Mac can\'t be reached: it has to be, to change them.'}</p></div>
+        <AlertSettings phone choices={plans.alerts} online={online} onChange={(next) => actions.send('setAlerts', { alerts: next })} />
+        <button type="button" className="button wide" onClick={() => setAlerts(false)}>Done</button>
       </Sheet>
     </>
   );
@@ -137,12 +147,15 @@ function Gate({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTab?: Tab }) {
+const noEvents: RemoteEvent[] = [];
+
+export function App({ remote, initialTab = 'live', awayFor }: { remote: Remote; initialTab?: Tab; awayFor?: Stretch }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [show, setShow] = useState<DashShow | null>(null);
   const stepOnce = useRef<Step | null>(null);
   const [speedWidget, setSpeedWidget] = useState(false);
   useRestartKept(situation(remote.data).status);
+  const away = useAway(remote.data.history, remote.data.events ?? noEvents, awayFor);
 
   // A home-screen widget opens the app on its own screen: the stats widget on History, the run
   // widget on Live. Asked once as the app starts, and again when the phone says a widget was
@@ -178,6 +191,7 @@ export function App({ remote, initialTab = 'live' }: { remote: Remote; initialTa
         <Gate>
           <Header title={tabs.find((each) => each.id === tab)!.label} live={tab === 'live'} onStatus={() => setTab('live')} onSpeedWidget={() => setSpeedWidget(true)} />
           <main>
+            {tab === 'live' && away.report && <AwayCard report={away.report} onDismiss={away.dismiss} onHistory={() => setTab('history')} />}
             {tab === 'live' && <Live go={setTab} />}
             {tab === 'start' && <Start onStarted={() => setTab('live')} />}
             {tab === 'history' && <History onOpen={openRun} />}

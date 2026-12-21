@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRemote, type SentCommand } from './remote';
-import { controlOf, describe, phaseWord, replyText, toastsToShow, unsentAfterMs, type Toast } from './toastRules';
+import { controlOf, describe, foremost, phaseWord, replyText, toastsToShow, unsentAfterMs, type Toast } from './toastRules';
 import { Icon } from './ui';
 
 /// How long a toast takes to leave (its animation in styles.css).
@@ -11,7 +11,9 @@ const swipeOff = 0.3;
 const graceMs = 3_000;
 
 /// What became of the last few commands: still working, done, or failed (with Try again).
-export function Toasts({ only }: {
+export function Toasts({ only, stacked }: {
+  /// Every one of them at once (the Mac's window has the room). On a phone the foremost is shown, and a press has the rest.
+  stacked?: boolean;
   /// Which commands are said here at all: where a control says for itself that it is waiting (the
   /// Mac app), only what it cannot say (a failure, an answer in words).
   only?: (command: SentCommand) => boolean;
@@ -21,11 +23,13 @@ export function Toasts({ only }: {
   const [held, setHeld] = useState<{ since: number; until: number } | null>(null);
   const [leaving, setLeaving] = useState<Toast[]>([]);
   const [, look] = useState(0);
+  const [all, setAll] = useState(false);
   // The database's clock: the commands' times are its own (the phone's may be a little off it).
   const offset = data.clockOffset;
   const clock = () => Date.now() + offset;
   const now = clock();
-  const toasts = toastsToShow(data.commands, now, { hidden, only, held: held ?? undefined });
+  const [since] = useState(now);
+  const toasts = toastsToShow(data.commands, now, { hidden, only, since, held: held ?? undefined });
 
   // A toast that goes is drawn a moment longer, leaving. A newer command from the same control
   // takes its place without leaving (the toasts are keyed by control).
@@ -73,6 +77,11 @@ export function Toasts({ only }: {
   const dismiss = (id: string) => setHidden((was) => new Set(was).add(id));
   const drawn = [...toasts, ...leaving.filter((each) => !toasts.some((toast) => controlOf(toast.command) === controlOf(each.command)))]
     .sort((a, b) => a.command.createdAt - b.command.createdAt);
+  // Three of them took half of a phone's screen: one is shown there, and how many more there are.
+  const more = stacked ? 0 : toasts.length - 1;
+  useEffect(() => { if (more < 1) setAll(false); }, [more]);
+  const first = foremost(toasts);
+  const listed = stacked || all || !first ? drawn : drawn.filter((each) => each === first || controlOf(each.command) === controlOf(first.command));
 
   // Said aloud: what is going on politely, a failure at once.
   const said = (each: Toast) => [describe(each.command), phaseWord(each, now), replyText(each.command.message)].filter(Boolean).join('. ');
@@ -94,7 +103,7 @@ export function Toasts({ only }: {
       <p className="sr-only" role="alert">{alert}</p>
       {drawn.length > 0 && (
         <ol>
-          {drawn.map((toast) => {
+          {listed.map((toast) => {
             const gone = !toasts.includes(toast);
             return (
               <ToastItem
@@ -106,6 +115,7 @@ export function Toasts({ only }: {
           })}
         </ol>
       )}
+      {more > 0 && <button type="button" className="toasts-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show one' : `${more} more`}</button>}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import {
 } from 'firebase/database';
 import {
   accountRoot, branch, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashPanels, type DashStatus,
-  type DashViewFrame, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
+  type DashViewFrame, type RemoteEvent, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
 import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, stopSpeedWidget, updateWidgets } from './firebase';
 import { deviceId, emptyData, frameReader, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
@@ -152,6 +152,8 @@ export function useFirebaseRemote(user: User | null): Remote {
       watch<Record<string, RunSummary>>(at(branch.history), (history) => patch({
         history: Object.values(history ?? {}).map(runOf).sort((a, b) => b.started - a.started), historyLoaded: true,
       }));
+      // (For what is said on coming back to the app: away.ts.)
+      watch<Record<string, RemoteEvent>>(query(at(branch.events), limitToLast(100)), (events) => patch({ events: Object.values(events ?? {}).sort((a, b) => a.at - b.at) }));
       watch<WidgetSummary>(at(branch.widget), (widget) => {
         patch({ widget });
         if (widget && !leaving.current) void updateWidgets(widget);

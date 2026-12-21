@@ -5,7 +5,7 @@ import { chrome } from './theme';
 import type { Tone } from './standing';
 import { onAndroidApp } from './native';
 
-export type Hue = Tone | 'gems' | 'coins' | 'info';
+export type Hue = Tone | 'gems' | 'coins' | 'cells' | 'info';
 
 /// A card with a title, and beside the title a few words about it.
 export function Panel({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
@@ -14,6 +14,23 @@ export function Panel({ title, aside, children, className }: { title: string; as
       <header><h3>{title}</h3>{aside && <span className="aside">{aside}</span>}</header>
       {children}
     </section>
+  );
+}
+
+/// A screen of the Mac's: its name, a line on what it shows, and what can be done there at the right, over what
+/// is in it. `read` is the width of what is read line by line, `data` of what is laid side by side. (Until
+/// 2026-12-21 each screen had a head and a width of its own, and some had no head.)
+export function Page({ title, context, actions, width = 'data', className, children }: {
+  title: string; context?: ReactNode; actions?: ReactNode; width?: 'read' | 'data'; className?: string; children: ReactNode;
+}) {
+  return (
+    <div className={`page ${width}${className ? ' ' + className : ''}`}>
+      <header className="page-head">
+        <div><h2>{title}</h2>{context && <p className="note">{context}</p>}</div>
+        {actions && <div className="page-actions">{actions}</div>}
+      </header>
+      {children}
+    </div>
   );
 }
 
@@ -35,6 +52,21 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={'switch' + (on ? ' on' : '')} onClick={() => onChange(!on)}>
       <i />
     </button>
+  );
+}
+
+/// One of a few, a line to each with a word on it: where there is no room for them side by side.
+export function Listed<T extends string>({ value, options, onChange, label }: {
+  value: T; options: Array<{ id: T; label: string; hint: string }>; onChange: (id: T) => void; label: string;
+}) {
+  return (
+    <div className="listed choices" role="group" aria-label={label}>
+      {options.map((each) => (
+        <button key={each.id} type="button" className={value === each.id ? 'chosen' : ''} aria-label={each.label} aria-pressed={value === each.id} onClick={() => onChange(each.id)}>
+          <i /><span>{each.label}<small>{each.hint}</small></span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -64,10 +96,13 @@ export function Setting({ label, hint, children }: { label: string; hint?: React
 /// Something kept closed until it is wanted: its name and what it stands at, and a tap opens it.
 /// What is in it is not drawn while it is closed. With `cards` it is a card of its own, and what
 /// is in it are cards under that one.
-export function Fold({ label, value, hint, startOpen = false, cards, children }: {
+export function Fold({ label, value, hint, startOpen = false, held, cards, children }: {
   label: string; value?: ReactNode; hint?: ReactNode; startOpen?: boolean; cards?: boolean; children: ReactNode;
+  /// Held open or closed from outside, where one of several is open at a time.
+  held?: { open: boolean; onOpen: (open: boolean) => void };
 }) {
-  const [open, setOpen] = useState(startOpen);
+  const [itself, setItself] = useState(startOpen);
+  const open = held ? held.open : itself, setOpen = held ? held.onOpen : setItself;
   return (
     <div className={'fold' + (cards ? ' cards' : '') + (open ? ' open' : '')}>
       <button type="button" className={'setting' + (cards ? ' card' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -303,6 +338,10 @@ const iconPaths: Record<string, string> = {
   back: 'M9 6l-6 6 6 6M3 12h12a6 6 0 0 1 6 6',
   alert: 'M12 4l9 16H3zM12 10v4M12 17.2v.3',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  plus: 'M12 5v14M5 12h14',
+  grip: 'M5 9h14M5 15h14',
 };
 export type IconName = keyof typeof iconPaths;
 export function Icon({ name }: { name: IconName }) {

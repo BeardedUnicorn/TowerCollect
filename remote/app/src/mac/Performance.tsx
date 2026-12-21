@@ -15,7 +15,7 @@ import { jumpsOf, perksOn, whyBetween, type Split } from '@towercollect/protocol
 import { buildsOf, partKinds, type BuildStep, type PartKind } from '@towercollect/protocol/builds';
 import { abbreviated, count, figure } from '../blocks/format';
 import { chrome } from '../theme';
-import { EmptyState, Segmented } from '../ui';
+import { EmptyState, Page, Segmented } from '../ui';
 import { dateOf, dayOf, whenOf } from './clock';
 import { useKept } from './kept';
 import {
@@ -23,12 +23,14 @@ import {
   type ChangedAt, type Current, type Filter, type Measure, type PerHour, type Played, type Points, type Side,
 } from './likeRuns';
 import { differenceOf, kindWords, reached, tabName } from './runs';
-import { DotGraph, WaveGraph, type Dot, type Line, type Lit, type Waves } from './WaveGraph';
+import { DotGraph, pinnedColour, WaveGraph, type Dot, type Line, type Lit, type Waves } from './WaveGraph';
 import { useCauses, Why, type AskCauses } from './Why';
 
-/// The lines' colours, from the oldest battle's to the newest's: one hue, and a second for the battles
-/// before a change that is picked. (Blue and orange are told apart by every kind of colour sight.)
-const ramps = { one: ['#3a4f7a', '#b4ccff'], before: ['#6b4522', '#ffa65c'], after: ['#3a4f7a', '#b4ccff'] } as const;
+/// The lines' colours, from the oldest battle's to the newest's: a quiet grey for the ones gone by, so that the newest
+/// and the one pinned are what is seen (since 2026-12-21; they were all blue), and a hue on each side of a change that
+/// is picked. (Blue and orange are told apart by every kind of colour sight.)
+const newestColour = '#b4ccff';
+const ramps = { one: ['#4b4b55', '#8b8b96'], before: ['#6b4522', '#ffa65c'], after: ['#3a4f7a', '#b4ccff'] } as const;
 type Ramp = keyof typeof ramps;
 
 function shade(ramp: Ramp, part: number): string {
@@ -106,12 +108,18 @@ function Compared({ before, after, also, wave, onClear }: { before: Side; after:
   );
 }
 
+/// How many of the battles something was new in are listed until all are asked for.
+const newestChanges = 5;
+
 /// What was other in the tower from one of the battles to the next, the newest first; one can be picked.
 function Changes({ changes, picked, onPick, known, now }: { changes: ChangedAt[]; picked: string | null; onPick: (id: string | null) => void; known: boolean; now: number }) {
   const [only, setOnly] = useKept<PartKind | null>('performance.changes', null, (value) => value === null || partKinds.includes(value as PartKind));
   const kinds = partKinds.filter((kind) => changes.some((each) => each.changes.some((change) => change.kind === kind)));
   const kind = only && kinds.includes(only) ? only : null;
-  const rows = [...changes].reverse().filter((each) => !kind || each.changes.some((change) => change.kind === kind));
+  const [every, setEvery] = useState(false);
+  const all = [...changes].reverse().filter((each) => !kind || each.changes.some((change) => change.kind === kind));
+  // (The one picked is listed, however old it is.)
+  const rows = every ? all : all.filter((each, index) => index < newestChanges || each.id === picked);
   return (
     <section className="perf-changes" aria-label="what changed from battle to battle">
       <h3 className="mac-section">What changed</h3>
@@ -140,6 +148,7 @@ function Changes({ changes, picked, onPick, known, now }: { changes: ChangedAt[]
               );
             })}
           </ul>
+          {all.length > newestChanges && <button type="button" className="button small" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Show the newest alone' : `Show all ${all.length}`}</button>}
         </>
       )}
     </section>
@@ -202,14 +211,17 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
   const points = useMemo(() => new Map(battles.map((each) => [each.id, Object.fromEntries(measures.map((measure) => [measure, causes && each.id === pinnedId ? pointsFrom(causes, measure, { perHour, current }) : pointsOf(each.battle, measure, { perHour, current })])) as Record<Measure, Points>])), [battles, perHour, current, causes, pinnedId]);
   const split = change ? battles.findIndex((each) => each.id === change.id) : -1;
   // Each battle's colour is its place among those on its side.
-  const colours = useMemo(() => new Map(battles.map((each, index) => [each.id, split < 0 ? shade('one', place(index, battles.length)) : index < split ? shade('before', place(index, split)) : shade('after', place(index - split, battles.length - split))])), [battles, split]);
+  const colours = useMemo(() => new Map(battles.map((each, index) => [each.id, split < 0 ? (index === battles.length - 1 ? newestColour : shade('one', place(index, battles.length))) : index < split ? shade('before', place(index, split)) : shade('after', place(index - split, battles.length - split))])), [battles, split]);
   const lines = useMemo(() => {
     const of = (measure: Measure): Line[] => {
       const some = battles.map((each) => ({ id: each.id, points: points.get(each.id)![measure], colour: colours.get(each.id)! })).filter((line) => drawn(line.points));
-      return some.map((line, index) => ({ ...line, newest: index === some.length - 1 }));
+      return some.map((line, index) => ({
+        ...line, newest: index === some.length - 1,
+        ...(index === some.length - 1 || line.id === pinnedId ? { end: dayOf(battles.find((each) => each.id === line.id)!.battle.began, now) } : {}),
+      }));
     };
     return Object.fromEntries(measures.map((measure) => [measure, of(measure)])) as Record<Measure, Line[]>;
-  }, [battles, points, colours]);
+  }, [battles, points, colours, pinnedId, now]);
   const furthest = useMemo(() => Math.max(50, ...battles.filter((each) => measures.some((measure) => drawn(points.get(each.id)![measure]))).map((each) => Math.max(reached(each.battle), points.get(each.id)!.coins.at(-1)?.[0] ?? 0))), [battles, points]);
   const usual = useMemo(() => usualWave(battles), [battles]);
   const compared = useMemo(() => (change ? beforeAndAfter(battles, change.id, Math.min(wavePicked ?? usual, furthest), perHour) : null), [battles, change, wavePicked, usual, furthest, perHour]);
@@ -219,7 +231,7 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
   const explained = jump ?? between;
 
   if (!newest || !filter || !choices) {
-    return <div className="mac-performance empty"><EmptyState title={loaded ? 'No runs yet' : undefined} asking={!loaded}>{loaded ? 'Like runs are set beside each other here once there are some.' : 'Waiting for the history…'}</EmptyState></div>;
+    return <Page title="Performance" className="mac-performance empty"><EmptyState title={loaded ? 'No runs yet' : undefined} asking={!loaded}>{loaded ? 'Like runs are set beside each other here once there are some.' : 'Waiting for the history…'}</EmptyState></Page>;
   }
 
   const wave = Math.min(wavePicked ?? usual, furthest);
@@ -265,11 +277,7 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
   const rows = [...battles].reverse();
 
   return (
-    <div className="mac-performance">
-      <header>
-        <h2>Performance</h2>
-        <p className="note">{what} · {noun(battles.length)} since {dateOf(battles[0]?.battle.began ?? now, now)}{charted < battles.length ? ` · ${count(charted)} long enough to draw, the others are listed below` : ''}{withHealth < charted ? ` · health in ${count(withHealth)}` : ''}</p>
-      </header>
+    <Page title="Performance" className="mac-performance" context={<>{what} · {noun(battles.length)} since {dateOf(battles[0]?.battle.began ?? now, now)}{charted < battles.length ? ` · ${count(charted)} long enough to draw, the others are listed below` : ''}{withHealth < charted ? ` · health in ${count(withHealth)}` : ''}</>}>
 
       <section className="perf-filters" aria-label="which runs">
         <Segmented
@@ -287,7 +295,7 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
           <div className="perf-bar">
             <ul className="legend" aria-label="the lines">
               {split < 0
-                ? <li><Shade ramp="one" />Oldest to newest, the newest thicker</li>
+                ? <><li><Shade ramp="one" />Battles gone by, the oldest darkest</li><li><i style={{ background: newestColour }} />The newest</li>{pinned && <li><i style={{ background: pinnedColour }} />The one pinned</li>}</>
                 : <><li><Shade ramp="before" />Before the change<b>{split}</b></li><li><Shade ramp="after" />From it on<b>{battles.length - split}</b></li></>}
             </ul>
             <span className="grow" />
@@ -295,8 +303,8 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
             <Segmented label="what an hour is of" value={perHour} onChange={setPerHour} options={[{ id: 'there', label: 'At that wave' }, { id: 'soFar', label: 'Run so far' }]} />
           </div>
           <div className="perf-grid">
-            <WaveGraph {...graph('coins')} title="Coins per hour" note={perHour === 'there' ? 'over the fifty waves before each point' : 'over the run so far'} lines={lines.coins} said={abbreviated} empty={tooShort} />
-            <WaveGraph {...graph('cells')} title="Cells per hour" note={perHour === 'there' ? 'over the fifty waves before each point' : 'over the run so far'} lines={lines.cells} said={abbreviated} empty="No battle of these says the cells it had earned by the wave." />
+            <WaveGraph {...graph('coins')} title="Coins / hour" note={perHour === 'there' ? 'over the fifty waves before each point' : 'over the run so far'} lines={lines.coins} said={abbreviated} empty={tooShort} />
+            <WaveGraph {...graph('cells')} title="Cells / hour" note={perHour === 'there' ? 'over the fifty waves before each point' : 'over the run so far'} lines={lines.cells} said={abbreviated} empty="No battle of these says the cells it had earned by the wave." />
             <WaveGraph {...graph('total')} title="Total health" note="scale of tens" lines={lines.total} log said={health} empty={noHealth} />
             <WaveGraph
               {...graph('current')} title="Current health" note="scale of tens" lines={lines.current} log said={health} empty={noHealth}
@@ -354,6 +362,6 @@ export function Performance({ history, loaded, builds: steps, ask, now = Date.no
           <Changes changes={changes} picked={change?.id ?? null} onPick={setChangePicked} known={battles.some((each) => each.build)} now={now} />
         </aside>
       </div>
-    </div>
+    </Page>
   );
 }

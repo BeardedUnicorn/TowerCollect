@@ -73,15 +73,13 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
 test('the battle in hand is recorded with it too, and "auto" asks for nothing', () => {
   keepUpgradePreset('Push');
   const first = render(<App remote={remote(idle)} initialTab="start" />);
-  fireEvent.click(screen.getByRole('button', { name: 'In hand' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Record the battle in hand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Record it' }));
   expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true, upgrades: 'Push' }]);
   first.unmount();
   keepUpgradePreset('auto');
   sent = [];
   render(<App remote={remote(idle)} initialTab="start" />);
-  // (The kind chosen is kept.)
-  fireEvent.click(screen.getByRole('button', { name: 'Record the battle in hand' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Record it' }));
   expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true }]);
 });
 
@@ -189,13 +187,14 @@ test('what the waves are made of is kept closed until it is asked for', () => {
   for (const title of ['This wave', 'Enemies', 'Last waves']) expect(screen.getByText(title)).toBeTruthy();
 });
 
-test('the game speed is at hand, and the other controls are a tap away', () => {
+test('the game speed and Pause are at hand, and the other controls are a tap away', () => {
   render(<App remote={remote(running)} />);
   expect(screen.getByRole('group', { name: 'game speed' })).toBeTruthy();
-  for (const name of ['Pause', 'End battle', 'Stop tool']) expect(screen.queryByRole('button', { name })).toBeNull();
-  unfold('More controls');
+  // (Pausing is beside it since 2026-12-21: it is what is wanted in a hurry.)
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
   expect(sent).toEqual([['pause', undefined]]);
+  for (const name of ['End battle', 'Stop tool']) expect(screen.queryByRole('button', { name })).toBeNull();
+  unfold('More controls');
   for (const name of ['End battle', 'Stop tool']) expect(screen.getByRole('button', { name })).toBeTruthy();
   // The presets are on Start.
   fireEvent.click(screen.getByRole('button', { name: /^Presets/ }));
@@ -221,11 +220,24 @@ test('a paused run can be resumed without looking for how', () => {
   expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
 });
 
+test('the hero says how far the battle is from the best of its kind, and a usual run what it makes an hour', () => {
+  const history = [run('a', now - 1000, { lastWave: 2766, endedAt: 2766, coinsValue: 4e9, began: now - 4 * 3_600_000 })].map((each) => ({ ...each, started: now - 4 * 3_600_000 }));
+  render(<App remote={remote({ ...running, history })} />);
+  expect(screen.getByRole('img', { name: 'wave 1,383 of your best, 2,766' })).toBeTruthy();
+  expect(screen.getByText(/^a usual run 1\.0/)).toBeTruthy();
+});
+
+test('with no run on, the last one is there to open', () => {
+  render(<App remote={remote({ ...idle, history: [run('a', now - 1000)] })} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Last run/ }));
+  expect(document.querySelector('[aria-current="page"]')?.textContent).toBe('History');
+});
+
 test('only the events that are news are shown, the newest five', () => {
   const event = (text: string, kind = 'game') => ({ wave: 9, text, kind });
   const told = { ...panels, events: [event('STATS swept: 144 rows in 2 s'), event('rate 15→16', 'change'), ...[1, 2, 3, 4, 5, 6].map((each) => event(`✦ perk ${each} taken`))] } as unknown as RemoteData['panels'];
   const first = render(<App remote={remote({ ...running, panels: told })} />);
-  expect([...document.querySelectorAll('.events li')].map((each) => each.textContent)).toEqual([1, 2, 3, 4, 5].map((each) => `9✦ perk ${each} taken`));
+  expect([...document.querySelectorAll('.events li')].map((each) => each.textContent)).toEqual([1, 2, 3, 4, 5].map((each) => `Wave 9✦ perk ${each} taken`));
   // All of them are with the wave data.
   unfold(/^Wave data/);
   expect(screen.getByText('rate 15→16')).toBeTruthy();
@@ -260,7 +272,7 @@ test('a run opened from History is asked for by its id, on its own first view', 
 test('a battle picked is opened on its first view, the row said with it', () => {
   const frame = { type: 'view', show: { view: 14 }, blocks: [{ k: 'table', table: { cols: [{ title: 'battle', w: 6, right: false }], rows: [{ cells: [{ t: '2' }] }, { cells: [{ t: '1' }] }], keep: 'head' } }] };
   render(<App remote={remote({ ...running, viewer: { hello, status: dashStatus, view: frame as never } })} initialTab="graphs" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'view' }), { target: { value: '14' } });
   asked = [];
   fireEvent.click(screen.getByRole('button', { name: /^Open battle/ }));
   expect(asked.length).toBe(1);
@@ -285,7 +297,7 @@ test('the graphs open on what the run earned, and on what there is when nothing 
   const first = render(<App remote={remote(running)} initialTab="graphs" />);
   expect(asked[0][0]).toMatchObject({ view: 9 });
   // What is kept for the record is one group at the end, and the list of runs is History.
-  expect([...document.querySelectorAll('.groups button')].map((each) => each.textContent)).toEqual(['Economy', 'Run', 'Wave data']);
+  expect([...document.querySelectorAll('optgroup')].map((each) => each.label)).toEqual(['Economy', 'Run', 'Wave data']);
   expect(screen.queryByText('All runs')).toBeNull();
   first.unmount();
   asked = [];

@@ -2,7 +2,7 @@
 // changed into one of them by the page's address (#scene=paused&tab=start). Fixture builds
 // only (VITE_FIXTURE=1): nothing here is in the app as it ships.
 
-import type { RemoteStatus } from '@towercollect/protocol';
+import type { RemoteEvent, RemoteStatus } from '@towercollect/protocol';
 import type { Tab } from './App';
 import type { RemoteData, SentCommand } from './remote';
 
@@ -13,15 +13,24 @@ const idle = (data: RemoteData): RemoteData => ({ ...data, agent: data.agent && 
 const command = (id: string, type: SentCommand['type'], state: SentCommand['state'], args?: SentCommand['args'], message?: string): SentCommand =>
   ({ id, type, state, args, message, createdAt: Date.now(), updatedAt: Date.now() });
 
+/// What happened in the nine hours of the 'back' scene.
+export const backEvents = (now = Date.now()): RemoteEvent[] => [
+  { at: now - 6 * 3_600_000, kind: 'relaunched', title: 'The tool was started again', reason: 'recognition' },
+  { at: now - 5 * 3_600_000, kind: 'slept', title: 'The Mac slept for 12m', seconds: 720 },
+];
+
 export const scenes: Record<string, Scene> = {
   running: (data) => data,
+  // Come back to after nine hours.
+  back: (data) => ({ ...data, events: backEvents() }),
   paused: (data) => status(data, { state: 'paused' }),
   failing: (data) => status(data, { recogniserFailing: true }),
   quiet: (data) => status(data, { quiet: 1 }),
   stalled: (data) => status(data, { quiet: 2 }),
   stopping: (data) => status(data, { state: 'stopping' }),
   tournament: (data) => status(data, { tournament: true, dissonant: null, tier: 5, wave: 751, league: 'Gold', heatNextWave: 800, heatConditions: 6, heatChange: 'Knockback Resistance 55 (was 50)' }),
-  normal: (data) => status(data, { dissonant: null }),
+  // (On the tier its other run was on, so that there is a best to be set beside.)
+  normal: (data) => status(data, { dissonant: null, tier: 7, wave: 1383 }),
   watching: (data) => status(data, { driving: false, gems: false, demon: false, buying: false }),
   'collect-off': (data) => status(data, { gems: false, buying: false }),
   'old-tool': (data) => status(data, { gems: undefined, demon: undefined, buying: undefined }),
@@ -29,7 +38,7 @@ export const scenes: Record<string, Scene> = {
   starting: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting' }, status: null, dashStatus: null, panels: null }),
   // Asked for, and waiting for the tool to be built.
   building: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting', buildingSince: Date.now() - 80_000 }, status: null, dashStatus: null, panels: null }),
-  stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
+  stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', plans: { ...data.agent.plans, queue: data.agent.plans?.queue ? { ...data.agent.plans.queue, next: null, waiting: 'the capture ended' } : null }, lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
   // Nothing has been on for hours, with the game open (told once: protocol's idle.ts).
   'idle-tower': (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: null, idleSince: Date.now() - 4.6 * 3_600_000 }, panels: null }),
   fresh: (data) => ({ ...idle(data), status: null, hello: null, dashStatus: null, panels: null, catalog: null, widget: null, history: [], viewer: {} }),

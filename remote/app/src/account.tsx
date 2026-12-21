@@ -2,7 +2,7 @@
 // a Dissonant run of a tab would give. Read from the game's export on the Mac with TheTowerSDK (`account.ts` at the
 // root, by way of the agent); nothing is worked out here but how long is left.
 
-import { doneAt, forGood, noLabLeft, paybackWords, slowDays, worthWords, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from '@towercollect/protocol/account';
+import { doneAt, forGood, noLabLeft, slowDays, worthWords, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from '@towercollect/protocol/account';
 import type { DissonantChoice, TournamentStanding } from '@towercollect/protocol';
 import { tournamentsFor } from '@towercollect/protocol/stakes';
 import type { ReactNode } from 'react';
@@ -36,7 +36,7 @@ function Then({ lab, plan, account }: { lab: AccountLab; plan: AccountPlannedLab
     const paidBy = plan.paybackDays == null ? null : plan.endsAt + plan.paybackDays * 24 * 3_600_000;
     return (
       <small className="then">
-        {lab.name ? 'then' : 'worth most here:'} <em>{plan.name} {plan.level}</em> · {figure(plan.coins)} coins · {worthWords(plan)}{paidBy != null && ` (around ${month(paidBy)} with the speed-ups kept up)`} · {forGood}
+        {lab.name ? 'then' : 'worth most here:'} <em>{plan.name} {plan.level}</em> · {figure(plan.coins)} coins · {worthWords(plan)}{paidBy != null && ` (around ${month(paidBy)})`}
       </small>
     );
   }
@@ -46,24 +46,31 @@ function Then({ lab, plan, account }: { lab: AccountLab; plan: AccountPlannedLab
 
 /// Each slot: what it is at work on, how long is left, and what follows.
 export function LabSlots({ account, now }: { account: Account; now: number }) {
+  const labs = account.labs ?? [];
+  // (Said once for the card: until 2026-12-21 it stood on every line, and was read on none.)
+  const notes = [
+    labs.some((lab) => account.labPlan?.some((each) => each.slot === lab.slot)) && `A lab level ${forGood}.`,
+    labs.some((lab) => lapsedWords(lab, now)) && 'Times are with each speed-up bought again as it ends, as far as your cells keep them up.',
+  ].filter(Boolean);
   return (
       <section className="card labs" aria-label="the lab slots">
         <ul>
-          {(account.labs ?? []).map((lab) => (
+          {labs.map((lab) => (
             <li key={lab.slot} className={lab.name ? undefined : 'idle'}>
+              <span className="slot" aria-label={`slot ${lab.slot}`}>{lab.slot}</span>
               <div>
                 <b>{lab.name ? `${lab.name} ${lab.level ?? ''}` : 'Nothing in it'}</b>
-                <small>{lab.name
-                  ? lab.boost && lab.boostEndsAt != null && lab.boostEndsAt > now ? `x${lab.boost} for ${left(lab.boostEndsAt - now)}` : 'no speed-up'
-                  : `slot ${lab.slot} stands idle`}</small>
-                {lab.name && lapsedWords(lab, now) && <small>{lapsedWords(lab, now)}</small>}
+                <small>{!lab.name ? `slot ${lab.slot} stands idle` : [
+                  lab.boost && lab.boostEndsAt != null && lab.boostEndsAt > now ? `x${lab.boost} for ${left(lab.boostEndsAt - now)}` : 'no speed-up',
+                  lapsedWords(lab, now),
+                ].filter(Boolean).join(' · ')}</small>
                 <Then lab={lab} plan={account.labPlan?.find((each) => each.slot === lab.slot)} account={account} />
               </div>
               {lab.name && <span>{lab.endsAt == null ? '–' : timeUp(lab, now) ? 'due' : left(doneAt(lab, now)! - now)}</span>}
             </li>
           ))}
         </ul>
-        {(account.labs ?? []).some((lab) => lapsedWords(lab, now)) && <p className="note">With each speed-up bought again as it ends, as far as your cells keep them up.</p>}
+        {notes.length > 0 && <p className="note">{notes.join(' ')}</p>}
       </section>
   );
 }
@@ -72,7 +79,7 @@ export function LabSlots({ account, now }: { account: Account; now: number }) {
 export function Labs({ account, now }: { account: Account | null | undefined; now: number }) {
   const labs = account?.labs ?? [];
   if (!account || labs.length === 0) return null;
-  return <Fold cards label="Labs" value={labsStand(labs, now)}><LabSlots account={account} now={now} /></Fold>;
+  return <Fold cards label="Labs" value={labs.some((lab) => !lab.name) ? <em className="warn">{labsStand(labs, now)}</em> : labsStand(labs, now)}><LabSlots account={account} now={now} /></Fold>;
 }
 
 /// A Dissonant run is a move when the coins make up for the farm given up in fewer days than this.
@@ -80,35 +87,51 @@ const soonDays = 3;
 
 const cost = (move: { coins: number; covered?: boolean }) => `${figure(move.coins)} coins${move.covered == null ? '' : move.covered ? ', in hand' : ', not in hand yet'}`;
 
-/// What a buy costs, whether the coins in hand pay for it, and how soon it has made up for them.
-function price(move: { coins: number; paybackDays?: number; paybackDaysAtMost?: number; covered?: boolean }): string {
-  const whole = Math.round(move.paybackDays ?? 0), most = Math.round(move.paybackDaysAtMost ?? 0);
-  return [
-    cost(move),
-    move.paybackDays == null ? null : most > whole && whole > 0 ? `pays back in ${count(whole)} to ${count(most)} days` : move.paybackDays < 1 ? 'pays back within a day' : `pays back in ${count(Math.round(move.paybackDays))} ${Math.round(move.paybackDays) === 1 ? 'day' : 'days'}`,
-  ].filter(Boolean).join(' · ');
+/// How soon something has paid for itself, short enough for a column: "under a day", "16 days", "22 to 44 days".
+export function paysBack(days: number | null | undefined, most?: number): string {
+  if (days == null) return 'not worked out';
+  const whole = Math.round(days), last = Math.round(most ?? 0);
+  if (last > whole && whole > 0) return `${count(whole)} to ${count(last)} days`;
+  return days < 1 ? 'under a day' : `${count(whole)} ${whole === 1 ? 'day' : 'days'}`;
 }
 
 /// The slot that has an earlier level of a lab in it: the next cannot be begun until that is done.
 const slotOf = (account: Account, name: string) => account.labs?.find((each) => each.name === name);
 
-function NextLab({ lab, account }: { lab: AccountNextLab; account: Account }) {
-  const before = slotOf(account, lab.name);
+/// Asks for something to be saved for, and which goal there is: with neither (an older agent) no button is drawn.
+export interface Saving { goal: string | null; save: (name: string, coins: number) => void }
+
+function SaveFor({ name, move, saving }: { name: string; move: { coins: number; covered?: boolean }; saving?: Saving }) {
+  if (!saving || move.covered !== false) return null;
+  return saving.goal === name ? <small className="saving">Saving for this</small> : <button type="button" className="button small" onClick={() => saving.save(name, move.coins)}>Save for this</button>;
+}
+
+/// One move: what it is and what it costs, how soon it is paid back, and what it adds.
+function Move({ name, move, payback, saving, children }: { name: string; move: { coins: number; gain: number; covered?: boolean }; payback: string; saving?: Saving; children?: ReactNode }) {
   return (
-    <li>
-      <div><b>{lab.name} {lab.level}</b><small>{cost(lab)} · {paybackWords(lab.paybackDays)}</small><small>{left(lab.hours * 3_600_000)} in a slot without a speed-up · {forGood}</small>{before && <small>not yet: level {before.level} is in slot {before.slot}</small>}</div>
-      <span className="coins">+{figure(lab.gain)} a day</span>
+    <li className="move">
+      <div><b>{name}</b><small>{cost(move)}</small>{children}<SaveFor name={name} move={move} saving={saving} /></div>
+      <span className="pays"><small>pays back in </small>{payback}</span>
+      <span className="coins">+{figure(move.gain)}<small> a day</small></span>
     </li>
   );
 }
 
-function NextBuy({ buy, account, now }: { buy: AccountBuy; account: Account; now: number }) {
+function NextLab({ lab, account, saving }: { lab: AccountNextLab; account: Account; saving?: Saving }) {
+  const before = slotOf(account, lab.name);
+  return (
+    <Move name={`${lab.name} ${lab.level}`} move={lab} payback={paysBack(lab.paybackDays)} saving={saving}>
+      <small>{left(lab.hours * 3_600_000)} in a slot without a speed-up</small>{before && <small>not yet: level {before.level} is in slot {before.slot}</small>}
+    </Move>
+  );
+}
+
+function NextBuy({ buy, account, now, saving }: { buy: AccountBuy; account: Account; now: number; saving?: Saving }) {
   const lab = buy.afterLab ? slotOf(account, buy.afterLab) : undefined, done = lab && doneAt(lab, now);
   return (
-    <li>
-      <div><b>{buy.name}</b><small>{price(buy)}</small>{buy.afterLab && <small>after {buy.afterLab}, in a slot now and paid for{done != null && done > now ? `: done in ${left(done - now)}` : ''}</small>}{(buy.first ?? []).length > 0 && <small>First: {buy.first!.join('; ')}</small>}</div>
-      <span className="coins">+{figure(buy.gain)} a day</span>
-    </li>
+    <Move name={buy.name} move={buy} payback={paysBack(buy.paybackDays, buy.paybackDaysAtMost)} saving={saving}>
+      {buy.afterLab && <small>after {buy.afterLab}, in a slot now and paid for{done != null && done > now ? `: done in ${left(done - now)}` : ''}</small>}{(buy.first ?? []).length > 0 && <small>First: {buy.first!.join('; ')}</small>}
+    </Move>
   );
 }
 
@@ -149,43 +172,50 @@ function incomeWords(account: Account): string {
 export const hasMoves = (account: Account | null | undefined) => movesOf(account) !== null;
 
 /// The next moves, open. `children` come under them, in the same card.
-export function Moves({ account, now = Date.now(), children }: { account: Account; now?: number; children?: ReactNode }) {
+export function Moves({ account, now = Date.now(), saving, children }: { account: Account; now?: number; saving?: Saving; children?: ReactNode }) {
   const moves = movesOf(account);
   if (!moves) return null;
   const { labs, buys, soon, slow, run, boosts } = moves;
   // (One the coins in hand pay for, and that adds more than any lab, is the first thing to know.)
   const buysFirst = buys.some((buy) => buy.covered && labs.every((lab) => buy.gain > lab.gain));
-  const forCoins = buys.length > 0 && <><h4>For coins alone</h4><ul>{buys.map((buy) => <NextBuy key={buy.name} buy={buy} account={account} now={now} />)}</ul></>;
+  const lab = (each: AccountNextLab) => <NextLab key={`${each.name} ${each.level}`} lab={each} account={account} saving={saving} />;
+  const forCoins = buys.length > 0 && <><h4>For coins alone</h4><ul>{buys.map((buy) => <NextBuy key={buy.name} buy={buy} account={account} now={now} saving={saving} />)}</ul></>;
   return (
-      <section className="card labs" aria-label="what is worth doing next">
+      <section className="card labs moves" aria-label="what is worth doing next">
         {account.sdkBehind && <p className="note behind">The game is newer than TheTowerSDK was checked against. Check a price in the game before you buy.</p>}
         {account.balances && <p className="note">In hand: {inHandWords(account.balances)}.</p>}
+        {(labs.length > 0 || buys.length > 0) && <p className="move-heads" aria-hidden="true"><span>Pays back in</span><span>Adds a day</span></p>}
         {buysFirst && forCoins}
-        {soon.length > 0 && <><h4>Labs</h4><ul>{soon.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} account={account} />)}</ul></>}
-        {slow.length > 0 && <><h4>Slow to pay back</h4><ul>{slow.map((lab) => <NextLab key={`${lab.name} ${lab.level}`} lab={lab} account={account} />)}</ul></>}
-        {labs.length > 0 && <p className="note">By coins a day for each hour of a slot.</p>}
+        {soon.length > 0 && <><h4>Labs</h4><ul>{soon.map(lab)}</ul></>}
+        {slow.length > 0 && <><h4>Slow to pay back</h4><ul>{slow.map(lab)}</ul></>}
         {!buysFirst && forCoins}
-        {boosts && (
-          <>
-            <h4>Lab speed-ups</h4>
-            <p className="note">Your cells keep up {slotsWords(boosts.slots)}: {figure(boosts.cellsADay)} a day of the {figure(boosts.earned)} your middle run makes, by the wiki's prices. Check one on the Labs screen.</p>
-            {boosts.earnedLow != null && boosts.earnedLow < boosts.cellsADay && (
-              <p className="note">A lean run (one in four) makes under {figure(boosts.earnedLow)} a day{boosts.leanSlots && boosts.leanSlots.length > 0 ? `, which keeps up only ${slotsWords(boosts.leanSlots)}` : ''}. When cells run short, a lab takes longer than is said here.</p>
-            )}
-          </>
-        )}
+        {labs.length > 0 && <p className="note">A lab level {forGood}. Its payback is counted from the day it is done.</p>}
         {run && (
           <>
             <h4>A Dissonant run</h4>
-            <p className="note">Without {run.tab === 'utility' ? 'Utility' : run.tab} on Tier {run.tier}, one that reaches wave {count(run.row.wave)} adds {Math.round(run.row.gain * 100)}% {boostOf[run.tab]} for good, and makes up for the farm given up in {run.row.days! < 1 ? 'under a day' : `${run.row.days} days`}. The best so far reached wave {count(run.wave)}: how far the next gets is yours to judge.</p>
+            <p className="note">Without {run.tab === 'utility' ? 'Utility' : run.tab} on Tier {run.tier}, one that reaches wave {count(run.row.wave)} adds {Math.round(run.row.gain * 100)}% {boostOf[run.tab]} for good, and makes up for the farm given up in {run.row.days! < 1 ? 'under a day' : `${run.row.days} days`}. Your best reached wave {count(run.wave)}.</p>
           </>
         )}
-        {(account.unranked ?? []).length > 0 && (
-          <Fold label="Not ranked" value={account.unranked!.length} hint="What has no worth in coins worked out: not here is not the same as not worth it">
-            <ul className="unranked">{account.unranked!.map((each) => <li key={each.name}><div><b>{each.name}</b><small>{each.why}</small></div></li>)}</ul>
+        {boosts && (
+          <>
+            <h4>Lab speed-ups</h4>
+            <p className="note">Your cells keep up {slotsWords(boosts.slots)}.{boosts.earnedLow != null && boosts.earnedLow < boosts.cellsADay && ` After a lean run${boosts.leanSlots && boosts.leanSlots.length > 0 ? `, only ${slotsWords(boosts.leanSlots)}` : ' they run short, and a lab takes longer than is said here'}.`}</p>
+          </>
+        )}
+        {(account.coinsPerDay != null || boosts || labs.length > 0 || (account.unranked ?? []).length > 0) && (
+          <Fold label="How this is worked out">
+            {labs.length > 0 && <p className="note">Labs stand in the order of the coins a day they add for each hour of a slot.</p>}
+            {account.coinsPerDay != null && <p className="note">{incomeWords(account)}</p>}
+            {boosts && <p className="note">The speed-ups take {figure(boosts.cellsADay)} cells a day of the {figure(boosts.earned)} your middle run makes, by the wiki's prices: check one on the Labs screen.{boosts.earnedLow != null && boosts.earnedLow < boosts.cellsADay && ` A lean run (one in four) makes under ${figure(boosts.earnedLow)} a day.`}</p>}
+            {(account.unranked ?? []).length > 0 && (
+              <>
+                <h4>Not ranked</h4>
+                <p className="note">What has no worth in coins worked out. Not listed above is not the same as not worth it.</p>
+                <ul className="unranked">{account.unranked!.map((each) => <li key={each.name}><div><b>{each.name}</b><small>{each.why}</small></div></li>)}</ul>
+              </>
+            )}
           </Fold>
         )}
-        {account.coinsPerDay != null && <p className="note">{incomeWords(account)}</p>}
         {children}
       </section>
   );
@@ -193,7 +223,7 @@ export function Moves({ account, now = Date.now(), children }: { account: Accoun
 
 /// The next weapon and what the Workshop opens next: what each costs, and what is short of it where what is in
 /// hand is known (on the Mac). None of it is advice: nobody has worked out what any of them would add.
-export function Unlocks({ account, standing }: { account: Account; standing?: TournamentStanding | null }) {
+export function Unlocks({ account, standing, saving }: { account: Account; standing?: TournamentStanding | null; saving?: Saving }) {
   const unlocks = account.unlocks ?? [];
   // (It gives the stones in hand away, so it is worked out here from what the Mac alone has.)
   const away = (each: AccountUnlock) => {
@@ -218,6 +248,7 @@ export function Unlocks({ account, standing }: { account: Account; standing?: To
               <small>{shown(each, each.price)} {each.currency}{state(each)}</small>
               {away(each) && <small>about {count(away(each)!.tournaments)} more tournaments, at what your last {away(each)!.of === 1 ? 'one' : count(away(each)!.of)} paid ({count(away(each)!.each)} stones each)</small>}
               {each.kind === 'weapon' && <small>which weapon is for good: it cannot be changed or refunded</small>}
+              {each.currency === 'coins' && <SaveFor name={each.name} move={{ coins: each.price, covered: each.covered }} saving={saving} />}
             </div>
             {inHand(each) != null && <span>{each.covered ? 'in hand' : `${Math.floor((100 * inHand(each)!) / each.price)}%`}</span>}
           </li>
@@ -247,14 +278,14 @@ function WeaponLevels({ account }: { account: Account }) {
 }
 
 /// The next moves and the unlocks, folded, for a screen with the run in hand on it.
-export function NextMoves({ account, standing }: { account: Account | null | undefined; standing?: TournamentStanding | null }) {
+export function NextMoves({ account, standing, saving }: { account: Account | null | undefined; standing?: TournamentStanding | null; saving?: Saving }) {
   const moves = movesOf(account);
   if (!account || !moves) return null;
   // (Of the labs, one that can be begun before one whose last level is still in a slot.)
   const first = moves.soon.find((lab) => !slotOf(account, lab.name)) ?? moves.soon[0] ?? moves.slow[0];
   return (
-    <Fold cards label="Next moves" value={first ? `${first.name} ${first.level}` : moves.buys[0]?.name}>
-      <Moves account={account}>{(account.unlocks ?? []).length > 0 && <><h4>To unlock</h4><Unlocks account={account} standing={standing} /></>}</Moves>
+    <Fold cards label="Next moves" hint={first ? `${first.name} ${first.level}` : moves.buys[0]?.name}>
+      <Moves account={account} saving={saving}>{(account.unlocks ?? []).length > 0 && <><h4>To unlock</h4><Unlocks account={account} standing={standing} saving={saving} /></>}</Moves>
     </Fold>
   );
 }

@@ -312,12 +312,18 @@ test('every wave can be forced when auto has chosen full: the switch shows what 
   expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
 });
 
-test('where there is room, Start has everything open, says what its button starts, and takes the tier by the keys', () => {
+test('Start says what its button starts and what each preset stands at, and takes the tier by the keys', () => {
   const catalog = { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start roomy expect={(tier) => <p>expect {tier}</p>} /></RemoteContext.Provider>);
-  // Nothing has to be unfolded to see what the run is started with.
+  // Nothing has to be unfolded to see what the run is started with: a closed row says it.
   expect(screen.getByRole('switch', { name: 'auto-restart' })).toBeTruthy();
-  expect(screen.getByRole('switch', { name: 'collect gems' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Cards/ }).textContent).toContain('Farm');
+  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('all on');
+  // One is open at a time.
+  unfold(/^Cards/);
+  expect(document.querySelector('.choices.cards')).toBeTruthy();
+  unfold(/^Upgrades/);
+  expect(document.querySelector('.choices.cards')).toBeNull();
   const summary = () => screen.getByLabelText('what the button starts').textContent;
   expect(summary()).toContain('Tier 7');
   expect(summary()).toContain('Farm cards');
@@ -429,4 +435,19 @@ test('Start says under the tab chosen what a Dissonant run is worth', () => {
   render(<RemoteContext.Provider value={remote({ agent, catalog: { cardPresets: [], cardPreset: null, upgradePresets: [], tier: 7, updatedAt: now, account } })}><Start /></RemoteContext.Provider>);
   expect(screen.getByText(/Best so far: wave 2,423, for x1\.57 coins/)).toBeTruthy();
   expect(screen.getByText('+16% coins')).toBeTruthy();
+});
+
+test('the phone keeps History to some runs from a sheet, says how many, and lets go in one press', () => {
+  const now = Date.now(), made = (id: string, tier: number, coinsValue: number) => ({ id, folders: [id], started: now - 3_600_000, lastAt: now, restarts: 0, live: false, battles: [{ id: 1, tier, firstWave: 1, lastWave: 900, rows: 1, skipped: 0, began: now - 3_600_000, lastAt: now, coins: `${coinsValue}`, coinsValue, gems: 0, upgradeLevels: 0, upgradeCost: 0 }] });
+  const { container } = render(<RemoteContext.Provider value={remote({ agent, history: [made('a', 7, 10), made('b', 9, 30), made('c', 7, 20)], historyLoaded: true })}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  const rows = () => [...container.querySelectorAll('.run-head strong')].map((each) => each.textContent);
+  fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+  fireEvent.change(screen.getByLabelText('Tier', { selector: 'select' }), { target: { value: '7' } });
+  fireEvent.change(screen.getByLabelText('Order', { selector: 'select' }), { target: { value: 'coins' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show 2 runs' }));
+  expect(rows()).toEqual(['20', '10']);
+  expect(screen.getByText('2 of 3 runs · Tier 7 · most coins')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(rows()).toEqual(['30', '20', '10']);
+  window.localStorage.clear();
 });

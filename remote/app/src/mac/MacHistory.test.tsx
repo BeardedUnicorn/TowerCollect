@@ -4,10 +4,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
 import { emptyData, RemoteContext, type Remote } from '../remote';
+import { buildSteps } from '@towercollect/protocol/builds';
 import { MacHistory, shownRunOf } from './MacHistory';
 import type { MacData } from './macRemote';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 const battle = (id: number, wave: number, coins: number) => ({ id, tier: 7, firstWave: 1, lastWave: wave, rows: wave, skipped: 0, began: 0, lastAt: 0, coins: `${coins}`, coinsValue: coins, cells: '12', cellsValue: 12, endedAt: wave, endedBy: 'Boss', gems: 2, upgradeLevels: 0, upgradeCost: 0 });
 const run = (id: string, started: number, live = false): RunSummary => ({ id, folders: [id], started, lastAt: started + 3_600_000, battles: [battle(1, 100, 310), battle(2, 2243, 48_200)], restarts: 0, live });
@@ -61,15 +62,19 @@ describe('the Mac app\'s history', () => {
     expect(rows().length).toBe(5);
     // A row says what the run earned an hour.
     expect(rows()[1].textContent).toContain('200/h');
-    fireEvent.click(within(screen.getByRole('group', { name: 'the tier listed' })).getByRole('button', { name: 'Tier 7' }));
+    fireEvent.change(screen.getByLabelText('Tier', { selector: 'select' }), { target: { value: '7' } });
     expect(rows().length).toBe(3);
-    expect(screen.getByText('3 runs on Tier 7')).toBeTruthy();
+    expect(screen.getByText('3 of 5 runs')).toBeTruthy();
     // The newest of them is picked: it earned twice what the other two did.
     const detail = within(screen.getByLabelText('the run picked'));
     expect(detail.getAllByText('▲ 100% vs Tier 7').length).toBeGreaterThan(0);
     expect(detail.getByText(/beside the 2 runs before it on Tier 7/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'the tier listed' })).getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the filter' }));
     expect(rows().length).toBe(5);
+    // Put in order by what they earned, the best stands first.
+    fireEvent.change(screen.getByLabelText('Order', { selector: 'select' }), { target: { value: 'coins' } });
+    expect(rows().map((each) => each.querySelector('strong')?.textContent)).toEqual(['9.00K', '9.00K', '200', '100', '100']);
+    fireEvent.change(screen.getByLabelText('Order', { selector: 'select' }), { target: { value: 'newest' } });
   });
 
   it('sets a run beside those of its kind: a Dissonant run, a tournament', () => {
@@ -96,6 +101,26 @@ describe('the Mac app\'s history', () => {
     expect(within(detail()).getByText('best 913')).toBeTruthy();
     fireEvent.click(rows[5]);
     expect(within(detail()).getAllByText(/your best/).length).toBe(2);
+  });
+
+  it('sets two runs side by side, the longest battle of each, and another picked in the second one\'s place', () => {
+    const builds = buildSteps([{ folder: history[1].id, at: 0, build: { 'card/Cells': 6 } }, { folder: history[0].id, at: 1, build: { 'card/Cells': 7 } }]);
+    render(<RemoteContext.Provider value={remote()}><MacHistory shown={null} onOpen={() => {}} builds={builds} /></RemoteContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with…' }));
+    const compared = () => screen.getByRole('region', { name: 'two runs side by side' });
+    const rows = within(screen.getByRole('list', { name: 'runs' })).getAllByRole('button');
+    // It is set beside the run before it of its kind, and the battles are the longest of each.
+    expect(rows.map((each) => each.dataset.side).slice(0, 3)).toEqual(['a', 'b', undefined]);
+    expect((within(compared()).getByLabelText('the battle of run A') as HTMLSelectElement).value).toBe('2');
+    expect(within(compared()).getByRole('row', { name: /^Wave 2,243 2,243/ })).toBeTruthy();
+    expect(compared().textContent).toContain('Cells card 6 → 7');
+    fireEvent.click(rows[4]);
+    expect(rows.map((each) => each.dataset.side).slice(0, 5)).toEqual(['a', undefined, undefined, undefined, 'b']);
+    expect(compared().textContent).toContain('is not known');
+    fireEvent.change(within(compared()).getByLabelText('the battle of run B'), { target: { value: '1' } });
+    expect(within(compared()).getByRole('row', { name: /^Wave 2,243 100/ })).toBeTruthy();
+    fireEvent.click(within(compared()).getByRole('button', { name: 'Done' }));
+    expect(screen.getByLabelText('the run picked')).toBeTruthy();
   });
 
   it('knows the run the dashboard shows by its tab, else the one being captured', () => {

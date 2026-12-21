@@ -3,6 +3,10 @@
 // (&state=paused: `macStates`). The viewer answers each view asked for with the sample's frame of
 // it, as the tool would. Fixture builds only.
 
+import type { PresetStat } from '@towercollect/protocol/presets';
+import type { PresetsDesk } from './PresetEditor';
+import { fileOf, presetIn, statsOf } from './presetEdit';
+import type { Section } from './Settings';
 import { useMemo, useState } from 'react';
 import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
@@ -10,6 +14,7 @@ import { readFixture } from '../fixtureFrames';
 import { buildSteps, type Build, type BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { useFixtureRemote } from '../fixtureRemote';
+import { backEvents } from '../fixtureScenes';
 import type { CausesSaid } from './link';
 import { MacApp, type MacTab } from './MacApp';
 import type { MacData, MacViewer } from './macRemote';
@@ -135,13 +140,13 @@ const agentLog: AgentLogLine[] = [
 /// How the run stands, for looking at each state the window has a screen for
 /// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the
 /// agent never found, `away` another run looked at while the capture goes on.
-export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'tournament', 'down', 'noagent', 'toasts'] as const;
+export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'back', 'tournament', 'down', 'noagent', 'toasts'] as const;
 export type MacState = (typeof macStates)[number];
 
 /// The phone's scene (fixtureScenes.ts) each state is drawn over: the run's own status.
 const sceneOf: Record<MacState, string> = {
   running: 'running', paused: 'paused', quiet: 'quiet', stalled: 'stalled', failing: 'failing', starting: 'starting', stopped: 'stopped', fresh: 'fresh',
-  away: 'running', tournament: 'tournament', down: 'running', noagent: 'running', toasts: 'toasts',
+  away: 'running', back: 'back', tournament: 'tournament', down: 'running', noagent: 'running', toasts: 'toasts',
 };
 
 /// The tool's own words for a state (DashboardSnapshot.swift's `dashStatus`).
@@ -181,6 +186,50 @@ function madeUpBuilds(): BuildStep[] {
   }));
 }
 
+/// Presets like a player's, and an agent that keeps a save as long as the page is open. It refuses a "Cash Bonus"
+/// gained by a thousand, to see a refusal; and tries a preset with figures of no battle's.
+let madeUpPresets = JSON.stringify({
+  _about: 'A sample.',
+  Farm: {
+    notes: 'Tier 7 farm. The cheap rows of every stat first, so that free levels land on dearer ones; then the two Enemy Level Skips together.',
+    freeHorizonWaves: 100, everyWaves: 12, keepCash: 0, cardPresets: ['DISSONANT'],
+    buy: [
+      { stat: 'Critical Factor', to: 'max', why: "20 levels for $1.5K; maxed, its share of free attack levels goes to Damage and Super Crit" }, { stat: 'Bounce Shot Range', to: 'max', why: '8 levels for $674' },
+      ...[50, 100, 200, 300, 400, 600, 800, 1000].flatMap((gain) => [{ stat: 'Health', gain, ...(gain === 50 ? { why: 'the first cheap rows' } : {}) }, { stat: 'Damage', gain }, { stat: 'Enemy Health Level Skip', gain: gain / 2 }]),
+      { stat: 'Damage', to: 'max', fromWave: 500 }, { stat: 'Health', to: 'max' },
+    ],
+  },
+  Push: { freeHorizonWaves: 30, keepCash: '1.00M', bracketMinutes: 0.5, afterDemonMode: { out: 'Cash', in: 'Land Mine Stun', waves: 5 }, buy: [{ stat: 'Health', to: 'max' }, { stat: 'Defense Absolute', to: 'max' }, { stat: 'Damage', to: 'max' }] },
+  'Dissonant Attack': { dissonant: 'attack', freeHorizonWaves: 100, cards: { preset: 'DISSONANT', equip: ['Health', 'Extra Defense', 'Second Wind', 'Extra Orb', 'Plasma Cannon', 'Slow Aura'] }, buy: [{ stat: 'Health', gain: 50 }, { stat: 'Enemy Attack Level Skip', to: 60 }] },
+}, null, 2) + '\n';
+const madeUpStats: PresetStat[] = [
+  ...[['Damage', 6000], ['Attack Speed', 99], ['Critical Chance', 79], ['Critical Factor', 150], ['Bounce Shot Range', 60], ['Super Crit Mult', 120]].map(([name, max]) => ({ name: name as string, tab: 'attack', max: max as number })),
+  ...[['Health', 6000], ['Health Regen', 6000], ['Defense Absolute', 5000], ['Land Mine Damage', 200]].map(([name, max]) => ({ name: name as string, tab: 'defense', max: max as number })),
+  ...[['Cash Bonus', 149], ['Recovery Amount', 300], ['Max Recovery', 500], ['Enemy Attack Level Skip', 699], ['Enemy Health Level Skip', 699]].map(([name, max]) => ({ name: name as string, tab: 'utility', max: max as number })),
+];
+const soon = (ms: number) => new Promise((done) => setTimeout(done, ms));
+export const madeUpDesk = (capturing: boolean): PresetsDesk => ({
+  read: async () => ({ text: madeUpPresets, stamp: 'sample', stats: madeUpStats, capturing }),
+  save: async (text) => {
+    await soon(400);
+    const root = JSON.parse(text) as Record<string, { buy?: Array<{ stat: string; gain?: number }> }>;
+    for (const [preset, { buy }] of Object.entries(root)) {
+      const at = buy?.findIndex((entry) => entry.stat === 'Cash Bonus' && (entry.gain ?? 0) > 100) ?? -1;
+      if (at >= 0) return { ok: false, preset, entry: at + 1, why: 'Cash Bonus is refused by this sample above 100' };
+    }
+    madeUpPresets = text;
+    return { ok: true, stamp: 'sample', backup: 'out/presets-backup/upgrade-presets-2026-12-21T16-05-00.json' };
+  },
+  try: async (text, preset) => {
+    await soon(700);
+    const file = fileOf(text);
+    const stats = 'why' in file ? [] : statsOf(presetIn(file, preset), madeUpStats);
+    const row = (wave: number, by: number) => [wave, ...stats.map((_, at) => Math.round(wave * (0.6 - at * 0.05) * by))].join(' ');
+    const waves = [100, 500, 1000, 2000, 2681];
+    return { text: ['run: out/sample, battle 1: tier 7', 'preset; 214 buying visits', '', 'the preset, replayed', 'wave', ...waves.map((wave) => `${row(wave, 1.02)} $${(wave / 5).toFixed(2)}M x${(1 + wave / 400).toFixed(2)} 1.0 1.0`), '', 'the run as it was', 'wave', ...waves.map((wave) => `${row(wave, 0.98)} x${(1 + wave / 430).toFixed(2)}`)].join('\n') };
+  },
+});
+
 export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] = 'on', state: MacState = 'running'): { data: MacData; viewer: MacViewer } {
   const [view, setView] = useState<DashViewFrame | null>(null);
   // The run shown, counted back from the newest: the strip's arrows and a run opened move it.
@@ -205,7 +254,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
     frames: nothing ? { hello: null, status: null, panels: null, view: null, detail: null } : { hello: frames.hello, status, panels: frames.panels, view, detail: null },
     log: nothing ? [] : frames.log?.lines ?? [],
     agentLog: state === 'noagent' ? [] : state === 'starting' ? agentLog.slice(0, 3) : state === 'fresh' ? agentLog.slice(0, 1) : agentLog,
-    events: [],
+    events: state === 'back' ? backEvents() : [],
   };
   const viewer = useMemo<MacViewer>(() => ({
     show: (show) => setView(fixtureView(show)),
@@ -219,7 +268,8 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
       setShownAt(at < 0 ? 0 : pastRuns.length - at);
     },
     causes: madeUpCauses,
-  }), []);
+    presets: madeUpDesk(running),
+  }), [running]);
   return { data, viewer };
 }
 
@@ -246,11 +296,13 @@ export function fixtureSetup(start: SetupState): SetupActions {
   };
 }
 
-export default function MacFixture({ tab, scene, state = 'running' }: { tab?: MacTab; scene: string; state?: MacState }) {
+export default function MacFixture({ tab, section, editing, scene, state = 'running' }: { tab?: MacTab; section?: Section; editing?: boolean; scene: string; state?: MacState }) {
   const given = useFixtureRemote(sceneOf[state]);
   // The sample's two runs, and three weeks of runs before them. (A fresh install has none.)
   const remote = useMemo(() => {
-    const live = given.data.history.filter((run) => run.live).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
+    // (The course and the health of the battle in hand are the Mac's alone, as the balances are.)
+    const inHand = (run: RunSummary) => ({ ...run, battles: run.battles.map((battle) => (battle.id !== 2 || battle.course ? battle : { ...battle, course: courseOf(320, 544.82e6, 4393, 240), health: healthOf(2231, 41e6).filter(([wave]) => wave <= 320) })) });
+    const live = given.data.history.filter((run) => run.live).map(inHand).map((run) => (['stopped'].includes(state) ? { ...run, live: false } : run));
     // (What is in hand is the Mac's alone: the phone's sample has none, as the phone has none.)
     const catalog = given.data.catalog?.account ? { ...given.data.catalog, account: { ...given.data.catalog.account, balances: { coins: 99.45e9, cells: 66_554, stones: 669 } } } : given.data.catalog;
     return { ...given, data: { ...given.data, catalog, changes: state === 'fresh' ? [] : madeUpChanges(), builds: state === 'fresh' ? [] : madeUpBuilds(), connected: state !== 'down' && state !== 'noagent', history: state === 'fresh' ? [] : [...live, ...[...pastRuns].reverse()] } };
@@ -259,5 +311,6 @@ export default function MacFixture({ tab, scene, state = 'running' }: { tab?: Ma
   const setup = useMemo(() => fixtureSetup(scene === 'mac-setup'
     ? { ...ready, screenRecording: false, accessibility: false, gameData: 'refused', agent: 'elsewhere', agentBy: 'node', capture: 'elsewhere' }
     : ready), [scene]);
-  return <MacApp remote={remote} data={data} viewer={viewer} initialTab={tab} setup={setup} />;
+  const back = useMemo(() => ({ from: Date.now() - 30 * 3_600_000, to: Date.now() }), []);
+  return <MacApp initialEditing={editing} remote={remote} data={data} viewer={viewer} initialTab={tab} initialSection={section} setup={setup} awayFor={state === 'back' ? back : undefined} />;
 }

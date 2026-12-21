@@ -103,7 +103,6 @@ describe('the All time view', () => {
   it('draws the days shown: their figures together, the graphs by the day, the hours, and the waves', () => {
     const onPick = vi.fn();
     render(<AllTime history={history} live={null} now={now} onPick={onPick} />);
-    expect(screen.getByRole('heading', { name: 'All time' })).toBeTruthy();
     // Thirty days at first: their coins together, and each day's part of the stretch.
     const sum = screen.getByLabelText('the 30 days shown, together');
     const thirty = Array.from({ length: 30 }, (_, index) => (index + 11) * 1e6).reduce((a, b) => a + b, 0);
@@ -188,12 +187,12 @@ describe('the All time view', () => {
     expect(within(modes()).getByRole('button', { name: 'Runs' }).getAttribute('aria-current')).toBe('true');
     expect(screen.getByRole('list', { name: 'runs' })).toBeTruthy();
     fireEvent.click(within(modes()).getByRole('button', { name: 'All time' }));
-    expect(screen.getByRole('heading', { name: 'All time' })).toBeTruthy();
+    expect(within(modes()).getByRole('button', { name: 'All time' }).getAttribute('aria-current')).toBe('true');
     expect(screen.queryByRole('list', { name: 'runs' })).toBeNull();
     // Kept: the history opened again is where it was left.
     view.unmount();
     render(<RemoteContext.Provider value={given}><MacHistory shown={null} onOpen={() => {}} now={now} /></RemoteContext.Provider>);
-    expect(screen.getByRole('heading', { name: 'All time' })).toBeTruthy();
+    expect(within(modes()).getByRole('button', { name: 'All time' }).getAttribute('aria-current')).toBe('true');
     fireEvent.click(within(modes()).getByRole('button', { name: 'Runs' }));
     expect(screen.getByRole('list', { name: 'runs' })).toBeTruthy();
   });

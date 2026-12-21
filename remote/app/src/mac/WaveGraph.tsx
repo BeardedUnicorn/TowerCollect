@@ -9,7 +9,8 @@ import { chrome } from '../theme';
 import { EmptyState } from '../ui';
 import { valueAt, type Points } from './likeRuns';
 
-export interface Line { id: string; points: Points; colour: string; newest?: boolean }
+/// `end` is what stands at the line's last point: which battle it is.
+export interface Line { id: string; points: Points; colour: string; newest?: boolean; end?: string }
 /// The battle lit, and the wave the pointer is at (null where it is lit from the list or a dot).
 export interface Lit { id: string; wave: number | null }
 export interface Waves { from: number; to: number }
@@ -17,6 +18,8 @@ export interface Waves { from: number; to: number }
 export interface Mark { wave: number; name: string }
 
 const left = 52, right = 12, top = 8, bottom = 22;
+/// The pinned battle's line, among the greys of the others.
+export const pinnedColour = '#ffa65c';
 
 /// The width a graph has, as the window is made wider and narrower.
 function useWidth(first = 560) {
@@ -82,8 +85,10 @@ const AllLines = memo(function AllLines({ lines, x, y }: { lines: Line[]; x: (wa
 /// The battles' lines by the wave. The line nearest the pointer is lit here and in every graph beside it; a
 /// click pins its battle, and a drag across cuts them all to the waves dragged over. With a battle pinned it is
 /// the one lit wherever the pointer is, with its perks marked and the waves set against each other shaded.
-export function WaveGraph({ title, note, aside, lines, waves, log = false, said, lit, pinned = null, marks = [], bands = [], onLit, onPick, onRange, tip, empty }: {
+export function WaveGraph({ title, note, aside, lines, waves, log = false, said, lit, pinned = null, marks = [], bands = [], onLit, onPick, onRange, tip, empty, plainLit = false }: {
   title: string; note?: ReactNode; aside?: ReactNode; lines: Line[]; waves: Waves; log?: boolean;
+  /// The lit line keeps its colour and the others are not dimmed: of two there is nothing to pick out.
+  plainLit?: boolean;
   /// How a figure is written.
   said: (value: number) => string;
   lit: Lit | null; pinned?: string | null; marks?: Mark[]; bands?: Waves[]; onLit: (lit: Lit | null) => void; onPick: (id: string) => void;
@@ -145,6 +150,22 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
   const line = shown.find((each) => each.id === (lit?.id ?? pinned));
   const marked = line && line.id === pinned ? marks.filter((mark) => mark.wave >= waves.from && mark.wave <= waves.to) : [];
   const value = line && lit?.wave != null ? valueAt(line.points, lit.wave) : null;
+  // Which battle the newest and the pinned line are, at the last point of each that is in sight.
+  const ends = useMemo(() => {
+    const placed: Array<{ id: string; name: string; colour: string; x: number; y: number; near: boolean }> = [];
+    for (const each of shown) {
+      if (!each.end) continue;
+      const last = each.points.filter(([wave, value]) => value != null && wave >= waves.from && wave <= waves.to).at(-1);
+      if (!last) continue;
+      // (Where it has no room after the line, over its end.)
+      const px = x(last[0]), wide = each.end.length * 7.5 + 6, near = px + wide > width - right;
+      const at = { id: each.id, name: each.end, colour: each.id === pinned ? pinnedColour : each.colour, x: near ? Math.min(px + wide / 2, width - right - 2) : px + 6, near, y: Math.max(top + 10, y.at(last[1]!) + (near ? -7 : 4)) };
+      const over = placed.find((other) => Math.abs(other.x - at.x) < 60 && Math.abs(other.y - at.y) < 14);
+      if (over) at.y = over.y + (over.y + 15 > height - bottom ? -15 : 15);
+      placed.push(at);
+    }
+    return placed;
+  }, [shown, waves.from, waves.to, width, x, y, pinned]);
   const clear = () => { setHere(null); setDragged(null); drag.current = null; onLit(null); };
 
   return (
@@ -171,13 +192,14 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
             {ticksOf(waves.from, waves.to, Math.max(3, Math.round(width / 130))).map((tick) => <text key={tick} x={x(tick)} y={height - 5} textAnchor="middle">{count(tick)}</text>)}
             <g clipPath={`url(#${clip})`}>
               {bands.map((band, index) => <rect key={index} className="perf-band" x={x(band.from)} y={top} width={Math.max(2, x(band.to) - x(band.from))} height={height - top - bottom} fill={chrome.text} fillOpacity={0.09} />)}
-              <g className={'perf-lines' + (line ? ' behind' : '')}><AllLines lines={shown} x={x} y={y.at} /></g>
-              {line && (
+              <g className={'perf-lines' + (line && !plainLit ? ' behind' : '')}><AllLines lines={shown} x={x} y={y.at} /></g>
+              {line && !plainLit && (
                 <>
                   <path d={pathOf(line.points, x, y.at)} fill="none" stroke={chrome.surface1} strokeWidth={6} strokeLinejoin="round" />
-                  <path d={pathOf(line.points, x, y.at)} fill="none" stroke={chrome.text} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+                  <path d={pathOf(line.points, x, y.at)} fill="none" stroke={line.id === pinned ? pinnedColour : chrome.text} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
                 </>
               )}
+              {ends.map((end) => <text key={end.id} className="perf-end" x={end.x} y={end.y} textAnchor={end.near ? 'end' : 'start'} style={{ fill: end.colour }}>{end.name}</text>)}
               {marked.map((mark, index) => {
                 const at = valueAt(line!.points, mark.wave);
                 return (

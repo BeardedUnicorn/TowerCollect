@@ -143,11 +143,11 @@ export function valueAt(points: Points, wave: number): number | null {
   return from == null || to == null ? null : from + ((to - from) * (wave - fromWave)) / (toWave - fromWave);
 }
 
-/// The wave the battles are set side by side at until one is chosen: the furthest (by fifties) that half
-/// of those drawn got to.
+/// The wave the battles are set side by side at until one is chosen: the furthest (by fifties) that three in four
+/// of those drawn got to. (Until 2026-12-21 half of them: the graph opened on a wave the other half had no dot at.)
 export function usualWave(battles: Played[]): number {
-  const waves = battles.filter((each) => drawn(pointsOf(each.battle, 'coins')) || drawn(pointsOf(each.battle, 'total'))).map((each) => reached(each.battle));
-  return Math.max(50, Math.floor((median(waves) ?? 50) / 50) * 50);
+  const waves = battles.filter((each) => drawn(pointsOf(each.battle, 'coins')) || drawn(pointsOf(each.battle, 'total'))).map((each) => reached(each.battle)).sort((a, b) => a - b);
+  return Math.max(50, Math.floor((waves[Math.floor(waves.length / 4)] ?? 50) / 50) * 50);
 }
 
 // MARK: - What was other in the tower

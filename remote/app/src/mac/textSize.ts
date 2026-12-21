@@ -3,7 +3,7 @@
 // read from further off than a phone. In the Mac app the whole page is scaled by the webview;
 // in a browser the keys are the browser's own, and are left to it.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { readKept, writeKept } from './kept';
 import { isMacApp } from './platform';
 
@@ -31,6 +31,19 @@ export function sizeKey(event: { key: string; metaKey: boolean; ctrlKey: boolean
 /// Mac app the menu takes ⌘+, ⌘− and ⌘0 before the page hears them.
 export const textSizeEvent = 'towercollect:textsize';
 
+const changedEvent = 'towercollect:textsized';
+
+/// The size the text is at, for the settings to say.
+export function useTextSizeNow(): number {
+  const [size, setSize] = useState(() => readKept<number>(key, 1, fits));
+  useEffect(() => {
+    const changed = () => setSize(readKept<number>(key, 1, fits));
+    window.addEventListener(changedEvent, changed);
+    return () => window.removeEventListener(changedEvent, changed);
+  }, []);
+  return size;
+}
+
 function apply(size: number) {
   void import('@tauri-apps/api/webview').then(({ getCurrentWebview }) => getCurrentWebview().setZoom(size)).catch(() => {});
 }
@@ -50,6 +63,7 @@ export function useTextSize(inTheApp = isMacApp()) {
       size = next;
       apply(size);
       writeKept(key, size);
+      window.dispatchEvent(new Event(changedEvent));
     };
     const pressed = (event: KeyboardEvent) => {
       const by = sizeKey(event);

@@ -1,0 +1,114 @@
+// The upgrade presets' editor: what a change writes, and what it leaves alone.
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PresetsSaved } from '@towercollect/protocol/presets';
+import { PresetEditor, type PresetsDesk, type PresetsDraft } from './PresetEditor';
+import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, presetIn, setEntry, textOf, withGoal, type PresetFile } from './presetEdit';
+
+afterEach(cleanup);
+
+const text = `${JSON.stringify({
+  _about: 'mine',
+  Farm: { notes: 'why it is so', everyWaves: 12, cardPresets: ['DATA'], somethingNew: { a: 1 }, buy: [{ stat: 'Health', gain: 50, why: 'cheap rows' }, { stat: 'Damage', to: 'max' }, { stat: 'Cash Bonus', to: 100, fromWave: 20 }] },
+  Push: { buy: [{ stat: 'Health', to: 'max' }] },
+}, null, 2)}\n`;
+const file = fileOf(text) as PresetFile;
+const stats = [{ name: 'Damage', tab: 'attack', max: 6000 }, { name: 'Health', tab: 'defense', max: 6000 }, { name: 'Cash Bonus', tab: 'utility', max: 149 }];
+
+describe('the file', () => {
+  it('is written back as it was read, notes and unknown fields and all', () => {
+    expect(textOf(file)).toBe(text);
+    expect(textOf(moveEntry(moveEntry(file, 'Farm', 0, 2), 'Farm', 2, 0))).toBe(text);
+  });
+
+  it('has only the field changed that was changed', () => {
+    const [health] = entriesOf(presetIn(file, 'Farm'));
+    expect(textOf(setEntry(file, 'Farm', 0, withGoal(health, 'gain', 75)))).toBe(text.replace('"gain": 50', '"gain": 75'));
+    // (The goal stands where the old one stood.)
+    expect(Object.keys(withGoal(health, 'max', 1))).toEqual(['stat', 'to', 'why']);
+  });
+
+  it('copies a preset without what only one may answer to', () => {
+    const copied = copyPreset(file, 'Farm', 'Night');
+    expect(Object.keys(copied.root)).toEqual(['_about', 'Farm', 'Night', 'Push']);
+    expect(presetIn(copied, 'Night').cardPresets).toBeUndefined();
+    expect(nameTaken(file, ' data ')).toMatch(/already/);
+    expect(nameTaken(file, 'Night')).toBeNull();
+  });
+});
+
+function Editor({ desk, capturing = false }: { desk: PresetsDesk; capturing?: boolean }) {
+  const draft = useState<PresetsDraft | null>(null);
+  return <PresetEditor desk={desk} draft={draft} cards={['Farm', 'Push', 'DATA', 'Rush']} history={[]} capturing={capturing} onBack={() => {}} />;
+}
+const aDesk = (answer: PresetsSaved = { ok: true, stamp: 'after', backup: 'out/presets-backup/x.json' }) => ({
+  read: vi.fn(async () => ({ text, stamp: 'before', stats, capturing: false })),
+  save: vi.fn(async (_text: string, _stamp: string): Promise<PresetsSaved> => answer),
+  try: vi.fn(async () => ({ why: 'no' })),
+});
+const rows = () => within(screen.getByRole('list', { name: 'what is bought, in order' })).getAllByRole('listitem');
+const order = () => rows().map((row) => (within(row).getByRole('combobox', { name: /^upgrade/ }) as HTMLSelectElement).value);
+
+describe('the editor', () => {
+  it('moves an entry by its handle\'s arrow keys and by a new number, and saves over the file it read', async () => {
+    const desk = aDesk();
+    render(<Editor desk={desk} />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: /^move Health/ }), { key: 'ArrowDown' });
+    expect(order()).toEqual(['Damage', 'Health', 'Cash Bonus']);
+    const place = screen.getByRole('textbox', { name: 'place of Cash Bonus' });
+    fireEvent.change(place, { target: { value: '1' } });
+    expect(order()[2]).toBe('Cash Bonus');
+    fireEvent.blur(place);
+    expect(order()).toEqual(['Cash Bonus', 'Damage', 'Health']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/^Saved\./);
+    const [written, stamp] = desk.save.mock.calls[0];
+    expect(stamp).toBe('before');
+    expect(JSON.parse(written).Farm).toMatchObject({ notes: 'why it is so', somethingNew: { a: 1 }, buy: [{ stat: 'Cash Bonus', to: 100, fromWave: 20 }, { stat: 'Damage' }, { why: 'cheap rows' }] });
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
+
+  it('marks the entry the tool would not take, and keeps the changes', async () => {
+    const desk = aDesk({ ok: false, why: 'no such thing', preset: 'Farm', entry: 2 });
+    render(<Editor desk={desk} />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'level 1' }), { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(rows()[1].className).toContain('wrong'));
+    expect(rows()[1].textContent).toContain('No such thing.');
+    expect(screen.getByRole('textbox', { name: 'level 1' })).toHaveProperty('value', '80');
+  });
+
+  it('says so where the file was changed outside the app, and reads it again only when asked', async () => {
+    const desk = aDesk({ ok: false, changed: true, why: 'changed' });
+    render(<Editor desk={desk} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'take Damage out, 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const again = await screen.findByRole('button', { name: 'Read it again' });
+    expect([desk.read.mock.calls.length, order()]).toEqual([1, ['Health', 'Cash Bonus']]);
+    fireEvent.click(again);
+    await waitFor(() => expect(order()).toEqual(['Health', 'Damage', 'Cash Bonus']));
+  });
+
+  it('takes no level beyond an upgrade\'s highest', async () => {
+    render(<Editor desk={aDesk()} />);
+    const level = await screen.findByRole('textbox', { name: 'level 3' });
+    fireEvent.change(level, { target: { value: '900' } });
+    fireEvent.blur(level);
+    expect(level).toHaveProperty('value', '149');
+    // Another upgrade with a lower highest takes the level down with it.
+    const first = screen.getByRole('textbox', { name: 'level 1' });
+    fireEvent.change(first, { target: { value: '3000' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'upgrade 1' }), { target: { value: 'Cash Bonus' } });
+    expect(first).toHaveProperty('value', '149');
+  });
+
+  it('tells a player with a capture running that it keeps the presets it has', async () => {
+    render(<Editor desk={aDesk()} capturing />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rush' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/goes on with the presets it was started with/)).toBeTruthy();
+    expect(screen.getByText(/played again once it has ended/)).toBeTruthy();
+  });
+});

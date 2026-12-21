@@ -23,7 +23,7 @@ describe('the Mac app\'s alerts', () => {
 
   it('says a battle ended, once', () => {
     const first = alertsBetween(look({}), look({ events: [ended] }), 1000);
-    expect(first).toEqual([{ title: 'TowerCollect: Tier 7 battle ended', body: ended.title }]);
+    expect(first).toEqual([{ kind: 'battle', title: 'TowerCollect: Tier 7 battle ended', body: ended.title }]);
     expect(alertsBetween(look({ events: [ended] }), look({ events: [ended] }), 1000)).toEqual([]);
   });
 
@@ -31,8 +31,8 @@ describe('the Mac app\'s alerts', () => {
     const low: RemoteEvent = { at: 2000, kind: 'batteryLow', title: 'The Mac is on battery at 14%: plug it in, or text recognition may stop' };
     const held: RemoteEvent = { at: 2001, kind: 'tournamentHeld', title: 'The tournament waits: the Mac is on battery at 14%. Plug it in' };
     expect(alertsBetween(look({}), look({ events: [low, held] }), 1000)).toEqual([
-      { title: 'TowerCollect: the Mac\'s battery is low', body: low.title },
-      { title: 'TowerCollect: the tournament waits', body: held.title },
+      { kind: 'power', title: 'TowerCollect: the Mac\'s battery is low', body: low.title },
+      { kind: 'tournament', title: 'TowerCollect: the tournament waits', body: held.title },
     ]);
   });
 
@@ -40,13 +40,13 @@ describe('the Mac app\'s alerts', () => {
     const minute = 60_000;
     const slept = (at: number, minutes: number): RemoteEvent => ({ at, kind: 'slept', title: `The Mac slept for ${minutes}m`, seconds: minutes * 60 });
     const one = slept(100 * minute, 17), on = slept(154 * minute, 53), another = slept(500 * minute, 30);
-    expect(alertsBetween(look({}), look({ events: [one] }), 0)).toEqual([{ title: 'TowerCollect: the Mac went to sleep', body: one.title }]);
+    expect(alertsBetween(look({}), look({ events: [one] }), 0)).toEqual([{ kind: 'power', title: 'TowerCollect: the Mac went to sleep', body: one.title }]);
     expect(alertsBetween(look({ events: [one] }), look({ events: [one, on] }), 0)).toEqual([]);
     expect(alertsBetween(look({ events: [one, on] }), look({ events: [one, on, another] }), 0)).toHaveLength(1);
   });
 
   it('says the capture stopped, and why, and that the reader is failing', () => {
-    expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
+    expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ kind: 'capture', title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
     expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['TowerCollect: text recognition is out']);
     expect(alertsBetween(look({ capture: 'none' }), look({ capture: 'none' }), 0)).toEqual([]);
   });
@@ -63,9 +63,16 @@ describe('the labs and the tower, while the phone link is off', () => {
   it('says what the agent does of an open tournament, once, and nothing of one told before the app was opened', () => {
     const said = { at: 5000, title: 'TowerCollect: a tournament is open', body: 'You have not entered it yet.' };
     const told = (news: typeof said | null) => { const now = look({}); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, tournamentNews: news } } }; };
-    expect(alertsBetween(told(null), told(said), 0)).toEqual([{ title: said.title, body: said.body }]);
+    expect(alertsBetween(told(null), told(said), 0)).toEqual([{ kind: 'tournament', title: said.title, body: said.body }]);
     expect(alertsBetween(told(said), told(said), 0)).toEqual([]);
     expect(alertsBetween(null, told(said), 0)).toEqual([]);
+  });
+
+  it('says once that the queue waits, and nothing of a queue that is empty', () => {
+    const queue = (waiting: string | null, entries = 1) => { const now = look({}); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, plans: { queue: { waiting, entries: Array.from({ length: entries }, (_, id) => ({ id: String(id) })) } } } as never } }; };
+    expect(alertsBetween(queue(null), queue('the agent was started again'), 0)).toEqual([{ kind: 'capture', title: 'TowerCollect: the queue waits', body: 'The agent was started again. Press Continue to go on with it.' }]);
+    expect(alertsBetween(queue('stopped'), queue('stopped'), 0)).toEqual([]);
+    expect(alertsBetween(queue(null, 0), queue('stopped', 0), 0)).toEqual([]);
   });
 
   it('says once that a speed-up is about to end', () => {

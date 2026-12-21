@@ -5,9 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
-import { answered, dashKey, logAll, logOff, logReaders, logShows, showOf, sliceOf, startUi, viewOf, type DashUi, type KeyOutcome } from './keys';
+import { answered, dashKey, logAll, logOff, logReaders, logShows, showOf, sliceOf, startUi as opensAt, viewOf, type DashUi, type KeyOutcome } from './keys';
 
 const { hello, status } = readFixture(text);
+
+/// The terminal had no Overview: its tests begin on the tool's own first view.
+const startUi: DashUi = { ...opensAt, overview: false };
 
 /// Presses keys one after another: what is shown after, and every step and command asked on the way.
 function press(ui: DashUi, ...keys: string[]): { ui: DashUi; asked: KeyOutcome[] } {
@@ -95,13 +98,18 @@ describe('the keys, as the terminal has them', () => {
     expect(ui.detail).toBe(-1);
   });
 
-  it('the log key goes through its filters (TestTheLogKeyGoesThroughItsFilters)', () => {
+  it('the log key opens the logs, goes through them and shuts them (TestTheLogKeyGoesThroughItsFilters)', () => {
     let { ui } = press(startUi, 'l');
-    expect(ui.logFilter).toBe(logReaders);
+    expect([ui.logs, ui.logFilter]).toEqual([true, logAll]);
     ({ ui } = press(ui, 'l'));
-    expect(ui.logFilter).toBe(logOff);
+    expect([ui.logs, ui.logFilter]).toEqual([true, logReaders]);
     ({ ui } = press(ui, 'l'));
-    expect(ui.logFilter).toBe(logAll);
+    expect([ui.logs, ui.logFilter]).toEqual([true, logOff]);
+    ({ ui } = press(ui, 'l'));
+    expect(ui.logs).toBe(false);
+    // Esc shuts them, before it closes a wave's table under them.
+    ({ ui } = press({ ...startUi, detail: 0 }, 'l', 'esc'));
+    expect([ui.logs, ui.detail]).toEqual([false, 0]);
     expect(logShows(logReaders, { kind: 'vote', text: '' })).toBe(true);
     expect(logShows(logReaders, { kind: 'wave', text: 'W12 read by vote' })).toBe(true);
     expect(logShows(logReaders, { kind: 'note', text: 'gems' })).toBe(false);
@@ -139,6 +147,18 @@ describe('the keys, as the terminal has them', () => {
     expect(open.detail).toBe(-1);
     expect(open.slice).toEqual({ from: 100, to: 180 });
     expect(press(open, 'esc').ui.slice).toBeNull();
+  });
+
+  it('0 is the Overview, which the window opens on, and every other key of a view leaves it', () => {
+    expect(opensAt.overview).toBe(true);
+    // A group's key is its first view, though it is the group under the Overview; the arrows go to either end.
+    expect(press(opensAt, '1').ui).toMatchObject({ overview: false, chosen: 0 });
+    expect(press(opensAt, 'right').ui).toMatchObject({ overview: false, chosen: 0 });
+    expect(press(opensAt, 'left').ui).toMatchObject({ overview: false, chosen: 18 });
+    expect(press(opensAt, '2', '2', '0').ui).toMatchObject({ overview: true, chosen: 6 });
+    // There is nothing in it to step through or to open; the battle, the run and the pause are asked for as ever.
+    expect(press({ ...opensAt, chosen: 14 }, '.', 'enter')).toMatchObject({ ui: { overview: true, pick: 0 }, asked: [] });
+    expect(press(opensAt, '[', 'p').asked.map((each) => each.step ?? each.command)).toEqual(['battleBefore', 'pause']);
   });
 
   it('a range is two different waves, in either order', () => {

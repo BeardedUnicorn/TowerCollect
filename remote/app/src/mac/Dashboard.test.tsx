@@ -8,7 +8,7 @@ import type { DashShow } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
-import { Dashboard, capital, captureGoesOn, wordOf } from './Dashboard';
+import { Dashboard, battleWords, capital, captureGoesOn, wordOf } from './Dashboard';
 import { startUi, type DashUi } from './keys';
 import { fixtureView } from './MacFixture';
 import { takeFrame, type MacData, type MacViewer } from './macRemote';
@@ -52,6 +52,8 @@ describe('the Mac app\'s dashboard', () => {
     const views = frames.hello.groups.flatMap((group) => group.views);
     const all = views.reduce((sum, each) => sum + Math.max(1, each.inner), 0);
     const seen = new Set<string>();
+    // (From the Overview, the first arrow goes to the first of them.)
+    act(() => { fireEvent.keyDown(window, { key: 'ArrowRight' }); });
     for (let step = 0; step < all; step += 1) {
       again();
       const show = asked.at(-1)!;
@@ -65,18 +67,21 @@ describe('the Mac app\'s dashboard', () => {
     expect(seen.size).toBe(all);
   }, 30_000);
 
-  it('draws the panels, the runs, the header, the footer and the dock of waves and logs', () => {
+  it('opens on the Overview, with the panels, the run and battle shown, how it stands, and the waves under it', () => {
     const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
     const here = within(container);
     for (const title of ['This wave', 'Total enemies']) expect(here.getByText(title)).toBeTruthy();
-    expect(here.getAllByRole('tab').map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual(['Last waves', 'Events', 'Run log', 'Votes & training', 'Agent log']);
+    expect(here.getAllByRole('tab').map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual(['Last waves', 'Events']);
     expect(container.querySelector('.mac-statusbar .title')?.textContent).toBe(frames.status.title);
-    expect(container.querySelectorAll('.mac-run').length).toBe((frames.status.runs ?? []).length);
-    expect(container.querySelector('.mac-footer')).not.toBeNull();
-    expect(container.querySelectorAll('.mac-log p').length).toBeGreaterThan(1);
+    expect(container.querySelector('.mac-which')?.textContent).toContain('Battle 2');
+    // How it goes is figures under their names.
+    expect([...container.querySelectorAll('.mac-facts > div')].map((each) => each.textContent)).toEqual(['Speedx5.0', 'A wave takes8.0 s', 'Waves / hour450', 'Capturing for0:42:44']);
+    expect(container.querySelector('.overview')).not.toBeNull();
+    // The logs are shut until they are asked for.
+    expect(container.querySelector('.mac-log')).toBeNull();
     // Every group, numbered as its key.
     const groups = within(container.querySelector('.mac-groups') as HTMLElement).getAllByRole('button');
-    expect(groups.map((each) => each.textContent)).toEqual(frames.hello.groups.map((group, index) => `${index + 1}${group.long}`));
+    expect(groups.map((each) => each.textContent)).toEqual(['0Overview', ...frames.hello.groups.map((group, index) => `${index + 1}${group.long}`)]);
   });
 
   it('shows its keys when they were asked for from another screen, once', () => {
@@ -129,6 +134,8 @@ describe('the Mac app\'s dashboard', () => {
     const { container } = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={{ show: () => {}, step: () => {}, openRun: () => {} }} /></RemoteContext.Provider>);
     const here = within(container);
     const on = () => here.getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent);
+    expect(on()).toEqual(['Last waves']);
+    act(() => { fireEvent.keyDown(window, { key: 'l' }); });
     expect(on()).toEqual(['Last waves', 'Run log']);
     const all = container.querySelectorAll('.mac-log p').length;
     expect(all).toBe((frames.log?.lines ?? []).length);
@@ -145,15 +152,15 @@ describe('the Mac app\'s dashboard', () => {
     act(() => { fireEvent.keyDown(window, { key: 'l' }); });
     expect(on()).toEqual(['Last waves', 'Agent log']);
     expect(container.querySelector('.mac-log')?.textContent).toContain('the agent is up');
+    // And after the last of them they are shut.
     act(() => { fireEvent.keyDown(window, { key: 'l' }); });
-    expect(on()).toEqual(['Last waves', 'Run log']);
-    // The other pane's tabs are its own.
+    expect(on()).toEqual(['Last waves']);
     fireEvent.click(here.getByRole('tab', { name: /Events/ }));
-    expect(on().map((name) => name?.replace(/\d+$/, ''))).toEqual(['Events', 'Run log']);
+    expect(on().map((name) => name?.replace(/\d+$/, ''))).toEqual(['Events']);
     expect(container.querySelector('.mac-dock .events')).not.toBeNull();
   });
 
-  it('marks the agent\'s tab when it warns while another log shows', () => {
+  it('marks the logs when the agent warns while they are shut, until its log is looked at', () => {
     const given = remote();
     const viewer = { show: () => {}, step: () => {}, openRun: () => {} };
     const first = data();
@@ -162,6 +169,8 @@ describe('the Mac app\'s dashboard', () => {
     const warned = { ...first, agentLog: [...first.agentLog, { at: 1, area: 'push', text: 'messages are not reaching the phone', warn: true }] };
     view.rerender(<RemoteContext.Provider value={given}><Dashboard data={warned} viewer={viewer} /></RemoteContext.Provider>);
     expect(view.container.querySelector('.tab-mark')).not.toBeNull();
+    fireEvent.click(within(view.container).getByRole('button', { name: /^Logs/ }));
+    expect(view.container.querySelector('.mac-logs .tab-mark')).not.toBeNull();
     fireEvent.click(within(view.container).getByRole('tab', { name: /Agent log/ }));
     expect(view.container.querySelector('.tab-mark')).toBeNull();
   });
@@ -272,6 +281,7 @@ describe('the Mac app\'s dashboard', () => {
     // The agent's log is showing; "See the log" goes to the run's.
     act(() => { fireEvent.keyDown(window, { key: 'l' }); });
     act(() => { fireEvent.keyDown(window, { key: 'l' }); });
+    act(() => { fireEvent.keyDown(window, { key: 'l' }); });
     const on = () => within(view.container).getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent);
     expect(on()).toEqual(['Last waves', 'Agent log']);
     fireEvent.click(within(view.container).getByRole('button', { name: 'See the log' }));
@@ -303,6 +313,9 @@ describe('the Mac app\'s dashboard', () => {
     const view = render(<RemoteContext.Provider value={given}><Dashboard data={lost} viewer={{ ...nobody, step: (name) => steps.push(name) }} stale /></RemoteContext.Provider>);
     expect(view.container.querySelector('.mac-statusbar .title')?.textContent).toBe(frames.status.title);
     expect(view.container.querySelector('.mac-controls')?.textContent).toContain('The agent is not reached');
+    // What the run had earned stays, and is said as what was last heard.
+    expect(view.container.querySelector('.mac-kpis')).not.toBeNull();
+    expect(view.container.querySelector('.mac-statusbar .word')?.textContent).toContain('last heard');
     act(() => { fireEvent.keyDown(window, { key: 'p' }); });
     act(() => { fireEvent.keyDown(window, { key: '[' }); });
     expect(given.actions.send).not.toHaveBeenCalled();
@@ -327,6 +340,49 @@ describe('the Mac app\'s dashboard', () => {
     view.rerender(<RemoteContext.Provider value={fresh}><Dashboard data={none} viewer={nobody} onStart={() => {}} /></RemoteContext.Provider>);
     expect(view.container.textContent).toContain('Welcome to TowerCollect');
     expect(view.container.querySelectorAll('.mac-how li').length).toBe(3);
+  });
+
+  it('does not say that no capture runs while the agent is not reached, and offers to try again', () => {
+    const none = { ...data(), link: { up: false as const, why: 'gone' }, frames: { hello: null, status: null, panels: null, view: null, detail: null } };
+    const onRetry = vi.fn();
+    const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={none} viewer={nobody} onStart={() => {}} onRetry={onRetry} stale /></RemoteContext.Provider>);
+    expect(view.container.textContent).toContain('Not connected to the agent');
+    expect(view.container.textContent).not.toContain('No capture running');
+    fireEvent.click(view.getByRole('button', { name: 'Try again now' }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('sends a first start to the setup while a permission is missing, not to a run that cannot be read', () => {
+    const none = { ...data(), frames: { hello: null, status: null, panels: null, view: null, detail: null } };
+    const onSetup = vi.fn();
+    const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={none} viewer={nobody} onStart={() => {}} onSetup={onSetup} /></RemoteContext.Provider>);
+    expect(view.queryByRole('button', { name: 'Start a run' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Open Setup' }));
+    expect(onSetup).toHaveBeenCalled();
+  });
+
+  it('has how the readings were made over the Capture group\'s graphs, and says so above only when several in a row failed', () => {
+    const view = render(<RemoteContext.Provider value={capturing()}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    expect(view.container.textContent).not.toContain('glyph');
+    act(() => { fireEvent.keyDown(window, { key: '6' }); });
+    expect(view.container.querySelector('.mac-readers')?.textContent).toContain('wave info 332 glyph');
+    expect(within(view.container).queryByRole('alert')).toBeNull();
+    const failing = data(null, { ...frames.status, footer: { ...frames.status.footer!, count: { t: '4 incomplete (the last 3 in a row)', c: 'bad' } } });
+    view.rerender(<RemoteContext.Provider value={capturing()}><Dashboard data={failing} viewer={nobody} /></RemoteContext.Provider>);
+    expect(within(view.container).getByRole('alert').textContent).toContain('4 incomplete (the last 3 in a row)');
+  });
+
+  it('says which battle of the run is shown', () => {
+    const said = (head: string, battles?: number) => battleWords({ ...frames.status, footer: { ...frames.status.footer!, head } }, battles);
+    expect(said(' battle 2 of 5 · 300 waves · ')).toBe('Battle 2 of 5');
+    expect(said(' battle 2 · 320 waves (332 in the run) · ', 2)).toBe('Battle 2 of 2');
+    expect(said(' 320 waves · ', 1)).toBe('Battle 1');
+  });
+
+  it('says of its keys as many groups of views as the tool has', () => {
+    const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    fireEvent.keyDown(window, { key: '?' });
+    expect(view.getByRole('dialog', { name: 'the keys' }).textContent).toContain(`1 – ${frames.hello.groups.length}`);
   });
 
   it('says how a run stands without the terminal\'s keys', () => {
@@ -357,7 +413,7 @@ describe('the Mac app\'s dashboard', () => {
     const given = remote();
     // (The window keeps what the keys have chosen: here it begins with a range dragged on a graph.)
     function Held() {
-      const state = useState<DashUi>({ ...startUi, slice: { from: 100, to: 180 } });
+      const state = useState<DashUi>({ ...startUi, overview: false, slice: { from: 100, to: 180 } });
       return <Dashboard data={box.data} viewer={viewer} state={state} />;
     }
     const view = render(<RemoteContext.Provider value={given}><Held /></RemoteContext.Provider>);

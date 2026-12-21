@@ -1,7 +1,7 @@
 // The tool writes its text for the terminal dashboard too, where keys step through things: a
 // phone has no keys, so the hints that name them are taken out here before the text is drawn.
 
-import type { DashEvent, DashSpan } from '@towercollect/protocol';
+import type { DashBlock, DashEvent, DashSpan, DashTable } from '@towercollect/protocol';
 
 /// "( ,  . another enemy)", "( ,  . )": the keys in brackets after what they step through.
 const bracketed = /\s*\(\s*,\s+\.[^)]*\)/g;
@@ -71,4 +71,55 @@ export function gameCoinsPerHour(report: string | undefined): string | null {
 export function keptReport(report: string | undefined, coinsShown: boolean): string {
   const pieces = (report ?? '').split(' · ');
   return (coinsShown ? pieces.filter((piece) => !/^coins\b/.test(piece.trim())) : pieces).join(' · ');
+}
+
+/// How the tool looks at the game, in a few words, from its line on it ("one reading per wave, the battle screen
+/// watched on every frame, read by the glyph matcher, with the vote …"). How it reads is the Capture group's to say.
+export function modeWords(note: string | undefined): string {
+  const said = (note ?? '').trim();
+  if (/^one reading per wave\b/.test(said) || /^every wave\b/.test(said)) return 'Reading every wave';
+  const every = /^capturing every (\d+)s/.exec(said);
+  if (every) return `Looking every ${every[1]} seconds`;
+  return said.split(', read by ')[0];
+}
+
+/// What a view says where it is words alone (a run that kept none of what it draws); null where it draws something.
+export function wordsAlone(blocks: DashBlock[] | undefined): string[] | null {
+  if (!blocks || blocks.length === 0 || !blocks.every((block) => block.k === 'text')) return null;
+  return blocks.map((block) => plainSpans(block.spans).map((span) => span.t).join('').trim()).filter((text) => text !== '');
+}
+
+/// The enemies' chances to skip, by their names: the tool's "atk 3% · hp 1%", and "atk ? · hp ?" before they are read.
+export function skipWords(skips: string | undefined): string {
+  const said = (skips ?? '').trim();
+  if (said === '' || /^atk \? · hp \?$/.test(said)) return 'not read yet';
+  if (said === 'skips not shown') return 'not shown';
+  return said.replace(/^atk\b/, 'attack').replace(/· hp\b/, '· health');
+}
+
+/// One of the header's facts as a figure under its name.
+export interface NamedFact { name: string; value: string; hint?: string }
+
+/// The header's facts ("x5.0", "8.0 s/wave", "450 waves/h", "0:42:44") as figures under their names, and what
+/// is no figure ("reading 3 behind") as it is said. The coins an hour and the battle have their own places.
+export function namedFacts(facts: string[] | undefined): { named: NamedFact[]; said: string[] } {
+  const named: NamedFact[] = [], said: string[] = [];
+  for (const fact of (facts ?? []).map((each) => plain(each).trim())) {
+    let found: RegExpExecArray | null;
+    if (fact === '' || /\bcoins\/h$/.test(fact) || /^battle \d+$/.test(fact)) continue;
+    if ((found = /^x(\d+(?:\.\d+)?)$/.exec(fact))) named.push({ name: 'Speed', value: `x${found[1]}` });
+    else if ((found = /^([\d.]+) s\/wave$/.exec(fact))) named.push({ name: 'A wave takes', value: `${found[1]} s` });
+    else if ((found = /^([\d,.]+) waves\/h$/.exec(fact))) named.push({ name: 'Waves / hour', value: Number(found[1].replace(/,/g, '')).toLocaleString('en-US') });
+    else if (/^\d+:\d\d(:\d\d)?$/.test(fact)) named.push({ name: 'Capturing for', value: fact, hint: 'How long this capture has been going' });
+    else said.push(fact);
+  }
+  return { named, said };
+}
+
+/// The last waves without how each was read ("glyph/vote" at a row's end): that is the Capture group's to say.
+export function wavesOnly(table: DashTable): DashTable {
+  return { ...table, tailTitle: undefined, rows: (table.rows ?? []).map((row) => {
+    const tail = (row.tail ?? []).filter((span) => !/^\s*(glyph|vote)\b/.test(span.t));
+    return { ...row, tail: tail.length > 0 ? tail : undefined };
+  }) };
 }

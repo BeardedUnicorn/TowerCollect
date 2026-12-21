@@ -28,11 +28,16 @@ export function readWithout(): Collect[] {
   }
 }
 
+/// Keeps all of them at once: a setup picked says each.
+export function keepWithout(without: Collect[]) {
+  if (without.length > 0) localStorage.setItem(key, JSON.stringify(without)); else localStorage.removeItem(key);
+  said();
+}
+
 /// Keeps a choice, and gives back what is now left out.
 export function keepChoice(what: Collect, on: boolean): Collect[] {
   const without = collects.filter((each) => (each === what ? !on : readWithout().includes(each)));
-  if (without.length > 0) localStorage.setItem(key, JSON.stringify(without)); else localStorage.removeItem(key);
-  said();
+  keepWithout(without);
   return without;
 }
 

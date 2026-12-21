@@ -20,7 +20,9 @@ import { abbreviated, count, figure, gained, hours } from '../blocks/format';
 import { chrome, colour } from '../theme';
 import { EmptyState, Stat } from '../ui';
 import { dateOf, dayOf, timeOf, whenOf } from './clock';
+import { CutBar } from './cutBars';
 import { useKept } from './kept';
+import { capOf } from '../runFilter';
 import { killed } from '../ends';
 import { bestTier, differenceOf, endsByLeast, kindOfBattle, tierFigures, usualOf, type TierFigures } from './runs';
 import { WhatChanged } from './WhatChanged';
@@ -234,8 +236,10 @@ export function AllTime({ history, changes = [], live, now, onPick }: {
   const all = useMemo(() => daysOf(history, live, now), [history, live, now]);
   const { shown, before } = rangeOf(all.days, range);
   const sum = sumOf(shown, now), was = before.length > 0 ? sumOf(before, now) : null;
+  const capCoins = capOf(shown.map((day) => day.coins)), capCells = capOf(shown.map((day) => day.cells));
   const rows = shown.map((day) => ({
-    start: day.start, coins: day.coins, cells: day.cells, recorded: day.recordedMs / hourMs, rate: rateOf(day.coins, day.battleMs),
+    start: day.start, coins: day.coins, cells: day.cells,
+    coinsDrawn: Math.min(day.coins, capCoins ?? Infinity), cellsDrawn: Math.min(day.cells, capCells ?? Infinity), recorded: day.recordedMs / hourMs, rate: rateOf(day.coins, day.battleMs),
     today: now >= day.start && now < day.end ? 1 : 0,
   }));
   const reached = useMemo(() => wavesReached(history, shown[0]?.start ?? 0), [history, shown[0]?.start]);
@@ -253,10 +257,7 @@ export function AllTime({ history, changes = [], live, now, onPick }: {
   return (
     <div className="mac-alltime">
       <header>
-        <div>
-          <h2>All time</h2>
-          <p className="note">{count(all.battles)} {all.battles === 1 ? 'battle' : 'battles'} in {count(history.length)} {history.length === 1 ? 'run' : 'runs'} since {dateOf(since, now)} · a day's figures are what was earned in it</p>
-        </div>
+        <p className="note">{count(all.battles)} {all.battles === 1 ? 'battle' : 'battles'} in {count(history.length)} {history.length === 1 ? 'run' : 'runs'} since {dateOf(since, now)} · a day's figures are what was earned in it</p>
         <div className="mac-tiers" role="group" aria-label="how far back">
           {ranges.map(([each, label]) => <button key={String(each)} type="button" className={'chip' + (range === each ? ' on' : '')} aria-pressed={range === each} onClick={() => setRange(each)}>{label}</button>)}
         </div>
@@ -265,33 +266,33 @@ export function AllTime({ history, changes = [], live, now, onPick }: {
       <div className="stats mac-run-stats" aria-label={`the ${shown.length} days shown, together`}>
         <Stat big tone="coins" label="Coins" value={figure(sum.coins)} sub={<Before value={sum.coins} before={was?.coins ?? null} />} />
         <Stat big tone="coins" label="Coins / day" value={perDay != null ? figure(perDay) : '–'} sub={<Before value={perDay} before={wasPerDay} />} />
-        <Stat big label="Cells" value={figure(Math.round(sum.cells))} sub={<Before value={sum.cells} before={was?.cells ?? null} />} />
+        <Stat big tone="cells" label="Cells" value={figure(Math.round(sum.cells))} sub={<Before value={sum.cells} before={was?.cells ?? null} />} />
         <Stat big tone="gems" label="Gems" value={gained(sum.gems)} />
         <Stat big label="Recorded" value={hours(sum.recordedMs)} sub={<span className="beside idle">{sum.spanMs > 0 ? `${Math.round((100 * sum.recordedMs) / sum.spanMs)}% of the time` : ''}{was && was.spanMs > 0 ? ` · ${Math.round((100 * was.recordedMs) / was.spanMs)}% before` : ''}</span>} />
         <Stat big label="Battles ended" value={count(sum.ended)} sub={sum.restarts > 0 ? <span className="beside idle">recording started again {sum.restarts === 1 ? 'once' : `${count(sum.restarts)} times`}</span> : undefined} />
       </div>
 
       <section className="mac-days" aria-label="the days, one by one">
-        <ByDay title="Coins earned" note="each day" rows={rows} now={now}>
+        <ByDay title="Coins earned" note={'each day' + (capCoins != null ? ' · the tallest are cut short' : '')} rows={rows} now={now}>
           {({ axis, grid }) => (
-            <BarChart data={rows} syncId="alltime" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap="16%">
+            <BarChart data={rows} syncId="alltime" margin={{ top: capCoins != null ? 18 : 4, right: 8, bottom: 0, left: 0 }} barCategoryGap="16%">
               {grid}{axis}
               <YAxis width={56} tickFormatter={(value: number) => abbreviated(value)} tick={tick} axisLine={false} tickLine={false} tickCount={4} />
-              <Tooltip isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} contentStyle={tooltipStyle} labelStyle={{ color: chrome.text2 }} labelFormatter={dayLabel} formatter={(value) => [`${figure(Number(value))} coins`, '']} separator="" />
-              <Bar dataKey="coins" isAnimationActive={false} radius={[3, 3, 0, 0]}>
+              <Tooltip isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} contentStyle={tooltipStyle} labelStyle={{ color: chrome.text2 }} labelFormatter={dayLabel} formatter={(_value, _name, item) => [`${figure((item.payload as { coins: number }).coins)} coins`, '']} separator="" />
+              <Bar dataKey="coinsDrawn" isAnimationActive={false} shape={<CutBar of="coins" />}>
                 {rows.map((row) => <Cell key={row.start} fill={chrome.coins} fillOpacity={row.today ? 0.55 : 1} />)}
               </Bar>
             </BarChart>
           )}
         </ByDay>
-        <ByDay title="Cells earned" note={all.cellsSpread > 0 ? `each day · ${count(all.cellsSpread)} of ${count(all.battles)} battles do not say when theirs were earned: those are spread evenly over the battle` : 'each day'} rows={rows} now={now}>
+        <ByDay title="Cells earned" note={all.cellsSpread > 0 ? `each day · ${count(all.cellsSpread)} of ${count(all.battles)} battles do not say when theirs were earned: those are spread evenly over the battle` : 'each day' + (capCells != null ? ' · the tallest are cut short' : '')} rows={rows} now={now}>
           {({ axis, grid }) => (
-            <BarChart data={rows} syncId="alltime" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap="16%">
+            <BarChart data={rows} syncId="alltime" margin={{ top: capCells != null ? 18 : 4, right: 8, bottom: 0, left: 0 }} barCategoryGap="16%">
               {grid}{axis}
               <YAxis width={56} tickFormatter={(value: number) => abbreviated(value)} tick={tick} axisLine={false} tickLine={false} tickCount={4} />
-              <Tooltip isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} contentStyle={tooltipStyle} labelStyle={{ color: chrome.text2 }} labelFormatter={dayLabel} formatter={(value) => [`${figure(Math.round(Number(value)))} cells`, '']} separator="" />
-              <Bar dataKey="cells" isAnimationActive={false} radius={[3, 3, 0, 0]}>
-                {rows.map((row) => <Cell key={row.start} fill={chrome.info} fillOpacity={row.today ? 0.55 : 1} />)}
+              <Tooltip isAnimationActive={false} cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }} contentStyle={tooltipStyle} labelStyle={{ color: chrome.text2 }} labelFormatter={dayLabel} formatter={(_value, _name, item) => [`${figure(Math.round((item.payload as { cells: number }).cells))} cells`, '']} separator="" />
+              <Bar dataKey="cellsDrawn" isAnimationActive={false} shape={<CutBar of="cells" />}>
+                {rows.map((row) => <Cell key={row.start} fill={chrome.cells} fillOpacity={row.today ? 0.55 : 1} />)}
               </Bar>
             </BarChart>
           )}

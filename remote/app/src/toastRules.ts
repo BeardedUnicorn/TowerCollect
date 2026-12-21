@@ -1,6 +1,7 @@
 // Which commands are said in a toast, for how long, and in what words. Kept apart from the
 // component (Toasts.tsx) so the rules can be tested without a screen.
 
+import { battleOf } from '@towercollect/protocol/plans';
 import type { CommandType } from '@towercollect/protocol';
 import { speedText } from './blocks/format';
 import { collectRows } from './collect';
@@ -23,6 +24,8 @@ const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
   setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setWorkshopPreset: 'Workshop preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
+  saveSetup: 'Save the setup', removeSetup: 'Delete the setup', queueAdd: 'Add to queue', queueMove: 'Move in the queue', queueRemove: 'Take out of the queue', queueGo: 'Continue the queue',
+  setGoal: 'Goal', setAlerts: 'Alerts',
 };
 
 /// The command in a few words: "Game speed 6×", "Card preset: Tournament".
@@ -34,9 +37,12 @@ export function describe(command: SentCommand): string {
     case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': case 'setWorkshopPreset': return `${names[command.type]}: ${args.name}`;
     case 'startRun': return `Start ${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}`;
-    case 'start': return args.kind === 'inHand' ? 'Record the battle in hand'
+    case 'start': return args.kind === 'inHand' ? 'Record current battle'
       : args.kind === 'tournament' ? (args.when === 'now' ? 'Enter the tournament' : 'Next: the tournament')
       : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
+    case 'saveSetup': return `${names.saveSetup}: ${args.setup?.name ?? ''}`;
+    case 'queueAdd': return args.setup ? `In the queue: ${battleOf(args.setup.start)}` : names.queueAdd;
+    case 'setGoal': return args.goal ? `Goal: ${args.goal.name}` : 'Goal taken away';
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';
     default: return names[command.type] ?? command.type;
@@ -72,7 +78,7 @@ export function replyText(message: string | null | undefined): string | null {
 }
 
 /// How long a toast stays once it has its answer: a bare Done is read at a glance, a reply in words
-/// needs time to read, and a failure stays until it is dismissed or two minutes have gone.
+/// needs time to read, and a failure of before the app was opened stays two minutes (`ShowOptions.since`).
 export function stayMs(command: SentCommand): number {
   if (command.state === 'failed') return 120_000;
   const reply = replyText(command.message);
@@ -87,6 +93,8 @@ function askedFirst(command: SentCommand): boolean {
 }
 
 export interface ShowOptions {
+  /// When the app was opened: a failure since then stays until it is dismissed, however long that is.
+  since?: number;
   /// Dismissed by hand.
   hidden?: ReadonlySet<string>;
   /// Which commands are said here at all (the Mac app says only what its controls cannot).
@@ -98,10 +106,15 @@ export interface ShowOptions {
   most?: number;
 }
 
+/// The one toast that stands for all of them where there is room for one (the phone): the newest failure, else the newest.
+export function foremost(toasts: readonly Toast[]): Toast | undefined {
+  return toasts.filter((toast) => toast.phase === 'failed').at(-1) ?? toasts.at(-1);
+}
+
 /// The toasts to show, oldest first (the newest sits nearest the edge they are anchored to).
 /// `commands` is the newest first, as `RemoteData.commands` has them.
 export function toastsToShow(commands: readonly SentCommand[], now = Date.now(), options: ShowOptions = {}): Toast[] {
-  const { hidden, only, held, most = 3 } = options;
+  const { hidden, only, held, since, most = 3 } = options;
   const seen = new Set<string>();
   const shown: Toast[] = [];
   for (const command of commands) {
@@ -112,7 +125,8 @@ export function toastsToShow(commands: readonly SentCommand[], now = Date.now(),
     if (hidden?.has(command.id) || (only && !only(command))) continue;
     const phase: Phase = command.state === 'done' ? 'done' : command.state === 'failed' ? 'failed' : 'working';
     if (phase === 'working' && !stillWaiting(command, now)) continue;
-    const base = phase === 'working' ? command.createdAt + waitMs : (command.updatedAt ?? command.createdAt) + stayMs(command);
+    const answeredAt = command.updatedAt ?? command.createdAt;
+    const base = phase === 'working' ? command.createdAt + waitMs : phase === 'failed' && since != null && answeredAt >= since ? Infinity : answeredAt + stayMs(command);
     const expiresAt = held && phase !== 'working' && base > held.since ? Math.max(base, held.until) : base;
     if (expiresAt <= now) continue;
     shown.push({ command, phase, expiresAt, retry: phase === 'failed' && !askedFirst(command) });

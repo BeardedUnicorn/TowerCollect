@@ -6,10 +6,11 @@ import type { DashBlock, DashShow, DashTable, DashViewName, RunSummary } from '@
 import { BlockRenderer } from '../blocks/BlockRenderer';
 import { rowName } from '../blocks/Table';
 import { when } from '../blocks/format';
+import { wordsAlone } from '../blocks/plain';
 import { arranged } from '../graphGroups';
 import { stepWords } from '../labels';
 import { useRemote, type Step } from '../remote';
-import { situation } from '../standing';
+import { situation, unreachable } from '../standing';
 import { Chevron, EmptyState, Sheet } from '../ui';
 
 /// Which battle is shown, in words: the tool says it as "run#battle", either part left out for
@@ -48,7 +49,6 @@ export function Graphs({ show, setShow, stepOnce }: {
   const opening = status?.hasStats === false ? status.defaultView : views[0]?.id;
   const current: DashShow = show ?? { view: opening ?? 0, capture: 0, infoType: 0, trendSection: 0, detail: -1, pick: 0, seq: 0 };
   const name: DashViewName | undefined = views.find((view) => view.id === current.view);
-  const groupAt = Math.max(0, groups.findIndex((group) => (group.views ?? []).some((view) => view.id === current.view)));
   const key = JSON.stringify(current);
 
   useEffect(() => {
@@ -72,6 +72,7 @@ export function Graphs({ show, setShow, stepOnce }: {
 
   const frame = data.viewer.view && data.viewer.view.show.view === current.view ? data.viewer.view : null;
   const inner = name && name.inner > 1 ? (name.innerNames?.length ? name.innerNames : hello?.captureNames ?? []).slice(0, name.inner) : [];
+  const words = wordsAlone(frame?.blocks);
   const picking = name?.steps === 'pick' ? { picked: current.pick, onPick: (row: number) => change({ pick: row }) } : undefined;
   const stepped = name?.steps === 'type' || name?.steps === 'section' ? name.steps : null;
   const noun = stepped ? stepWords[stepped] : '';
@@ -80,28 +81,22 @@ export function Graphs({ show, setShow, stepOnce }: {
     return (
       <div className="screen">
         {online
-          ? <EmptyState title="Waiting for the Mac" asking>It has yet to say what views there are.</EmptyState>
-          : <EmptyState title="Nothing to draw from">The agent on the Mac is offline.</EmptyState>}
+          ? <EmptyState title="Waiting for the Mac" asking>It has yet to say what graphs there are.</EmptyState>
+          : <EmptyState title="Nothing to draw from">{unreachable(situation(data))} The graphs come from it.</EmptyState>}
       </div>
     );
   }
 
   return (
     <div className="screen graphs">
-      <nav className="tabs groups" aria-label="groups of views">
-        {groups.map((group, index) => (
-          <button key={group.long} type="button" className={index === groupAt ? 'on' : ''} onClick={() => group.views[0] && choose(group.views[0])}>{group.long}</button>
-        ))}
-      </nav>
-      {(groups[groupAt]?.views ?? []).length > 1 && (
-        <nav className="tabs" aria-label="views">
-          {(groups[groupAt]?.views ?? []).map((view) => (
-            <button key={view.id} type="button" className={'chip' + (view.id === current.view ? ' on' : '')} onClick={() => choose(view)}>{view.mid}</button>
-          ))}
-        </nav>
-      )}
-
+      {/* (One row, since 2026-12-21: the groups and their views were two rows of tabs over this one.) */}
       <div className="context">
+        <label className="select view">
+          <select aria-label="view" value={current.view} onChange={(event) => { const view = views.find((each) => each.id === Number(event.target.value)); if (view) choose(view); }}>
+            {groups.map((group) => <optgroup key={group.long} label={group.long}>{group.views.map((view) => <option key={view.id} value={view.id}>{view.long}</option>)}</optgroup>)}
+          </select>
+          <Chevron down />
+        </label>
         <button type="button" className="chip" onClick={() => setScoping(true)} aria-label={`Showing: ${scopeLabel(scope, data.history, attached)}. Change`}>
           <i className={'dot ' + (scope === '' && attached ? 'good' : 'info')} />{scopeLabel(scope, data.history, attached)}<Chevron down />
         </button>
@@ -127,9 +122,10 @@ export function Graphs({ show, setShow, stepOnce }: {
         )}
       </div>
 
-      {frame
+      {words ? <EmptyState title={inner[current.capture] ?? name?.long}>{words.map((text) => text.charAt(0).toUpperCase() + text.slice(1)).join(' ')}</EmptyState>
+        : frame
         ? <BlockRenderer blocks={frame.blocks} picking={picking} />
-        : <EmptyState asking={online}>{online ? 'Asking the Mac for this view…' : 'The agent on the Mac is offline.'}</EmptyState>}
+        : <EmptyState asking={online}>{online ? 'Asking the Mac for this graph…' : unreachable(situation(data))}</EmptyState>}
 
       <Sheet open={scoping} onClose={() => setScoping(false)} label="which battle is shown">
         <div>

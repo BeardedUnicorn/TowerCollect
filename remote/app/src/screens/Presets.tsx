@@ -1,16 +1,22 @@
-import { useState } from 'react';
-import { collectRows, doing, keepChoice, keepUpgradePreset, readUpgradePreset, readWithout } from '../collect';
+import { useEffect, useState } from 'react';
+import { collectRows, doing, keepChoice, keepUpgradePreset, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { stillWaiting, useRemote } from '../remote';
 import { situation } from '../standing';
 import { EmptyState, Fold, Notice, Panel, Setting, Switch } from '../ui';
 
+/// The presets to be set first, in place of the ones in use.
+export interface Wanted { cards?: string; workshop?: string }
+
 /// What a run goes by: the cards, the upgrades it buys, and what else it does in the game. A row
 /// to each, saying how it stands; a tap opens it to change it. It is part of Start.
-export function Presets({ roomy = false }: {
-  /// Where there is room (the Mac's window) each is open from the first, so what a run is started
-  /// with is in sight before it is started.
-  roomy?: boolean;
-}) {
+/// One is open at a time, and each says what it stands at while closed. (On the Mac all four were open until
+/// 2026-12-21: a wall of thirty buttons beside the one that starts.)
+export function Presets({ wanted, onWanted }: {
+  /// The presets a setup picked on Start asks for, set in the game as the run is started.
+  wanted?: Wanted; onWanted?: (wanted: Wanted) => void;
+} = {}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const held = (name: string) => ({ open: open === name, onOpen: (on: boolean) => setOpen(on ? name : null) });
   const { data, actions } = useRemote();
   const { status, catalog } = data;
   const now = situation(data);
@@ -43,6 +49,12 @@ export function Presets({ roomy = false }: {
   // The upgrade preset may be chosen at any time: it is kept for the next run started here, and
   // told to the Mac when there is a run (or one on its way) for it to change.
   const [upgrade, setUpgrade] = useState(readUpgradePreset);
+  // (A setup picked on Start sets both.)
+  useEffect(() => {
+    const again = () => { setUpgrade(readUpgradePreset()); setWithout(readWithout()); };
+    window.addEventListener(keptEvent, again);
+    return () => window.removeEventListener(keptEvent, again);
+  }, []);
   const upgradeNow = running ? status?.upgradePreset ?? null : null;
   const gone = upgrade !== 'auto' && upgrades.length > 0 && !upgrades.includes(upgrade);
   const chooseUpgrade = (name: string) => {
@@ -51,7 +63,9 @@ export function Presets({ roomy = false }: {
     if (now.status ? now.driving : now.attached || now.phase === 'starting') actions.send('setUpgradePreset', { name });
   };
   const upgradeTag = (name: string) => {
-    if (name === upgradeNow) return 'in use';
+    // (One is marked, the one chosen: "auto" says what it comes to, and that one is not marked as well.)
+    if (name === 'auto' && name === upgrade && upgradeNow) return `${upgradeNow} now`;
+    if (name === upgradeNow && upgrade !== 'auto') return 'in use';
     if (pending('setUpgradePreset', name)) return 'switching…';
     if (gone && name === upgrade) return 'not on the Mac';
     if (name === upgrade && (!running || name !== 'auto')) return 'next run';
@@ -62,7 +76,7 @@ export function Presets({ roomy = false }: {
   return (
     <Panel title="Presets" aside={now.status ? 'for this run' : 'for the next run'}>
       <div className="rows">
-        <Fold startOpen={roomy} label="Cards" value={(cardNow ?? '–') + (cardNext ? ` → ${cardNext}` : '')}>
+        <Fold held={held('cards')} label="Cards" value={(cardNow ?? '–') + (wanted?.cards ? ` → ${wanted.cards}` : cardNext ? ` → ${cardNext}` : '')} hint={wanted?.cards && 'Set first, as the run is started'}>
           <p className="note">{running
             ? 'The game changes cards only between battles: one you choose now is used in the next.'
             : 'The Mac changes cards at the game\'s main menu, so the game has to be open with no battle in progress.'}</p>
@@ -70,7 +84,7 @@ export function Presets({ roomy = false }: {
             <ul className="choices cards">
               {cards.map((name) => (
                 <li key={name}>
-                  <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => actions.send('setCardPreset', { name })}>
+                  <button type="button" className={name === cardNow ? 'chosen' : name === cardNext ? 'waiting' : ''} aria-pressed={name === cardNow} disabled={!now.online || name === cardNow || name === cardNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => { actions.send('setCardPreset', { name }); onWanted?.({ ...wanted, cards: undefined }); }}>
                     <i />
                     <span>{name}</span>
                     <em className={name === cardNext ? 'next' : ''}>{name === cardNow ? 'in use' : name === cardNext ? 'next battle' : pending('setCardPreset', name) ? 'asking…' : ''}</em>
@@ -83,14 +97,14 @@ export function Presets({ roomy = false }: {
         </Fold>
 
         {workshops.length > 0 && (
-          <Fold startOpen={roomy} label="Workshop" value={(workshopNow ?? '–') + (workshopNext ? ` → ${workshopNext}` : '')}>
+          <Fold held={held('workshop')} label="Workshop" value={(workshopNow ?? '–') + (wanted?.workshop ? ` → ${wanted.workshop}` : workshopNext ? ` → ${workshopNext}` : '')} hint={wanted?.workshop && 'Set first, as the run is started'}>
             <p className="note">{running
               ? 'The Workshop preset is changed only between battles: one you choose now is taken at the main menu before the next.'
               : 'The Mac changes it on the game\'s Workshop page, so the game has to be open with no battle in progress.'}</p>
             <ul className="choices workshops">
               {workshops.map((name) => (
                 <li key={name}>
-                  <button type="button" className={name === workshopNow ? 'chosen' : name === workshopNext ? 'waiting' : ''} aria-pressed={name === workshopNow} disabled={!now.online || name === workshopNow || name === workshopNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => actions.send('setWorkshopPreset', { name })}>
+                  <button type="button" className={name === workshopNow ? 'chosen' : name === workshopNext ? 'waiting' : ''} aria-pressed={name === workshopNow} disabled={!now.online || name === workshopNow || name === workshopNext || (running && status?.tournament) || (running && !!status && !now.driving)} onClick={() => { actions.send('setWorkshopPreset', { name }); onWanted?.({ ...wanted, workshop: undefined }); }}>
                     <i />
                     <span>{name}</span>
                     <em className={name === workshopNext ? 'next' : ''}>{name === workshopNow ? 'in use' : name === workshopNext ? 'next battle' : pending('setWorkshopPreset', name) ? 'asking…' : ''}</em>
@@ -102,7 +116,7 @@ export function Presets({ roomy = false }: {
           </Fold>
         )}
 
-        <Fold startOpen={roomy} label="Upgrades" value={buyingOff ? 'buying is off' : upgradeNow ?? upgrade}>
+        <Fold held={held('upgrades')} label="Upgrades" value={buyingOff ? 'buying is off' : upgrade === 'auto' ? (upgradeNow ? `auto · ${upgradeNow}` : 'auto') : upgrade}>
           <p className="note">What the tool buys in a battle. "auto" follows the card preset.{forDissonant ? ' A Dissonant run has its own for the tab it goes without, whatever is chosen here.' : ''}</p>
           <ul className="choices upgrades">
             {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
@@ -117,7 +131,7 @@ export function Presets({ roomy = false }: {
           </ul>
         </Fold>
 
-        <Fold startOpen={roomy} label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
+        <Fold held={held('does')} label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
           {fixed && <p className="note">{fixed}</p>}
           <div className="rows">
             {collectRows.map((row) => (

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import { count, duration, figure, gained, gameTime, hours } from './format';
-import { keptFacts, keptReport, news, plain, plainSpans } from './plain';
+import { keptFacts, keptReport, modeWords, namedFacts, news, plain, plainSpans, skipWords } from './plain';
 import { isMarker, rowName } from './Table';
 
 test('the keys the terminal steps by are taken out of the text', () => {
@@ -129,4 +129,17 @@ test('a figure as the game writes it is read back as a number', async () => {
   expect(figureRead('1,208')).toBe(1208);
   expect(figureRead('446.51M')).toBeCloseTo(446.51e6);
   expect(figureRead('–')).toBeNull();
+});
+
+test('the tool\'s short lines are said in words, and what is not read yet as that', () => {
+  expect(modeWords('one reading per wave, the battle screen watched on every frame, read by the glyph matcher, with the vote for anything it cannot read')).toBe('Reading every wave');
+  expect(modeWords('capturing every 5s, read by the glyph matcher')).toBe('Looking every 5 seconds');
+  expect([skipWords('atk ? · hp ?'), skipWords('skips not shown'), skipWords('atk 3% · hp 1%')]).toEqual(['not read yet', 'not shown', 'attack 3% · health 1%']);
+});
+
+test('the header\'s facts are figures under their names, and what is no figure is said as it is', () => {
+  const { named, said } = namedFacts(['x5.0', '8.0 s/wave', '1125 waves/h', '446.5M coins/h', 'battle 2', '0:42:44', 'reading 3 behind']);
+  expect(named.map((each) => `${each.name}: ${each.value}`)).toEqual(['Speed: x5.0', 'A wave takes: 8.0 s', 'Waves / hour: 1,125', 'Capturing for: 0:42:44']);
+  expect(said).toEqual(['reading 3 behind']);
+  expect(namedFacts(undefined)).toEqual({ named: [], said: [] });
 });

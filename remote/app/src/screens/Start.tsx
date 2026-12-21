@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { maxTicketGems, type RemoteStatus, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
 import type { AccountLeague } from '@towercollect/protocol/account';
 import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
-import { keptEvent, readUpgradePreset, readWithout } from '../collect';
+import { battleOf, mostQueued, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
+import { keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
-import { useRemote } from '../remote';
+import { planId, plansOf } from '../plans';
+import { stillWaiting, useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
-import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
-import { Presets } from './Presets';
+import { ConfirmButton, Fold, HexBadge, Listed, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
+import { Presets, type Wanted } from './Presets';
+import { Queue } from './Queue';
+import { Setups } from './Setups';
 
 const kindKey = 'towercollect.dissonant';
 const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
@@ -19,9 +23,15 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
   { id: 'keep', label: 'As last time' },
 ];
 
-/// What the one Start button asks for: a battle or a Dissonant run on a tier, a tournament, or the
-/// battle the game is already in, recorded as it stands.
-type Kind = 'battle' | 'dissonant' | 'tournament' | 'inHand';
+/// What the one Start button asks for: a battle or a Dissonant run on a tier, or a tournament. The battle the
+/// game is already in, recorded as it stands, is asked for by a button of its own: it starts nothing. (Until
+/// 2026-12-21 it was a fourth kind, "In hand".)
+type Kind = SetupStart['kind'];
+const kinds: Array<{ id: Kind; label: string; hint: string }> = [
+  { id: 'battle', label: 'Battle', hint: 'A usual battle on a tier' },
+  { id: 'dissonant', label: 'Dissonant', hint: 'One upgrade tab disabled, for a boost' },
+  { id: 'tournament', label: 'Tournament', hint: 'Entered with a ticket, then back to the farm' },
+];
 const kindsKey = 'towercollect.startKind';
 /// Start is opened next on this kind, as if it had been picked there.
 export const startOn = (kind: Kind) => localStorage.setItem(kindsKey, kind);
@@ -50,6 +60,15 @@ function keptSwitch(key: string): boolean | null {
 export function useRestartKept(running: RemoteStatus | null) {
   const on = running?.autoRestart;
   useEffect(() => { if (on != null) localStorage.setItem(restartKey, on ? '1' : '0'); }, [on]);
+}
+
+/// The tiers played, the highest first: a press each on Start. The last dozen, by when they were last played.
+export function tiersPlayed(history: RunSummary[], most = 12): number[] {
+  const tiers: number[] = [];
+  for (const run of history) {
+    for (const battle of run.battles) if (battle.tier != null && !battle.tournament && !tiers.includes(battle.tier) && tiers.length < most) tiers.push(battle.tier);
+  }
+  return tiers.sort((a, b) => b - a);
 }
 
 /// The account's tournaments: the league, whether one is open and for how long, whether a run has
@@ -109,8 +128,8 @@ export function TournamentCard({ standing, leagues, now }: { standing: Tournamen
 
 export function Start({ onStarted, roomy = false, expect }: {
   onStarted?: () => void;
-  /// Where there is room (the Mac's window): everything a run is started with is open and in
-  /// sight, and said in a line above the button.
+  /// Where there is room (the Mac's window): the kinds are side by side, and what the button starts is said
+  /// above it in full.
   roomy?: boolean;
   /// What to expect of the tier chosen, where the screen has the history to say it from.
   /// It is of the kind chosen: a battle, a Dissonant run (and the tab it goes without), a tournament.
@@ -127,6 +146,8 @@ export function Start({ onStarted, roomy = false, expect }: {
   const [tier, setTier] = useState(() => keptNumber(lastTierKey, 1, 99) ?? catalog?.tier ?? status?.tier ?? 1);
   const [touched, setTouched] = useState(() => keptNumber(lastTierKey, 1, 99) != null);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
+  const plans = plansOf(data.agent);
+  const played = tiersPlayed(data.history);
   const pick = (value: number) => {
     const chosen = Math.min(99, Math.max(1, value));
     setTier(chosen);
@@ -172,7 +193,10 @@ export function Start({ onStarted, roomy = false, expect }: {
   const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
   const [clock, setClock] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(timer); }, []);
-  const [kind, setKindState] = useState<Kind>(() => (localStorage.getItem(kindsKey) as Kind | null) ?? (localStorage.getItem(kindKey) ? 'dissonant' : 'battle'));
+  const [kind, setKindState] = useState<Kind>(() => {
+    const last = localStorage.getItem(kindsKey);
+    return kinds.find((each) => each.id === last)?.id ?? (last === null && localStorage.getItem(kindKey) ? 'dissonant' : 'battle');
+  });
   const setKind = (next: Kind) => { setKindState(next); localStorage.setItem(kindsKey, next); };
   // The tab a Dissonant run goes without: as it was last chosen here.
   const [dissonant, setDissonant] = useState<DissonantChoice>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || 'keep');
@@ -180,19 +204,26 @@ export function Start({ onStarted, roomy = false, expect }: {
   // What the presets below leave out of the run, and the upgrade preset chosen there when it is not
   // left to the cards: as they stand when the run is asked for. (A start the run in hand takes leaves
   // nothing out: the tool goes on, with its switches as they stand.)
+  // The presets a setup asks for, where they are not the ones in use: set in the game first, as the run is started.
+  const [wanted, setWanted] = useState<Wanted>({});
+  const [picked, setPicked] = useState<string | null>(null);
+  const running = now.running ? status : null;
+  const cardsNow = running ? running.cardPresetNext ?? running.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset;
+  const workshopNow = running ? running.workshopPresetNext ?? running.workshopPreset ?? catalog?.workshopPreset : catalog?.workshopPreset ?? status?.workshopPreset;
+  const firstSet = { ...(wanted.cards && wanted.cards !== cardsNow ? { cards: wanted.cards } : {}), ...(wanted.workshop && wanted.workshop !== workshopNow ? { workshop: wanted.workshop } : {}) };
   const byPresets = (): CommandArgs => {
     const without = now.attached ? [] : readWithout();
     const preset = readUpgradePreset();
     return { ...(without.length > 0 ? { without } : {}), ...(preset !== 'auto' ? { upgrades: preset } : {}) };
   };
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
-  const label = kind === 'inHand' ? 'Record the battle in hand' : kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
-  const ending = inHand && kind !== 'inHand' && when === 'now';
+  const label = kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
+  const ending = inHand && when === 'now';
   // What the battle in hand is earning: a farm earns most in its last waves (the Tier 7 ones of 2026-12-17
   // 0.9B an hour over their first 400, and 13.7B over their last), so ending one early costs its best hours.
   const earning = ending && !now.status?.tournament && now.status?.coinsPerHour ? now.status.coinsPerHour : null;
   // With no capture nothing says whether the game is in a battle: the capture finds it, and ends it.
-  const mayEnd = !now.attached && kind !== 'inHand' && when === 'now';
+  const mayEnd = !now.attached && when === 'now';
   // Asked first: a battle in hand ended, or one there may be, or gems spent on a ticket.
   // (By the game's timetable, as the card above says it: it is not known from the game itself.)
   const closed = kind === 'tournament' && tournamentOpenSince(clock) === null;
@@ -201,13 +232,16 @@ export function Start({ onStarted, roomy = false, expect }: {
     : mayEnd ? (kind === 'tournament' ? `If the game is in a battle, end it and enter the tournament${ticketGems > 0 ? `, with the free ticket or one bought for up to ${ticketGems} gems` : ''}?` : `If the game is in a battle, end it and start ${what} on Tier ${tier}?`)
     : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
+  const collect = everyWave ? { collect: 'full' as const } : {};
   const start = () => {
-    const collect = everyWave ? { collect: 'full' as const } : {};
-    actions.send('start', kind === 'inHand'
-      ? { kind, on: autoRestart, ...collect, ...byPresets() }
-      : kind === 'tournament'
-        ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets() }
-        : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets() });
+    actions.send('start', kind === 'tournament'
+      ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
+      : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
+    onStarted?.();
+  };
+  // The battle the game is in, taken over as it stands.
+  const record = () => {
+    actions.send('start', { kind: 'inHand', on: autoRestart, ...collect, ...byPresets() });
     onStarted?.();
   };
 
@@ -219,7 +253,6 @@ export function Start({ onStarted, roomy = false, expect }: {
       // A capture that only watches (--no-stats) refuses a start: it does not drive the game.
       : now.attached && now.status && !now.driving ? 'The capture is only watching the game: it starts no battle. Stop it first.'
       : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
-      : kind === 'inHand' && now.attached ? 'The battle in hand is already being recorded.'
       : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'
       : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts. A tournament started in the game is recorded meanwhile, with its league, heat and rank.'
       : null);
@@ -234,25 +267,49 @@ export function Start({ onStarted, roomy = false, expect }: {
   const upgrades = own && !ownChosen ? own.upgrades : chosen;
   // "As last time": which tab that is, the game's own box says as the run is started.
   const byKind = forKinds !== null && dissonant === 'keep' && !ownChosen;
-  const cardsIn = own?.cards?.in ?? catalog?.cardPreset;
+  const cardsIn = own?.cards?.in ?? firstSet.cards ?? cardsNow;
   const summary = [
-    kind === 'inHand' ? 'The battle in hand' : kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
+    kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
     byKind ? 'cards for the tab' : cardsIn ? `${cardsIn} cards` : null,
     !now.attached && readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
-    kind !== 'inHand' ? speedText(speed) : null,
+    firstSet.workshop ? `${firstSet.workshop} Workshop` : null,
+    speedText(speed),
     autoRestart ? 'auto-restart' : 'one battle',
     everyWave ? 'every wave filmed' : null,
   ].filter(Boolean);
 
+  // All the screen stands at, as a setup keeps it and the queue takes it. (A Dissonant run's own cards are the
+  // tool's to set: none are named for it.)
+  const stands: SetupStart = {
+    kind, ...(kind !== 'tournament' ? { tier } : ticketGems > 0 ? { ticketGems } : {}), ...(kind === 'dissonant' ? { dissonant } : {}),
+    ...(cardsNow && !own?.cards && !byKind ? { cards: firstSet.cards ?? cardsNow } : {}), ...(workshopNow ? { workshop: firstSet.workshop ?? workshopNow } : {}),
+    upgrades: chosen, speed, on: autoRestart, collect: everyWave ? 'full' : 'auto', without: readWithout(),
+  };
+  const take = (setup: StartSetup | null) => {
+    setPicked(setup?.id ?? null);
+    if (!setup) return setWanted({});
+    const { start: said } = setup;
+    setKind(said.kind);
+    if (said.tier != null) pick(said.tier);
+    if (said.dissonant) chooseTab(said.dissonant);
+    if (said.kind === 'tournament') setTicketGems(said.ticketGems ?? 0);
+    if (said.speed != null) setSpeed(said.speed);
+    if (said.on != null) setAutoRestart(said.on);
+    chooseEveryWave(said.collect === 'full');
+    keepUpgradePreset(said.upgrades ?? 'auto');
+    if (said.without) keepWithout(said.without);
+    setWanted({ cards: said.cards, workshop: said.workshop });
+  };
+  const queue = plans.queue;
+  const queueBusy = data.commands.some((command) => (command.type === 'queueAdd' || command.type === 'queueGo' || command.type === 'queueMove' || command.type === 'queueRemove') && stillWaiting(command));
+
   return (
     <div className="screen">
+      {plans.known && <Setups setups={plans.setups} now={stands} picked={picked} onPick={take} actions={actions} online={now.online} />}
+      <div className="start-main">
       <section className="card">
         {roomy && <h3>What to start</h3>}
-        <Segmented
-          label="what to start" value={kind}
-          options={[{ id: 'battle', label: 'Battle' }, { id: 'dissonant', label: 'Dissonant' }, { id: 'tournament', label: 'Tournament' }, { id: 'inHand', label: 'In hand' }]}
-          onChange={setKind}
-        />
+        {roomy ? <Segmented label="what to start" value={kind} options={kinds} onChange={setKind} /> : <Listed label="what to start" value={kind} options={kinds} onChange={setKind} />}
         {kind === 'tournament' && (
           <>
             <TournamentCard standing={catalog?.tournament} leagues={catalog?.account?.leagues} now={clock} />
@@ -269,13 +326,14 @@ export function Start({ onStarted, roomy = false, expect }: {
               <HexBadge large label="Tier" value={<output>{tier}</output>} />
               <button type="button" className="round" onClick={() => pick(tier + 1)} disabled={tier >= 99} aria-label="more tier">+</button>
             </div>
-            {catalog?.tier != null && catalog.tier !== tier && (
-              <button type="button" className="chip" onClick={() => pick(catalog.tier!)}>Last: {catalog.tier}</button>
+            {played.length > 1 && (
+              <div className="tiers-played" role="group" aria-label="tiers you have played">
+                {played.map((each) => <button key={each} type="button" className={'chip' + (each === tier ? ' on' : '')} aria-pressed={each === tier} aria-label={`Tier ${each}`} onClick={() => pick(each)}>{each}</button>)}
+              </div>
             )}
           </div>
         )}
         {(kind === 'battle' || kind === 'dissonant') && expect?.(tier, kind, kind === 'dissonant' ? dissonant : undefined)}
-        {kind === 'inHand' && <p className="note">Takes over the battle the game is already in, without ending or restarting it, and keeps the game's speed. From there it is a full capture.</p>}
         {kind === 'dissonant' && (
           <div>
             <p className="label lead">One upgrade tab is disabled, for a boost. The tab to go without:</p>
@@ -295,47 +353,58 @@ export function Start({ onStarted, roomy = false, expect }: {
             )}
           </div>
         )}
-        {kind !== 'inHand' && (
-          <div className="stacked">
-            <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
-            <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
-            {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
-          </div>
-        )}
+        <div className="stacked">
+          <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
+          <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+          {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
+        </div>
+        <div className="rows">
+          <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
+            <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
+          </Setting>
+          <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
+            <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
+          </Setting>
+          <Setting label="Game speed" hint="Set when the run starts">
+            <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+          </Setting>
+        </div>
+      </section>
 
+      {/* In sight at the foot of the screen, however far it is scrolled: the button, and what it starts. */}
+      <div className="start-foot">
         {reason && <Notice>{reason}</Notice>}
         {data.agent?.power?.onBattery && (
           <p className="note">The Mac is on battery{data.agent.power.charge != null ? ` at ${data.agent.power.charge}%` : ''}. With its lid closed it sleeps, and the farm stands still.</p>
         )}
-        {roomy && <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>}
-        {question ? (
-          <ConfirmButton
-            label={label} tone="warn" className="solid wide" disabled={!!reason}
-            question={question} confirm={label}
-            onConfirm={start}
-          />
-        ) : (
-          <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
-        )}
+        <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>
+        <div className="start-buttons">
+          {plans.known && (
+            <button type="button" className="button" disabled={!now.online || queueBusy || queue.entries.length >= mostQueued} title={`${battleOf(stands)} is played after the battles before it${kind === 'tournament' ? ', by the free ticket only' : ''}`} onClick={() => actions.send('queueAdd', { setup: { id: planId(), name: '', start: stands } })}>Add to queue</button>
+          )}
+          {question ? (
+            <ConfirmButton
+              label={label} tone="warn" className="solid wide" disabled={!!reason}
+              question={question} confirm={label}
+              onConfirm={start}
+            />
+          ) : (
+            <button type="button" className="button go wide" disabled={!!reason} onClick={start}>{label}</button>
+          )}
+        </div>
+      </div>
+      </div>
 
-        <Fold startOpen={roomy} label={kind === 'inHand' ? 'Restarts and waves' : 'Speed, restarts and waves'} value={(kind === 'inHand' ? '' : `${speedText(speed)} · `) + (autoRestart ? 'auto-restart' : 'one battle') + (everyWave ? ' · every wave' : '')}>
-          <div className="rows">
-            <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
-              <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
-            </Setting>
-            <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
-              <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
-            </Setting>
-            {kind !== 'inHand' && (
-              <Setting label="Game speed" hint="Set when the run starts">
-                <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
-              </Setting>
-            )}
+      <div className="start-side">
+        <Queue queue={queue} actions={actions} online={now.online} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
+        <Presets wanted={firstSet} onWanted={setWanted} />
+        <section className="card record">
+          <div className="setting">
+            <div><b>Record current battle</b><small>{now.attached ? 'The battle in hand is being recorded already.' : 'Takes over the battle the game is in, at the speed it has. None is started or ended.'}</small></div>
+            {!now.attached && <button type="button" className="button" disabled={!!unreachable(now) || now.phase === 'stopping' || now.phase === 'starting'} onClick={record}>Record it</button>}
           </div>
-        </Fold>
-      </section>
-
-      <Presets roomy={roomy} />
+        </section>
+      </div>
     </div>
   );
 }

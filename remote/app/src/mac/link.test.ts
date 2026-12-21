@@ -34,7 +34,7 @@ describe('what the Mac app asks the agent of one battle', () => {
     const { connection, socket } = await linked();
     const first = connection.causes('a', 1), second = connection.causes('b', 2);
     const asked = socket.sent.filter((each) => each.op === 'ask');
-    expect(asked.map((each) => [each.run, each.battle])).toEqual([['a', 1], ['b', 2]]);
+    expect(asked).toMatchObject([{ what: 'causes', run: 'a', battle: 1 }, { what: 'causes', run: 'b', battle: 2 }]);
     socket.say({ op: 'answer', rid: asked[1].rid, why: 'that battle is not among the runs the agent knows' });
     socket.say({ op: 'answer', rid: asked[0].rid, value: { run: 'a' } });
     expect(await first).toEqual({ causes: { run: 'a' } });

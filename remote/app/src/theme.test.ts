@@ -29,7 +29,7 @@ function contrast(a: string, b: string): number {
 
 test('text can be read on every surface it is put on', () => {
   const surfaces = [chrome.canvas, chrome.surface1, chrome.surface2, chrome.surface3];
-  const inks = [chrome.text, chrome.text2, chrome.live, chrome.paused, chrome.bad, chrome.coins, chrome.gems, chrome.info, ...Object.values(named).filter((value) => !surfaces.includes(value as typeof surfaces[number]) && value !== chrome.rule2)];
+  const inks = [chrome.text, chrome.text2, chrome.live, chrome.paused, chrome.bad, chrome.coins, chrome.gems, chrome.cells, chrome.info, ...Object.values(named).filter((value) => !surfaces.includes(value as typeof surfaces[number]) && value !== chrome.rule2)];
   for (const surface of surfaces) for (const ink of inks) expect(contrast(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
   // The quietest text is kept off the raised surfaces.
   for (const surface of [chrome.canvas, chrome.surface1, chrome.surface2]) expect(contrast(chrome.text3, surface), `${chrome.text3} on ${surface}`).toBeGreaterThanOrEqual(4.5);

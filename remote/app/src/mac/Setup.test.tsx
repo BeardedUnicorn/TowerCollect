@@ -17,7 +17,7 @@ const ready: SetupState = {
 };
 const missing: SetupState = { ...ready, screenRecording: false, accessibility: false, gameData: 'refused', agent: 'elsewhere', agentBy: 'node', capture: 'elsewhere' };
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 describe('the checks', () => {
   it('needs what stops a capture, and only that', () => {
@@ -121,7 +121,7 @@ describe('the Mac app and its setup', () => {
   it('opens on the setup when a capture would miss something, and a grant asked for shows', async () => {
     render(<MacApp remote={remote} data={data(true)} viewer={viewer} setup={fixtureSetup(missing)} />);
     expect(await screen.findByText('Set up TowerCollect on this Mac')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Setup/ }).querySelector('.setup-dot')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Settings/ }).querySelector('.setup-dot')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Ask macOS' })[0]); });
     await waitFor(() => expect(document.querySelector('[data-step="screen"]')?.className).toContain('ok'));
   });
@@ -134,7 +134,8 @@ describe('the Mac app and its setup', () => {
     expect(screen.queryByText('Set up TowerCollect on this Mac')).toBeNull();
     unmount();
     render(<MacApp remote={remote} data={data(true)} viewer={viewer} />);
-    expect(screen.queryByRole('button', { name: /Setup/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByRole('button', { name: /^Permissions/ })).toBeNull();
   });
 
   it('has the phone link a click away in the header, and the screens in two groups', async () => {
@@ -142,7 +143,7 @@ describe('the Mac app and its setup', () => {
     const linked: MacData = { ...data(true), agent: { host: 'mac', capture: 'none', lastExit: null, startedCapture: false, tool: null, shown: null, phoneLink: { status: 'on', account: 'me@example.com' }, databaseUp: true, phonesOnline: 1, updatedAt: 0 } };
     render(<MacApp remote={{ ...remote, actions: { ...remote.actions, send } }} data={linked} viewer={viewer} setup={fixtureSetup(ready)} />);
     expect(within(screen.getByRole('navigation', { name: 'screens' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Dashboard', 'Start', 'History', 'Upcoming', 'Performance']);
-    expect(within(screen.getByRole('navigation', { name: 'this Mac' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Agent', 'Setup']);
+    expect(within(screen.getByRole('navigation', { name: 'this Mac' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['Settings']);
     // The switch is not in the header until it is asked for.
     expect(screen.queryByRole('switch', { name: 'phone link' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Phone link on · 1 phone/ }));
@@ -152,18 +153,34 @@ describe('the Mac app and its setup', () => {
     expect(send).toHaveBeenCalledWith('setPhoneLink', { on: false });
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'the phone link' })).toBeNull();
-    // The keys follow the screens' order: ⌘4 is Upcoming, ⌘5 Performance, and ⌘6 the agent's screen, with its whole log.
+    // The keys follow the screens' order: ⌘4 is Upcoming, ⌘5 Performance; and ⌘, is Settings, with the agent's whole log in it.
     fireEvent.keyDown(window, { key: '4', metaKey: true });
     expect(await screen.findByRole('region', { name: 'coming up' })).toBeTruthy();
     fireEvent.keyDown(window, { key: '5', metaKey: true });
     expect(screen.getByRole('button', { name: 'Performance' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.keyDown(window, { key: '6', metaKey: true });
+    fireEvent.keyDown(window, { key: ',', metaKey: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Agent and its log' }));
     expect(await screen.findByRole('log', { name: 'Agent log' })).toBeTruthy();
   });
 
   it('reaches the setup while the agent is not found', async () => {
     render(<MacApp remote={remote} data={data(false)} viewer={viewer} setup={fixtureSetup(ready)} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Setup' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Permissions' }));
     expect(await screen.findByText('Set up TowerCollect on this Mac')).toBeTruthy();
+  });
+
+  it('turns an alert off, and keeps the hours none is given', () => {
+    const send = vi.fn();
+    const agent = { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'none', plansKept: true, plans: { alerts: { off: ['labs'], quiet: null, urgentToo: false } } } as never;
+    const mac: MacData = { ...data(true), agent: { host: 'mac', capture: 'none', lastExit: null, startedCapture: false, tool: null, shown: null, phoneLink: { status: 'off' }, databaseUp: false, phonesOnline: 0, updatedAt: 0 } };
+    render(<MacApp remote={{ ...remote, data: { ...remote.data, agent }, actions: { ...remote.actions, send } }} data={mac} viewer={viewer} initialTab="settings" initialSection="alerts" />);
+    expect(screen.getByRole('switch', { name: 'Labs and speed-ups' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('switch', { name: 'Battle ended' }));
+    expect(send).toHaveBeenLastCalledWith('setAlerts', { alerts: { off: ['labs', 'battle'], quiet: null, urgentToo: false } });
+    fireEvent.click(screen.getByRole('switch', { name: 'quiet hours' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '22:30' } });
+    expect(send).toHaveBeenLastCalledWith('setAlerts', { alerts: { off: ['labs', 'battle'], quiet: { from: 1350, to: 420 }, urgentToo: false } });
+    fireEvent.click(screen.getByRole('switch', { name: 'let urgent alerts through' }));
+    expect(send).toHaveBeenLastCalledWith('setAlerts', { alerts: { off: ['labs', 'battle'], quiet: { from: 1350, to: 420 }, urgentToo: true } });
   });
 });

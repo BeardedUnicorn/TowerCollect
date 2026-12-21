@@ -83,6 +83,14 @@ export function standing(data: RemoteData, now = Date.now()): { tone: Tone; text
   return { tone: 'good', text: where };
 }
 
+/// What is wrong with the capture, in a sentence that says what comes next; null when nothing is. For both apps.
+export function captureTrouble(quiet: number, failing: boolean): { tone: 'warn' | 'bad'; text: string } | null {
+  if (failing) return { tone: 'bad', text: 'Text recognition is failing. The capture reads by glyph meanwhile, and starts itself again if it does not come back.' };
+  if (quiet >= 2) return { tone: 'bad', text: 'The capture has stalled: no new wave is being read from the game. Look at the game on the Mac: a menu or a box may be in the way.' };
+  if (quiet === 1) return { tone: 'warn', text: 'No new wave has been read for a while.' };
+  return null;
+}
+
 /// Why nothing can be asked of the Mac just now, and what to do about it; null when it can.
 export function trouble(now: Situation): { title: string; body: string } | null {
   if (now.link === 'disconnected') return { title: 'No connection', body: 'The database can\'t be reached. Check the phone\'s connection.' };

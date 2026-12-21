@@ -3,7 +3,7 @@
 // holds the two together.
 //
 // Colour means something here: the chrome is neutral (near-black, off-white), and a hue is kept
-// for a state (live, paused, failing), for coins and gems, and for the kinds of enemy.
+// for a state (live, paused, failing), for coins, cells and gems, and for the kinds of enemy.
 
 /// A CSS variable's name, and its value.
 export const tokens = {
@@ -19,6 +19,7 @@ export const tokens = {
   '--bad': '#ff5a6a',
   '--coins': '#ffcf5a',
   '--gems': '#c58bff',
+  '--cells': '#4cc9f0',
   '--info': '#8fb4ff',
   '--rule': '#33333b',
   '--rule-2': '#55555f',
@@ -37,6 +38,8 @@ export const chrome = {
   bad: tokens['--bad'],
   coins: tokens['--coins'],
   gems: tokens['--gems'],
+  /// Cells had the info blue until 2026-12-21: a bar of cells and "look here" were one colour.
+  cells: tokens['--cells'],
   info: tokens['--info'],
   rule: tokens['--rule'],
   rule2: tokens['--rule-2'],

@@ -3,6 +3,7 @@
 // Mac alone has, the dashboard in full: the tool's terminal viewer's frames, the run's log and the
 // agent's.
 
+import type { PresetsDesk } from './PresetEditor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   branch, dashboardProtocolVersion, macBranch, macDevice, type AgentLogLine, type AgentState, type Catalog, type Command, type DashDetail, type DashHello, type DashLogLine,
@@ -40,6 +41,8 @@ export interface MacViewer {
   openRun(id: string): void;
   /// Why a battle's figures went as they did, for Performance. (A stand-in may have nobody to ask.)
   causes?(run: string, battle: number): Promise<CausesSaid>;
+  /// The upgrade presets, for their editor.
+  presets?: PresetsDesk;
 }
 
 const emptyFrames: MacFrames = { hello: null, status: null, panels: null, view: null, detail: null };
@@ -64,7 +67,7 @@ function runOf(value: RunSummary): RunSummary {
 /// The agent as the phone's screens know one (AgentState), from what it tells the Mac app.
 export function agentOf(mac: MacAgentState | null, up: boolean): AgentState | null {
   if (!mac) return null;
-  return { online: up, lastSeen: mac.updatedAt, host: mac.host, version: 2, capture: mac.capture, lastExit: mac.lastExit, power: mac.power ?? null, idleSince: mac.idleSince ?? null, buildingSince: mac.buildingSince ?? null };
+  return { online: up, lastSeen: mac.updatedAt, host: mac.host, version: 2, capture: mac.capture, lastExit: mac.lastExit, power: mac.power ?? null, idleSince: mac.idleSince ?? null, buildingSince: mac.buildingSince ?? null, plans: mac.plans ?? null, plansKept: mac.plans != null };
 }
 
 /// Takes a frame into what is shown: a hello is a new run or battle shown, whose log starts afresh.
@@ -172,6 +175,7 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
     step: (name, show) => connection.viewer({ type: 'cmd', name, ...(show ? { show } : {}) }),
     openRun: (id) => connection.viewer({ type: 'cmd', name: 'openRun', args: { name: id } }),
     causes: (run, battle) => connection.causes(run, battle),
+    presets: { read: () => connection.presets(), save: (text, stamp) => connection.savePresets(text, stamp), try: (text, preset, run) => connection.tryPreset(text, preset, run) },
   }), [connection]);
 
   const remote = useMemo<Remote>(() => ({ data, actions, user: null }), [data, actions]);

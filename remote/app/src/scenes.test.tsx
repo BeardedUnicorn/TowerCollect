@@ -23,9 +23,17 @@ function Scene({ scene, tab }: { scene: string; tab: Tab }) {
 
 const tabs: Tab[] = ['live', 'start', 'history', 'graphs'];
 
-/// Opens everything that is kept closed, and what is kept closed in that.
+/// Opens everything that is kept closed, and what is kept closed in that: each once, for of some (Start's
+/// presets) one is open at a time, and the last closes as the next opens. What each shows is looked at as it opens.
 function unfoldAll(container: HTMLElement) {
-  for (let closed = container.querySelector('[aria-expanded="false"]:not(.run-head)'); closed; closed = container.querySelector('[aria-expanded="false"]:not(.run-head)')) fireEvent.click(closed);
+  const opened = new Set<string>();
+  for (;;) {
+    const closed = [...container.querySelectorAll('[aria-expanded="false"]:not(.run-head)')].find((each) => !opened.has(each.textContent ?? ''));
+    if (!closed) break;
+    opened.add(closed.textContent ?? '');
+    fireEvent.click(closed);
+    expect(container.textContent).not.toMatch(/undefined|NaN|\[object/);
+  }
   // (One run is open at a time.)
   const run = container.querySelector('.run-head');
   if (run) fireEvent.click(run);

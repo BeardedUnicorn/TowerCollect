@@ -7,6 +7,7 @@
 // second or two, and everything watched is watched again once it is back.
 
 import type { Causes } from '@towercollect/protocol/causes';
+import type { PresetsRead, PresetsSaved, PresetTried } from '@towercollect/protocol/presets';
 import { macLinkVersion, type AgentLogLine, type DashLog, type FromMac, type MacLinkPlace, type SocketFrame, type ToMac } from '@towercollect/protocol';
 
 export type LinkState = { up: true } | { up: false; why: string };
@@ -18,6 +19,7 @@ export type FindPlace = () => Promise<MacLinkPlace | null>;
 /// A battle's causes, or why there are none.
 export type CausesSaid = { causes: Causes } | { why: string };
 
+type Question = Extract<FromMac, { op: 'ask' }> extends infer Each ? (Each extends unknown ? Omit<Each, 'op' | 'rid'> : never) : never;
 type ViewerAsk = Extract<FromMac, { op: 'viewer' }>['message'];
 
 export class MacConnection {
@@ -25,7 +27,7 @@ export class MacConnection {
   private nextId = 1;
   private watches = new Map<number, { path: string; kind: 'watch' | 'added'; take: (value: unknown, key?: string) => void }>();
   private written = new Map<number, (result: { ok: boolean; key?: string | null; why?: string }) => void>();
-  private asked = new Map<number, (said: CausesSaid) => void>();
+  private asked = new Map<number, (said: { value: unknown } | { why: string }) => void>();
   private stateTakers = new Set<(state: LinkState) => void>();
   private frameTakers = new Set<(frame: SocketFrame | DashLog) => void>();
   private agentLogTakers = new Set<(lines: AgentLogLine[]) => void>();
@@ -101,14 +103,33 @@ export class MacConnection {
 
   /// Why a battle's figures went as they did, read from its files as it is asked for. An agent from before
   /// 2026-12-21 lets the question go by, so it is not waited for without end.
-  causes(run: string, battle: number): Promise<CausesSaid> {
+  async causes(run: string, battle: number): Promise<CausesSaid> {
+    const said = await this.ask<Causes>({ what: 'causes', run, battle });
+    return 'value' in said ? { causes: said.value } : said;
+  }
+
+  /// The player's upgrade presets, for the editor (since 2026-12-21).
+  async presets(): Promise<PresetsRead | { why: string }> {
+    const said = await this.ask<PresetsRead>({ what: 'presets' });
+    return 'value' in said ? said.value : said;
+  }
+  async savePresets(text: string, stamp: string): Promise<PresetsSaved> {
+    const said = await this.ask<PresetsSaved>({ what: 'presetsSave', text, stamp });
+    return 'value' in said ? said.value : { ok: false, why: said.why };
+  }
+  async tryPreset(text: string, preset: string, run: string): Promise<PresetTried | { why: string }> {
+    const said = await this.ask<PresetTried>({ what: 'presetTry', text, preset, run });
+    return 'value' in said ? said.value : said;
+  }
+
+  private ask<T>(question: Question): Promise<{ value: T } | { why: string }> {
     const rid = this.nextId++;
     return new Promise((done) => {
       if (!this.state.up) return done({ why: 'The agent on this Mac is not reached.' });
       const late = setTimeout(() => said({ why: 'The agent has not answered. One started before this version of the app does not know the question: stop the agent from the menu bar and open TowerCollect again. A capture that is running goes on.' }), this.answerMs);
-      const said = (what: CausesSaid) => { clearTimeout(late); this.asked.delete(rid); done(what); };
+      const said = (what: { value: unknown } | { why: string }) => { clearTimeout(late); this.asked.delete(rid); done(what as { value: T } | { why: string }); };
       this.asked.set(rid, said);
-      this.send({ op: 'ask', rid, what: 'causes', run, battle });
+      this.send({ op: 'ask', rid, ...question } as FromMac);
     });
   }
 
@@ -199,7 +220,7 @@ export class MacConnection {
         break;
       }
       case 'answer':
-        this.asked.get(message.rid)?.(message.value ? { causes: message.value as Causes } : { why: message.why ?? 'The agent gave no answer.' });
+        this.asked.get(message.rid)?.(message.value ? { value: message.value } : { why: message.why ?? 'The agent gave no answer.' });
         break;
       case 'frame':
         for (const take of this.frameTakers) take(message.frame);

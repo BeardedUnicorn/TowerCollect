@@ -7,6 +7,7 @@ import real from 'virtual:real-fixture';
 import text from '../../protocol/fixtures/play320.ndjson?raw';
 import { figureRead } from './blocks/format';
 import { readFixture } from './fixtureFrames';
+import { playPlans, somePlans } from './fixturePlans';
 import { scenes } from './fixtureScenes';
 import type { Remote, RemoteActions, RemoteData, SentCommand } from './remote';
 
@@ -86,16 +87,17 @@ const madeUpCatalog: Catalog = {
 
 const madeUpHistory: RunSummary[] = [
   {
-    id: 'play320', folders: ['play320'], started: now - 2564_000, lastAt: now, restarts: 0, live: true,
+    id: 'play320', folders: ['play320'], started: now - 4497_000, lastAt: now, restarts: 0, live: true,
     battles: [
-      { id: 1, tier: 1, firstWave: 1, lastWave: 12, rows: 12, skipped: 0, began: now - 2564_000, lastAt: now - 2460_000, coins: '310', coinsValue: 310, cells: '0', endedAt: 12, endedBy: 'Fast', gems: 0, upgradeLevels: 4, upgradeCost: 120, coinsPerHourGame: '2.1K', gameTime: '8m 40s', realTime: '1m 44s' },
-      { id: 2, tier: 1, firstWave: 1, lastWave: 320, rows: 320, skipped: 0, began: now - 2460_000, lastAt: now, coins: '48.20K', coinsValue: 48_200, cells: '12', gems: 5, upgradeLevels: 61, upgradeCost: 912_000, coinsPerHourGame: '13.5K', cellsPerHourGame: '3.4', gameTime: '3h 25m', realTime: '41m 0s' },
+      { id: 1, tier: 1, firstWave: 1, lastWave: 12, rows: 12, skipped: 0, began: now - 4497_000, lastAt: now - 4393_000, coins: '310', coinsValue: 310, cells: '0', endedAt: 12, endedBy: 'Fast', gems: 0, upgradeLevels: 4, upgradeCost: 120, coinsPerHourGame: '2.1K', gameTime: '8m 40s', realTime: '1m 44s' },
+      // (The figures are those of the kept frames' Battle Report: until 2026-12-21 they were another battle's.)
+      { id: 2, tier: 1, firstWave: 1, lastWave: 320, rows: 320, skipped: 0, began: now - 4393_000, lastAt: now, coins: '544.82M', coinsValue: 544.82e6, cells: '240', cellsValue: 240, gems: 5, upgradeLevels: 61, upgradeCost: 912_000, coinsPerHourGame: '446.51M', cellsPerHourGame: '197', gameTime: '4h 55m 33s', realTime: '1h 13m 13s', dissonant: 'Utility', cardPreset: 'Farming' },
     ],
   },
   {
     id: '2026-12-08T23-00-15', folders: ['2026-12-08T23-00-15', '2026-12-08T23-41-02'], started: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, restarts: 1, live: false,
     battles: [
-      { id: 1, tier: 7, firstWave: 1, lastWave: 2243, rows: 2190, skipped: 53, began: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, coins: '18.42M', coinsValue: 18.42e6, cells: '1.21K', endedAt: 2243, endedBy: 'Boss', gems: 14, upgradeLevels: 482, upgradeCost: 9.4e9, coinsPerHourGame: '1.02M', cellsPerHourGame: '67.2', gameTime: '18h 2m', realTime: '3h 58m' },
+      { id: 1, tier: 7, firstWave: 1, lastWave: 2243, rows: 2190, skipped: 53, began: now - 30 * 3600_000, lastAt: now - 26 * 3600_000, coins: '18.42B', coinsValue: 18.42e9, cells: '1.21K', cellsValue: 1210, endedAt: 2243, endedBy: 'Boss', gems: 14, upgradeLevels: 482, upgradeCost: 9.4e9, coinsPerHourGame: '4.64B', cellsPerHourGame: '305', gameTime: '18h 2m', realTime: '3h 58m' },
     ],
   },
 ];
@@ -123,6 +125,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
   const [stopped, setStopped] = useState(false);
   const [live, setLive] = useState(status);
   const [view, setView] = useState(frames.views[0]);
+  const [plans, setPlans] = useState(somePlans);
 
   const actions = useMemo<RemoteActions>(() => ({
     send(type, args) {
@@ -138,6 +141,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
         if (type === 'setWorkshopPreset') setLive((before) => ({ ...before, workshopPresetNext: args?.name ?? null }));
         if (type === 'setWorkshopPreset') return step('done', 'the Workshop preset is changed only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
         step('done');
+        setPlans((before) => playPlans(before, type, args, true, catalog.account ?? null));
         if (type === 'stopTool') setStopped(true);
         // (`start` is every kind of start; the other two are an older app's.)
         const starts = type === 'start' || type === 'startRun' || type === 'startMonitor';
@@ -171,7 +175,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
 
   const data: RemoteData = {
     access: 'ok', connected: true,
-    agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: stopped ? 'none' : 'running' },
+    agent: { online: true, lastSeen: Date.now(), host: 'studio.local', version: 1, capture: stopped ? 'none' : 'running', plans, plansKept: true },
     status: live, hello: frames.hello, dashStatus: frames.status, panels: frames.panels, catalog, history, historyLoaded: true, widget, speedWidget: null, commands,
     viewer: { view }, clockOffset: 0,
   };
