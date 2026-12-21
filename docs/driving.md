@@ -191,7 +191,7 @@ run ends with a `battleLeft` event and no `battleEnded`.
 
 `--upgrades auto` (on unless `--no-upgrades` or `--no-stats`) spends the battle's cash on in-run upgrades, by a preset in
 `upgrade-presets.json` beside this file: a player's own, kept out of git.
-`upgrade-presets.example.json` shows the form. There is one preset per card preset, by its name,
+`upgrade-presets.example.json` shows the form. The Mac app has an editor for it (since 2026-12-21: [remote.md](remote.md), "The upgrade presets' editor"). There is one preset per card preset, by its name,
 and `auto` takes the one named like the card preset in use (`--upgrades Farm` names one). A card
 preset with no upgrade preset (DATA, say) buys nothing.
 

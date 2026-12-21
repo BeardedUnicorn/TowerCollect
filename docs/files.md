@@ -5,7 +5,8 @@ Every file of a run's folder, `out/<start time>/`, and what is in it. Part of [T
 ## What it writes
 
 Everything goes to `out/<start time>/` beside this file (or to `--out`). That folder is a player's
-own game and is kept out of git.
+own game and is kept out of git. (`out/presets-backup/` is no run: it has the upgrade presets as they were before each save from the
+Mac app's editor.)
 
 | File | What it holds |
 |---|---|

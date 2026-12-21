@@ -68,11 +68,12 @@ shown to be one's own, by the link in an email, before it is let in.
 
 **What the app does.**
 
-- **Live**: how the run stands, its tier and wave, what the battle has earned, and the game speed.
-  The other controls are under More controls. The panels the dashboard always shows are under Wave
+- **Live**: how the run stands, its tier and wave, how near that is to the best and what the battle earns beside what is usual, what it
+  has earned, Pause and the game speed. The other controls are under More controls. A run that has stopped, or a Mac that is not
+  heard of, leaves the last run standing, with when it was last heard. The panels the dashboard always shows are under Wave
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
-  tier, or the **Battle in hand** (the battle the game is already in, recorded as it stands: what
+  tier (typed, stepped, or picked from the tiers played), a **Tournament**, or, apart from them, **Record current battle** (the battle the game is already in, recorded as it stands: what
   monitoring was). With a battle in hand the one asked for comes **after it ends** (the default: it is
   recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first,
   also with no capture running to say whether there is one; never a tournament's). The game's speed chosen
@@ -127,11 +128,29 @@ shown to be one's own, by the link in an email, before it is let in.
   Wherever a lab is named to be begun (the plan, Upcoming, the alerts), it is said that research cannot be undone (since 2026-12-21). Where the game's build is newer than any the
   SDK was checked against, that is said, with a word to check a price in the game first.
   What is in hand (coins, cells and stones; gems, medals, bits and keys too since 2026-12-21) is shown on the Mac alone: `forPhones` takes them out of what goes to the database.
+- **Saved setups** (since 2026-12-21; at the top of Start on the Mac and the phone). A start with all it is played with, under a name: the kind
+  and the tier, the card, Workshop and upgrade presets, the speed and the switches. Picking one fills Start in, and Start starts it.
+  Where a setup names cards or a Workshop preset they are set in the game first. With no battle in hand, nothing is started if either
+  is refused (the Workshop's can be, for coins), and it says why. With a battle in hand they are kept for the main menu, as they are when chosen by
+  hand: refused there, the tool goes on and starts the battle with what is in use. The agent keeps the setups, 24 at the most.
+- **The queue** (since 2026-12-21). Add to queue puts what Start says at the end of a list of battles, 20 at the most, to be put in
+  another order or taken out there. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"). The tool holds one battle to
+  come; the agent keeps the list, and hands over the next one as a battle starts (`remote/agent/src/queue.ts`). After the last,
+  auto-restart decides, as without a queue. No entry ends a battle early, and a tournament is entered by the free ticket alone, never for gems. After
+  Stop, a start that failed, or a start of the agent, the queue waits, and says why, until Continue is pressed; `./capture` starting itself
+  again after a crash is no stop.
+- **A goal** (since 2026-12-21; on Upcoming, and under Labs on Live). A number of coins to save for, typed, or taken from a next move with Save for
+  this. It says between which days it is likely reached: by the coins a day of a good run and of a lean one, off the game's last export.
+  The phone is sent its name and its days; how much of it is there would say what is in hand, and is shown on the Mac alone.
+- **While you were away** (since 2026-12-21; on the Mac's dashboard and on Live). Said once on coming back after two hours or more: the battles that ended,
+  what they earned, the best wave, and what went wrong meanwhile. Each device remembers when it was last looked at (`away.ts`).
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
   its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
   battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells
   are a day's when they were earned in it (since 2026-12-14; see "All time" under The Mac app): a
   battle that goes past midnight has each day's part, where before all of it was the day's it ended in.
+  The list is kept to a stretch of days, a kind, a tier or the cards played with, and put in order by coins, coins an hour, cells, wave or
+  length (since 2026-12-21; `runFilter.ts`): in a row over the Mac's list, and behind Filter and sort on the phone. The choice is kept on the device.
   A battle's card says what killed the tower, or that it was ended by hand (since 2026-12-21; `remote/app/src/ends.ts`): the end box then names no
   enemy. Each of the export's thirty runs of that day agrees, where it was recorded.
 - **Start's Tournament card** says what is at stake (since 2026-12-21; `remote/protocol/stakes.ts`): who goes up from the league and who goes
@@ -155,6 +174,7 @@ for again.
 | pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
 | stop tool | As `q`: the tool stops after its look; the game is left as it is. With a start waiting for the tool to be built, that start is called off. |
 | speed | Sets the game's speed and the speed the run keeps it at. |
+| saved setups, the queue, the goal, the alerts | Since 2026-12-21. Kept by the agent (`saveSetup`, `queueAdd`, `setGoal`, `setAlerts` and their like), in its own tree under `agent/plans`, so the Mac and every phone show the same. None but a queue's next battle reaches the tool. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
 | upgrade preset | Buys by another preset, or `auto` (the card preset's own). A Dissonant run is bought for by the preset for its kind all the same (since 2026-12-15: [driving.md](driving.md), "Buying upgrades"). |
 | start | One command for every kind of start (`start`; the phone's older `startRun` and `startMonitor` are still taken, as a start that ends the battle in hand when a capture has one, and as the battle in hand). With no capture running: starts one, which starts the battle asked for from the main menu, or records a battle the game is already in and starts the asked one when it ends (`--start-when now`: ends it first). With a capture: waiting for a battle, it is the one started; with a battle in hand, it comes next, by HOME and the main menu once the battle ends, auto-restart or not, or (when now) the battle is ended (as end battle does) and the asked one started; if it cannot be ended, nothing of what was asked is taken (since 2026-12-16). The battle is the main menu's BATTLE on the tier (the Difficulty arrows set it), or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A Dissonant run is made once (since 2026-12-17): with auto-restart on, usual battles on its tier come after it, by HOME and the main menu, with the cards there were before it. The **battle in hand** (`--keep-speed`, no `--auto-start`) starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). Ending a tournament's battle is refused: ask for the battle after it. |
@@ -172,6 +192,12 @@ and again when they get through, with how long they did not and the alerts that 
 says meanwhile how long alerts have not reached the phone. The function runs only while the
 project has an open billing account: on 2026-12-11 the account was closed, and from 03:14 nothing
 was sent (`firebase functions:log --only sendtophones` said "billing is disabled").
+
+**Which alerts** (since 2026-12-21). A switch for each kind, on the Mac (Settings, Alerts) and on the phone (the account button): a battle
+ended, the capture stopped or stuck, text recognition, battery and sleep, labs and speed-ups, tournaments, an idle tower. **Quiet hours**, by the Mac's
+clock, hold back all but the capture's and the battery's, and those too where that is asked for. One choice serves every phone and the Mac's
+own alerts. One held back is not told afterwards, and the widgets are brought up to date all the same. "The Mac has gone
+quiet" is sent by the Cloud Function, which does not know of these, and always comes.
 
 **The Mac asleep, or gone** (since 2026-12-17). A closed lid puts a Mac to sleep whatever keeps it awake, and
 the farm with it: in the night of 2026-12-15 one stood for eight hours, and nothing said so. Nothing on the Mac can say
@@ -205,7 +231,7 @@ reaches the game; one swiped away stays away until the next battle.
 
 **Widgets.** The app has four home-screen widgets (long-press the home screen, Widgets, TowerCollect
 Remote). **Active run** shows the tier, the wave, the coins the battle has earned and the coins an
-hour, or "No capture running". Its hexagon and border are green while the run is captured, amber
+hour, or "No capture running". Where there is room the coins say "Earned" over them (since 2026-12-21). Its hexagon and border are green while the run is captured, amber
 while it is paused, red when it is stuck (no new wave for a long while, or the reader failing),
 and gray when its figures are more than fifteen minutes old. The hexagon's edge is a gauge: it
 fills toward the best wave the history has for that tier. Made larger, the widget has room for
@@ -249,14 +275,16 @@ rules' change takes effect when they are deployed (`firebase deploy --only datab
 `remote/firebase`).
 
 **The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
-in full. The runs along the top; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
-(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); every view
-of the six groups and each view's own graphs; a wave's table (`d`); EVENTS, LAST WAVES, the run's
-log with its filter (`l`), AGENT LOG; the footer. The keys are the ones the terminal dashboard had
+in full. The run shown and a list of the others; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
+(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); the Overview, every view
+of the seven groups and each view's own graphs; a wave's table (`d`); LAST WAVES and EVENTS; the run's
+log with its filter and the agent's, in a drawer (`l`). With the agent not reached it says so, and that a capture's state is not known, and
+keeps the last figures, dimmed, with when they were heard. The keys are the ones the terminal dashboard had
 (`src/mac/keys.ts`, with that program's own tests kept in `keys.test.ts`), but for `q`, which stops nothing. With no capture
 running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
-History open any other. Its other tabs are the phone's Start (with Presets) and History, Upcoming and Performance (below), and Agent:
-how the agent stands, why the phone link is off if it is, and its log. Its view, run and battle are
+History open any other. Its other screens are the phone's Start (⌘2, with Presets and, on the Mac alone, their editor) and History (⌘3), Upcoming (⌘4)
+and Performance (⌘5), below, and **Settings** (⌘,; since 2026-12-21): the alerts, the phone link and why it is off if it is, the size of the
+text, the permissions, and how the agent stands with its log. Its view, run and battle are
 its own, apart from the phone's.
 
 It finds the agent where the agent writes it listens (`ui.json`, beside `remote.sock`: a port on
@@ -269,13 +297,13 @@ container and so another app's data (Full Disk Access, or App Data where System 
 macOS records a refusal without asking, and the capture then says the export cannot be read). Grant
 them to TowerCollect once, and sign the app with one identity
 (an Apple Development certificate, or a self-signed one) so that a rebuilt app keeps them. The
-identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here. Its **Setup** tab checks each of these
+identity is named when the app is built, in `APPLE_SIGNING_IDENTITY`, and is in no file here. **Settings, Permissions** checks each of these
 from the app itself, every two seconds while it shows, and opens System Settings at the right
-pane; the app opens on it when a capture would be missing one. It also checks that the agent is
+pane; the app opens on it when a capture would be missing one, and Settings has a mark in the header while one is. It also checks that the agent is
 this app's: an agent started in a terminal, or left running by a TowerCollect that has since quit
 (a rebuilt app opened again), is responsible for itself, and its captures have none of the app's
-grants whatever System Settings shows, so Setup offers to restart it here (a capture running goes
-on). An entry an older build left can show as on and count for nothing: Setup clears the app's own
+grants whatever System Settings shows, so it offers to restart it here (a capture running goes
+on). An entry an older build left can show as on and count for nothing: it clears the app's own
 entries (`tccutil reset`) to be turned on again. Closing
 the window hides it: the app, the agent and a capture go on. The menu bar item says how the run
 stands, shows the window, and quits (the agent and a capture go on, and the app finds them again)
@@ -283,10 +311,20 @@ or stops the agent and quits. While the phone link is off the Mac app gives the 
 itself, in the Notification Center: a battle ended, the capture stopped, text recognition out and
 back again (each once an outage, however often the tool is started again inside it, as on the phone).
 
+**The upgrade presets' editor** (Start, Edit upgrade presets; since 2026-12-21; the Mac alone). `upgrade-presets.json` without a text editor: each
+preset's buying list, put in order by its handle, by the arrow keys on it or by a number typed in; what is bought and how far (to a level, levels
+gained, to the highest) and from which wave; the reason noted beside it; and the preset's own settings. A preset can be copied and taken out. What the
+editor does not know (the cards of a Dissonant run, a card swapped after Demon Mode, notes) is said and written back as it was.
+- **Save** has the tool read the whole new file first (`--upgrades-plan`, which taps nothing). What it refuses is not saved, and its reason stands at the entry it
+  is about. The file as it was goes to `out/presets-backup/`, and the new one takes its place in one step. A file changed by
+  something else since it was opened is not written over: it is read again, or left. A capture that is running goes on with the presets it started with.
+- **Try on a past battle** plays the list as it stands on a battle that was kept (`--upgrades-replay`, which taps nothing), and sets the levels it would have
+  gained beside those the battle did. Not while a capture runs.
+
 **Upcoming** (⌘4; since 2026-12-17). What comes next, in one place. **Coming up** is a list by the clock of the next seven days: when the
 battle in hand ends as a rule, each lab done with what goes in its slot then and what it opens, the lab that follows where it is done in those
 days too, each lab speed-up ending, and the tournaments that open, or the open one that closes and whether it has been entered. Before them, under
-**Do now**, is each lab slot that stands idle, and the screen's name in the header has a mark while one does. A battle's end is told by the wave it is at: how much longer the last
+**Do now**, is each lab slot that stands idle, and a tournament open and not entered, and the screen's name in the header has a mark while one does. A battle's end is told by the wave it is at: how much longer the last
 seven of its tier, kind and cards that fell to an enemy went on from there (`usualEnd`), the middle one, and nothing with under three to go
 by. Beside and under it are the labs, the next moves and what opens next. An export over an hour old is said to be.
 
@@ -307,6 +345,7 @@ newest there is a line to draw of. Every battle that fits is taken, and one too 
   further apart than its stretches usually are. A jump picked, or a range dragged over (its first wave against its last), is split among its
   causes, and the parts add up to the difference. Below them is what else happened between the two, with no amount: the other perks, the
   in-run levels, the game's speed set, a card swapped, Demon Mode, Second Wind, a pause. Esc takes the waves away, and then the pin.
+  Past battles are drawn in grey, and the newest and those picked in colour with their day at the line's end (since 2026-12-21).
 - **Battle by battle.** The wave each reached (hollow: not seen to end), and its coins an hour, cells an hour or total health at one wave,
   chosen on a slider; it starts at the furthest wave that half of them got to.
 - **What changed.** What was other from one of these battles to the next: the cards in use, the Workshop's levels, the relics, the labs,
@@ -340,6 +379,10 @@ out). What each battle was played with is read by `builds.ts` from one copy of t
 copy made as a battle starts can be of the battle before). The agent runs it after `changes.ts`, as it starts and as a battle ends (some
 twenty seconds at background priority, beside a capture, for the 171 battles of that day). Neither goes to the phones or leaves this Mac.
 
+**Two runs side by side** (History, Compare with…; since 2026-12-21; the Mac alone). The run open and another picked from the list: their
+figures with the difference, the coins, cells and health by the wave on graphs they share, and what was other in the cards, the Workshop, the relics, the labs and the
+weapons (`builds.ts`). Of a run with several battles one is set beside the other's, the one that got furthest unless another is chosen.
+
 **What is usual.** The dashboard sets coins an hour beside what battles of the same tier, kind and cards had come to at
 the same wave; History sets a run beside those before it on its tier; and Start says what to expect. Each is the
 middle one of the last seven (since 2026-12-17), or of as many as there are, so it goes with the farm as it earns more. A run with under
@@ -353,7 +396,8 @@ the time is it running, and when does it stop: the hours recorded each day, and 
 fourteen days hour by hour, filled where a capture was recording, with a tick where a recording
 was started again. Is the tower getting stronger: coins per hour of battle each day (the rate,
 with the stopped hours left out), and the wave each battle that fell to an enemy reached, by tier, with the
-tier's best so far (one ended by hand is left out since 2026-12-21). The graphs by the day share one axis and one pointer, so a day that earned
+tier's best so far (one ended by hand is left out since 2026-12-21). Where a few days tower over the rest their bars are cut short, marked,
+and have their figure over them (since 2026-12-21). The graphs by the day share one axis and one pointer, so a day that earned
 little is seen at once to be one that was not recorded, or one that was and earned less.
 
 **Tiers side by side** (in All time; since 2026-12-21). For each tier the middle one of its newest seven battles that fell to an enemy: the
@@ -398,7 +442,8 @@ starts it is kept in `agent-app.log` beside `agent.log`, 5 MB of it and one old 
 fails as it is drawn says so, with a button to load it again, in place of an empty window.
 
 The page shown in a browser on the sample frames is `pnpm --filter @towercollect/app dev:fixture`
-at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `agent`).
+at `#scene=mac` (`mac-off`, `mac-failed`; `&tab=start`, `history`, `upcoming`, `performance`, `settings`; `&state=stalled` and the others of
+`macStates` in `MacFixture.tsx`; `&edit=presets` for the editor).
 
 **What the agent says.** One line to an event, in the Mac app's AGENT LOG, in the terminal it runs in and in
 `~/Library/Application Support/towercollect/agent.log` (5 MB of it, and one old copy):

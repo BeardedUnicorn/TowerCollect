@@ -8,6 +8,20 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-21
 
+- **[dashboard.md](dashboard.md), "Overview", "Runs", "Header" and the logs.** Until 2026-12-21 the Mac window opened on Enemies per wave, and no view
+  said whether a battle was going as usual. Every run stood along the top as a tab, by its time of day alone. The game speed, the seconds a wave
+  and the rest were one line of small print, a warning lay over the Gems figure, and the log had half of the dock. The readers' counts (glyph,
+  vote, learned, incomplete) and the gems the run had gained were in a footer. The key help said there were six groups.
+- **[remote.md](remote.md), "The Mac app".** Until 2026-12-21 the phone link and the agent were a screen of their own (Agent, ⌘6) and the permissions another
+  (Setup, ⌘7). With the agent not reached the window said "No capture running" and "Phone link off", of which it knew neither.
+- **[remote.md](remote.md), "Start".** Until 2026-12-21 the battle in hand was one of four kinds beside those that start something, and
+  the one chosen first with a battle on. There were no saved setups, and one battle could be asked for after the one in hand, not several.
+- **[remote.md](remote.md), "Upcoming" and "Next moves".** Until 2026-12-21 each lab was told of three times on Upcoming, an idle slot in small grey print, and that
+  research cannot be undone on every line.
+- **[remote.md](remote.md), "Which alerts".** Until 2026-12-21 every alert was sent, at any hour.
+- **[remote.md](remote.md), "History" and "All time".** Until 2026-12-21 the Mac's list was kept to a tier and the phone's to nothing, both the newest first, and one
+  day of a Dissonant run's coins made the others' bars too low to read.
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-21 `upgrade-presets.json` was changed in a text editor alone.
 - **[remote.md](remote.md), "Next moves"** (the next enhancement)**.** Until 2026-12-21 it was priced as if the account had none: "Coin Bonus
   enhancement 0 → 1", 5B coins and 2 to 4 days, first of all, for an account at level 4. The next was 4 → 5, 54.5B and 22 to 43 days.
   TheTowerSDK 4.6.0 read the level under another name; the tool's tables and the labs came from it until then, and come from 6.5.0 since.

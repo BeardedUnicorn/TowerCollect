@@ -15,16 +15,17 @@ keep, and no Go to build. What follows was written of the terminal and is as tru
 but for the sizes ("a terminal under 18 rows") and `--render`, which drew the views as text with
 that program and is no more.
 
-- **Runs:** the first row names every run under `out/`, the oldest first, by when it started
-  ("12-05 12:13"). The run being shown is a block of the accent colour, and the run being
-  captured has a dot. Where they do not all fit, the ones either side of the run shown are named
-  and the rest counted (`‹ 4`, `7 ›`). `{` and `}` show the run before and after. (A terminal
-  under 18 rows has no room for the row.)
-- **Header:** tier and wave, state, game speed, seconds per wave, waves and coins per hour of
+- **Runs** (one control since 2026-12-21): the first row names the run shown, with the run before and after beside it, and opens a
+  list of every run under `out/`, the newest first, each with its tier, its best wave and its coins. A dot marks the run being
+  captured. `{` and `}` show the run before and after. Beside it are the battle shown, with the one before and after, what comes
+  next in the queue ([remote.md](remote.md), "The queue"), Logs and Keys.
+- **Header:** tier and wave, state, what the battle has earned with what is usual at this wave, and as figures under their names
+  game speed, seconds per wave, waves and coins per hour of
   real time (over the last ten minutes; the coins from the Coins Earned row read with every
   count), the battle's number in a run that has had several, time running. It turns yellow, then
   red ("stalled"), when no new wave has been read for two minutes and for five, and says how far the
-  readers are behind the capture when they are. While an earlier battle or another run is being
+  readers are behind the capture when they are. Trouble (no new wave, text recognition out) has a line of its own across the
+  header, with what happens next and See the log. While an earlier battle or another run is being
   shown it says which, where the capture has got to meanwhile, and that `r` goes back.
 - **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,
   fleets and boss; speed, spawn rate, skips, active enemies) and three on the run:
@@ -39,8 +40,14 @@ that program and is no more.
   game abbreviates ("1.31M") is shown as written. It says "as of wave N" when the counts are
   behind the wave shown. On a wide terminal a last line gives the battle so far (coins and cells,
   each per hour of game time, and the game time) from the last pass through the whole STATS list.
-- **Views**, in six groups. A group's key shows its first view, and pressed again its next;
-  `←` `→` go through every view in turn.
+- **Overview** (`0`; since 2026-12-21, and what the window opens on unless another view was left chosen): is this battle fine, what does it
+  earn beside what is usual, and how far is it from the best. The coins an hour by the wave, over the range that the last battles like
+  it came to (up to seven; the middle one dashed, and with five or more the highest and the lowest left out; none under three), for
+  the battle so far or at that wave; the wave on the way to the best of its kind, with where such battles usually end; and the
+  tower's health, the least and the total. It is drawn by the app from the history (`mac/Overview.tsx`), which has a point in every fifty
+  waves and is read again about every five minutes, so its line says to which wave it goes.
+- **Views**, in seven groups. A group's key shows its first view, and pressed again its next;
+  `←` `→` go through every view in turn. In a narrow window the views of a group are a menu.
 
   | Key | Group | Views |
   |---|---|---|
@@ -48,8 +55,9 @@ that program and is no more.
   | `2` | Wave Info | the ordinary chances by wave; the elites' and fleets'; one enemy's health, attack, speed and mass with the spawn rate (`,` `.` choose the enemy); the skip counters and active enemies |
   | `3` | Economy | coins; upgrades; gems |
   | `4` | Battle | every section of STATS as last read; a section between passes |
-  | `5` | Capture | six pages on how the reading went |
-  | `6` | Run | the run's totals; its battles, one to a row; its battles side by side, in four graphs; every run there is |
+  | `5` | Cards and Perks | the cards the battle is played with; the perks taken |
+  | `6` | Capture | six pages on how the reading went, and what the readers did: by glyph, by vote, learned, incomplete |
+  | `7` | Run | the run's totals; its battles, one to a row; its battles side by side, in four graphs; every run there is |
 
   - **Coins:** the rows of STATS that are read with every count (`statsMore`: where each wave's
     film stops for Total Enemies, the rows of Killed With Effect Active above it, and now and then
@@ -87,7 +95,10 @@ that program and is no more.
     the seconds the driver was away from STATS at WAVE INFO, against the wave's length; the
     seconds from a screenshot to its written row; the share of readings that needed the vote
     beside the drawings learned; and an account of the waves, the pauses and the disk.
-- **EVENTS, LAST WAVES, LOG:** what changed, the newest waves, and the tail of `capture.log`.
+- **LAST WAVES, EVENTS, and the logs:** the newest waves, what changed, and the tail of `capture.log`. The first two are under the
+  views, the whole width of them, and fold away; they fold by themselves where the graph would have under 260 points. The logs are a
+  drawer (since 2026-12-21): `l` or Logs opens it, See the log opens it at the trouble, and Logs is marked while there is a warning
+  in them not looked at.
   EVENTS also has what `events.jsonl` records that is news: gems claimed, a perk taken (with the
   battle's count), a pass through STATS,
   a battle's end and what ended it. LAST WAVES has, for each wave, the wave numbers skipped
@@ -95,7 +106,7 @@ that program and is no more.
   rate (the chances stand for hundreds of waves at a time, and are in THIS WAVE and the Wave Info
   views; a capture under `--no-stats` has only the chances, and shows those). It marks a stale
   panel. The log's wave lines write the chances when they change and every twenty-fifth line,
-  and "chances as before" between. The footer counts the gems the run has gained.
+  and "chances as before" between.
 
 A replay (`--replay`) shows all of this from the run's files, the events and passes in their
 places among the waves.
@@ -154,15 +165,16 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 
 | Key | What it does |
 |---|---|
-| `1` to `6` | Choose a group of views; again for the group's next view. |
+| `0` | The Overview. |
+| `1` to `7` | Choose a group of views; again for the group's next view. |
 | `←` `→`, Tab | The view before and the view after. |
 | `d` | Every row of a wave's table. `,` and `.` step to older and newer waves; Esc closes. |
 | `,` `.` | Battle stats: the page before and after. Values by type: another enemy. Between passes: another section. Battles of the run, All runs: another row. |
 | `[` `]` | The battle before and the battle after, in every view. Past the newest it is the battle in hand again. |
-| `{` `}` | The run before and the run after (the first row names them). |
+| `{` `}` | The run before and the run after (the first row names the one shown, and lists them all). |
 | Enter | Battles of the run: open the battle picked. All runs: open the run picked. |
 | `r` | Back to the capture (or the run the dashboard opened on) and its battle in hand. |
-| `l` | Log panel: everything, only votes and training, off. |
+| `l` | The logs: the run's, its votes and training alone, the agent's, and shut. Esc shuts them. |
 | `↑` `↓` PgUp PgDn Home End | Scroll the log panel. |
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
@@ -170,6 +182,5 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 | `q`, Ctrl-C | Stop. Press again to leave at once. (Not in the Mac app, where Stop tool asks first.) |
 | `?` | The keys. |
 
-A new wave lights the title for a moment, and an incomplete reading and a learned drawing their
-counts in the footer. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
+A new wave lights the title for a moment. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the
 dashboard without any of it.
