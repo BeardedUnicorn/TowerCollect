@@ -4,6 +4,7 @@
 
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
 import { buildChanges, buildOf, type Build, type BuildAt, type BuildChange } from '@towercollect/protocol/builds';
+import { longestStretch, shortestStretch, stepsOf, type Causes } from '@towercollect/protocol/causes';
 import { count } from '../blocks/format';
 import { killed, kindOfBattle, leagues, median, reached, tabOf, type Kind, type Tab } from './runs';
 
@@ -86,10 +87,8 @@ export type PerHour = 'there' | 'soFar';
 /// The current health: the least it was in the stretch, or as last read in it.
 export type Current = 'lowest' | 'last';
 
-/// A stretch shorter than this is put to the next (the last pass is often a few waves after the one
-/// before it, and three waves' coins say nothing of an hour), and one longer is no figure of "that wave":
-/// a battle taken over at wave 2,700 has all it earned till then in its first pass.
-const shortest = 20, longest = 200;
+/// (The stretches are those a difference between two of them is explained by: protocol's causes.ts.)
+const shortest = shortestStretch, longest = longestStretch;
 
 function earned(battle: BattleSummary, what: 'coins' | 'cells', how: PerHour): Points {
   const course = (battle.course ?? []).map(([wave, coins, seconds, cells]) => ({ wave, seconds, value: what === 'coins' ? coins : cells }));
@@ -112,6 +111,20 @@ export function pointsOf(battle: BattleSummary, measure: Measure, { perHour = 't
     // (Recorded by no one for a while: the line stops, and goes on where the bar was read again.)
     if (points.length > 0 && wave - points[points.length - 1][0] > longest) points.push([points[points.length - 1][0] + 1, null]);
     points.push([wave, measure === 'total' ? total : measure === 'margin' ? (total > 0 ? lowest / total : null) : current === 'lowest' ? lowest : last]);
+  }
+  return points;
+}
+
+/// The same line off what the agent read of the battle as it was pinned: a battle in hand has gone on since the
+/// history was read, and the health the bar showed once a battle had ended is the next one's.
+export function pointsFrom(causes: Causes, measure: Measure, { perHour = 'there', current = 'lowest' }: { perHour?: PerHour; current?: Current } = {}): Points {
+  if ((measure === 'coins' || measure === 'cells') && perHour === 'soFar') return causes.points.flatMap((point): Points => { const value = point[measure]; return value != null && point.seconds >= 60 ? [[point.wave, value / (point.seconds / 3600)]] : []; });
+  const points: Points = [];
+  let last = 0;
+  for (const { from, to, value } of stepsOf(causes, measure, current)) {
+    if (points.length > 0 && from !== last) points.push([last + 1, null]);
+    points.push([to, value]);
+    last = to;
   }
   return points;
 }

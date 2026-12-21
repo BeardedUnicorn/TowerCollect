@@ -6,6 +6,12 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-21
+
+- **[remote.md](remote.md), "Performance"** (Why it changed)**.** Until 2026-12-21 a click on a battle's line or dot opened its run in the History, and nothing
+  said why a graph jumped: the farm of 2026-12-20 19:23 went from 8B to 17B coins an hour at wave 3,312, where it took the coin trade-off
+  perk, and its perks were in its export copies and the Perks view alone.
+
 ## 2026-12-18
 
 - **[remote.md](remote.md), "Next moves"** (the hours of a lab)**.** Until 2026-12-18 each lab worth most next was said to take less

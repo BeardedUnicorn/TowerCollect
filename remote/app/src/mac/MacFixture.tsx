@@ -10,6 +10,7 @@ import { readFixture } from '../fixtureFrames';
 import { buildSteps, type Build, type BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { useFixtureRemote } from '../fixtureRemote';
+import type { CausesSaid } from './link';
 import { MacApp, type MacTab } from './MacApp';
 import type { MacData, MacViewer } from './macRemote';
 import type { SetupActions, SetupState } from './permissions';
@@ -36,6 +37,46 @@ const courseOf = (waves: number, coins: number, seconds: number, cells: number):
   [...Array.from({ length: Math.floor(waves / 50) + 1 }, (_, at) => Math.max(1, at * 50)), waves]
     .filter((wave, at, all) => all.indexOf(wave) === at)
     .map((wave) => [wave, (coins * wave) / waves, (seconds * wave) / waves, Math.round(cells * (wave / waves) ** 2)]);
+
+/// A farm's: its coins an hour go up a little with the All Coin Bonuses perk, and to near twice with the coin
+/// trade-off, which takes seven tenths of its health. (What a battle pinned in Performance is explained by.)
+const perksAt = (waves: number) => ({ allCoins: Math.round(waves * 0.35), tradeOff: Math.round(waves * 0.6) });
+const farmCourseOf = (waves: number, coins: number, seconds: number, cells: number): Array<[number, number, number, number]> => {
+  const { allCoins, tradeOff } = perksAt(waves), by = [0];
+  for (let wave = 1; wave <= waves; wave += 1) by.push(by[wave - 1] + (1 + 0.12 * Math.sin(wave / 19)) * (wave > allCoins ? 1.27 : 1) * (wave > tradeOff ? 1.93 : 1));
+  return courseOf(waves, coins, seconds, cells).map(([wave, , at, had]) => [wave, (coins * by[wave]) / by[waves], at, had]);
+};
+const farmHealthOf = (waves: number, most: number) => healthOf(waves, most).map(([wave, ...figures]): [number, number, number, number] => {
+  const [total, last, lowest] = figures.map((each) => each * (wave > perksAt(waves).tradeOff ? 0.3 : 1));
+  return [wave, total, last, lowest];
+});
+
+/// The agent's answer for one of the past runs. (The sample's own battle has none, and says so.)
+async function madeUpCauses(run: string, id: number): Promise<CausesSaid> {
+  const battle = pastRuns.find((each) => each.id === run)?.battles.find((each) => each.id === id);
+  await new Promise((done) => setTimeout(done, 250));
+  if (!battle?.course || battle.cardPreset !== 'Farming') return { why: 'that battle is not among the runs the agent knows' };
+  const waves = battle.endedAt!, { allCoins, tradeOff } = perksAt(waves), farm = battle.tier !== 1;
+  const level = (wave: number) => Math.min(6000, 3400 + wave);
+  return { causes: {
+    run, battle: id, at: Date.now(),
+    points: battle.course.map(([wave, coins, seconds, cells]) => {
+      const killed = wave * 148 + Math.round(400 * Math.sin(wave / 90));
+      return { wave, coins, seconds, game: seconds * 4.9, cells: cells ?? null, enemies: killed, elites: Math.round(wave * wave / 9000), elitesDue: wave * wave / 9100, under: { goldenTower: killed * 0.155, spotlight: killed * 0.29, deathWave: killed * 0.04 }, credited: { goldenTower: coins * 0.6, spotlight: coins * 0.22 }, taken: wave ** 3, packages: wave * 0.52 };
+    }),
+    health: (battle.health ?? []).map(([wave, total, last, lowest]) => ({ wave, total, last, lowest })),
+    perks: farm ? [
+      { perk: 5, name: 'Interest ×1.50', wave: Math.round(waves * 0.2), on: {}, acts: [] },
+      { perk: 3, name: 'All Coin Bonuses perk', wave: allCoins, on: { coins: 1.27 }, acts: ['coins'] },
+      { perk: 14, name: '×1.15 Defense Absolute', wave: Math.round(waves * 0.58), on: {}, acts: [] },
+      { perk: 41, name: '×1.93 coins, max health −70% perk', wave: tradeOff, on: { coins: 1.93, total: 0.3 }, acts: ['coins', 'total', 'current'] },
+      { perk: 43, name: 'Enemies Damage −50%, but Tower Damage −50%', wave: Math.round(waves * 0.75), on: {}, acts: ['current', 'margin'] },
+    ] : null,
+    worth: { total: { name: 'Health', at: battle.course.map(([wave]): [number, number, number] => [wave, level(wave), 1 + (wave / waves) ** 2]) } },
+    deathWave: [], levels: battle.course.map(([wave]) => ({ wave, set: { Health: level(wave), 'Defense Absolute': 900 + Math.round(wave * 0.8), 'Health Regen': 300 + Math.round(wave / 2) } })),
+    happened: [{ wave: Math.round(waves * 0.61), said: 'Second Wind' }, { wave: Math.round(waves * 0.62), said: 'Demon Mode' }],
+  } };
+}
 
 /// Its health by the wave: the maximum growing as it goes, the current sixteen times it until the last
 /// waves, where it falls to nothing.
@@ -70,9 +111,9 @@ export const pastRuns: RunSummary[] = Array.from({ length: 42 }, (_, index) => {
       ...(again ? { gaps: [[started + 50 * 60_000, started + 90 * 60_000] as [number, number]] } : {}),
       cells: String(600 + index * 11), cellsValue: 600 + index * 11, endedAt: wave, endedBy: index % 3 === 0 ? 'Boss' : 'Ranged', gems: index % 5, upgradeLevels: 300, upgradeCost: 4e9,
       coinsPerHourGame: `${(coins / 4e6).toFixed(2)}M`, cellsPerHourGame: '52.1', gameTime: '17h 40m', realTime: '3h 58m',
-      cardPreset: 'Farming', course: courseOf(wave, coins, 3 * 3600 + 58 * 60, 600 + index * 11),
+      cardPreset: 'Farming', course: (alike ? courseOf : farmCourseOf)(wave, coins, 3 * 3600 + 58 * 60, 600 + index * 11),
       // (The first of them are of before the health was kept by the wave.)
-      ...(index >= 4 ? { health: healthOf(wave, (3 + index * 0.6) * 1e9) } : {}) }],
+      ...(index >= 4 ? { health: (alike ? healthOf : farmHealthOf)(wave, (3 + index * 0.6) * 1e9) } : {}) }],
   };
 });
 const nameOf = (id: string) => `${id.slice(5, 10)} ${id.slice(11, 16).replace('-', ':')}`;
@@ -177,6 +218,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
       const at = pastRuns.findIndex((run) => run.id === id);
       setShownAt(at < 0 ? 0 : pastRuns.length - at);
     },
+    causes: madeUpCauses,
   }), []);
   return { data, viewer };
 }

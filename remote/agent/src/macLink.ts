@@ -6,8 +6,9 @@
 // is not this Mac's own app or its dev server is refused by its origin before that.
 //
 // What the app may do over it: watch parts of the agent's tree (localStore.ts), add a command (as a
-// phone adds one to the database: the agent takes it as it takes theirs), and ask the tool for views
-// as its terminal viewer (macViewer.ts). It is sent the viewer's frames and the agent's log.
+// phone adds one to the database: the agent takes it as it takes theirs), ask the tool for views
+// as its terminal viewer (macViewer.ts), and ask for one battle's causes (causes.ts at the root). It is
+// sent the viewer's frames and the agent's log.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -41,6 +42,8 @@ export interface MacLinkParts {
   file: string;
   /// Told when the Mac app comes or goes, or what it is shown changes.
   changed?: () => void;
+  /// Why a battle's figures went as they did: a Causes, or a rejection that says why there is none.
+  causes?: (run: string, battle: number) => Promise<unknown>;
 }
 
 export class MacLink {
@@ -184,9 +187,23 @@ export class MacLink {
       case 'write':
         this.write(client, message).catch((problem) => this.failed(client.socket, problem));
         break;
+      case 'ask':
+        void this.answer(client, message);
+        break;
       case 'viewer':
         if (message.message && typeof message.message.type === 'string') this.viewer.ask(message.message);
         break;
+    }
+  }
+
+  /// What the Mac app asks for of one battle. It names a run and a number and no place on the disk: the agent
+  /// looks the battle up among those it knows.
+  private async answer(client: Client, { rid, what, run, battle }: Extract<FromMac, { op: 'ask' }>) {
+    try {
+      if (what !== 'causes' || typeof run !== 'string' || typeof battle !== 'number' || !this.parts.causes) throw new Error('this agent does not know what was asked for');
+      this.send(client, { op: 'answer', rid, value: await this.parts.causes(run, battle) });
+    } catch (problem) {
+      this.send(client, { op: 'answer', rid, why: problem instanceof Error ? problem.message : String(problem) });
     }
   }
 

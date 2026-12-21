@@ -6,6 +6,7 @@
 // The line is kept: when the agent goes (stopped, or started again), it is looked for again every
 // second or two, and everything watched is watched again once it is back.
 
+import type { Causes } from '@towercollect/protocol/causes';
 import { macLinkVersion, type AgentLogLine, type DashLog, type FromMac, type MacLinkPlace, type SocketFrame, type ToMac } from '@towercollect/protocol';
 
 export type LinkState = { up: true } | { up: false; why: string };
@@ -14,6 +15,9 @@ export type LinkState = { up: true } | { up: false; why: string };
 /// server (vite.config.ts, with VITE_LOCAL=1). Null while there is no agent.
 export type FindPlace = () => Promise<MacLinkPlace | null>;
 
+/// A battle's causes, or why there are none.
+export type CausesSaid = { causes: Causes } | { why: string };
+
 type ViewerAsk = Extract<FromMac, { op: 'viewer' }>['message'];
 
 export class MacConnection {
@@ -21,6 +25,7 @@ export class MacConnection {
   private nextId = 1;
   private watches = new Map<number, { path: string; kind: 'watch' | 'added'; take: (value: unknown, key?: string) => void }>();
   private written = new Map<number, (result: { ok: boolean; key?: string | null; why?: string }) => void>();
+  private asked = new Map<number, (said: CausesSaid) => void>();
   private stateTakers = new Set<(state: LinkState) => void>();
   private frameTakers = new Set<(frame: SocketFrame | DashLog) => void>();
   private agentLogTakers = new Set<(lines: AgentLogLine[]) => void>();
@@ -30,7 +35,7 @@ export class MacConnection {
   private finding = false;
   state: LinkState = { up: false, why: 'looking for the agent on this Mac' };
 
-  constructor(private find: FindPlace, private retryMs = 1500) {}
+  constructor(private find: FindPlace, private retryMs = 1500, private answerMs = 45_000) {}
 
   start() {
     this.closed = false;
@@ -94,6 +99,19 @@ export class MacConnection {
     });
   }
 
+  /// Why a battle's figures went as they did, read from its files as it is asked for. An agent from before
+  /// 2026-12-21 lets the question go by, so it is not waited for without end.
+  causes(run: string, battle: number): Promise<CausesSaid> {
+    const rid = this.nextId++;
+    return new Promise((done) => {
+      if (!this.state.up) return done({ why: 'The agent on this Mac is not reached.' });
+      const late = setTimeout(() => said({ why: 'The agent has not answered. One started before this version of the app does not know the question: stop the agent from the menu bar and open TowerCollect again. A capture that is running goes on.' }), this.answerMs);
+      const said = (what: CausesSaid) => { clearTimeout(late); this.asked.delete(rid); done(what); };
+      this.asked.set(rid, said);
+      this.send({ op: 'ask', rid, what: 'causes', run, battle });
+    });
+  }
+
   /// A request of the tool as its terminal viewer (ready, show, the steps between battles and runs).
   viewer(message: ViewerAsk) {
     if (message.type === 'ready') this.viewerReady = message.v ?? 0;
@@ -145,6 +163,7 @@ export class MacConnection {
       if (this.socket !== socket) return;
       this.socket = null;
       for (const done of this.written.values()) done({ ok: false, why: 'the agent went away' });
+      for (const said of [...this.asked.values()]) said({ why: 'The agent went away before it answered.' });
       this.written.clear();
       this.again('the agent on this Mac has gone: looking for it again');
     };
@@ -179,6 +198,9 @@ export class MacConnection {
         done?.({ ok: message.ok, key: message.key, why: message.why });
         break;
       }
+      case 'answer':
+        this.asked.get(message.rid)?.(message.value ? { causes: message.value as Causes } : { why: message.why ?? 'The agent gave no answer.' });
+        break;
       case 'frame':
         for (const take of this.frameTakers) take(message.frame);
         break;

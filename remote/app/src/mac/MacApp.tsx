@@ -321,7 +321,7 @@ export function MacApp({ remote, data, viewer, initialTab, setup = null, onRetry
   else if (tab === 'history') body = <MacHistory known={data.frames.status?.runs?.length} shown={shownRunOf(data, remote.data.history)} onOpen={(run) => { if (run.live) viewer.step('home'); else viewer.openRun(run.id); setTab('dashboard'); }} />;
   else if (tab === 'upcoming') body = <Upcoming onStart={() => setTab('start')} onSetup={setup ? () => setTab('setup') : undefined} />;
   else if (tab === 'performance') {
-    body = <Performance history={history} loaded={remote.data.historyLoaded} builds={remote.data.builds} onOpen={(run) => {
+    body = <Performance history={history} loaded={remote.data.historyLoaded} builds={remote.data.builds} ask={viewer.causes} onOpen={(run) => {
       // (The History opens on what it was left at: the run picked, among every tier's.)
       writeKept('history.picked', run); writeKept('history.tier', null); writeKept('history.mode', 'runs');
       setTab('history');

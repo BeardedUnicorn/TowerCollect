@@ -11,7 +11,7 @@ import {
 import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
-import type { LinkState, MacConnection } from './link';
+import type { CausesSaid, LinkState, MacConnection } from './link';
 
 /// The dashboard's frames, as its terminal viewer is sent them.
 export interface MacFrames {
@@ -38,6 +38,8 @@ export interface MacViewer {
   show(show: DashShow): void;
   step(name: string, show?: DashShow): void;
   openRun(id: string): void;
+  /// Why a battle's figures went as they did, for Performance. (A stand-in may have nobody to ask.)
+  causes?(run: string, battle: number): Promise<CausesSaid>;
 }
 
 const emptyFrames: MacFrames = { hello: null, status: null, panels: null, view: null, detail: null };
@@ -169,6 +171,7 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
     show: (show) => connection.viewer({ type: 'show', show }),
     step: (name, show) => connection.viewer({ type: 'cmd', name, ...(show ? { show } : {}) }),
     openRun: (id) => connection.viewer({ type: 'cmd', name: 'openRun', args: { name: id } }),
+    causes: (run, battle) => connection.causes(run, battle),
   }), [connection]);
 
   const remote = useMemo<Remote>(() => ({ data, actions, user: null }), [data, actions]);

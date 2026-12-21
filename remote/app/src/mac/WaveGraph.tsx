@@ -13,6 +13,8 @@ export interface Line { id: string; points: Points; colour: string; newest?: boo
 /// The battle lit, and the wave the pointer is at (null where it is lit from the list or a dot).
 export interface Lit { id: string; wave: number | null }
 export interface Waves { from: number; to: number }
+/// A wave marked on the pinned battle's line: a perk taken there that moves this graph.
+export interface Mark { wave: number; name: string }
 
 const left = 52, right = 12, top = 8, bottom = 22;
 
@@ -78,12 +80,13 @@ const AllLines = memo(function AllLines({ lines, x, y }: { lines: Line[]; x: (wa
 });
 
 /// The battles' lines by the wave. The line nearest the pointer is lit here and in every graph beside it; a
-/// click opens its battle, and a drag across cuts them all to the waves dragged over.
-export function WaveGraph({ title, note, aside, lines, waves, log = false, said, lit, onLit, onPick, onRange, tip, empty }: {
+/// click pins its battle, and a drag across cuts them all to the waves dragged over. With a battle pinned it is
+/// the one lit wherever the pointer is, with its perks marked and the waves set against each other shaded.
+export function WaveGraph({ title, note, aside, lines, waves, log = false, said, lit, pinned = null, marks = [], bands = [], onLit, onPick, onRange, tip, empty }: {
   title: string; note?: ReactNode; aside?: ReactNode; lines: Line[]; waves: Waves; log?: boolean;
   /// How a figure is written.
   said: (value: number) => string;
-  lit: Lit | null; onLit: (lit: Lit | null) => void; onPick: (id: string) => void;
+  lit: Lit | null; pinned?: string | null; marks?: Mark[]; bands?: Waves[]; onLit: (lit: Lit | null) => void; onPick: (id: string) => void;
   onRange: (range: Waves) => void;
   /// What is said of the battle the pointer is at.
   tip: (id: string, wave: number) => ReactNode;
@@ -106,10 +109,10 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
     const bounds = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
-  const nearest = (at: { x: number; y: number }): Lit | null => {
+  const nearest = (at: { x: number; y: number }, among = shown): Lit | null => {
     const wave = waveAt(at.x);
     let found: { id: string; away: number } | null = null;
-    for (const line of shown) {
+    for (const line of among) {
       const value = valueAt(line.points, wave);
       if (value == null) continue;
       const away = Math.abs(y.at(value) - at.y);
@@ -122,7 +125,8 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
     if (drag.current && Math.abs(at.x - drag.current.from) > 5) drag.current.moved = true;
     if (drag.current?.moved) { setDragged([drag.current.from, at.x]); setHere(null); return; }
     setHere(at);
-    const next = nearest(at);
+    const own = pinned == null ? [] : shown.filter((each) => each.id === pinned);
+    const next = own.length > 0 ? nearest(at, own) ?? { id: own[0].id, wave: waveAt(at.x) } : nearest(at);
     if (next?.id !== lit?.id || next?.wave !== lit?.wave) onLit(next);
   };
   const released = (event: PointerEvent<SVGSVGElement>) => {
@@ -138,7 +142,8 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
       if (found) onPick(found.id);
     }
   };
-  const line = lit ? shown.find((each) => each.id === lit.id) : undefined;
+  const line = shown.find((each) => each.id === (lit?.id ?? pinned));
+  const marked = line && line.id === pinned ? marks.filter((mark) => mark.wave >= waves.from && mark.wave <= waves.to) : [];
   const value = line && lit?.wave != null ? valueAt(line.points, lit.wave) : null;
   const clear = () => { setHere(null); setDragged(null); drag.current = null; onLit(null); };
 
@@ -165,6 +170,7 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
             ))}
             {ticksOf(waves.from, waves.to, Math.max(3, Math.round(width / 130))).map((tick) => <text key={tick} x={x(tick)} y={height - 5} textAnchor="middle">{count(tick)}</text>)}
             <g clipPath={`url(#${clip})`}>
+              {bands.map((band, index) => <rect key={index} className="perf-band" x={x(band.from)} y={top} width={Math.max(2, x(band.to) - x(band.from))} height={height - top - bottom} fill={chrome.text} fillOpacity={0.09} />)}
               <g className={'perf-lines' + (line ? ' behind' : '')}><AllLines lines={shown} x={x} y={y.at} /></g>
               {line && (
                 <>
@@ -172,6 +178,15 @@ export function WaveGraph({ title, note, aside, lines, waves, log = false, said,
                   <path d={pathOf(line.points, x, y.at)} fill="none" stroke={chrome.text} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
                 </>
               )}
+              {marked.map((mark, index) => {
+                const at = valueAt(line!.points, mark.wave);
+                return (
+                  <g key={`${mark.wave}-${index}`} className="perf-mark" aria-label={`${mark.name}, wave ${count(mark.wave)}`}>
+                    <line x1={x(mark.wave)} x2={x(mark.wave)} y1={at == null ? top : y.at(at)} y2={height - bottom} stroke={chrome.coins} strokeOpacity={0.45} />
+                    <circle cx={x(mark.wave)} cy={at == null ? top + 5 : y.at(at)} r={4} fill={chrome.surface1} stroke={chrome.coins} strokeWidth={2} />
+                  </g>
+                );
+              })}
               {lit?.wave != null && <line x1={x(lit.wave)} x2={x(lit.wave)} y1={top} y2={height - bottom} stroke={chrome.text3} strokeDasharray="3 3" />}
               {value != null && lit?.wave != null && <circle cx={x(lit.wave)} cy={y.at(value)} r={4.5} fill={chrome.text} stroke={chrome.surface1} strokeWidth={2} />}
               {dragged && <rect x={Math.min(...dragged)} y={top} width={Math.abs(dragged[1] - dragged[0])} height={height - top - bottom} fill={chrome.info} fillOpacity={0.16} stroke={chrome.info} strokeOpacity={0.5} />}

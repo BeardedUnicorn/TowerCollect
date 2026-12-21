@@ -286,14 +286,41 @@ newest there is a line to draw of. Every battle that fits is taken, and one too 
   was, as a multiple of the total: some sixteen while Recovery Packages keep it past the maximum, and nought at the end). Every battle is a
   line, the oldest dim and the newest bright. An hour is of the stretch of some fifty waves that ends at the point, or of the run so far. The
   current health is the least it was in the stretch, or as last read in it. The two healths are on a scale of tens, with nought at its
-  foot. The battle nearest the pointer is lit in all of them and says what it was played with; a click opens its run in the History, and a
-  drag cuts every graph to the waves dragged over (Esc, or the button that names them, shows all).
+  foot. The battle nearest the pointer is lit in all of them and says what it was played with; a click pins it (below), and a
+  drag cuts every graph to the waves dragged over (Esc, or the button that names them, shows all). A row of the table at the foot opens its
+  run in the History.
+- **Why it changed** (since 2026-12-21). A battle pinned, by a click on its line or its dot, stays lit, and the perks that move each graph are
+  marked on its line there. Beside it are its largest lasting jumps in the figure chosen: three stretches set against the three before,
+  further apart than its stretches usually are. A jump picked, or a range dragged over (its first wave against its last), is split among its
+  causes, and the parts add up to the difference. Below them is what else happened between the two, with no amount: the other perks, the
+  in-run levels, the game's speed set, a card swapped, Demon Mode, Second Wind, a pause. Esc takes the waves away, and then the pin.
 - **Battle by battle.** The wave each reached (hollow: not seen to end), and its coins an hour, cells an hour or total health at one wave,
   chosen on a slider; it starts at the furthest wave that half of them got to.
 - **What changed.** What was other from one of these battles to the next: the cards in use, the Workshop's levels, the relics, the labs,
   the weapons' stats and the modules worn. With one picked, the battles before it and those from it on are drawn in two colours, and the
   middle one of the five nearest on each side that got to the wave is set beside the other (three at least to a figure), with what else had
   changed between them. That is before and after, not cause.
+
+**How a difference is split.** A figure is a product, so each cause is a factor, and its part of the difference is its share of the ratio's
+logarithm (`remote/protocol/causes.ts`). What a perk or a level multiplies is TheTowerSDK's word, by the export kept in the battle.
+
+| Graph | Its causes |
+|---|---|
+| Coins an hour | the game's speed, how fast the waves went by, the enemies killed a wave, the All Coin Bonuses and coin trade-off perks, the Coins / Kill Bonus upgrade, and, as "about", the Golden Tower Bonus perk and the enemies killed under Golden Tower and under Spotlight |
+| Cells an hour | the speed and the waves, the elites the tier's spawn chances come to and those killed beside them, and the cells from each |
+| Total health | the Max Health perks and the two trade-offs that take from it, the Health upgrade, Death Wave's bonus as the Health card said it |
+| Current health | the same, the Max Recovery upgrade, and how full it was kept |
+| Margin | the Max Recovery upgrade, and how full it was kept |
+
+What none of them accounts for is a part of its own, "The rest". Three are worked out from the battle and are near, not exact: the Golden Tower
+Bonus perk is taken to multiply the part of the coins STATS credits to Golden Tower, and the enemies killed under a weapon to move the coins by the
+part credited to it. The game's rows of Coins overlap, and are not added up. A difference no larger than three in four of the battle's
+stretches differ by, with what is known taken out, is said to be small: it may mean nothing. On the 27 battles past wave 3,000 of 2026-12-06 to
+-21, the rest of a lasting jump was ×0.99 to ×1.02 in the total health and ×0.90 to ×1.32 in the coins, for eight in ten of them.
+
+It is read from the run's own files by `causes.ts` as a battle is pinned: the app asks the agent for one battle, by its run and number
+(`ask`, and its `answer`, on the Mac link), and an answer is kept until the battle has gone on. The battle in hand is read up to that
+minute, so its line goes on past where the history has it. An agent started before 2026-12-21 does not answer, and the screen says so after 45 seconds.
 
 The health by the wave is a battle's `health` in the history (`RunLibrary.swift` `healthByWave`, off `health.csv`, its suspect lines left
 out). What each battle was played with is read by `builds.ts` from one copy of the export kept of it, the first the game wrote in it (the

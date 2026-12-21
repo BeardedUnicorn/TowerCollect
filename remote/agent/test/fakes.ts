@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
 import type { BuildStep } from '@towercollect/protocol/builds';
+import type { Causes, CausesAsked } from '@towercollect/protocol/causes';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import type { IdleTimes } from '@towercollect/protocol/idle';
 import { Agent, type TerminalViewer } from '../src/agent.ts';
@@ -177,6 +178,14 @@ export class FakeMachine implements Machine {
   played: BuildStep[] = [];
   buildsAsks = 0;
   async battleBuilds() { this.buildsAsks += 1; return structuredClone(this.played); }
+  /// What was asked of a battle's causes (causes.ts), and why there is no answer, when there is none.
+  causesAsked: CausesAsked[] = [];
+  whyNoCauses: string | null = null;
+  async causes(asked: CausesAsked): Promise<Causes> {
+    this.causesAsked.push(asked);
+    if (this.whyNoCauses) throw new Error(this.whyNoCauses);
+    return { run: asked.run, battle: asked.battle, at: Date.now(), points: [], health: [], perks: [], worth: {}, deathWave: [], levels: [], happened: [] };
+  }
   powered: MacPower | null = { onBattery: false, charge: 100 };
   async power() { return this.powered; }
   noViewer() { return this.whyNoViewer; }

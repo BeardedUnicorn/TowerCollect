@@ -376,3 +376,23 @@ test('with the Mac app open and no capture, a viewer of past runs is started for
   await agent.leave();
   await link.close();
 });
+
+test('the Mac app asks why a battle went as it did, by its run and number, and is told or told why not', async () => {
+  const { local, log, file } = await aLink();
+  const asked: Array<[string, number]> = [];
+  const link = new MacLink({ local, log, file, causes: async (run, battle) => { asked.push([run, battle]); if (battle === 9) throw new Error('that battle is not among the runs the agent knows'); return { run, battle }; } });
+  const port = await link.listen();
+  const app = await anApp(port);
+  await app.say({ op: 'hello', token: (JSON.parse(readFileSync(file, 'utf8')) as MacLinkPlace).token, v: macLinkVersion });
+  await app.say({ op: 'ask', rid: 1, what: 'causes', run: '2026-12-20T19-23-26', battle: 1 });
+  await app.say({ op: 'ask', rid: 2, what: 'causes', run: 'x', battle: 9 });
+  // (A message of the wrong shape is answered too, and the line stands.)
+  await app.say({ op: 'ask', rid: 3, what: 'causes', run: null });
+  await app.say({ op: 'ask', rid: 4, what: '../../etc', run: 'x', battle: 1 });
+  const answers = app.heard.filter((each) => each.op === 'answer');
+  assert.deepEqual(answers[0], { op: 'answer', rid: 1, value: { run: '2026-12-20T19-23-26', battle: 1 } });
+  assert.deepEqual(answers.slice(1).map((each) => [each.rid, each.why]), [[2, 'that battle is not among the runs the agent knows'], [3, 'this agent does not know what was asked for'], [4, 'this agent does not know what was asked for']]);
+  assert.deepEqual(asked, [['2026-12-20T19-23-26', 1], ['x', 9]]);
+  await app.close();
+  await link.close();
+});

@@ -43,6 +43,7 @@ import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
 import { tournamentNews, type TournamentNews, type TournamentTold } from '@towercollect/protocol/tournament';
 import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
+import type { Causes } from '@towercollect/protocol/causes';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -129,6 +130,10 @@ export function endedBadly(how: Ended): string | null {
   return how.code === 0 ? null : how.words ?? `it ended with status ${how.code}`;
 }
 
+/// A battle's causes: how long before its first row and after its last its own files may go, how long an
+/// answer of the battle in hand stands, and how many answers are kept.
+const causesEarlyMs = 15 * 60_000, causesLateMs = 5 * 60_000, causesFreshMs = 60_000, causesMost = 20;
+
 export class Agent {
   /// The database while the phone link is on; null while it is off.
   private cloud: Store | null;
@@ -213,6 +218,8 @@ export class Agent {
   private accountUnreadSaid = false;
   /// What changed between the battles is being read (readChanges).
   private changesReading = false;
+  /// The battles whose causes were asked for, the last asked last (causes).
+  private causesKept = new Map<string, { at: number; lastAt: number; causes: Promise<Causes> }>();
   /// The lab speed-ups whose end has been told of.
   private boostsTold: BoostTold[] = [];
   /// The last alert of an open tournament, and the start that last asked for one, unless it failed: it is then
@@ -646,6 +653,35 @@ export class Agent {
       this.log.detail('agent', `what the battles were played with was not read: ${String(problem)}`);
     } finally {
       this.changesReading = false;
+    }
+  }
+
+  /// Why a battle's figures went as they did, for the Mac app's Performance: read from the run's files as it is
+  /// asked for (`causes.ts`), one battle at a time, and kept until the battle has gone on. The run and the
+  /// battle are looked up among those of the history: nothing but them is read.
+  async causes(runId: string, battleId: number): Promise<Causes> {
+    const run = this.runs.find((each) => each.id === runId), at = run?.battles.findIndex((each) => each.id === battleId) ?? -1;
+    if (!run || at < 0) throw new Error('that battle is not among the runs the agent knows');
+    const battle = run.battles[at], before = run.battles[at - 1], next = run.battles[at + 1];
+    const folder = this.liveFolder(), live = !next && folder !== null && run.folders.includes(folder);
+    const key = `${runId}#${battleId}`, now = Date.now(), kept = this.causesKept.get(key);
+    if (kept && kept.lastAt === battle.lastAt && (!live || now - kept.at < causesFreshMs)) return kept.causes;
+    const causes = this.machine.causes({
+      run: run.id, battle: battle.id, folders: run.folders, began: battle.began, lastAt: battle.lastAt,
+      // (Its set-up is before its first row. One in hand has gone on since the history was read.)
+      from: Math.max(battle.began - causesEarlyMs, before?.lastAt ?? 0), to: live ? now : next?.began ?? battle.lastAt + causesLateMs,
+      lastWave: live ? 1_000_000 : Math.max(battle.lastWave, battle.endedAt ?? 0), tier: battle.tier,
+      ...(battle.tournament ? { tournament: true } : {}), ...(battle.league ? { league: battle.league } : {}),
+    });
+    this.causesKept.delete(key);
+    this.causesKept.set(key, { at: now, lastAt: battle.lastAt, causes });
+    if (this.causesKept.size > causesMost) this.causesKept.delete(this.causesKept.keys().next().value!);
+    try {
+      return await causes;
+    } catch (problem) {
+      if (this.causesKept.get(key)?.causes === causes) this.causesKept.delete(key);
+      this.log.detail('agent', `why the battle of ${key} went as it did was not read: ${String(problem)}`);
+      throw problem;
     }
   }
 

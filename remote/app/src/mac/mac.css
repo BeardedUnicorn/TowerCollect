@@ -737,10 +737,40 @@ button.mac-runs-count:hover { background: var(--hover); color: var(--text); }
 .perf-runs tbody button { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
 .perf-runs tbody button:hover { text-decoration: underline; }
 .perf-runs tbody i { width: 14px; height: 4px; border-radius: 2px; }
+.perf-why { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-2); min-width: 0; padding: var(--s-3); background: var(--surface-1); border: 1px solid var(--line-3); border-radius: 14px; font-size: var(--fs-1); }
+.perf-why > header { display: flex; align-items: center; gap: var(--s-2); }
+.perf-why > header h3 { flex: 1; min-width: 0; }
+.perf-why > .button { align-self: flex-start; }
+.perf-why ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.perf-why h4 { font: 600 var(--fs-1) var(--ui); margin: var(--s-1) 0 4px; }
+.perf-why small { color: var(--text-2); font-weight: 500; font-size: 11px; line-height: 1.4; }
+.why-jumps button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s-2); padding: 7px 9px; text-align: left; border-radius: var(--r-s); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.why-jumps button:hover { background: var(--hover); }
+.why-jumps button b { color: var(--text); }
+.why-jumps button small { grid-column: 1 / -1; font-size: var(--fs-1); }
+.why-ends { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px var(--s-2); font-variant-numeric: tabular-nums; }
+.why-ends span { display: flex; flex-direction: column; }
+.why-ends b { font-size: var(--fs-3); }
+.why-ends > i { font-style: normal; color: var(--text-3); padding-bottom: 2px; }
+.why-whole { margin-left: auto; text-align: right; }
+.why-small { margin: 0; padding: 7px 9px; border-radius: var(--r-s); background: var(--surface-3); color: var(--text); }
+.why-parts { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.why-parts th, .why-parts td { padding: 6px 0; vertical-align: top; border-top: 1px solid var(--line); }
+.why-parts th { text-align: left; font-weight: 500; overflow-wrap: anywhere; }
+.why-parts td { text-align: right; white-space: nowrap; padding-left: var(--s-2); }
+.why-parts small { display: block; }
+.why-parts i { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--info); }
+.why-parts .less i { background: var(--paused); }
+.why-parts .left i { background: var(--text-3); }
+.why-beside li { display: flex; justify-content: space-between; gap: var(--s-2); padding: 2px 0; color: var(--text-2); }
+.why-beside li b { white-space: nowrap; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 @media (max-width: 1279px) {
   .perf-columns { grid-template-columns: minmax(0, 1fr); }
   .perf-columns > aside { order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .perf-columns > aside > :only-child { grid-column: 1 / -1; }
   .perf-changes > ul { max-height: 170px; }
   .perf-columns > aside > :nth-child(2) > ul { max-height: 300px; }
+  /* The line clicked stays in sight: the panel is above the graphs here, and no taller than what stood there. */
+  .perf-why { max-height: 300px; overflow-y: auto; }
+  .perf-columns > aside > .perf-why ~ .perf-changes > ul { max-height: 190px; }
 }

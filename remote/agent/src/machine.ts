@@ -7,6 +7,7 @@ import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
 import type { BuildStep } from '@towercollect/protocol/builds';
+import type { Causes, CausesAsked } from '@towercollect/protocol/causes';
 import type { ChangesAt } from '@towercollect/protocol/changes';
 import { cardSwitchSaid, dissonantPresets, workshopSwitchSaid, lastWords, powerSaid, presetNames } from './rules.ts';
 
@@ -51,6 +52,8 @@ export interface Machine {
   changes(): Promise<ChangesAt[]>;
   /// What each battle recorded was played with (`builds.ts`, at the root), the oldest first.
   battleBuilds(): Promise<BuildStep[]>;
+  /// Why one battle's figures went as they did (`causes.ts`, at the root). Rejects with why not.
+  causes(asked: CausesAsked): Promise<Causes>;
   /// What the Mac runs on, or null where the system does not say.
   power(): Promise<MacPower | null>;
   /// Why a viewer of the past runs cannot be started, or null when it can.
@@ -235,6 +238,7 @@ export function realMachine({ repo, support, socketFile, game }: Places): Machin
     // (Of the runs the history is of, where they are not the repository's own.)
     changes: () => reckoned<ChangesAt[]>('changes.ts', ...(out ? [out] : [])),
     battleBuilds: () => reckoned<BuildStep[]>('builds.ts', ...(out ? [out] : [])),
+    causes: (asked) => reckoned<Causes>('causes.ts', out ?? `${repo}/out`, JSON.stringify(asked)),
 
     power() {
       return new Promise((done) => {

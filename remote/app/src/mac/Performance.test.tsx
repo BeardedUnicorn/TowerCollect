@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
 import type { BuildStep } from '@towercollect/protocol/builds';
+import type { Causes } from '@towercollect/protocol/causes';
 import { clockSetting } from './clock';
 import { Performance } from './Performance';
 
@@ -88,5 +89,68 @@ describe('the Performance screen', () => {
     none.unmount();
     show({ builds: undefined });
     expect(screen.getByText(/What these battles were played with is not known/)).toBeTruthy();
+  });
+
+  // Run 10 of the history: 22B an hour until wave 600, 42.46B from the perk on.
+  const jumped: Causes = {
+    run: 'r10', battle: 1, at: now,
+    points: Array.from({ length: 24 }, (_, at) => ({ wave: (at + 1) * 50, seconds: (at + 1) * 180, game: (at + 1) * 900, coins: 1.1e9 * (at + 1) + (at >= 12 ? 1.023e9 * (at - 11) : 0), cells: (at + 1) * 5, enemies: (at + 1) * 7500, elites: null, elitesDue: null, under: { goldenTower: null, spotlight: null, deathWave: null }, credited: { goldenTower: null, spotlight: null }, taken: null, packages: null })),
+    health: [], perks: [{ perk: 41, name: '×1.93 coins, max health −70% perk', wave: 601, on: { coins: 1.93, total: 0.3 }, acts: ['coins', 'total', 'current'] }],
+    worth: {}, deathWave: [], levels: [], happened: [{ wave: 640, said: 'Demon Mode' }],
+  };
+  /// A click, or a drag from one place to another, on a graph's lines (560 wide as they are drawn here).
+  const point = (figure: string, from: number, to = from) => {
+    const graph = within(screen.getByRole('figure', { name: new RegExp(`^${figure} by wave`) })).getByRole('img');
+    const at = (x: number, y = 0) => ({ clientX: x, clientY: y, button: 0 });
+    fireEvent(graph, new MouseEvent('pointerdown', { bubbles: true, ...at(from) }));
+    fireEvent(graph, new MouseEvent('pointermove', { bubbles: true, ...at(to) }));
+    fireEvent(graph, new MouseEvent('pointerup', { bubbles: true, ...at(to) }));
+  };
+
+  it('pins the battle clicked, and says what made its jump', async () => {
+    const ask = vi.fn(async () => ({ causes: jumped })), onOpen = show({ ask });
+    point('Coins per hour', 300);
+    expect(onOpen).not.toHaveBeenCalled();
+    // (The newest is the highest line, and the click was at the top.)
+    expect(ask).toHaveBeenCalledWith('r10', 1);
+    const why = screen.getByRole('region', { name: 'why the pinned battle changed' });
+    expect(why.textContent).toContain("Reading this battle's files");
+    const jump = await within(why).findByRole('button', { name: /22.00B → 42.46B/ });
+    expect(jump.textContent).toContain('×1.93 coins, max health −70% perk');
+    fireEvent.click(jump);
+    expect(within(why).getByRole('row', { name: /×1.93 coins/ }).textContent).toContain('+20.46B');
+    expect(why.textContent).toContain('As it was: game speed');
+    // Its perk is marked on the graphs it moves, and on no other.
+    const marks = (figure: string) => screen.getByRole('figure', { name: new RegExp(`^${figure} by wave`) }).querySelectorAll('.perf-mark').length;
+    expect([marks('Coins per hour'), marks('Cells per hour')]).toEqual([1, 0]);
+    fireEvent.click(within(why).getByRole('button', { name: "Show this battle's jumps" }));
+    expect(within(why).getByRole('button', { name: /22.00B → 42.46B/ })).toBeTruthy();
+    fireEvent.click(within(why).getByRole('button', { name: 'Open this run' }));
+    expect(onOpen).toHaveBeenCalledWith('r10');
+  });
+
+  it('sets the first wave dragged over against the last, and Esc takes the waves away and then the pin', async () => {
+    show({ ask: async () => ({ causes: jumped }) });
+    point('Coins per hour', 300);
+    const why = screen.getByRole('region', { name: 'why the pinned battle changed' });
+    await within(why).findByRole('button', { name: /22.00B → 42.46B/ });
+    // (The graphs go to wave 1,200 with it pinned: from about 400 to 900.)
+    point('Coins per hour', 52 + (496 * 400) / 1200, 52 + (496 * 900) / 1200);
+    expect(why.textContent).toContain('+20.46B');
+    expect(why.textContent).toContain('Demon Mode');
+    expect(screen.getByRole('button', { name: /show all/ })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: /show all/ })).toBeNull();
+    expect(within(why).getByRole('button', { name: /22.00B → 42.46B/ })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'why the pinned battle changed' })).toBeNull();
+  });
+
+  it('says why there is no answer, and what a figure at nought has none of', async () => {
+    show({ ask: async () => ({ why: 'The agent has not answered.' }) });
+    point('Coins per hour', 300);
+    expect(await screen.findByText('The agent has not answered.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin' }));
+    expect(screen.queryByRole('region', { name: 'why the pinned battle changed' })).toBeNull();
   });
 });

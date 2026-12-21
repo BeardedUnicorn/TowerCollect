@@ -831,6 +831,9 @@ export type FromMac =
   | { op: 'unwatch'; id: number }
   /// Only `push` to `commands` is taken.
   | { op: 'write'; rid: number; kind: 'push'; path: string; value: unknown }
+  /// Why a battle's figures went as they did (causes.ts), a battle by its run's id and its number there. An
+  /// agent older than 2026-12-21 lets it go by unanswered.
+  | { op: 'ask'; rid: number; what: 'causes'; run: string; battle: number }
   /// The dashboard's own requests of the tool, as the terminal viewer's: ready, show, and the steps
   /// to other battles and runs (`macViewerSteps`).
   | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow; args?: { name?: string } } };
@@ -846,6 +849,8 @@ export type ToMac =
   | { op: 'value'; id: number; value: unknown }
   | { op: 'child'; id: number; key: string; value: unknown }
   | { op: 'written'; rid: number; ok: boolean; key?: string | null; why?: string }
+  /// What was asked for: a Causes, or why there is none.
+  | { op: 'answer'; rid: number; value?: unknown; why?: string }
   /// A frame of the tool's terminal viewer, as the dashboard program is sent it (the run's log among them).
   | { op: 'frame'; frame: SocketFrame | DashLog }
   /// The agent's log, the last lines first when the app comes, then each as it is said.

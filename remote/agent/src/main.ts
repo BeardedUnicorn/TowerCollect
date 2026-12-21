@@ -21,6 +21,7 @@
 // plain lines in the terminal (--plain is still taken, and changes nothing), and in agent.log.
 
 import { inviteKey, invitesPath, macLinkFile, socketPath } from '@towercollect/protocol';
+import type { Causes } from '@towercollect/protocol/causes';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -116,7 +117,7 @@ async function run(login: boolean) {
   });
   // What the Mac app is drawn from: the agent's own tree, on this Mac.
   const local = new LocalStore();
-  const mac = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged() });
+  const mac = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged(), causes: (run, battle): Promise<Causes> => agent.causes(run, battle) });
   const toldFile = `${support}/tournament-told.json`;
   const told = {
     read: (): unknown => { try { return JSON.parse(readFileSync(toldFile, 'utf8')); } catch { return null; } },

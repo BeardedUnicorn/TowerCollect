@@ -1199,3 +1199,43 @@ test('what was raised between the battles, and what each was played with, is rea
   await tool.gone();
   await all.agent.leave();
 });
+
+test('a battle\'s causes are read from its own run\'s folders and time, once until it has gone on, and only of a battle the agent knows', async () => {
+  const minute = 60_000, began = Date.now() - 300 * minute;
+  const battle = (id: number, from: number, to: number, more: object = {}) => ({ id, tier: 7, firstWave: 1, lastWave: 100 * id, rows: 1, skipped: 0, began: began + from * minute, lastAt: began + to * minute, gems: 0, upgradeLevels: 0, upgradeCost: 0, ...more });
+  const run = { id: '2026-12-20T19-23-26', folders: ['2026-12-20T19-23-26', '2026-12-20T23-28-52'], started: began, lastAt: began + 200 * minute, battles: [battle(1, 0, 90, { endedAt: 104 }), battle(2, 95, 200)], restarts: 1, live: false };
+  const all = await anAgent(({ machine }) => { machine.runs = [run]; });
+  await pause(10);
+  const { agent, machine } = all;
+  assert.equal((await agent.causes(run.id, 1)).battle, 1);
+  await agent.causes(run.id, 1);
+  assert.equal(machine.causesAsked.length, 1);
+  assert.deepEqual(machine.causesAsked[0], { run: run.id, battle: 1, folders: run.folders, began, lastAt: began + 90 * minute, from: began - 15 * minute, to: began + 95 * minute, lastWave: 104, tier: 7 });
+  // The second is from the first's last row on, and past its own by what an end takes.
+  await agent.causes(run.id, 2);
+  assert.deepEqual([machine.causesAsked[1].from, machine.causesAsked[1].to], [began + 90 * minute, began + 205 * minute]);
+  await assert.rejects(agent.causes(run.id, 3), /not among the runs/);
+  await assert.rejects(agent.causes('../../secrets', 1), /not among the runs/);
+  assert.equal(machine.causesAsked.length, 2);
+  await agent.leave();
+  // One that failed is asked again.
+  const other = await anAgent(({ machine: its }) => { its.runs = [run]; its.whyNoCauses = 'no such folder'; });
+  await pause(10);
+  await assert.rejects(other.agent.causes(run.id, 1), /no such folder/);
+  other.machine.whyNoCauses = null;
+  assert.equal((await other.agent.causes(run.id, 1)).run, run.id);
+  await other.agent.leave();
+});
+
+test('the battle in hand is read up to now, and again a minute on', async () => {
+  const began = Date.now() - 60 * 60_000;
+  const run = { id: '2026-12-09T19-42-43', folders: ['2026-12-09T19-42-43'], started: began, lastAt: began + 60_000, battles: [{ id: 1, tier: 7, firstWave: 1, lastWave: 12, rows: 1, skipped: 0, began, lastAt: began + 60_000, gems: 0, upgradeLevels: 0, upgradeCost: 0 }], restarts: 0, live: false };
+  const all = await anAgent(({ machine }) => { machine.runs = [run]; });
+  const tool = await aTool(all.socketFile, 'capture');
+  await tool.say({ type: 'remoteStatus', status });
+  await all.agent.causes(run.id, 1);
+  const asked = all.machine.causesAsked[0];
+  assert.ok(asked.to > Date.now() - 5000 && asked.lastWave > 10_000);
+  await tool.gone();
+  await all.agent.leave();
+});
