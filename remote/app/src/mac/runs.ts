@@ -4,6 +4,7 @@
 
 import type { BattleSummary, RemoteStatus, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import { gameLength } from '@towercollect/protocol/days';
+import { endedByHand, killed } from '../ends';
 
 const hourMs = 3_600_000;
 /// A run shorter than this says nothing of what a tier earns an hour.
@@ -147,8 +148,11 @@ export function usualOn(history: RunSummary[], tier: number | null, { kind = { k
   const runs = history.filter((run) => !run.live && run.id !== except && tierOf(run) === tier && !run.battles.some((battle) => battle.tournament) && isOf(run, kind));
   if (runs.length === 0) return null;
   const best = runs.reduce((most, run) => (bestWaveOf(run) > bestWaveOf(most) ? run : most));
-  const newest = runs.filter((run) => longEnough(run) && (before == null || run.started < before))
-    .sort((a, b) => b.started - a.started).slice(0, usualOf);
+  const long = runs.filter((run) => longEnough(run) && (before == null || run.started < before));
+  // A run cut short by hand is no usual one, unless there is no other: on 2026-12-19 two of Tier 7 were ended at waves 283
+  // and 809, where it falls past 4,000, and counted here until 2026-12-21.
+  const whole = long.filter((run) => !run.battles.every(endedByHand));
+  const newest = (whole.length > 0 ? whole : long).sort((a, b) => b.started - a.started).slice(0, usualOf);
   const middle = (of: (run: RunSummary) => number | null) => median(newest.map(of).filter((value): value is number => value != null));
   return {
     runs: newest.length,
@@ -184,8 +188,8 @@ function secondsAt(battle: Pick<BattleSummary, 'course'>, wave: number): number 
   return fromSeconds + (toSeconds - fromSeconds) * (toWave === fromWave ? 1 : (wave - fromWave) / (toWave - fromWave));
 }
 
-/// Ended by an enemy, and not by the player or the tool: the end box then names one.
-export const killed = (battle: BattleSummary) => battle.endedAt != null && !!battle.endedBy && !/^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*|Apathy)$/i.test(battle.endedBy);
+// (Whether a battle fell to an enemy is ends.ts's to say.)
+export { killed };
 
 /// How many battles there must be to go by before a battle's end is guessed at.
 export const endsByLeast = 3;
@@ -243,6 +247,48 @@ export function differenceOf(value: number | null | undefined, usual: number | n
   if (Math.abs(percent) <= 2) return { text: '≈', tone: 'idle', percent };
   const shown = `${Math.abs(percent)}%`;
   return percent > 0 ? { text: `▲ ${shown}`, tone: 'good', percent } : { text: `▼ ${shown}`, tone: 'warn', percent };
+}
+
+/// What a tier's battles come to, from those recorded here. `battles` is how many the middle ones are of: the newest
+/// (`usualOf`) that fell to an enemy. `fell` is what each of those fell to, the commonest first. `byHand` is how many
+/// the player ended since the first of them, which say nothing of how far the tower gets.
+export interface TierFigures {
+  tier: number; battles: number; wave: number; perHour: number | null; cellsPerHour: number | null; lastAt: number;
+  fell: Array<{ by: string; times: number; wave: number }>; byHand: number;
+}
+
+/// The farm's tiers side by side, the lowest first. Of usual battles alone, ten minutes long or more. From what was
+/// recorded and not from TheTowerSDK's ranking of tiers: on 2026-12-21 that put Tier 15 first at 21.7B coins an hour, where
+/// a battle there had made 0.26B.
+export function tierFigures(history: RunSummary[]): TierFigures[] {
+  const battles = history.flatMap((run) => (run.live ? run.battles.slice(0, -1) : run.battles)).filter((battle) => kindOfBattle(battle).kind === 'battle');
+  const lengthOf = (battle: BattleSummary) => gameLength(battle.realTime) ?? Math.max(0, battle.lastAt - battle.began);
+  return [...new Set(battles.map((battle) => battle.tier))].sort((a, b) => a - b).flatMap((tier): TierFigures[] => {
+    const here = battles.filter((battle) => battle.tier === tier);
+    const newest = here.filter((battle) => killed(battle) && lengthOf(battle) >= shortRunMs).sort((a, b) => b.began - a.began).slice(0, usualOf);
+    if (newest.length === 0) return [];
+    const hourly = (of: (battle: BattleSummary) => number | null | undefined) => median(newest.flatMap((battle) => { const value = of(battle); return value == null ? [] : [value / (lengthOf(battle) / hourMs)]; }));
+    const by = new Map<string, number[]>();
+    for (const battle of newest) by.set(battle.endedBy!, [...(by.get(battle.endedBy!) ?? []), battle.endedAt!]);
+    const since = newest[newest.length - 1].began;
+    return [{
+      tier, battles: newest.length, wave: Math.round(median(newest.map((battle) => battle.endedAt!))!),
+      perHour: hourly((battle) => battle.coinsValue), cellsPerHour: hourly((battle) => battle.cellsValue),
+      lastAt: newest[0].lastAt,
+      fell: [...by].map(([name, waves]) => ({ by: name, times: waves.length, wave: Math.round(median(waves)!) })).sort((a, b) => b.times - a.times || b.wave - a.wave),
+      byHand: here.filter((battle) => endedByHand(battle) && battle.began >= since).length,
+    }];
+  });
+}
+
+/// The tier that made most an hour, of those with battles enough to go by, and one with too few that made more.
+/// Null with fewer than two tiers: there is nothing to choose between.
+export function bestTier(tiers: TierFigures[], of: 'perHour' | 'cellsPerHour'): { best: TierFigures | null; hint: TierFigures | null } | null {
+  const known = tiers.filter((each) => each[of] != null);
+  if (known.length < 2) return null;
+  const most = (some: TierFigures[]) => some.reduce<TierFigures | null>((top, each) => (top == null || each[of]! > top[of]! ? each : top), null);
+  const best = most(known.filter((each) => each.battles >= endsByLeast)), hint = most(known.filter((each) => each.battles < endsByLeast));
+  return { best, hint: hint && (best == null || hint[of]! > best[of]!) ? hint : null };
 }
 
 /// The tiers the history has runs on, the lowest first.

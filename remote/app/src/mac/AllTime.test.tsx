@@ -20,7 +20,7 @@ const midnight = localMidnight(now);
 const dayBefore = (days: number) => { const at = new Date(midnight); return new Date(at.getFullYear(), at.getMonth(), at.getDate() - days).getTime(); };
 
 const battle = (began: number, lastAt: number, more: Partial<BattleSummary> = {}): BattleSummary => ({
-  id: 1, tier: 7, firstWave: 1, lastWave: 2000, rows: 2000, skipped: 0, began, lastAt, gems: 0, upgradeLevels: 0, upgradeCost: 0, endedAt: 2000, coinsValue: 1e6, cellsValue: 100, ...more,
+  id: 1, tier: 7, firstWave: 1, lastWave: 2000, rows: 2000, skipped: 0, began, lastAt, gems: 0, upgradeLevels: 0, upgradeCost: 0, endedAt: 2000, endedBy: 'Ranged', coinsValue: 1e6, cellsValue: 100, ...more,
 });
 const stamp = (at: number) => { const d = new Date(at), two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`; };
 const run = (battles: BattleSummary[], more: Partial<RunSummary> = {}): RunSummary => ({
@@ -77,7 +77,7 @@ describe('the days taken together', () => {
     expect(stoppedIn({ ...today, stretches: [[today.start, today.start + hour]] }, now)).toEqual([today.start + hour, now]);
   });
 
-  it('each battle seen to end has the wave it reached and its tier\'s best so far', () => {
+  it('each battle that fell to an enemy has the wave it reached and its tier\'s best so far', () => {
     const more = [
       ...history,
       run([battle(dayBefore(2) + 20 * hour, dayBefore(2) + 21 * hour, { tier: 9, endedAt: 500, lastWave: 500 })]),
@@ -85,6 +85,8 @@ describe('the days taken together', () => {
       run([battle(dayBefore(1) + 20 * hour, dayBefore(1) + 21 * hour, { tournament: true, league: 'Gold', endedAt: 900, lastWave: 900 })]),
       run([battle(dayBefore(1) + 22 * hour, dayBefore(1) + 23 * hour, { dissonant: 'Utility', endedAt: 5000, lastWave: 5000 })]),
       run([battle(midnight + hour, midnight + 2 * hour, { endedAt: null, lastWave: 9000 })]),
+      // Nor is one ended by hand, however far it was.
+      run([battle(midnight + 2 * hour, midnight + 3 * hour, { endedAt: 9500, lastWave: 9500, endedBy: 'GAME STATS' })]),
     ];
     const reached = wavesReached(more, dayBefore(13));
     expect([...reached.keys()]).toEqual([7, 9]);
@@ -121,6 +123,15 @@ describe('the All time view', () => {
     expect(onPick).toHaveBeenLastCalledWith(history[38].id);
     // The day recording was started again has two stretches, both of the one run.
     expect(within(rows[10]).getAllByRole('button').length).toBe(2);
+  });
+
+  it('sets the tiers side by side, and does not go by one battle', () => {
+    const six = run([battle(dayBefore(1) + 20 * hour, dayBefore(1) + 21 * hour, { tier: 6, endedAt: 5658, lastWave: 5658, endedBy: 'Tank', coinsValue: 9e9 })]);
+    render(<AllTime history={[...history, six]} live={null} now={now} onPick={() => {}} />);
+    const table = screen.getByLabelText('the tiers side by side');
+    expect(within(table).getByText('Tier 6').parentElement!.textContent).toContain('1 too few to go by');
+    expect(within(table).getByText('Tier 7').parentElement!.textContent).toContain('Ranged ×7');
+    expect(table.textContent).toMatch(/Tier 7 makes most coins an hour \(.+\)\. Tier 6 made 9\.00B coins an hour in 1 battle: too few to go by\./);
   });
 
   it('goes back as far as is asked, and keeps what was asked', () => {

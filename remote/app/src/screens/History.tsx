@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BattleSummary, RunSummary, Totals, WidgetSummary } from '@towercollect/protocol';
 import { ago, count, duration, figure, gained, gameTime, hours, when } from '../blocks/format';
+import { endedByHand, killer } from '../ends';
 import { useRemote } from '../remote';
 import { situation } from '../standing';
 import { Chevron, EmptyState, Panel, Pill, Skeleton, Stat } from '../ui';
@@ -9,17 +10,14 @@ function time(battle: BattleSummary): string {
   return battle.realTime ? gameTime(battle.realTime) : duration(battle.lastAt - battle.began);
 }
 
-/// What killed the tower, or null where the tool gives only the screen the battle ended on.
-function killer(battle: BattleSummary): string | null {
-  const by = battle.endedBy ?? '';
-  return by === '' || /^(GAME STATS|TOURNAMENT STATS|main menu|nothing known\b.*)$/.test(by) ? null : by;
-}
+/// How it ended, after the wave: " by Fast" or ", by hand"; nothing where how was not seen.
+const how = (battle: BattleSummary) => (killer(battle) ? ` by ${killer(battle)}` : endedByHand(battle) ? ', by hand' : '');
 
 /// A battle's figures. `head` is left out for a run's only battle: the run's own line says it.
 /// `going` is the battle in hand.
 export function Battle({ battle, head, tier, going }: { battle: BattleSummary; head: boolean; tier: boolean; going: boolean }) {
   const league = battle.tournament ? ` · ${battle.league ? `${battle.league} League` : 'tournament'}${battle.rank != null ? `, rank ${battle.rank}` : ''}` : '';
-  const ended = (going ? 'Still going' : battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${killer(battle) ? ' by ' + killer(battle) : ''}` : 'Not seen to end') + league;
+  const ended = (going ? 'Still going' : battle.endedAt != null ? `Ended at wave ${count(battle.endedAt)}${how(battle)}` : 'Not seen to end') + league;
   return (
     <li className="battle">
       {head && (

@@ -8,6 +8,17 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-21
 
+- **[remote.md](remote.md), "Next moves"** (the next enhancement)**.** Until 2026-12-21 it was priced as if the account had none: "Coin Bonus
+  enhancement 0 → 1", 5B coins and 2 to 4 days, first of all, for an account at level 4. The next was 4 → 5, 54.5B and 22 to 43 days.
+  TheTowerSDK 4.6.0 read the level under another name; the tool's tables and the labs came from it until then, and come from 6.5.0 since.
+- **[remote.md](remote.md), "Next moves"** (what it is reckoned with)**.** Until 2026-12-21 the hours were the last day's alone, and the coins a
+  day and the speed-ups were said with no word of how far apart the runs were: that day 62B to 140B coins, and speed-ups for 83.0K cells a day
+  "kept up" by 85.4K, where one run in four makes under half of that. What was not ranked was left out unsaid, and that research cannot be undone was said
+  of the labs in Next moves and not in the plan, in Upcoming or in the alerts.
+- **[remote.md](remote.md), "All time" and "What is usual".** Until 2026-12-21 a battle ended by hand was drawn as a wave reached (Tier 7 at
+  waves 283 and 809) and counted in a tier's usual figures, and its card did not say how it had ended.
+- **[remote.md](remote.md), "Start's Tournament card".** Until 2026-12-21 it gave the last three waves and ranks. The account had gone up to Platinum
+  on 2026-12-16, come 27th on 2026-12-19 and gone back down to Gold, and nothing said so, nor what a rank is paid.
 - **[remote.md](remote.md), "Performance"** (Why it changed)**.** Until 2026-12-21 a click on a battle's line or dot opened its run in the History, and nothing
   said why a graph jumped: the farm of 2026-12-20 19:23 went from 8B to 17B coins an hour at wave 3,312, where it took the coin trade-off
   perk, and its perks were in its export copies and the Perks view alone.

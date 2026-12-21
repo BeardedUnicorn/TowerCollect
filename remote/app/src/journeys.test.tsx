@@ -268,7 +268,7 @@ test('a battle picked is opened on its first view, the row said with it', () => 
   expect(asked[0][1]).toMatchObject({ scope: 'open', at: { view: 14, pick: 0 } });
 });
 
-test('a battle is said to be ended by what killed the tower, and by nothing else', () => {
+test('a battle is said to be ended by what killed the tower, or by hand, and by nothing where that was not seen', () => {
   const ends = (endedBy: string) => {
     const shown = render(<App remote={remote({ ...idle, history: [run('r', now, { endedAt: 95, endedBy })] })} initialTab="history" />);
     fireEvent.click(screen.getByRole('button', { name: /Tier 7/ }));
@@ -277,7 +277,8 @@ test('a battle is said to be ended by what killed the tower, and by nothing else
     return text;
   };
   expect(ends('Ranged')).toBe('Ended at wave 95 by Ranged');
-  for (const box of ['GAME STATS', 'TOURNAMENT STATS', 'main menu', 'nothing known for a minute']) expect(ends(box)).toBe('Ended at wave 95');
+  for (const box of ['GAME STATS', 'TOURNAMENT STATS']) expect(ends(box)).toBe('Ended at wave 95, by hand');
+  for (const unseen of ['main menu', 'nothing known for a minute']) expect(ends(unseen)).toBe('Ended at wave 95');
 });
 
 test('the graphs open on what the run earned, and on what there is when nothing was read of it', () => {

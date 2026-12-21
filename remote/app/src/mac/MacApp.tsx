@@ -15,7 +15,7 @@ import { MacHistory, shownRunOf } from './MacHistory';
 import { Performance } from './Performance';
 import { isMacApp } from './platform';
 import type { MacData, MacViewer } from './macRemote';
-import { kindWords, tabName, tabOf, tournamentBest, usualOn, type Kind } from './runs';
+import { bestTier, kindWords, tabName, tabOf, tierFigures, tournamentBest, usualOn, type Kind } from './runs';
 import { Setup } from './Setup';
 import { textSizeEvent, useTextSize } from './textSize';
 import { stepsNeeded, useSetup, type SetupActions } from './permissions';
@@ -175,6 +175,12 @@ function Expect({ tier, kind, tab, history, standing, now }: {
   const words = kindWords(asked, tier);
   // For scale, with no Dissonant run to go by: what the tier's usual battles reached.
   const battles = !usual && kind === 'dissonant' ? usualOn(history, tier) : null;
+  // The tier that makes most an hour, where it is another than this one.
+  const tiers = kind === 'battle' ? tierFigures(history) : [];
+  const most = ([['perHour', 'coins'], ['cellsPerHour', 'cells']] as const).flatMap(([of, what]) => {
+    const best = bestTier(tiers, of)?.best;
+    return best && best.tier !== tier ? [`most ${what} an hour on Tier ${best.tier} (${figure(Math.round(best[of]!))})`] : [];
+  });
   return (
     <div className="mac-expect" aria-label={`what to expect on ${words.toLowerCase()}`}>
       <h4>What to expect on {words}{usual && usual.runs > 0 ? <small> · from {usual.runs === 1 ? '1 run' : `the last ${usual.runs} runs`}</small> : null}</h4>
@@ -191,6 +197,7 @@ function Expect({ tier, kind, tab, history, standing, now }: {
       ) : kind === 'dissonant' ? (
         <p className="note">No Dissonant run on Tier {tier} yet.{battles ? ` A usual battle on it has reached wave ${count(battles.bestWave)}.` : ''}</p>
       ) : <p className="note">No run on Tier {tier} yet: every wave of it is filmed.</p>}
+      {most.length > 0 && <p className="note">Your newest battles made {most.join(' and ')}. The tiers are side by side in History, All time.</p>}
     </div>
   );
 }

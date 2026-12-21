@@ -217,6 +217,7 @@ button.setting { width: 100%; text-align: left; }
 /* A table of names and their values (three columns at most) is wrapped to the width there is: on a
    phone its values are otherwise off the screen, behind the names. */
 .table.few { white-space: normal; }
+.tournament-card .table th, .mac-farm .table th { text-align: left; }
 .table.few th, .table.few td { overflow-wrap: anywhere; vertical-align: top; }
 .table.few td:not(:first-child), .table.few th:not(:first-child) { padding-left: 10px; }
 .table th { background: var(--table-bg); color: var(--text-2); font-weight: 500; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line-2); z-index: 1; }

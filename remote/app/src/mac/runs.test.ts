@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { asItStands, differenceOf, gameLength, kindOf, kindWords, median, perHourAt, perHourOf, tabOf, tierOf, tiersIn, tournamentBest, usualAt, usualEnd, usualOn } from './runs';
+import { asItStands, bestTier, differenceOf, gameLength, kindOf, kindWords, median, perHourAt, perHourOf, tabOf, tierFigures, tierOf, tiersIn, tournamentBest, usualAt, usualEnd, usualOn } from './runs';
 
 const hour = 3_600_000;
 const run = (id: string, tier: number, coins: number, hours: number, live = false): RunSummary => ({
@@ -48,6 +48,28 @@ describe('what the history says of a run', () => {
     const history = [begun(1, 400), begun(2, 800), begun(3, 2, 0.001), begun(4, 0, 0.001), begun(5, 5000, 0.1)];
     expect(usualOn(history, 7)).toMatchObject({ runs: 2, perHour: 150, coins: 600, bestWave: 6000 });
     expect(usualOn([begun(3, 2, 0.001)], 7)).toMatchObject({ runs: 0, perHour: null });
+  });
+
+  it('leaves out a run cut short by hand, unless there is no other', () => {
+    const cut = (day: number, coins: number, endedBy: string): RunSummary => { const one = begun(day, coins); return { ...one, battles: one.battles.map((each) => ({ ...each, endedAt: each.lastWave, endedBy })) }; };
+    expect(usualOn([cut(1, 400, 'Ranged'), cut(2, 4000, 'GAME STATS')], 7)).toMatchObject({ runs: 1, perHour: 100 });
+    expect(usualOn([cut(2, 4000, 'GAME STATS')], 7)).toMatchObject({ runs: 1, perHour: 1000 });
+  });
+
+  it('puts the tiers side by side by the battles that fell to an enemy, and says what those were', () => {
+    const fell = (day: number, tier: number, coins: number, endedBy: string, more = {}): RunSummary => { const one = begun(day, coins); return { ...one, battles: one.battles.map((each) => ({ ...each, began: one.started, lastAt: one.started + 4 * hour, tier, endedAt: 4000 + day, endedBy, ...more })) }; };
+    const history = [
+      ...[1, 2, 3].map((day) => fell(day, 7, 400 * day, day === 3 ? 'Boss' : 'Ranged')), fell(4, 7, 9999, 'GAME STATS'),
+      fell(5, 6, 4000, 'Tank'), fell(6, 6, 90_000, 'Tank', { dissonant: 'Utility' }), fell(7, 6, 90_000, 'Tank', { tournament: true }),
+    ];
+    const tiers = tierFigures(history);
+    expect(tiers).toMatchObject([
+      { tier: 6, battles: 1, perHour: 1000, byHand: 0 },
+      { tier: 7, battles: 3, perHour: 200, wave: 4002, byHand: 1, fell: [{ by: 'Ranged', times: 2 }, { by: 'Boss', times: 1, wave: 4003 }] },
+    ]);
+    // One battle is no reason to change tier: it is said, and the best is of the tier with three.
+    expect(bestTier(tiers, 'perHour')).toMatchObject({ best: { tier: 7 }, hint: { tier: 6 } });
+    expect(bestTier(tiers.slice(1), 'perHour')).toBeNull();
   });
 
   it('takes the middle one, and between the two in the middle of an even number', () => {

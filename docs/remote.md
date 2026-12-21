@@ -114,16 +114,29 @@ shown to be one's own, by the link in an email, before it is let in.
   up for them (those that take over thirty stand apart, as slow); what else coins buy, with what must be had first and the days it pays back in by the SDK's likely gain and its least (first of all
   where the coins in hand pay for it and it adds more than any lab; a lab it waits for that is in a slot is paid for, and not in its price);
   the speed-ups the cells earned keep up, by the wiki's prices; and a Dissonant run, where its coins make up
-  for the farm given up in under three days. All of it is TheTowerSDK's plan (`planSpendingFromSave`), and it buys nothing.
+  for the farm given up in under three days. All of it is TheTowerSDK's reckoning, and it buys nothing.
+  **What it is reckoned with** is said under it (since 2026-12-21): the coins a day of the middle one of the latest runs, at the hours of battle a
+  day counted over the last week, or over the days the export's thirty runs go back where that is less, and what a lean run and a good one
+  would make of it (one in four is under the first, one in four over the second). So `account.ts` calls the parts of the SDK's plan and not
+  `planSpendingFromSave`, which counts the last day; and the SDK's own week is not used, as it divides by seven days whatever the runs cover
+  (13.2 hours on 2026-12-21, of an account that had run 18.7). The speed-ups say what a lean run's cells keep up, where that is less.
+  **Not ranked** (since 2026-12-21) names what has no worth in coins worked out, with why: a list without it looks whole.
   **To unlock** has the next ultimate weapon (stones) and what each Workshop tab opens next (coins), with what is short of each. What a
-  Workshop unlock would add nobody has worked out, and it is not called advice. Where the game's build is newer than any the
+  Workshop unlock would add nobody has worked out, and it is not called advice. Under them are the stones for the next level of each stat of the
+  weapons owned, and on the Mac about how many tournaments the next weapon is away, at what the last four paid (both since 2026-12-21).
+  Wherever a lab is named to be begun (the plan, Upcoming, the alerts), it is said that research cannot be undone (since 2026-12-21). Where the game's build is newer than any the
   SDK was checked against, that is said, with a word to check a price in the game first.
-  The coins, cells and stones in hand are shown on the Mac alone: `forPhones` takes them out of what goes to the database.
+  What is in hand (coins, cells and stones; gems, medals, bits and keys too since 2026-12-21) is shown on the Mac alone: `forPhones` takes them out of what goes to the database.
 - **History**: what was earned today, yesterday and in seven days, and every run under `out/` with
   its battles (the agent reads `towercollect --history-json`; the phone is sent the newest 200). A
   battle stopped as it began, with one wave read and nothing earned, is not listed. Coins and cells
   are a day's when they were earned in it (since 2026-12-14; see "All time" under The Mac app): a
   battle that goes past midnight has each day's part, where before all of it was the day's it ended in.
+  A battle's card says what killed the tower, or that it was ended by hand (since 2026-12-21; `remote/app/src/ends.ts`): the end box then names no
+  enemy. Each of the export's thirty runs of that day agrees, where it was recorded.
+- **Start's Tournament card** says what is at stake (since 2026-12-21; `remote/protocol/stakes.ts`): who goes up from the league and who goes
+  down, what each rank is paid, and of the last results what each was paid and whether it went up or down. The rule and the prizes are
+  TheTowerSDK's. The rank of a tournament still open can change, and is said "so far".
 - **Graphs**: the views of the dashboard (the same frames, drawn with Recharts), of the run in
   hand or any past run and battle: what it earned first, and what is kept of each wave last, in one
   group (`graphGroups.ts`). With no capture running the agent starts
@@ -330,7 +343,7 @@ twenty seconds at background priority, beside a capture, for the 171 battles of 
 **What is usual.** The dashboard sets coins an hour beside what battles of the same tier, kind and cards had come to at
 the same wave; History sets a run beside those before it on its tier; and Start says what to expect. Each is the
 middle one of the last seven (since 2026-12-17), or of as many as there are, so it goes with the farm as it earns more. A run with under
-ten minutes of battle is left out. The best wave is of every run there is.
+ten minutes of battle is left out, and so is one ended by hand (since 2026-12-21), unless there is no other. The best wave is of every run there is.
 
 **All time.** The Mac app's History has a second view beside its runs (Runs, All time at its
 top): all of them together by the day, for 14, 30 or 90 days or as far back as they go. It is for
@@ -339,9 +352,14 @@ each day, and the days shown together beside the same number of days before them
 the time is it running, and when does it stop: the hours recorded each day, and each of the last
 fourteen days hour by hour, filled where a capture was recording, with a tick where a recording
 was started again. Is the tower getting stronger: coins per hour of battle each day (the rate,
-with the stopped hours left out), and the wave each battle seen to end reached, by tier, with the
-tier's best so far. The graphs by the day share one axis and one pointer, so a day that earned
+with the stopped hours left out), and the wave each battle that fell to an enemy reached, by tier, with the
+tier's best so far (one ended by hand is left out since 2026-12-21). The graphs by the day share one axis and one pointer, so a day that earned
 little is seen at once to be one that was not recorded, or one that was and earned less.
+
+**Tiers side by side** (in All time; since 2026-12-21). For each tier the middle one of its newest seven battles that fell to an enemy: the
+wave, the coins and the cells an hour, when the last was, and what ended them. Usual battles alone, of ten minutes or more, from what was recorded: the
+SDK's own ranking of tiers (`rankFarmingTiersFromSave`) put Tier 15 first that day at 21.7B coins an hour, where a battle there had made 0.26B. A
+tier with under three battles is said to have too few to go by, and is not called best. Start names the best where another tier is chosen.
 
 **What changed** (under All time's graphs; since 2026-12-17). What was raised in the account, by the day a battle first showed
 it: labs done, cards, the weapons' stats, the Workshop's levels (a line to a tab), the best wave of a Dissonant run, and the coin

@@ -21,7 +21,8 @@ import { chrome, colour } from '../theme';
 import { EmptyState, Stat } from '../ui';
 import { dateOf, dayOf, timeOf, whenOf } from './clock';
 import { useKept } from './kept';
-import { differenceOf, kindOfBattle } from './runs';
+import { killed } from '../ends';
+import { bestTier, differenceOf, endsByLeast, kindOfBattle, tierFigures, usualOf, type TierFigures } from './runs';
 import { WhatChanged } from './WhatChanged';
 
 const hourMs = 3_600_000;
@@ -76,12 +77,13 @@ const tierColours = ['accent', 'good', 'fast', 'elite', 'tank', 'ranged', 'boss'
 
 interface Reached { at: number; wave: number; tier: number; run: string; best: number }
 
-/// Each battle seen to end, with the wave it reached and the best its tier had come to by then:
-/// the usual battles alone (a tournament's waves and a Dissonant run's are not a tier's).
+/// Each battle that fell to an enemy, with the wave it reached and the best its tier had come to by then:
+/// the usual battles alone (a tournament's waves and a Dissonant run's are not a tier's). One ended by hand is left
+/// out: until 2026-12-21 those were drawn as waves reached, a Tier 7 battle ended at wave 283 among those past 4,000.
 export function wavesReached(history: RunSummary[], from: number): Map<number, Reached[]> {
   const byTier = new Map<number, Reached[]>();
   const ended = history.flatMap((run) => run.battles.map((battle) => ({ run: run.id, battle })))
-    .filter(({ battle }) => battle.endedAt != null && kindOfBattle(battle).kind === 'battle')
+    .filter(({ battle }) => killed(battle) && kindOfBattle(battle).kind === 'battle')
     .sort((a, b) => a.battle.lastAt - b.battle.lastAt);
   const best = new Map<number, number>();
   for (const { run, battle } of ended) {
@@ -158,6 +160,50 @@ function WhenItRan({ days, now, onPick }: { days: Day[]; now: number; onPick: (r
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+const battlesOf = (tier: TierFigures) => `${count(tier.battles)} ${tier.battles === 1 ? 'battle' : 'battles'}`;
+
+/// The tier that made most of something an hour, in a sentence: and one that made more in too few battles to go by.
+function mostWords(tiers: TierFigures[], of: 'perHour' | 'cellsPerHour', what: string): string | null {
+  const most = bestTier(tiers, of);
+  if (!most) return null;
+  const said = most.best ? `Tier ${most.best.tier} makes most ${what} an hour (${figure(Math.round(most.best[of]!))}).` : null;
+  const hint = most.hint ? `Tier ${most.hint.tier} made ${figure(Math.round(most.hint[of]!))} ${what} an hour in ${battlesOf(most.hint)}: too few to go by.` : null;
+  return [said, hint].filter(Boolean).join(' ') || null;
+}
+
+/// The farm's tiers side by side, and what ends a battle on each. Which tier to farm, and what kills the runs, is what is asked
+/// first of an account, and until 2026-12-21 nothing here put two tiers beside each other.
+function FarmTiers({ history, now }: { history: RunSummary[]; now: number }) {
+  const tiers = useMemo(() => tierFigures(history), [history]);
+  if (tiers.length === 0) return null;
+  const said = [mostWords(tiers, 'perHour', 'coins'), mostWords(tiers, 'cellsPerHour', 'cells')].filter(Boolean);
+  return (
+    <section className="mac-reached mac-farm" aria-label="the tiers side by side">
+      <h3 className="mac-section">Tiers side by side<small>the middle one of each tier's newest {usualOf} battles that fell to an enemy, whatever days are shown</small></h3>
+      <div className="table-scroll">
+        <table className="table">
+          <thead><tr><th>Tier</th><th>Battles</th><th>Wave</th><th>Coins / hour</th><th>Cells / hour</th><th>Last</th><th>What ended them</th></tr></thead>
+          <tbody>
+            {tiers.map((tier) => (
+              <tr key={tier.tier}>
+                <td>Tier {tier.tier}</td>
+                <td>{count(tier.battles)}{tier.battles < endsByLeast && <small> too few to go by</small>}</td>
+                <td>{count(tier.wave)}</td>
+                <td className="coins">{tier.perHour != null ? figure(tier.perHour) : '–'}</td>
+                <td>{tier.cellsPerHour != null ? figure(Math.round(tier.cellsPerHour)) : '–'}</td>
+                <td>{dateOf(tier.lastAt, now)}</td>
+                <td className="tail">{tier.fell.map((each) => `${each.by}${each.times > 1 ? ` ×${each.times}` : ''} (wave ${count(each.wave)})`).join(', ')}{tier.byHand > 0 && <small> · {count(tier.byHand)} more ended by hand, not counted</small>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {said.map((each) => <p key={each} className="note">{each}</p>)}
+      <p className="note">Battles of different days were played with different upgrades: look at when each tier's last was.</p>
     </section>
   );
 }
@@ -279,9 +325,11 @@ export function AllTime({ history, changes = [], live, now, onPick }: {
 
       <WhenItRan days={shown} now={now} onPick={onPick} />
 
+      <FarmTiers history={history} now={now} />
+
       <section className="mac-reached" aria-label="the wave each battle reached">
-        <h3 className="mac-section">Waves reached<small>a dot for each battle seen to end · the line is its tier's best so far · a dot picks its run</small></h3>
-        {dots.length === 0 ? <EmptyState compact>No battle was seen to end in these days.</EmptyState> : (
+        <h3 className="mac-section">Waves reached<small>a dot for each battle that fell to an enemy · the line is its tier's best so far · a dot picks its run</small></h3>
+        {dots.length === 0 ? <EmptyState compact>No battle fell to an enemy in these days.</EmptyState> : (
           <>
             <ul className="legend">
               {[...reached.keys()].map((tier, index) => <li key={tier}><i style={{ background: colour(tierColours[index % tierColours.length]) }} />Tier {tier}<b>best {count(Math.max(...reached.get(tier)!.map((each) => each.best)))}</b></li>)}
