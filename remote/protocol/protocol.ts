@@ -11,6 +11,7 @@
 // database drops empty lists and would change a frame's shape.
 
 import type { Account } from './account.ts';
+import type { AlertChoices, PlansSaid, StartSetup } from './plans.ts';
 
 /// 2: the agent's own screen is a viewer of its own (`viewer: 'terminal'`, `SocketTerminal`).
 export const remoteProtocolVersion = 2;
@@ -99,6 +100,10 @@ export interface AgentState {
   /// Since when no battle has been on in the game on this Mac, once that has been told (idle.ts);
   /// null or absent otherwise.
   idleSince?: number | null;
+  /// The saved setups, the queue, the goal and the alerts wanted (plans.ts; since 2026-12-21).
+  plans?: PlansSaid | null;
+  /// The agent keeps such things, though there may be none yet: an empty branch is not kept by the database.
+  plansKept?: boolean;
 }
 
 /// What the Mac runs on: its battery or the mains, and the battery's charge in hundredths (null in
@@ -281,7 +286,19 @@ export type CommandType =
   /// From the Mac app alone: turns the phone link (the database, the phones' commands, the alerts) on or off.
   | 'setPhoneLink'
   /// How much the run in hand films (`name`: 'auto', 'full' for every wave, or 'lean').
-  | 'setCollection';
+  | 'setCollection'
+  /// What the agent keeps for the runs to come (plans.ts; since 2026-12-21): a setup saved (`setup`, over the
+  /// one of its id) or taken away (`id`); a battle put at the end of the queue (`setup`), moved to a place in it
+  /// (`id`, `to`) or taken out (`id`); the queue gone on with after it stood still; the goal set, or taken away
+  /// with none given; and the alerts wanted.
+  | 'saveSetup'
+  | 'removeSetup'
+  | 'queueAdd'
+  | 'queueMove'
+  | 'queueRemove'
+  | 'queueGo'
+  | 'setGoal'
+  | 'setAlerts';
 
 
 /// The most gems that may be allowed for a tournament ticket (`ticketGems`). The app's stepper
@@ -315,6 +332,17 @@ export interface CommandArgs {
   ticketGems?: number;
   /// start: how much the run films ('auto' when absent; 'full' is every wave).
   collect?: CollectAsked;
+  /// start: the card preset and the Workshop preset to set in the game first. Refused either, nothing is started.
+  cards?: string;
+  workshop?: string;
+  /// saveSetup, queueAdd
+  setup?: StartSetup;
+  /// removeSetup, queueMove, queueRemove; and queueMove's place, from 0.
+  id?: string;
+  to?: number;
+  /// setGoal (absent: none), setAlerts
+  goal?: { name: string; coins: number };
+  alerts?: AlertChoices;
 }
 
 /// How much a run films: chosen by what is already recorded ('auto'), every wave ('full'), or lean.
@@ -817,6 +845,8 @@ export interface MacAgentState {
   idleSince?: number | null;
   /// The last alert of an open tournament, for the Mac app to give while the phone link is off (tournament.ts).
   tournamentNews?: { at: number; title: string; body: string } | null;
+  /// The saved setups, the queue, the goal and the alerts wanted (plans.ts).
+  plans?: PlansSaid | null;
   updatedAt: number;
 }
 
@@ -834,6 +864,11 @@ export type FromMac =
   /// Why a battle's figures went as they did (causes.ts), a battle by its run's id and its number there. An
   /// agent older than 2026-12-21 lets it go by unanswered.
   | { op: 'ask'; rid: number; what: 'causes'; run: string; battle: number }
+  /// The upgrade presets (presets.ts): read, checked and saved over the file they were read from, and one
+  /// of them played on a kept run.
+  | { op: 'ask'; rid: number; what: 'presets' }
+  | { op: 'ask'; rid: number; what: 'presetsSave'; text: string; stamp: string }
+  | { op: 'ask'; rid: number; what: 'presetTry'; text: string; preset: string; run: string }
   /// The dashboard's own requests of the tool, as the terminal viewer's: ready, show, and the steps
   /// to other battles and runs (`macViewerSteps`).
   | { op: 'viewer'; message: { type: 'ready' | 'show' | 'cmd'; v?: number; name?: string; show?: DashShow; args?: { name?: string } } };
@@ -849,7 +884,7 @@ export type ToMac =
   | { op: 'value'; id: number; value: unknown }
   | { op: 'child'; id: number; key: string; value: unknown }
   | { op: 'written'; rid: number; ok: boolean; key?: string | null; why?: string }
-  /// What was asked for: a Causes, or why there is none.
+  /// What was asked for (a Causes, a PresetsRead, a PresetsSaved, a PresetTried), or why there is none.
   | { op: 'answer'; rid: number; value?: unknown; why?: string }
   /// A frame of the tool's terminal viewer, as the dashboard program is sent it (the run's log among them).
   | { op: 'frame'; frame: SocketFrame | DashLog }

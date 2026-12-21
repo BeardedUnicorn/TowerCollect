@@ -23,7 +23,7 @@
 import { inviteKey, invitesPath, macLinkFile, socketPath } from '@towercollect/protocol';
 import type { Causes } from '@towercollect/protocol/causes';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -35,7 +35,8 @@ import { keepAwake, type Awake } from './awake.ts';
 import { LocalStore } from './localStore.ts';
 import { Log, colourful } from './log.ts';
 import { MacLink } from './macLink.ts';
-import { realMachine, toolIsBuilt } from './machine.ts';
+import { realMachine, toolBinary, toolIsBuilt } from './machine.ts';
+import { Presets } from './presets.ts';
 import { PhoneLink, named, notLetIn, restored, webConfig } from './phoneLink.ts';
 import { askedFor, someoneListens } from './rules.ts';
 import { fileKeep, keychain, type Keep } from './session.ts';
@@ -117,19 +118,35 @@ async function run(login: boolean) {
   });
   // What the Mac app is drawn from: the agent's own tree, on this Mac.
   const local = new LocalStore();
-  const mac = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged(), causes: (run, battle): Promise<Causes> => agent.causes(run, battle) });
+  const mac: MacLink = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged(), causes: (run, battle): Promise<Causes> => agent.causes(run, battle),
+    presets: new Presets({
+      repo, out: env.TOWER_REMOTE_OUT ?? `${repo}/out`, tool: () => toolBinary(repo), capturing: () => agent.capturing, folders: (run) => agent.foldersOf(run),
+      saved: (backup) => { log.event('agent', `the upgrade presets were saved from the Mac app${backup ? `; the file as it was is ${backup}` : ''}`); agent.tellPresets(); },
+    }) });
   const toldFile = `${support}/tournament-told.json`;
   const told = {
     read: (): unknown => { try { return JSON.parse(readFileSync(toldFile, 'utf8')); } catch { return null; } },
     write: (value: unknown) => { try { writeFileSync(toldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `what was told of the tournament was not kept: ${words(problem)}`); } },
   };
+  // What the player has asked to be kept (plans.ts): written whole, beside its place, and put there in one step.
+  const plansFile = `${support}/plans.json`;
+  const plans = {
+    read: (): unknown => { try { return JSON.parse(readFileSync(plansFile, 'utf8')); } catch { return null; } },
+    write: (value: unknown) => {
+      try {
+        writeFileSync(`${plansFile}.new`, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+        renameSync(`${plansFile}.new`, plansFile);
+      } catch (problem) { log.warn('agent', `the setups, the queue and the goal were not kept: ${words(problem)}`); }
+    },
+  };
   const machine = realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' });
-  const agent = new Agent({
+  const agent: Agent = new Agent({
     store: null,
     local,
     phoneLink,
     machine,
     told,
+    plans,
     log, socketFile, machineId: machineId(),
     terminal: mac.viewer,
     elsewhere(host) {

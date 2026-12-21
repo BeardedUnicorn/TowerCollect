@@ -200,8 +200,11 @@ export class FakeMachine implements Machine {
   gameOpened = 0;
   whyNoCapture: string | null = null;
   openGame() { this.gameOpened += 1; }
-  async switchCards(name: string) { return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
-  async switchWorkshop(name: string) { return { done: true, message: `the game is on the Workshop preset ${name}`, workshopPreset: name, presets: ['Farm', 'Dissonant'] }; }
+  /// What was switched, in its order; and why a switch is refused, by the preset's name.
+  switches: string[] = [];
+  refuses: Record<string, string> = {};
+  async switchCards(name: string) { this.switches.push(`cards ${name}`); if (this.refuses[name]) return { done: false, message: this.refuses[name], presets: [] }; return { done: true, message: `the game is on the card preset ${name}`, cardPreset: name, presets: ['Farm', 'Push'] }; }
+  async switchWorkshop(name: string) { this.switches.push(`workshop ${name}`); if (this.refuses[name]) return { done: false, message: this.refuses[name], presets: [] }; return { done: true, message: `the game is on the Workshop preset ${name}`, workshopPreset: name, presets: ['Farm', 'Dissonant'] }; }
 }
 
 /// A capture's status as the tool sends it. Swift's encoder leaves out a field that is nil: what
@@ -219,7 +222,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; told?: { read(): unknown; write(value: unknown): void }; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; told?: { read(): unknown; write(value: unknown): void }; plans?: { read(): unknown; write(value: unknown): void }; queueSettleMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];

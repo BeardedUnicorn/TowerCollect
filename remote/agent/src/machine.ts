@@ -101,7 +101,7 @@ export interface Places {
 }
 
 /// The capture tool as built: ./capture builds the release one. (TOWER_REMOTE_TOOL names another.)
-function toolBinary(repo: string): string | null {
+export function toolBinary(repo: string): string | null {
   const named = process.env.TOWER_REMOTE_TOOL;
   if (named) return named;
   return ['release', 'debug'].map((kind) => `${repo}/.build/${kind}/towercollect`).find((path) => existsSync(path)) ?? null;

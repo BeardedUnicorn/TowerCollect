@@ -7,8 +7,8 @@
 //
 // What the app may do over it: watch parts of the agent's tree (localStore.ts), add a command (as a
 // phone adds one to the database: the agent takes it as it takes theirs), ask the tool for views
-// as its terminal viewer (macViewer.ts), and ask for one battle's causes (causes.ts at the root). It is
-// sent the viewer's frames and the agent's log.
+// as its terminal viewer (macViewer.ts), ask for one battle's causes (causes.ts at the root), and read and
+// save the upgrade presets (presets.ts). It is sent the viewer's frames and the agent's log.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { branch, macDevice, macLinkVersion, type AgentLogLine, type FromMac, typ
 import type { LocalStore } from './localStore.ts';
 import type { Log, LogEntry } from './log.ts';
 import { MacViewer } from './macViewer.ts';
+import type { Presets } from './presets.ts';
 
 /// The pages that may connect: the Mac app (tauri://localhost, or http://tauri.localhost), and the
 /// app's dev server on this Mac. No Origin at all is a program, not a page: it still needs the token.
@@ -44,6 +45,8 @@ export interface MacLinkParts {
   changed?: () => void;
   /// Why a battle's figures went as they did: a Causes, or a rejection that says why there is none.
   causes?: (run: string, battle: number) => Promise<unknown>;
+  /// The player's upgrade presets, for the editor. The Mac app's alone: no command of a phone's comes to them.
+  presets?: Pick<Presets, 'read' | 'save' | 'try'>;
 }
 
 export class MacLink {
@@ -196,15 +199,25 @@ export class MacLink {
     }
   }
 
-  /// What the Mac app asks for of one battle. It names a run and a number and no place on the disk: the agent
-  /// looks the battle up among those it knows.
-  private async answer(client: Client, { rid, what, run, battle }: Extract<FromMac, { op: 'ask' }>) {
+  private async answer(client: Client, question: Extract<FromMac, { op: 'ask' }>) {
+    const { rid } = question;
     try {
-      if (what !== 'causes' || typeof run !== 'string' || typeof battle !== 'number' || !this.parts.causes) throw new Error('this agent does not know what was asked for');
-      this.send(client, { op: 'answer', rid, value: await this.parts.causes(run, battle) });
+      this.send(client, { op: 'answer', rid, value: await this.found(question) });
     } catch (problem) {
       this.send(client, { op: 'answer', rid, why: problem instanceof Error ? problem.message : String(problem) });
     }
+  }
+
+  /// What the Mac app asks for. It names a run, a battle's number or a preset, and no place on the disk: the
+  /// agent looks runs up among those it knows, and has the one presets file.
+  private async found(question: Extract<FromMac, { op: 'ask' }>): Promise<unknown> {
+    const { causes, presets } = this.parts;
+    const words = (...each: unknown[]) => each.every((one) => typeof one === 'string');
+    if (question.what === 'causes' && causes && words(question.run) && typeof question.battle === 'number') return causes(question.run, question.battle);
+    if (question.what === 'presets' && presets) return presets.read();
+    if (question.what === 'presetsSave' && presets && words(question.text, question.stamp)) return presets.save(question.text, question.stamp);
+    if (question.what === 'presetTry' && presets && words(question.text, question.preset, question.run)) return presets.try(question.text, question.preset, question.run);
+    throw new Error('this agent does not know what was asked for');
   }
 
   /// A command from the Mac app, added to the tree for the agent to take (agent.ts).

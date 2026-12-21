@@ -1,0 +1,129 @@
+// What the player has asked to be kept for the runs to come (since 2026-12-21): the saved start setups, the
+// queue of battles, a goal in coins, and which alerts are wanted. The agent keeps them, so the Mac app and
+// every phone show the same, and both apps and the agent reckon with them by what is here.
+
+import type { Account } from './account.ts';
+import type { Collect, CollectAsked, DissonantChoice, StartKind } from './protocol.ts';
+
+// MARK: - Setups and the queue
+
+/// A battle as it is to be started, with all it is played with. What is left out is left as it stands.
+export interface SetupStart {
+  kind: Exclude<StartKind, 'inHand'>;
+  tier?: number;
+  dissonant?: DissonantChoice;
+  /// The card preset and the Workshop preset set first, in the game.
+  cards?: string;
+  workshop?: string;
+  upgrades?: string;
+  speed?: number;
+  /// Auto-restart. In the queue it counts only for the entry a capture is started with: between two
+  /// entries the next one comes whatever it is, and after the last the run's own switch says.
+  on?: boolean;
+  collect?: CollectAsked;
+  without?: Collect[];
+  /// A tournament's: the most gems a ticket may cost. Never kept in the queue, which enters by the free one alone.
+  ticketGems?: number;
+}
+
+export interface StartSetup { id: string; name: string; start: SetupStart }
+export interface QueueEntry { id: string; start: SetupStart }
+
+/// The battles to come, in their order. `next` is the one the tool has been given already, by its id;
+/// `waiting` is why the queue stands still until Continue is pressed.
+export interface StartQueue { entries: QueueEntry[]; next?: string | null; waiting?: string | null }
+
+export const mostSetups = 24, mostQueued = 20, longestName = 40;
+
+const tabWords: Record<string, string> = { attack: 'Attack', defense: 'Defense', utility: 'Utility', weapons: 'UW' };
+
+/// A setup's battle in a few words: "Tier 9", "Dissonant Tier 7 · no Utility", "Tournament".
+export function battleOf(start: SetupStart): string {
+  if (start.kind === 'tournament') return 'Tournament';
+  if (start.kind === 'battle') return `Tier ${start.tier ?? '?'}`;
+  const tab = start.dissonant && tabWords[start.dissonant];
+  return `Dissonant Tier ${start.tier ?? '?'}${tab ? ` · no ${tab}` : ''}`;
+}
+
+/// What it is played with, where it says: "Farming cards", "Farm upgrades", "x5".
+export function playedWith(start: SetupStart): string[] {
+  return [
+    start.cards ? `${start.cards} cards` : null,
+    start.workshop ? `${start.workshop} Workshop` : null,
+    start.without?.includes('upgrades') ? 'no upgrades' : start.upgrades && start.upgrades !== 'auto' ? `${start.upgrades} upgrades` : null,
+    start.speed != null ? `x${start.speed}` : null,
+    start.collect === 'full' ? 'every wave filmed' : null,
+  ].filter((each): each is string => each !== null);
+}
+
+/// The queue in a line: "Next: Tier 9 · 2 more", or null with nothing in it.
+export function queueWords(queue: StartQueue | null | undefined): string | null {
+  const entries = queue?.entries ?? [];
+  if (entries.length === 0) return null;
+  return `Next: ${battleOf(entries[0].start)}${entries.length > 1 ? ` · ${entries.length - 1} more` : ''}`;
+}
+
+// MARK: - A goal
+
+/// Coins saved for something: what it is called, and how many.
+export interface Goal { name: string; coins: number; setAt: number }
+
+/// How a goal stands: the day it is likely reached, by a good stretch of days (`from`) and by a lean one
+/// (`to`), in milliseconds since 1970. `coins` and `part` (how much of it is there, 0 to 1) are this Mac's
+/// alone: with them a phone's database would say what is in hand, which it is never told.
+export interface GoalStanding { name: string; reached: boolean; from?: number | null; to?: number | null; coins?: number; part?: number }
+
+const day = 86_400_000;
+
+export function goalStanding(goal: Goal, account: Account | null): GoalStanding {
+  const have = account?.balances?.coins;
+  if (have === undefined || !account) return { name: goal.name, reached: false, from: null, to: null, coins: goal.coins };
+  const part = Math.min(1, Math.max(0, have / goal.coins));
+  if (have >= goal.coins) return { name: goal.name, reached: true, from: null, to: null, coins: goal.coins, part: 1 };
+  const [lean, good] = account.coinsPerDayBand ?? [account.coinsPerDay ?? 0, account.coinsPerDay ?? 0];
+  const at = (perDay: number) => (perDay > 0 ? Math.round(account.exportedAt + ((goal.coins - have) / perDay) * day) : null);
+  return { name: goal.name, reached: false, from: at(good), to: at(lean), coins: goal.coins, part };
+}
+
+/// A goal's standing as it may leave this Mac: its name and its days, and nothing of what is in hand.
+export function goalForPhones(goal: GoalStanding): GoalStanding {
+  return { name: goal.name, reached: goal.reached, from: goal.from ?? null, to: goal.to ?? null };
+}
+
+// MARK: - Alerts
+
+export type AlertKind = 'battle' | 'capture' | 'reading' | 'power' | 'labs' | 'tournament' | 'idle';
+export const alertRows: Array<{ id: AlertKind; label: string; hint: string }> = [
+  { id: 'battle', label: 'Battle ended', hint: 'Its tier, wave and coins' },
+  { id: 'capture', label: 'Capture stopped or stuck', hint: 'And when it is started again, or the queue waits' },
+  { id: 'reading', label: 'Text recognition', hint: 'When it goes out, and when it is back' },
+  { id: 'power', label: 'Battery and sleep', hint: 'The Mac is low, or slept while a battle was on' },
+  { id: 'labs', label: 'Labs and speed-ups', hint: 'A lab is done, or a speed-up is about to end' },
+  { id: 'tournament', label: 'Tournaments', hint: 'One is open and not entered, or waits for power' },
+  { id: 'idle', label: 'Idle tower', hint: 'No battle has been on for a while' },
+];
+
+/// The alerts wanted. `quiet` is a stretch of the day, in minutes after midnight by the Mac's clock, in which
+/// none is given but the urgent ones (the capture, the battery), and with `urgentToo` not those either.
+export interface AlertChoices { off: AlertKind[]; quiet: { from: number; to: number } | null; urgentToo: boolean }
+export const everyAlert: AlertChoices = { off: [], quiet: null, urgentToo: false };
+export const urgentAlerts: AlertKind[] = ['capture', 'power'];
+
+export function alertWanted(choices: AlertChoices | null | undefined, kind: AlertKind, at = new Date()): boolean {
+  if (!choices) return true;
+  if ((choices.off ?? []).includes(kind)) return false;
+  const quiet = choices.quiet;
+  if (!quiet || quiet.from === quiet.to) return true;
+  const now = at.getHours() * 60 + at.getMinutes();
+  // (A night goes over midnight: from 23:00 to 7:00 is after the one or before the other.)
+  const within = quiet.from < quiet.to ? now >= quiet.from && now < quiet.to : now >= quiet.from || now < quiet.to;
+  return !within || (urgentAlerts.includes(kind) && !choices.urgentToo);
+}
+
+/// Everything of these as the agent tells it, on the Mac and in the database.
+export interface PlansSaid {
+  setups?: StartSetup[] | null;
+  queue?: StartQueue | null;
+  goal?: GoalStanding | null;
+  alerts?: AlertChoices | null;
+}

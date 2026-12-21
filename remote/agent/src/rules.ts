@@ -30,6 +30,7 @@ import {
   type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
+import { alertRows, longestName, type AlertChoices, type AlertKind, type Goal, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { earnedBetween, earnedBy, gameLength, localMidnight } from '@towercollect/protocol/days';
 
 /// Splits what a socket gives into lines: a line may come in pieces, and several at once.
@@ -78,6 +79,13 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   when: (value) => value === 'next' || value === 'now',
   ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maxTicketGems,
   collect: (value) => value === 'auto' || value === 'full' || value === 'lean',
+  cards: (value) => typeof value === 'string',
+  workshop: (value) => typeof value === 'string',
+  setup: (value) => typeof value === 'object',
+  id: (value) => typeof value === 'string',
+  to: (value) => typeof value === 'number' && Number.isInteger(value),
+  goal: (value) => typeof value === 'object',
+  alerts: (value) => typeof value === 'object',
 };
 
 /// What is wrong with a command's arguments, or null. The tool cannot decode a command one of
@@ -253,6 +261,48 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
   const dissonant = kind === 'dissonant' ? dissonantAsked(args.dissonant ?? 'keep') : undefined;
   if (dissonant === null) return 'a Dissonant run disables attack, defense, utility or weapons';
   return { ...base, tier, speed, ...(dissonant ? { dissonant } : {}) };
+}
+
+/// A setup to be kept, or put in the queue: what of it is known, and nothing else of what was sent; or why it
+/// is none. It is held to what a start is held to, so that one kept is one that can be started.
+export function setupAsked(value: unknown): StartSetup | string {
+  const said = value as { id?: unknown; name?: unknown; start?: Record<string, unknown> } | null;
+  if (!said || typeof said !== 'object' || typeof said.start !== 'object' || said.start === null) return 'no setup was sent';
+  if (typeof said.id !== 'string' || !/^[\w-]{1,40}$/.test(said.id)) return 'the setup has no id';
+  const args = Object.fromEntries(Object.entries(said.start).filter(([, each]) => each !== null)) as CommandArgs;
+  const wrong = argsProblem(args);
+  if (wrong) return wrong;
+  if (args.kind !== 'battle' && args.kind !== 'dissonant' && args.kind !== 'tournament') return 'a setup is of a battle, a Dissonant run or a tournament';
+  const asked = startAsked('start', args);
+  if (typeof asked === 'string') return asked;
+  const name = (each: unknown) => (typeof each === 'string' && each.trim() !== '' ? each.trim().slice(0, 100) : undefined);
+  const start: SetupStart = {
+    kind: args.kind,
+    ...(asked.tier !== null ? { tier: asked.tier } : {}), ...(asked.dissonant ? { dissonant: asked.dissonant } : {}),
+    ...(name(args.cards) ? { cards: name(args.cards) } : {}), ...(name(args.workshop) ? { workshop: name(args.workshop) } : {}), ...(name(args.upgrades) ? { upgrades: name(args.upgrades) } : {}),
+    ...(asked.speed !== null ? { speed: asked.speed } : {}), ...(args.on !== undefined ? { on: args.on } : {}), ...(asked.collect ? { collect: asked.collect } : {}),
+    ...(args.without ? { without: asked.without } : {}), ...(asked.ticketGems ? { ticketGems: asked.ticketGems } : {}),
+  };
+  return { id: said.id, name: (name(said.name) ?? '').slice(0, longestName), start };
+}
+
+/// A goal as it was asked for, or why it is none.
+export function goalAsked(value: unknown, now: number): Goal | string {
+  const said = value as { name?: unknown; coins?: unknown } | null;
+  if (typeof said?.coins !== 'number' || !Number.isFinite(said.coins) || said.coins <= 0) return 'a goal is a number of coins';
+  const name = typeof said.name === 'string' ? said.name.trim().slice(0, longestName) : '';
+  return { name: name || 'Coins', coins: said.coins, setAt: now };
+}
+
+/// The alerts wanted, as they were asked for, or null for what could not be them.
+export function alertsAsked(value: unknown): AlertChoices | null {
+  const said = value as { off?: unknown; quiet?: { from?: unknown; to?: unknown } | null; urgentToo?: unknown } | null;
+  if (!said || typeof said !== 'object') return null;
+  const minute = (each: unknown): each is number => typeof each === 'number' && Number.isInteger(each) && each >= 0 && each < 1440;
+  const off = Array.isArray(said.off) ? said.off : [];
+  const quiet = said.quiet && minute(said.quiet.from) && minute(said.quiet.to) ? { from: said.quiet.from, to: said.quiet.to } : null;
+  if (said.quiet && !quiet) return null;
+  return { off: alertRows.map((row) => row.id).filter((id: AlertKind) => off.includes(id)), quiet, urgentToo: said.urgentToo === true };
 }
 
 /// The arguments `./capture` is started with. With a tier: a run on it, started from the main
