@@ -273,7 +273,7 @@ export function Live({ go }: { go: (tab: 'start') => void }) {
       )}
 
       <Labs account={data.catalog?.account} now={Date.now()} />
-      <NextMoves account={data.catalog?.account} />
+      <NextMoves account={data.catalog?.account} standing={data.catalog?.tournament} />
     </div>
   );
 }

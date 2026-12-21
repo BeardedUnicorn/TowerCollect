@@ -36,7 +36,7 @@ const madeUpCatalog: Catalog = {
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   tournamentEntry: false,
   account: {
-    exportedAt: now - 120_000, coinsPerDay: 10.7e9, hoursPerDay: 20.3,
+    exportedAt: now - 120_000, coinsPerDay: 10.7e9, coinsPerDayBand: [6.1e9, 13.8e9], hoursPerDay: 18.7, hoursOverDays: 5,
     labs: [
       { slot: 1, name: 'Golden Tower Bonus', level: 18, endsAt: now + 54 * 3600_000, keptEndsAt: now + 33 * 3600_000, boost: 2, boostEndsAt: now + 12 * 3600_000 },
       { slot: 2, name: 'Coins / Kill Bonus', level: 69, endsAt: now + 156 * 3600_000, keptEndsAt: now + 64 * 3600_000, boost: 2, boostEndsAt: now + 11 * 3600_000 },
@@ -63,7 +63,18 @@ const madeUpCatalog: Catalog = {
     ],
     sdkBehind: true,
     nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 55e9, gain: 2.5e9, paybackDays: 22, paybackDaysAtMost: 44, covered: true, afterLab: 'Workshop Enhancements', first: ['more than 50B spent on other Utility enhancements'] }],
-    boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521 },
+    boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521, earnedLow: 38_305, leanSlots: [2, 2, 3, 2, 2].map((boost, index) => ({ slot: index + 1, boost })) },
+    weapons: [
+      { name: 'Death Wave', stats: [{ name: 'Damage', level: 1, stones: 5 }, { name: 'Quantity', level: 2, stones: 500 }, { name: 'Cooldown', level: 4, stones: 56 }] },
+      { name: 'Golden Tower', stats: [{ name: 'Multiplier', level: 11, stones: 138 }, { name: 'Duration', level: 7, stones: 59 }, { name: 'Cooldown', level: 4, stones: 64 }] },
+    ],
+    leagues: [
+      { name: 'Gold', up: { to: 'Platinum', rank: 4 }, prizes: [[1, 1, 80, 300], [2, 2, 70, 250], [3, 4, 60, 200], [5, 6, 40, 150], [7, 8, 30, 125], [9, 10, 28, 100], [11, 12, 26, 90], [13, 15, 24, 80], [16, 22, 22, 70], [23, 30, 20, 50]].map(([from, to, stones, gems]) => ({ from, to, stones, gems })) },
+    ],
+    unranked: [
+      { name: 'Module slot levels', why: 'no model here turns a module slot level into coins per day' },
+      { name: 'Workshop unlocks, such as the Wall', why: 'the wave survival model does not read the Wall, so its extra waves cannot be priced' },
+    ],
     dissonant: [
       { tier: 1, tab: 'attack', wave: 2113, boost: 1.89, rows: [{ wave: 2500, gain: 0.17 }, { wave: 3000, gain: 0.4 }, { wave: 3500, gain: 0.66 }] },
       { tier: 1, tab: 'defense', wave: 0, boost: 1, rows: [{ wave: 1000, gain: 0.24 }, { wave: 1500, gain: 0.49 }, { wave: 2000, gain: 0.8 }] },

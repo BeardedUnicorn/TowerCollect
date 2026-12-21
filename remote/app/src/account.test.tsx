@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { boostNews, forPhones, labNews, type Account } from '@towercollect/protocol/account';
-import { DissonantWorth, Labs, labsStand, left, Moves, NextMoves } from './account';
+import { DissonantWorth, Labs, labsStand, left, Moves, NextMoves, Unlocks } from './account';
 import { comingUp, dayAhead } from './upcoming';
 
 afterEach(cleanup);
@@ -176,9 +176,9 @@ test('a lab done, and a slot that stands idle, are told with what is worth most 
   const before: Account = { exportedAt: now - hour, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: now - 1000 }] };
   const plan = [{ slot: 1, name: 'Death Wave Coin Bonus', level: 14, startsAt: now, endsAt: now + 58 * hour, coins: 1.32e9, paybackDays: 2.8 }];
   expect(labNews(before, { exportedAt: now, labs: [{ slot: 1 }], labPlan: plan })[0].body)
-    .toBe('Damage 5 is done. Slot 1 stands idle. Worth most there: Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes.');
+    .toBe('Damage 5 is done. Slot 1 stands idle. Worth most there: Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes; it cannot be undone.');
   expect(labNews(before, { exportedAt: now, labs: [{ slot: 1, name: 'Damage', level: 6 }], labPlan: plan })[0].body)
-    .toBe('Damage 5 is done. Slot 1 goes on with Damage 6. After that, worth most there: Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes.');
+    .toBe('Damage 5 is done. Slot 1 goes on with Damage 6. After that, worth most there: Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes; it cannot be undone.');
 });
 
 test('what is coming up is in the order it comes, for seven days, and without what is past', () => {
@@ -186,9 +186,9 @@ test('what is coming up is in the order it comes, for seven days, and without wh
   const coming = comingUp({ account: planned, battle, standing: { league: 'Platinum' }, now });
   expect(coming.map((each) => each.at)).toEqual([...coming.map((each) => each.at)].sort((a, b) => a - b));
   // What waits to be done now stands before all that has a time.
-  expect(coming[0]).toMatchObject({ kind: 'idle', due: true, title: 'Lab slot 4 stands idle', detail: 'worth most there: Death Wave Coin Bonus 14: have 1.32B coins ready, paid back within a day of finishing' });
+  expect(coming[0]).toMatchObject({ kind: 'idle', due: true, title: 'Lab slot 4 stands idle', detail: 'worth most there: Death Wave Coin Bonus 14: have 1.32B coins ready, paid back within a day of finishing; it cannot be undone' });
   expect(coming[1]).toMatchObject({ kind: 'battle', title: 'Tier 7 battle ends', about: true });
-  expect(coming.find((each) => each.title === 'Golden Tower Bonus 18 is done')?.detail).toBe('then Golden Tower Bonus 19: have 5.97B coins ready, paid back 6 days after it finishes');
+  expect(coming.find((each) => each.title === 'Golden Tower Bonus 18 is done')?.detail).toBe('then Golden Tower Bonus 19: have 5.97B coins ready, paid back 6 days after it finishes; it cannot be undone');
   // A slot with no quick lab left for it is said in the words it has under Labs; one nothing is known of, only to be free.
   expect(coming.find((each) => each.title === 'Golden Tower Duration 20 is done')?.detail).toBe('slot 3 is free: no lab is left for it that pays back in coins within 30 days');
   const unplanned = { ...planned, labPlan: undefined };
@@ -231,7 +231,7 @@ test('a lab is said to be done with its speed-ups kept up, and when it would be 
 test('where no lab that pays back in coins is left, Labs Speed is said for what it does', () => {
   const plan = [{ slot: 1, name: 'Labs Speed', level: 58, startsAt: now, endsAt: now + 90 * hour, coins: 3_133_480, faster: 0.0093 }];
   expect(labNews(null, { exportedAt: now, labs: [{ slot: 1 }], labPlan: plan })[0].body)
-    .toBe('Lab slot 1 has nothing in it. Worth most there: Labs Speed 58, 3.13M coins, makes every lab 0.9% faster, which nobody has worked out in coins.');
+    .toBe('Lab slot 1 has nothing in it. Worth most there: Labs Speed 58, 3.13M coins, makes every lab 0.9% faster, which nobody has worked out in coins; it cannot be undone.');
 });
 
 test('a buy says what it waits for, between what days it pays back, and comes first where it adds most', () => {
@@ -255,4 +255,61 @@ test('a buy says what it waits for, between what days it pays back, and comes fi
   // Folded, the moves name a lab that can be begun.
   rerender(<NextMoves account={moves} />);
   expect(screen.getByRole('button', { name: /^Next moves/ }).textContent).toContain('Death Wave Coin Bonus 14');
+});
+
+test('a lab is said to be for good wherever it is named to be begun', () => {
+  const { container } = render(<Labs account={planned} now={now} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Labs/ }));
+  const lines = [...container.querySelectorAll('.then')].map((each) => each.textContent!).filter((each) => /^(then|worth most here)/.test(each));
+  expect(lines).toHaveLength(3);
+  for (const line of lines) expect(line).toMatch(/cannot be undone$/);
+});
+
+test('the paybacks say what they were reckoned with, and how far apart the runs behind it are', () => {
+  const moves: Account = { exportedAt: now, nextLabs: account.nextLabs, coinsPerDay: 128.5e9, hoursPerDay: 18.7 };
+  const { container, rerender } = render(<Moves account={{ ...moves, hoursOverDays: 5, coinsPerDayBand: [61.2e9, 138.2e9] }} now={now} />);
+  expect(container.textContent).toContain('at 128.50B coins a day, by your middle run and 18.7 hours of battle a day (over the last 5 days).');
+  expect(container.textContent).toContain('A lean run (one in four) makes under 61.20B a day, and a good one (one in four) over 138.20B');
+  // From an agent of before, which counted the last day and sent no band.
+  rerender(<Moves account={moves} now={now} />);
+  expect(container.textContent).toContain("as earned in the last day's 18.7 hours of battle.");
+  expect(container.textContent).not.toContain('A lean run');
+});
+
+test('speed-ups that a lean run does not pay for are said to be that near', () => {
+  const slots = (boosts: number[]) => boosts.map((boost, index) => ({ slot: index + 1, boost }));
+  const boosts = { slots: slots([2, 3]), cellsADay: 83_040, earned: 84_161, earnedLow: 38_400, leanSlots: slots([2, 2]) };
+  const { container, rerender } = render(<Moves account={{ exportedAt: now, boosts }} now={now} />);
+  expect(container.textContent).toContain('A lean run (one in four) makes under 38.40K a day, which keeps up only x2 in slot 1, x2 in slot 2.');
+  rerender(<Moves account={{ exportedAt: now, boosts: { ...boosts, earnedLow: 90_000 } }} now={now} />);
+  expect(container.textContent).not.toContain('A lean run');
+});
+
+test('what has no worth worked out is named, with why', () => {
+  render(<Moves account={{ exportedAt: now, nextLabs: account.nextLabs, unranked: [{ name: 'Module slot levels', why: 'no model here' }] }} now={now} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Not ranked/ }));
+  expect(screen.getByText('Module slot levels').parentElement!.textContent).toContain('no model here');
+});
+
+test('the stones have what they buy, and on the Mac how many tournaments the next weapon is away', () => {
+  const gold = { name: 'Gold', prizes: [{ from: 1, to: 30, stones: 50, gems: 100 }] };
+  const standing = { league: 'Gold', results: [{ number: 1, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 700, rank: 9 }, { number: 2, date: '2026-12-12T00:00:00.000Z', league: 'Gold', wave: 800, rank: 8 }] };
+  const with_: Account = { ...planned, leagues: [gold], weapons: [{ name: 'Golden Tower', stats: [{ name: 'Cooldown', level: 4, stones: 64 }] }] };
+  const { container, rerender } = render(<Unlocks account={with_} standing={standing} />);
+  // 1,750 less the 669 in hand, at 50 a tournament.
+  expect(container.textContent).toContain("about 22 more tournaments, at what your last 2 paid (50 stones each)");
+  fireEvent.click(screen.getByRole('button', { name: /^Weapon levels/ }));
+  expect(container.textContent).toContain('Cooldown to level 4: 64');
+  expect(container.textContent).toContain('A level cannot be undone');
+  // On a phone it would say how many stones there are.
+  rerender(<Unlocks account={forPhones(with_)} standing={standing} />);
+  expect(container.textContent).not.toContain('more tournaments');
+});
+
+test('all that is in hand is said on the Mac, and none of it on a phone', () => {
+  const rich: Account = { exportedAt: now, nextLabs: account.nextLabs, balances: { coins: 101.9e9, cells: 44_325, stones: 179, gems: 470, medals: 28, bits: 139, keys: 0 } };
+  const { container, rerender } = render(<Moves account={rich} now={now} />);
+  expect(container.textContent).toContain('In hand: 101.90B coins, 44.33K cells, 179 stones, 470 gems, 28 medals, 139 bits, 0 keys.');
+  rerender(<Moves account={forPhones(rich)} now={now} />);
+  expect(container.textContent).not.toContain('In hand');
 });

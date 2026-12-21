@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LAB_RESEARCH_SLUG_TO_INDEX } from '@beardedunicorn/thetowersdk';
 import { labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics';
 import { planSpendingFromSave } from '@beardedunicorn/thetowersdk/save';
-import { accountOf, buyOf, nextLabsOf, planOf } from '../../../account.ts';
+import { accountOf, buyOf, nextLabsOf, planOf, unrankedOf } from '../../../account.ts';
 
 const at = Date.parse('2026-12-17T17:00:00.000Z'), hour = 3_600_000;
 const levels = (given: Record<number, number>) => Array.from({ length: 260 }, (_, index) => given[index] ?? 0);
@@ -120,4 +120,25 @@ test('the slots are planned with the speed-ups bought again, and Labs Speed goes
   assert.ok(!plan.some((each) => each.name.startsWith('Gold Bot')));
   // With no speed-ups known to be kept up, no time is said to be of them.
   assert.equal(planOf(save, { labQueue, boostPolicy: null }).keptUp.size, 0);
+});
+
+test('the hours a day are counted over the days the runs go back, and not over a week they do not cover', () => {
+  // Four runs of six hours, one a day: six hours a day, where a week's seven days would have it at three and a half.
+  const battleHistory = [0, 1, 2, 3].map((day) => ({ battleDate: new Date(at - (day * 24 + 1) * hour).toISOString(), gameTime: 72_000, realTime: 21_600, isTournament: false, tier: 7, wave: 3000, killedBy: 8, coinsEarned: 40e9, cellsEarned: 2400 }));
+  const account = accountOf({ ...root(), battleHistory })!;
+  assert.ok(account.hoursPerDay! > 5.5 && account.hoursPerDay! < 8.5, String(account.hoursPerDay));
+  assert.ok(account.hoursOverDays! < 4.5, String(account.hoursOverDays));
+  const [low, high] = account.coinsPerDayBand!;
+  assert.ok(low <= account.coinsPerDay! && account.coinsPerDay! <= high);
+});
+
+test('what was not ranked leaves out what cannot be bought, and what is said elsewhere', () => {
+  const of = (candidate: string, reason: string) => ({ candidate, reason });
+  assert.deepEqual(unrankedOf([
+    of('Golden Tower Duration', 'already at its last level'), of('Dissonant run', 'no wave given'), of('Module slot levels', 'no model'),
+    of('Standard Perks Bonus', 'its prerequisite is not met: perks are off, or neither is marked as taken'),
+  ]), [
+    { name: 'Module slot levels', why: 'no model' },
+    { name: 'Standard Perks Bonus', why: 'it goes by the perks a run takes, which this reckoning leaves out' },
+  ]);
 });

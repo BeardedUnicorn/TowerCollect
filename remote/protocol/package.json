@@ -5,5 +5,5 @@
   "type": "module",
   "main": "protocol.ts",
   "types": "protocol.ts",
-  "exports": { ".": "./protocol.ts", "./days": "./days.ts", "./outage": "./outage.ts", "./sleep": "./sleep.ts", "./idle": "./idle.ts", "./account": "./account.ts", "./changes": "./changes.ts", "./builds": "./builds.ts", "./causes": "./causes.ts", "./figures": "./figures.ts", "./tournament": "./tournament.ts" }
+  "exports": { ".": "./protocol.ts", "./days": "./days.ts", "./outage": "./outage.ts", "./sleep": "./sleep.ts", "./idle": "./idle.ts", "./account": "./account.ts", "./changes": "./changes.ts", "./builds": "./builds.ts", "./causes": "./causes.ts", "./figures": "./figures.ts", "./tournament": "./tournament.ts", "./stakes": "./stakes.ts" }
 }

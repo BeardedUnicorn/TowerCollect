@@ -3,7 +3,7 @@
 // now, a lab slot that stands idle. From the game's export and the history,
 // with nothing drawn here, for the Mac's Upcoming screen.
 
-import { doneAt, noLabLeft, worthWords, type Account, type AccountLab, type AccountPlannedLab } from '@towercollect/protocol/account';
+import { doneAt, forGood, noLabLeft, worthWords, type Account, type AccountLab, type AccountPlannedLab } from '@towercollect/protocol/account';
 import { clockOf } from '@towercollect/protocol/idle';
 import { tournamentNow } from '@towercollect/protocol/tournament';
 import { nextTournamentOpening, type TournamentStanding } from '@towercollect/protocol';
@@ -23,7 +23,7 @@ export interface BattleEnding { words: string; leftMs: number; wave: number; bat
 /// The slots with nothing in them, which is what the screen's mark in the header says.
 export const idleSlots = (account: Account | null | undefined): AccountLab[] => (account?.labs ?? []).filter((lab) => !lab.name);
 
-const planWords = (plan: AccountPlannedLab) => `${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${worthWords(plan)}`;
+const planWords = (plan: AccountPlannedLab) => `${plan.name} ${plan.level}: have ${figure(plan.coins)} coins ready, ${worthWords(plan)}; it ${forGood}`;
 
 /// When a lab is done if its speed-ups are let end, where that is not what is said already.
 export function lapsedWords(lab: AccountLab, now: number): string | null {

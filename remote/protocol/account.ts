@@ -75,7 +75,29 @@ export interface AccountBuy { name: string; coins: number; gain: number; payback
 
 /// The speed-up each slot can be kept at by the cells the account earns, what that costs a day, and the
 /// cells a day it was set against. By the wiki's prices: none is read in the game.
-export interface AccountBoosts { slots: Array<{ slot: number; boost: number }>; cellsADay: number; earned: number }
+///
+/// `earned` is by the middle run of the latest ones. `earnedLow` is by a lean one (a quarter of them earn less), and
+/// `leanSlots` is what that keeps up. (Both since 2026-12-21: that day's speed-ups took 83,040 of the 84,161 cells
+/// the middle run makes a day, and were said to be kept up. By a lean run it is 38,305.)
+export interface AccountBoosts {
+  slots: Array<{ slot: number; boost: number }>; cellsADay: number; earned: number;
+  earnedLow?: number; leanSlots?: Array<{ slot: number; boost: number }>;
+}
+
+/// An ultimate weapon the account has, and what the next level of each of its stats costs in stones.
+export interface AccountWeapon { name: string; stats: Array<{ name: string; level: number; stones: number }> }
+
+/// A tournament league: the last rank that goes up from it and the first that goes down, where any does, and what
+/// each rank is paid.
+export interface AccountLeague {
+  name: string;
+  up?: { to: string; rank: number };
+  down?: { to: string; rank: number };
+  prizes: Array<{ from: number; to: number; stones: number; gems: number; keys?: number }>;
+}
+
+/// Something TheTowerSDK has no worth for, and why, in its words.
+export interface AccountUnranked { name: string; why: string }
 
 export interface Account {
   /// When the game wrote the export it was read from.
@@ -85,17 +107,25 @@ export interface Account {
   nextLabs?: AccountNextLab[];
   /// Coins the account makes a day at the hours it runs: what the figures above were reckoned with.
   coinsPerDay?: number;
-  /// The hours a day of battle that is reckoned at: the last day's.
+  /// The same by a lean run and by a good one: a quarter of the latest runs earn less than the first, and a quarter
+  /// more than the second.
+  coinsPerDayBand?: [number, number];
+  /// The hours a day of battle that is reckoned at, and over how many days they were counted (up to a week; absent
+  /// from an agent of before 2026-12-21, which counted the last day).
   hoursPerDay?: number;
+  hoursOverDays?: number;
   nextBuys?: AccountBuy[];
   /// What is worth most in each slot as it comes free, for the slots that do within two weeks.
   labPlan?: AccountPlannedLab[];
   unlocks?: AccountUnlock[];
+  weapons?: AccountWeapon[];
+  leagues?: AccountLeague[];
+  unranked?: AccountUnranked[];
   /// The game is of a build newer than any TheTowerSDK was checked against: its prices may have changed.
   sdkBehind?: boolean;
   boosts?: AccountBoosts;
-  /// The coins, cells and stones in hand. This Mac's alone: `forPhones` takes them out.
-  balances?: { coins: number; cells: number; stones?: number };
+  /// What is in hand. This Mac's alone: `forPhones` takes it out.
+  balances?: { coins: number; cells: number; stones?: number; gems?: number; medals?: number; bits?: number; keys?: number };
 }
 
 /// How soon a lab has made up for its coins. It is counted from when the level is done (its coins over what
@@ -113,6 +143,10 @@ export function doneAt(lab: AccountLab, now: number): number | undefined {
   return lab.keptEndsAt != null && lab.keptEndsAt > now ? lab.keptEndsAt : lab.endsAt;
 }
 
+/// Said wherever a lab is named to be begun: until 2026-12-21 only the Next moves said it, and not the plan,
+/// Upcoming or the alerts.
+export const forGood = 'cannot be undone';
+
 /// What a planned lab is good for: how soon it is paid back or, of Labs Speed, what it does.
 export function worthWords(plan: AccountPlannedLab): string {
   return plan.faster != null ? `makes every lab ${Number((plan.faster * 100).toFixed(1))}% faster, which nobody has worked out in coins` : paybackWords(plan.paybackDays);
@@ -129,7 +163,7 @@ export function noLabLeft(account: Account, lab: AccountLab): string | null {
 }
 
 /// A lab of the plan in a line: "Death Wave Coin Bonus 14, 1.32B coins, paid back 3 days after it finishes".
-const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${worthWords(lab)}`;
+const plannedWords = (lab: AccountPlannedLab) => `${lab.name} ${lab.level}, ${figure(lab.coins)} coins, ${worthWords(lab)}; it ${forGood}`;
 
 /// The account as it may leave this Mac: without what is in hand (the player's choice of 2026-12-17).
 /// Everything that goes to the database goes through here.

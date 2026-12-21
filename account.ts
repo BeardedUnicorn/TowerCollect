@@ -10,31 +10,36 @@
  *
  * It reads the export and nothing else, and writes nothing.
  *
- * The coins, cells and stones in hand are said only when asked for (`--in-hand`): an agent of before
+ * The coins, cells, stones and the rest in hand are said only when asked for (`--in-hand`): an agent of before
  * 2026-12-17 runs this file too when it is pulled under it, and sends the database all it is told.
  *
  *   tsx account.ts [--in-hand] [export.json]
  */
 import { readFileSync } from 'node:fs'
 
-import { MILESTONE_WAVES } from '@beardedunicorn/thetowersdk/data'
-import { dissonantBoostOfType, labCoinCostToReachLevel, labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics'
+import { getTournamentRewardsForLeague, MILESTONE_WAVES, TOURNAMENT_PROMOTION_RULES } from '@beardedunicorn/thetowersdk/data'
+import { dissonantBoostOfType, labCoinCostToReachLevel, labDurationDaysToReachLevel, ultimateWeaponStats, ultimateWeaponStoneCost } from '@beardedunicorn/thetowersdk/mechanics'
 import { decodePlayerInfoSaveBytes, findToolExport } from '@beardedunicorn/thetowersdk/node'
 import {
-  planSpendingFromSave,
+  checkCoinModelFromSave,
+  forecastIncomeFromSave,
+  planCellBudgetFromSave,
   priceDissonancePaybackFromSave,
+  rankSpendsFromSave,
   readDissonanceBoostWavesByType,
   readExportInfoFromSaveRoot,
   readLabLevelsBySlugFromSaveRoot,
   readLabsFromSaveRoot,
   readMilestonesFromSaveRoot,
+  readTournamentsFromSaveRoot,
   readUltimateWeaponsFromSaveRoot,
   readWorkshopUnlocksFromSaveRoot,
   readCurrenciesFromSaveRoot,
   scheduleLabsFromSave,
+  UW_SAVE_SLOT_WEAPON_NAMES,
 } from '@beardedunicorn/thetowersdk/save'
 
-import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountNextLab, type AccountPlannedLab, type AccountUnlock } from './remote/protocol/account.ts'
+import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountLeague, type AccountNextLab, type AccountPlannedLab, type AccountUnlock, type AccountUnranked, type AccountWeapon } from './remote/protocol/account.ts'
 
 /** The tabs as a start names them, and as the SDK does. */
 const tabs = [['attack', 'attack'], ['defense', 'defense'], ['utility', 'utility'], ['weapons', 'uw']] as const
@@ -66,10 +71,11 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
     })
   }
 
+  const made = spendingOf(root)
   const levels = readLabLevelsBySlugFromSaveRoot(root)
   const bests = readDissonanceBoostWavesByType(root)
   if (bests) {
-    const farmed = priceDissonancePaybackFromSave({ save: root, waves })
+    const farmed = priceDissonancePaybackFromSave({ save: root, waves, ...(made ? { forecast: made.forecast } : {}) })
     const dissonant: AccountDissonant[] = []
     for (const [tab, type] of tabs) {
       const all = bests[type]
@@ -89,35 +95,80 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
     if (dissonant.length > 0) account.dissonant = dissonant
   }
 
-  const made = planSpendingFromSave({ save: root, includeSurvival: false, ...(timeZone ? { timeZone } : {}) })
-  const inHand = made?.coins
+  const inHand = made?.forecast.coins
   const next = nextLabsOf(made?.labQueue ?? [], inHand ?? undefined)
   if (next.length > 0) account.nextLabs = next
   const buys = (made?.coinQueue ?? []).filter((each) => each.gainPerDay.likely > 0).map((each) => buyOf(each, made?.warnings ?? [], root, account.labs ?? [], inHand ?? undefined))
   if (buys.length > 0) account.nextBuys = buys
   if (made) {
-    const { plan, keptUp } = planOf(root, made)
+    const { plan, keptUp } = planOf(root, made, timeZone)
     if (plan.length > 0) account.labPlan = plan
     for (const lab of account.labs ?? []) {
       const at = keptUp.get(lab.slot)
       if (lab.endsAt != null && at != null && at < lab.endsAt - 5 * 60_000) lab.keptEndsAt = at
     }
   }
-  const stones = readCurrenciesFromSaveRoot(root)?.balances.stones
+  const unranked = made ? [...unrankedOf(made.notRanked), { name: 'Workshop survival levels', why: 'reckoning the waves they add takes a minute of this Mac at work, with a capture running' }] : []
+  if (unranked.length > 0) account.unranked = unranked
+  const { stones, gems, medals, bits, keys } = readCurrenciesFromSaveRoot(root)?.balances ?? {}
   const unlocks = unlocksOf(root, inHand ?? undefined, stones)
   if (unlocks.length > 0) account.unlocks = unlocks
+  const weapons = weaponsOf(root)
+  if (weapons.length > 0) account.weapons = weapons
+  const leagues = leaguesOf(root)
+  if (leagues.length > 0) account.leagues = leagues
   const kept = made?.boostPolicy
   if (kept && kept.policy.length > 0) {
-    account.boosts = { slots: kept.policy.map((each) => ({ slot: each.slot + 1, boost: each.multiplier })), cellsADay: Math.round(kept.cellsPerDay), earned: Math.round(kept.income.median) }
+    const slots = (policy: typeof kept.policy) => policy.map((each) => ({ slot: each.slot + 1, boost: each.multiplier }))
+    account.boosts = {
+      slots: slots(kept.policy), cellsADay: Math.round(kept.cellsPerDay), earned: Math.round(kept.income.median),
+      earnedLow: Math.round(kept.income.p25), ...(made.leanPolicy ? { leanSlots: slots(made.leanPolicy) } : {}),
+    }
   }
-  const perDay = made?.forecast?.coinsPerDay?.median
-  if (perDay) account.coinsPerDay = Math.round(perDay)
-  if (perDay && made?.forecast?.hoursPerDay) account.hoursPerDay = round(made.forecast.hoursPerDay, 1)
-  if (inHand != null && made?.cells != null) account.balances = { coins: Math.round(inHand), cells: Math.round(made.cells), ...(stones != null ? { stones: Math.round(stones) } : {}) }
+  const perDay = made?.forecast.coinsPerDay
+  if (made && perDay?.median) {
+    account.coinsPerDay = Math.round(perDay.median)
+    account.coinsPerDayBand = [Math.round(perDay.p25), Math.round(perDay.p75)]
+    if (made.forecast.hoursPerDay) account.hoursPerDay = round(made.forecast.hoursPerDay, 1)
+    account.hoursOverDays = round(made.days, 1)
+  }
+  if (inHand != null && made?.forecast.cells != null) {
+    const more = Object.entries({ stones, gems, medals, bits, keys }).filter((each): each is [string, number] => each[1] != null).map(([name, value]) => [name, Math.round(value)])
+    account.balances = { coins: Math.round(inHand), cells: Math.round(made.forecast.cells), ...Object.fromEntries(more) }
+  }
   return account
 }
 
-type Made = NonNullable<ReturnType<typeof planSpendingFromSave>>
+/** The hours a day are counted over the last week, or the days the export's runs go back where that is less. */
+const mostDays = 7
+
+/** What the account earns, and what is worth buying with it: TheTowerSDK's planner in its parts, with the
+ * hours a day of battle counted over more than the last day.
+ *
+ * `planSpendingFromSave` does the same by the last day alone, which one night with the game closed halves. And its own
+ * figure over a week is not to be used: it is over seven days whatever the runs cover, and an export keeps
+ * thirty. Those of 2026-12-21 went back 4.95 days, and it said 13.2 hours a day of an account that had run 18.7. */
+export function spendingOf(root: Record<string, unknown>) {
+  const first = forecastIncomeFromSave({ save: root })
+  if (!first) return null
+  const days = Math.min(mostDays, Math.max(1, first.uptime.at(-1)?.days ?? 1))
+  const forecast = forecastIncomeFromSave({ save: root, uptimeDays: days }) ?? first
+  const coinModel = checkCoinModelFromSave({ save: root })
+  // (The Workshop's survival levels are left out: fitting them takes a minute, with a capture running.)
+  const ranking = rankSpendsFromSave({
+    save: root, forecast, coinModel, passThrough: coinModel?.passThrough ?? 1, include: ['lab', 'enhancement', 'module', 'unlock', 'dissonant-run'],
+  })
+  const budget = (cellsPerDay: typeof forecast.cellsPerDay) => planCellBudgetFromSave({ save: root, forecast: { ...forecast, cellsPerDay }, labValues: ranking?.runningGainPerSlotHour })
+  const low = forecast.cellsPerDay?.p25
+  return {
+    days, forecast, labQueue: ranking?.labQueue ?? [], coinQueue: ranking?.coinQueue ?? [], notRanked: ranking?.notRanked ?? [], warnings: ranking?.warnings ?? [],
+    boostPolicy: budget(forecast.cellsPerDay),
+    // What the cells of a lean run keep up: a quarter of them earn less.
+    leanPolicy: low == null ? null : budget({ p25: low, median: low, p75: low })?.policy ?? null,
+  }
+}
+
+type Made = NonNullable<ReturnType<typeof spendingOf>>
 
 /** The labs worth most next, as the SDK ranks them. Its slot hours are at the account's lab speed already: until
  * 2026-12-18 they were divided by it once more, and Spotlight Coin Bonus 19, which takes 288 hours, stood at 123. */
@@ -168,13 +219,13 @@ function claimed(root: Record<string, unknown>, warning: string): boolean {
  *
  * Last in the queue is the next level of Labs Speed: nobody has worked it out in coins, so it goes only where
  * no lab that has been is left. */
-export function planOf(root: Record<string, unknown>, made: Pick<Made, 'labQueue'> & { boostPolicy: { policy: Array<{ slot: number; multiplier: number }> } | null }): { plan: AccountPlannedLab[]; keptUp: Map<number, number> } {
+export function planOf(root: Record<string, unknown>, made: Pick<Made, 'labQueue'> & { boostPolicy: { policy: Array<{ slot: number; multiplier: number }> } | null }, timeZone?: string): { plan: AccountPlannedLab[]; keptUp: Map<number, number> } {
   const ranked = made.labQueue.flatMap((each) => (each.lab && each.toLevel != null ? [{ ...each, lab: each.lab, toLevel: each.toLevel }] : []))
   const queue = ranked.filter((each) => each.gainPerDay.likely > 0 && each.paybackDays != null && each.paybackDays <= slowDays)
   const speed = labsSpeedOf(root)
   const policy = made.boostPolicy?.policy ?? []
   const schedule = scheduleLabsFromSave({
-    save: root, horizonDays: 14, labQueue: [...queue.map(({ lab, toLevel }) => ({ lab, toLevel })), ...(speed ? [{ lab: speed.lab, toLevel: speed.level }] : [])],
+    save: root, horizonDays: 14, ...(timeZone ? { timeZone } : {}), labQueue: [...queue.map(({ lab, toLevel }) => ({ lab, toLevel })), ...(speed ? [{ lab: speed.lab, toLevel: speed.level }] : [])],
     ...(policy.length > 0 ? { boostPolicy: policy } : {}),
   })
   const first = new Map<number, AccountPlannedLab>(), keptUp = new Map<number, number>()
@@ -222,6 +273,46 @@ function unlocksOf(root: Record<string, unknown>, coins: number | undefined, sto
   const next = Object.values(readWorkshopUnlocksFromSaveRoot(root)?.nextUnlock ?? {}).filter((each) => each !== null).sort((a, b) => a.coins - b.coins)
   for (const each of next) unlocks.push({ kind: 'workshop', currency: 'coins', name: each.stats.join(', '), price: each.coins, ...(coins != null ? { covered: coins >= each.coins } : {}) })
   return unlocks
+}
+
+/** What the next level of each stat of the weapons owned costs in stones. None is said to be better than another:
+ * nobody has worked out what a level adds. */
+function weaponsOf(root: Record<string, unknown>): AccountWeapon[] {
+  return (readUltimateWeaponsFromSaveRoot(root)?.slots ?? []).filter((slot) => slot.unlocked).flatMap((slot) => {
+    const name = UW_SAVE_SLOT_WEAPON_NAMES[slot.slotIndex]
+    if (!name) return []
+    // (The last of a weapon's stats is its Plus, which the export has apart and which is priced otherwise.)
+    const names = ultimateWeaponStats(name)
+    const stats = slot.baseStatLevels.flatMap((level, index) => {
+      const stones = names[index] == null ? null : ultimateWeaponStoneCost(name, names[index], level + 1)
+      return stones == null ? [] : [{ name: names[index], level: level + 1, stones }]
+    })
+    return stats.length > 0 ? [{ name, stats }] : []
+  })
+}
+
+/** The league played in and those of the last results: who goes up and down in each, and what each rank is paid. */
+function leaguesOf(root: Record<string, unknown>): AccountLeague[] {
+  const read = readTournamentsFromSaveRoot(root)
+  const names = new Set([read?.league, ...(read?.records ?? []).slice(-8).map((each) => each.league)])
+  return TOURNAMENT_PROMOTION_RULES.filter((rule) => names.has(rule.league)).map((rule): AccountLeague => ({
+    name: rule.league,
+    ...(rule.promotesTo ? { up: { to: rule.promotesTo, rank: rule.promotedRankMax } } : {}),
+    ...(rule.demotesTo && rule.demotedRankMin != null ? { down: { to: rule.demotesTo, rank: rule.demotedRankMin } } : {}),
+    prizes: getTournamentRewardsForLeague(rule.league).map((row) => {
+      const [from, to = from] = row.rank.split('-').map(Number)
+      return { from, to, stones: row.stones, gems: row.gems, ...(row.keys > 0 ? { keys: row.keys } : {}) }
+    }),
+  }))
+}
+
+/** What the SDK gave no worth, with its reason: but for what the account cannot buy (not opened yet, or at its last
+ * level), and what is said elsewhere here. */
+export function unrankedOf(notRanked: ReadonlyArray<{ candidate: string; reason: string }>): AccountUnranked[] {
+  return notRanked
+    .filter(({ candidate, reason }) => !/^already at|milestone|not unlocked|no assist module|no Galaxy Compressor/.test(reason) && !/^(Dissonant run|In-run upgrades)/.test(candidate))
+    // (The perks are left out by the way it is asked, and not by anything in the account: its own words say they "are off".)
+    .map(({ candidate, reason }) => ({ name: candidate, why: /perks are off/.test(reason) ? 'it goes by the perks a run takes, which this reckoning leaves out' : reason }))
 }
 
 function round(value: number, digits: number): number {

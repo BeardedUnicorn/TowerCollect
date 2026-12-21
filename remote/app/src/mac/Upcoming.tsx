@@ -66,7 +66,7 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
         {account && (hasMoves(account) || (account.unlocks ?? []).length > 0) && (
           <div>
             {hasMoves(account) && <div><h3 className="mac-section">Next moves</h3><Moves account={account} now={now} /></div>}
-            {(account.unlocks ?? []).length > 0 && <div><h3 className="mac-section">To unlock</h3><section className="card labs" aria-label="what opens next"><Unlocks account={account} /></section></div>}
+            {(account.unlocks ?? []).length > 0 && <div><h3 className="mac-section">To unlock</h3><section className="card labs" aria-label="what opens next"><Unlocks account={account} standing={standing} /></section></div>}
           </div>
         )}
       </div>

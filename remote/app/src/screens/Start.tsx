@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { maxTicketGems, type RemoteStatus, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import type { AccountLeague } from '@towercollect/protocol/account';
+import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
 import { keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
@@ -51,10 +53,12 @@ export function useRestartKept(running: RemoteStatus | null) {
 }
 
 /// The account's tournaments: the league, whether one is open and for how long, whether a run has
-/// been entered in it, and the last results. From the game's export, by way of the tool.
-function TournamentCard({ standing, now }: { standing: TournamentStanding | null | undefined; now: number }) {
+/// been entered in it, what it is played for, and the last results and what each came to. From the game's export, by
+/// way of the tool, and the league's rule and prizes by way of `account.ts`.
+export function TournamentCard({ standing, leagues, now }: { standing: TournamentStanding | null | undefined; leagues?: AccountLeague[] | null; now: number }) {
   const open = tournamentOpenSince(now);
   const next = nextTournamentOpening(now);
+  const league = leagueOf(leagues, standing?.league);
   const results = (standing?.results ?? []).filter((result) => result.wave > 1).slice(-3).reverse();
   return (
     <div className="tournament-card">
@@ -67,10 +71,36 @@ function TournamentCard({ standing, now }: { standing: TournamentStanding | null
           </div>
           {standing?.joined === true && <Pill tone="good">entered</Pill>}
         </div>
+        {league && <div className="setting static"><div><b>What is at stake</b><small>{movesIn(league)}</small></div></div>}
         {results.length > 0 && (
           <div className="setting static">
-            <div><b>Last results</b><small>{results.map((result) => `#${result.number}: wave ${count(result.wave)}, rank ${result.rank}`).join(' · ')}</small></div>
+            <div>
+              <b>Last results</b>
+              {results.map((result) => {
+                // (The rank of one still open can change yet: what it pays is not said.)
+                const outcome = Date.parse(result.date) === open ? null : outcomeOf(leagueOf(leagues, result.league), result.rank);
+                return (
+                  <small key={result.number}>
+                    #{result.number}: wave {count(result.wave)}, rank {result.rank}{result.league ? ` in ${result.league}` : ''}{Date.parse(result.date) === open ? ' so far' : ''}
+                    {outcome?.stones != null && ` · ${count(outcome.stones)} stones, ${count(outcome.gems ?? 0)} gems`}
+                    {outcome?.moved && ` · ${outcome.moved.way} to ${outcome.moved.to}`}
+                  </small>
+                );
+              })}
+            </div>
           </div>
+        )}
+        {league && (
+          <Fold label="Prizes" value={`1st ${count(league.prizes[0].stones)} stones`} hint={`What each rank is paid in ${league.name}`}>
+            <table className="table few">
+              <thead><tr><th>Rank</th><th>Stones</th><th>Gems</th>{league.prizes.some((each) => each.keys) && <th>Keys</th>}</tr></thead>
+              <tbody>
+                {league.prizes.map((each) => (
+                  <tr key={each.from}><td>{each.from === each.to ? each.from : `${each.from}–${each.to}`}</td><td>{count(each.stones)}</td><td>{count(each.gems)}</td>{league.prizes.some((one) => one.keys) && <td>{count(each.keys ?? 0)}</td>}</tr>
+                ))}
+              </tbody>
+            </table>
+          </Fold>
         )}
       </div>
     </div>
@@ -225,7 +255,7 @@ export function Start({ onStarted, roomy = false, expect }: {
         />
         {kind === 'tournament' && (
           <>
-            <TournamentCard standing={catalog?.tournament} now={clock} />
+            <TournamentCard standing={catalog?.tournament} leagues={catalog?.account?.leagues} now={clock} />
             {expect?.(tier, 'tournament')}
             <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
               <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={maxTicketGems} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
