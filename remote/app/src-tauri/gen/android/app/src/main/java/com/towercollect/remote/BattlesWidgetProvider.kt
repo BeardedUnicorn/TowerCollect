@@ -60,6 +60,10 @@ class BattlesWidgetProvider : AppWidgetProvider() {
         private fun one(context: Context, art: WidgetArt, summary: JSONObject?, battle: JSONObject, now: Long, width: Int): RemoteViews {
             val narrow = width < 264
             val views = RemoteViews(context.packageName, if (narrow) R.layout.widget_battles_one_narrow else R.layout.widget_battles_one)
+            if (!narrow) {
+                RunWidgetProvider.visible(views, R.id.battle_earned_label, WidgetStore.text(battle, "coins") != null && art.scale <= WidgetArt.ROOMY)
+                art.size(views, 12f, R.id.battle_earned_label)
+            }
             fill(context, art, views, summary, battle, now, width, hexagon = if (narrow) 46f else 52f, wave = if (narrow) 25f else 30f, coins = if (narrow) 14f else 18f, level = false)
             return views
         }
@@ -98,7 +102,7 @@ class BattlesWidgetProvider : AppWidgetProvider() {
             RunWidgetProvider.visible(views, R.id.battle_coins, earned != null)
             if (earned != null) RunWidgetProvider.show(views, R.id.battle_coins, art.figure(earned, coins, R.color.coins, line = if (level) wave else coins), context.getString(R.string.widget_coins_figure, earned))
             val rate = if (going) WidgetStore.number(summary?.optJSONObject("run"), "coinsPerHour")?.let { WidgetStore.amount(it) } else WidgetStore.text(battle, "perHour")
-            val small = if (under) length else if (narrow) null else rate?.let { context.getString(R.string.widget_rate, it) }
+            val small = if (under) length else if (narrow) null else rate?.let { context.getString(if (level && width >= 340) R.string.widget_earned_rate else R.string.widget_rate, it) }
             views.setTextViewText(R.id.battle_rate, small ?: "")
             RunWidgetProvider.visible(views, R.id.battle_rate, small != null)
             art.size(views, 12f, R.id.battle_note, R.id.battle_rate)

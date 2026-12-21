@@ -165,6 +165,9 @@ class WidgetArt(private val context: Context) {
         /** The smallest text there is (sp). */
         const val LEAST = 11f
 
+        /** The largest text (against the usual) at which a widget still has room for a line more. */
+        const val ROOMY = 1.3f
+
         /** The smallest hexagon with room for the word over its number. */
         private const val LABELLED = 42f
         private const val LARGEST_TEXT = 1.2f

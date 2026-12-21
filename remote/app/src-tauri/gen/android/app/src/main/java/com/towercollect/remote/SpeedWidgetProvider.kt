@@ -193,7 +193,8 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             val because = ContextCompat.getColor(context, if (setUp) R.color.info else R.color.muted)
             val instead = why != null && brief && (!tall || old)
             views.setTextViewText(R.id.speed_title, if (instead) why else above?.replaceFirstChar { it.uppercase() } ?: title)
-            views.setTextColor(R.id.speed_title, if (instead) because else ContextCompat.getColor(context, R.color.text))
+            // (A row's title is set as the other widgets' labels are; a tall one's is its heading.)
+            views.setTextColor(R.id.speed_title, if (instead) because else ContextCompat.getColor(context, if (tall) R.color.text else R.color.muted))
             val under = if (tall) stands.takeIf { !old } ?: "" else why ?: stands
             views.setTextViewText(R.id.speed_where, under)
             views.setTextColor(R.id.speed_where, if (why != null && !tall) because else ContextCompat.getColor(context, standing.color))
@@ -213,7 +214,7 @@ class SpeedWidgetProvider : AppWidgetProvider() {
                 RunWidgetProvider.visible(views, R.id.speed_told, picked == null)
             }
             views.setOnClickPendingIntent(R.id.speed_set, if (picked != null) tap(context, SET) else open)
-            art.size(views, if (roomy || tall) 14f else 13f, R.id.speed_title)
+            art.size(views, if (tall) 14f else 12f, R.id.speed_title)
             art.size(views, 12f, R.id.speed_where, R.id.speed_note)
             art.size(views, if (picked != null) 16f else 14f, R.id.speed_set)
             return views

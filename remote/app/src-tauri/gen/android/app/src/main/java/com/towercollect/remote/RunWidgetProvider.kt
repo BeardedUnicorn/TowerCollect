@@ -124,6 +124,11 @@ class RunWidgetProvider : AppWidgetProvider() {
             } else {
                 visible(views, R.id.run_earned, shape.coins > 0)
                 visible(views, R.id.run_coins, earned != null)
+                // (What the gold figure is, where it has a line over it to itself: since 2026-12-21.)
+                if (shape.layout == R.layout.widget_run) {
+                    visible(views, R.id.run_earned_label, earned != null && shape.hexagon >= 52f && art.scale <= WidgetArt.ROOMY)
+                    art.size(views, 12f, R.id.run_earned_label)
+                }
                 visible(views, R.id.run_rate, note != null)
                 if (earned != null) show(views, R.id.run_coins, earned, context.getString(R.string.widget_coins_figure, coins))
                 views.setTextViewText(R.id.run_rate, note ?: "")

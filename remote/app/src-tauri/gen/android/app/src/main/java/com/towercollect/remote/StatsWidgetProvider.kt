@@ -15,7 +15,7 @@ class StatsWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private val sizes = listOf(110, 165, 260).flatMap { height -> listOf(180, 220, 262).map { width -> width to height } }
+        private val sizes = listOf(110, 165, 200, 230).flatMap { height -> listOf(180, 220, 262).map { width -> width to height } }
 
         fun views(context: Context, summary: JSONObject?, now: Long, whole: Boolean): RemoteViews {
             val art = WidgetArt(context)
@@ -38,8 +38,8 @@ class StatsWidgetProvider : AppWidgetProvider() {
                 // Figures from before today were not earned today: that tile says the day instead.
                 val isToday = asOf.isEmpty() || WidgetStore.isToday(summary, now)
                 val today = if (isToday) context.getString(R.string.widget_today) else WidgetStore.day(summary)
-                // Today is set against yesterday, where the Mac says what that came to.
-                val before = if (isToday && width >= 220) WidgetStore.number(summary.optJSONObject("yesterday"), "coins") else null
+                // Today is set against yesterday, where the Mac says what that came to and there is room to.
+                val before = if (isToday && width >= 262) WidgetStore.number(summary.optJSONObject("yesterday"), "coins") else null
                 views.removeAllViews(R.id.stats_tiles)
                 for ((name, totals, note) in listOf(
                     Triple(today, summary.optJSONObject("today"), before?.let { context.getString(R.string.widget_yesterday, WidgetStore.amount(it, brief = true)) }),
@@ -57,10 +57,18 @@ class StatsWidgetProvider : AppWidgetProvider() {
             val narrow = width < 220
             val brief = width < 262
             val small = height < 165
-            val large = height >= 260
-            val stacked = large || (narrow && !small)
+            val large = height >= 230
+            // Taller than it is as a rule, the figures take the room that was a hole in the middle of
+            // the tile until 2026-12-21.
+            val roomy = height >= 200 && !large && !narrow && art.scale <= WidgetArt.ROOMY
+            // (A narrow one, or one with large text, has no room to stack them at the usual height: the gems were
+            // left out there until 2026-12-21.)
+            val stacked = large || (narrow && height >= 200)
             val views = RemoteViews(context.packageName, if (stacked) R.layout.widget_stats_tile_tall else R.layout.widget_stats_tile)
-            pad(context, views, R.id.tile, if (narrow || small) 8 else if (brief) 10 else 12)
+            // (At its usual height there is no more to spare: with 12 and the figure at 27 the gems were cut
+            // off at the foot of a wide one, until 2026-12-21.)
+            val tight = height < 200
+            pad(context, views, R.id.tile, if (narrow || small) 8 else if (brief || tight) 10 else 12)
 
             art.size(views, if (narrow) 11f else 12f, R.id.tile_name, R.id.tile_time, R.id.tile_note, R.id.tile_cells_label, R.id.tile_gems_label)
             views.setTextViewText(R.id.tile_name, name)
@@ -75,10 +83,11 @@ class StatsWidgetProvider : AppWidgetProvider() {
                 val text = value?.let(write) ?: "–"
                 RunWidgetProvider.show(views, id, art.figure(text, sp, if (value == null) R.color.idle else color), context.getString(says, text))
             }
-            val figures = if (large) 20f else if (narrow && small) 12f else if (small) 14f else 15f
-            show(R.id.tile_coins, R.string.widget_coins_figure, "coins", if (large) 30f else if (small) 20f else if (narrow) 23f else 27f, R.color.coins) { WidgetStore.amount(it, narrow) }
+            val figures = if (large) 20f else if (narrow && !stacked) 12f else if (small) 14f else if (roomy) 18f else 15f
+            show(R.id.tile_coins, R.string.widget_coins_figure, "coins", if (large) 30f else if (small) 20f else if (narrow) 23f else if (roomy) 29f else 24f, R.color.coins) { WidgetStore.amount(it, narrow) }
             show(R.id.tile_cells, R.string.widget_cells_figure, "cells", figures, R.color.text) { WidgetStore.amount(it, brief) }
             show(R.id.tile_gems, R.string.widget_gems_figure, "gems", figures, R.color.gems) { WidgetStore.gained(it, brief) }
+            if (!stacked) views.setViewPadding(R.id.tile_gems_row, 0, if (roomy) (4 * context.resources.displayMetrics.density).roundToInt() else 0, 0, 0)
             return views
         }
 

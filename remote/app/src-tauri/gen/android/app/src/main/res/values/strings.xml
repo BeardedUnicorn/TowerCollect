@@ -30,6 +30,7 @@
     <string name="widget_coins_earned">"Coins earned"</string>
     <string name="widget_coins_per_hour">"Coins / hour"</string>
     <string name="widget_rate">"%1$s/h"</string>
+    <string name="widget_earned_rate">"earned · %1$s/h"</string>
     <string name="widget_coins_figure">"%1$s coins"</string>
     <string name="widget_cells_figure">"%1$s cells"</string>
     <string name="widget_gems_figure">"%1$s gems"</string>

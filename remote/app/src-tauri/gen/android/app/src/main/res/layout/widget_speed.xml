@@ -74,12 +74,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:breakStrategy="balanced"
-                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:maxLines="3"
                 android:text="@string/widget_speed_name"
-                android:textColor="@color/text"
-                android:textSize="14sp" />
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/speed_where"
