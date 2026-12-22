@@ -2,10 +2,11 @@
 // arrow keys on its edge), it folds away, and it is left as it was. And over the views, when they are asked for
 // (`l`, or See the log): the logs (the run's, its votes and training alone, and the agent's), with a filter, a
 // copy, and a way back to the newest line. Warnings not yet seen put a mark on the button that opens them.
+// A message is one row, read on sideways or wrapped, and the drawer's left edge is dragged to make it wider.
 // Until 2026-12-21 the logs stood open beside the waves, and each had half the width.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AgentLogLine } from '@towercollect/protocol';
+import type { AgentLogLine, DashLogLine } from '@towercollect/protocol';
 import { wavesOnly } from '../blocks/plain';
 import { Table } from '../blocks/Table';
 import { Events } from '../screens/Live';
@@ -31,7 +32,25 @@ const logHints: Record<LogTab, string> = {
 const waveNames: Record<WaveTab, string> = { waves: 'Last waves', events: 'Events' };
 const waveHints: Record<WaveTab, string> = { waves: 'The newest waves, each as it was read', events: 'What has happened in the battle, by wave' };
 
-export interface Line { key: string | number; className?: string; plain: string; text: ReactNode }
+/// A message of a log: when it was, and what it says. `plain` is the whole of it as it was written, for the filter and the copy.
+export interface Line { key: string | number; className?: string; plain: string; time?: string; text: ReactNode }
+
+/// A line of the run's log as it is drawn: its time, which has a column of its own, and the rest. A line that goes with
+/// the one before it has ten spaces where a time would be, and the column stands for those; the two spaces before a
+/// step of the setting up are kept.
+export function logParts(line: string): { time?: string; text: string } {
+  const one = line.replace(/\s*\n\s*/g, ' ');
+  const timed = /^(\d\d:\d\d:\d\d) {0,2}(.*)$/.exec(one);
+  return timed ? { time: timed[1], text: timed[2] } : { text: one.replace(/^ {10}/, '') };
+}
+
+/// The run's lines as a log draws them. (The tool sets its parts off by empty lines; here every row is a message.)
+export function runLines(log: DashLogLine[]): Line[] {
+  return log.filter((line) => line.text.trim() !== '').map((line) => {
+    const { time, text } = logParts(line.text);
+    return { key: line.id, className: line.kind + (/^ /.test(text) ? ' step' : ''), plain: line.text, time, text };
+  });
+}
 
 const minHeight = 140;
 const foldedHeight = 38;
@@ -54,21 +73,35 @@ export function dockHeight(kept: number, folded: boolean, room: number | undefin
 export function agentLines(log: AgentLogLine[]): Line[] {
   return log.map((line, index) => ({
     key: `${line.at}-${index}`, className: line.warn ? 'warning' : '', plain: `${clock(line.at)} ${line.area} ${line.text}`,
-    text: <><time>{clock(line.at)}</time><em>{line.area}</em>{line.text}</>,
+    time: clock(line.at), text: <><em>{line.area}{'  '}</em>{line.text}</>,
   }));
+}
+
+/// Whether the messages are wrapped. Not, unless it is asked for: more than half of a run's are longer than the drawer
+/// is wide, and a line that went on stood where the next message could have begun (until 2026-12-21).
+export function useWrap() {
+  return useKept('log.wrap', false, (value) => typeof value === 'boolean');
 }
 
 /// A log that keeps to its newest line, unless it has been scrolled back; then a button goes there.
 /// `reveal`, when it is not the one `revealed` has (the last one answered, kept by whoever shows
 /// the log, so that a log drawn afresh answers it too), brings the newest warning into sight.
-export function LogLines({ lines, label, empty, reveal, revealed }: { lines: Line[]; label: string; empty: string; reveal?: number; revealed?: { current: number | undefined } }) {
+export function LogLines({ lines, wrap, label, empty, reveal, revealed }: { lines: Line[]; wrap: boolean; label: string; empty: string; reveal?: number; revealed?: { current: number | undefined } }) {
   const box = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const [back, setBack] = useState(false);
   useLayoutEffect(() => {
     const element = box.current;
     if (element && stuck.current) element.scrollTop = element.scrollHeight;
-  }, [lines]);
+  }, [lines, wrap]);
+  // Made narrower, wrapped messages are taller: it stays at the newest all the same.
+  useEffect(() => {
+    const element = box.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const watching = new ResizeObserver(() => { if (stuck.current) element.scrollTop = element.scrollHeight; });
+    watching.observe(element);
+    return () => watching.disconnect();
+  }, []);
   const toEnd = () => {
     const element = box.current;
     if (!element) return;
@@ -82,19 +115,30 @@ export function LogLines({ lines, label, empty, reveal, revealed }: { lines: Lin
     const warned = [...(box.current?.querySelectorAll<HTMLElement>('p.warning, p.problem') ?? [])].at(-1);
     if (warned && typeof warned.scrollIntoView === 'function') {
       warned.scrollIntoView({ block: 'center' });
+      // (And from its beginning, however far along the rows were read.)
+      if (box.current) box.current.scrollLeft = 0;
       warned.classList.add('found');
       setTimeout(() => warned.classList.remove('found'), 1600);
     } else toEnd();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal]);
+  // The arrows read on along the rows, where there is more of them; they are the dashboard's (the next view) everywhere else.
+  const along = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && element.scrollWidth > element.clientWidth) event.stopPropagation();
+  };
   return (
     <div className="mac-log-wrap">
-      <div className="mac-log" ref={box} role="log" aria-label={label} tabIndex={0} onScroll={(event) => {
+      <div className={'mac-log' + (wrap ? ' wrap' : '')} ref={box} role="log" aria-label={label} tabIndex={0} onKeyDown={along} onScroll={(event) => {
         const element = event.currentTarget;
         stuck.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
         setBack(!stuck.current);
       }}>
-        {lines.length === 0 ? <p className="quiet-line">{empty}</p> : lines.map((line) => <p key={line.key} className={line.className}>{line.text}</p>)}
+        {lines.length === 0 ? <p className="quiet-line">{empty}</p> : (
+          <div className="mac-log-rows">
+            {lines.map((line) => <p key={line.key} className={line.className}>{line.time ? <time>{line.time}{'  '}</time> : <span className="no-time" aria-hidden="true" />}{line.text}</p>)}
+          </div>
+        )}
       </div>
       {back && <button type="button" className="mac-log-latest" onClick={toEnd}>Jump to latest<Chevron down /></button>}
     </div>
@@ -102,7 +146,7 @@ export function LogLines({ lines, label, empty, reveal, revealed }: { lines: Lin
 }
 
 /// The filter of a log and the copy of what it shows: the dock's, and the agent screen's.
-export function LogTools({ find, onFind, lines }: { find: string; onFind: (text: string) => void; lines: Line[] }) {
+export function LogTools({ find, onFind, lines, wrap, onWrap }: { find: string; onFind: (text: string) => void; lines: Line[]; wrap: boolean; onWrap: (on: boolean) => void }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard?.writeText(lines.map((line) => line.plain).join('\n')).then(() => {
@@ -116,6 +160,7 @@ export function LogTools({ find, onFind, lines }: { find: string; onFind: (text:
         <Icon name="filter" />
         <input type="search" placeholder="Filter" aria-label="filter the log" value={find} onChange={(event) => onFind(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { onFind(''); event.currentTarget.blur(); } }} />
       </label>
+      <button type="button" className={'text-button' + (wrap ? ' pressed' : '')} aria-pressed={wrap} onClick={() => onWrap(!wrap)} title={wrap ? 'Long messages go on below. Press for one row each' : 'One row a message, read on sideways. Press to have long ones go on below'}><Icon name="wrap" />Wrap</button>
       <button type="button" className="text-button" onClick={copy} disabled={lines.length === 0} title="Copy the lines shown">{copied ? <><Icon name="check" />Copied</> : <><Icon name="copy" />Copy</>}</button>
     </>
   );
@@ -188,6 +233,73 @@ export function useLogNews(data: MacData, logFilter: LogFilter, open: boolean): 
   return { agent, run };
 }
 
+/// How wide the logs are where there is `room`: as they were left, or all of it, and never under their least.
+export const logsLeast = 420;
+export function logsWidth(kept: number, whole: boolean, room: number): number {
+  return Math.round(whole ? Math.max(logsLeast, room) : Math.max(logsLeast, Math.min(kept, room)));
+}
+
+/// The logs' left edge, dragged to make them wider: up to the whole of the window, where they stay as it grows. A
+/// narrower window takes from what is drawn alone, and the width that was left comes back with the room.
+function useLogsWidth() {
+  const box = useRef<HTMLElement>(null);
+  const [kept, setKept] = useKept('logs.width', 620, (value) => typeof value === 'number' && value >= logsLeast && value < 10_000);
+  const [whole, setWhole] = useKept('logs.whole', false, (value) => typeof value === 'boolean');
+  const [room, setRoom] = useState(() => window.innerWidth);
+  useLayoutEffect(() => {
+    const over = box.current?.parentElement;
+    if (!over) return;
+    const look = () => { if (over.clientWidth > 0) setRoom(over.clientWidth - 2 * parseFloat(getComputedStyle(over).paddingRight || '0')); };
+    look();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watching = new ResizeObserver(look);
+    watching.observe(over);
+    return () => watching.disconnect();
+  }, []);
+  const width = logsWidth(kept, whole, room);
+  const leave = (to: number) => {
+    if (to >= room) return setWhole(true);
+    setWhole(false);
+    setKept(logsWidth(to, false, room));
+  };
+  const drag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const from = event.clientX;
+    let now = width;
+    const moved = (move: PointerEvent) => {
+      now = logsWidth(width + from - move.clientX, false, room);
+      if (box.current) box.current.style.width = `${now}px`;
+    };
+    const done = () => {
+      window.removeEventListener('pointermove', moved);
+      window.removeEventListener('pointerup', done);
+      window.removeEventListener('pointercancel', done);
+      // The width is React's again (as the dock's height is, above). A press that went nowhere changes nothing.
+      if (box.current) box.current.style.width = `${width}px`;
+      if (now !== width) leave(now);
+    };
+    window.addEventListener('pointermove', moved);
+    window.addEventListener('pointerup', done);
+    window.addEventListener('pointercancel', done);
+  };
+  const edgeKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Enter' || event.key === ' ') setWhole(!whole);
+    else leave(width + (event.key === 'ArrowLeft' ? 40 : -40));
+  };
+  const edge = (
+    <div
+      className="mac-logs-edge" onPointerDown={drag} onDoubleClick={() => setWhole(!whole)} onKeyDown={edgeKey} tabIndex={0}
+      role="separator" aria-orientation="vertical" aria-label="the logs' width" aria-valuenow={width} aria-valuemin={logsLeast} aria-valuemax={Math.max(logsLeast, Math.round(room))}
+      title="Drag to resize; double-click for the whole width and back. With the keyboard: ← →, and Enter for the whole width"
+    />
+  );
+  return { box, width, edge };
+}
+
 /// The logs, at the right over the views: they are looked at now and then, and the views are what is looked at.
 export function Logs({ data, logFilter, onLogFilter, onClose, news, reveal, revealed }: {
   data: MacData; logFilter: LogFilter; onLogFilter: (filter: LogFilter) => void; onClose: () => void; news: LogNews;
@@ -195,23 +307,26 @@ export function Logs({ data, logFilter, onLogFilter, onClose, news, reveal, reve
   reveal: number; revealed: { current: number | undefined };
 }) {
   const [find, setFind] = useState('');
+  const [wrap, setWrap] = useWrap();
+  const { box, width, edge } = useLogsWidth();
   const logTab = logTabOf[logFilter];
   const lines = useMemo<Line[]>(() => found(
     logTab === 'agent' ? agentLines(data.agentLog)
-      : data.log.filter((line) => logShows(filterOf[logTab], line)).map((line) => ({ key: line.id, className: line.kind, plain: line.text, text: line.text })),
+      : runLines(data.log.filter((line) => logShows(filterOf[logTab], line))),
     find,
   ), [data.agentLog, data.log, logTab, find]);
   const empty = find.trim() !== '' ? `No line has "${find.trim()}".`
     : logTab === 'agent' ? 'The agent has said nothing yet.' : logTab === 'votes' ? 'No vote or training yet.' : 'The run has logged nothing yet.';
   return (
-    <section className="mac-logs" aria-label="the logs">
+    <section className="mac-logs" ref={box} style={{ width }} aria-label="the logs">
+      {edge}
       <header>
         <Tabs label="the logs" tabs={['run', 'votes', 'agent']} names={logNames} hints={logHints} on={logTab} marks={news} onPick={(tab) => onLogFilter(filterOf[tab])} />
         <span className="grow" />
         <button type="button" className="icon-button" onClick={onClose} aria-label="close the logs" title="Close  Esc"><Icon name="close" /></button>
       </header>
-      <div className="mac-logs-tools"><LogTools find={find} onFind={setFind} lines={lines} /></div>
-      <LogLines key={logTab} lines={lines} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />
+      <div className="mac-logs-tools"><LogTools find={find} onFind={setFind} lines={lines} wrap={wrap} onWrap={setWrap} /></div>
+      <LogLines key={logTab} lines={lines} wrap={wrap} label={logNames[logTab]} empty={empty} reveal={reveal} revealed={revealed} />
     </section>
   );
 }

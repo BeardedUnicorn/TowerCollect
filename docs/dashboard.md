@@ -98,7 +98,9 @@ that program and is no more.
 - **LAST WAVES, EVENTS, and the logs:** the newest waves, what changed, and the tail of `capture.log`. The first two are under the
   views, the whole width of them, and fold away; they fold by themselves where the graph would have under 260 points. The logs are a
   drawer (since 2026-12-21): `l` or Logs opens it, See the log opens it at the trouble, and Logs is marked while there is a warning
-  in them not looked at.
+  in them not looked at. A message is one row, with its time in a column that stays as the rows are read on sideways (← → do that
+  with the log in focus); Wrap has long ones go on below, clear of the times. The drawer's left edge is dragged to make it wider, up
+  to the whole window (a double click goes there and back). Both are kept.
   EVENTS also has what `events.jsonl` records that is news: gems claimed, a perk taken (with the
   battle's count), a pass through STATS,
   a battle's end and what ended it. LAST WAVES has, for each wave, the wave numbers skipped

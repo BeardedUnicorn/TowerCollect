@@ -219,6 +219,7 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-app .fold > .setting .value { font-size: var(--fs-2); }
 .mac-which .text-button, .mac-idle-foot .text-button { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .mac-which .text-button.pressed { color: var(--text); }
+.text-button[aria-pressed='true'] { color: var(--text); background: var(--surface-3); }
 .mac-idle-foot { flex: none; display: flex; justify-content: flex-end; }
 .mac-runs { position: relative; flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; }
 .mac-runs-button { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: var(--r-s); background: var(--surface-1); border: 1px solid var(--line); font: var(--t-strong); color: var(--text); white-space: nowrap; transition: background 0.12s; }
@@ -429,30 +430,43 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-scroll .table { font-size: var(--fs-2); }
 .mac-scroll .events li { grid-template-columns: 48px 1fr; font-size: var(--fs-2); padding: 3px 0; gap: var(--s-3); }
 .mac-scroll .events li span { font: 500 var(--fs-2) var(--ui); }
-.mac-logs { position: absolute; z-index: 8; top: 0; right: 0; bottom: 0; width: min(620px, 100%); display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-m); box-shadow: -18px 0 48px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.mac-logs { position: absolute; z-index: 8; top: 0; right: 0; bottom: 0; max-width: 100%; display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-m); box-shadow: -18px 0 48px rgba(0, 0, 0, 0.5); overflow: hidden; }
+/* The left edge, for the width: a grip that is seen, or nobody would know it can be dragged. */
+.mac-logs-edge { position: absolute; left: 0; top: 0; bottom: 0; width: 9px; cursor: col-resize; z-index: 3; }
+.mac-logs-edge::after { content: ''; position: absolute; left: 3px; top: calc(50% - 22px); width: 3px; height: 44px; border-radius: 3px; background: var(--rule-2); transition: background 0.12s; }
+.mac-logs-edge:hover::after, .mac-logs-edge:active::after { background: var(--text-2); }
+.mac-logs-edge:focus-visible { outline: none; }
+.mac-logs-edge:focus-visible::after { background: var(--info); }
 .mac-logs > header { flex: none; display: flex; align-items: center; height: 38px; padding: 0 6px 0 4px; border-bottom: 1px solid var(--line); }
 .mac-logs-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3) 0; }
 .mac-logs-tools .mac-find { flex: 1; width: auto; }
-.mac-dashboard > .mac-logs { top: var(--s-2); right: var(--s-3); bottom: 44px; }
+.mac-dashboard > .mac-logs { top: var(--s-2); right: var(--s-3); bottom: 44px; max-width: calc(100% - 2 * var(--s-3)); }
 .mac-log-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
-.mac-log { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2) var(--s-3); font: 12px/1.55 var(--mono); color: var(--text-2); -webkit-user-select: text; user-select: text; }
+.mac-log { flex: 1; min-height: 0; overflow: auto; padding: var(--s-1) 0; font: 12px/1.55 var(--mono); color: var(--text-2); -webkit-user-select: text; user-select: text; }
 .mac-log:focus-visible { outline: none; }
-.mac-log.static { padding: 0; overflow: visible; }
-/* A line that wraps stays under its own text. */
-.mac-log p { white-space: pre-wrap; word-break: break-word; padding: 0 4px 0 calc(4px + 3ch); text-indent: -3ch; border-radius: 3px; }
-.mac-log p.found { background: color-mix(in srgb, var(--paused) 20%, transparent); transition: background 0.4s; }
-.mac-log p:hover { background: var(--hover); }
-/* A warning and a problem are told by a bar at the line's edge as well as by their colour. */
-.mac-log p.warning, .mac-log p.problem { border-radius: 0; background: linear-gradient(currentColor, currentColor) left / 2px 100% no-repeat; }
-.mac-log p.warning { color: var(--paused); }
-.mac-log p.problem { color: var(--bad); background-size: 4px 100%; }
-.mac-log p.warning:hover, .mac-log p.problem:hover { background-color: var(--hover); }
+/* A message is one row, as wide as the longest of them, with a line under it. Its time stays where it is as the rows are read on
+   sideways, so it has the row's own colour over the drawer's: what goes by under it is not seen. */
+.mac-log-rows { width: max-content; min-width: 100%; --at: calc(8ch + 26px); }
+/* (A "note" is a kind of line here, and small print everywhere else: it has the log's own size.) */
+.mac-log p { font: inherit; white-space: pre; padding: 2px var(--s-3) 2px 0; border-bottom: 1px solid var(--line); background: var(--row, transparent); }
+.mac-log time, .mac-log .no-time { position: sticky; left: 0; z-index: 1; display: inline-block; vertical-align: top; width: var(--at); height: 1.55em; padding-left: 14px; text-indent: 0; color: var(--text-3); background: linear-gradient(var(--row, transparent), var(--row, transparent)), var(--surface-1); }
+.mac-log p:hover { --row: var(--hover); }
+.mac-log p.found { --row: color-mix(in srgb, var(--paused) 20%, transparent); }
+/* Wrapped, what goes on stays clear of the times, under its own message. */
+.mac-log.wrap .mac-log-rows { width: auto; }
+.mac-log.wrap p { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc(var(--at) + var(--in, 0ch)); text-indent: calc(-1 * (var(--at) + var(--in, 0ch))); }
+.mac-log.wrap p.step { --in: 2ch; }
+.mac-log.wrap time, .mac-log.wrap .no-time { position: static; }
+/* A warning and a problem are told by a bar at the row's edge as well as by their colour. */
+.mac-log p.warning { color: var(--paused); --bar: inset 2px 0 0 var(--paused); }
+.mac-log p.problem { color: var(--bad); --bar: inset 4px 0 0 var(--bad); }
+.mac-log time, .mac-log .no-time { box-shadow: var(--bar, none); }
+.mac-log.wrap p { box-shadow: var(--bar, none); }
 .mac-scroll .events li.warning, .mac-scroll .events li.problem { box-shadow: -8px 0 0 var(--surface-1), -10px 0 0 currentColor; }
 .mac-log p.learned { color: var(--gems); }
 .mac-log p.vote { color: var(--info); }
-.mac-log p.quiet-line { color: var(--text-3); font-family: var(--ui); }
-.mac-log p.quiet-line:hover { background: none; }
-.mac-log time { color: var(--text-3); margin-right: 10px; }
+.mac-log p.quiet-line { white-space: normal; padding: var(--s-1) 14px; border: 0; color: var(--text-3); font-family: var(--ui); }
+.mac-log p.quiet-line:hover { --row: transparent; }
 .mac-log em { font-style: normal; color: var(--info); margin-right: 10px; display: inline-block; min-width: 62px; text-indent: 0; }
 .mac-log-latest { position: absolute; right: 16px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 12px; border-radius: var(--r-pill); background: var(--text); color: var(--canvas); font: 600 var(--fs-1) var(--ui); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 .mac-log-latest:hover { filter: brightness(1.08); }

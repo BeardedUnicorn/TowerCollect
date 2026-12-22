@@ -137,6 +137,24 @@ const agentLog: AgentLogLine[] = [
   { at: Date.now() - 12_000, area: 'push', text: 'messages are not reaching the phone', warn: true },
 ];
 
+/// Lines of the shapes a real run's log has (2026-12-21): longer than the drawer is wide, the setting up's steps,
+/// which have no time, and one that goes with the wave before it.
+const shapes: Array<[kind: string, text: string]> = [
+  ['note', 'Getting ready…'],
+  ['note', '  ✓ glyph templates loaded (9613 drawings)'],
+  ['note', ''],
+  ['note', '  collect    auto: every wave while this tier on this build has under 3 battles recorded in full (always for a tournament), lean after: a film every 50 waves'],
+  ['warning', '  ! paused at wave 5682: waves 1 to 5681 of this battle were over before the script could pause it.'],
+  ['note', '  ✓ All Coins Bonuses: Disable ads x1.50, Starter pack x2.00, Epic pack x3.00, Active cards x1.45, Modules x1.283, Difficulty Tier x5.00, Themes Bonus x1.362, Relics Bonus x1.26, Enhancement Bonus x1.04, Dissonant Coin Bonus x1.84 = x275.01'],
+  ['note', '16:59:13  ⓘ Health at wave 5682: level 6000 of 6000 (Bonus from Death Wave (Maxed) x9.50)'],
+  ['vote', '          · W5682 STATS list noted for training: $ ]  (29 drawings waiting for a second sighting)'],
+  ['wave', '16:59:42  T6 W 5684 │ chances as before                             │ speed  6.55 rate 52 │ 806,742  +9,167 since W5683 │ glyph/glyph'],
+  ['problem', '17:00:02  ✗ text recognition gave no answer in 8 s, for the third time: the capture reads by glyph alone and starts itself again if it does not come back within two minutes'],
+  ...Array.from({ length: 24 }, (_, at): [string, string] => ['note', `17:0${1 + Math.floor(at / 6)}:${10 + (at % 6) * 8}  ♥ max health ${(17.67 + at * 0.2).toFixed(2)}B → ${(17.87 + at * 0.2).toFixed(2)}B (x1.011), now ${76 + at}.97B / ${(17.87 + at * 0.2).toFixed(2)}B`]),
+  ['note', '17:06:12  counts: Second Wind and Demon Mode are read on each wave\'s film of STATS, and each time either fires is recorded with its wave; when Second Wind fires Demon Mode\'s button is watched from home, and tapped once the tower is under half its health, or, where bosses come every 9 waves, at the wave before the next boss'],
+];
+const shapedLog = shapes.map(([kind, text], at) => ({ id: 100_000 + at, kind, text }));
+
 /// How the run stands, for looking at each state the window has a screen for
 /// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the
 /// agent never found, `away` another run looked at while the capture goes on.
@@ -264,7 +282,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
     link: state === 'down' ? { up: false, why: 'the agent on this Mac stopped answering' } : state === 'noagent' ? { up: false, why: 'looking for the agent on this Mac' } : { up: true },
     agent: state === 'noagent' ? null : agent,
     frames: nothing ? { hello: null, status: null, panels: null, view: null, detail: null } : { hello: frames.hello, status, panels: panelsOf(state, frames.panels), view, detail: null },
-    log: nothing ? [] : frames.log?.lines ?? [],
+    log: nothing ? [] : [...(frames.log?.lines ?? []), ...shapedLog],
     agentLog: state === 'noagent' ? [] : state === 'starting' ? agentLog.slice(0, 3) : state === 'fresh' ? agentLog.slice(0, 1) : agentLog,
     events: state === 'back' ? backEvents() : [],
   };

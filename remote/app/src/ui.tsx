@@ -339,6 +339,7 @@ const iconPaths: Record<string, string> = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   external: 'M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5',
   log: 'M5 6h14M5 12h14M5 18h9',
+  wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4m2.5-2.5L13 18l2.5 2.5M4 18h4',
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
   back: 'M9 6l-6 6 6 6M3 12h12a6 6 0 0 1 6 6',
   alert: 'M12 4l9 16H3zM12 10v4M12 17.2v.3',

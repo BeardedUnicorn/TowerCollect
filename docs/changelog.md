@@ -12,6 +12,8 @@ written) stays in `files.md`, beside the file.
   said whether a battle was going as usual. Every run stood along the top as a tab, by its time of day alone. The game speed, the seconds a wave
   and the rest were one line of small print, a warning lay over the Gems figure, and the log had half of the dock. The readers' counts (glyph,
   vote, learned, incomplete) and the gems the run had gained were in a footer. The key help said there were six groups.
+- **[dashboard.md](dashboard.md), the logs.** Until the evening of 2026-12-21 the Mac window's logs were 620 points wide whatever the window's
+  size, and a message longer than that went on below, three letters in: the tool's own steps begin two letters in, and which was which could not be told.
 - **[remote.md](remote.md), "The Mac app".** Until 2026-12-21 the phone link and the agent were a screen of their own (Agent, ⌘6) and the permissions another
   (Setup, ⌘7). With the agent not reached the window said "No capture running" and "Phone link off", of which it knew neither.
 - **[remote.md](remote.md), "Start".** Until 2026-12-21 the battle in hand was one of four kinds beside those that start something, and

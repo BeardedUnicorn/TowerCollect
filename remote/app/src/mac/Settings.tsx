@@ -9,7 +9,7 @@ import { plansOf } from '../plans';
 import type { Remote } from '../remote';
 import { EmptyState, Page, Setting, Switch } from '../ui';
 import { whenOf } from './clock';
-import { agentLines, found, LogLines, LogTools } from './Dock';
+import { agentLines, found, LogLines, LogTools, useWrap } from './Dock';
 import type { MacData } from './macRemote';
 import { textSizeEvent, textSizes, useTextSizeNow } from './textSize';
 
@@ -62,6 +62,7 @@ function buildWords(now: number): string {
 function AgentPart({ data }: { data: MacData }) {
   const agent = data.agent;
   const [find, setFind] = useState('');
+  const [wrap, setWrap] = useWrap();
   const lines = useMemo(() => found(agentLines(data.agentLog), find), [data.agentLog, find]);
   const now = Date.now();
   return (
@@ -84,9 +85,9 @@ function AgentPart({ data }: { data: MacData }) {
         <header>
           <h3 className="mac-section">Agent log<small>{data.agentLog.length} {data.agentLog.length === 1 ? 'line' : 'lines'}</small></h3>
           <span className="grow" />
-          <LogTools find={find} onFind={setFind} lines={lines} />
+          <LogTools find={find} onFind={setFind} lines={lines} wrap={wrap} onWrap={setWrap} />
         </header>
-        <LogLines lines={lines} label="Agent log" empty={find.trim() !== '' ? `No line has "${find.trim()}".` : 'The agent has said nothing yet.'} />
+        <LogLines lines={lines} wrap={wrap} label="Agent log" empty={find.trim() !== '' ? `No line has "${find.trim()}".` : 'The agent has said nothing yet.'} />
       </section>
     </div>
   );
