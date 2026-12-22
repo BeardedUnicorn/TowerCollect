@@ -48,6 +48,9 @@ export function Table({ table, onPick, picked, hints }: {
   const cols = (table.cols ?? []).map((col, at) => ({ col, at })).slice(marked ? 1 : 0);
   if (rows.length === 0) return <EmptyState compact>{table.empty ?? 'Nothing yet.'}</EmptyState>;
   const mark = picked ?? table.focus;
+  // What follows some rows ("incomplete") has a column of its own, in the head and in every row: with the cells of
+  // those rows alone it stood outside the table, whose lines ended before it (2026-12-21).
+  const tailed = table.tailTitle !== undefined || rows.some((row) => (row.tail ?? []).length > 0);
   return (
     <div className="table-scroll" ref={box}>
       <table className={'table' + (cols.length <= 3 ? ' few' : '')}>
@@ -56,7 +59,7 @@ export function Table({ table, onPick, picked, hints }: {
             {cols.map(({ col, at: index }) => (
               <th key={index} style={{ textAlign: col.right ? 'right' : 'left', color: col.c ? colour(col.c) : undefined, minWidth: cols.length <= 3 ? undefined : `${Math.min(col.w, 18)}ch` }} title={hints?.[col.title.trim().toLowerCase()]}>{col.title.trim()}</th>
             ))}
-            {table.tailTitle !== undefined && <th>{table.tailTitle}</th>}
+            {tailed && <th aria-label={table.tailTitle ? undefined : 'how it was read'}>{table.tailTitle}</th>}
           </tr>
         </thead>
         <tbody>
@@ -65,7 +68,7 @@ export function Table({ table, onPick, picked, hints }: {
               {cols.map(({ col, at }) => (
                 <td key={at} style={{ textAlign: col.right ? 'right' : 'left' }}><Spans spans={row.cells?.[at] ? [row.cells[at]] : []} hue={hueOf(col.title) ?? (cols.length === 2 && at !== cols[0].at ? hueOf(row.cells?.[cols[0].at]?.t) : undefined)} /></td>
               ))}
-              {(table.tailTitle !== undefined || row.tail) && <td className="tail"><Spans spans={row.tail} /></td>}
+              {tailed && <td className="tail"><Spans spans={row.tail} /></td>}
             </tr>
           ))}
         </tbody>

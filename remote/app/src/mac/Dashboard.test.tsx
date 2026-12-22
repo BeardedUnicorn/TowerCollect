@@ -8,9 +8,9 @@ import type { DashShow } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
-import { Dashboard, battleWords, capital, captureGoesOn, wordOf } from './Dashboard';
+import { Dashboard, ThisWave, battleWords, capital, captureGoesOn, wordOf } from './Dashboard';
 import { startUi, type DashUi } from './keys';
-import { fixtureView } from './MacFixture';
+import { fixtureView, panelsOf } from './MacFixture';
 import { takeFrame, type MacData, type MacViewer } from './macRemote';
 
 const frames = readFixture(text);
@@ -447,4 +447,15 @@ describe('the Mac app\'s dashboard', () => {
     expect('from' in asked.at(-1)!).toBe(false);
     expect(view.queryByRole('group', { name: 'the waves the graphs show' })).toBeNull();
   });
+});
+
+it('a wave not read yet is said to be that once, and no question mark stands in the panel', () => {
+  const view = render(<RemoteContext value={remote()}><ThisWave panels={panelsOf('ready', frames.panels)} live /></RemoteContext>);
+  expect(view.container.textContent).toContain('Not read yet');
+  expect(view.container.textContent).not.toContain('?');
+  expect(view.container.querySelector('.chances')).toBeNull();
+  // One figure alone not read is said beside its name, and the others stand.
+  view.rerender(<RemoteContext value={remote()}><ThisWave panels={{ ...frames.panels, thisWave: { ...frames.panels.thisWave, rate: '?' } }} live /></RemoteContext>);
+  expect(view.container.querySelector('.mac-pairs')?.textContent).toContain('Spawn ratenot read yet');
+  expect(view.container.querySelector('.chances')).not.toBeNull();
 });

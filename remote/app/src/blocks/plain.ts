@@ -1,7 +1,7 @@
 // The tool writes its text for the terminal dashboard too, where keys step through things: a
 // phone has no keys, so the hints that name them are taken out here before the text is drawn.
 
-import type { DashBlock, DashEvent, DashSpan, DashTable } from '@towercollect/protocol';
+import type { DashBlock, DashEvent, DashSpan, DashTable, DashThisWave } from '@towercollect/protocol';
 
 /// "( ,  . another enemy)", "( ,  . )": the keys in brackets after what they step through.
 const bracketed = /\s*\(\s*,\s+\.[^)]*\)/g;
@@ -88,6 +88,13 @@ export function wordsAlone(blocks: DashBlock[] | undefined): string[] | null {
   if (!blocks || blocks.length === 0 || !blocks.every((block) => block.k === 'text')) return null;
   return blocks.map((block) => plainSpans(block.spans).map((span) => span.t).join('').trim()).filter((text) => text !== '');
 }
+
+/// A figure of the wave as it is shown: the tool writes "?" for one it has not read.
+export const orUnread = (said: string): string => (said.trim() === '?' ? 'not read yet' : said);
+
+/// Whether nothing of a wave has been read: a capture getting ready said "?" nine times over (2026-12-21).
+export const nothingRead = (wave: DashThisWave): boolean =>
+  [wave.speed, wave.rate, ...(wave.chances ?? []).map((chance) => chance.text)].every((said) => said.trim() === '?');
 
 /// The enemies' chances to skip, by their names: the tool's "atk 3% · hp 1%", and "atk ? · hp ?" before they are read.
 export function skipWords(skips: string | undefined): string {

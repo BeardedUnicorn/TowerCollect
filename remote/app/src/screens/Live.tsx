@@ -6,7 +6,7 @@ import type { DashEvent, DashPanels, RunSummary } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText, when } from '../blocks/format';
-import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, modeWords, news, plain, plainSpans, skipWords, wavesOnly } from '../blocks/plain';
+import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, modeWords, news, nothingRead, orUnread, plain, plainSpans, skipWords, wavesOnly } from '../blocks/plain';
 import { runWords } from '../labels';
 import { Labs, NextMoves } from '../account';
 import { Building } from '../Building';
@@ -115,23 +115,25 @@ export function Events({ events }: { events: DashEvent[] }) {
 
 /// The wave in hand: its chances, elites and fleets, speed, spawn rate and skips, and the run's lines.
 export function ThisWave({ panels, title = 'This wave' }: { panels: DashPanels; title?: string }) {
+  const none = nothingRead(panels.thisWave);
   return (
       <Panel title={title} aside={modeWords(panels.modeNote)}>
-        {(panels.thisWave.chances ?? []).length > 0 && (
+        {none && <p className="note">Not read yet: the first wave read fills this in.</p>}
+        {!none && (panels.thisWave.chances ?? []).length > 0 && (
           <div className="chances">
             {panels.thisWave.chances.map((chance) => (
               <span key={chance.name} className={(chance.lit ? 'lit ' : '') + (chance.zero ? 'zero' : '')}>
-                <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text}
+                <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text.trim() === '?' ? '–' : chance.text}
               </span>
             ))}
           </div>
         )}
         <dl className="facts-list rows">
-          {panels.thisWave.elites && <div><dt>Elites</dt><dd style={{ color: colour('elite') }}>{panels.thisWave.elites}</dd></div>}
-          {panels.thisWave.fleets && <div><dt>Fleets</dt><dd style={{ color: colour('fleet') }}>{panels.thisWave.fleets}</dd></div>}
-          <div><dt>Speed</dt><dd className={panels.thisWave.speedLit ? 'lit' : ''}>{panels.thisWave.speed}</dd></div>
-          <div><dt>Spawn rate</dt><dd className={panels.thisWave.rateLit ? 'lit' : ''}>{panels.thisWave.rate}</dd></div>
-          <div><dt>Skips</dt><dd>{skipWords(panels.thisWave.skips)}</dd></div>
+          {!none && panels.thisWave.elites && <div><dt>Elites</dt><dd style={{ color: colour('elite') }}>{orUnread(panels.thisWave.elites)}</dd></div>}
+          {!none && panels.thisWave.fleets && <div><dt>Fleets</dt><dd style={{ color: colour('fleet') }}>{orUnread(panels.thisWave.fleets)}</dd></div>}
+          {!none && <div><dt>Speed</dt><dd className={panels.thisWave.speedLit ? 'lit' : ''}>{orUnread(panels.thisWave.speed)}</dd></div>}
+          {!none && <div><dt>Spawn rate</dt><dd className={panels.thisWave.rateLit ? 'lit' : ''}>{orUnread(panels.thisWave.rate)}</dd></div>}
+          {!none && <div><dt>Skips</dt><dd>{skipWords(panels.thisWave.skips)}</dd></div>}
           {panels.thisWave.active && <div><dt>Active</dt><dd>{panels.thisWave.active}</dd></div>}
           {(panels.thisWave.lines ?? []).map((line, index) => {
             const said = plainSpans(line.facts);

@@ -17,7 +17,7 @@ import { BlockRenderer, hasGraphByWave } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
 import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
-import { gameCoinsPerHour, keptReport, modeWords, namedFacts, plain, plainSpans, skipWords, wordsAlone, type NamedFact } from '../blocks/plain';
+import { gameCoinsPerHour, keptReport, modeWords, namedFacts, nothingRead, orUnread, plain, plainSpans, skipWords, wordsAlone, type NamedFact } from '../blocks/plain';
 import { Building } from '../Building';
 import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
@@ -281,18 +281,18 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
 
 /// The wave in hand, in the side column's width: the chances; the short facts two to a row; the
 /// run's own lines, each under its name; and the tool's notes.
-function ThisWave({ panels, live }: {
+export function ThisWave({ panels, live }: {
   panels: NonNullable<MacData['frames']['panels']>;
   /// The capture is running and this is its wave: otherwise it is the last wave that was read,
   /// and what was due next is no longer.
   live: boolean;
 }) {
-  const wave = panels.thisWave;
+  const wave = panels.thisWave, none = nothingRead(wave);
   const pairs: Array<[string, ReactNode, string?]> = [];
-  if (wave.elites) pairs.push(['Elites', <span style={{ color: colour('elite') }}>{wave.elites}</span>]);
-  if (wave.fleets) pairs.push(['Fleets', <span style={{ color: colour('fleet') }}>{wave.fleets}</span>]);
-  pairs.push(['Speed', wave.speed, wave.speedLit ? 'lit' : '']);
-  pairs.push(['Spawn rate', wave.rate, wave.rateLit ? 'lit' : '']);
+  if (wave.elites) pairs.push(['Elites', <span style={{ color: colour('elite') }}>{orUnread(wave.elites)}</span>]);
+  if (wave.fleets) pairs.push(['Fleets', <span style={{ color: colour('fleet') }}>{orUnread(wave.fleets)}</span>]);
+  pairs.push(['Speed', orUnread(wave.speed), wave.speedLit ? 'lit' : '']);
+  pairs.push(['Spawn rate', orUnread(wave.rate), wave.rateLit ? 'lit' : '']);
   if (wave.active) pairs.push(['Active', wave.active]);
   pairs.push(['Skips', skipWords(wave.skips), 'whole']);
   const lines = (wave.lines ?? []).map((line) => ({ label: capital(line.label), said: plainSpans(line.facts) })).filter((line) => line.said.length > 0 && (live || line.label !== 'Next'));
@@ -300,18 +300,19 @@ function ThisWave({ panels, live }: {
   return (
     <section className="card mac-wave">
       <header><h3>{live ? 'This wave' : 'The last wave read'}</h3>{panels.modeNote && <span className="aside" title={panels.modeNote}>{modeWords(panels.modeNote)}</span>}</header>
-      {(wave.chances ?? []).length > 0 && (
+      {none && <p className="note">{live ? 'Not read yet: the first wave read fills this in.' : 'No wave of it was read.'}</p>}
+      {!none && (wave.chances ?? []).length > 0 && (
         <div className="chances">
           {wave.chances.map((chance) => (
             <span key={chance.name} className={(chance.lit ? 'lit ' : '') + (chance.zero ? 'zero' : '')}>
-              <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text}
+              <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text.trim() === '?' ? '–' : chance.text}
             </span>
           ))}
         </div>
       )}
-      <dl className="mac-pairs">
+      {!none && <dl className="mac-pairs">
         {pairs.map(([label, value, how]) => <div key={label} className={how === 'whole' ? 'whole' : undefined}><dt>{label}</dt><dd className={how === 'lit' ? 'lit' : undefined}>{value}</dd></div>)}
-      </dl>
+      </dl>}
       {lines.length > 0 && (
         <dl className="mac-lines">
           {lines.map((line) => (

@@ -8,7 +8,7 @@ import type { PresetsDesk } from './PresetEditor';
 import { fileOf, presetIn, statsOf } from './presetEdit';
 import type { Section } from './Settings';
 import { useMemo, useState } from 'react';
-import type { AgentLogLine, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
+import type { AgentLogLine, DashPanels, DashRunTab, DashShow, DashStatus, DashViewFrame, MacAgentState, RunSummary } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { buildSteps, type Build, type BuildStep } from '@towercollect/protocol/builds';
@@ -140,19 +140,31 @@ const agentLog: AgentLogLine[] = [
 /// How the run stands, for looking at each state the window has a screen for
 /// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the
 /// agent never found, `away` another run looked at while the capture goes on.
-export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'stopped', 'fresh', 'away', 'back', 'tournament', 'down', 'noagent', 'toasts'] as const;
+export const macStates = ['running', 'paused', 'quiet', 'stalled', 'failing', 'starting', 'ready', 'stopped', 'fresh', 'away', 'back', 'tournament', 'down', 'noagent', 'toasts'] as const;
 export type MacState = (typeof macStates)[number];
 
 /// The phone's scene (fixtureScenes.ts) each state is drawn over: the run's own status.
 const sceneOf: Record<MacState, string> = {
-  running: 'running', paused: 'paused', quiet: 'quiet', stalled: 'stalled', failing: 'failing', starting: 'starting', stopped: 'stopped', fresh: 'fresh',
+  running: 'running', paused: 'paused', quiet: 'quiet', stalled: 'stalled', failing: 'failing', starting: 'starting', ready: 'running', stopped: 'stopped', fresh: 'fresh',
   away: 'running', back: 'back', tournament: 'tournament', down: 'running', noagent: 'running', toasts: 'toasts',
 };
+
+/// The panels in a state: with no wave read yet, as a capture has them while it gets ready; and with some waves
+/// read incompletely, where the recogniser fails.
+export function panelsOf(state: MacState, panels: DashPanels): DashPanels {
+  if (state === 'ready') {
+    const wave = panels.thisWave;
+    return { ...panels, thisWave: { ...wave, chances: wave.chances.map((chance) => ({ ...chance, text: '?', lit: false })), elites: '?', fleets: '?', speed: '?', rate: '?', skips: 'atk ? · hp ?', active: undefined }, lastWaves: { ...panels.lastWaves, rows: [] } };
+  }
+  if (state !== 'failing') return panels;
+  return { ...panels, lastWaves: { ...panels.lastWaves, rows: panels.lastWaves.rows.map((row, at) => (at === 1 || at === 4 ? { ...row, tail: [{ t: '  ✗ incomplete', c: 'bad' }] } : row)) } };
+}
 
 /// The tool's own words for a state (DashboardSnapshot.swift's `dashStatus`).
 function saidOf(state: MacState, status: DashStatus): DashStatus {
   switch (state) {
     case 'paused': return { ...status, state: 'paused', mark: '‖', word: 'paused · u carries on', tone: 'warn' };
+    case 'ready': return { ...status, title: 'TowerCollect', word: 'getting ready', tone: 'warn', wave: undefined };
     case 'quiet': return { ...status, quiet: 1, word: 'capturing · no new wave for 0:48', tone: 'warn' };
     case 'stalled': return { ...status, quiet: 2, word: 'stalled: no new wave for 2:14', tone: 'bad' };
     case 'stopped': return { ...status, mark: '■', word: 'a finished run · { } other runs · [ ] its battles', tone: 'muted' };
@@ -251,7 +263,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
   const data: MacData = {
     link: state === 'down' ? { up: false, why: 'the agent on this Mac stopped answering' } : state === 'noagent' ? { up: false, why: 'looking for the agent on this Mac' } : { up: true },
     agent: state === 'noagent' ? null : agent,
-    frames: nothing ? { hello: null, status: null, panels: null, view: null, detail: null } : { hello: frames.hello, status, panels: frames.panels, view, detail: null },
+    frames: nothing ? { hello: null, status: null, panels: null, view: null, detail: null } : { hello: frames.hello, status, panels: panelsOf(state, frames.panels), view, detail: null },
     log: nothing ? [] : frames.log?.lines ?? [],
     agentLog: state === 'noagent' ? [] : state === 'starting' ? agentLog.slice(0, 3) : state === 'fresh' ? agentLog.slice(0, 1) : agentLog,
     events: state === 'back' ? backEvents() : [],

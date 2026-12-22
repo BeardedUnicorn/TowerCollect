@@ -97,3 +97,15 @@ it('a graph by wave can be cut to a range of waves; one by battle, and the phone
   const phone = render(<BlockRenderer blocks={[byWave]} />);
   expect(phone.container.querySelector('figure.chart.sliceable')).toBeNull();
 });
+
+it('what follows some rows has a column of its own, in the head and in every row', async () => {
+  const { Table } = await import('./Table');
+  const cols = [{ title: 'wave', w: 6, right: true }, { title: 'secs', w: 6, right: true }];
+  const cells = [{ t: '5684' }, { t: '9.7' }];
+  const wide = (tail?: Array<{ t: string; c?: string }>) => render(<Table table={{ cols, rows: [{ cells }, { cells, tail }], keep: 'head' }} />).container;
+  const marked = wide([{ t: '  \u2717 incomplete', c: 'bad' }]);
+  expect([...marked.querySelectorAll('tr')].map((row) => row.children.length)).toEqual([3, 3, 3]);
+  expect(marked.querySelector('td.tail:last-child')).not.toBeNull();
+  // With none there is no column for it.
+  expect([...wide().querySelectorAll('tr')].map((row) => row.children.length)).toEqual([2, 2, 2]);
+});
