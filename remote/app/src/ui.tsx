@@ -1,6 +1,7 @@
 // The pieces the screens share.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { chrome } from './theme';
 import type { Tone } from './standing';
 import { onAndroidApp } from './native';
@@ -269,6 +270,9 @@ export function useDismiss(open: boolean, close: () => void) {
 export function Sheet({ open, onClose, label, children, className }: { open: boolean; onClose: () => void; label: string; children: ReactNode; className?: string }) {
   useDismiss(open, onClose);
   const box = useRef<HTMLDivElement>(null);
+  // It is drawn at the top of the app, not inside the button that opened it: within Start's bar, which has a layer of
+  // its own, the question "Start Tier 7" stood behind the presets beside the bar (2026-12-21).
+  const over = useMemo(() => (open ? document.querySelector('.mac-app, .app') ?? document.body : null), [open]);
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -276,7 +280,7 @@ export function Sheet({ open, onClose, label, children, className }: { open: boo
     (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? inside()[0])?.focus();
     const onKey = (event: KeyboardEvent) => {
       // (A sheet opened over this one has the keyboard, not this one.)
-      if (event.key !== 'Tab' || box.current?.querySelector('[role="dialog"]')) return;
+      if (event.key !== 'Tab' || [...document.querySelectorAll('.sheet')].at(-1) !== box.current) return;
       const all = inside();
       if (all.length === 0) return;
       const at = all.indexOf(document.activeElement as HTMLElement);
@@ -290,11 +294,12 @@ export function Sheet({ open, onClose, label, children, className }: { open: boo
       if (before && document.contains(before)) before.focus();
     };
   }, [open]);
-  if (!open) return null;
-  return (
+  if (!over) return null;
+  return createPortal(
     <div className="sheet-back" onClick={onClose}>
       <div ref={box} className={'sheet' + (className ? ' ' + className : '')} role="dialog" aria-modal="true" aria-label={label} onClick={(event) => event.stopPropagation()}>{children}</div>
-    </div>
+    </div>,
+    over,
   );
 }
 

@@ -79,3 +79,16 @@ test('a sheet takes the keyboard: the focus goes to Cancel, stays inside, and go
   expect(document.activeElement).toBe(opener);
   expect(onConfirm).not.toHaveBeenCalled();
 });
+
+test('a question is drawn at the top of the app, not within the button that asks it, where the page beside it could cover it', () => {
+  const view = render(
+    <div className="mac-app">
+      <div className="start-foot"><ConfirmButton label="Start Tier 7" question="If the game is in a battle, end it?" confirm="Start Tier 7" onConfirm={() => undefined} /></div>
+      <div className="start-side">Presets</div>
+    </div>,
+  );
+  fireEvent.click(view.getByRole('button', { name: 'Start Tier 7' }));
+  const sheet = view.getByRole('dialog', { name: 'Start Tier 7' });
+  expect(sheet.closest('.start-foot')).toBeNull();
+  expect(sheet.closest('.sheet-back')?.parentElement).toBe(view.container.querySelector('.mac-app'));
+});
