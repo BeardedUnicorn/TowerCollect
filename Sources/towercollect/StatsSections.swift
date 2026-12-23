@@ -501,6 +501,20 @@ struct StatsSweep: Sendable {
         if upTo >= 0, let known = sections[...upTo].last(where: { $0.rows.contains { $0.label == label } }) { return known.name }
         return above ?? sections.last?.name
     }
+    /// The rows whose figure was spelled from its glyphs, under the game's own names.
+    var spelledRows: Set<String> {
+        Set(sections.flatMap { section in
+            section.rows.filter { readers["\(section.name)/\($0.label)"] == .glyph }.map { row in
+                let name = StatsNames.section(section.name) ?? section.name
+                return "\(name)/\(StatsNames.row(row.label, in: name) ?? row.label)"
+            }
+        })
+    }
+    /// Gives a row its figure, by its section's and its own name in the list.
+    mutating func put(_ value: String?, for label: String, in section: String) {
+        guard let at = sections.firstIndex(where: { $0.name == section }), let row = sections[at].rows.firstIndex(where: { $0.label == label }) else { return }
+        sections[at].rows[row].value = value
+    }
     var rowCount: Int { sections.reduce(0) { $0 + $1.rows.count } }
     var object: [String: Any] {
         Dictionary(uniqueKeysWithValues: sections.map { section in
@@ -876,9 +890,14 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     let sweptKey = sweptWave.flatMap { wave in sweptTier.map { "Tier\($0)-Wave\(wave)" } } ?? made.title
     let how: [String: Any] = ["readBy": sweep.readBy, "taught": taught.taught, "learned": taught.learned]
     // The names as the game writes them (StatsNames.swift); `sectionsRaw` keeps what was read.
-    let named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
+    var named = foldStatsSections(sweep.object as? [String: [String: String]] ?? [:])
+    // A letter read as a digit, or an "s" as an "S", by the battle's totals so far (RunningTotals.swift).
+    let settled = driver.totals.settle(named.sections, battle: made.battle, sure: sweep.spelledRows)
+    named.sections = settled.sections
     namesTally.withLock { $0.add(named.names) }
     var fields = how.merging(nameFields(named.names, raw: "sectionsRaw", flagged: "sectionsFlagged", aside: "sectionsAside")) { first, _ in first }
+    if !settled.mended.isEmpty { fields["sectionsMended"] = settled.mended }
+    if !settled.misread.isEmpty { fields["sectionsMisread"] = settled.misread }
     // The rows counted are the game's own: a name misread on one frame is a second key for one
     // row, and `rowsRead` counts it twice. The rows of the list the sweep lacks are named.
     let rowsNamed = named.sections.values.reduce(0) { $0 + $1.count }

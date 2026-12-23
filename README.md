@@ -143,7 +143,7 @@ without it the run ends with a `windowGone` event. A folder a start makes and wr
 (a probe, a start that finds no game) is taken away again when the tool ends.
 
 `./capture --help` prints the option list. An option given with the switch that leaves it out
-(`--gems --no-gems`) is refused, and so is `--dry-run` without `--mend` or `--fold-names`.
+(`--gems --no-gems`) is refused, and so is `--dry-run` without `--mend`, `--repair`, `--fold-names` or `--prune`.
 
 Start it before a battle, or during one:
 

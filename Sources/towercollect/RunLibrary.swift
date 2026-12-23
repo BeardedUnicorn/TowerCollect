@@ -321,7 +321,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
 
     // The rows: each battle's waves, its last count and its coins.
     var battles: [BattleSummary] = []
-    var lastWave: (tier: Int, wave: Int, tournament: Bool)? = nil
+    var lastWave: (tier: Int, wave: Int, tournament: Bool, number: Int)? = nil
     var rowCoins: [Int: String] = [:]
     for object in jsonLines("\(path)/readings.jsonl") {
         let late = object["kind"] as? String == "lateStats"
@@ -335,7 +335,10 @@ func digestFolder(_ path: String) -> FolderDigest? {
             let tournament = object["tournament"] as? Bool ?? false
             if let last = lastWave, last.tournament, tournament, wave >= last.wave { tier = last.tier }
             let again = lastWave.map { $0.tier == tier && $0.wave == wave } ?? false
-            if lastWave.map({ wave < $0.wave || tier != $0.tier }) ?? true {
+            // A battle that ended on its first waves is followed by one at no lower a wave: the rows' own count of
+            // the battles tells them apart (`rowBattle`; wave 1 and wave 2 of 2026-12-16 13:21 were shown as one).
+            let number = object["battle"] as? Int ?? lastWave?.number ?? 1
+            if lastWave.map({ wave < $0.wave || tier != $0.tier || number > $0.number }) ?? true {
                 battles.append(BattleSummary(id: battles.count + 1, tier: tier, firstWave: wave, lastWave: wave, began: at, lastAt: at))
             }
             let index = battles.count - 1
@@ -346,7 +349,7 @@ func digestFolder(_ path: String) -> FolderDigest? {
                 battles[index].rows += 1
                 if object["battle"] != nil { battles[index].skipped += object["wavesSkippedBefore"] as? Int ?? 0 }
             }
-            lastWave = (tier, wave, tournament)
+            lastWave = (tier, wave, tournament, number)
             digest.lastAt = max(digest.lastAt, at)
         }
         let index = battles.count - 1
@@ -435,8 +438,9 @@ func folderDigests(under root: String, except live: String?, cacheFolder: String
 /// files measured when it was read.
 private struct DigestCache: Codable {
     /// Raised when a folder comes to be read otherwise, so that all are read again.
-    /// (7: a battle's course has the cells earned at each of its points.)
-    var version = 7
+    /// (7: a battle's course has the cells earned at each of its points. 8: the runs were repaired on
+    /// 2026-12-22, some to files of the same length.)
+    var version = 8
     var folders: [String: Entry] = [:]
     struct Entry: Codable {
         var print: String

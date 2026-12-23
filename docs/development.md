@@ -178,6 +178,38 @@ afterwards, 129 mends of 136 were the sweeps' figure, and the 7 that were not ha
 as well (`1330 [1.270]` for 1336). On the 16 finished runs the mend left 156 of 90,648 `statsMore`
 figures in no form the game writes (0.17%), from 1,376 of 91,520 (1.50%).
 
+### Repairing a finished run
+
+`./capture --repair out/<run>` (or `--repair out` for every run, since 2026-12-22) corrects the run's own
+files, so that everything that reads them has the figures right. It does what `--mend` does, and what
+that leaves because it takes the whole battle, or another file, to settle:
+
+| Rule in `corrections.jsonl` | What it puts right |
+|---|---|
+| `running-total` | A total's letter read as a digit or as another letter (`62.895` for `62.89S`), by the battle's own series on both sides. |
+| `outside-its-series` | A total that is a figure and stands out of its battle's rising series (`117.61N` between two of 117M): the one letter that fits, or unread. |
+| `health-suffix` | A wave whose enemies' health is a thousand times under the wave before, its `Q` read as a `q`, where the table then passes its checks. |
+| `checks-pass` | A wave marked incomplete whose values pass every check the reader makes today, with the battle's own Boss health perk. |
+| `health-after-end` | The next battle's health on a battle's last row, and the wave on those lines of `health.csv`. |
+| `count-from-stats-csv` | A row without its count, where `stats.csv` or a `lateStats` line has a complete one between the counts either side (`statsJoined`). |
+| `gap-counted` | Wave numbers that nothing counted: added to `wavesUnseenBefore`. |
+| `battle-after-end`, `tournament-tier`, `bar-far-from-panel`, `left-not-ended` | A battle, a tier, a bar's wave or a battle's end that was put down wrong. |
+| `unread`, `unknown-label` | What nothing settles: moved to the row's unread field, never guessed. |
+
+No line is added or taken away, and no picture or export is touched. Every file that changes is first
+copied to `repair-backup/<day>/<run>/` beside the runs, and the copy compared with it; each file is then
+written whole. `corrections.jsonl` has a line for every change: the file and line, what it was, what
+it is, the rule and the evidence. The files an older `--mend` left are moved to the backup, and
+`summary.json` is made again. With `--dry-run` it only prints. A run written to in the last ten minutes is
+left alone. Copying a run's backup over it, and deleting its `corrections.jsonl`, undoes it.
+All 180-odd runs together took under three minutes, six at a time; beside a capture, run it with `taskpolicy -b`.
+
+Every run up to 2026-12-22 was repaired that day: 8,780 lines of 130 runs. The totals at the ends of
+the battles that the game's own history still had were held against it: of 96 damage figures 95 agreed,
+ten of them unread before, and the other was a battle of one wave, looked at before its last hit.
+
+### One candidate a word
+
 The recogniser gives one candidate a word and no more (`topCandidates` returned a single one for
 every one of 12,610 words of 148 kept pictures, with language correction off), so there are no
 second readings to choose among. Its confidence is 1 for all but seven words in a thousand, and

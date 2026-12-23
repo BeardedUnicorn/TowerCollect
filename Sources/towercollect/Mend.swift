@@ -16,7 +16,7 @@ import Foundation
 /// written would be mended against sweeps it has not made yet.
 let mendQuietSeconds = 600.0
 
-private func sortedJSON(_ object: [String: Any]) -> String? {
+func sortedJSON(_ object: [String: Any]) -> String? {
     (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) }
 }
 

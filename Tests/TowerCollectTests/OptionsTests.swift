@@ -183,8 +183,9 @@ import Testing
         #expect(refused("--demon-on-second-wind", "--no-demon") == "--demon-on-second-wind does not go with --no-demon")
         #expect(refused("--speed", "5", "--keep-speed") == "--speed does not go with --keep-speed")
         #expect(refused("--no-gems", "--no-upgrades", "--no-demon", "--no-perk-list") == nil)
-        #expect(refused("--dry-run")?.hasPrefix("--dry-run goes with --mend, --fold-names or --prune") == true)
+        #expect(refused("--dry-run")?.hasPrefix("--dry-run goes with --mend, --repair, --fold-names or --prune") == true)
         #expect(refused("--mend", "out", "--dry-run") == nil)
+        #expect(refused("--repair", "out", "--dry-run") == nil)
         #expect(refused("--help") == nil)
     }
 

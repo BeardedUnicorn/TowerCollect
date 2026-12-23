@@ -890,6 +890,10 @@ func runMain() -> Never {
         mendCommand(folder, dryRun: options.dryRun)
         exit(0)
     }
+    if let folder = options.repair {
+        repairCommand(folder, dryRun: options.dryRun)
+        exit(0)
+    }
 
     if let path = options.findDemon {
         findDemonIn(path)

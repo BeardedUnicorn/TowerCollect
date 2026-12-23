@@ -376,6 +376,15 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
 }
 
 @Suite struct PerkEventTests {
+    /// 2026-12-15 12:27: a list read without its Boss health row took the perk's figure away, and
+    /// every wave until the next good reading was marked incomplete.
+    @Test func aListReadWithoutTheBossPerkDoesNotTakeItFromTheBattle() {
+        let kept = bossHealthKept(in: ["Boss health - 72.4%, but boss speed +50%", "x1.60 Damage"], before: nil)
+        #expect(kept.map { abs($0 - 0.276) < 1e-9 } == true)
+        #expect(bossHealthKept(in: ["x1.60 Damage", "Bounce Shot +2"], before: kept) == kept)
+        #expect(bossHealthKept(in: ["Boss health -73.0%, but boss speed +50%"], before: kept).map { abs($0 - 0.27) < 1e-9 } == true)
+    }
+
     @Test func aPerkTakenIsOneLine() {
         let change = PerkBarChange(wave: 794, before: 792, next: 858, taken: 7, fromStart: true)
         var fields = change.fields

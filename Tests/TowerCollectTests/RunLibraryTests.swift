@@ -63,6 +63,19 @@ final class MadeUpRuns {
         #expect(digestFolder("\(runs.root)/sdk-fixtures") == nil)
     }
 
+    /// Wave 1, the end, and the next battle first read at wave 2: 2026-12-16 13:21 was shown as one battle.
+    @Test func aBattleThatEndedAtOnceIsNotPutTogetherWithTheNext() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [1, 2, 3], events: [runs.event(36015, "battleEnded", #""battle":1,"wave":1,"by":"GAME STATS""#)])
+        let path = "\(runs.root)/\(name)/readings.jsonl"
+        #expect(digestFolder("\(runs.root)/\(name)")?.battles.count == 1)
+        var rows = try String(contentsOfFile: path, encoding: .utf8).components(separatedBy: "\n")
+        for index in 1...2 { rows[index] = rows[index].replacingOccurrences(of: #""battle":1"#, with: #""battle":2"#) }
+        try rows.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        let battles = try #require(digestFolder("\(runs.root)/\(name)")).battles
+        #expect(battles.map(\.firstWave) == [1, 2] && battles.map(\.rows) == [1, 2] && battles[0].endedAt == 1 && battles[1].endedAt == nil)
+    }
+
     @Test func theQuickReadingAgreesWithTheRunReadInFull() {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: Array(1...6) + Array(1...4) + Array(1...2), events: [

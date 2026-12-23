@@ -920,7 +920,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         }
     } else {
         driver.perks.listed = listed
-        bossPerkKept.withLock { $0 = bossHealthKept(in: listed.map(\.match.raw)) }
+        bossPerkKept.withLock { $0 = bossHealthKept(in: listed.map(\.match.raw), before: $0) }
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
         print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)

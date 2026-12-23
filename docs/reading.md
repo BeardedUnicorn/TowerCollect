@@ -151,6 +151,16 @@ once it has been named the same at a second sighting, as everywhere else. Only a
 with the game paused teaches. The drawings join the one STATS set; Total Enemies is still held
 to its total, and a learned drawing that complete readings contradict twice is retired.
 
+### Running totals
+
+A total of the battle (Damage Dealt, Coins Earned, an enemy's count) only rises, and the game writes it with
+two decimals and a letter. The recogniser reads some letters as a digit: `s` and `S` as 5, `Q`, `q` and `O` as 0, `B`
+as 8, so `62.89S` comes back as `62.895`, a number under a hundred. Since 2026-12-22 every total of a sweep and of
+ROUND STATS is held to the last one settled in its battle, and takes the one letter with which it neither
+falls nor rises more than a hundredfold. With none, or more than one, the row is left unread (`sectionsMisread`),
+and the next figure may fit either. One letter written for another (`S` for `s`) is found the same
+way. Rows that are no totals are left out: the shares, the records, what is per hour, the times.
+
 ### Utility, every wave
 
 The Utility section's six rows (Recovery Packages, the three Free … Upgrade rows, Enemy Attack
@@ -428,7 +438,11 @@ on it. A minute of nothing known still ends the run, as before.
 - **`stale` is `yes` in the CSV:** the panel's wave is behind the wave in the battle's header, so
   the panel is not updating while open. Use `--reopen` (see `--where`). (Not in a tournament: the
   bar there is the heat's, kept as `heatBarWave`, and no row is called stale by it. Every row of the
-  tournaments of 2026-12-05 was, by a bar nine behind the title.)
+  tournaments of 2026-12-05 was, by a bar nine behind the title.) A bar more than 20 waves from the panel is
+  misread and is dropped, since 2026-12-22: of 75,428 rows all but 38 were within three, and those 41 off or more.
+- **Every reading incomplete after a perk:** the Boss health perk changes the Boss's share of Basic's health, and its
+  figure is read from the list of perks. Since 2026-12-22 a list read without that row does not take the figure
+  away (a perk never leaves a battle), and the share is held to what the written figures can stand for, not to 1%.
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **A panel with no skip counters.** A Dissonant run without Utility (game build 1326, 2026-12-17)
   showed no Enemy Attack Level Skip or Enemy Health Level Skip row in WAVE INFO's footer. Since

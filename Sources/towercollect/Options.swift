@@ -92,6 +92,7 @@ struct Options: Sendable {
     /// --fold-names: a run folder (or a folder of them) whose STATS names are folded into new files.
     var foldNames: String? = nil
     var mend: String? = nil
+    var repair: String? = nil
     var dryRun = false
     /// --prune <dir>: take the pictures of complete readings out of finished runs (Prune.swift);
     /// --older-than: how long a run must have been finished (seconds; seven days unless said).
@@ -432,6 +433,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--learn-survey": options.learnSurvey = try value(flag)
         case "--fold-names": options.foldNames = try value(flag)
         case "--mend": options.mend = try value(flag)
+        case "--repair": options.repair = try value(flag)
         case "--prune": options.prune = try value(flag)
         case "--older-than":
             guard let age = pruneAge(try value(flag)) else { throw OptionError("--older-than takes a number of days or hours, such as 7d or 36h") }
@@ -460,7 +462,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--workshop-preset", "--dissonant-cards", "--cards-probe", "--card-swap"]
+                               "--learn-survey", "--fold-names", "--mend", "--repair", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--workshop-preset", "--dissonant-cards", "--cards-probe", "--card-swap"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).
@@ -481,8 +483,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     }
     // --dry-run by itself was a run that recorded (it is in the one-off modes, and nothing but
     // --mend and --fold-names asks whether it was given).
-    if given.contains("--dry-run"), !given.contains("--mend"), !given.contains("--fold-names"), !given.contains("--prune") {
-        throw OptionError("--dry-run goes with --mend, --fold-names or --prune: it says to print what they would do")
+    if given.contains("--dry-run"), !given.contains("--mend"), !given.contains("--repair"), !given.contains("--fold-names"), !given.contains("--prune") {
+        throw OptionError("--dry-run goes with --mend, --repair, --fold-names or --prune: it says to print what they would do")
     }
     if given.contains("--older-than"), !given.contains("--prune") { throw OptionError("--older-than goes with --prune") }
     if options.observe, !options.stats { throw OptionError("--observe does not go with \(arguments.first { $0 == "--no-stats" || oneOff.contains($0) } ?? "--no-stats"): it is for a run that would drive the game") }

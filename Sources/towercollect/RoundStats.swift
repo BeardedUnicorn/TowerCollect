@@ -376,6 +376,30 @@ func roundStatsFields(_ sweep: StatsSweep, files: [String], closed: Bool, misrea
     return fields
 }
 
+/// The list's letters held to the battle's totals as STATS last had them (RunningTotals.swift): a
+/// figure read with its letter as a digit is given the one letter they allow, and an "S" that they
+/// contradict its own. (Until 2026-12-22 the first were left unread: 13 ROUND STATS had some.)
+func settleRoundStats(_ sweep: StatsSweep, misread: [String: String], totals: RunningTotals, battle: Int) -> (sweep: StatsSweep, misread: [String: String]) {
+    var sweep = sweep, misread = misread, totals = totals
+    for section in sweep.sections {
+        guard let name = StatsNames.section(section.name) else { continue }
+        for row in section.rows {
+            guard let label = StatsNames.row(row.label, in: name), let text = row.value ?? misread["\(section.name)/\(row.label)"] else { continue }
+            let sure: Set<String> = sweep.readers["\(section.name)/\(row.label)"] == .glyph ? ["\(name)/\(label)"] : []
+            let settled = totals.settle([name: [label: text]], battle: battle, sure: sure)
+            guard let figure = settled.sections[name]?[label], figure != row.value else { continue }
+            if figure.isEmpty {
+                sweep.put(nil, for: row.label, in: section.name)
+                misread["\(section.name)/\(row.label)"] = text
+            } else {
+                sweep.put(figure, for: row.label, in: section.name)
+                misread["\(section.name)/\(row.label)"] = nil
+            }
+        }
+    }
+    return (sweep, misread)
+}
+
 /// On the GAME STATS box: opens ROUND STATS by the MORE STATS button, reads the list from its
 /// top to its end, keeps each screenshot, and closes the panel by its X. Taps the button, drags
 /// the list and taps the X; nothing else. If the button opens something else, or the panel will
@@ -445,7 +469,7 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         guard let next = look(), open(next) else { break }
         now = next
     }
-    let sweep = read.sweep
+    let (sweep, misread) = settleRoundStats(read.sweep, misread: read.misread, totals: driver.totals, battle: driver.battles)
     // Closed by its X, until the GAME STATS box shows again.
     var closed = false
     for _ in 0..<3 where !closed {
@@ -455,7 +479,6 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         tap(close, wait: 0.6, purpose: .close)
     }
     if !closed, let seen = look() { closed = isGameStats(seen.words) && !open(seen) }
-    let misread = read.misread
     let fields = roundStatsFields(sweep, files: files, closed: closed, misread: misread)
     recordEvent("roundStats", fields)
     // The game's own count of the battle's enemies may confirm the last count kept.

@@ -32,6 +32,7 @@ extension SharedStateTests {
         battlesWritten = 1
         lastRowWave = nil
         battlesApartSaid = nil
+        lastRowContext = nil
         statsBattle = 1
         lastStatsWave = nil
         rowsWritten = 0
@@ -74,6 +75,45 @@ extension SharedStateTests {
             let total = (row["stats"] as? [String: String])?["Total Enemies"]
             return "W\(row["panelWave"] as? Int ?? -1)" + (row["complete"] as? Bool == true ? "" : " incomplete") + (total.map { " total \($0)" } ?? "")
         }
+    }
+
+    /// 2026-12-16 13:21: the first battle ended at wave 1, and the next was first read at wave 2.
+    /// No wave fell, and both rows said battle 1.
+    @Test func aBattleBegunAfterAnEndIsANewOneThoughItsFirstRowIsNoLower() {
+        see(wave(1), trip: nil, battle: 1)
+        var context = RowContext(battle: 2)
+        context.begunAfterEnd = true
+        recordOncePerWave(wave(2), capturedAt: "2026-01-01T00-01-00", path: "\(outDir)/w2.png", trip: nil, context: context)
+        recordOncePerWave(wave(3), capturedAt: "2026-01-01T00-02-00", path: "\(outDir)/w3.png", trip: nil, context: context)
+        #expect(rows().map { $0["battle"] as? Int } == [1, 2, 2])
+        #expect(rows().allSatisfy { $0["driverBattle"] == nil })
+    }
+
+    /// A title misread lower is no end: the driver counts a battle, and the rows do not follow it.
+    @Test func aBattleTheDriverCountedWithNoEndDoesNotMoveTheRows() {
+        see(wave(5), trip: nil, battle: 1)
+        see(wave(6), trip: nil, battle: 2)
+        #expect(rows().map { $0["battle"] as? Int } == [1, 1])
+        #expect(rows().last?["driverBattle"] as? Int == 2)
+    }
+
+    /// 2026-12-08 23:55 and 2026-12-18 20:07: as a tournament ends, the title of its last wave says
+    /// the farm's tier.
+    @Test func aTournamentsLastRowKeepsTheTiersOfTheRowsBefore() {
+        func at(_ tier: Int, _ number: Int, league: Int?) {
+            var reading = wave(number)
+            reading.tier = tier
+            var context = RowContext(tournament: league != nil, battle: 1)
+            context.tournamentTier = league
+            recordOncePerWave(reading, capturedAt: "2026-01-01T00-00-0\(number)", path: "\(outDir)/t\(number).png", trip: nil, context: context)
+        }
+        at(5, 1, league: 5)
+        at(7, 2, league: 5)
+        #expect(rows().map { $0["tier"] as? Int } == [5, 5])
+        #expect(rows().last?["tierRead"] as? Int == 7)
+        // A farm's own change of tier is left.
+        at(7, 3, league: nil)
+        #expect(rows().last?["tier"] as? Int == 7)
     }
 
     @Test func aRowWaitsForItsWavesStats() {

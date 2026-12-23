@@ -159,12 +159,17 @@ struct WaveJob: Sendable {
 /// showed. Taken by the driver with the screenshot (`Driver.rowContext`).
 struct RowContext: Sendable {
     var tournament = false
+    /// The tournament's own tier ("5+" on the tile), while one is in hand.
+    var tournamentTier: Int? = nil
     var gameSpeed: Double? = nil
     /// The coin multiplier the battle screen showed this battle (CoinBonuses.swift).
     var coinMultiplier: Double? = nil
     /// The battle of the run as the driver counts it (`driver.battles`). A row counts its own, by
     /// its panel's wave, and says the driver's beside it where the two differ (`rowBattle`).
     var battle: Int? = nil
+    /// The driver counted that battle after it saw the one before it end (`restartBattle`), and not
+    /// from a lower title, which may be one misread.
+    var begunAfterEnd = false
     /// Filmed in a lean battle (Collection.swift): its trip ends only at the next film, many waves on.
     var lean = false
 }
@@ -382,7 +387,7 @@ final class ReadPipeline: @unchecked Sendable {
         var reading = timed("readPanel") { readPanel(image) }
         let readerSeconds = Date().timeIntervalSince(began)
         // A tournament's bar is the heat's: its first number is no header to hold the panel to.
-        if job.context.tournament { reading.takeBarAsHeat() }
+        if job.context.tournament { reading.takeBarAsHeat() } else { reading.dropFarBar() }
         if reading.panelOpen {
             rememberReading(reading)
         } else if case let (tier?, wave?) = titleTierWave(job.title) {

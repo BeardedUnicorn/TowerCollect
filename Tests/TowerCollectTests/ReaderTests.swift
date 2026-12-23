@@ -246,6 +246,38 @@ func waveFifteenTwentyOne() -> Reading {
         #expect(bossHealthKept(in: ["Boss health 70.3%, but boss speed +50%"]).map { abs($0 - 0.297) < 1e-9 } == true)
     }
 
+    /// Wave 2493 of 2026-12-20 11:59, under "Boss health -72.4%": Basic is written "1.00Q", which is
+    /// anything up to 1.01Q, and 160 x 0.276 of 1.00Q is a percent and more off the Boss's own figure.
+    @Test func aBossUnderThePerkIsHeldToWhatTheWrittenFiguresCanStandFor() {
+        var reading = Reading()
+        reading.tier = 7
+        reading.panelWave = 2493
+        reading.enemies = [
+            "Basic": ["40%", "1.00Q", "50.33B", "3.96", "1.05"], "Fast": ["20%", "1.00Q", "50.33B", "15.44", "1.05"],
+            "Tank": ["19%", "5.04Q", "50.33B", "2.38", "5.10"], "Ranged": ["17%", "1.00Q", "151.00B", "4.75", "1.05"],
+            "Boss": ["0%", "44.53Q", "50.33B", "2.38", "13.00"], "Protector": ["4%", "605.02q", "50.33B", "1.58", "2.10"],
+            "Vampire": ["21%", "2.01Q", "50.33B", "1.58", "200.00"], "Scatter": ["21%", "2.01Q", "25.16B", "2.38", "200.00"],
+            "Ray": ["21%", "1.00Q", "100.67B", "1.58", "500.00"], "Saboteur": ["0%", "20.16Q", "0.00", "8.32", "1000.00"],
+            "Commander": ["0%", "20.16Q", "0.00", "0.79", "1000.00"], "Overcharge": ["0%", "20.16Q", "500.92", "0.79", "1000.00"],
+        ]
+        #expect(reading.cellsAgree(bossHealthKept: 1 - 0.724))
+        reading.enemies["Boss"]![1] = "45.53Q"
+        #expect(!reading.cellsAgree(bossHealthKept: 1 - 0.724))
+    }
+
+    /// In 14 rows of 2026-12-14 to 2026-12-20 the bar read 777 at wave 414 and 8862 at wave 2911.
+    @Test func aBarWaveFarFromThePanelsIsNotTaken() {
+        var reading = waveThree()
+        reading.panelWave = 414
+        reading.headerWave = 777
+        reading.dropFarBar()
+        #expect(reading.headerWave == nil && !reading.stale)
+        // The battle a wave or three on, behind the panel, is what the bar is read for.
+        reading.headerWave = 417
+        reading.dropFarBar()
+        #expect(reading.headerWave == 417)
+    }
+
     @Test func aRayWhoseAttackIsNeitherBasicsNorTwiceItIsIncomplete() {
         var reading = waveFifteenTwentyOne()
         reading.enemies["Ray"]![2] = "3.15B"

@@ -674,8 +674,8 @@ let suffixPowers: [String: Int] = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 
 let suffixUnits: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24, "O": 1e27, "N": 1e30, "D": 1e33]
 
 /// What the battle's "Boss health -X%, but boss speed +50%" perk leaves of the Boss's health
-/// (0.29 for -71.0%), from the game's list of perks as last read (Perks.swift); nil while it does
-/// not list the perk. The driver writes it, and the lanes' cross-checks read it (`cellsAgree`).
+/// (0.29 for -71.0%), from the game's list of perks (Perks.swift); nil until it lists the perk, and
+/// again at a new battle. The driver writes it, and the lanes' cross-checks read it (`cellsAgree`).
 let bossPerkKept = Mutex<Double?>(nil)
 
 /// The part of the Boss's health a list of perks, as read, says the Boss health perk leaves.
@@ -688,6 +688,12 @@ func bossHealthKept(in lines: [String]) -> Double? {
     }
     return nil
 }
+
+/// The same once another list has been read, `before` being what the battle's lists have said so
+/// far. A perk never leaves a battle: a list without the row is a row missed. (Until 2026-12-22 such
+/// a reading took the figure away, and every wave up to the next good one was marked incomplete:
+/// 962 waves of the three runs of 2026-12-15 12:27 to 15:58.)
+func bossHealthKept(in lines: [String], before: Double?) -> Double? { bossHealthKept(in: lines) ?? before }
 
 struct Reading: Sendable {
     var tier: Int? = nil
@@ -728,6 +734,12 @@ struct Reading: Sendable {
         guard let bar = headerWave else { return }
         heatBarWave = bar
         headerWave = nil
+    }
+    /// A bar read far from the panel's wave is misread, not ahead of it: of 75,428 rows up to
+    /// 2026-12-22 the bar was within three waves of the panel on all but 38, and those were 41 waves
+    /// off or more ("777" at wave 414, "8862" at 2911).
+    mutating func dropFarBar() {
+        if let panel = panelWave, let bar = headerWave, abs(bar - panel) > 20 { headerWave = nil }
     }
     var stale: Bool {
         guard let panel = panelWave, let header = headerWave else { return false }
@@ -917,12 +929,15 @@ struct Reading: Sendable {
         healthSkips = health
     }
 
-    var complete: Bool {
+    var complete: Bool { complete(bossHealthKept: bossPerkKept.withLock { $0 }) }
+
+    /// The same with the Boss health perk's figure given (`cellsAgree`): for a finished run's rows.
+    func complete(bossHealthKept: Double?) -> Bool {
         // Every row has five cells and every cell reads as the panel writes it: a percentage for
         // the chance, and a number with an optional K M B T q suffix for the rest.
         guard panelOpen, unsettled.isEmpty, spawnRate != nil, countersStand else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
-        return chancesTotalFits && (!crossChecksEnabled || cellsAgree)
+        return chancesTotalFits && (!crossChecksEnabled || cellsAgree(bossHealthKept: bossHealthKept))
     }
 
     /// Both skip counters read, or a panel that shows neither (`skipsNotShown`) and none read.
@@ -993,6 +1008,9 @@ struct Reading: Sendable {
         // instead). An exact multiple has to fall inside the range the other cell stands for: a
         // looser test lets a 3 read as a 5 through ("2.13T" as "2.15T" beside five times 426.70B).
         // The two Boss forms that come from the -70.3% perk are measured, not exact, and keep 1%.
+        // The perk's own figure is held to what it and the two cells can stand for: "1.00Q" is
+        // anything up to 1.01Q, and beside it 1% was too little (waves 2493 and 2627 of 2026-12-20
+        // 11:59). The list cuts the perk's percentage to one decimal, as it cuts a health to two.
         func range(_ name: String, _ column: Int = 1) -> (low: Double, high: Double)? {
             guard let text = cell(name, column), let m = firstMatch(#"^\d+\.\d{2}([KMBTqsOND]?)$"#, in: text),
                   let value = panelAmount(text), let unit = panelAmount("1" + String(text.suffix(m[1].count))) else { return nil }
@@ -1002,6 +1020,11 @@ struct Reading: Sendable {
             guard let health = amount(cell(name, 1)), let own = range(name), let base = range("Basic") else { return false }
             return exact.contains { $0 * base.low * (1 - 1e-6) < own.high && $0 * base.high * (1 + 1e-6) > own.low }
                 || roughly.contains { abs(health / basic / $0 - 1) < 0.01 }
+        }
+        func bossUnderPerk() -> Bool {
+            guard let kept = bossHealthKept, let own = range("Boss"), let base = range("Basic") else { return false }
+            let least = (kept - 0.001) * base.low * (1 - 1e-6), most = (kept + 0.0005) * base.high * (1 + 1e-6)
+            return [20.0, 160.0].contains { times in times * least < own.high && times * most > own.low }
         }
         func massFraction(_ name: String, _ fraction: Double) -> Bool {
             guard let mass = amount(cell(name, 4)), let saboteur = amount(cell("Saboteur", 4)) else { return false }
@@ -1013,7 +1036,7 @@ struct Reading: Sendable {
             guard let own = range("Ray", 2), let base = range("Basic", 2), base.low > 0 else { return false }
             return 2 * base.low * (1 - 1e-6) < own.high && 2 * base.high * (1 + 1e-6) > own.low
         }
-        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && multiple("Boss", [20, 160], roughly: [5.93, 47.44] + (bossHealthKept.map { [20 * $0, 160 * $0] } ?? []))
+        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && (multiple("Boss", [20, 160], roughly: [5.93, 47.44]) || bossUnderPerk())
             && multiple("Protector", [0.6]) && multiple("Vampire", [2])
             && massFractionsOfSaboteur.allSatisfy { massFraction($0.name, $0.fraction) }
     }

@@ -176,7 +176,14 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if reading.panelOpen { lastSignature = reading.signature }
 
     let name = (path as NSString).lastPathComponent
-    let battle = rowBattle(reading)
+    let battle = rowBattle(reading, context: context)
+    // As a tournament ends, the title of its last wave says the farm's tier (2026-12-08 23:55 and
+    // 2026-12-18 20:07): the row keeps the tier of the rows before it, which the tile said too.
+    let tierRead = reading.tier
+    var reading = reading
+    if context.tournament, let tier = context.tournamentTier, tier != reading.tier, let last = lastRowContext, last.context.tournament,
+       last.context.battle == context.battle, last.tier == tier { reading.tier = tier }
+    if reading.panelOpen { lastRowContext = (context, reading.tier) }
     let driverBattle = battle.flatMap { battlesApart(row: $0, driver: context.battle, wave: reading.panelWave, at: capturedAt) }
     append(csvLine(reading, capturedAt: capturedAt, file: name, battle: battle), to: csvPath)
     // How the capture went for this wave: the delay from its screenshot to this row, the time the
@@ -203,6 +210,7 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     if let passed = passedOver, passed > 0 { about["wavesPassedOver"] = passed }
     if let battle = battle { about["battle"] = battle }
     if let driverBattle = driverBattle { about["driverBattle"] = driverBattle }
+    if reading.tier != tierRead { about["tierRead"] = tierRead }
     // What the row is of: a tournament (whose bar is the heat's), and the speed the game ran at.
     if context.tournament { about["tournament"] = true }
     if let heat = reading.heatBarWave { about["heatBarWave"] = heat }
@@ -242,10 +250,14 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
     emit(wave: wave, stats: counts, capturedAt: capturedAt, stale: reading.stale ? reading.headerWave : nil, learned: learnedSoFar, waiting: waitingDrawings, disputed: disputedSoFar)
 }
 
-/// Which battle of the run a row is of: a wave lower than the last row's is a new battle's.
-func rowBattle(_ reading: Reading) -> Int? {
+/// Which battle of the run a row is of: a wave lower than the last row's is a new battle's, and so
+/// is the first row of a battle the driver counted after it saw the last one end, whatever its wave.
+/// (On 2026-12-16 13:21 a battle ended at wave 1 and the next was first read at wave 2: no wave
+/// fell, and the two were written as one.)
+func rowBattle(_ reading: Reading, context: RowContext = RowContext()) -> Int? {
     guard reading.panelOpen, let wave = reading.panelWave else { return nil }
-    if let last = lastRowWave, wave < last { battlesWritten += 1 }
+    let counted = context.begunAfterEnd && (lastRowContext?.context.battle).map { last in context.battle.map { $0 > last } ?? false } ?? false
+    if let last = lastRowWave, wave < last || counted { battlesWritten += 1 }
     lastRowWave = wave
     rowsWritten += 1
     return battlesWritten

@@ -6,6 +6,22 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-22
+
+- **[reading.md](reading.md), "Running totals".** Until 2026-12-22 a sweep's figure with three decimals was kept as read, and `62.89S` stood in
+  `stats-sections.jsonl` as `62.895`: 1,001 figures of 21 runs, 358 of them Damage Dealt in the run of 2026-12-19 13:18. Only ROUND STATS
+  took such a figure for unread, and it had nothing to settle it by.
+- **[reading.md](reading.md), "When readings are incomplete"** (after a perk)**.** Until 2026-12-22 a list of perks read without the Boss health row
+  took its figure away, and every wave was incomplete until the next good list: 962 waves on 2026-12-15. The Boss's
+  share was held to 1% either way, which figures near `1.00Q` do not keep. A bar read far from the panel's wave made its row stale.
+- **[driving.md](driving.md), "What the tool does to the game".** Until 2026-12-22 a minute on a screen the tool did not know was written down as the
+  battle's end. On 2026-12-19 it was the Guild page: the battle went on in the next run, and the history had it as two.
+- **[files.md](files.md), `readings.jsonl`.** Until 2026-12-22 only a lower wave began the next battle, there and in the history, and a battle that ended on wave 1
+  was put together with the next, first read at wave 2 (2026-12-16 13:21). A tournament's last row had the farm's
+  tier. The waves skipped before a trip whose WAVE INFO was not read were counted nowhere (116 gaps of 43 runs).
+- **[development.md](development.md), "Repairing a finished run".** Until 2026-12-22 what `--mend` settled was written beside a run's files alone, where only
+  the summary read it.
+
 ## 2026-12-21
 
 - **[dashboard.md](dashboard.md), "Overview", "Runs", "Header" and the logs.** Until 2026-12-21 the Mac window opened on Enemies per wave, and no view

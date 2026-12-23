@@ -78,8 +78,9 @@ after a perk, when the waves have left no time to read it.
 - One thread drives the game. Screenshots and frames are read on other threads, one request to the
   system's text recognition at a time, the driver's first; and written in wave order by another.
 - If the battle screen does not show (no health bar and no tile) for two seconds, it looks for the
-  way back. If the screen shows no modal, tile or speed control for a minute, it takes the battle
-  to have ended, keeps that screen as `battle-ended.png`, and stops with its totals.
+  way back. If the screen shows no modal, tile or speed control for a minute, it keeps that screen
+  as `battle-ended.png` and stops with its totals. Whether the battle ended it cannot say, so since
+  2026-12-22 the event is `battleLeft`, with the `screen` it saw, and the next run can carry the battle on.
 
 ### How much is filmed
 

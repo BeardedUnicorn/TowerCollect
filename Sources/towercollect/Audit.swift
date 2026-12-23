@@ -193,6 +193,17 @@ func figureCandidates(_ text: String) -> (plain: [String], exchanged: [String]) 
         bases.append(swapped)
     }
     while let last = base.last, strayAfter.contains(last) { base.removeLast(); bases.append(base) }
+    // A time: "Th 1m 35s" for 7h, "1d Oh 26m 42s" for 0h, and the "s" at its end as a 5 with either ("Th 33m 125").
+    // (T and O are suffixes too, but no suffix stands before a unit.)
+    let timed = Array(base)
+    if timed.contains(where: { "dhm".contains($0) }) {
+        var time = String(timed.enumerated().map { index, character -> Character in
+            guard index + 1 < timed.count, "dhms".contains(timed[index + 1]) else { return character }
+            return character == "T" ? "7" : character == "O" || character == "o" || character == "D" ? "0" : character
+        })
+        bases.append(time)
+        if let m = firstMatch(#"^((?:\d+[dhm])+)(\d{1,2})5$"#, in: time, caseSensitive: true) { time = m[1] + m[2] + "s"; bases.append(time) }
+    }
     var spellings: [String] = []
     for base in bases {
         spellings += amountSpellings(base)
@@ -404,10 +415,11 @@ private func knownRow(_ key: String) -> (known: Bool, section: String?) {
     return (StatsNames.rows(of: section).contains(label), section)
 }
 
-/// Holds one run's records against their witnesses. Nil when the folder is no run.
-func auditRun(_ folder: String) -> RunAudit? {
-    var readings = fileLines("\(folder)/readings.jsonl"), sweepLines = fileLines("\(folder)/stats-sections.jsonl")
-    let events = fileLines("\(folder)/events.jsonl")
+/// Holds one run's records against their witnesses. Nil when the folder is no run. `lines` are the
+/// files' lines where they are in memory and not as they are written (Repair.swift).
+func auditRun(_ folder: String, lines given: [String: [String]]? = nil) -> RunAudit? {
+    var readings = given?["readings"] ?? fileLines("\(folder)/readings.jsonl"), sweepLines = given?["stats-sections"] ?? fileLines("\(folder)/stats-sections.jsonl")
+    let events = given?["events"] ?? fileLines("\(folder)/events.jsonl")
     guard !readings.isEmpty || !sweepLines.isEmpty || !events.isEmpty else { return nil }
     var audit = RunAudit(run: (folder as NSString).lastPathComponent)
     audit.original = ["readings": readings, "stats-sections": sweepLines, "events": events]
@@ -582,7 +594,10 @@ func auditRun(_ folder: String) -> RunAudit? {
             let formed = isStripFigure(strip.text, perSecond: name == "regen")
             let before = index > 0 && all[index - 1].battle == strip.battle ? all[index - 1].text : nil
             let after = index + 1 < all.count && all[index + 1].battle == strip.battle ? all[index + 1].text : nil
-            let agreed = before != nil && before == after && before != strip.text ? before : nil
+            // Not where the waves beyond those two have this one's figure: misread at every other wave, the
+            // good ones between would each be put wrong (waves 899 to 903 of 2026-12-11 18:27, "111.13M" and "111.13").
+            let beyond = index > 1 && index + 2 < all.count && all[index - 2].text == strip.text && all[index + 2].text == strip.text
+            let agreed = before != nil && before == after && before != strip.text && !beyond ? before : nil
             if before != nil, after != nil { count("towerStrip") { $0.witnessedFields += 1 } }
             guard !formed || agreed != nil else { continue }
             var finding = AuditFinding(file: "readings", line: strip.line, family: "towerStrip", battle: strip.battle, wave: nil, at: nil,

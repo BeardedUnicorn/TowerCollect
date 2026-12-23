@@ -1184,6 +1184,7 @@ func restartBattle() -> Bool {
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")
     driver.battles += 1
+    driver.battleAfterEnd = driver.battles
     battleCounted()
     // The battle's own counts of waves not shown start again here: when the new battle's WAVE INFO
     // is not read, no lower wave is seen to reset them (`startNextTrip`).
@@ -1331,7 +1332,10 @@ func findTheWayBack() -> String? {
         // A home screen is not taken for the battle's end: the battle's menu opens some of them.
         if driver.nothingKnown(at: Date()) {
             keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
-            recordEvent("battleEnded", ["by": "nothing known for a minute", "screen": screen.name])
+            // Left, not ended: no box said so. On 2026-12-19 a minute on the GUILD page was put down
+            // as the end of the battle at wave 2022, which was resumed and recorded on in the next
+            // folder, and the history had one battle as two (`carriesOn` joins none that has ended).
+            recordEvent("battleLeft", ["by": "nothing known for a minute", "screen": screen.name, "seconds": 60])
             keepExport(.end)
             return "no modal, tile or speed control for a minute"
         }

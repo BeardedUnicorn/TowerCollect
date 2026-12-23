@@ -179,6 +179,8 @@ final class Recording: @unchecked Sendable {
     var lastRowWave: Int? = nil
     /// The rows' battle and the driver's when they were last said to differ (`rowBattle`).
     var battlesApartSaid: (row: Int, driver: Int)? = nil
+    /// What the last row was of, as the driver said it, and its tier as written.
+    var lastRowContext: (context: RowContext, tier: Int?)? = nil
     /// The same for the lines of stats.csv.
     var statsBattle: Int = 1
     var lastStatsWave: Int? = nil
@@ -270,6 +272,12 @@ final class Driver: @unchecked Sendable {
         // were played while the driver was away, and it cannot tell which. They are counted
         // apart. (They were all counted as skipped, and the count ran ahead of the game's own:
         // 689 to its 680 on 2026-12-03.) A lower wave is a new battle.
+        //
+        // A trip whose WAVE INFO was not read has no row to say what was before it, so the next
+        // trip's row says it, and the wave itself as one not seen: a wave that turned during its
+        // film left the gap in no row at all (116 gaps of 43 runs up to 2026-12-22; the 16 waves
+        // before 2613 of the run of that day). The counts of the battle and the run have them already.
+        let unread = currentTrip > 0 && !tableTaken ? (skipped: tripSkippedBefore, unseen: tripUnseenBefore + 1) : (skipped: 0, unseen: 0)
         tripSkippedBefore = 0
         tripUnseenBefore = 0
         tripPassedBefore = 0
@@ -293,6 +301,10 @@ final class Driver: @unchecked Sendable {
             } else if now < before {
                 wavesNotShownThisBattle = 0
                 wavesUnseenThisBattle = 0
+            }
+            if now > before {
+                tripSkippedBefore += unread.skipped
+                tripUnseenBefore += unread.unseen
             }
         }
         tripsBegun += 1 + tripPassedBefore
@@ -455,8 +467,14 @@ final class Driver: @unchecked Sendable {
     var tournament = TournamentWatch()
     /// What a wave's row is to say of the battle (Pipeline.swift), as the driver knows it now.
     var rowContext: RowContext {
-        RowContext(tournament: tournament.isTournament, gameSpeed: speedSeen, coinMultiplier: coinMultiplier.value, battle: battles, lean: collection.mode == .lean)
+        RowContext(tournament: tournament.isTournament, tournamentTier: tournament.tier.flatMap { Int($0.prefix { $0.isNumber }) }, gameSpeed: speedSeen,
+                   coinMultiplier: coinMultiplier.value, battle: battles, begunAfterEnd: battleAfterEnd == battles, lean: collection.mode == .lean)
     }
+    /// The last battle counted after the end of the one before it was seen (`restartBattle`).
+    var battleAfterEnd: Int? = nil
+    /// The battle's totals as STATS last had them (RunningTotals.swift): each film's letters, and
+    /// ROUND STATS', are held to them.
+    var totals = RunningTotals()
     /// The coin multiplier the battle screen shows, as read this battle (CoinBonuses.swift).
     var coinMultiplier = CoinMultiplierWatch()
     /// Set when All Coins Bonuses would not open or close: it is not tried again this run.
@@ -542,6 +560,7 @@ var stoppedTrips: Set<Int> { get { recording.stoppedTrips } set { recording.stop
 var battlesWritten: Int { get { recording.battlesWritten } set { recording.battlesWritten = newValue } }
 var lastRowWave: Int? { get { recording.lastRowWave } set { recording.lastRowWave = newValue } }
 var battlesApartSaid: (row: Int, driver: Int)? { get { recording.battlesApartSaid } set { recording.battlesApartSaid = newValue } }
+var lastRowContext: (context: RowContext, tier: Int?)? { get { recording.lastRowContext } set { recording.lastRowContext = newValue } }
 var statsBattle: Int { get { recording.statsBattle } set { recording.statsBattle = newValue } }
 var lastStatsWave: Int? { get { recording.lastStatsWave } set { recording.lastStatsWave = newValue } }
 var statsWaves: Int { get { recording.statsWaves } set { recording.statsWaves = newValue } }

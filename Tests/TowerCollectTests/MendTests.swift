@@ -16,6 +16,15 @@ import Testing
         #expect(mendFigure("961.39M .")?.now == "961.39M")
     }
 
+    @Test func aTimesHoursReadAsALetterAreSettledByTheTimesEitherSide() {
+        func mended(_ text: String, _ before: String, _ after: String) -> String? { mendFigure(text, FigureWitness(before: before, after: after))?.now }
+        #expect(mended("Th 1m 35s", "7h 1m 3s", "7h 2m 7s") == "7h 1m 35s")
+        #expect(mended("1d Oh 26m 42s", "1d 0h 26m 10s", "1d 0h 27m 14s") == "1d 0h 26m 42s")
+        #expect(mended("Th 33m 125", "7h 32m 40s", "7h 33m 44s") == "7h 33m 12s")
+        // Not where the times either side say another hour, and never by itself.
+        #expect(mended("Th 1m 35s", "1h 1m 3s", "1h 2m 7s") == nil && mendFigure("Th 1m 35s") == nil)
+    }
+
     @Test func aTimesSecondsReadAsAFiveOrAnO() {
         #expect(mendFigure("6h 59m 445") == Mended(now: "6h 59m 44s", rule: "time-s-as-5", kind: "certain"))
         #expect(mendFigure("Os")?.now == "0s")

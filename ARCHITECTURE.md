@@ -247,6 +247,8 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `Power.swift` | The battery: said when it is low, and a tournament held back on one that is running out. |
 | `Prune.swift` | `--prune`: the pictures of complete readings taken out of finished runs. |
 | `Summary.swift`, `Audit.swift`, `Mend.swift` | `summary.json`; a run's figures held against its own witnesses; `--mend`. |
+| `Repair.swift` | `--repair`: a finished run's own files put right by its records, the originals kept and every change listed. |
+| `RunningTotals.swift` | What a STATS total can be, by the totals of its battle before it (live) or on both sides (a repair): the letter read as a digit. |
 | `capture` (beside `Package.swift`) | Builds the tool and the dashboard, writes the upgrade table and the perk catalog, keeps the Mac awake, and starts the tool again after a crash. |
 | `in-run-upgrades.ts` | Writes the in-run upgrade table from TheTowerSDK. |
 | `perks.ts` | Writes the perk catalog from TheTowerSDK. |

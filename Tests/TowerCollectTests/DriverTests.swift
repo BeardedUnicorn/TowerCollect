@@ -413,6 +413,12 @@ extension SharedStateTests {
         options.interval = 0.5
     }
 
+    /// A trip whose WAVE INFO was read, as nearly every one's is.
+    func begin(_ driver: Driver, _ key: String, away: Double = 0, passed: Int = 0) {
+        driver.startNextTrip(key, away: away, passed: passed)
+        driver.tableTaken = true
+    }
+
     @Test func aJumpSeenAsItHappensIsASkipAndOneFoundOnComingBackIsNotKnown() {
         // At x5 a wave is seven seconds: away for 4.2 at the most, no whole wave was missed.
         #expect(WaveJump.limit(speed: 5, interval: 0.5) == 4.2)
@@ -426,43 +432,64 @@ extension SharedStateTests {
     // panel or looking for a gem, and were counted as skipped by the game: 689 to its 680.
     @Test func wavesThatWentByWhileTheDriverWasAwayAreCountedApart() {
         let driver = Driver()
-        driver.startNextTrip("Tier6-Wave330")
+        begin(driver, "Tier6-Wave330")
         // Under the driver's eye: the Wave Skip card.
-        driver.startNextTrip("Tier6-Wave333", away: 0.5)
+        begin(driver, "Tier6-Wave333", away: 0.5)
         #expect(driver.tripSkippedBefore == 2 && driver.tripUnseenBefore == 0)
         // Found on coming back from a visit of eleven seconds.
-        driver.startNextTrip("Tier6-Wave335", away: 11.3)
+        begin(driver, "Tier6-Wave335", away: 11.3)
         #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 1)
         #expect(driver.wavesNotShownThisBattle == 2 && driver.wavesUnseenThisBattle == 1)
         // The next wave in turn: nothing before it.
-        driver.startNextTrip("Tier6-Wave336", away: 30)
+        begin(driver, "Tier6-Wave336", away: 30)
         #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
         // A new battle starts both again; the run's totals stand.
-        driver.startNextTrip("Tier6-Wave1", away: 40)
+        begin(driver, "Tier6-Wave1", away: 40)
         #expect(driver.wavesNotShownThisBattle == 0 && driver.wavesUnseenThisBattle == 0)
         #expect(driver.wavesNotShown == 2 && driver.wavesUnseen == 1)
     }
 
     @Test func wavesPassedOverAreNeitherSkippedNorUnseen() {
         let driver = Driver()
-        driver.startNextTrip("Tier7-Wave2000")
-        driver.startNextTrip("Tier7-Wave2002", away: 0.5, passed: 1)
+        begin(driver, "Tier7-Wave2000")
+        begin(driver, "Tier7-Wave2002", away: 0.5, passed: 1)
         #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
         // Shown all the same: a visit to the upgrade panel every twelve waves is still every twelve.
         #expect(driver.tripsBegun == 3)
         #expect(driver.currentTrip == 2)
         // With the Wave Skip card's jump beside it, seen or not.
-        driver.startNextTrip("Tier7-Wave2005", away: 0.5, passed: 1)
+        begin(driver, "Tier7-Wave2005", away: 0.5, passed: 1)
         #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 1 && driver.tripUnseenBefore == 0)
-        driver.startNextTrip("Tier7-Wave2008", away: 30, passed: 1)
+        begin(driver, "Tier7-Wave2008", away: 30, passed: 1)
         #expect(driver.tripPassedBefore == 1 && driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 1)
         // The tile was misread, and the title is at the next wave: none was passed over.
-        driver.startNextTrip("Tier7-Wave2009", away: 0.5, passed: 1)
+        begin(driver, "Tier7-Wave2009", away: 0.5, passed: 1)
         #expect(driver.tripPassedBefore == 0 && driver.tripSkippedBefore == 0)
         // Nor in a new battle.
-        driver.startNextTrip("Tier7-Wave1", away: 0.5, passed: 1)
+        begin(driver, "Tier7-Wave1", away: 0.5, passed: 1)
         #expect(driver.tripPassedBefore == 0)
         #expect(driver.wavesPassedOver == 3 && driver.wavesNotShown == 1 && driver.wavesUnseen == 1)
+    }
+
+    // 2026-12-22 00:57: the title said 2613 and STATS was filmed there, but WAVE INFO already said
+    // 2614. Wave 2613 has no row, and the 16 waves skipped on the way to it were in no row either.
+    @Test func aWaveWhoseTableWasNotReadHandsItsGapToTheNextRow() {
+        let driver = Driver()
+        begin(driver, "Tier6-Wave2563")
+        driver.startNextTrip("Tier6-Wave2613", away: 0.5, passed: 33)
+        #expect(driver.tripSkippedBefore == 16)
+        // Its table went unread: the next row says the 16, and the wave itself as one not seen.
+        begin(driver, "Tier6-Wave2614", away: 0.5)
+        #expect(driver.tripSkippedBefore == 16 && driver.tripUnseenBefore == 1)
+        // The run's own counts are of the title's jumps, and are not counted twice.
+        #expect(driver.wavesNotShown == 16 && driver.wavesUnseen == 0)
+        // Handed on once.
+        begin(driver, "Tier6-Wave2615", away: 0.5)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
+        // Nor into a new battle.
+        driver.startNextTrip("Tier6-Wave2618", away: 0.5)
+        begin(driver, "Tier6-Wave1", away: 0.5)
+        #expect(driver.tripSkippedBefore == 0 && driver.tripUnseenBefore == 0)
     }
 }
 }

@@ -282,6 +282,12 @@ any app. docs/driving.md has the whole of it.
                          beside the originals, which are left as they are; corrections.jsonl lists
                          every figure changed or only flagged, with its evidence. Names are folded
                          first, as --fold-names does. With --dry-run it only prints. No game needed.
+  --repair <dir>         Put a finished run's own files right (or every run's under <dir>) where its
+                         records settle a figure: a total's letter, a wave marked incomplete that
+                         passes every check, a battle or a tier miscounted, a count come late. What
+                         nothing settles is marked unread. The originals are kept in
+                         repair-backup/<day>/ beside the runs, corrections.jsonl lists every change,
+                         and summary.json is made again. With --dry-run it only prints. No game needed.
   --prune <dir>          Make room in finished runs (a run's folder, or every run under <dir>):
                          the pictures of complete readings are deleted (a panel's that its row
                          calls complete; and, in a run made with --save-all or --keep-all, a
@@ -289,7 +295,7 @@ any app. docs/driving.md has the whole of it.
                          of those, which stay). Every other file stays, with the pictures of incomplete readings and any
                          out/labels.jsonl names. A run pruned cannot be read again (--reread).
   --older-than <age>     With --prune: only runs finished that long ago (7d unless said; 36h).
-  --dry-run              With --mend, --fold-names or --prune: only print what would be done.
+  --dry-run              With --mend, --repair, --fold-names or --prune: only print what would be done.
   --battle-watch         A picture of the game every two seconds into <out>/watch, with the
                          words read from each. Clicks nothing. For reference pictures of the
                          battle screen: close the modal in the game first.
