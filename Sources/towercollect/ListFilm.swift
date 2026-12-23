@@ -162,9 +162,9 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let queue: DispatchQueue
+    private let queue = OperationQueue()
     private let group = DispatchGroup()
-    private let slots: DispatchSemaphore
+    private let unread: Bool
     private let keepImages: Bool
     private let keepTagged: Bool
     private let reader: @Sendable (CGImage, [Word]?) -> (words: [Word], read: Read)
@@ -174,10 +174,15 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
     /// `reader` reads a frame: its words (given when already read, as for a look made before the
     /// film), and what the list shows on it.
     /// `keepTagged` keeps the pictures of the frames taken at rest (the top, the end, a stop) and
-    /// lets the others go.
-    init(_ label: String, atOnce: Int = 2, keepImages: Bool = false, keepTagged: Bool = false, reader: @escaping @Sendable (CGImage, [Word]?) -> (words: [Word], read: Read)) {
-        queue = DispatchQueue(label: label, attributes: .concurrent)
-        slots = DispatchSemaphore(value: max(1, atOnce))
+    /// lets the others go. `unread` reads none of them: the film is made for its stops alone
+    /// (`SweepFinisher.full`).
+    init(_ label: String, atOnce: Int = 2, keepImages: Bool = false, keepTagged: Bool = false, unread: Bool = false,
+         reader: @escaping @Sendable (CGImage, [Word]?) -> (words: [Word], read: Read)) {
+        queue.name = label
+        // The frames that wait hold no thread. (Each had one of its own until 2026-12-23, asleep until
+        // its turn came: some thirty for every film.)
+        queue.maxConcurrentOperationCount = max(1, atOnce)
+        self.unread = unread
         self.keepImages = keepImages
         self.keepTagged = keepTagged
         self.reader = reader
@@ -186,20 +191,20 @@ final class FilmFrameReader<Read: Sendable>: @unchecked Sendable {
     /// A frame to read, and when it was taken. Frames come from two threads (the stream's kept
     /// frames, and the driver's at a stop), so they are put in the order taken, not the order given.
     func add(_ image: CGImage, words known: [Word]? = nil, tag: String? = nil, at time: Date = Date()) {
+        if unread { return }
         let index = lock.withLock { () -> Int in
             defer { count += 1 }
             return count
         }
         group.enter()
-        queue.async { [self] in
-            slots.wait()
-            defer {
-                slots.signal()
-                group.leave()
+        queue.addOperation { [self] in
+            defer { group.leave() }
+            // (What a reading autoreleases is let go with it, as on a lane: `Lane.run`.)
+            autoreleasepool {
+                let done = reader(image, known)
+                let frame = Frame(tag: tag, image: keepImages || (keepTagged && tag != nil) ? image : nil, words: done.words, read: done.read, at: time)
+                lock.withLock { frames[index] = frame }
             }
-            let done = reader(image, known)
-            let frame = Frame(tag: tag, image: keepImages || (keepTagged && tag != nil) ? image : nil, words: done.words, read: done.read, at: time)
-            lock.withLock { frames[index] = frame }
         }
     }
 

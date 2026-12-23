@@ -296,16 +296,7 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
     /// time (waiting to be read, or kept for a wave): the stream ran out of buffers and stopped
     /// sending frames. The copy is ten megabytes and takes a millisecond or two.
     private func copied(_ buffer: CVPixelBuffer) -> CGImage? {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer), rowBytes = CVPixelBufferGetBytesPerRow(buffer)
-        let space = CVImageBufferGetColorSpace(buffer)?.takeUnretainedValue() ?? colours.flatMap { CGColorSpace(name: $0 as CFString) } ?? CGColorSpaceCreateDeviceRGB()
-        // The stream's frames are blue, green, red, then a byte that is not used.
-        let layout = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
-        guard let provider = CGDataProvider(data: Data(bytes: base, count: rowBytes * height) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes, space: space,
-                       bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        pictureCopied(from: buffer, colours: colours)
     }
 
     private func start(_ window: GameWindow) -> Bool {
@@ -416,6 +407,32 @@ final class WindowCamera: NSObject, SCStreamOutput, @unchecked Sendable {
         // The copy is made while the stream still lends the buffer: before this returns.
         if let kept = kept, let image = copied(kept.pixels) { kept.deliver(image, kept.at) }
     }
+}
+
+/// A frame's pixels as a picture of their own (`WindowCamera.copied`), in memory mapped for it alone
+/// and given back to the system the moment the picture is let go.
+///
+/// The copy was the allocator's until 2026-12-23, and the allocator keeps large blocks it is given
+/// back: on the run of 2026-12-23 00:45 the tool stood at 1.1 GB, 750 MB of it some eighty pictures
+/// nothing used any more, on a Mac so short of memory that the system gave up drawing parts of
+/// the Mac app's window ("Insufficient Memory").
+func pictureCopied(from buffer: CVPixelBuffer, colours: String? = nil) -> CGImage? {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+    let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer), rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+    let count = rowBytes * height
+    guard count > 0, let pixels = mmap(nil, count, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0), pixels != MAP_FAILED else { return nil }
+    memcpy(pixels, base, count)
+    guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: count, releaseData: { _, data, size in munmap(UnsafeMutableRawPointer(mutating: data), size) }) else {
+        munmap(pixels, count)
+        return nil
+    }
+    let space = CVImageBufferGetColorSpace(buffer)?.takeUnretainedValue() ?? colours.flatMap { CGColorSpace(name: $0 as CFString) } ?? CGColorSpaceCreateDeviceRGB()
+    // The stream's frames are blue, green, red, then a byte that is not used.
+    let layout = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes, space: space,
+                   bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 
 /// Runs a piece of asynchronous work and waits for it, for a caller that is an ordinary thread.

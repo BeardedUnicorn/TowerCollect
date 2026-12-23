@@ -596,7 +596,9 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
     }()
     let began = AwakeClock()
     let filmedAt = captureStamp().name
-    let pass = filmPass(from: seen, pitch: nil, stops: waveFilmStops) { item, frame in
+    // Films already waiting are not added to without end: this one is made for its stops alone.
+    let unread = sweepFinisher.full
+    let pass = filmPass(from: seen, pitch: nil, unread: unread, stops: waveFilmStops) { item, frame in
         let (capturedAt, name) = captureStamp()
         switch item.section {
         case "Total Enemies":
@@ -630,7 +632,13 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
     }
     let made = SweepMade(at: filmedAt, title: key, wave: driver.wave, began: began, seconds: began.seconds(), pausedSeconds: nil, paused: paused,
                          backOnTotalEnemies: false, battle: driver.battles, wavesNotShown: driver.wavesNotShownThisBattle, wavesUnseen: driver.wavesUnseenThisBattle)
-    sweepFinisher.finish(pass, made)
+    if unread {
+        timings.add("wave: the film's frames left unread, the reader behind", 0)
+        recordDroppedSweep("the reader is behind", made)
+        print(timePrefix(stamp()) + warning("the films of STATS wait to be read: this wave's was made for its stops alone."))
+    } else {
+        sweepFinisher.finish(pass, made)
+    }
 }
 
 /// What is due from home, one at a time, each starting and ending on the battle screen.

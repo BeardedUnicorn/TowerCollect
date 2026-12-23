@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 @testable import towercollect
 
@@ -90,5 +91,37 @@ import Testing
         #expect(all.map(\.moving) == [false, true, true, true, true])
         // Pictures are let go once read unless kept.
         #expect(all.allSatisfy { $0.image == nil })
+    }
+
+    @Test func noMoreFramesAreReadAtOnceThanAsked() {
+        let busy = Mutex((now: 0, most: 0))
+        let reader = FilmFrameReader<Int>("test frames", atOnce: 2) { image, _ in
+            busy.withLock { $0.now += 1; $0.most = max($0.most, $0.now) }
+            Thread.sleep(forTimeInterval: 0.01)
+            busy.withLock { $0.now -= 1 }
+            return ([], image.width)
+        }
+        for width in 1...12 { if let image = blank(width) { reader.add(image) } }
+        #expect(reader.all().map(\.read) == Array(1...12))
+        #expect(busy.withLock { $0.most } <= 2)
+    }
+
+    @Test func aFilmMadeForItsStopsAloneReadsNoFrame() {
+        let reader = FilmFrameReader<Int>("test frames", unread: true) { image, _ in
+            Issue.record("a frame was read")
+            return ([], image.width)
+        }
+        if let image = blank(3) { reader.add(image, tag: "top") }
+        #expect(reader.given == 0)
+        #expect(reader.all().isEmpty)
+    }
+
+    @Test func aFilmsFramesAreLeftUnreadOnlyWithThreeFilmsWaiting() {
+        #expect([0, 1, 2, 3, 4].map(SweepFinisher.full(waiting:)) == [false, false, false, true, true])
+    }
+
+    private func blank(_ width: Int) -> CGImage? {
+        CGContext(data: nil, width: width, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
     }
 }

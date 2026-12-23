@@ -214,6 +214,12 @@ been: its `seconds` is the film's time, and `paused` is false but for the set-up
 game paused. A film whose frames do not cover the list is dropped (`statsSweep` with `dropped`),
 and the next wave's is made as usual.
 
+A film is some thirty whole pictures of the window, about 300 MB, until its frames are read. With three
+films still waiting (a recogniser that has slowed) the next is made for its stops alone (since
+2026-12-23): Total Enemies, Utility and the survival sections are read as ever, so the wave's row lacks
+nothing, but the wave has no line in `stats-sections.jsonl`, and its `statsSweep` says
+`"dropped": "the reader is behind"`. A picture's memory goes back to the system as soon as the picture is let go.
+
 Where the list stands is known from one look. The catalog has the list's sections and rows in
 order, a row is one row's height and a heading 1.8 (measured on the kept screenshots), so the rows
 and headings a look reads say which part of the list is in view, how far any other row is, and

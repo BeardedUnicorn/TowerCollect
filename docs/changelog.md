@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-23
 
+- **[reading.md](reading.md), "The whole list, every wave".** Until 2026-12-23 any number of films could wait to be read, and the memory of a
+  picture let go stayed with the tool. On the run of 2026-12-23 00:45 it stood at 1.1 GB, 750 MB of it some eighty pictures nothing used
+  any more, and on 2026-12-22 it was seen at 3.4 GB. The Mac was so short of memory that parts of the Mac app's window were not drawn
+  ("Insufficient Memory" in the system's log), which is thought to be the pink seen there.
 - **[remote.md](remote.md), "Start" and "The queue".** Until 2026-12-23 the presets on Start were the run's as well as the next battle's. With a
   battle being recorded, a card or a Workshop preset pressed there was sent to the tool for its next battle, whichever that was, and an upgrade
   preset or a switch changed the battle in hand at once: a battle with others could not be put in the queue without that. "Start Tier N"

@@ -679,8 +679,8 @@ enum RecordedPass {
 /// part of the frame only (`statsReadRegion`), then its rows, figures spelled by glyph where they can be.
 typealias StatsFrameReader = FilmFrameReader<[ReadRow]>
 
-func statsFrameReader(witness: Bool, keepImages: Bool) -> StatsFrameReader {
-    FilmFrameReader("sweep frames", keepImages: keepImages) { image, known in
+func statsFrameReader(witness: Bool, keepImages: Bool, unread: Bool = false) -> StatsFrameReader {
+    FilmFrameReader("sweep frames", keepImages: keepImages, unread: unread) { image, known in
         let words = known ?? filmWords(image, regions: [statsReadRegion])
         return (words, readRows(statsRowsPlaced(words), shot: Shot(image), pixels: Pixels(image), witness: witness))
     }
@@ -709,8 +709,9 @@ let statsTitleRegion = CGRect(x: 0.12, y: 0.80, width: 0.76, height: 0.08)
 
 /// Films the pass down the list: the frames go to a `FrameReader` as they come, and are read
 /// there, three at a time; this does not wait for them. Nil when no film can be made (recording
-/// is off, the stream is not in use, or the map cannot place the look at the top).
-func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: [StatsListMap.Item] = [],
+/// is off, the stream is not in use, or the map cannot place the look at the top). `unread` makes
+/// the film for its stops alone: `onStop` has their pictures, and no frame is read.
+func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, unread: Bool = false, stops: [StatsListMap.Item] = [],
               onStop: ((StatsListMap.Item, CGImage) -> Void)? = nil) -> FilmedPass? {
     let clock = TimedScope("sweep: filmed"); defer { clock.end() }
     let setting = sweepRecording
@@ -722,7 +723,7 @@ func filmPass(from seen: Look, pitch: Double?, keepImages: Bool = false, stops: 
     let kind = setting.kind
     let presses = StatsListMap.sweepPresses(distance: distance, speed: kind.speed, longest: kind.longest, stops: stopsOnTheWay)
     guard !presses.isEmpty else { return nil }
-    let reader = statsFrameReader(witness: learningEnabled, keepImages: keepImages)
+    let reader = statsFrameReader(witness: learningEnabled, keepImages: keepImages, unread: unread)
     // The top at rest is the first frame, read whole; its words are in hand already.
     reader.add(seen.image, words: seen.words, tag: "top")
     // The list springs back from past its end: the page it comes to rest on is the last frame.
@@ -829,6 +830,14 @@ struct SweepMade: Sendable {
 /// game paused). The driver takes each finished one on its next pass (`takeFinishedSweeps`):
 /// events are written from its thread.
 final class SweepFinisher: @unchecked Sendable {
+    /// Films that may wait to be read, the one being read among them. Each is some thirty whole
+    /// pictures, 300 MB, and nothing else bounds them (`ReadPipeline.crowded` counts the other
+    /// lanes'): the tool was seen at 3.4 GB on 2026-12-22. No more than two waited on the runs of
+    /// 2026-12-22 and 23.
+    static let filmsAtMost = 3
+    static func full(waiting: Int) -> Bool { waiting >= filmsAtMost }
+    /// Whether the next film's frames are left unread. Its stops go to their own lanes all the same.
+    var full: Bool { SweepFinisher.full(waiting: lane.waiting) }
     private let lane = Lane("sweep reader")
     private let finished = Mutex<[(made: SweepMade, outcome: RecordedPass, taught: (taught: Int, learned: Int))]>([])
 
@@ -865,14 +874,19 @@ func takeFinishedSweeps() {
         case .read(let sweep):
             recordSweep(sweep, done.made, taught: done.taught)
         case .dropped(let why):
-            recordEvent("statsSweep", ["dropped": why, "paused": done.made.paused, "pausedSeconds": ((done.made.pausedSeconds ?? 0) * 100).rounded() / 100,
-                                       "seconds": (done.made.seconds * 100).rounded() / 100, "battle": done.made.battle],
-                        at: done.made.at, title: done.made.title)
+            recordDroppedSweep(why, done.made)
             print(timePrefix(stamp()) + warning("the film of STATS did not cover the list (\(why)): the next wave's is made as usual."))
         case .notMade:
             break
         }
     }
+}
+
+/// A film whose frames were not taken for a sweep, and why. Called on the driver's thread.
+func recordDroppedSweep(_ why: String, _ made: SweepMade) {
+    recordEvent("statsSweep", ["dropped": why, "paused": made.paused, "pausedSeconds": ((made.pausedSeconds ?? 0) * 100).rounded() / 100,
+                               "seconds": (made.seconds * 100).rounded() / 100, "battle": made.battle],
+                at: made.at, title: made.title)
 }
 
 /// Writes a sweep: its line of stats-sections.jsonl, its event, the dashboard's record of it, the

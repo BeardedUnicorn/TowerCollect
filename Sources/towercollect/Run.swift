@@ -357,7 +357,9 @@ func runStats() -> Never {
     }
     // What was looked at before anything was tapped (`runAll`), in the run's record.
     recordStartCheck()
-    if !options.noSetup { setUpForStats() }
+    // (In a pool of its own, as each look of the loop below is: this thread never ends, and what
+    // the set-up's looks autoreleased was held for the whole run.)
+    if !options.noSetup { autoreleasepool { setUpForStats() } }
     // The account the battle is played with: the game's export, copied as it stands.
     keepExport(.start)
     // From here this thread only drives. It stays on the battle screen, and when the wave turns
@@ -483,9 +485,9 @@ func runStats() -> Never {
         let playerPaused = pauseRequested
         waitWhilePaused()
         // What the phone asked for since the last look (RemoteCommands.swift).
-        if !stopRequested { doDriverCommands(at: .battle) }
+        if !stopRequested { autoreleasepool { doDriverCommands(at: .battle) } }
         // A start that asked for the battle found in hand to be ended (--start-when now).
-        if !stopRequested { endForStartIfAsked(at: .battle) }
+        if !stopRequested { autoreleasepool { endForStartIfAsked(at: .battle) } }
         // A Mac that slept since the last look: the game is where it was left, paused or not.
         // (After a pause of the player's own the game is theirs: the clocks are only read.)
         let slept = sleepWatch.slept()
@@ -506,7 +508,7 @@ func runStats() -> Never {
         // The run's summary.json, every ten minutes, off the driver (Summary.swift).
         summaryClock.tick(outDir)
         // Sweeps whose frames have been read since the last look (StatsSections.swift).
-        if options.stats { takeFinishedSweeps() }
+        if options.stats { autoreleasepool { takeFinishedSweeps() } }
         // Second Wind and Demon Mode, as the STATS lane and the sweeps have read them.
         if options.stats { takeCounts() }
         reportCamera()
@@ -757,7 +759,7 @@ func runAll() {
         if stopRequested { stopNow() }
     }
     announce()
-    getReady()
+    autoreleasepool { getReady() }
     if options.stats { runStats() }
     // --reopen clicks with the real mouse, and without the permission the clicks go nowhere
     // and nothing says so.

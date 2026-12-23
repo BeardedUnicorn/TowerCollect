@@ -87,10 +87,14 @@ final class Shot: @unchecked Sendable {
         defer { laps.lap(preparation.scale == 1 ? "prepare a picture" : "prepare a picture, scaled") }
         var result = image
         if preparation.grey || preparation.invert {
-            var filtered = CIImage(cgImage: image)
-            if preparation.grey { filtered = filtered.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]) }
-            if preparation.invert { filtered = filtered.applyingFilter("CIColorInvert") }
-            if let made = ciContext.createCGImage(filtered, from: filtered.extent) { result = made }
+            // What Core Image autoreleases holds the whole screenshot it was given. Let go here, whoever
+            // asks: the set-up had no pool of its own, and kept every picture it looked at (2026-12-23).
+            autoreleasepool {
+                var filtered = CIImage(cgImage: image)
+                if preparation.grey { filtered = filtered.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0]) }
+                if preparation.invert { filtered = filtered.applyingFilter("CIColorInvert") }
+                if let made = ciContext.createCGImage(filtered, from: filtered.extent) { result = made }
+            }
         }
         if preparation.scale != 1 {
             let width = Int(CGFloat(result.width) * preparation.scale), height = Int(CGFloat(result.height) * preparation.scale)
