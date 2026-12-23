@@ -237,11 +237,12 @@ function perkReads(parts: KindPart[]) {
     where: event.where,
     active: event.active,
     new: event.new,
+    carried: event.carried,
   }))
   return {
     rows: reads,
     notes: [
-      'active is the list of perks as read; new is the perks it lists that the read before did not. raw is the perk\'s text as the game wrote it, perk the SDK\'s name TowerCollect matched it to (with the base value), pool its pool.',
+      'active is the list of perks as read; new is the perks it lists that the read before did not. raw is the perk\'s text as the game wrote it, perk the SDK\'s name TowerCollect matched it to (with the base value), pool its pool. carried names the perks of active the read did not see, kept from the read before (since 2026-12-22).',
     ],
   }
 }

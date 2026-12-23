@@ -335,6 +335,47 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(perksListed(in: whole, catalog: catalog).map { $0.match.perk?.index } == [44, 0])
     }
 
+    // 2026-12-15 14:12, wave 2554: the Boss health perk's icon and its second line came back as one
+    // word, its box reaching from under the line to over the first one's head.
+    @Test func aSecondLineInABoxAsTallAsItsIconIsStillItsPerks() throws {
+        func word(_ text: String, _ across: ClosedRange<Double>, _ up: ClosedRange<Double>) -> Word {
+            Word(text: text, box: CGRect(x: across.lowerBound, y: up.lowerBound, width: across.upperBound - across.lowerBound, height: up.upperBound - up.lowerBound))
+        }
+        let above = [word("Golden tower bonus x1.5", 0.31...0.66, 0.302...0.324), word("+1 wave on death wave", 0.31...0.64, 0.392...0.414)]
+        let first = word("Boss health - 72.4%, but boss", 0.31...0.73, 0.130...0.156), second = word("Speed +50%", 0.18...0.48, 0.084...0.170)
+        let boss = Perk(index: 48, pool: "trade_off", name: "Boss Health -70%, but Boss Speed +50%", maxLevel: 1)
+        let own = PerkCatalog(perks: catalog.perks + [boss])
+        let listed = perksListed(in: above + [first, second], catalog: own)
+        #expect(listed.last?.match.perk == boss && listed.last?.match.raw == "Boss health - 72.4%, but boss Speed +50%", "\(listed.map(\.match.raw))")
+        #expect(bossHealthKept(in: listed.map(\.match.raw)).map { abs($0 - 0.276) < 1e-9 } == true)
+        // Its first line alone is no perk's name, and the row under it (0.09 down) is not its second line.
+        #expect(perksListed(in: [first], catalog: own).isEmpty)
+        let next = word("speed +50%", 0.31...0.46, 0.042...0.062)
+        #expect(perksListed(in: [first, next], catalog: own).isEmpty)
+    }
+
+    /// The list is filmed for its rows' text alone: an icon in the picture is read into the line beside it.
+    @Test func theFilmLeavesTheRowsIconsOut() {
+        // The icons end at 0.295 across, the text begins at 0.312 and ends at 0.811.
+        #expect(perkFilmKind.region.minX > 0.295 && perkFilmKind.region.minX < 0.31 && perkFilmKind.region.maxX > 0.815)
+    }
+
+    /// A battle never loses a perk: one read before and not now went unread, whatever was gained.
+    @Test func aPerkGainedDoesNotHideOneMissed() {
+        func list(_ rows: [(String, Double)]) -> [PerkListed] { perksListed(in: probedWords(rows.map { ($0.0, 0.45, $0.1) }), catalog: catalog) }
+        let before = list([("x1.25 Defense Absolute", 0.30), ("Orbs +1", 0.39), ("x1.74 all coins bonuses", 0.48)])
+        let now = list([("x1.20 Max Health", 0.30), ("x1.25 Defense Absolute", 0.39), ("Orbs +2", 0.48)])
+        #expect(before.count == 3 && now.count == 3)
+        #expect(perksMissing(from: now, known: before).map { $0.match.perk?.index } == [3])
+        #expect(perksMissing(from: before, known: before).isEmpty && perksMissing(from: now, known: []).isEmpty)
+        // Kept from before it is on the list, not new, and the event says it was not seen.
+        let kept = perksMissing(from: now, known: before), read = PerkListRead(now + kept, after: before)
+        #expect(read.new.map { $0.perk.match.perk?.index } == [0, 7])
+        let fields = perksFields(read, wave: 1837, where: "battle", files: [], closedBy: "the panel's X", carried: kept)
+        #expect(fields["distinct"] as? Int == 4 && fields["carried"] as? [String] == [kept[0].match.name])
+        #expect(perksFields(read, wave: 1837, where: "battle", files: [], closedBy: "the panel's X")["carried"] == nil)
+    }
+
     // The film reads the list up to just under its "Selected Perks" heading (0.767 up): a row of
     // three lines at the top of the list has its first line at 0.72 up.
     @Test func theFilmReadsTheTopRowWhole() {

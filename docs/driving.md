@@ -125,7 +125,9 @@ view apart (each row is on two of them), and a film whose frames do not overlap 
   for other figures; `pages` page by page). Every wave's list goes to `stats-sections.jsonl`.
 - **Perks**: from the end the list was left at to the other, with the game running; the length is
   the perks known and three more (the whole catalog's at a battle's first read). It took ten to
-  twenty seconds a screen at a time, paused.
+  twenty seconds a screen at a time, paused. Since 2026-12-22 a film going up swipes the list to its
+  end first (a perk gained since stands on top, and puts the last row out of view), and only the
+  rows' text is read, without the icons beside it: an icon was read into the second line of its row.
 - **Upgrade panel**: at the set-up each tab is filmed, which reads every card's stat and maps
   where each card stands; a visit then drags straight to a card by the map
   (`TOWER_UPGRADE_FILM=search|map|film`: as before, by the map, or each tab filmed again on a
@@ -549,8 +551,9 @@ Which perk it was is only in the game's list of the battle's perks: a tap on the
 "Perks" panel with one row for each perk the battle has, seven and a half rows at a time. A perk
 taken more than once is still one row, with the value it has come to ("x2.18 max health",
 "Orbs +2"), so the list has no count: a perk taken again shows as its value changing.
-The rows stand newest first: a perk taken, or taken again, goes to the top. The panel opens where
-it was last left.
+The rows stand newest first: a perk taken, or taken again, goes to the top. (A battle taken up again
+after the game was started anew, on 2026-12-15, had the perks it came with in the catalog's order
+instead, its trade-off last.) The panel opens where it was last left.
 
 `--perk-list` (on unless `--no-perk-list` or `--no-stats`) reads it. After each perk, from home and with the game running, the
 bar is tapped, the list filmed (see "Lists filmed") and the panel closed by its X. When the list has been read before in the battle, the top screen is
@@ -558,7 +561,9 @@ enough: what it shows new or changed is the perk just taken (`new` in the `perks
 for a value that changed). The first read of a battle, a read whose top screen shows nothing new,
 and the read from the PERKS button when the battle ends go through every screen. A battle the tool
 met part way is read in full at once. Each read is a `perks` line with `active` in the list's
-order and a kept picture of each screen read. The names are matched to TheTowerSDK's catalog
+order and a kept picture of each screen read. A battle never loses a perk, so since 2026-12-22 one
+that an earlier read had and this one did not see makes the tool film the list once more, and if it
+is still not seen it stays in `active` as it was last read and is named in `carried`. The names are matched to TheTowerSDK's catalog
 (`perks.json`, written by `./capture` with `perks.ts`; `pnpm perks` does the same by hand): the
 nearest name by its letters, so a misread letter does not make a new perk, with the row as it was
 read kept as `raw`. "Unlock a Random Ultimate Weapon" is listed, once taken, as the weapon it gave

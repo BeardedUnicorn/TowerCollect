@@ -16,6 +16,11 @@ written) stays in `files.md`, beside the file.
   share was held to 1% either way, which figures near `1.00Q` do not keep. A bar read far from the panel's wave made its row stale.
 - **[driving.md](driving.md), "What the tool does to the game".** Until 2026-12-22 a minute on a screen the tool did not know was written down as the
   battle's end. On 2026-12-19 it was the Guild page: the battle went on in the next run, and the history had it as two.
+- **[driving.md](driving.md), "Lists filmed" and "Perks".** Until 2026-12-22 the perk list's film read the rows with their icons, a film going
+  up began where the panel opened, and a perk that a read missed was off the battle's list, and new again at the next. On the run of
+  2026-12-15 12:27 fifteen reads of twenty missed the last row, "Boss health -72.4%, but boss speed +50%": on eight it was in view, its
+  second line read into its icon or not at all, and on seven it was never in view. Of the 720 reads from then to 2026-12-22, 113 lacked a perk
+  the battle had, and 120 perks were written down as new that were not.
 - **[files.md](files.md), `readings.jsonl`.** Until 2026-12-22 only a lower wave began the next battle, there and in the history, and a battle that ended on wave 1
   was put together with the next, first read at wave 2 (2026-12-16 13:21). A tournament's last row had the farm's
   tier. The waves skipped before a trip whose WAVE INFO was not read were counted nowhere (116 gaps of 43 runs).

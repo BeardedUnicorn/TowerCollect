@@ -491,9 +491,13 @@ func perksPlaced(in given: [Word], catalog: PerkCatalog, ignoring known: Set<Str
     // (A line may be numbers alone: the "-70.0%" a trade-off ends on. It names nothing itself.)
     let lines = words.filter { PerkText($0.text).letters.count >= 3 || !PerkText($0.text).signs.isEmpty }.sorted { ($0.box.midY, -$0.box.minX) > ($1.box.midY, -$1.box.minX) }
     let height = lineHeight(of: lines)
+    // By the lines' middles, not their boxes' edges: the recogniser sometimes takes a row's icon and
+    // its second line for one word, in a box four lines tall that reaches up past the first line
+    // ("speed +50%" of the Boss health perk, 2026-12-15). By its edges it followed nothing, and the
+    // first line alone is no perk's name.
     func follows(_ lower: Word, _ upper: Word) -> Bool {
-        let gap = upper.box.minY - lower.box.maxY
-        return gap > -height * 0.5 && gap < height * 1.2 && lower.box.minX < upper.box.maxX && upper.box.minX < lower.box.maxX
+        let apart = upper.box.midY - lower.box.midY
+        return apart > height * 0.4 && apart < height * 2.2 && lower.box.minX < upper.box.maxX && upper.box.minX < lower.box.maxX
     }
     var found: [(perk: PerkListed, y: Double)] = []
     var used = Set<Int>()
@@ -533,7 +537,15 @@ struct PerkListRead: Sendable {
     }
 }
 
-/// The fields of a `perks` event. `pages` is how many screens of the list were read.
+/// The perks known of the battle that a read of its list lacks, by name. A battle never loses a
+/// perk, so each of them is there and went unread. (They were told by how many were listed, and a
+/// perk gained since the last read hid one that was missed: on the run of 2026-12-15 12:27 fifteen
+/// reads of twenty had no Boss health perk, the list's last row, and two of those were filmed
+/// again.)
+func perksMissing(from listed: [PerkListed], known: [PerkListed]) -> [PerkListed] {
+    known.filter { had in !listed.contains { $0.match.name == had.match.name } }
+}
+
 /// Whether the panel's Auto Pick Perks box is ticked: the box stands left of those words, and
 /// its tick is green. Nil when the words are not on the screen (the panel is not).
 ///
@@ -559,7 +571,10 @@ func autoPickPerks(in words: [Word], image: CGImage) -> Bool? {
     return green * 100 >= columns.count * rows.count * 3
 }
 
-func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?, autoPick: Bool? = nil, pickedByPlayer: Bool = false) -> [String: Any] {
+/// The fields of a `perks` event. `pages` is how many screens of the list were read, and `carried`
+/// the perks among `read`'s that this read did not see, kept from the reads before it.
+func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [String], pages: Int = 1, closedBy: String?, autoPick: Bool? = nil, pickedByPlayer: Bool = false,
+                 carried: [PerkListed] = []) -> [String: Any] {
     let new = read.new.map { entry -> [String: Any] in
         var object = entry.perk.object
         if let was = entry.was { object["was"] = was }
@@ -569,6 +584,7 @@ func perksFields(_ read: PerkListRead, wave: Int?, where place: String, files: [
         return object
     }
     var fields: [String: Any] = ["active": read.listed.map { $0.object }, "new": new, "distinct": read.listed.count, "where": place, "pages": pages]
+    if !carried.isEmpty { fields["carried"] = carried.map { $0.match.name } }
     if let autoPick = autoPick { fields["autoPick"] = autoPick }
     if let wave = wave { fields["wave"] = wave }
     if let file = files.first { fields["file"] = file }
@@ -584,6 +600,9 @@ struct PerkWatch: Sendable {
     var bar = PerkBarWatch()
     /// The list as last read, and whether the bar has moved since.
     var listed: [PerkListed] = []
+    /// Of those, the names the last read did not see and kept from before. The list is not filmed
+    /// again for one of these: a name misread once would cost a second film at every read.
+    var carried: Set<String> = []
     var listDue = false
     /// Set when the list would not open, or would not close: it is not tried again this run.
     var listGivenUp = false
@@ -610,6 +629,7 @@ struct PerkWatch: Sendable {
     mutating func newBattle() {
         bar.newBattle()
         listed = []
+        carried = []
         bossPerkKept.withLock { $0 = nil }
         listDue = false
         choiceDue = false
@@ -715,8 +735,13 @@ let perkRecording = SweepRecording(environment["TOWER_PERK_FILM"], speed: 2.0, s
 /// The film of the perk list. Its region reaches up to just under the "Selected Perks" heading (0.767 up), not only to the
 /// top row's middle: a row of three lines at the top of the list has its first line higher, at
 /// 0.72 up, and was read without it (2026-12-06, wave 1818: "reduced, but ranged enemies" and
-/// "damage x3", and the Ranged trade-off perk was not named).
-let perkFilmKind = FilmKind(name: "the perk list", region: CGRect(x: 0.1, y: 0.07, width: 0.8, height: 0.68), across: 0.5, from: 0.88,
+/// "damage x3", and the Ranged trade-off perk was not named). Across, it is the rows' text alone,
+/// from 0.312 to 0.811, without the icons, which end at 0.295: with them in it the recogniser took
+/// an icon and the second line beside it for one word, or gave no second line at all, and eight reads
+/// of the run of 2026-12-15 12:27 missed the Boss health perk with its row in view. (On 318 kept
+/// pictures, 2,055 lines, 27 came out otherwise than from the whole window with the icons in, and 6
+/// without them, 4 of which were the whole window's own misreads.)
+let perkFilmKind = FilmKind(name: "the perk list", region: CGRect(x: 0.30, y: 0.07, width: 0.53, height: 0.68), across: 0.5, from: 0.88,
                             longest: 0.55, speed: perkRecording.speed, spacing: perkRecording.spacing, minShared: 2)
 /// A perk row's height, as a fraction of the window's.
 private let perkRowPitch = 0.09
@@ -725,14 +750,15 @@ private let perkRowPitch = 0.09
 /// a frame kept every half view, each read for its perks and where they stand. The panel opens
 /// where it was last left, so the list is flung to its top first only when that is not known.
 /// Nil when no film could be made, or its frames do not cover the list: the list is then read
-/// screen by screen. `known` is how many perks the list had at its last read: a film that finds
-/// fewer did not start at an end (the list was moved by hand), and the list is filmed again from
-/// its top.
-private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring already: Set<String>, known: Int)
+/// screen by screen. `known` is the perks of the list's last read: a film that lacks one of them
+/// missed it, or did not start at an end (the list was moved by hand), and the list is filmed
+/// again from its top, unless it is one the last read had missed as well (`carried`).
+private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring already: Set<String>, known: [PerkListed], carried: Set<String>)
     -> (listed: [PerkListed], frames: Int, kept: [CGImage])? {
     guard perkRecording.on else { return nil }
     let clock = TimedScope("perk list: filmed"); defer { clock.end() }
     let window = seen.window, kind = perkFilmKind
+    var before: [PerkListed] = []
     for attempt in 0..<2 where !stopRequested {
         var fromEnd = driver.perks.leftAtEnd == true
         let reader = FilmFrameReader<[(perk: PerkListed, y: Double)]>("perk frames", keepTagged: true) { image, words in
@@ -751,14 +777,21 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
             fromEnd = false
             guard let top = flingList(kind, in: window, towardsTop: true) ?? picture(of: window) else { return nil }
             reader.add(top, tag: "top")
+        } else if fromEnd {
+            // The panel opens where it was left, and that was the list's end when it was left: a
+            // perk gained since stands on top, and the last row is under the view's foot. A film
+            // up from there never had it (2026-12-15: the Boss health perk, on seven reads). So the
+            // list is swiped to its end first.
+            guard let end = flingList(kind, in: window, towardsTop: false, count: 1) ?? picture(of: window) else { return nil }
+            reader.add(end, tag: "end")
         } else {
-            reader.add(seen.image, words: seen.words, tag: fromEnd ? "end" : "top")
+            reader.add(seen.image, words: seen.words, tag: "top")
         }
         // As far as the perks known could reach, and a little past: the list stops at its end. With
         // none known yet (the battle's first read), as far as the catalog's could (19 perks were
         // listed at the first read of the run of 2026-12-05 20:49, and a film of eight fell short).
         let most = max(catalog.perks.count, 34)
-        let rows = Double(known > 0 && attempt == 0 ? min(known + 3, most) : most)
+        let rows = Double(!known.isEmpty && attempt == 0 ? min(known.count + 3, most) : most)
         let distance = max(0.3, rows * perkRowPitch - kind.view + 0.3)
         let presses = FilmCover.presses(distance: distance, speed: kind.speed, longest: kind.longest)
         guard filmList(kind, in: window, presses: presses, reader: reader, up: !fromEnd, from: fromEnd ? 1 - Double(kind.region.maxY) + 0.06 : kind.from) else { return nil }
@@ -777,8 +810,14 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
             if attempt == 0 { continue }
             return nil
         }
-        let listed = FilmCover.stitch(ordered.map { (rows: $0.read.map(\.perk), moving: $0.moving) }, key: { $0.match.name })
-        if listed.count < known, attempt == 0 { continue }
+        var listed = FilmCover.stitch(ordered.map { (rows: $0.read.map(\.perk), moving: $0.moving) }, key: { $0.match.name })
+        // What the first film saw and the second did not is on the list all the same.
+        listed += perksMissing(from: listed, known: before)
+        if attempt == 0, perksMissing(from: listed, known: known).contains(where: { !carried.contains($0.match.name) }) {
+            timings.add("perk list: filmed again for a perk not seen", 0)
+            before = listed
+            continue
+        }
         return (listed, frames.count, ordered.compactMap(\.image))
     }
     return nil
@@ -856,7 +895,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     if rows(seen).isEmpty {
         keep(seen.image)
         tell(seen)
-    } else if !verbose, let film = filmPerkList(from: seen, catalog: catalog, ignoring: already, known: driver.perks.listed.count) {
+    } else if !verbose, let film = filmPerkList(from: seen, catalog: catalog, ignoring: already, known: driver.perks.listed, carried: driver.perks.carried) {
         // Filmed from one end to the other: every perk, in a scroll or two.
         filmed = true
         listed = film.listed
@@ -905,8 +944,11 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
             if verbose { say("tapped \(attempt.name): " + (closedBy != nil ? paint("the screen is back", .green) : "the screen is \(after.screen.name)")) }
         }
     }
+    // A battle never loses a perk: one read before and not seen now is kept as it was read.
+    let unseen = listed.isEmpty ? [] : perksMissing(from: listed, known: driver.perks.listed)
+    listed += unseen
     let read = PerkListRead(listed, after: driver.perks.listed)
-    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy, autoPick: autoPick, pickedByPlayer: pickedByPlayer)
+    var fields = perksFields(read, wave: driver.wave ?? perkBar(in: first.words)?.wave, where: place, files: files, pages: pages, closedBy: closedBy, autoPick: autoPick, pickedByPlayer: pickedByPlayer, carried: unseen)
     if listed.isEmpty { fields["screen"] = seen.screen.name }
     recordEvent("perks", fields)
     if listed.isEmpty, panelOpened {
@@ -920,10 +962,12 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         }
     } else {
         driver.perks.listed = listed
+        driver.perks.carried = Set(unseen.map(\.match.name))
         bossPerkKept.withLock { $0 = bossHealthKept(in: listed.map(\.match.raw), before: $0) }
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
         print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
+              + paint(unseen.isEmpty ? "" : "  (not seen on this read, kept from before: \(unseen.map(\.match.raw).joined(separator: "; ")))", .dim)
               + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
     }
     if closedBy == nil {

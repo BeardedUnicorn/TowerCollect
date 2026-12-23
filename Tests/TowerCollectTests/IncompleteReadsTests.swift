@@ -1,3 +1,5 @@
+// The causes of incomplete reads, each from the run it was found on.
+//
 // The two causes of the incomplete STATS reads of the runs of 2026-12-13 and 2026-12-14 (166 of 873
 // counts): a count's title held to the wave of the trip that ended, not the wave the film was made
 // at, and a film's stop standing past its place with the section's first rows out of view.
@@ -213,6 +215,73 @@ extension SharedStateTests {
         let miss = try #require(stopMissSeen(image, item: total, wanted: wanted.at, pitch: pitch))
         #expect(abs(miss - expected) < 0.01, "\(miss) against \(expected)")
         #expect(StatsListMap.stopCorrection(miss: miss, pitch: pitch, room: wanted.room) == -0.45)
+    }
+}
+}
+
+// The incomplete WAVE INFO reads of the run of 2026-12-15 12:27 (839 of its first 1,159): the Boss
+// was 5.51 times Basic by the perk "Boss health -72.4%, but boss speed +50%", and fifteen reads of
+// the list of perks in twenty missed that perk, its last row. Each of them made every reading until
+// the next incomplete.
+extension SharedStateTests {
+@Suite struct BossPerkReadTests {
+    /// The end of the film of 13:28, the Boss health perk whole at the list's foot: read with the
+    /// rows' icons in the picture its second line was not given at all.
+    @Test(.enabled(if: (try? loadPerkCatalog()) != nil)) func theListsLastRowIsReadFromTheFilmsPartOfThePicture() throws {
+        recogniser.replace()
+        defer { recogniser.replace() }
+        let image = try #require(loadImage(fixture("perks-last-row-trade-off.png")))
+        let listed = perksListed(in: filmWords(image, regions: [perkFilmKind.region]), catalog: try loadPerkCatalog())
+        #expect(listed.map { $0.match.perk?.index } == [3, 10, 8, 22, 24, 25, 48], "\(listed.map(\.match.raw))")
+        #expect(bossHealthKept(in: listed.map(\.match.raw)).map { abs($0 - 0.276) < 1e-9 } == true)
+    }
+
+    private func look(_ rows: [(String, Double)], panel: Bool = true) -> Look {
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let words = ((panel ? [("Perks", 0.113), ("Auto Pick Perks", 0.169), ("Selected Perks", 0.223)] : []) + rows).map { text, down in
+            Word(text: text, box: CGRect(x: 0.5 - Double(text.count) * 0.006, y: 1 - down - 0.009, width: Double(text.count) * 0.012, height: 0.018))
+        }
+        return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: context.makeImage()!, words: words)
+    }
+
+    /// The list read once with the Boss health perk and once without it: the perk stays the
+    /// battle's, and its figure with it, until a new battle.
+    @Test func aReadThatMissesTheBossPerkDoesNotForgetIt() throws {
+        let was = driver.perks, folder = outDir
+        outDir = NSTemporaryDirectory() + "boss-perk-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        defer {
+            pictureWriter.drain()
+            try? FileManager.default.removeItem(atPath: outDir)
+            outDir = folder
+            driver.perks = was
+            bossPerkKept.withLock { $0 = nil }
+        }
+        driver.perks = PerkWatch()
+        driver.perks.catalogAsked = true
+        driver.perks.catalog = PerkCatalog(perks: [Perk(index: 7, pool: "standard", name: "Orbs +1", maxLevel: 2),
+                                                   Perk(index: 5, pool: "standard", name: "Interest x1.50", maxLevel: 5),
+                                                   Perk(index: 48, pool: "trade_off", name: "Boss Health -70%, but Boss Speed +50%", maxLevel: 1)])
+        func read(_ rows: [(String, Double)]) -> PerkListRead? {
+            withScriptedGame([look([], panel: false), look(rows), look([], panel: false)], answering: true) {
+                readPerkList(from: look([], panel: false), opener: CGPoint(x: 321, y: 60), where: "battle") { !$0.words.contains { $0.text == "Perks" } }
+            }.result
+        }
+        let first = try #require(read([("Orbs +1", 0.30), ("Boss health -72.4%, but boss", 0.38), ("speed +50%", 0.405)]))
+        #expect(first.listed.map { $0.match.perk?.index } == [7, 48])
+        #expect(bossPerkKept.withLock { $0 }.map { abs($0 - 0.276) < 1e-9 } == true)
+        // A perk gained, and the Boss's row not read: two rows seen, as before.
+        let second = try #require(read([("Interest x1.69", 0.30), ("Orbs +1", 0.39)]))
+        #expect(second.listed.map { $0.match.perk?.index } == [5, 7, 48])
+        #expect(second.new.map { $0.perk.match.perk?.index } == [5])
+        #expect(driver.perks.carried == ["Boss Health -70%, but Boss Speed +50%"])
+        #expect(bossPerkKept.withLock { $0 }.map { abs($0 - 0.276) < 1e-9 } == true)
+        // Seen again, it is no longer one kept from before.
+        _ = read([("Interest x1.69", 0.30), ("Orbs +1", 0.39), ("Boss health -72.4%, but boss", 0.47), ("speed +50%", 0.495)])
+        #expect(driver.perks.carried.isEmpty && driver.perks.listed.count == 3)
+        driver.perks.newBattle()
+        #expect(driver.perks.listed.isEmpty && bossPerkKept.withLock { $0 } == nil)
     }
 }
 }
