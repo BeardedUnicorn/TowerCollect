@@ -180,6 +180,9 @@ export class Agent {
   private lastExit: string | null = null;
   /// The upgrade preset last asked for from the phone, for a capture this agent started.
   private presetWanted: string | null = null;
+  /// Auto-restart as the capture this agent started last said it, for the tool ./capture starts again after a crash
+  /// with the options of its first start (since 2026-12-23).
+  private restartWanted: boolean | null = null;
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   /// A capture asked for that waits for the tool to be built: nothing is launched yet.
@@ -1004,6 +1007,9 @@ export class Agent {
       }
       // One ./capture started again after a crash has the preset it was first started with.
       if (this.capture && this.presetWanted) this.sendPreset(tool, this.presetWanted);
+      // So has it the auto-restart: turned off for the queue, or by hand, it was on again after a crash. (With battles
+      // queued the queue sees to it, once the tool has its next battle again.)
+      if (this.capture && this.restartWanted !== null && !this.queue.first) tool.send({ type: 'cmd', name: 'setAutoRestart', args: { on: this.restartWanted } });
     } else if (this.captureState === 'none') {
       this.setCapture('viewer');
     }
@@ -1108,6 +1114,7 @@ export class Agent {
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
+    if (tool.mode === 'capture' && this.capture) this.restartWanted = status.autoRestart;
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     if (tool.mode === 'capture') this.queue.look();
     // An outage is news once when it begins and once when it is over, however many times the tool
@@ -1272,6 +1279,7 @@ export class Agent {
     if (preset.missing) this.log.event('capture', `there is no upgrade preset named ${preset.missing} in upgrade-presets.json: the run goes by the card preset`, true);
     // Kept for when buying is switched on later, or the capture is started again after a crash.
     this.presetWanted = preset.name;
+    this.restartWanted = null;
     const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
     this.log.event('capture', `starting ./capture ${args.slice(2).join(' ')}`);
     this.setCapture('starting', null);
@@ -1512,6 +1520,8 @@ export class Agent {
       case 'startMonitor': {
         const asked = startAsked(command.type, args, tool !== null);
         if (typeof asked === 'string') return fail(asked);
+        // (Off while battles are queued, whatever the start says: queue.ts.)
+        if (this.queue.first) asked.autoRestart = false;
         if (asked.kind === 'tournament') this.tournamentAsked = { id, at: Date.now() };
         const presets = asked.kind === 'inHand' ? [] : presetsFirst(args);
         if (tool) {
@@ -1585,7 +1595,7 @@ export class Agent {
         if (!entry) return fail('the queue is empty');
         if (this.coming || this.starting) return fail('a capture is already starting: wait for it to reach the game');
         if (this.switching) return fail(`the ${this.switching} preset is being switched: wait for it`);
-        const asked = startAsked('start', { ...entry.start, when: 'next' });
+        const asked = startAsked('start', { ...entry.start, when: 'next', on: false });
         if (typeof asked === 'string') return fail(asked);
         if (asked.kind === 'tournament') this.tournamentAsked = { id, at: Date.now() };
         this.queueStart = id;
@@ -1609,6 +1619,9 @@ export class Agent {
         this.plansChanged();
         return this.finish(id, 'done', null);
       }
+      case 'setAutoRestart':
+        if (args.on === true && this.queue.first) return fail('battles are queued: auto-restart is off until the queue is empty');
+        break;
       case 'setUpgradePreset':
         if (this.coming && typeof args.name === 'string') this.presetWanted = args.name;
         if (!tool && this.coming) return this.finish(id, 'done', `the capture is starting: it buys by ${args.name} from its first battle`);

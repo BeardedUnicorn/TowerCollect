@@ -17,8 +17,8 @@ export interface SetupStart {
   workshop?: string;
   upgrades?: string;
   speed?: number;
-  /// Auto-restart. In the queue it counts only for the entry a capture is started with: between two
-  /// entries the next one comes whatever it is, and after the last the run's own switch says.
+  /// Auto-restart, for a start and a saved setup. In the queue it counts for nothing (since 2026-12-23): it is off
+  /// while battles are queued, and the tool stops after the last.
   on?: boolean;
   collect?: CollectAsked;
   without?: Collect[];

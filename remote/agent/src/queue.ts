@@ -5,6 +5,10 @@
 // ticket alone; and after a stop, a failed start or a start of the agent the queue stands still, and says why,
 // until Continue is pressed. A capture that is started again by ./capture after a crash is no stop: the tool
 // that comes back has forgotten the battle it was given, and is given it again.
+//
+// Auto-restart is off while anything is queued (the player's choice of 2026-12-23): the battles of the queue are
+// played, and the tool stops after the last, or at the end of the battle in hand where the queue stands still. It
+// is not put back on after: that is the player's to do, once the queue is empty.
 
 import type { Collect, CommandArgs, RemoteStatus } from '@towercollect/protocol';
 import { battleOf, mostQueued, type QueueEntry, type StartQueue } from '@towercollect/protocol/plans';
@@ -49,6 +53,8 @@ export class BattleQueue {
   private held = false;
   /// The presets taken for the battle to come: put back where the entry that wanted them is taken out.
   private given: { cards?: string; workshop?: string } = {};
+  /// The tool was told to turn auto-restart off, and has yet to say that it is.
+  private restartTold = false;
 
   constructor(private parts: QueueParts) {}
 
@@ -173,6 +179,7 @@ export class BattleQueue {
 
   /// The capture says how it stands: an entry is handed over once a battle is well under way.
   look() {
+    this.restartOff();
     if (this.busy || !this.due(false)) return;
     void this.inLine(() => this.handOver(false));
   }
@@ -225,6 +232,7 @@ export class BattleQueue {
     this.given = {};
     this.byHand = false;
     this.held = false;
+    this.restartTold = false;
     if (this.entries.length === 0) return;
     if (over) return this.waiting === null ? this.stand('the capture ended', false) : undefined;
     if (this.next === null) return;
@@ -236,8 +244,20 @@ export class BattleQueue {
     this.next = null;
     if (this.entries.length === 0) return;
     this.waiting = why;
+    this.restartOff();
     this.parts.changed();
     this.parts.waits(why, news);
+  }
+
+  /// Turns the run's auto-restart off, where it is on. It goes by what the tool says of itself, so a tool that
+  /// ./capture started again with the --auto-restart it was first given is told again. Not before the tool has the
+  /// queue's battle, or the queue stands still: a battle that ended in between would end the run with nothing played.
+  private restartOff() {
+    const status = this.parts.status();
+    if (!status?.autoRestart) { this.restartTold = false; return; }
+    if (this.restartTold || this.entries.length === 0 || (this.next === null && this.waiting === null) || !status.driving || !this.parts.attached()) return;
+    this.restartTold = true;
+    this.parts.tell('setAutoRestart', { on: false });
   }
 
   private inLine<T>(work: () => Promise<T>): Promise<T> {
@@ -284,6 +304,7 @@ export class BattleQueue {
       return;
     }
     this.next = entry.id;
+    this.restartOff();
     this.parts.changed();
   }
 

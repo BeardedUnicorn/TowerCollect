@@ -211,7 +211,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
   const perHour = gameCoinsPerHour(panels?.totals.report);
   const now_ = situation(data);
   const { status, phase, driving } = now_;
-  const may = offered(now_);
+  const may = offered(now_, plans.queue.entries.length > 0);
   const [speed, setSpeed] = useState(data.status?.gameSpeed ?? 5);
   useEffect(() => { if (data.status?.gameSpeed != null) setSpeed(data.status.gameSpeed); }, [data.status?.gameSpeed]);
 
@@ -271,7 +271,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
                 <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
               </Setting>
               <Fold label="More controls">
-                <Setting label="Auto-restart" hint="Retry the same tier when a battle ends">
+                <Setting label="Auto-restart" hint={may.autoRestartWhy ?? 'Retry the same tier when a battle ends'}>
                   <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
                 </Setting>
                 {status.collect != null && (

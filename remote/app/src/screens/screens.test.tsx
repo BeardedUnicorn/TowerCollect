@@ -312,6 +312,14 @@ test('every wave can be forced when auto has chosen full: the switch shows what 
   expect(sent.at(-1)).toEqual(['setCollection', { name: 'full' }]);
 });
 
+test('auto-restart is greyed on Live while battles are queued, and says why', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }], next: 'a', waiting: null };
+  render(<RemoteContext.Provider value={remote({ agent: { ...agent, plans: { queue } }, status: { ...status, autoRestart: false } })}><Live go={() => {}} /></RemoteContext.Provider>);
+  unfold(/^More controls/);
+  expect((screen.getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText('Off while battles are queued')).toBeTruthy();
+});
+
 test('Start says what its button starts and what each preset stands at, and takes the tier by the keys', () => {
   const catalog = { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start roomy expect={(tier) => <p>expect {tier}</p>} /></RemoteContext.Provider>);

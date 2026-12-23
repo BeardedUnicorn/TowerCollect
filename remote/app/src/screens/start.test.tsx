@@ -74,6 +74,35 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });
 
+test('auto-restart is off on Start while battles are queued, and is as it was chosen once none is', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }], next: null, waiting: 'the capture ended' };
+  localStorage.setItem('towercollect.startAutoRestart', '1');
+  const page = show({ agent: agentWith({ queue }) });
+  const restart = () => screen.getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement;
+  expect([restart().disabled, restart().getAttribute('aria-checked')]).toEqual([true, 'false']);
+  expect(screen.getByText('Off while battles are queued')).toBeTruthy();
+  expect(screen.getByText(/After the last, the tool stops: auto-restart is off/)).toBeTruthy();
+  expect(screen.getByLabelText('what the button starts').textContent).toContain('one battle');
+  press('Start Tier 7');
+  expect(sent[0][1]?.on).toBe(false);
+  page.unmount();
+  // A run whose auto-restart the queue has turned off is not taken for the player's choice.
+  show({ agent: agentWith({ queue: { ...queue, next: 'a', waiting: null } }, { capture: 'running' }), status: { ...status, autoRestart: false } }).unmount();
+  expect(localStorage.getItem('towercollect.startAutoRestart')).toBe('1');
+  show({ agent: agentWith(null) });
+  expect([restart().disabled, restart().getAttribute('aria-checked')]).toEqual([false, 'true']);
+});
+
+test('the queue says what comes after a tournament that is its last', () => {
+  const cup = { id: 't', start: { kind: 'tournament' as const } };
+  const behind = show({ agent: agentWith({ queue: { entries: [cup], next: 't', waiting: null } }, { capture: 'running' }), status });
+  expect(screen.getByText(/After the tournament the farm has one more battle, and the tool stops/)).toBeTruthy();
+  behind.unmount();
+  // Entered first of all, it breaks into no farm.
+  show({ agent: agentWith({ queue: { entries: [cup], next: null, waiting: 'no capture is running' } }) });
+  expect(screen.getByText(/After the last, the tool stops/)).toBeTruthy();
+});
+
 // MARK: - With a battle being recorded
 
 const choice = (of: string, name: string) => {

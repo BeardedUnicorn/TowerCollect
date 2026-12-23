@@ -154,7 +154,7 @@ export function App({ remote, initialTab = 'live', awayFor }: { remote: Remote; 
   const [show, setShow] = useState<DashShow | null>(null);
   const stepOnce = useRef<Step | null>(null);
   const [speedWidget, setSpeedWidget] = useState(false);
-  useRestartKept(situation(remote.data).status);
+  useRestartKept(situation(remote.data).status, plansOf(remote.data.agent).queue.entries.length > 0);
   const away = useAway(remote.data.history, remote.data.events ?? noEvents, awayFor);
 
   // A home-screen widget opens the app on its own screen: the stats widget on History, the run

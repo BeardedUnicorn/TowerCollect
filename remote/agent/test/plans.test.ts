@@ -145,7 +145,7 @@ test('the queue waits for Continue after the capture has ended, and Continue sta
   assert.equal(plans(store).queue?.waiting, 'no capture is running');
   assert.equal(machine.captures.length, 0);
   await tap('queueGo');
-  assert.deepEqual(machine.captures[0].args.slice(3), ['--auto-start', '--tier', '9', '--auto-restart']);
+  assert.deepEqual(machine.captures[0].args.slice(3), ['--auto-start', '--tier', '9']);
   assert.equal(plans(store).queue?.next, 'a');
   const tool = await aTool(socketFile, 'capture');
   answering(tool);
@@ -155,6 +155,103 @@ test('the queue waits for Continue after the capture has ended, and Continue sta
   await pause(10);
   assert.equal(plans(store).queue?.waiting, 'the capture ended');
   assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['a', 'b']);
+  await agent.leave();
+});
+
+test('auto-restart is turned off once, when the tool has the battle that is queued, and stays off after the last', async () => {
+  const { agent, store, tap, command, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  // With no wave read yet the tool is not given the battle: turned off now, the run could end with it unplayed.
+  await tool.say(running({ autoRestart: true, wave: null }));
+  await tap('queueAdd', tier('a', 9, { on: true }));
+  await pause(40);
+  assert.deepEqual(asked(tool, 'start'), []);
+  assert.deepEqual(asked(tool, 'setAutoRestart'), []);
+  await tool.say(running({ autoRestart: true }));
+  await pause(60);
+  await tool.say(running({ autoRestart: true, wave: 101 }));
+  await pause(20);
+  assert.equal(plans(store).queue?.next, 'a');
+  assert.deepEqual(asked(tool, 'setAutoRestart'), [{ on: false }]);
+  await tool.say(running({ autoRestart: false }));
+  // It is not turned on while a battle is queued.
+  const refused = await tap('setAutoRestart', { on: true });
+  assert.equal(command(refused).state, 'failed');
+  assert.match(command(refused).message ?? '', /battles are queued/);
+  await tool.say(started('BATTLE'));
+  await tool.say(running({ autoRestart: false, battle: 2, tier: 9, wave: 1 }));
+  await pause(20);
+  assert.equal(plans(store).queue, undefined);
+  assert.deepEqual(asked(tool, 'setAutoRestart'), [{ on: false }]);
+  // With the queue empty it is the player's again.
+  await tap('setAutoRestart', { on: true });
+  await pause(20);
+  await tool.say(running({ autoRestart: true, battle: 2, tier: 9, wave: 2 }));
+  await pause(20);
+  assert.deepEqual(asked(tool, 'setAutoRestart'), [{ on: false }, { on: true }]);
+  await agent.leave();
+});
+
+test('auto-restart is turned off where the queue stands still too', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool, (name) => (name === 'start' ? 'it cannot be' : null));
+  await tool.say(running({ autoRestart: true }));
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  assert.match(plans(store).queue?.waiting ?? '', /could not be asked for/);
+  assert.deepEqual(asked(tool, 'setAutoRestart'), [{ on: false }]);
+  await agent.leave();
+});
+
+test('a tool back after a crash with the --auto-restart of its first start has it turned off again', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  const first = await aTool(socketFile, 'capture');
+  answering(first);
+  await first.say(running({ autoRestart: true }));
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  assert.deepEqual(asked(first, 'setAutoRestart'), [{ on: false }]);
+  await first.say(running({ autoRestart: false }));
+  await first.gone();
+  // The battle is still queued: it is given to the tool again, and then auto-restart is turned off.
+  const second = await aTool(socketFile, 'capture', 2);
+  answering(second);
+  assert.deepEqual(asked(second, 'setAutoRestart'), []);
+  await second.say(running({ autoRestart: true }));
+  await pause(60);
+  assert.equal(plans(store).queue?.next, 'a');
+  assert.deepEqual(asked(second, 'setAutoRestart'), [{ on: false }]);
+  await second.say(running({ autoRestart: false }));
+  await second.say(started('BATTLE'));
+  assert.equal(plans(store).queue, undefined);
+  await second.say(running({ autoRestart: false, battle: 2, tier: 9, wave: 1 }));
+  await second.gone();
+  // In the last battle of the queue nothing is queued any more, and it is off all the same.
+  const third = await aTool(socketFile, 'capture', 3);
+  await pause(20);
+  assert.deepEqual(asked(third, 'setAutoRestart'), [{ on: false }]);
+  await agent.leave();
+});
+
+test('a start by hand is made with auto-restart off while battles are queued', async () => {
+  const idle = await anAgent(undefined, { queueSettleMs: 0 });
+  await idle.tap('queueAdd', tier('a', 9));
+  await idle.tap('start', { kind: 'battle', tier: 7, on: true });
+  await pause(10);
+  assert.deepEqual(idle.machine.captures[0].args.slice(3), ['--auto-start', '--tier', '7']);
+  await idle.agent.leave();
+  const { agent, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running({ autoRestart: false }));
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  await pause(20);
+  assert.deepEqual(asked(tool, 'start').at(-1), { kind: 'battle', when: 'next', on: false, tier: 7 });
   await agent.leave();
 });
 

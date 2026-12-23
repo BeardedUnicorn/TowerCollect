@@ -6,6 +6,7 @@ import { Toasts } from '../Toasts';
 import { count, duration, figure } from '../blocks/format';
 import { RemoteContext, type Remote } from '../remote';
 import { Start, useRestartKept } from '../screens/Start';
+import { plansOf } from '../plans';
 import { situation, standing } from '../standing';
 import { Icon, Mark, Notice, Page } from '../ui';
 import { dayOf, whenOf } from './clock';
@@ -177,7 +178,7 @@ export function MacApp({ remote, data, viewer, initialTab, initialSection, initi
   const kept: MacTab = keptScreen === 'agent' || keptScreen === 'setup' ? 'settings' : tabs.find((each) => each.id === keptScreen)?.id ?? 'dashboard';
   const [section, setSection] = useKept<Section>('settings.section', initialSection ?? (keptScreen === 'agent' ? 'agent' : keptScreen === 'setup' ? 'permissions' : 'alerts'), isSection);
   const { history } = remote.data;
-  useRestartKept(situation(remote.data).status);
+  useRestartKept(situation(remote.data).status, plansOf(remote.data.agent).queue.entries.length > 0);
   const [asked, setAsked] = useState<MacTab | null>(initialTab ?? null);
   const tab: MacTab = asked ?? kept;
   const setTab = useCallback((next: MacTab) => { setAsked(null); keep(next); }, [keep]);

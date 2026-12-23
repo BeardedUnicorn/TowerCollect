@@ -50,6 +50,9 @@ test('the run\'s controls are offered by one rule: the tool\'s to set when it dr
   // One that only watches: nothing is the tool's to set.
   expect(offered(situation(data({ status: { ...status, driving: false } })))).toMatchObject({ speed: false, autoRestart: false, collection: false, endBattle: false, endBattleWhy: null });
   // A tournament's battle is not ended, and the button says why; the rest is as it was.
+  // Off while battles are queued, and said why: but not of a run that only watches.
+  expect(offered(situation(data({})), true)).toMatchObject({ speed: true, autoRestart: false, autoRestartWhy: 'Off while battles are queued', endBattle: true });
+  expect(offered(situation(data({ status: { ...status, driving: false } })), true).autoRestartWhy).toBeNull();
   const tournament = offered(situation(data({ status: { ...status, tournament: true } })));
   expect(tournament).toMatchObject({ speed: true, autoRestart: true, endBattle: false });
   expect(tournament.endBattleWhy).toMatch(/tournament/i);

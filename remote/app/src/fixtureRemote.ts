@@ -1,7 +1,7 @@
 // The screens fed from a kept stream of the dashboard's frames, with no Firebase: for looking
 // at the app in a browser (pnpm dev:fixture). Commands are played out by a timer.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Catalog, RemoteStatus, RunSummary, WidgetSummary } from '@towercollect/protocol';
 import real from 'virtual:real-fixture';
 import text from '../../protocol/fixtures/play320.ndjson?raw';
@@ -126,6 +126,9 @@ export function useFixtureRemote(scene = 'running'): Remote {
   const [live, setLive] = useState(status);
   const [view, setView] = useState(frames.views[0]);
   const [plans, setPlans] = useState(somePlans);
+  // (As the agent does: off once a battle is queued, and left off after the last.)
+  const queued = (plans.queue?.entries.length ?? 0) > 0;
+  useEffect(() => { if (queued) setLive((before) => ({ ...before, autoRestart: false })); }, [queued]);
 
   const actions = useMemo<RemoteActions>(() => ({
     send(type, args) {

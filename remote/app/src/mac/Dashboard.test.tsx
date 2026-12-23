@@ -244,6 +244,17 @@ describe('the Mac app\'s dashboard', () => {
   }
   const nobody: MacViewer = { show: () => {}, step: () => {}, openRun: () => {} };
 
+  it('has auto-restart greyed while battles are queued, and says why', () => {
+    const given = capturing({ autoRestart: false });
+    const restart = (view: ReturnType<typeof render>) => within(view.container).getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement;
+    const view = render(<RemoteContext.Provider value={given}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    expect(restart(view).disabled).toBe(false);
+    const queued = { ...given, data: { ...given.data, agent: { ...given.data.agent!, plans: { queue: { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }], next: 'a', waiting: null } } } } };
+    view.rerender(<RemoteContext.Provider value={queued}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    expect(restart(view).disabled).toBe(true);
+    expect(within(view.container).getByText('Off while battles are queued')).toBeTruthy();
+  });
+
   it('says which run is looked at, that it is not the capture, and whose the controls are', () => {
     const away = data();
     away.frames = { ...away.frames, status: { ...frames.status, scope: 'another run', tone: 'accent', word: 'another run · the capture goes on: Tier 6 · Wave 2017 · r returns', runs: [{ name: '12-08 23:00', shown: true, live: false }, { name: 'play320', shown: false, live: true }] } };

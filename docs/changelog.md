@@ -18,6 +18,9 @@ written) stays in `files.md`, beside the file.
   stood beside "Add to queue" and went before the whole queue, its upgrades bought by in the battle in hand. With no capture a preset pressed was set in the
   game at once. A battle of the queue could not be changed, and one queued from a phone with nothing left out kept what the
   battle before it had switched off.
+- **[remote.md](remote.md), "The queue".** Until 2026-12-23 auto-restart was left on behind the queue: after the last battle, or while the queue
+  waited for Continue, the tool went on with usual battles on the tier. Turned off during a run, it was on again when `./capture` started the
+  tool again after a crash, as it was at the first start.
 - **[remote.md](remote.md), "Saved setups".** Until 2026-12-23 only the log said that a battle was started without a preset it was asked for with.
 - **[driving.md](driving.md), "Tournaments".** Until 2026-12-23 the presets asked for with a tournament behind a farm were set only once
   the tournament had ended: it was played with the farm's, and the farm after it with the tournament's.

@@ -8,7 +8,7 @@ import { collectRows, doing, keepUpgradePreset, keepWithout, keptEvent, readUpgr
 import { DissonantWorth } from '../account';
 import { planId, plansOf } from '../plans';
 import { stillWaiting, useRemote } from '../remote';
-import { situation, unreachable } from '../standing';
+import { restartQueued, situation, unreachable } from '../standing';
 import { ConfirmButton, Fold, HexBadge, Listed, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
 import { Presets, presetsInUse, type Wanted } from './Presets';
 import { Queue } from './Queue';
@@ -63,10 +63,11 @@ function keptWanted(): Wanted {
 /// with this screen closed. Only a run's that is running (`situation`): the agent keeps the last one's
 /// status after it has ended, and that wrote over what had been chosen here since. (Its game speed is
 /// kept only while this screen is open: it stands at x1 while Demon Mode is waited for, and is then not
-/// what anyone chose.)
-export function useRestartKept(running: RemoteStatus | null) {
+/// what anyone chose.) Nor is one turned off for the queue: the player did not choose that either.
+export function useRestartKept(running: RemoteStatus | null, queued: boolean) {
   const on = running?.autoRestart;
-  useEffect(() => { if (on != null) localStorage.setItem(restartKey, on ? '1' : '0'); }, [on]);
+  // (Not looked at again as the queue empties: it is then still off, for the queue.)
+  useEffect(() => { if (on != null && !queued) localStorage.setItem(restartKey, on ? '1' : '0'); }, [on]);
 }
 
 /// The tiers played, the highest first: a press each on Start. The last dozen, by when they were last played.
@@ -187,12 +188,15 @@ export function Start({ onStarted, roomy = false, expect }: {
     return () => window.removeEventListener(keptEvent, again);
   }, []);
   // As the capture has them while one runs, else as they were last set (here, or on the capture).
-  const [autoRestart, setAutoRestartState] = useState(() => now.status?.autoRestart ?? keptSwitch(restartKey) ?? true);
+  // (Auto-restart is off while battles are queued, and what was chosen is kept for after: standing.ts `restartQueued`.)
+  const queued = queue.entries.length > 0;
+  const [autoRestart, setAutoRestartState] = useState(() => (queued ? null : now.status?.autoRestart) ?? keptSwitch(restartKey) ?? now.status?.autoRestart ?? true);
+  const restarts = autoRestart && !queued;
   const setAutoRestart = (on: boolean) => { setAutoRestartState(on); localStorage.setItem(restartKey, on ? '1' : '0'); };
   const [speed, setSpeedState] = useState(() => now.status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
   const setSpeed = (value: number) => { setSpeedState(value); localStorage.setItem(speedKey, String(value)); };
   // A capture's own are remembered too.
-  useRestartKept(now.status);
+  useRestartKept(now.status, queued);
   const runsSpeed = now.status?.gameSpeed;
   useEffect(() => { if (runsSpeed != null) localStorage.setItem(speedKey, String(runsSpeed)); }, [runsSpeed]);
   const [when, setWhen] = useState<StartWhen>('next');
@@ -278,14 +282,14 @@ export function Start({ onStarted, roomy = false, expect }: {
   const start = () => {
     switchesFirst();
     actions.send('start', kind === 'tournament'
-      ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
-      : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
+      ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
+      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
     setWanted({});
     onStarted?.();
   };
   // The battle the game is in, taken over as it stands.
   const record = () => {
-    actions.send('start', { kind: 'inHand', on: autoRestart, ...collect, ...byPresets() });
+    actions.send('start', { kind: 'inHand', on: restarts, ...collect, ...byPresets() });
     onStarted?.();
   };
 
@@ -309,7 +313,7 @@ export function Start({ onStarted, roomy = false, expect }: {
     readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
     named.workshop && named.workshop !== inUse.workshop ? `${named.workshop} Workshop` : null,
     speedText(speed),
-    queueing ? null : autoRestart ? 'auto-restart' : 'one battle',
+    queueing ? null : restarts ? 'auto-restart' : 'one battle',
     everyWave ? 'every wave filmed' : null,
   ].filter(Boolean);
 
@@ -422,8 +426,8 @@ export function Start({ onStarted, roomy = false, expect }: {
           {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
         </div>}
         <div className="rows">
-          {!queueing && <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
-            <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
+          {!queueing && <Setting label="Auto-restart" hint={queued ? restartQueued : kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
+            <Switch label="auto-restart" on={restarts} disabled={queued} onChange={setAutoRestart} />
           </Setting>}
           <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
             <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />

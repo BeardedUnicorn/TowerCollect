@@ -215,7 +215,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
   const { data, actions } = useRemote();
   const now = situation(data);
   const { status, phase, driving } = now;
-  const may = offered(now);
+  const may = offered(now, plansOf(data.agent).queue.entries.length > 0);
   const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
   useEffect(() => { if (status?.gameSpeed != null) setSpeed(status.gameSpeed); }, [status?.gameSpeed]);
   const waiting = (type: string) => data.commands.some((command) => command.type === type && stillWaiting(command));
@@ -249,7 +249,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
       </Setting>
       <div className={waiting('setAutoRestart') ? 'busy' : ''} title="Start the same battle again each time one ends">
-        <Setting label="Auto-restart">
+        <Setting label="Auto-restart" hint={may.autoRestartWhy ?? undefined}>
           <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart || stale || waiting('setAutoRestart')} onChange={(on) => actions.send('setAutoRestart', { on })} />
         </Setting>
       </div>

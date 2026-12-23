@@ -46,6 +46,8 @@ export interface Offered {
   /// The game's speed, auto-restart and how much is filmed: the tool's to set when it drives the game.
   speed: boolean;
   autoRestart: boolean;
+  /// Why auto-restart cannot be changed, where that needs saying.
+  autoRestartWhy: string | null;
   collection: boolean;
   /// Ending the battle: when the tool drives the game and has a battle in hand (not while it waits for
   /// one, or stops: the tool refuses both), and never a tournament's (it takes a
@@ -55,10 +57,15 @@ export interface Offered {
   endBattleWhy: string | null;
 }
 
-export function offered(now: Situation): Offered {
+/// Said beside an auto-restart that is off for the queue (the player's choice of 2026-12-23: its battles are played,
+/// and the tool stops after the last). The agent turns it off, and refuses to turn it on (agent/src/queue.ts).
+export const restartQueued = 'Off while battles are queued';
+
+/// `queued` is whether any battle is in the queue.
+export function offered(now: Situation, queued = false): Offered {
   const { driving, phase } = now, tournament = !!now.status?.tournament;
   return {
-    speed: driving, autoRestart: driving, collection: driving,
+    speed: driving, autoRestart: driving && !queued, autoRestartWhy: driving && queued ? restartQueued : null, collection: driving,
     endBattle: driving && !tournament && (phase === 'running' || phase === 'paused'),
     endBattleWhy: driving && tournament ? 'A tournament battle is not ended from here: another takes a ticket' : null,
   };
