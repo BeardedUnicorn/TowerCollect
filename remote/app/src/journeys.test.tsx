@@ -59,7 +59,6 @@ test('the upgrade preset is chosen with no capture, kept, and is what the next r
   // Nothing is asked of the Mac: there is no run to change.
   expect(sent).toEqual([]);
   expect(upgrade('Push').getAttribute('aria-pressed')).toBe('true');
-  expect(upgrade('Push').textContent).toContain('next run');
   expect(readUpgradePreset()).toBe('Push');
   // Closed, its row says what was chosen; and it is what is chosen when the screen is come back to.
   tab('History');
@@ -83,31 +82,24 @@ test('the battle in hand is recorded with it too, and "auto" asks for nothing', 
   expect(sent[0]).toEqual(['start', { kind: 'inHand', on: true }]);
 });
 
-test('it is chosen with the Mac offline, and while a capture waits for a battle', () => {
-  const offline = render(<App remote={remote({ ...idle, agent: { ...agent, online: false } })} initialTab="start" />);
-  fireEvent.click(upgrade('Push'));
-  expect(readUpgradePreset()).toBe('Push');
-  expect(sent).toEqual([]);
-  offline.unmount();
-  const launching = render(<App remote={remote({ ...idle, agent: { ...agent, capture: 'starting' } })} initialTab="start" />);
-  fireEvent.click(upgrade('Farm'));
-  expect(sent).toEqual([['setUpgradePreset', { name: 'Farm' }]]);
-  launching.unmount();
-  sent = [];
-  render(<App remote={remote(waiting)} initialTab="start" />);
-  fireEvent.click(upgrade('Push'));
-  expect(sent).toEqual([['setUpgradePreset', { name: 'Push' }]]);
+test('it is chosen with the Mac offline, while a capture waits for a battle, and in a battle, and nothing is sent', () => {
+  for (const data of [{ ...idle, agent: { ...agent, online: false } }, { ...idle, agent: { ...agent, capture: 'starting' as const } }, waiting, running]) {
+    keepUpgradePreset('auto');
+    const page = render(<App remote={remote(data)} initialTab="start" />);
+    fireEvent.click(upgrade('Push'));
+    expect(readUpgradePreset()).toBe('Push');
+    expect(upgrade('Push').getAttribute('aria-pressed')).toBe('true');
+    expect(sent).toEqual([]);
+    page.unmount();
+  }
 });
 
-test('in a battle, what is in use and what is chosen are told apart', () => {
-  // Chosen on the phone for the next run, while one started by hand buys by another.
+test('in a battle, what is in use and what is chosen for the next are told apart', () => {
   keepUpgradePreset('Push');
   render(<App remote={remote(running)} initialTab="start" />);
-  expect(upgrade('Farm').textContent).toContain('in use');
-  expect(upgrade('Push').textContent).toContain('next run');
+  expect(upgrade('Farm').textContent).toContain('in use now');
+  expect(upgrade('Farm').getAttribute('aria-pressed')).toBe('false');
   expect(upgrade('Push').getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(upgrade('Push'));
-  expect(sent).toEqual([['setUpgradePreset', { name: 'Push' }]]);
 });
 
 test('a preset chosen that is no longer on the Mac is said', () => {
@@ -125,24 +117,19 @@ test('Live says for how long the tool has been built for a start, and calls the 
   expect(sent.at(-1)?.[0]).toBe('stopTool');
 });
 
-test('a run started over the one in hand does not claim what it leaves out', () => {
+test('a battle started in place of the one in hand is given what Start shows', () => {
   localStorage.setItem('towercollect.without', JSON.stringify(['gems']));
   const first = render(<App remote={remote(running)} initialTab="start" />);
-  // The run in hand takes gems, whatever the next is to be started without.
-  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('all on');
-  expect(screen.getByText('for this run')).toBeTruthy();
-  // Asked for after the battle in hand: no question, and it goes to the run in hand.
-  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent[0][1]).toMatchObject({ kind: 'battle', when: 'next' });
-  expect(sent[0][1]).not.toHaveProperty('without');
-  // In its place: asked first. (A start shows Live: the Start screen is come back to.)
-  tab('Start');
+  // The run in hand takes gems; the battle described here is to be played without.
+  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');
+  // Asked first. (An agent too old to keep a queue is offered a start after the battle in hand too.)
   fireEvent.click(screen.getByRole('button', { name: 'End it now' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent.length).toBe(1);
+  expect(sent).toEqual([]);
   fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
-  expect(sent[1][1]).toMatchObject({ kind: 'battle', when: 'now' });
-  expect(sent[1][1]).not.toHaveProperty('without');
+  expect(sent[0]).toEqual(['setCollect', { what: 'gems', on: false }]);
+  expect(sent[1][1]).toMatchObject({ kind: 'battle', when: 'now', upgrades: 'auto' });
+  expect(sent.length).toBe(2);
   first.unmount();
   render(<App remote={remote(idle)} initialTab="start" />);
   expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');
@@ -196,9 +183,13 @@ test('the game speed and Pause are at hand, and the other controls are a tap awa
   for (const name of ['End battle', 'Stop tool']) expect(screen.queryByRole('button', { name })).toBeNull();
   unfold('More controls');
   for (const name of ['End battle', 'Stop tool']) expect(screen.getByRole('button', { name })).toBeTruthy();
-  // The presets are on Start.
-  fireEvent.click(screen.getByRole('button', { name: /^Presets/ }));
-  expect(document.querySelector('[aria-current="page"]')?.textContent).toBe('Start');
+  // And so is what the battle in hand buys by and does (on Start until 2026-12-23).
+  fireEvent.click(upgrade('Push'));
+  unfold(/^What the tool does/);
+  fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
+  expect(sent.slice(1)).toEqual([['setUpgradePreset', { name: 'Push' }], ['setCollect', { what: 'gems', on: false }]]);
+  // Of this battle alone: what Start has for the next is as it was.
+  expect(readUpgradePreset()).toBe('auto');
 });
 
 test('End battle says that the tool stops, and cannot be sent twice', () => {

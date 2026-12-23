@@ -335,12 +335,14 @@ func equipCards(_ set: CardSet, catalog: CardCatalog) -> CardLoadout {
 
 // MARK: - The preset to go back to
 
-/// The card preset in use before a Dissonant run's was, kept in a file: the battle that goes back
-/// to it may be started by another start of the tool.
+/// The card preset in use before a Dissonant run's was (or a tournament's, since 2026-12-23), kept in a file: the
+/// battle that goes back to it may be started by another start of the tool.
 struct CardsBefore: Codable, Equatable {
     var from: String
     /// The Dissonant run's preset. With another in use the player has changed it since.
     var to: String
+    /// What had it, where it was not a Dissonant run.
+    var after: String? = nil
 }
 
 /// Where a test keeps it instead.
@@ -476,7 +478,7 @@ private func goBackToCards() -> Bool {
     if said.done {
         keepCardsBefore(nil)
         remoteFacts.withLock { $0.cardPreset = before.from }
-        recordEvent("cardPreset", ["to": before.from, "by": "after a Dissonant run"])
+        recordEvent("cardPreset", ["to": before.from, "by": "after \(before.after ?? "a Dissonant run")"])
     }
     print(timePrefix(stamp()) + paint("cards: " + (said.message ?? before.from), said.done ? .dim : .yellow))
     return true

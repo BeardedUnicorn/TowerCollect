@@ -30,6 +30,9 @@ export interface QueueParts {
 const everyCollect: Collect[] = ['gems', 'demon', 'upgrades'];
 export const nothingRuns = 'no capture is running';
 
+/// An entry as it is kept: a tournament is entered by the free ticket alone.
+function queued({ id, start: { ticketGems: _gems, ...start } }: QueueEntry): QueueEntry { return { id, start }; }
+
 export class BattleQueue {
   private entries: QueueEntry[] = [];
   private next: string | null = null;
@@ -62,14 +65,52 @@ export class BattleQueue {
 
   get first(): QueueEntry | null { return this.entries[0] ?? null; }
 
-  add(entry: QueueEntry): Said {
-    if (this.entries.length >= mostQueued) return { done: false, message: `the queue holds ${mostQueued} battles at the most` };
-    if (this.entries.length === 0) this.waiting = this.parts.attached() ? null : nothingRuns;
-    const { on, ticketGems: _gems, ...start } = entry.start;
-    this.entries = [...this.entries, { id: entry.id, start: on === undefined ? start : { ...start, on } }];
+  /// `to` is its place, from 0: the end when none is said.
+  async add(entry: QueueEntry, to?: number): Promise<Said> {
+    return this.inLine(async () => {
+      if (this.entries.length >= mostQueued) return { done: false, message: `the queue holds ${mostQueued} battles at the most` };
+      if (this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'that battle is in the queue already' };
+      if (this.entries.length === 0) this.waiting = this.parts.attached() ? null : nothingRuns;
+      const all = [...this.entries];
+      all.splice(Math.max(0, Math.min(all.length, to ?? all.length)), 0, queued(entry));
+      this.entries = all;
+      this.settle();
+      return { done: true, message: `${battleOf(entry.start)} is in the queue` };
+    });
+  }
+
+  /// Puts a battle in place of the one of its id (since 2026-12-23). One the tool has been given is given again.
+  async edit(entry: QueueEntry): Promise<Said> {
+    return this.inLine(async () => {
+      if (!this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'that battle is not in the queue any more' };
+      // (Changed here alone, the tool would play the one it has, and then this.)
+      if (this.next === entry.id && this.refusedNow(entry)) return { done: false, message: 'the tool has this battle already, and a tournament battle is in hand: its Workshop preset can be changed when that has ended' };
+      this.entries = this.entries.map((each) => (each.id === entry.id ? queued(entry) : each));
+      if (this.next === entry.id) this.next = null;
+      this.settle();
+      return { done: true, message: `${battleOf(entry.start)} is in the queue` };
+    });
+  }
+
+  /// Whether the tool would refuse an entry just now. The Workshop is the player's while a tournament's battle is
+  /// in hand: one that wants another is asked for after it.
+  private refusedNow({ start }: QueueEntry): boolean {
+    return !!this.parts.status()?.tournament && !!start.workshop && !this.inUseAlready('workshop', start.workshop);
+  }
+
+  /// Another may be first now: it is handed over in place of the one the tool has, or, where the tool would
+  /// refuse it, comes after that one.
+  private anotherFirst() {
+    const first = this.first;
+    if (this.next !== null && first && first.id !== this.next && !this.refusedNow(first)) this.next = null;
+  }
+
+  /// The entries are other than they were: told, and the first is handed over where the tool has another. Not
+  /// waited for: the tool may be minutes in coming to it, and the player's word has been taken.
+  private settle() {
+    this.anotherFirst();
     this.parts.changed();
-    this.look();
-    return { done: true, message: `${battleOf(entry.start)} is in the queue` };
+    void this.inLine(() => this.handOver(false));
   }
 
   async move(id: string, to: number): Promise<Said> {
@@ -79,8 +120,7 @@ export class BattleQueue {
       const rest = this.entries.filter((each) => each.id !== id);
       rest.splice(Math.max(0, Math.min(rest.length, to)), 0, entry);
       this.entries = rest;
-      // Another is first now: it is handed over in place of the one the tool has.
-      if (this.next !== null && rest[0].id !== this.next) this.next = null;
+      this.anotherFirst();
       this.parts.changed();
       await this.handOver(false);
       return { done: true, message: '' };
@@ -160,7 +200,9 @@ export class BattleQueue {
     const { upgrades, collect, without } = entry.start;
     this.parts.tell('setUpgradePreset', { name: upgrades ?? 'auto' });
     this.parts.tell('setCollection', { name: collect ?? 'auto' });
-    if (without) for (const what of everyCollect) this.parts.tell('setCollect', { what, on: !without.includes(what) });
+    // (None left out may be said by leaving `without` out: the database keeps no empty list. Until 2026-12-23 that
+    // was "as it stands", and what the battle before had switched off stayed off.)
+    for (const what of everyCollect) this.parts.tell('setCollect', { what, on: !(without ?? []).includes(what) });
     this.parts.changed();
   }
 
@@ -211,8 +253,7 @@ export class BattleQueue {
   private due(asked: boolean): boolean {
     const entry = this.first, status = this.parts.status();
     if (!entry || this.waiting !== null || this.next !== null || this.byHand || !this.parts.attached()) return false;
-    // The Workshop is the player's while a tournament's battle is in hand: the tool refuses it. It is asked after it.
-    if (status?.tournament && entry.start.workshop && !this.inUseAlready('workshop', entry.start.workshop)) return false;
+    if (this.refusedNow(entry)) return false;
     return asked || (status?.driving === true && status.state === 'capturing' && status.wave != null && Date.now() >= this.notBefore);
   }
 
@@ -249,6 +290,8 @@ export class BattleQueue {
   /// Whether a preset is the one in use, with no other asked for the next battle.
   private inUseAlready(key: 'cards' | 'workshop', name: string): boolean {
     const status = this.parts.status();
+    // (After a tournament or a Dissonant run the tool goes back to the farm's cards: the ones in use are not what comes.)
+    if (key === 'cards' && (status?.tournament || status?.dissonant)) return false;
     const coming = key === 'cards' ? status?.cardPresetNext : status?.workshopPresetNext;
     return status !== null && this.inUse(key) === name && (coming == null || coming === name);
   }

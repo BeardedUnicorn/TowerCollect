@@ -70,7 +70,121 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
   waiting.unmount();
   show({ agent: agentWith({ queue: { entries, next: 'a', waiting: null } }, { capture: 'running' }), status });
   expect(screen.getByText('next battle')).toBeTruthy();
+  expect(screen.getByText('being recorded')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+});
+
+// MARK: - With a battle being recorded
+
+const choice = (of: string, name: string) => {
+  const fold = screen.getByRole('button', { name: new RegExp(`^${of}`) });
+  if (fold.getAttribute('aria-expanded') === 'false') fireEvent.click(fold);
+  return [...document.querySelectorAll('.choices button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
+};
+const recording = (plans: PlansSaid | null = null, more: Partial<RemoteStatus> = {}) => ({ agent: agentWith(plans, { capture: 'running' }), status: { ...status, gems: true, demon: true, buying: true, upgradePreset: 'Farm', ...more } });
+
+test('a battle is queued with presets of its own while another is recorded, and nothing else is sent', () => {
+  show(recording());
+  // The start beside the queue is offered no more: what is described here is queued.
+  expect(screen.queryByRole('button', { name: 'Start Tier 7' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Play next' })).toBeNull();
+  expect(screen.getByText(/Nothing is queued: when it ends, auto-restart goes on/)).toBeTruthy();
+  press('more tier');
+  fireEvent.click(choice('Cards', 'Push'));
+  fireEvent.click(choice('Workshop', 'Dissonant'));
+  fireEvent.click(choice('Upgrades', 'Push'));
+  fireEvent.click(screen.getByRole('button', { name: /^What the tool does/ }));
+  fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
+  expect(sent).toEqual([]);
+  press('Add to queue');
+  expect(sent.length).toBe(1);
+  expect(sent[0][0]).toBe('queueAdd');
+  expect(sent[0][1]).not.toHaveProperty('to');
+  expect(sent[0][1]?.setup?.start).toMatchObject({ kind: 'battle', tier: 8, cards: 'Push', workshop: 'Dissonant', upgrades: 'Push', without: ['gems'] });
+});
+
+test('a battle is put before the others of the queue by Play next', () => {
+  show(recording({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: 'a', waiting: null } }));
+  press('Play next');
+  expect(sent[0]).toEqual(['queueAdd', expect.objectContaining({ to: 0 })]);
+});
+
+test('the cards of a Dissonant run or a tournament in hand are not carried on to the battle queued', () => {
+  for (const more of [{ dissonant: 'utility' }, { tournament: true }]) {
+    sent = [];
+    const page = show(recording(null, { ...more, cardPreset: 'Push' }));
+    press('Add to queue');
+    expect(sent[0][1]?.setup?.start).not.toHaveProperty('cards');
+    // Chosen, they are said.
+    fireEvent.click(choice('Cards', 'Push'));
+    press('Add to queue');
+    expect(sent[1][1]?.setup?.start.cards).toBe('Push');
+    page.unmount();
+    sessionStorage.clear();
+  }
+});
+
+test('ending the battle in hand sets the cards shown, where the tool holds others for the queue', () => {
+  show(recording({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9, cards: 'Push' } }], next: 'a', waiting: null } }, { cardPresetNext: 'Push' }));
+  press('End it now');
+  press('Start Tier 7');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
+  expect(sent).toEqual([['start', expect.objectContaining({ kind: 'battle', tier: 7, when: 'now', cards: 'Farm' })]]);
+});
+
+test('a battle of the queue is changed on Start, which is then as it was', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9, cards: 'Push', upgrades: 'Push', speed: 3, on: true } }, { id: 'b', start: { kind: 'battle' as const, tier: 3 } }], next: 'a', waiting: null };
+  show(recording({ queue }));
+  press('change Tier 9');
+  expect(screen.getByText(/Changing Tier 9 in the queue/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Add to queue' })).toBeNull();
+  const summary = () => screen.getByLabelText('what the button starts').textContent;
+  expect(summary()).toContain('Tier 9');
+  expect(summary()).toContain('Push cards');
+  press('more tier');
+  press('Save changes');
+  expect(sent).toEqual([['queueEdit', { setup: { id: 'a', name: '', start: expect.objectContaining({ kind: 'battle', tier: 10, cards: 'Push', upgrades: 'Push', speed: 3, on: true }) } }]]);
+  expect(summary()).toContain('Tier 7');
+  expect(summary()).toContain('Farm cards');
+  // And called off, nothing is sent.
+  press('change Tier 3');
+  press('Cancel');
+  expect(sent.length).toBe(1);
+  expect(summary()).toContain('Tier 7');
+});
+
+test('a preset a battle of the queue did not name is not named by changing another thing of it', () => {
+  const queue = { entries: [{ id: 'b', start: { kind: 'battle' as const, tier: 3 } }], next: null, waiting: null };
+  show(recording({ queue }));
+  press('change Tier 3');
+  press('more tier');
+  press('Save changes');
+  // (A Workshop switch can cost coins.)
+  const said = sent[0][1]?.setup?.start;
+  expect(said).toMatchObject({ kind: 'battle', tier: 4 });
+  expect([said?.cards, said?.workshop]).toEqual([undefined, undefined]);
+  // One it did not name can be chosen, and let go of again.
+  press('change Tier 3');
+  fireEvent.click(choice('Workshop', 'Dissonant'));
+  expect(screen.getByLabelText('what the button starts').textContent).toContain('Dissonant Workshop');
+  press(/^As it stands/);
+  expect(screen.getByLabelText('what the button starts').textContent).not.toContain('Workshop');
+});
+
+test('a battle that starts while it is being changed is let go of', () => {
+  const page = show(recording({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: 'a', waiting: null } }));
+  press('change Tier 9');
+  const data = { ...emptyData, access: 'ok' as const, connected: true, catalog, ...recording() };
+  page.rerender(<RemoteContext.Provider value={{ data, actions, user: null }}><Start roomy /></RemoteContext.Provider>);
+  expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add to queue' })).toBeTruthy();
+  expect(screen.getByLabelText('what the button starts').textContent).toContain('Tier 7');
+});
+
+test('an agent too old to keep a queue is asked for the battle after the one in hand', () => {
+  show({ agent: { online: true, lastSeen: now, host: 'studio', version: 2, capture: 'running' }, status });
+  press('Start Tier 7');
+  expect(sent[0]).toEqual(['start', expect.objectContaining({ kind: 'battle', tier: 7, when: 'next' })]);
 });
 
 test('an agent too old to keep setups and a queue is not asked to', () => {
@@ -89,7 +203,7 @@ test('the battle in hand is recorded by a button of its own, and none is offered
   expect(screen.queryByRole('button', { name: 'Record it' })).toBeNull();
   expect(screen.getByText('The battle in hand is being recorded already.')).toBeTruthy();
   // A kind kept from before, which is one no more, is a battle.
-  expect((screen.getByRole('button', { name: 'Start Tier 7' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByLabelText('what the button starts').textContent).toContain('Tier 7');
 });
 
 test('the tiers played are a press each, the highest first, tournaments left out', () => {

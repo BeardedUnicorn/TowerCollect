@@ -238,7 +238,7 @@ which it is, and closed, first. If the cards cannot all be set, the run is start
 it is said in the log, and in the `cardsSet` event. The next battle the tool starts that is not
 Dissonant goes back to the card preset that was in use before (kept in
 `~/Library/Application Support/towercollect/cards-before.json`), unless another has been chosen since,
-in the app or by hand. A run started by hand has its upgrades by its kind, and its cards left alone.
+in the app or by hand. (Since 2026-12-23 a tournament with cards of its own is gone back from in the same way.) A run started by hand has its upgrades by its kind, and its cards left alone.
 `./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
 
 A preset may also have one card swapped for another once Demon Mode has fired (`"afterDemonMode"`): see
@@ -515,7 +515,8 @@ taken, through the Workshop's guard (`WorkshopGuard.swift`), which keeps the pre
 own: no tap of the survey's reaches it, and a preset's tap reaches nothing else (not Respec, the top
 bar or a figure). Nothing is tapped unless exactly one button shows the green edge, the edge must be
 seen to move after the tap, and a button is tapped twice at most. The game is left on its Battle tab.
-A `workshopPreset` event says each switch (`to`, `by`).
+A `workshopPreset` event says each switch (`to`, `by`). One asked for with a battle to come that is not made is a
+`presetNotSet` event, as with the cards, and the battle is started all the same (since 2026-12-23).
 
 The export is written every five minutes, so for up to five minutes after a switch it has the preset
 before. Until one written after the switch is read, the upgrades bought go by the levels the export
@@ -629,6 +630,11 @@ tournament's Intro Sprint. One asked for at a start, or in place of the battle i
 the reason, and no battle is ended for it. One waiting for the battle in hand to end goes on waiting,
 the farm playing on (auto-restart or not), and is tried again at each battle's end (`tournamentHeld`; the phone is told).
 Plugged in, or with no charge to read, nothing is held back.
+
+**Its presets** (since 2026-12-23). The card preset and the Workshop preset asked for with a tournament that waits for the battle in
+hand are set at the main menu before it is entered (`takePresetsForTournament`). The farm after it goes back to the cards it had, and
+not to its Workshop preset, as a switch can cost coins. Held back on battery, its presets wait with it.
+Not yet seen on the game.
 
 **Starting one.** Start's **Tournament** asks for one (`start` with `kind: 'tournament'`; the tool's
 `--auto-start --tournament`): with the free ticket, or with none, the free extra one the game offers,

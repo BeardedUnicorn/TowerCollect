@@ -25,6 +25,10 @@ test('what went wrong is said in a sentence each, and a stretch with nothing in 
     'The capture stopped and was started again once.', 'Text recognition went out: the capture was started again twice for it.', 'The Mac slept for 10m.',
   ]);
   expect(awayReport({ from: base, to: base + hour }, [], [event(base + 1, 'battleStarted')])).toBeNull();
+  // A battle started without the preset it was asked for with is said as the tool said it (2026-12-23).
+  expect(awayReport({ from: base, to: base + hour }, [], [event(base + 1, 'presetNotSet', { title: 'The card preset Push was not set, and the one in use stays' })])?.trouble).toEqual([
+    'The card preset Push was not set, and the one in use stays.',
+  ]);
 });
 
 function Probe({ history }: { history: RunSummary[] }) {

@@ -6,6 +6,18 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-23
+
+- **[remote.md](remote.md), "Start" and "The queue".** Until 2026-12-23 the presets on Start were the run's as well as the next battle's. With a
+  battle being recorded, a card or a Workshop preset pressed there was sent to the tool for its next battle, whichever that was, and an upgrade
+  preset or a switch changed the battle in hand at once: a battle with others could not be put in the queue without that. "Start Tier N"
+  stood beside "Add to queue" and went before the whole queue, its upgrades bought by in the battle in hand. With no capture a preset pressed was set in the
+  game at once. A battle of the queue could not be changed, and one queued from a phone with nothing left out kept what the
+  battle before it had switched off.
+- **[remote.md](remote.md), "Saved setups".** Until 2026-12-23 only the log said that a battle was started without a preset it was asked for with.
+- **[driving.md](driving.md), "Tournaments".** Until 2026-12-23 the presets asked for with a tournament behind a farm were set only once
+  the tournament had ended: it was played with the farm's, and the farm after it with the tournament's.
+
 ## 2026-12-22
 
 - **[reading.md](reading.md), "Running totals".** Until 2026-12-22 a sweep's figure with three decimals was kept as read, and `62.89S` stood in

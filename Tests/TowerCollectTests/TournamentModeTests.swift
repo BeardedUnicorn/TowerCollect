@@ -178,6 +178,18 @@ extension SharedStateTests {
             }
         }
 
+        /// A tournament held back on battery is played with what was asked for with it, when it is entered.
+        @Test func thePresetsOfATournamentHeldBackWaitWithIt() {
+            let (cards, workshop) = (driver.nextCards, driver.nextWorkshop)
+            defer { (driver.nextCards, driver.nextWorkshop) = (cards, workshop) }
+            (driver.nextCards, driver.nextWorkshop) = ("Push", nil)
+            #expect(presetsForNextBattle(tournamentHeld: false) && !presetsForNextBattle(tournamentHeld: true))
+            (driver.nextCards, driver.nextWorkshop) = (nil, "Dissonant")
+            #expect(presetsForNextBattle(tournamentHeld: false) && !presetsForNextBattle(tournamentHeld: true))
+            (driver.nextCards, driver.nextWorkshop) = (nil, nil)
+            #expect(!presetsForNextBattle(tournamentHeld: false))
+        }
+
         /// After a tournament: the farm it broke into, whatever auto-restart is; with none broken
         /// into, a farm only while auto-restart is on.
         @Test func aTournamentEnteredFromTheMenuIsFollowedByAFarmOnlyWithAutoRestart() {

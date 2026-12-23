@@ -45,7 +45,7 @@ import { tournamentNews, type TournamentNews, type TournamentTold } from '@tower
 import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
 import type { Causes } from '@towercollect/protocol/causes';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
-import { alertWanted, goalForPhones, goalStanding, mostSetups, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
+import { alertWanted, goalForPhones, goalStanding, mostSetups, presetNotSetTitle, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
 import { BattleQueue, type Said } from './queue.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -1148,6 +1148,7 @@ export class Agent {
     if (event.kind === 'battleEnded') this.notify('battle', `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
     if (event.kind === 'batteryLow') this.notify('power', 'TowerCollect: the Mac\'s battery is low', event.title);
     if (event.kind === 'tournamentHeld') this.notify('tournament', 'TowerCollect: the tournament waits', event.title);
+    if (event.kind === 'presetNotSet') this.notify('capture', presetNotSetTitle, event.title);
     if (event.kind === 'slept') {
       if (sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
       this.sleptAt = event.at;
@@ -1561,10 +1562,12 @@ export class Agent {
         this.setups = this.setups.filter((each) => each.id !== args.id);
         this.plansChanged();
         return this.finish(id, 'done', null);
-      case 'queueAdd': {
+      case 'queueAdd':
+      case 'queueEdit': {
         const setup = setupAsked(args.setup);
         if (typeof setup === 'string') return fail(setup);
-        const said = this.queue.add({ id: setup.id, start: setup.start });
+        const entry = { id: setup.id, start: setup.start };
+        const said = await (command.type === 'queueAdd' ? this.queue.add(entry, args.to) : this.queue.edit(entry));
         return this.finish(id, said.done ? 'done' : 'failed', said.done ? null : said.message);
       }
       case 'queueMove':

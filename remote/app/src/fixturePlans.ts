@@ -30,7 +30,13 @@ export function playPlans(plans: PlansSaid, type: CommandType, args: CommandArgs
   switch (type) {
     case 'saveSetup': return args.setup ? { ...plans, setups: setups.some((each) => each.id === args.setup!.id) ? setups.map((each) => (each.id === args.setup!.id ? args.setup! : each)) : [...setups, args.setup] } : plans;
     case 'removeSetup': return { ...plans, setups: setups.filter((each) => each.id !== args.id) };
-    case 'queueAdd': return args.setup ? queued([...entries, { id: args.setup.id, start: args.setup.start }], entries.length === 0 && !running ? 'no capture is running' : queue.waiting ?? null) : plans;
+    case 'queueAdd': {
+      if (!args.setup) return plans;
+      const all = [...entries];
+      all.splice(args.to ?? all.length, 0, { id: args.setup.id, start: args.setup.start });
+      return queued(all, entries.length === 0 && !running ? 'no capture is running' : queue.waiting ?? null);
+    }
+    case 'queueEdit': return queued(entries.map((each) => (each.id === args.setup?.id ? { id: each.id, start: args.setup.start } : each)));
     case 'queueRemove': return queued(entries.filter((each) => each.id !== args.id));
     case 'queueMove': {
       const moved = entries.find((each) => each.id === args.id), rest = entries.filter((each) => each.id !== args.id);

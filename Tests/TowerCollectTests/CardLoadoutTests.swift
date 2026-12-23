@@ -271,6 +271,46 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aTournamentIsPlayedWithTheCardsAskedForWithItAndTheFarmGoesBackToItsOwn() throws {
+        let (next, facts, asked) = (driver.nextCards, remoteFacts.withLock { $0 }, options)
+        defer { driver.nextCards = next; remoteFacts.withLock { $0 = facts }; options = asked }
+        options = Options()
+        try withFiles {
+            driver.nextCards = "Push"
+            remoteFacts.withLock { ($0.cardPreset, $0.cardPresetNext) = ("Farm", "Push") }
+            let cards = game([], in: "Farm")
+            cards.atCards = false
+            let run = withScriptedGame(ScriptedGame(rule: cards.answer)) { takePresetsForTournament() }
+            #expect(cards.preset == "Push" && !cards.atCards && driver.nextCards == nil && remoteFacts.withLock { $0.cardPresetNext } == nil)
+            #expect(run.taps.allSatisfy { $0.purpose == .menu })
+            #expect(cardsBefore() == CardsBefore(from: "Farm", to: "Push", after: "a tournament"))
+            // The farm after it is a usual battle from the main menu.
+            _ = withScriptedGame(ScriptedGame(rule: cards.answer)) { prepareCards(dissonant: nil) }
+            #expect(cards.preset == "Farm" && cardsBefore() == nil)
+            // None asked for: nothing is tapped, and there is nothing to go back to.
+            let none = withScriptedGame(ScriptedGame(rule: cards.answer)) { takePresetsForTournament() }
+            #expect(none.taps.isEmpty && cardsBefore() == nil)
+        }
+    }
+
+    @Test func cardsAskedForThatTheGameDoesNotHaveAreForgottenAndSaid() throws {
+        let (next, facts, asked) = (driver.nextCards, remoteFacts.withLock { $0 }, options)
+        defer { driver.nextCards = next; remoteFacts.withLock { $0 = facts }; options = asked }
+        options = Options()
+        try withFiles {
+            driver.nextCards = "Gone"
+            remoteFacts.withLock { $0.cardPreset = "Farm" }
+            let cards = game([], in: "Farm")
+            cards.atCards = false
+            let run = withScriptedGame(ScriptedGame(rule: cards.answer)) { takeCardsNext() }
+            #expect(run.result?.done == false && cards.preset == "Farm" && driver.nextCards == nil)
+            // There is nothing to go back to from a tournament whose cards were not set.
+            driver.nextCards = "Gone"
+            _ = withScriptedGame(ScriptedGame(rule: cards.answer)) { takePresetsForTournament() }
+            #expect(cardsBefore() == nil && cards.preset == "Farm")
+        }
+    }
+
     @Test func aDissonantRunsCardsAreSetAndThePresetBeforeKept() throws {
         // (The tables ./capture writes, where they are: prepareCards reads them itself.)
         guard cardCatalog != nil, (try? loadUpgradeTable()) != nil else { return }

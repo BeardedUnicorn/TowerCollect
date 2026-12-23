@@ -1,5 +1,6 @@
 import { GoalCard } from '../GoalCard';
 import { NextUp } from './Queue';
+import { RunDoes } from './RunDoes';
 import { plansOf } from '../plans';
 import { useEffect, useState } from 'react';
 import type { DashEvent, DashPanels, RunSummary } from '@towercollect/protocol';
@@ -223,9 +224,6 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
   const last = data.history.find((run) => run.battles.length > 0);
   const speedChanged = status?.gameSpeed != null && speed !== status.gameSpeed;
   const newest = news(panels?.events).slice(0, 5);
-  // The presets in use, said once when the upgrades' is the cards' own.
-  const cards = status ? (status.cardPreset ?? '–') + (status.cardPresetNext && status.cardPresetNext !== status.cardPreset ? ` → ${status.cardPresetNext}` : '') : '';
-  const presets = status?.upgradePreset && status.upgradePreset !== status.cardPreset ? `${cards} · ${status.upgradePreset}` : cards;
 
   return (
     <div className="screen">
@@ -281,10 +279,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
                     <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
                   </Setting>
                 )}
-                <button type="button" className="setting" onClick={() => go('start')}>
-                  <div><b>Presets</b><small>Cards and upgrades</small></div>
-                  <span className="value"><span>{presets}</span><Chevron /></span>
-                </button>
+                <RunDoes />
                 <div className="pair">
                   <ConfirmButton
                     label="End battle" tone="warn" disabled={!may.endBattle} busy={data.commands.some((command) => command.type === 'endBattle' && stillWaiting(command))}

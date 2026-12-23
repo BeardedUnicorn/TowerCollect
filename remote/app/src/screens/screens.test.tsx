@@ -6,7 +6,7 @@ import { standing } from '../App';
 import { RemoteContext, emptyData, type Remote, type RemoteData } from '../remote';
 import { History, TotalsCard } from './History';
 import { Live } from './Live';
-import { Presets } from './Presets';
+import { RunDoes } from './RunDoes';
 import { Start } from './Start';
 import { readWithout } from '../collect';
 
@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const unfold = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 /// One of the choices of cards, by its name.
 const card = (name: string) => [...document.querySelectorAll('.choices.cards button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
-const workshop = (name: string) => [...document.querySelectorAll('.choices.workshops button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
+const workshop = (name: string) => [...document.querySelectorAll('.choices.workshop button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
 
 const now = 1_800_000_000_000;
 const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
@@ -102,43 +102,62 @@ test('history waits to be heard before it says there are no runs', () => {
   expect(screen.getByText(/No runs yet/)).toBeTruthy();
 });
 
-test('a card preset asked for in a battle is shown as waiting for the next', () => {
-  const catalog = { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'DISSONANT', upgradePresets: [], tier: 7, updatedAt: now };
-  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, cardPresetNext: 'Farm' }, catalog })}><Presets /></RemoteContext.Provider>);
-  // The row says it closed.
-  expect(screen.getByText('DISSONANT → Farm')).toBeTruthy();
+test('cards and a Workshop preset chosen in a battle are for the one described, and nothing is sent', () => {
+  sent.length = 0;
+  const catalog = { cardPresets: ['Farm', 'Push'], cardPreset: 'Farm', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  // (The tool holds Push for a battle of the queue: that is not what the battle in hand has.)
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, cardPreset: 'Farm', workshopPreset: 'Farm', cardPresetNext: 'Push' }, catalog })}><Start /></RemoteContext.Provider>);
+  expect(screen.getByText('for the battle you queue')).toBeTruthy();
   unfold(/^Cards/);
-  expect(screen.getByText('next battle')).toBeTruthy();
-  expect(screen.getByText('in use')).toBeTruthy();
-  expect(card('Farm').disabled).toBe(true);
+  expect(card('Farm').className).toContain('chosen');
+  expect(card('Farm').textContent).toContain('in use now');
+  fireEvent.click(card('Push'));
+  expect(card('Push').className).toContain('chosen');
+  expect(card('Farm').textContent).toContain('in use now');
+  unfold(/^Workshop/);
+  fireEvent.click(workshop('Dissonant'));
+  expect(screen.getAllByText('Set before the battle starts').length).toBe(2);
+  expect(screen.queryByRole('button', { name: 'Set in the game now' })).toBeNull();
+  expect(sent).toEqual([]);
 });
 
-test('the Workshop preset is chosen like the cards: now with no capture, and for the next battle in one', () => {
+test('with no battle in hand a preset is chosen first, and set in the game by a button of its own or as the run is started', () => {
   sent.length = 0;
-  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
-  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped' }, catalog })}><Presets /></RemoteContext.Provider>);
+  const catalog = { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'Farm', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
+  // The last run's status says DISSONANT; the catalog, kept up by the Mac, says Farm.
+  const show = (more: Partial<RemoteData> = {}) => render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped' }, catalog, ...more })}><Start /></RemoteContext.Provider>);
+  const idle = show();
+  unfold(/^Cards/);
+  expect(card('Farm').className).toContain('chosen');
+  expect(screen.queryByRole('button', { name: 'Set in the game now' })).toBeNull();
+  fireEvent.click(card('DISSONANT'));
   unfold(/^Workshop/);
-  expect(workshop('Farm').className).toContain('chosen');
   fireEvent.click(workshop('Dissonant'));
+  expect(sent).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Set in the game now' }));
   expect(sent).toEqual([['setWorkshopPreset', { name: 'Dissonant' }]]);
+  // Come back to, the choice is as it was left; and it goes with the start.
   idle.unmount();
-  // In a battle: the one asked for waits for the next, and says so.
-  const waiting = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, workshopPreset: 'Farm', workshopPresetNext: 'Dissonant' }, catalog })}><Presets /></RemoteContext.Provider>);
-  expect(screen.getByText('Farm → Dissonant')).toBeTruthy();
-  unfold(/^Workshop/);
-  expect(workshop('Dissonant').disabled).toBe(true);
-  expect(screen.getAllByText('next battle').length).toBe(1);
-  waiting.unmount();
-  // A tool too old to say any: no row.
-  render(<RemoteContext.Provider value={remote({ agent, status, catalog: { ...catalog, workshopPresets: [] } })}><Presets /></RemoteContext.Provider>);
+  const again = show();
+  fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
+  expect(sent[1]).toEqual(['start', expect.objectContaining({ kind: 'battle', cards: 'DISSONANT', workshop: 'Dissonant' })]);
+  again.unmount();
+  // With the Mac away a preset is chosen all the same, and cannot be set.
+  const away = show({ agent: { ...agent, online: false } });
+  unfold(/^Cards/);
+  fireEvent.click(card('DISSONANT'));
+  expect((screen.getByRole('button', { name: 'Set in the game now' }) as HTMLButtonElement).disabled).toBe(true);
+  away.unmount();
+  // A tool too old to say any Workshop preset: no row.
+  show({ catalog: { ...catalog, workshopPresets: [] } });
   expect(screen.queryByText(/^Workshop/)).toBeNull();
 });
 
-test('what the tool does in the game is switched while it runs, and remembered for the next run', () => {
+test('what the tool does in the game is switched while it runs, and what the next run is started without is kept apart', () => {
   sent.length = 0;
   const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
   const doing = { ...status, gems: true, demon: true, buying: false };
-  const { unmount } = render(<RemoteContext.Provider value={remote({ agent, status: doing, catalog })}><Presets /></RemoteContext.Provider>);
+  const { unmount } = render(<RemoteContext.Provider value={remote({ agent, status: doing, catalog })}><RunDoes /></RemoteContext.Provider>);
   expect(screen.getByText('Upgrade buying off')).toBeTruthy();
   unfold(/^What the tool does/);
   // The switches say what the tool says it does.
@@ -147,15 +166,15 @@ test('what the tool does in the game is switched while it runs, and remembered f
   expect(screen.getByText('buying is off')).toBeTruthy();
   fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
   expect(sent).toEqual([['setCollect', { what: 'gems', on: false }]]);
-  expect(readWithout()).toEqual(['gems']);
+  expect(readWithout()).toEqual([]);
   unmount();
 
   // With no capture a switch tells nothing to the Mac: it is what the next run is started without.
   sent.length = 0;
-  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Presets /></RemoteContext.Provider>);
+  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start /></RemoteContext.Provider>);
   expect(screen.getByText('for the next run')).toBeTruthy();
   unfold(/^What the tool does/);
-  expect(screen.getByRole('switch', { name: 'collect gems' }).getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
   fireEvent.click(screen.getByRole('switch', { name: 'demon mode' }));
   expect(sent).toEqual([]);
   expect(readWithout()).toEqual(['gems', 'demon']);
@@ -169,12 +188,12 @@ test('what the tool does in the game is switched while it runs, and remembered f
 
 test('a run that only watches, or a tool too old to say, is not switched', () => {
   const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
-  const watching = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, driving: false, gems: false, demon: false, buying: false }, catalog })}><Presets /></RemoteContext.Provider>);
+  const watching = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, driving: false, gems: false, demon: false, buying: false }, catalog })}><RunDoes /></RemoteContext.Provider>);
   unfold(/^What the tool does/);
   expect(screen.getByText('Watching only')).toBeTruthy();
   expect((screen.getByRole('switch', { name: 'collect gems' }) as HTMLButtonElement).disabled).toBe(true);
   watching.unmount();
-  render(<RemoteContext.Provider value={remote({ agent, status, catalog })}><Presets /></RemoteContext.Provider>);
+  render(<RemoteContext.Provider value={remote({ agent, status, catalog })}><RunDoes /></RemoteContext.Provider>);
   unfold(/^What the tool does/);
   expect(screen.getByText('The tool on the Mac is too old')).toBeTruthy();
   expect((screen.getByRole('switch', { name: 'buy upgrades' }) as HTMLButtonElement).disabled).toBe(true);
@@ -189,25 +208,6 @@ test('a run can be started while an attached tool waits for a battle, but not wh
   expect((screen.getByRole('button', { name: 'Start Tier 7' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test('the card preset is changed with no capture running, as long as the Mac is there', () => {
-  sent.length = 0;
-  const catalog = { cardPresets: ['Farm', 'DISSONANT'], cardPreset: 'Farm', upgradePresets: ['Push'], tier: 7, updatedAt: now };
-  // The last run's status says DISSONANT; the catalog, kept up by the Mac, says Farm.
-  const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped' }, catalog })}><Presets /></RemoteContext.Provider>);
-  unfold(/^Cards/);
-  expect(card('Farm').className).toContain('chosen');
-  const other = card('DISSONANT');
-  expect(other.disabled).toBe(false);
-  fireEvent.click(other);
-  expect(sent).toEqual([['setCardPreset', { name: 'DISSONANT' }]]);
-  // So is the upgrade preset, for the next run (journeys.test.tsx).
-  unfold(/^Upgrades/);
-  expect((screen.getByText('Push').closest('button') as HTMLButtonElement).disabled).toBe(false);
-  idle.unmount();
-  render(<RemoteContext.Provider value={remote({ agent: { ...agent, online: false }, catalog })}><Presets /></RemoteContext.Provider>);
-  unfold(/^Cards/);
-  expect(card('DISSONANT').disabled).toBe(true);
-});
 
 test('a Dissonant run says the upgrades and the cards of its own it will have, whatever is chosen for usual battles', () => {
   localStorage.setItem('towercollect.upgradePreset', 'Farm');

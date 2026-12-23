@@ -41,6 +41,10 @@ import Testing
     @Test func thePhoneIsToldOfALowBatteryAndOfATournamentThatWaits() {
         #expect(remoteEvent("batteryLow", ["charge": 14, "level": 15], title: nil)?.title == "The Mac is on battery at 14%: plug it in, or text recognition may stop")
         #expect(remoteEvent("tournamentHeld", ["charge": 14], title: nil)?.title == "The tournament waits: the Mac is on battery at 14%. Plug it in")
+        // And of a preset a battle was asked for with, and started without (2026-12-23).
+        #expect(remoteEvent("presetNotSet", ["what": "Workshop", "preset": "Dissonant", "why": "the Workshop stayed on the preset it had"], title: nil)?.title
+                == "The Workshop preset Dissonant was not set, and the one in use stays: the Workshop stayed on the preset it had")
+        #expect(gameEvent("presetNotSet", ["what": "card", "preset": "Push", "why": ""])?.text == "the card preset Push was not set: the one in use stays")
     }
 }
 

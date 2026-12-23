@@ -349,6 +349,39 @@ func dissonantCardsNote() -> String? {
     options.dissonant == nil ? nil : "; a Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
 }
 
+/// The card preset waiting for the main menu, taken there: before the next battle the tool starts, and
+/// when a run stops on the box a battle ended on. What it came to; nil when none was waiting.
+func takeCardsNext(stopping: Bool = false) -> DriverOutcome? {
+    guard let name = driver.nextCards else { return nil }
+    driver.nextCards = nil
+    remoteFacts.withLock { $0.cardPresetNext = nil }
+    let outcome = switchCardPresetAtHome(name, stopping: stopping)
+    print(timePrefix(stamp()) + paint("cards: " + (outcome.message ?? name), outcome.done ? .dim : .yellow))
+    if !outcome.done { presetNotSet("card", name, outcome) }
+    return outcome
+}
+
+/// A preset asked for that the game was not set to: the battle is started all the same (the player's choice of
+/// 2026-12-23), and the player is told. Until then only the log said so.
+func presetNotSet(_ what: String, _ name: String, _ outcome: DriverOutcome) {
+    // (Stopped on the way there, nothing was refused.)
+    guard !stopRequested else { return }
+    recordEvent("presetNotSet", ["what": what, "preset": name, "why": outcome.message ?? ""])
+}
+
+/// At the main menu, before a tournament is entered: the card preset and the Workshop preset asked for with it.
+/// The cards in use before are kept, and gone back to for the farm after it (`prepareCards`). The Workshop is not
+/// put back: a switch can cost coins.
+///
+/// Until 2026-12-23 they were taken only once the tournament had ended, and the farm was played with them.
+func takePresetsForTournament() {
+    let before = remoteFacts.withLock { $0.cardPreset }, name = driver.nextCards
+    if let name = name, takeCardsNext()?.done == true, let before = before, presetNameKey(before) != presetNameKey(name) {
+        keepCardsBefore(CardsBefore(from: before, to: name, after: "a tournament"))
+    }
+    _ = takeWorkshopNext()
+}
+
 /// When a run stops on the box a battle ended on: the game is left at its main menu, and a card
 /// preset or a Workshop preset that was waiting for the main menu is taken there. (A tournament's box is the
 /// player's to close.) What was done, in words, or nil when there was nothing to do.
@@ -357,11 +390,8 @@ func leaveForHome() -> String? {
     if let why = goToHomeTab(.battle).why { return "the game was not taken to its main menu: \(why)" }
     _ = undoCardSwap()
     let workshop = takeWorkshopNext().map { "; workshop: " + $0 } ?? ""
-    guard let cards = driver.nextCards else { return "the game is at its main menu" + workshop }
-    driver.nextCards = nil
-    remoteFacts.withLock { $0.cardPresetNext = nil }
-    let outcome = switchCardPresetAtHome(cards, stopping: true)
-    return "the game is at its main menu; cards: " + (outcome.message ?? cards) + workshop
+    guard let name = driver.nextCards, let cards = takeCardsNext(stopping: true) else { return "the game is at its main menu" + workshop }
+    return "the game is at its main menu; cards: " + (cards.message ?? name) + workshop
 }
 
 /// --card-preset NAME: switches the game's card preset with no capture running, and ends. The

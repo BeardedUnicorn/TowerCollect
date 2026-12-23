@@ -74,8 +74,8 @@ shown to be one's own, by the link in an email, before it is let in.
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
   tier (typed, stepped, or picked from the tiers played), a **Tournament**, or, apart from them, **Record current battle** (the battle the game is already in, recorded as it stands: what
-  monitoring was). With a battle in hand the one asked for comes **after it ends** (the default: it is
-  recorded, and the asked one started by HOME and the main menu), or **ends it now** (asked first,
+  monitoring was). With a battle being recorded, what Start describes comes **after it ends** (the default: the
+  button is then **Add to queue**, below), or **ends it now** (asked first,
   also with no capture running to say whether there is one; never a tournament's). The game's speed chosen
   there is set when the battle asked for starts. With no capture running the agent starts
   `./capture --remote --plain --auto-start --tier N` (and `--start-when now`, `--auto-restart`,
@@ -85,10 +85,14 @@ shown to be one's own, by the link in an email, before it is let in.
   (`upgrade-presets.json` in the TowerCollect folder, read by the agent: nothing is bundled in the
   apps). The agent reads the latest export when it starts, when the Mac app opens, when the phone
   link comes on, and every five minutes with no capture attached (`towercollect --catalog-json`;
-  a capture sends its own), so they are there before any battle. Three switches say what `--no-gems`, `--no-demon` and `--no-upgrades` say at the start: they change the run in
-  hand, and the next run started from the phone is started without what is switched off. The
-  upgrade preset may be chosen at any time, the Mac offline included: it is kept on the phone, the
-  next run started there buys by it (`--upgrades NAME`), and a run in hand buys by it from then on.
+  a capture sends its own), so they are there before any battle.
+  **Everything chosen on Start is of the battle described there, and nothing is sent for a choice** (since 2026-12-23): the
+  battle in hand goes on with the presets and the switches it has, and each row says which is in use now. The
+  cards and the Workshop are set in the game as the run is started, or, with no battle in hand, at once by **Set in the game now**. They
+  are kept while the app is open; the upgrade preset (`--upgrades NAME`) and the three switches (what `--no-gems`,
+  `--no-demon` and `--no-upgrades` say) are kept on the device, and may be chosen with the Mac offline. A battle that ends the one in
+  hand is given the switches Start shows. What the battle in hand buys by and does is changed with the
+  run's own controls, on the Mac's dashboard and under More controls on Live.
   For a Dissonant run, Start says the upgrade preset and the cards kept for the tab chosen, which are
   the ones it will have (the catalog's `dissonantPresets`, read from the same file).
   Under the tab chosen for a Dissonant run it says what the run is worth (since 2026-12-17): the best wave a run
@@ -132,9 +136,13 @@ shown to be one's own, by the link in an email, before it is let in.
   and the tier, the card, Workshop and upgrade presets, the speed and the switches. Picking one fills Start in, and Start starts it.
   Where a setup names cards or a Workshop preset they are set in the game first. With no battle in hand, nothing is started if either
   is refused (the Workshop's can be, for coins), and it says why. With a battle in hand they are kept for the main menu, as they are when chosen by
-  hand: refused there, the tool goes on and starts the battle with what is in use. The agent keeps the setups, 24 at the most.
-- **The queue** (since 2026-12-21). Add to queue puts what Start says at the end of a list of battles, 20 at the most, to be put in
-  another order or taken out there. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"). The tool holds one battle to
+  hand: refused there, the tool goes on and starts the battle with what is in use, and that is told (`presetNotSet`, an alert since
+  2026-12-23). The agent keeps the setups, 24 at the most.
+- **The queue** (since 2026-12-21). Add to queue puts what Start says at the end of a list of battles, 20 at the most, and Play next
+  before the others (since 2026-12-23), to be put in another order or taken out there. A press on one fills Start in with it, to be changed and saved in its
+  place (`queueEdit`; since 2026-12-23); Start is then as it was. Each battle is played with the cards, the Workshop, the upgrades and the switches it was queued
+  with: the cards and the Workshop are set at the main menu before it, the rest as it starts. Behind a Dissonant run or a tournament
+  no cards are named unless they are chosen, as the tool goes back to the farm's. The card says what is being recorded, and what comes after the last. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"). The tool holds one battle to
   come; the agent keeps the list, and hands over the next one as a battle starts (`remote/agent/src/queue.ts`). After the last,
   auto-restart decides, as without a queue. No entry ends a battle early, and a tournament is entered by the free ticket alone, never for gems. After
   Stop, a start that failed, or a start of the agent, the queue waits, and says why, until Continue is pressed; `./capture` starting itself
@@ -174,7 +182,7 @@ for again.
 | pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
 | stop tool | As `q`: the tool stops after its look; the game is left as it is. With a start waiting for the tool to be built, that start is called off. |
 | speed | Sets the game's speed and the speed the run keeps it at. |
-| saved setups, the queue, the goal, the alerts | Since 2026-12-21. Kept by the agent (`saveSetup`, `queueAdd`, `setGoal`, `setAlerts` and their like), in its own tree under `agent/plans`, so the Mac and every phone show the same. None but a queue's next battle reaches the tool. |
+| saved setups, the queue, the goal, the alerts | Since 2026-12-21. Kept by the agent (`saveSetup`, `queueAdd`, `queueEdit`, `setGoal`, `setAlerts` and their like), in its own tree under `agent/plans`, so the Mac and every phone show the same. None but a queue's next battle reaches the tool. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. |
 | upgrade preset | Buys by another preset, or `auto` (the card preset's own). A Dissonant run is bought for by the preset for its kind all the same (since 2026-12-15: [driving.md](driving.md), "Buying upgrades"). |
 | start | One command for every kind of start (`start`; the phone's older `startRun` and `startMonitor` are still taken, as a start that ends the battle in hand when a capture has one, and as the battle in hand). With no capture running: starts one, which starts the battle asked for from the main menu, or records a battle the game is already in and starts the asked one when it ends (`--start-when now`: ends it first). With a capture: waiting for a battle, it is the one started; with a battle in hand, it comes next, by HOME and the main menu once the battle ends, auto-restart or not, or (when now) the battle is ended (as end battle does) and the asked one started; if it cannot be ended, nothing of what was asked is taken (since 2026-12-16). The battle is the main menu's BATTLE on the tier (the Difficulty arrows set it), or a **Dissonant run**: the Dissonant Run button, the upgrade tab to disable in its box (Attack, Defense, Utility or Ultimate Weapons, checked by the boost the box names; or left as the game last had it), and the box's own BATTLE. A Dissonant run is made once (since 2026-12-17): with auto-restart on, usual battles on its tier come after it, by HOME and the main menu, with the cards there were before it. The **battle in hand** (`--keep-speed`, no `--auto-start`) starts and ends no battle, does not open the game, and keeps the game at the speed it finds, until the battle has the Increase Max Game Speed perk: then it goes to x6.0, as any run does (a battle found at x6.0 stays there). Ending a tournament's battle is refused: ask for the battle after it. |
@@ -183,7 +191,7 @@ for again.
 | Workshop preset | Since 2026-12-17. **It can spend coins**: the game asked 1.09B more than there were for Farm to Dissonant on 2026-12-17 ([driving.md](driving.md), "Workshop presets"). The Workshop preset is changed only with no battle in hand, as the cards are (the player's choice): asked for in a battle it is kept, and taken at the main menu before the next battle the tool starts (or when a run stops on the box a battle ended on); refused in a tournament's battle. With none in hand, it is switched at once: the main menu is looked at first, and a RESUME BATTLE there leaves it for the next battle; then the Workshop tab, and the preset's button, tapped only through the Workshop's guard and only when exactly one button shows the green edge of the one in use (the edge is checked again after, twice at most). With no capture the agent runs `towercollect --workshop-preset NAME`, one switch of either kind at a time, and no start meanwhile. Until the game writes its export again (every five minutes), the upgrades bought go by the levels the export keeps for the preset switched to. ([driving.md](driving.md), "Workshop presets".) |
 
 **Notifications.** The phone is sent a push notification when a battle ends, when the
-capture stops or is started again after a crash, when text recognition starts failing, and, since
+capture stops or is started again after a crash, when a battle is started without a preset it was asked for with (since 2026-12-23), when text recognition starts failing, and, since
 2026-12-16, when the Mac is on battery at 25% and at 15%, and when a tournament waits for it to be plugged in. Since
 2026-12-17 it is also told that the Mac sleeps, or is gone, with a capture running (below). The
 app asks Android once whether it may show them. The agent leaves each in the account's `outbox`

@@ -223,6 +223,110 @@ test('the battle the tool has is taken back when it is taken out of the queue, a
   await agent.leave();
 });
 
+test('a battle put first is given to the tool in place of the one it has, and that one comes after it', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await tap('queueAdd', tier('a', 9, { cards: 'Push' }));
+  await pause(60);
+  await tap('queueAdd', { ...tier('b', 3, { cards: 'Farm' }), to: 0 });
+  await pause(60);
+  assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['b', 'a']);
+  assert.equal(plans(store).queue?.next, 'b');
+  assert.deepEqual(asked(tool, 'start').map((args) => args?.tier), [9, 3]);
+  // The cards asked for the other are asked back: this one is played with the ones in use.
+  assert.deepEqual(asked(tool, 'setCardPreset').map((args) => args?.name), ['Push', 'Farm']);
+  await agent.leave();
+});
+
+test('a battle of the queue is changed in its place, and given to the tool again when it has it already', async () => {
+  const { agent, store, tap, command, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await tap('queueAdd', tier('a', 9));
+  await tap('queueAdd', tier('b', 3));
+  await pause(60);
+  // One that waits its turn: the tool hears nothing of it.
+  await tap('queueEdit', tier('b', 4, { upgrades: 'Push' }));
+  await pause(40);
+  assert.equal(asked(tool, 'start').length, 1);
+  assert.deepEqual(plans(store).queue?.entries.map((each) => [each.id, each.start.tier]), [['a', 9], ['b', 4]]);
+  // The one it has: asked for again, with the cards it now names.
+  await tap('queueEdit', tier('a', 8, { cards: 'Push' }));
+  await pause(60);
+  assert.deepEqual(asked(tool, 'start').map((args) => args?.tier), [9, 8]);
+  assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  // One that has begun meanwhile is in the queue no more.
+  await tool.say(started('BATTLE'));
+  const late = await tap('queueEdit', tier('a', 7));
+  await pause(20);
+  assert.match(command(late).message ?? '', /not in the queue any more/);
+  await agent.leave();
+});
+
+test('behind a tournament a battle with another Workshop preset does not take the place of the one the tool has', async () => {
+  const { agent, store, tap, command, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running({ tournament: true }));
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  await tap('queueAdd', { ...tier('b', 3, { workshop: 'Dissonant' }), to: 0 });
+  await pause(60);
+  assert.equal(plans(store).queue?.next, 'a');
+  const refused = await tap('queueEdit', tier('a', 9, { workshop: 'Dissonant' }));
+  await pause(20);
+  assert.match(command(refused).message ?? '', /a tournament battle is in hand/);
+  // The one it has is what begins, and is what goes out of the queue.
+  await tool.say(started('BATTLE'));
+  assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['b']);
+  await agent.leave();
+});
+
+test('what a battle switched off is on again for the next, which leaves nothing out', async () => {
+  const { agent, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await tap('queueAdd', tier('a', 9, { without: ['gems'] }));
+  // (As it comes from a phone: the database keeps no empty list.)
+  await tap('queueAdd', tier('b', 3));
+  await pause(60);
+  assert.deepEqual(asked(tool, 'setCollect'), []);
+  await tool.say(started('BATTLE'));
+  assert.deepEqual(asked(tool, 'setCollect'), [{ what: 'gems', on: false }, { what: 'demon', on: true }, { what: 'upgrades', on: true }]);
+  await tool.say(running({ battle: 2 }));
+  await pause(60);
+  await tool.say(started('BATTLE'));
+  assert.deepEqual(asked(tool, 'setCollect').slice(3), [{ what: 'gems', on: true }, { what: 'demon', on: true }, { what: 'upgrades', on: true }]);
+  await agent.leave();
+});
+
+test('a battle started without a preset it was asked for with is told', async () => {
+  const one = await anAgent();
+  await one.phone(true);
+  const tool = await aTool(one.socketFile, 'capture');
+  await tool.say(running());
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'presetNotSet', title: 'The Workshop preset Dissonant was not set' } });
+  await pause(20);
+  assert.ok(one.pushed.some((note) => note.title === 'TowerCollect: a preset was not set' && /Dissonant/.test(note.body ?? '')));
+  await one.agent.leave();
+});
+
+test('behind a tournament the cards in use are asked for too: the tool would go back to the farm\'s', async () => {
+  const { agent, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running({ tournament: true, cardPreset: 'Push' }));
+  await tap('queueAdd', tier('a', 9, { cards: 'Push' }));
+  await pause(60);
+  assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }]);
+  await agent.leave();
+});
+
 test('a battle asked for by hand comes before the queue, which goes on behind it', async () => {
   const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
   const tool = await aTool(socketFile, 'capture');

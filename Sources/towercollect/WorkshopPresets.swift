@@ -166,6 +166,7 @@ func takeWorkshopNext() -> String? {
     remoteFacts.withLock { $0.workshopPresetNext = nil }
     let said = switchWorkshopPresetAtHome(name).said
     print(timePrefix(stamp()) + paint("workshop: " + (said.message ?? name), said.done ? .dim : .yellow))
+    if !said.done { presetNotSet("Workshop", name, said) }
     return said.message ?? name
 }
 

@@ -24,7 +24,7 @@ const names: Record<CommandType, string> = {
   pause: 'Pause', resume: 'Resume', stopTool: 'Stop tool', endBattle: 'End battle', setSpeed: 'Game speed',
   setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setWorkshopPreset: 'Workshop preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
-  saveSetup: 'Save the setup', removeSetup: 'Delete the setup', queueAdd: 'Add to queue', queueMove: 'Move in the queue', queueRemove: 'Take out of the queue', queueGo: 'Continue the queue',
+  saveSetup: 'Save the setup', removeSetup: 'Delete the setup', queueAdd: 'Add to queue', queueEdit: 'Change in the queue', queueMove: 'Move in the queue', queueRemove: 'Take out of the queue', queueGo: 'Continue the queue',
   setGoal: 'Goal', setAlerts: 'Alerts',
 };
 
@@ -41,7 +41,8 @@ export function describe(command: SentCommand): string {
       : args.kind === 'tournament' ? (args.when === 'now' ? 'Enter the tournament' : 'Next: the tournament')
       : `${args.when === 'now' ? 'Start' : 'Next:'} ${args.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${args.tier}`;
     case 'saveSetup': return `${names.saveSetup}: ${args.setup?.name ?? ''}`;
-    case 'queueAdd': return args.setup ? `In the queue: ${battleOf(args.setup.start)}` : names.queueAdd;
+    case 'queueAdd': return args.setup ? `${args.to === 0 ? 'Next' : 'In the queue'}: ${battleOf(args.setup.start)}` : names.queueAdd;
+    case 'queueEdit': return args.setup ? `Changed in the queue: ${battleOf(args.setup.start)}` : names.queueEdit;
     case 'setGoal': return args.goal ? `Goal: ${args.goal.name}` : 'Goal taken away';
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';

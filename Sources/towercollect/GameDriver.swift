@@ -1123,6 +1123,12 @@ func tournamentHeld(_ power: PowerState) -> Bool {
     return true
 }
 
+/// Whether a card preset or a Workshop preset is to be set for the battle that comes now. Those asked for with a
+/// tournament that is held back wait with it (since 2026-12-23): the farm battle meanwhile keeps its own.
+func presetsForNextBattle(tournamentHeld: Bool) -> Bool {
+    !tournamentHeld && (driver.nextCards != nil || driver.nextWorkshop != nil)
+}
+
 /// --auto-restart: the battle has ended on its GAME STATS box. Clicks RETRY, waits for the new
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
 /// After a Dissonant run it is a usual battle that comes, by HOME (`farmAfterDissonant`).
@@ -1135,13 +1141,15 @@ func restartBattle() -> Bool {
     // A tournament asked for after this battle: entered from the main menu. One that cannot be
     // entered is said, and the run goes on as it was.
     // (On a battery that is running out it is kept for the next battle's end: Power.swift.)
-    if let gems = driver.nextTournament, !tournamentHeld(drivingPower) {
+    let held = driver.nextTournament != nil && tournamentHeld(drivingPower)
+    if let gems = driver.nextTournament, !held {
         driver.nextTournament = nil
         // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
         driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()
         guard goHome(), !stopRequested else { return false }
         atMenu = true
         _ = prepareCards(dissonant: nil)
+        takePresetsForTournament()
         let entered = enterTournament(ticketGems: gems)
         print(timePrefix(stamp()) + paint("tournament: " + (entered.message ?? (entered.done ? "entered" : "not entered")), entered.done ? .cyan : .yellow))
         if entered.done {
@@ -1161,20 +1169,18 @@ func restartBattle() -> Bool {
     // (A Dissonant run is started from the main menu: RETRY is not known to keep the kind.)
     // (So is one after a battle a card was swapped in: RETRY would start it on the swapped cards.)
     // (And so is the usual battle after a Dissonant run, its tier known or not.)
-    if !left, atMenu || dissonantMade || driver.nextTier != nil || driver.nextCards != nil || driver.nextWorkshop != nil || options.dissonant != nil || cardsSwapped() != nil {
+    let presets = presetsForNextBattle(tournamentHeld: held)
+    if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil {
         // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
         // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).
-        let tier = driver.nextTier, cards = driver.nextCards
+        let tier = driver.nextTier
         driver.nextTier = nil
-        driver.nextCards = nil
-        remoteFacts.withLock { $0.cardPresetNext = nil }
         guard goHome(), !stopRequested else { return false }
-        if let cards = cards {
-            let outcome = switchCardPresetAtHome(cards)
-            print(timePrefix(stamp()) + paint("cards: " + (outcome.message ?? cards), outcome.done ? .dim : .yellow))
+        if presets {
+            _ = takeCardsNext()
+            _ = takeWorkshopNext()
         }
-        _ = takeWorkshopNext()
         options.autoStart = true
         options.tier = tier
         by = tier.map { "BATTLE on Tier \($0)" } ?? "BATTLE"

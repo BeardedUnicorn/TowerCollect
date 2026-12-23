@@ -270,6 +270,9 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     case "relaunched":
         let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
+    case "presetNotSet":
+        return GameEvent(text: "the \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set: the one in use stays"
+                         + ((fields["why"] as? String).flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""), wave: wave, kind: .warning)
     case "recogniserRestart":
         return GameEvent(text: "text recognition failed for a minute: ending the run for ./capture to start it again", wave: wave, kind: .warning)
     default:

@@ -3,14 +3,14 @@ import { maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpenin
 import type { AccountLeague } from '@towercollect/protocol/account';
 import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
-import { battleOf, mostQueued, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
-import { keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
+import { battleOf, mostQueued, type QueueEntry, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
+import { collectRows, doing, keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
 import { planId, plansOf } from '../plans';
 import { stillWaiting, useRemote } from '../remote';
 import { situation, unreachable } from '../standing';
 import { ConfirmButton, Fold, HexBadge, Listed, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
-import { Presets, type Wanted } from './Presets';
+import { Presets, presetsInUse, type Wanted } from './Presets';
 import { Queue } from './Queue';
 import { Setups } from './Setups';
 
@@ -50,6 +50,13 @@ function keptNumber(key: string, least: number, most: number): number | null {
 function keptSwitch(key: string): boolean | null {
   const kept = localStorage.getItem(key);
   return kept === '1' ? true : kept === '0' ? false : null;
+}
+
+/// The cards and the Workshop chosen for the battle described here: kept while the app is open, so that a look at
+/// the run does not lose them, and no longer: chosen last week, they are not what anyone means today.
+const wantedKey = 'towercollect.wanted';
+function keptWanted(): Wanted {
+  try { return (JSON.parse(sessionStorage.getItem(wantedKey) ?? '{}') ?? {}) as Wanted; } catch { return {}; }
 }
 
 /// A run's own auto-restart, kept for the next start from here: it may be turned off on the dashboard,
@@ -146,7 +153,11 @@ export function Start({ onStarted, roomy = false, expect }: {
   const [tier, setTier] = useState(() => keptNumber(lastTierKey, 1, 99) ?? catalog?.tier ?? status?.tier ?? 1);
   const [touched, setTouched] = useState(() => keptNumber(lastTierKey, 1, 99) != null);
   useEffect(() => { if (!touched && (catalog?.tier ?? status?.tier) != null) setTier((catalog?.tier ?? status?.tier)!); }, [catalog?.tier, status?.tier, touched]);
-  const plans = plansOf(data.agent);
+  const plans = plansOf(data.agent), queue = plans.queue, full = queue.entries.length >= mostQueued;
+  // The battle of the queue that is being changed here, by its id; and what the screen stood at before.
+  const [editing, setEditing] = useState<string | null>(null);
+  const edited = queue.entries.find((entry) => entry.id === editing) ?? null;
+  const before = useRef<{ start: SetupStart; wanted: Wanted; picked: string | null } | null>(null);
   const played = tiersPlayed(data.history);
   const pick = (value: number) => {
     const chosen = Math.min(99, Math.max(1, value));
@@ -191,6 +202,10 @@ export function Start({ onStarted, roomy = false, expect }: {
   // A tournament's ticket: the free one, or one bought for at most this many gems (kept here).
   const [ticketGems, setTicketGemsState] = useState(() => Math.min(maxTicketGems, Math.max(0, Number(localStorage.getItem(ticketKey) ?? 0) || 0)));
   const setTicketGems = (gems: number) => { setTicketGemsState(gems); localStorage.setItem(ticketKey, String(gems)); };
+  // With a battle being recorded, what is described here goes in the queue behind it (since 2026-12-23; until then
+  // a start was asked of the tool beside the queue, and its upgrades were bought by in the battle in hand at once).
+  // An agent too old to keep a queue is asked for the start all the same.
+  const queueing = edited !== null || (plans.known && inHand && when === 'next');
   const [clock, setClock] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 60_000); return () => clearInterval(timer); }, []);
   const [kind, setKindState] = useState<Kind>(() => {
@@ -201,20 +216,47 @@ export function Start({ onStarted, roomy = false, expect }: {
   // The tab a Dissonant run goes without: as it was last chosen here.
   const [dissonant, setDissonant] = useState<DissonantChoice>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || 'keep');
   const chooseTab = (tab: DissonantChoice) => { setDissonant(tab); localStorage.setItem(kindKey, tab); };
-  // What the presets below leave out of the run, and the upgrade preset chosen there when it is not
-  // left to the cards: as they stand when the run is asked for. (A start the run in hand takes leaves
-  // nothing out: the tool goes on, with its switches as they stand.)
-  // The presets a setup asks for, where they are not the ones in use: set in the game first, as the run is started.
-  const [wanted, setWanted] = useState<Wanted>({});
+  // The presets chosen below, or by a setup. Nothing is sent for a choice: it is set in the game before the battle
+  // described here, and the battle in hand goes on as it is (since 2026-12-23).
+  const [wanted, setWantedState] = useState<Wanted>(keptWanted);
+  const setWanted = (next: Wanted) => { setWantedState(next); sessionStorage.setItem(wantedKey, JSON.stringify(next)); };
   const [picked, setPicked] = useState<string | null>(null);
   const running = now.running ? status : null;
-  const cardsNow = running ? running.cardPresetNext ?? running.cardPreset ?? catalog?.cardPreset : catalog?.cardPreset ?? status?.cardPreset;
-  const workshopNow = running ? running.workshopPresetNext ?? running.workshopPreset ?? catalog?.workshopPreset : catalog?.workshopPreset ?? status?.workshopPreset;
-  const firstSet = { ...(wanted.cards && wanted.cards !== cardsNow ? { cards: wanted.cards } : {}), ...(wanted.workshop && wanted.workshop !== workshopNow ? { workshop: wanted.workshop } : {}) };
+  const inUse = presetsInUse(data);
+  // A Dissonant run and a tournament have cards of their own, and the tool goes back to the farm's after them:
+  // they are not taken for what the next battle is to be played with.
+  const special = inHand && (!!running?.tournament || !!running?.dissonant);
+  // (Nor is one named for a battle of the queue that named none: a Workshop put in as another thing of it is changed
+  // could cost coins.)
+  const has: Wanted = edited ? wanted : { cards: wanted.cards ?? (special ? undefined : inUse.cards), workshop: wanted.workshop ?? inUse.workshop };
+  const chosen = readUpgradePreset();
+  // A Dissonant run is bought for by the preset for its kind, whichever was chosen for usual battles
+  // (one for a Dissonant run, chosen by name, is taken as chosen), and has its own cards set first.
+  const forKinds = kind === 'dissonant' ? catalog?.dissonantPresets ?? null : null;
+  const own = forKinds && dissonant !== 'keep' ? forKinds[dissonant] : undefined;
+  const ownChosen = forKinds && Object.values(forKinds).some((each) => each.upgrades === chosen);
+  const upgrades = own && !ownChosen ? own.upgrades : chosen;
+  // "As last time": which tab that is, the game's own box says as the run is started.
+  const byKind = forKinds !== null && dissonant === 'keep' && !ownChosen;
+  // (Its own cards are the tool's to set: none are named for it.)
+  const named: Wanted = { cards: own?.cards || byKind ? undefined : has.cards, workshop: has.workshop };
+  // What has to be set in the game first: what is not what the next battle would have (the tool may hold another
+  // preset for it, which a battle of the queue has asked for, and goes back to the farm's cards after a Dissonant run).
+  const coming: Wanted = { cards: running?.cardPresetNext ?? inUse.cards, workshop: running?.workshopPresetNext ?? inUse.workshop };
+  const firstSet: Wanted = { ...(named.cards && (special || named.cards !== coming.cards) ? { cards: named.cards } : {}), ...(named.workshop && named.workshop !== coming.workshop ? { workshop: named.workshop } : {}) };
   const byPresets = (): CommandArgs => {
+    // (A capture in hand has its switches told apart, `switchesFirst`, and is told of "auto" too: it may be on another.)
     const without = now.attached ? [] : readWithout();
-    const preset = readUpgradePreset();
-    return { ...(without.length > 0 ? { without } : {}), ...(preset !== 'auto' ? { upgrades: preset } : {}) };
+    return { ...(without.length > 0 ? { without } : {}), ...(chosen !== 'auto' || now.attached ? { upgrades: chosen } : {}) };
+  };
+  /// A capture in hand that is to start a battle at once is given the switches this screen shows, where its own are other.
+  const switchesFirst = () => {
+    if (!now.status || !now.driving) return;
+    for (const { id } of collectRows) {
+      const on = !readWithout().includes(id), does = doing(now.status, id);
+      if (does !== undefined && does !== on) actions.send('setCollect', { what: id, on });
+    }
+    if (!everyWave && now.status.collectAsked === 'full') actions.send('setCollection', { name: 'auto' });
   };
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
   const label = kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
@@ -234,9 +276,11 @@ export function Start({ onStarted, roomy = false, expect }: {
   // Once a run is asked for, the Live screen is where it is watched.
   const collect = everyWave ? { collect: 'full' as const } : {};
   const start = () => {
+    switchesFirst();
     actions.send('start', kind === 'tournament'
       ? { kind, when, on: autoRestart, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
       : { kind, tier, when, on: autoRestart, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
+    setWanted({});
     onStarted?.();
   };
   // The battle the game is in, taken over as it stands.
@@ -258,31 +302,21 @@ export function Start({ onStarted, roomy = false, expect }: {
       : null);
 
   // What the button starts, and with what, in one line.
-  const chosen = readUpgradePreset();
-  // A Dissonant run is bought for by the preset for its kind, whichever was chosen for usual battles
-  // (one for a Dissonant run, chosen by name, is taken as chosen), and has its own cards set first.
-  const forKinds = kind === 'dissonant' ? catalog?.dissonantPresets ?? null : null;
-  const own = forKinds && dissonant !== 'keep' ? forKinds[dissonant] : undefined;
-  const ownChosen = forKinds && Object.values(forKinds).some((each) => each.upgrades === chosen);
-  const upgrades = own && !ownChosen ? own.upgrades : chosen;
-  // "As last time": which tab that is, the game's own box says as the run is started.
-  const byKind = forKinds !== null && dissonant === 'keep' && !ownChosen;
-  const cardsIn = own?.cards?.in ?? firstSet.cards ?? cardsNow;
+  const cardsIn = own?.cards?.in ?? named.cards;
   const summary = [
     kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
     byKind ? 'cards for the tab' : cardsIn ? `${cardsIn} cards` : null,
-    !now.attached && readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
-    firstSet.workshop ? `${firstSet.workshop} Workshop` : null,
+    readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
+    named.workshop && named.workshop !== inUse.workshop ? `${named.workshop} Workshop` : null,
     speedText(speed),
-    autoRestart ? 'auto-restart' : 'one battle',
+    queueing ? null : autoRestart ? 'auto-restart' : 'one battle',
     everyWave ? 'every wave filmed' : null,
   ].filter(Boolean);
 
-  // All the screen stands at, as a setup keeps it and the queue takes it. (A Dissonant run's own cards are the
-  // tool's to set: none are named for it.)
+  // All the screen stands at, as a setup keeps it and the queue takes it.
   const stands: SetupStart = {
     kind, ...(kind !== 'tournament' ? { tier } : ticketGems > 0 ? { ticketGems } : {}), ...(kind === 'dissonant' ? { dissonant } : {}),
-    ...(cardsNow && !own?.cards && !byKind ? { cards: firstSet.cards ?? cardsNow } : {}), ...(workshopNow ? { workshop: firstSet.workshop ?? workshopNow } : {}),
+    ...(named.cards ? { cards: named.cards } : {}), ...(named.workshop ? { workshop: named.workshop } : {}),
     upgrades: chosen, speed, on: autoRestart, collect: everyWave ? 'full' : 'auto', without: readWithout(),
   };
   const take = (setup: StartSetup | null) => {
@@ -300,8 +334,37 @@ export function Start({ onStarted, roomy = false, expect }: {
     if (said.without) keepWithout(said.without);
     setWanted({ cards: said.cards, workshop: said.workshop });
   };
-  const queue = plans.queue;
-  const queueBusy = data.commands.some((command) => (command.type === 'queueAdd' || command.type === 'queueGo' || command.type === 'queueMove' || command.type === 'queueRemove') && stillWaiting(command));
+  // A battle of the queue changed here: the screen is filled in as it stands, and put back as it was after.
+  const edit = (entry: QueueEntry) => {
+    before.current ??= { start: stands, wanted, picked };
+    take({ id: entry.id, name: '', start: { ...entry.start, without: entry.start.without ?? [] } });
+    setPicked(null);
+    setEditing(entry.id);
+  };
+  const editDone = () => {
+    const was = before.current;
+    before.current = null;
+    setEditing(null);
+    if (!was) return;
+    take({ id: '', name: '', start: was.start });
+    setWanted(was.wanted);
+    setPicked(was.picked);
+  };
+  // (Begun meanwhile, or taken out on another device: there is nothing left to change.)
+  useEffect(() => { if (editing !== null && !edited) editDone(); }, [editing, !edited]);
+  const add = (to?: number) => actions.send('queueAdd', { setup: { id: planId(), name: '', start: stands }, ...(to !== undefined ? { to } : {}) });
+  const save = () => {
+    if (!edited) return;
+    // (The auto-restart is not shown for one of the queue, and is left as it was.)
+    const { on: _on, ...said } = stands;
+    actions.send('queueEdit', { setup: { id: edited.id, name: '', start: edited.start.on === undefined ? said : { ...said, on: edited.start.on } } });
+    editDone();
+  };
+  const cannotQueue = unreachable(now)
+    ?? (now.attached && now.status && !now.driving ? 'The capture is only watching the game: it starts no battle, and none from the queue.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts.'
+      : null);
+  const queueBusy = data.commands.some((command) => (command.type === 'queueAdd' || command.type === 'queueEdit' || command.type === 'queueGo' || command.type === 'queueMove' || command.type === 'queueRemove') && stillWaiting(command));
 
   return (
     <div className="screen">
@@ -314,9 +377,9 @@ export function Start({ onStarted, roomy = false, expect }: {
           <>
             <TournamentCard standing={catalog?.tournament} leagues={catalog?.account?.leagues} now={clock} />
             {expect?.(tier, 'tournament')}
-            <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
+            {queueing ? <p className="note under">In the queue a tournament is entered by the free ticket only.</p> : <Setting label="Ticket" hint={ticketGems > 0 ? `The free one, or one bought for up to ${ticketGems} gems` : 'The free ticket only'}>
               <Stepper label="most gems for a ticket" value={ticketGems} min={0} max={maxTicketGems} step={10} onChange={setTicketGems} format={(gems) => gems === 0 ? 'free' : `${gems} gems`} />
-            </Setting>
+            </Setting>}
           </>
         )}
         {(kind === 'battle' || kind === 'dissonant') && (
@@ -353,15 +416,15 @@ export function Start({ onStarted, roomy = false, expect }: {
             )}
           </div>
         )}
-        <div className="stacked">
+        {!edited && <div className="stacked">
           <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
           <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
           {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
-        </div>
+        </div>}
         <div className="rows">
-          <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
+          {!queueing && <Setting label="Auto-restart" hint={kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
             <Switch label="auto-restart" on={autoRestart} onChange={setAutoRestart} />
-          </Setting>
+          </Setting>}
           <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
             <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
           </Setting>
@@ -373,16 +436,27 @@ export function Start({ onStarted, roomy = false, expect }: {
 
       {/* In sight at the foot of the screen, however far it is scrolled: the button, and what it starts. */}
       <div className="start-foot">
-        {reason && <Notice>{reason}</Notice>}
+        {(queueing ? cannotQueue : reason) && <Notice>{queueing ? cannotQueue : reason}</Notice>}
+        {edited && <p className="note">Changing {battleOf(edited.start)} in the queue. The battle in hand goes on as it is.</p>}
         {data.agent?.power?.onBattery && (
           <p className="note">The Mac is on battery{data.agent.power.charge != null ? ` at ${data.agent.power.charge}%` : ''}. With its lid closed it sleeps, and the farm stands still.</p>
         )}
         <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>
         <div className="start-buttons">
-          {plans.known && (
-            <button type="button" className="button" disabled={!now.online || queueBusy || queue.entries.length >= mostQueued} title={`${battleOf(stands)} is played after the battles before it${kind === 'tournament' ? ', by the free ticket only' : ''}`} onClick={() => actions.send('queueAdd', { setup: { id: planId(), name: '', start: stands } })}>Add to queue</button>
+          {edited ? (
+            <>
+              <button type="button" className="button" onClick={editDone}>Cancel</button>
+              <button type="button" className="button go wide" disabled={!!cannotQueue || queueBusy} onClick={save}>Save changes</button>
+            </>
+          ) : queueing ? (
+            <>
+              {queue.entries.length > 0 && <button type="button" className="button" disabled={!!cannotQueue || queueBusy || full} title={`${battleOf(stands)} is played when the battle in hand ends, before the others in the queue`} onClick={() => add(0)}>Play next</button>}
+              <button type="button" className="button go wide" disabled={!!cannotQueue || queueBusy || full} title={full ? `The queue holds ${mostQueued} battles at the most` : `${battleOf(stands)} is played after the battles before it`} onClick={() => add()}>Add to queue</button>
+            </>
+          ) : plans.known && (
+            <button type="button" className="button" disabled={!!cannotQueue || queueBusy || full} title={`${battleOf(stands)} is played after the battles before it${kind === 'tournament' ? ', by the free ticket only' : ''}`} onClick={() => add()}>Add to queue</button>
           )}
-          {question ? (
+          {queueing ? null : question ? (
             <ConfirmButton
               label={label} tone="warn" className="solid wide" disabled={!!reason}
               question={question} confirm={label}
@@ -396,8 +470,8 @@ export function Start({ onStarted, roomy = false, expect }: {
       </div>
 
       <div className="start-side">
-        <Queue queue={queue} actions={actions} online={now.online} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
-        <Presets wanted={firstSet} onWanted={setWanted} />
+        <Queue queue={queue} actions={actions} online={now.online} inHand={plans.known && inHand ? now.status : null} editing={editing} onEdit={edit} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
+        <Presets chosen={has} onChoose={(key, name) => setWanted({ ...wanted, [key]: name })} inHand={inHand || !!edited} mayStand={edited ? ['cards', 'workshop'] : special ? ['cards'] : []} />
         <section className="card record">
           <div className="setting">
             <div><b>Record current battle</b><small>{now.attached ? 'The battle in hand is being recorded already.' : 'Takes over the battle the game is in, at the speed it has. None is started or ended.'}</small></div>

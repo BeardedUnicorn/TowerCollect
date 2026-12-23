@@ -8,7 +8,7 @@ import { outageNews, type Outage } from '@towercollect/protocol/outage';
 import { sleepIsNews, sleptTitle } from '@towercollect/protocol/sleep';
 import { boostNews, labNews, type BoostTold } from '@towercollect/protocol/account';
 import { idleBody, idleTitle } from '@towercollect/protocol/idle';
-import { alertWanted, type AlertKind } from '@towercollect/protocol/plans';
+import { alertWanted, presetNotSetTitle, type AlertKind } from '@towercollect/protocol/plans';
 import type { RemoteData } from '../remote';
 import { count, duration, figure } from '../blocks/format';
 import { situation, standing } from '../standing';
@@ -35,6 +35,7 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
     if (seen.has(`${event.at} ${event.kind}`) || event.at < since) continue;
     if (event.kind === 'battleEnded') alerts.push({ kind: 'battle', title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
     if (event.kind === 'batteryLow') alerts.push({ kind: 'power', title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
+    if (event.kind === 'presetNotSet') alerts.push({ kind: 'capture', title: presetNotSetTitle, body: event.title });
     if (event.kind === 'tournamentHeld') alerts.push({ kind: 'tournament', title: 'TowerCollect: the tournament waits', body: event.title });
     // (Each sleep is held to the one before it, told or not.)
     if (event.kind === 'slept') {

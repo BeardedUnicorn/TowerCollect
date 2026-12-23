@@ -10,6 +10,7 @@
 // at (which, and the way back), the agent lost (what is shown is the last that was heard).
 
 import { NextUp } from '../screens/Queue';
+import { RunDoes } from '../screens/RunDoes';
 import { plansOf } from '../plans';
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { DashShow, DashStatus, DashViewFrame, DashViewName, RunSummary } from '@towercollect/protocol';
@@ -259,6 +260,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
           </Setting>
         </div>
       )}
+      <RunDoes />
       {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
       <div className="mac-actions">
         {phase === 'paused'

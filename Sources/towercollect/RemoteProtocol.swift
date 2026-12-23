@@ -271,7 +271,7 @@ let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
 let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "workshopPreset", "startCheck",
-                                     "batteryLow", "tournamentHeld", "slept"]
+                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet"]
 
 /// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
 let sleepWorthTelling = 300.0
@@ -307,6 +307,9 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         said = "Before the run: " + (first.split(separator: ":").first.map(String.init) ?? first)
     case "batteryLow": said = "The Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%: plug it in, or text recognition may stop"
     case "tournamentHeld": said = "The tournament waits: the Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%. Plug it in"
+    case "presetNotSet":
+        said = "The \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set, and the one in use stays"
+        if let why = fields["why"] as? String, !why.isEmpty { said += ": \(why)" }
     case "slept": said = "The Mac slept for \(ageText(asleep ?? 0)), and the game stood still. With its lid closed it sleeps"
     case "tournament": said = "A tournament battle"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")

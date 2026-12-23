@@ -37,6 +37,7 @@ export function awayReport({ from, to }: Stretch, history: RunSummary[], events:
     ...(slept > 0 ? [`The Mac slept for ${hours(slept * 1000)}.`] : []),
     ...(of('batteryLow').length > 0 ? ['The Mac\'s battery was low.'] : []),
     ...(of('tournamentHeld').length > 0 ? ['A tournament waited for the Mac to be plugged in.'] : []),
+    ...of('presetNotSet').slice(-3).map((event) => `${event.title}${event.title.endsWith('.') ? '' : '.'}`),
   ];
   if (ended.length === 0 && trouble.length === 0) return null;
   return {

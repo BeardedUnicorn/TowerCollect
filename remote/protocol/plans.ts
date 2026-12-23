@@ -33,6 +33,9 @@ export interface QueueEntry { id: string; start: SetupStart }
 /// `waiting` is why the queue stands still until Continue is pressed.
 export interface StartQueue { entries: QueueEntry[]; next?: string | null; waiting?: string | null }
 
+/// The alert of a battle started without a preset it was asked for with (the tool's `presetNotSet`; since 2026-12-23).
+export const presetNotSetTitle = 'TowerCollect: a preset was not set';
+
 export const mostSetups = 24, mostQueued = 20, longestName = 40;
 
 const tabWords: Record<string, string> = { attack: 'Attack', defense: 'Defense', utility: 'Utility', weapons: 'UW' };
@@ -95,7 +98,7 @@ export function goalForPhones(goal: GoalStanding): GoalStanding {
 export type AlertKind = 'battle' | 'capture' | 'reading' | 'power' | 'labs' | 'tournament' | 'idle';
 export const alertRows: Array<{ id: AlertKind; label: string; hint: string }> = [
   { id: 'battle', label: 'Battle ended', hint: 'Its tier, wave and coins' },
-  { id: 'capture', label: 'Capture stopped or stuck', hint: 'And when it is started again, or the queue waits' },
+  { id: 'capture', label: 'Capture stopped or stuck', hint: 'And when it is started again, the queue waits, or a preset was not set' },
   { id: 'reading', label: 'Text recognition', hint: 'When it goes out, and when it is back' },
   { id: 'power', label: 'Battery and sleep', hint: 'The Mac is low, or slept while a battle was on' },
   { id: 'labs', label: 'Labs and speed-ups', hint: 'A lab is done, or a speed-up is about to end' },

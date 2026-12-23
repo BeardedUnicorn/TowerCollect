@@ -36,6 +36,11 @@ describe('the Mac app\'s alerts', () => {
     ]);
   });
 
+  it('says that a battle was started without a preset it was asked for with', () => {
+    const event: RemoteEvent = { at: 2000, kind: 'presetNotSet', title: 'The Workshop preset Dissonant was not set' };
+    expect(alertsBetween(look({}), look({ events: [event] }), 1000)).toEqual([{ kind: 'capture', title: 'TowerCollect: a preset was not set', body: event.title }]);
+  });
+
   it('says that the Mac slept, once for a sleep it woke from for a moment', () => {
     const minute = 60_000;
     const slept = (at: number, minutes: number): RemoteEvent => ({ at, kind: 'slept', title: `The Mac slept for ${minutes}m`, seconds: minutes * 60 });

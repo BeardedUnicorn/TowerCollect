@@ -288,12 +288,14 @@ export type CommandType =
   /// How much the run in hand films (`name`: 'auto', 'full' for every wave, or 'lean').
   | 'setCollection'
   /// What the agent keeps for the runs to come (plans.ts; since 2026-12-21): a setup saved (`setup`, over the
-  /// one of its id) or taken away (`id`); a battle put at the end of the queue (`setup`), moved to a place in it
+  /// one of its id) or taken away (`id`); a battle put at the end of the queue (`setup`) or at a place in it (`to`,
+  /// since 2026-12-23), put in place of the one of its id (`queueEdit`, since 2026-12-23), moved to a place in it
   /// (`id`, `to`) or taken out (`id`); the queue gone on with after it stood still; the goal set, or taken away
   /// with none given; and the alerts wanted.
   | 'saveSetup'
   | 'removeSetup'
   | 'queueAdd'
+  | 'queueEdit'
   | 'queueMove'
   | 'queueRemove'
   | 'queueGo'
@@ -335,9 +337,9 @@ export interface CommandArgs {
   /// start: the card preset and the Workshop preset to set in the game first. Refused either, nothing is started.
   cards?: string;
   workshop?: string;
-  /// saveSetup, queueAdd
+  /// saveSetup, queueAdd, queueEdit
   setup?: StartSetup;
-  /// removeSetup, queueMove, queueRemove; and queueMove's place, from 0.
+  /// removeSetup, queueMove, queueRemove; and queueMove's and queueAdd's place, from 0 (absent from queueAdd: the end).
   id?: string;
   to?: number;
   /// setGoal (absent: none), setAlerts
