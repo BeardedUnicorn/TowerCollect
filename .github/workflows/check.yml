@@ -58,6 +58,8 @@ jobs:
           cache: pnpm
       # (The upgrade tests read TheTowerSDK's tables from node_modules.)
       - run: pnpm install --frozen-lockfile
+      - name: The version worked out from git
+        run: tools/version-test.sh
       - name: ./capture's restart loop
         run: tools/capture-loop-test.sh
       # Package.swift asks for the Swift 6.4 tools. A machine whose Xcode is older cannot build it:

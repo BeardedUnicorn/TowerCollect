@@ -1,7 +1,7 @@
 // What the agent does on the Mac: the capture tool run in its several ways, and the files it
 // reads. The agent's own logic (agent.ts) is apart from it, so that it can be tested with none.
 
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import type { DissonantPresets, MacPower, RunSummary, TournamentStanding } from '@towercollect/protocol';
@@ -134,10 +134,22 @@ async function buildTool(repo: string): Promise<Built> {
     execFile(program, args, { cwd: repo, maxBuffer: 16 << 20 }, (error, stdout, stderr) => {
       const seconds = Math.round((Date.now() - began) / 1000);
       const errors = (String(stdout) + String(stderr)).split('\n').filter((line) => /error/i.test(line)).slice(0, 3).join(' | ');
+      // (Which version it was built from, kept beside it for the tool to say, as ./capture does.)
+      if (!error) stampTool(repo);
       done({ seconds, why: error ? errors || error.message.split('\n')[0] : null });
     });
   });
 }
+
+/// What tools/version.sh says of a checkout: its version, or its commit with --commit. Null where it says nothing.
+export function versionSaid(repo: string, ...asked: string[]): string | null {
+  try {
+    return execFileSync(`${repo}/tools/version.sh`, asked, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+const stampTool = (repo: string) => { versionSaid(repo, '--stamp', `${repo}/.build/release/towercollect`); };
 
 /// Whether there is a tool at all to go on with.
 export const toolIsBuilt = (repo: string) => toolBinary(repo) !== null;

@@ -382,6 +382,8 @@ test('somebody who has been let in can sign out', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Account' }));
   expect(screen.getByText('me@example.com')).toBeTruthy();
   expect(screen.getByText(/Connected to mac/)).toBeTruthy();
+  // Which build this phone has: the version, and the commit where there is one.
+  expect(screen.getByText(/^This app: \d+\.\d+\.\d+/)).toBeTruthy();
   expect(signedOut).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(signedOut).toBe(1);

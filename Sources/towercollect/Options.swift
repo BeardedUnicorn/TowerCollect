@@ -241,6 +241,10 @@ func parseOptions() -> Options {
             Swift.print(usageText)
             exit(0)
         }
+        if arguments.contains("--version") {
+            Swift.print("towercollect \(toolBuild.words)")
+            exit(0)
+        }
         return try parseOptions(arguments)
     } catch {
         fail((error as? OptionError)?.message ?? "\(error)")
@@ -449,7 +453,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 throw OptionError("--reopen needs four fractions between 0 and 1: closeX,closeY,openX,openY")
             }
             options.reopen = parts
-        case "--help": break
+        case "--help", "--version": break
         case let flag where gone[flag] != nil: throw OptionError("\(flag) is no more: \(gone[flag]!).")
         default: throw OptionError("unknown option: \(flag)")
         }

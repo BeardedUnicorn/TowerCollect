@@ -48,7 +48,7 @@ packages of its old one. `swift test` and `./capture` do not go through pnpm: th
 yours to run.
 
 `pnpm check` is the agent's types and tests, the app's types and tests, the push function's tests,
-`./capture`'s restart loop and the tool's tests. A build at full speed has stalled a capture's text
+the version worked out from git, `./capture`'s restart loop and the tool's tests. A build at full speed has stalled a capture's text
 recognition, so with one running leave the Swift tests out (`--no-swift`), and run `swift test` here
 when it has ended.
 
@@ -114,6 +114,37 @@ A figure a person read off a kept picture goes in `out/labels.jsonl`, a line eac
 (`{"run", "file", "line", "path", "truth"}`), and the test says how many of them the record has
 right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
 down to the list (`--keep-stats-every`), and one whose rows were not all read.
+
+### Versions
+
+Since 2026-12-23 nobody types a version into a file. `tools/version.sh` works it out from git, one number for the
+Mac app, the Android app, the agent and the capture tool, and every build asks it:
+
+| | What it is | Example |
+|---|---|---|
+| The version | The last release's tag, its last figure raised by the commits since. | `v0.2.0` and 7 commits: `0.2.7` |
+| `--commit` | The commit, with `-dirty` where changes were not committed. | `a5ced3c-dirty` |
+| `--code` | Android's `versionCode`: 2000 and every commit there is. | 511 commits: `2511` |
+
+- **The apps.** `pnpm tauri build` and `pnpm tauri android build` go through `remote/app/scripts/tauri.mjs`, which hands
+  Tauri the version and the code. `Cargo.toml` has to have a version, and says 0.0.0: an app that says so was built around the script.
+- **The tool.** `./capture` and the agent build it, and write what it was built from beside it
+  (`.build/release/towercollect.version`). The tool says that (`--version`, `run.json`, and to the agent), not what the checkout
+  is at by then. One built by hand with `swift build` since the last stamp says what the checkout is at as it starts.
+- **The agent** runs from the sources, and is what the checkout was as it started.
+
+A release is a tag on main, `vX.Y.Z`, higher than what `tools/version.sh` says already (after 0.2.7, `v0.3.0`, or `v0.2.8`): a
+lower one would take the version back. Android goes by the code, which goes up by itself. (Tauri's own code for 0.2.7 is
+2007, and a thousand commits after 0.2.0 would have been 0.3.0's.)
+
+```bash
+tools/version.sh
+git tag v0.3.0 && git push origin v0.3.0
+```
+
+A tag made on GitHub is not here until `git fetch --tags`: until then the version goes on from the tag before. Two branches with
+as many commits since the tag have the same version, and the commit tells them apart; an APK from a branch with fewer
+commits than the one on the phone is refused as older. With no git or no tag the version is 0.0.0.
 
 ### What the tool tapped
 

@@ -746,6 +746,9 @@ export interface SocketHello {
   pid: number;
   mode: 'capture' | 'replay' | 'browse';
   folder: string;
+  /// Which build of the tool it is (`Build`). A tool older than 2026-12-23 says neither.
+  version?: string | null;
+  commit?: string | null;
 }
 /// From towercollect: tc/status.
 export interface SocketStatus { type: 'remoteStatus'; status: RemoteStatus }
@@ -798,6 +801,17 @@ export const socketPath = (home: string) => `${home}/Library/Application Support
 // dashboard does (`viewer`), and is sent that viewer's frames and the run's log as they come.
 
 export const macLinkVersion = 1;
+
+/// Which build a part is: the version tools/version.sh works out from git, the same for the Mac app,
+/// the phone's, the agent and the tool when all are built from one checkout, and the commit ("-dirty"
+/// with changes not committed). Null where it was not known.
+export interface Build { version?: string | null; commit?: string | null }
+
+/// "0.2.7 (a5ced3c)", or "0.2.7 (a5ced3c, with changes)".
+export function buildSaid(build: Build | null | undefined): string {
+  if (!build?.version) return 'version not known';
+  return build.version + (build.commit ? ` (${build.commit.replace(/-dirty$/, ', with changes')})` : '');
+}
 export const macLinkFile = (home: string) => `${home}/Library/Application Support/towercollect/ui.json`;
 /// What `macLinkFile` holds.
 export interface MacLinkPlace { port: number; token: string; pid: number; v: number }
@@ -828,6 +842,10 @@ export interface PhoneLinkState {
 /// How the agent stands, for the Mac app's header.
 export interface MacAgentState {
   host: string;
+  /// Which build the agent is, as it was when it started, and which the tool on the line is. Absent
+  /// from an agent older than 2026-12-23.
+  build?: Build | null;
+  toolBuild?: Build | null;
   capture: CaptureState;
   lastExit: string | null;
   /// A capture this agent started is running or starting.
@@ -904,5 +922,5 @@ export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
 export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;
-export const socketHelloFields = ['type', 'v', 'pid', 'mode', 'folder'] as const satisfies ReadonlyArray<keyof SocketHello>;
+export const socketHelloFields = ['type', 'v', 'pid', 'mode', 'folder', 'version', 'commit'] as const satisfies ReadonlyArray<keyof SocketHello>;
 export const socketHelloFieldsWhole: Listed<SocketHello, typeof socketHelloFields> = true;

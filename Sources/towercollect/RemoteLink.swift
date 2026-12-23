@@ -214,7 +214,7 @@ final class RemoteLink {
             viewers[index].startOver()
         }
         let model = dashboardModel
-        send(dashboardLine(RemoteHello(pid: getpid(), mode: model.browsing ? "browse" : model.replaying ? "replay" : "capture", folder: model.folder)))
+        send(dashboardLine(RemoteHello(pid: getpid(), mode: model.browsing ? "browse" : model.replaying ? "replay" : "capture", folder: model.folder, version: toolBuild.version, commit: toolBuild.commit)))
         for event in held { send(dashboardLine(RemoteEventLine(event: event))) }
         held = []
         dirty = true

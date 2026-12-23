@@ -258,7 +258,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             (facts.workshopPreset, facts.workshopPresetNext, facts.workshopPresets) = ("Farm", "Dissonant", ["Farm", "Dissonant"])
             let at = Date(timeIntervalSince1970: 1_800_002_560)
             var said = Data()
-            said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320"))
+            said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320", version: "0.2.7", commit: "a5ced3c"))
             said += dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts)))
             said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, workshopPresets: facts.workshopPresets,
                                                 workshopPreset: facts.workshopPreset, upgradePresets: facts.upgradePresets, tier: 1))

@@ -4,7 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
-import { remoteProtocolVersion, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
+import { remoteProtocolVersion, type Build, type Command, type CommandArgs, type CommandType, type DissonantPresets, type MacPower, type OutboxNote, type RemoteStatus, type RunSummary, type SocketHello, type ToTool } from '@towercollect/protocol';
 import type { Account } from '@towercollect/protocol/account';
 import type { BuildStep } from '@towercollect/protocol/builds';
 import type { Causes, CausesAsked } from '@towercollect/protocol/causes';
@@ -257,7 +257,7 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
 }
 
 /// A capture tool on the agent's socket: what the agent has sent it, and saying things back.
-export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1, v = remoteProtocolVersion) {
+export async function aTool(socketFile: string, mode: SocketHello['mode'], pid = 1, v = remoteProtocolVersion, build: Build = {}) {
   const heard: ToTool[] = [];
   const lines = new LineSplitter();
   const socket: Socket = connect(socketFile);
@@ -265,6 +265,6 @@ export async function aTool(socketFile: string, mode: SocketHello['mode'], pid =
   socket.on('data', (chunk: string) => { for (const line of lines.push(chunk)) heard.push(JSON.parse(line) as ToTool); });
   socket.on('error', () => {});
   const say = async (message: object) => { socket.write(JSON.stringify(message) + '\n'); await pause(25); };
-  await say({ type: 'remoteHello', v, pid, mode, folder: '/out/2026-12-09T19-42-43' });
+  await say({ type: 'remoteHello', v, pid, mode, folder: '/out/2026-12-09T19-42-43', ...build });
   return { heard, say, gone: async () => { socket.destroy(); await pause(25); }, get closed() { return socket.destroyed; } };
 }

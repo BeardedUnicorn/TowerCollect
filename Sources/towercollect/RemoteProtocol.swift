@@ -32,6 +32,9 @@ struct RemoteHello: Codable, Sendable, Equatable {
     /// "capture", "replay" or "browse".
     var mode: String
     var folder: String
+    /// Which build of the tool it is (`ToolBuild`): the Mac app says it beside its own and the agent's.
+    var version: String? = nil
+    var commit: String? = nil
 }
 
 /// The run in hand, in plain figures. (The agent adds when it was last told.)

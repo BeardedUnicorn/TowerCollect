@@ -122,7 +122,7 @@ func sdkSource() -> String? {
 }
 
 /// What the run was made with, written once as `run.json` beside its readings: whoever reads
-/// the files later has the options, the speed, the window's size and the tool's commit there.
+/// the files later has the options, the speed, the window's size and the tool's version and commit there.
 /// `schema` goes up when a field of readings.jsonl or events.jsonl changes its meaning.
 /// 3: `wavesSkippedBefore` no longer holds the wave numbers that went by while the tool was away
 /// from the title (`wavesUnseenBefore`); readings.jsonl may hold `lateStats` lines; the CSVs end
@@ -158,7 +158,8 @@ func writeRunFile() {
         object["relaunch"] = ["count": again, "reason": environment["TOWER_CAPTURE_RELAUNCH_REASON"] ?? "crash"]
         if let before = folderCarriedOn(by: outDir) { object["continues"] = before }
     }
-    if let commit = toolCommit() { object["commit"] = commit }
+    if let version = toolBuild.version { object["version"] = version }
+    if let commit = toolBuild.commit { object["commit"] = commit }
     // The TheTowerSDK the catalogs it names things by were written from.
     if let source = sdkSource() { object["sdkVersion"] = source }
     // The game's build, by its own export (written every five minutes while it runs).
@@ -181,21 +182,45 @@ func writeRunFile() {
     append(text, to: path)
 }
 
-/// The commit the tool's sources are at, when they are a git checkout and git is there.
-func toolCommit() -> String? {
-    guard let folder = packageFolder?.path, FileManager.default.fileExists(atPath: "\(folder)/.git") else { return nil }
-    let git = Process()
-    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    git.arguments = ["-C", folder, "describe", "--always", "--dirty"]
-    let out = Pipe()
-    git.standardOutput = out
-    git.standardError = FileHandle.nullDevice
-    guard (try? git.run()) != nil else { return nil }
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    git.waitUntilExit()
-    guard git.terminationStatus == 0 else { return nil }
-    let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-    return text.isEmpty ? nil : text
+/// Which build of the tool this is: the version tools/version.sh works out from git, the same for the
+/// Mac app, the phone's and the agent when all are built from one checkout; and the commit, with
+/// "-dirty" where changes were not committed.
+struct ToolBuild: Sendable, Equatable {
+    var version: String?
+    var commit: String?
+
+    /// "0.2.7 (a5ced3c)", as --version prints it.
+    var words: String { (version ?? "of no version known") + (commit.map { " (\($0))" } ?? "") }
+}
+
+/// Read once, as the program starts (`runMain`): the tool may be built again while it runs.
+let toolBuild = buildOf(program: Bundle.main.executableURL?.resolvingSymlinksInPath(), checkout: packageFolder)
+
+/// What was stamped beside the program when it was built ("0.2.7 a5ced3c"): the checkout may have gone
+/// on since, and a viewer the agent starts is not built for it. A stamp older than the program is of the
+/// build before, by hand since then; with none that is good, the checkout is asked as it stands.
+func buildOf(program: URL?, checkout: URL?) -> ToolBuild {
+    func changed(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date }
+    if let program = program?.path, let built = changed(program), let stamped = changed(program + ".version"), stamped >= built,
+       let text = try? String(contentsOfFile: program + ".version", encoding: .utf8) {
+        let parts = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        if let version = parts.first { return ToolBuild(version: version, commit: parts.dropFirst().first) }
+    }
+    guard let script = checkout?.appendingPathComponent("tools/version.sh") else { return ToolBuild() }
+    func said(_ asked: [String]) -> String? {
+        let run = Process()
+        run.executableURL = script
+        run.arguments = asked
+        let out = Pipe()
+        run.standardOutput = out
+        run.standardError = FileHandle.nullDevice
+        guard (try? run.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        run.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return run.terminationStatus == 0 && !text.isEmpty ? text : nil
+    }
+    return ToolBuild(version: said([]), commit: said(["--commit"]))
 }
 
 private let stampFormatter: DateFormatter = {
@@ -862,6 +887,8 @@ func runMain() -> Never {
         recogniserWorker?.stop()
     }
     takeOptions(parseOptions())
+    // (Read now: the agent may build the tool again while this one runs.)
+    _ = toolBuild
 
     if let folder = options.buildTemplates {
         buildTemplates(from: folder)

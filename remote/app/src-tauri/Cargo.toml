@@ -1,6 +1,7 @@
 [package]
 name = "towercollect-remote"
-version = "0.2.0"
+# (Cargo wants one. The version a build has is worked out from git: tools/version.sh.)
+version = "0.0.0"
 description = "Watches and steers TowerCollect from a phone"
 license = "MIT"
 edition = "2021"

@@ -266,7 +266,7 @@ export function useFixtureMac(linkStatus: MacAgentState['phoneLink']['status'] =
   const [shownAt, setShownAt] = useState(state === 'away' ? 3 : 0);
   const running = !['starting', 'stopped', 'fresh'].includes(state);
   const agent: MacAgentState = {
-    host: 'studio.local', capture: state === 'starting' ? 'starting' : running ? 'running' : 'none',
+    host: 'studio.local', build: __APP_BUILD__, toolBuild: running || state === 'stopped' ? { version: '0.2.0', commit: 'a5ced3c' } : null, capture: state === 'starting' ? 'starting' : running ? 'running' : 'none',
     lastExit: state === 'stopped' ? 'The game closed, and the capture ended with it.' : null, startedCapture: running || state === 'starting', tool: running ? 'capture' : state === 'stopped' ? 'browse' : null,
     shown: running ? { mode: 'capture', pid: 4242, folder: 'out/play320' } : state === 'stopped' ? { mode: 'browse', pid: 4243, folder: 'out/play320' } : null,
     phoneLink: linkStatus === 'on' ? { status: 'on', account: 'player@example.com' } : linkStatus === 'failed' ? { status: 'failed', why: 'nobody is signed in on this Mac: turn the phone link on to sign in' } : { status: linkStatus },

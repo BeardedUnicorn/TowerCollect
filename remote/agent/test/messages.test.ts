@@ -22,6 +22,8 @@ test('its hello and its status have only the fields the agent knows them by', ()
   assert.deepEqual(unknown(hello, socketHelloFields), []);
   assert.equal(hello.v, remoteProtocolVersion);
   assert.equal(hello.mode, 'capture');
+  assert.equal(hello.version, '0.2.7');
+  assert.equal(hello.commit, 'a5ced3c');
   const status = of('remoteStatus')[0].status as Record<string, unknown>;
   assert.deepEqual(unknown(status, remoteStatusFields), []);
   assert.equal(status.state, 'capturing');

@@ -3,7 +3,7 @@
 // own and the permissions another, both in the header beside the screens a day is spent on.
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { macLinkVersion, type PhoneLinkState } from '@towercollect/protocol';
+import { buildSaid, macLinkVersion, type Build, type PhoneLinkState } from '@towercollect/protocol';
 import { AlertSettings } from '../AlertSettings';
 import { plansOf } from '../plans';
 import type { Remote } from '../remote';
@@ -53,10 +53,9 @@ export function PhoneLink({ remote, data }: { remote: Remote; data: MacData }) {
 
 export const linkNote = 'With the link on, the agent keeps the phone app told of the run by way of the Firebase database, takes its commands, and sends its alerts. With it off, nothing leaves this Mac.';
 
-/// Which build this window is, for telling it from the agent's: the two are built apart.
-function buildWords(now: number): string {
-  const build = typeof __APP_BUILD__ === 'undefined' ? null : __APP_BUILD__;
-  return build ? `${build.version} · built ${whenOf(build.at, now)}` : 'not known';
+/// Whether the parts whose commit is known are of different ones. (One that does not say is not held to be another.)
+export function buildsDiffer(...builds: Array<Build | null | undefined>): boolean {
+  return new Set(builds.flatMap((build) => build?.commit ?? [])).size > 1;
 }
 
 function AgentPart({ data }: { data: MacData }) {
@@ -65,6 +64,7 @@ function AgentPart({ data }: { data: MacData }) {
   const [wrap, setWrap] = useWrap();
   const lines = useMemo(() => found(agentLines(data.agentLog), find), [data.agentLog, find]);
   const now = Date.now();
+  const app = __APP_BUILD__;
   return (
     <div className="mac-agent">
       <section className="card">
@@ -73,13 +73,15 @@ function AgentPart({ data }: { data: MacData }) {
           <dl className="facts-list rows">
             <div><dt>Mac</dt><dd>{agent.host}</dd></div>
             <div><dt>Capture</dt><dd>{agent.capture}{agent.startedCapture ? ' (started here)' : ''}</dd></div>
-            <div><dt>Tool on the line</dt><dd>{agent.tool ?? 'none'}</dd></div>
+            <div><dt>Tool on the line</dt><dd>{agent.tool ? `${agent.tool} · ${buildSaid(agent.toolBuild)}` : 'none'}</dd></div>
             <div><dt>Shown in the dashboard</dt><dd>{agent.shown ? `${agent.shown.mode} ${agent.shown.folder ? `· ${agent.shown.folder.split('/').pop()}` : ''}` : 'nothing'}</dd></div>
             {agent.lastExit && <div><dt>Last stop</dt><dd>{agent.lastExit}</dd></div>}
             <div><dt>Last heard</dt><dd>{data.link.up ? whenOf(agent.updatedAt, now) : `${whenOf(agent.updatedAt, now)} (not reached now)`}</dd></div>
-            <div title="The app and the agent are built apart: an agent left running by an older build speaks another version of the link, and is refused."><dt>This app</dt><dd>{buildWords(now)} · link v{macLinkVersion}</dd></div>
+            <div title="The app and the agent are built apart: an agent left running by an older build speaks another version of the link, and is refused."><dt>This app</dt><dd>{buildSaid(app)} · built {whenOf(app.at, now)} · link v{macLinkVersion}</dd></div>
+            <div><dt>The agent</dt><dd>{buildSaid(agent.build)}</dd></div>
           </dl>
         ) : <EmptyState compact asking>Waiting for the agent…</EmptyState>}
+        {agent && buildsDiffer(app, agent.build, agent.toolBuild) && <p className="note under">The app, the agent and the tool are not all of the same commit: an older one lacks what was changed since. The agent is brought up to date by starting it again, and the app by building it.</p>}
       </section>
       <section className="mac-agent-log" aria-label="the agent's log">
         <header>

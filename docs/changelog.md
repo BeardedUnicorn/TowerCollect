@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-23
 
+- **[development.md](development.md), "Versions".** Until 2026-12-23 the version was typed by hand into six files, for a release (0.1.0, 0.2.0): every
+  build between two said the same. The tool had none, only the commit in `run.json`, which was the checkout's as the run began and not always the
+  one the tool was built from. The Mac app said its own version and neither the agent's nor the tool's, and the phone said none.
 - **[reading.md](reading.md), "The whole list, every wave".** Until 2026-12-23 any number of films could wait to be read, and the memory of a
   picture let go stayed with the tool. On the run of 2026-12-23 00:45 it stood at 1.1 GB, 750 MB of it some eighty pictures nothing used
   any more, and on 2026-12-22 it was seen at 3.4 GB. The Mac was so short of memory that parts of the Mac app's window were not drawn

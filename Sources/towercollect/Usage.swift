@@ -11,6 +11,7 @@ Options:
                          run in a terminal is (the terminal dashboard is no more: the Mac app
                          shows the views); the agent gives it, and it does no harm by hand.
   --help                 Print this list and exit.
+  --version              Print which version the tool was built from, and its commit, and exit.
   --no-motion            The Mac app's dashboard is told to draw without what lights up for a
                          moment. (NO_COLOR and TOWER_REDUCE_MOTION=1 do the same.)
   --replay <dir>         A finished run's folder, read back. Captures nothing and writes nothing.

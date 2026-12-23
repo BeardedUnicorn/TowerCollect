@@ -295,7 +295,8 @@ keeps the last figures, dimmed, with when they were heard. The keys are the ones
 running the agent starts a viewer of past runs for it, so it opens on the newest run; `{` `}` and
 History open any other. Its other screens are the phone's Start (⌘2, with Presets and, on the Mac alone, their editor) and History (⌘3), Upcoming (⌘4)
 and Performance (⌘5), below, and **Settings** (⌘,; since 2026-12-21): the alerts, the phone link and why it is off if it is, the size of the
-text, the permissions, and how the agent stands with its log. Its view, run and battle are
+text, the permissions, and how the agent stands with its log. There too is which build the app, the agent and the tool are, and a line
+where they are not all of one commit (since 2026-12-23; the phone says its own behind the account button). Its view, run and battle are
 its own, apart from the phone's.
 
 It finds the agent where the agent writes it listens (`ui.json`, beside `remote.sock`: a port on

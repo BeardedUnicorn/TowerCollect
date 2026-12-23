@@ -10,6 +10,7 @@ import {
   macBranch,
   macDevice,
   outboxLimits,
+  buildSaid,
   remoteProtocolVersion,
   type AgentState,
   type CaptureState,
@@ -19,6 +20,7 @@ import {
   type CommandState,
   type DashHello,
   type FromTool,
+  type Build,
   type MacAgentState,
   type OutboxNote,
   type PhoneLinkState,
@@ -63,6 +65,8 @@ export interface Parts {
   socketFile: string;
   /// This Mac, by an id of its own: an account has one at a time.
   machineId: string;
+  /// Which build this agent is (main.ts reads it as it starts: the checkout may go on under it).
+  build?: Build | null;
   /// Another Mac is at work for this account: this one is to leave.
   elsewhere(host: string): void;
   /// How long a push message is left for the Cloud Function before it is taken back (a minute).
@@ -614,7 +618,8 @@ export class Agent {
     if (this.left) return;
     const shown = this.parts.terminal?.showing ?? null;
     const state: MacAgentState = {
-      host: this.machine.host, capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
+      host: this.machine.host, build: this.parts.build ?? null, toolBuild: this.tool ? { version: this.tool.hello.version ?? null, commit: this.tool.hello.commit ?? null } : null,
+      capture: this.captureState, lastExit: this.lastExit, startedCapture: this.capture !== null,
       tool: this.tool?.mode ?? null, shown: shown ? { mode: shown.mode, pid: shown.hello.pid, folder: shown.hello.folder } : null,
       phoneLink: this.parts.phoneLink?.state() ?? { status: this.cloud ? 'on' : 'off' }, databaseUp: this.up, phonesOnline: this.online, power: this.power, idleSince: this.idleSince, buildingSince: this.building?.since ?? null, tournamentNews: this.tournamentSaid, plans: this.plansSaid('mac'), updatedAt: Date.now(),
     };
@@ -989,7 +994,7 @@ export class Agent {
 
   private attached(tool: AttachedTool, again: boolean) {
     const { mode, pid, folder } = tool.hello;
-    this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
+    this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid}${tool.hello.version ? `, ${buildSaid(tool.hello)}` : ''})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
     this.scope = '';
     // Its lines are of the protocol it says: one of another may say what this agent cannot read.
     if (tool.hello.v !== remoteProtocolVersion && !this.otherVersions.has(pid)) {

@@ -27,6 +27,8 @@ read the page for the part you are changing.
   (`pnpm --filter @towercollect/app dev:emulator`) or in the fixture build.
 - **Sign the Mac app only with the identity in `APPLE_SIGNING_IDENTITY`.** No name or team id
   belongs in a file here: the repository is public.
+- **No version is typed into a file.** `tools/version.sh` works it out from git for every build; a release is
+  a tag (docs/development.md, "Versions"), and a tag is the player's to make.
 - **In the game:** pause before opening its menu; card presets change only with no battle in
   hand; a tap on an inventory card toggles it in the preset.
 - **Deleting a player's runs** (`out/`, `--prune` without `--dry-run`) and deploying
@@ -46,6 +48,7 @@ taskpolicy -b swift build --build-tests -j 2 && swift test --skip-build --filter
 pnpm --filter @towercollect/agent typecheck && pnpm --filter @towercollect/agent test
 pnpm --filter @towercollect/app exec tsc --noEmit && pnpm --filter @towercollect/app test
 tools/capture-loop-test.sh
+tools/version-test.sh
 ```
 
 - The Mac app and the phone app are looked at in a browser on kept frames, with no agent and no

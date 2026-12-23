@@ -23,6 +23,8 @@ elif pgrep -x towercollect >/dev/null 2>&1; then
 else
     swift build -c release --package-path "$here" >&2
 fi
+# Which version it was built from, kept beside it for the tool to say (toolBuild, Run.swift).
+[ -n "${TOWER_CAPTURE_TOOL:-}" ] || "$here/tools/version.sh" --stamp "$here/.build/release/towercollect" || true
 tool="${TOWER_CAPTURE_TOOL:-$here/.build/release/towercollect}"
 
 # The in-run upgrade table (--upgrades) comes from TheTowerSDK: in-run-upgrades.ts writes it when it

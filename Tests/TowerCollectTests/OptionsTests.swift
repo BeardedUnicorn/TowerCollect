@@ -187,6 +187,31 @@ import Testing
         #expect(refused("--mend", "out", "--dry-run") == nil)
         #expect(refused("--repair", "out", "--dry-run") == nil)
         #expect(refused("--help") == nil)
+        #expect(refused("--version") == nil)
+    }
+
+    /// The tool says the version it was built from, which is not always the one its checkout is at now.
+    @Test func theToolSaysTheVersionItWasBuiltFrom() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("towercollect-tests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("tools"), withIntermediateDirectories: true)
+        let program = folder.appendingPathComponent("towercollect"), stamp = folder.appendingPathComponent("towercollect.version")
+        let script = folder.appendingPathComponent("tools/version.sh")
+        try "#!/bin/sh\n[ -z \"$1\" ] && echo 0.2.9 || echo b0b0b0b\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try "".write(to: program, atomically: true, encoding: .utf8)
+        // Built by hand: no stamp, and the checkout is asked.
+        #expect(buildOf(program: program, checkout: folder) == ToolBuild(version: "0.2.9", commit: "b0b0b0b"))
+        // Stamped as it was built: that is what it is, wherever the checkout is by now.
+        try "0.2.7 a5ced3c\n".write(to: stamp, atomically: true, encoding: .utf8)
+        #expect(buildOf(program: program, checkout: folder) == ToolBuild(version: "0.2.7", commit: "a5ced3c"))
+        #expect(buildOf(program: program, checkout: folder).words == "0.2.7 (a5ced3c)")
+        // Built again by hand since: the stamp is of the build before.
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-60)], ofItemAtPath: stamp.path)
+        #expect(buildOf(program: program, checkout: folder).version == "0.2.9")
+        // With neither, it says that it does not know.
+        #expect(buildOf(program: nil, checkout: nil) == ToolBuild())
+        #expect(ToolBuild().words == "of no version known")
     }
 
     /// The list --help prints names every option the parser takes: the parser's own source is

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every check there is, one after another: the agent's types and tests, the app's types and tests,
-# the push function's tests, ./capture's restart loop, and the Swift tool's tests. It stops at the
-# first that fails. `pnpm check` runs it; .github/workflows/check.yml runs the same on GitHub, but
+# the push function's tests, the version worked out from git, ./capture's restart loop, and the Swift
+# tool's tests. It stops at the first that fails. `pnpm check` runs it; .github/workflows/check.yml runs the same on GitHub, but
 # for the Swift tests where GitHub's Mac has a Swift older than 6.4: it skips them and still passes.
 #
 #   tools/check.sh              everything
@@ -31,6 +31,8 @@ if [ -d remote/firebase/functions/node_modules ]; then
 else
     step "the push function: passed over (npm install in remote/firebase/functions first)"
 fi
+step "the version worked out from git"
+tools/version-test.sh
 step "./capture: the restart loop"
 tools/capture-loop-test.sh
 if [ "$swift" = 1 ]; then

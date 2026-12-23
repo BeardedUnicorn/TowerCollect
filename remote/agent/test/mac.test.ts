@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import WebSocket from 'ws';
-import { macLinkVersion, type MacAgentState, type MacLinkPlace, type PhoneLinkState, type ToMac } from '@towercollect/protocol';
+import { macLinkVersion, type Build, type MacAgentState, type MacLinkPlace, type PhoneLinkState, type ToMac } from '@towercollect/protocol';
 import { Agent } from '../src/agent.ts';
 import { LocalStore } from '../src/localStore.ts';
 import { Log } from '../src/log.ts';
@@ -197,7 +197,7 @@ test('the app is the tool\'s terminal viewer: its requests go to the tool as tha
 
 // MARK: - The agent with the phone link off, and on
 
-async function anAgentOnTheMac(link: PhoneLinkState = { status: 'off' }) {
+async function anAgentOnTheMac(link: PhoneLinkState = { status: 'off' }, build?: Build) {
   const local = new LocalStore();
   const machine = new FakeMachine();
   const said: string[] = [];
@@ -206,7 +206,7 @@ async function anAgentOnTheMac(link: PhoneLinkState = { status: 'off' }) {
   const switched: boolean[] = [];
   let state = link;
   const agent = new Agent({
-    store: null, local, machine, log, socketFile, machineId: 'this-mac', elsewhere: () => {},
+    store: null, local, machine, log, socketFile, machineId: 'this-mac', build, elsewhere: () => {},
     phoneLink: { state: () => state, set: async (on) => { switched.push(on); state = { status: on ? 'on' : 'off' }; return null; } },
   });
   await agent.start();
@@ -245,6 +245,23 @@ test('the run, the history and the events are kept on this Mac, link or no link'
   assert.equal((local.get('status') as { wave: number }).wave, 320);
   assert.equal(Object.values(local.get('events') as object).length, 1);
   assert.equal((local.get('mac/agent') as MacAgentState).capture, 'running');
+  await agent.leave();
+});
+
+test('the Mac app is told which build the agent is, and which the tool on the line is', async () => {
+  const { agent, mac, said, socketFile } = await anAgentOnTheMac({ status: 'off' }, { version: '0.2.7', commit: 'a5ced3c' });
+  assert.deepEqual(mac().build, { version: '0.2.7', commit: 'a5ced3c' });
+  // (What is null is not kept in the tree.)
+  assert.equal(mac().toolBuild ?? null, null);
+  const tool = await aTool(socketFile, 'browse', 1, undefined, { version: '0.2.5', commit: 'b0b0b0b-dirty' });
+  assert.deepEqual(mac().toolBuild, { version: '0.2.5', commit: 'b0b0b0b-dirty' });
+  assert.ok(said.some((line) => line.includes('(process 1, 0.2.5 (b0b0b0b, with changes))')), said.join('\n'));
+  await tool.gone();
+  // One from before builds said what they are is on the line all the same.
+  const old = await aTool(socketFile, 'browse', 2);
+  assert.equal(mac().tool, 'browse');
+  assert.equal(mac().toolBuild?.version ?? null, null);
+  await old.gone();
   await agent.leave();
 });
 

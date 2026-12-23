@@ -1,14 +1,13 @@
 {
   "name": "@towercollect/app",
   "private": true,
-  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:fixture": "VITE_FIXTURE=1 vite --port 5183 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "tauri": "tauri",
+    "tauri": "node scripts/tauri.mjs",
     "dev:emulator": "VITE_USE_EMULATOR=1 vite --port 5184 --strictPort",
     "dev:mac": "VITE_LOCAL=1 vite --port 5185 --strictPort"
   },

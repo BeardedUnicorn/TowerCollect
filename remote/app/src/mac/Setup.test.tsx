@@ -163,6 +163,25 @@ describe('the Mac app and its setup', () => {
     expect(await screen.findByRole('log', { name: 'Agent log' })).toBeTruthy();
   });
 
+  it('says which build the app, the agent and the tool are, and when they are of different commits', async () => {
+    const drawn = async (more: Partial<NonNullable<MacData['agent']>>) => {
+      cleanup();
+      const mac: MacData = { ...data(true), agent: { host: 'mac', capture: 'none', lastExit: null, startedCapture: false, tool: 'browse', shown: null, phoneLink: { status: 'off' }, databaseUp: false, phonesOnline: 0, updatedAt: 0, ...more } };
+      render(<MacApp remote={remote} data={mac} viewer={viewer} setup={fixtureSetup(ready)} />);
+      fireEvent.keyDown(window, { key: ',', metaKey: true });
+      fireEvent.click(await screen.findByRole('button', { name: 'Agent and its log' }));
+      return (await screen.findByText('The agent', { selector: 'dt' })).closest('section')!.textContent!;
+    };
+    const apart = await drawn({ build: { version: '0.2.7', commit: 'aaaaaaa' }, toolBuild: { version: '0.2.5', commit: 'bbbbbbb-dirty' } });
+    expect(apart).toContain('0.2.7 (aaaaaaa)');
+    expect(apart).toContain('browse · 0.2.5 (bbbbbbb, with changes)');
+    expect(apart).toContain('not all of the same commit');
+    // An agent and a tool from before they said it are not held to be of another commit.
+    const old = await drawn({});
+    expect(old).toContain('browse · version not known');
+    expect(old).not.toContain('not all of the same commit');
+  });
+
   it('reaches the setup while the agent is not found', async () => {
     render(<MacApp remote={remote} data={data(false)} viewer={viewer} setup={fixtureSetup(ready)} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Permissions' }));

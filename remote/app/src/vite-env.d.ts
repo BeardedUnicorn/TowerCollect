@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 declare const __GOOGLE_WEB_CLIENT_ID__: string;
 declare const __ANDROID_FIREBASE__: { apiKey: string; appId: string; projectId: string; senderId: string } | null;
-declare const __APP_BUILD__: { version: string; at: number };
+declare const __APP_BUILD__: { version: string; commit: string; at: number };
 
 /// A sample made of real runs, or null (vite.config.ts, VITE_FIXTURE_REAL).
 declare module 'virtual:real-fixture' {

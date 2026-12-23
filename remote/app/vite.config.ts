@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -69,9 +70,10 @@ function realFixture(file: string | undefined): Plugin {
   };
 }
 
-function appVersion(): string {
+/// What tools/version.sh says of this checkout: its version, or its commit with --commit.
+function versionSaid(...asked: string[]): string {
   try {
-    return JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')).version ?? '';
+    return execFileSync(fileURLToPath(new URL('../../tools/version.sh', import.meta.url)), asked, { encoding: 'utf8' }).trim();
   } catch {
     return '';
   }
@@ -86,8 +88,8 @@ export default defineConfig(({ mode }) => {
     clearScreen: false,
     define: {
       __GOOGLE_WEB_CLIENT_ID__: JSON.stringify(googleWebClientId(env)), __ANDROID_FIREBASE__: JSON.stringify(androidFirebase()),
-      // Which build this is: the Mac app says it beside the agent's standing (the two are built apart).
-      __APP_BUILD__: JSON.stringify({ version: appVersion(), at: Date.now() }),
+      // Which build this is: the Mac app says it beside the agent's and the tool's (they are built apart), the phone by its account.
+      __APP_BUILD__: JSON.stringify({ version: versionSaid(), commit: versionSaid('--commit'), at: Date.now() }),
     },
     server: {
       port: 5173,

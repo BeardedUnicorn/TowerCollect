@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DashShow, RemoteEvent, RunSummary } from '@towercollect/protocol';
+import { buildSaid, type DashShow, type RemoteEvent, type RunSummary } from '@towercollect/protocol';
 import { AlertSettings } from './AlertSettings';
 import { AwayCard } from './AwayCard';
 import { useAway, type Stretch } from './away';
@@ -48,6 +48,7 @@ function Account({ onSpeedWidget }: { onSpeedWidget: () => void }) {
         {data.speedWidget?.allowed && (
           <button type="button" className="button wide" onClick={() => void actions.stopSpeedWidget().catch(() => {})}>Turn off the game speed widget</button>
         )}
+        <p className="note">This app: {buildSaid(__APP_BUILD__)}</p>
         <p>If you sign out, this phone gets no more alerts and its widgets are emptied.</p>
         <div className="sheet-buttons">
           <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>

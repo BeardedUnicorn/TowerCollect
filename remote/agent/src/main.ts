@@ -20,7 +20,7 @@
 // Accessibility grants). Run by hand from a Terminal tab, a capture has that terminal's. Its log is
 // plain lines in the terminal (--plain is still taken, and changes nothing), and in agent.log.
 
-import { inviteKey, invitesPath, macLinkFile, socketPath } from '@towercollect/protocol';
+import { buildSaid, inviteKey, invitesPath, macLinkFile, socketPath } from '@towercollect/protocol';
 import type { Causes } from '@towercollect/protocol/causes';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ import { keepAwake, type Awake } from './awake.ts';
 import { LocalStore } from './localStore.ts';
 import { Log, colourful } from './log.ts';
 import { MacLink } from './macLink.ts';
-import { realMachine, toolBinary, toolIsBuilt } from './machine.ts';
+import { realMachine, toolBinary, toolIsBuilt, versionSaid } from './machine.ts';
 import { Presets } from './presets.ts';
 import { PhoneLink, named, notLetIn, restored, webConfig } from './phoneLink.ts';
 import { askedFor, someoneListens } from './rules.ts';
@@ -140,6 +140,7 @@ async function run(login: boolean) {
     },
   };
   const machine = realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' });
+  const build = { version: versionSaid(repo), commit: versionSaid(repo, '--commit') };
   const agent: Agent = new Agent({
     store: null,
     local,
@@ -147,7 +148,7 @@ async function run(login: boolean) {
     machine,
     told,
     plans,
-    log, socketFile, machineId: machineId(),
+    log, socketFile, machineId: machineId(), build,
     terminal: mac.viewer,
     elsewhere(host) {
       void phoneLink.off(`${host} is already running an agent for this account. An account has one Mac at a time: two would each do every command. Stop that one first`);
@@ -189,7 +190,7 @@ async function run(login: boolean) {
     log.warn('agent', `the Mac app cannot be served: ${words(problem)}`);
     return null;
   });
-  log.event('agent', `the agent is up${emulator ? ' (emulators)' : ''}` + (port ? `; the Mac app is served on 127.0.0.1:${port}` : '') + '. Ctrl-C stops it, and a capture it started');
+  log.event('agent', `the agent is up, ${buildSaid(build)}${emulator ? ' (emulators)' : ''}` + (port ? `; the Mac app is served on 127.0.0.1:${port}` : '') + '. Ctrl-C stops it, and a capture it started');
   // The phone link, as it was left: no window opens by itself (--login asks for one).
   if (login) void phoneLink.on({ login: true }).then((why) => { if (why === null) phoneLink.keepOn(); });
   else if (await phoneLink.wasOn()) void phoneLink.on();
