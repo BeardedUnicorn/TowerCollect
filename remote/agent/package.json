@@ -1,7 +1,7 @@
 {
   "name": "@towercollect/agent",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Mac agent of TowerCollect: runs captures, keeps the Mac app told of them on this Mac, and, with the phone link on, the phone's companion app by way of a Firebase Realtime Database.",
   "type": "module",
   "scripts": {
