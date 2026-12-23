@@ -42,6 +42,11 @@ swift test
 pnpm check      # every check there is, one after another (tools/check.sh); --no-swift leaves the Swift tests out
 ```
 
+Since 2026-12-23 pnpm holds `node_modules` to the lock file before it runs a script, and installs again
+where they differ (`verifyDepsBeforeRun` in `pnpm-workspace.yaml`): a worktree given a new branch keeps the
+packages of its old one. `swift test` and `./capture` do not go through pnpm: there, `pnpm install` is still
+yours to run.
+
 `pnpm check` is the agent's types and tests, the app's types and tests, the push function's tests,
 `./capture`'s restart loop and the tool's tests. A build at full speed has stalled a capture's text
 recognition, so with one running leave the Swift tests out (`--no-swift`), and run `swift test` here

@@ -7,3 +7,7 @@ minimumReleaseAgeExclude:
   - firebase-admin@14.6.0
 packages:
   - 'remote/*'
+# What is installed is held to the lock file before a script is run, and installed again where it is not.
+# (node_modules is not git's: a worktree made on 2026-12-15 and given a new branch on 2026-12-23 still had
+# TheTowerSDK 4.0.0, with 6.5.0 in the lock file, and the agent's types and tests failed for it.)
+verifyDepsBeforeRun: install
