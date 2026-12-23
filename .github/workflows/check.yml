@@ -20,9 +20,9 @@ jobs:
     name: The agent, the app and the database's rules
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -31,7 +31,7 @@ jobs:
         run: pnpm --filter @towercollect/agent typecheck
       # (Under the database's emulator, so that the rules' tests are run and not passed over. The newest
       # Firebase CLI, which is what is fetched below, refuses a Java older than 25: since 2026-12-16 at the latest.)
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
@@ -50,9 +50,9 @@ jobs:
     name: The tool (Swift), ./capture and the Mac app's own side
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
