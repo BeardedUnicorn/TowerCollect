@@ -76,9 +76,17 @@ async function anApp(port: number, origin?: string) {
     socket.once('open', () => done(true));
     socket.once('error', () => done(false));
   });
-  const say = async (message: object) => { socket.send(JSON.stringify(message)); await pause(25); };
   const closed = new Promise<number>((done) => socket.once('close', (code) => done(code)));
-  return { socket, heard, say, opened, closed, close: async () => { socket.close(); await pause(25); } };
+  // What was sent has been read at the other end, and what that end had sent before has come: a ping goes behind the
+  // one, and its answer behind the other. (25 ms alone was too short on a busy Mac, 2026-12-22.)
+  const settled = async () => {
+    const answered = new Promise((done) => socket.once('pong', done));
+    socket.ping();
+    await Promise.race([answered, closed]);
+    await pause(25);
+  };
+  const say = async (message: object) => { socket.send(JSON.stringify(message)); await settled(); };
+  return { socket, heard, say, settled, opened, closed, close: async () => { socket.close(); await pause(25); } };
 }
 
 test('the link is written where the app finds it, for this user alone', async () => {
@@ -138,7 +146,7 @@ test('the app watches the tree, adds its commands as the Mac\'s, and is told the
   assert.ok(lines && lines.op === 'agentLog' && lines.lines.some((line) => line.text === 'said before the app came'));
   await app.say({ op: 'watch', id: 1, path: 'status' });
   await local.set('status', { tier: 7 });
-  await pause(25);
+  await app.settled();
   const values = app.heard.filter((each) => each.op === 'value').map((each) => each.op === 'value' && each.value);
   assert.deepEqual(values, [null, { tier: 7 }]);
   // A command: the Mac's, pending, stamped now, whatever the app said of it.
@@ -154,7 +162,7 @@ test('the app watches the tree, adds its commands as the Mac\'s, and is told the
   const refused = app.heard.find((each) => each.op === 'written' && each.rid === 4);
   assert.ok(refused && refused.op === 'written' && !refused.ok);
   log.event('run', 'said while the app is there');
-  await pause(25);
+  await app.settled();
   assert.ok(app.heard.some((each) => each.op === 'agentLog' && each.lines.some((line) => line.text === 'said while the app is there')));
   await app.close();
   await link.close();

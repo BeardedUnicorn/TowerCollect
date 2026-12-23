@@ -10,6 +10,9 @@ import path from 'node:path';
 import type { PresetStat, PresetsRead, PresetsSaved, PresetTried } from '@towercollect/protocol/presets';
 
 export interface PresetsParts {
+  /// What the tool is started by: macOS's own way to run a program at background priority, as it may run beside a
+  /// capture. Another is given only by the tests, on a machine that has none (GitHub's Linux).
+  gently?: readonly [string, ...string[]];
   repo: string;
   /// The capture tool as built, or null.
   tool: () => string | null;
@@ -68,12 +71,13 @@ export class Presets {
   private async asked(text: string, args: (file: string) => string[], ms: number): Promise<{ ok: boolean; out: string; said: string }> {
     const tool = this.parts.tool();
     if (!tool) throw new Error('the capture tool is not built yet, and it is what checks the presets');
+    const [program, ...before] = this.parts.gently ?? ['/usr/sbin/taskpolicy', '-b'];
     const folder = mkdtempSync(path.join(tmpdir(), 'tc-presets-'));
     try {
       const file = path.join(folder, 'presets.json');
       writeFileSync(file, text, { mode: 0o600 });
       return await new Promise((done) => {
-        execFile('/usr/sbin/taskpolicy', ['-b', tool, ...args(file)], { cwd: this.parts.repo, timeout: ms, maxBuffer: 8 << 20 }, (error, stdout, stderr) => {
+        execFile(program, [...before, tool, ...args(file)], { cwd: this.parts.repo, timeout: ms, maxBuffer: 8 << 20 }, (error, stdout, stderr) => {
           done({ ok: !error, out: String(stdout), said: String(stderr).trim() || (error?.message.split('\n')[0] ?? '') });
         });
       });

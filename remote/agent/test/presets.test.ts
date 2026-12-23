@@ -23,6 +23,8 @@ echo "export: here"`) {
   const state = { capturing: false, built: true, saved: 0 };
   const presets = new Presets({
     repo, out: `${repo}/out`, tool: () => (state.built ? tool : null), capturing: () => state.capturing,
+    // (Every save and trial on GitHub's Linux failed for want of macOS's taskpolicy, from 2026-12-21 on.)
+    ...(existsSync('/usr/sbin/taskpolicy') ? {} : { gently: ['/usr/bin/env'] }),
     folders: (run) => (run === 'known' ? ['one', 'two'] : null), saved: () => { state.saved += 1; },
   });
   return { repo, file, presets, state, asked: () => (existsSync(`${repo}/asked`) ? readFileSync(`${repo}/asked`, 'utf8') : '') };
