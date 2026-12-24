@@ -1,0 +1,24 @@
+0.318,0.111  w0.121  * -70%
+0.554,0.134  w0.510  Lifesteal x2.68, but knockback force
+0.341,0.201  w0.084  +50%
+0.554,0.224  w0.505  Boss health - 72.4%, but boss speed
+0.424,0.289  w0.245  таx health -60%
+0.555,0.312  w0.512  tower health regen ×8.56, but tower
+0.438,0.375  w0.277  kills don't give cash
+0.533,0.400  w0.469  x12.84 cash per wave, but enemy
+0.233,0.406  w0.024  $
+0.212,0.408  w0.028  $
+0.389,0.463  w0.181  damage x2.s
+0.556,0.488  w0.514  Enemies speed -42.8%, but enemies
+0.552,0.565  w0.505  reduced, but ranged enemies damage
+0.518,0.589  w0.434  Ranged enemies attack distance
+0.405,0.641  w0.213  damage -50%
+0.551,0.665  w0.503  Enemies damage -53.5%, but tower
+0.335,0.719  w0.077  -90%
+0.512,0.742  w0.447  tower health regen and lifesteal
+0.500,0.775  w0.652  Select perks to never show up on perk choices
+0.499,0.827  w0.116  Ban Perks
+0.667,0.827  w0.108  Auto Pick
+0.331,0.828  w0.125  First Perks
+0.499,0.887  w0.159  PERKS
+0.183,0.982  w0.099  The Tower

@@ -944,7 +944,10 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 // The cards first, while the main menu shows: a look away from it, and then the rest.
                 if button.name == "BATTLE", cardsReadyFor != asked {
                     cardsReadyFor = asked
-                    if prepareCards(dissonant: asked == "usual" ? nil : asked) { continue }
+                    let kind = asked == "usual" ? nil : asked, cardsMoved = prepareCards(dissonant: kind)
+                    // Then its perks (PerkLoadout.swift): a tournament has none.
+                    let perksMoved = !options.tournament && preparePerks(dissonant: kind)
+                    if cardsMoved || perksMoved { continue }
                 }
                 if button.name == "BATTLE", options.tournament {
                     // A tournament, entered from the main menu: a run of the wrong kind is worse than none.

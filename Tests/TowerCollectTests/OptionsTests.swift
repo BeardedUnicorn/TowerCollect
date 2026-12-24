@@ -158,6 +158,8 @@ import Testing
         #expect(cards.cardPresetOnce == "Farm" && !cards.stats && !cards.gems)
         let dissonant = try parseOptions(["--dissonant-cards", "Attack"])
         #expect(dissonant.dissonantCardsOnce == "attack" && !dissonant.stats && !dissonant.gems)
+        let perks = try parseOptions(["--perks-set", "Dissonant Utility"])
+        #expect(perks.perksSetOnce == "Dissonant Utility" && !perks.stats && !perks.gems)
         #expect(refused("--dissonant-cards", "orbs") == "--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons")
         // --cards-probe looks at the Cards screen of a battle and exits; what it waits for is optional.
         #expect(try parseOptions(["--cards-probe"]).cardsProbe == .any)

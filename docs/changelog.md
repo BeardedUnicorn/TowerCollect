@@ -6,6 +6,11 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-24
+
+- **[driving.md](driving.md), "The perks of a preset".** Until 2026-12-24 the bans and the Auto Pick ranking were yours to set in the game, one of
+  each for every kind of battle: a Dissonant run was played with the farm's.
+
 ## 2026-12-23
 
 - **[development.md](development.md), "Versions".** Until 2026-12-23 the version was typed by hand into six files, for a release (0.1.0, 0.2.0): every

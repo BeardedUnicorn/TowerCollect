@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PresetsSaved } from '@towercollect/protocol/presets';
 import { PresetEditor, type PresetsDesk, type PresetsDraft } from './PresetEditor';
-import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, presetIn, setEntry, textOf, withGoal, type PresetFile } from './presetEdit';
+import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, perksOf, presetIn, setEntry, setPerks, textOf, withGoal, type PresetFile } from './presetEdit';
 
 afterEach(cleanup);
 
@@ -36,6 +36,35 @@ describe('the file', () => {
     expect(presetIn(copied, 'Night').cardPresets).toBeUndefined();
     expect(nameTaken(file, ' data ')).toMatch(/already/);
     expect(nameTaken(file, 'Night')).toBeNull();
+  });
+});
+
+describe('a preset\'s perks', () => {
+  it('are written without touching the rest, and go with the last of them', () => {
+    const ranked = setPerks(file, 'Farm', 'rank', ['Orbs +1']);
+    expect(presetIn(ranked, 'Farm')).toEqual({ ...presetIn(file, 'Farm'), perks: { rank: ['Orbs +1'] } });
+    expect(textOf(setPerks(ranked, 'Farm', 'rank', []))).toBe(text);
+    // (Two presets may be played with the same: a copy keeps them.)
+    expect(perksOf(presetIn(copyPreset(ranked, 'Farm', 'Night'), 'Night'), 'rank')).toEqual(['Orbs +1']);
+  });
+
+  it('are added, moved and taken out, each perk once, with what is past today\'s slots marked', async () => {
+    const desk = { ...aDesk(), read: vi.fn(async () => ({ text, stamp: 'before', stats, perks: ['Orbs +1', 'x1.15 Damage', 'x1.20 Max Health'], perkSlots: { ban: 1, rank: 1 }, capturing: false })) };
+    render(<Editor desk={desk} />);
+    const add = (list: string, perk: string) => fireEvent.change(screen.getByRole('combobox', { name: `add to: ${list}` }), { target: { value: perk } });
+    await screen.findByText(/bans and ranking stay as they are/);
+    add('Never offered', 'x1.15 Damage');
+    expect(within(screen.getByRole('combobox', { name: 'add to: Auto Pick, in this order' })).queryByRole('option', { name: 'x1.15 Damage' })).toBeNull();
+    add('Auto Pick, in this order', 'Orbs +1');
+    add('Auto Pick, in this order', 'x1.20 Max Health');
+    fireEvent.keyDown(screen.getByRole('button', { name: /^move x1\.20 Max Health/ }), { key: 'ArrowUp' });
+    const ranked = () => within(screen.getByRole('list', { name: 'Auto Pick, in this order' })).getAllByRole('listitem');
+    expect(ranked().map((row) => row.querySelector('.perk-name')!.textContent)).toEqual(['x1.20 Max Health', 'Orbs +1']);
+    expect(ranked().map((row) => row.classList.contains('past'))).toEqual([false, true]);
+    fireEvent.click(screen.getByRole('button', { name: 'take out x1.15 Damage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/^Saved\./);
+    expect(JSON.parse(desk.save.mock.calls[0][0]).Farm.perks).toEqual({ rank: ['x1.20 Max Health', 'Orbs +1'] });
   });
 });
 

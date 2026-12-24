@@ -8,7 +8,7 @@ import { triedOf, type PresetStat, type PresetsRead, type PresetsSaved, type Pre
 import { count, figure } from '../blocks/format';
 import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton } from '../ui';
 import { whenOf } from './clock';
-import { addEntry, changedPresets, copyPreset, entriesOf, fileOf, goalOf, levelOf, listOf, moveEntry, nameTaken, presetIn, presetNamesIn, removeEntry, removePreset, setEntry, setField, statNamed, statsOf, textOf, withField, withGoal, wrongWith, type Fields, type Goal, type Json, type PresetFile } from './presetEdit';
+import { addEntry, changedPresets, copyPreset, entriesOf, fileOf, goalOf, levelOf, listOf, moveEntry, nameTaken, perksOf, presetIn, presetNamesIn, removeEntry, removePreset, setEntry, setField, setPerks, statNamed, statsOf, textOf, withField, withGoal, wrongWith, type Fields, type Goal, type Json, type PerkList, type PresetFile } from './presetEdit';
 
 /// What the editor asks of the agent.
 export interface PresetsDesk {
@@ -67,14 +67,11 @@ function WordField({ value, label, onChange, none }: { value: string; label: str
   return <input className="number-field" aria-label={label} placeholder={none} value={typed} onChange={(event) => setTyped(event.target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') take(); }} />;
 }
 
-/// The buying list. An entry is dragged by its handle, moved by the arrow keys on it, or given another number.
-function BuyList({ entries, stats, wrongAt, onMove, onEntry, onAdd, onRemove }: {
-  entries: Fields[]; stats: PresetStat[]; wrongAt: { entry: number; why: string } | null;
-  onMove: (from: number, to: number) => void; onEntry: (at: number, entry: Fields) => void; onAdd: (at: number, entry: Fields) => void; onRemove: (at: number) => void;
-}) {
+/// A list whose rows are dragged by a handle, or moved by the arrow keys on it.
+function useRowDrag(count: number, onMove: (from: number, to: number) => void) {
   const list = useRef<HTMLOListElement>(null);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
-  const last = entries.length - 1;
+  const last = count - 1;
   const handles = () => list.current?.querySelectorAll<HTMLElement>('.handle');
   // The place under the pointer, by the rows as they lie; near the window's edge the page goes on under it.
   const over = (y: number) => {
@@ -121,17 +118,33 @@ function BuyList({ entries, stats, wrongAt, onMove, onEntry, onAdd, onRemove }: 
     onMove(at, to);
     requestAnimationFrame(() => handles()?.[to]?.focus());
   };
+  return {
+    list,
+    /// What a row looks like while one is dragged: the one held, and between which rows it would come down.
+    rowClass: (at: number) => (drag?.from === at ? 'dragged' : '') + (drag && drag.to === at && drag.from !== at ? (drag.to < drag.from ? ' before' : ' after') : ''),
+    handle: (at: number) => ({
+      type: 'button' as const, className: 'handle', title: 'Drag it to its place, or use ↑ and ↓',
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => begin(event, at), onPointerMove: moved, onPointerUp: end, onPointerCancel: () => setDrag(null),
+      onKeyDown: (event: KeyboardEvent) => keyed(event, at),
+    }),
+  };
+}
+
+/// The buying list. An entry is dragged by its handle, moved by the arrow keys on it, or given another number.
+function BuyList({ entries, stats, wrongAt, onMove, onEntry, onAdd, onRemove }: {
+  entries: Fields[]; stats: PresetStat[]; wrongAt: { entry: number; why: string } | null;
+  onMove: (from: number, to: number) => void; onEntry: (at: number, entry: Fields) => void; onAdd: (at: number, entry: Fields) => void; onRemove: (at: number) => void;
+}) {
+  const { list, rowClass, handle } = useRowDrag(entries.length, onMove);
   return (
     <ol className="buy-list" ref={list} aria-label="what is bought, in order">
       {entries.map((entry, at) => {
         const stat = statNamed(stats, entry.stat), goal = goalOf(entry), level = levelOf(entry);
         const name = stat?.name ?? String(entry.stat ?? '');
         const wrong = wrongAt?.entry === at + 1 ? sentence(wrongAt.why) : wrongWith(entry, stats);
-        // Between which rows it would come down.
-        const line = drag && drag.to === at && drag.from !== at ? (drag.to < drag.from ? ' before' : ' after') : '';
         return (
-          <li key={at} className={(drag?.from === at ? 'dragged' : '') + line + (wrong ? ' wrong' : '')}>
-            <button type="button" className="handle" aria-label={`move ${name}, ${at + 1} of ${entries.length}`} title="Drag it to its place, or use ↑ and ↓" onPointerDown={(event) => begin(event, at)} onPointerMove={moved} onPointerUp={end} onPointerCancel={() => setDrag(null)} onKeyDown={(event) => keyed(event, at)}><Icon name="grip" /></button>
+          <li key={at} className={rowClass(at) + (wrong ? ' wrong' : '')}>
+            <button {...handle(at)} aria-label={`move ${name}, ${at + 1} of ${entries.length}`}><Icon name="grip" /></button>
             <NumberField late label={`place of ${name}`} value={at + 1} min={1} max={entries.length} onChange={(to) => { if (to !== null && to - 1 !== at) onMove(at, to - 1); }} />
             <Pick label={`upgrade ${at + 1}`} value={name} wrong={!stat} onChange={(next) => {
               const other = statNamed(stats, next);
@@ -191,6 +204,53 @@ function Settings({ name, preset, cards, onField }: { name: string; preset: Fiel
         </ul>
       )}
       {typeof preset.notes === 'string' && preset.notes && <Fold label="Notes"><p className="note preset-notes">{preset.notes}</p></Fold>}
+    </Panel>
+  );
+}
+
+/// One of a preset's two lists of perks, the most wanted first. The rows past what the labs allow today stand under a
+/// line: the tool takes them up once a lab gives more.
+function PerkRows({ label, names, perks, taken, slots, past, onNames }: {
+  label: string; names: string[]; perks: string[];
+  /// Those in either list: a perk stands in one of them, once.
+  taken: string[]; slots?: number; past: string; onNames: (names: string[]) => void;
+}) {
+  const { list, rowClass, handle } = useRowDrag(names.length, (from, to) => {
+    const rest = names.filter((_, place) => place !== from);
+    onNames([...rest.slice(0, to), names[from], ...rest.slice(to)]);
+  });
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const free = perks.filter((each) => !taken.some((one) => same(one, each)));
+  return (
+    <div className="perk-set">
+      <h4>{label}{slots !== undefined && <small>{slots} today</small>}</h4>
+      {names.length > 0 && (
+        <ol className="buy-list perk-list" ref={list} aria-label={label}>
+          {names.map((name, at) => (
+            <li key={name} className={rowClass(at) + (slots !== undefined && at >= slots ? ' past' : '')} title={slots !== undefined && at >= slots ? past : undefined}>
+              <button {...handle(at)} aria-label={`move ${name}, ${at + 1} of ${names.length}`}><Icon name="grip" /></button>
+              <span className="place">{at + 1}</span>
+              <span className="perk-name">{name}</span>
+              <button type="button" className="icon-button" aria-label={`take out ${name}`} title="Take out" onClick={() => onNames(names.filter((_, place) => place !== at))}><Icon name="close" /></button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {free.length > 0 && <Pick label={`add to: ${label}`} value="" onChange={(next) => { if (next) onNames([...names, next]); }}><option value="">Add a perk…</option>{free.map((each) => <option key={each}>{each}</option>)}</Pick>}
+    </div>
+  );
+}
+
+/// The perks its battles are played with, set in the game before one starts.
+function Perks({ preset, perks, slots, onPerks }: { preset: Fields; perks: string[]; slots?: PresetsRead['perkSlots']; onPerks: (list: PerkList, names: string[]) => void }) {
+  const ban = perksOf(preset, 'ban'), rank = perksOf(preset, 'rank'), taken = [...ban, ...rank];
+  const why = (preset.perks as Fields | undefined)?.why;
+  return (
+    <Panel title="Perks">
+      <p className="note">{taken.length > 0 ? 'Set in the game at the main menu, before a battle starts.' : 'None named: the game\'s bans and ranking stay as they are.'}</p>
+      <PerkRows label="Never offered" names={ban} perks={perks} taken={taken} slots={slots?.ban} past="Banned once the Ban Perks lab gives another slot" onNames={(names) => onPerks('ban', names)} />
+      <PerkRows label="Auto Pick, in this order" names={rank} perks={perks} taken={taken} slots={slots?.rank} past="Ranked once the Auto Pick Ranking lab gives another slot" onNames={(names) => onPerks('rank', names)} />
+      {typeof why === 'string' && why && <Fold label="Why"><p className="note preset-notes">{why}</p></Fold>}
     </Panel>
   );
 }
@@ -343,6 +403,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
           </Panel>
           <div className="preset-side">
             <Settings name={name} preset={preset} cards={cards} onField={(key, value) => edit(setField(now, name, key, value))} />
+            {(read.perks || preset.perks) && <Perks preset={preset} perks={read.perks ?? []} slots={read.perkSlots} onPerks={(list, names) => edit(setPerks(now, name, list, names))} />}
             <TryIt key={name} stats={statsOf(preset, read.stats)} runs={runs} capturing={capturing} onTry={(run) => desk.try(textOf(now), name, run)} />
             {names.length > 1 && <ConfirmButton className="quiet" label={`Remove ${name}`} title={`Remove ${name}?`} question="The preset and its list go once you save. Runs with its cards then buy nothing, and a saved setup that names it goes by the cards." confirm="Remove it" tone="bad" onConfirm={() => edit(removePreset(now, name), names.find((each) => each !== name))} />}
           </div>

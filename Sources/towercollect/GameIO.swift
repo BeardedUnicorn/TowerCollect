@@ -38,6 +38,9 @@ enum TapPurpose: String, Sendable {
     case panel
     /// A card on the Cards screen, put into the preset in use or taken out of it (CardLoadout.swift).
     case card
+    /// A perk in the main menu's PERKS box: banned or let back, or its row moved in the ranking
+    /// (PerkLoadout.swift).
+    case perk
     /// The Workshop survey's taps, each allowed by its own verdict (WorkshopGuard.swift).
     case survey
     /// Buying a tournament ticket: gems are spent.

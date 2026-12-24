@@ -4,7 +4,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { PresetStat, PresetsRead, PresetsSaved, PresetTried } from '@towercollect/protocol/presets';
@@ -54,7 +54,7 @@ export class Presets {
   read(): PresetsRead {
     const missing = !existsSync(this.file);
     const text = readFileSync(missing ? `${this.parts.repo}/upgrade-presets.example.json` : this.file, 'utf8');
-    return { text, stamp: missing ? 'none' : stampOf(text), ...(missing ? { missing: true as const } : {}), stats: this.stats(), capturing: this.parts.capturing() };
+    return { text, stamp: missing ? 'none' : stampOf(text), ...(missing ? { missing: true as const } : {}), stats: this.stats(), ...this.perks(), capturing: this.parts.capturing() };
   }
 
   private stats(): PresetStat[] {
@@ -64,6 +64,38 @@ export class Presets {
     } catch {
       throw new Error('the table of upgrades (in-run-upgrades.json) is not there yet: ./capture writes it as it starts');
     }
+  }
+
+  /// The perks a preset may name, and how many of them the labs let be banned and ranked. Neither is needed to edit
+  /// a preset, so what cannot be read is left out.
+  private perks(): Pick<PresetsRead, 'perks' | 'perkSlots'> {
+    let perks: string[];
+    try {
+      perks = (JSON.parse(readFileSync(`${this.parts.repo}/perks.json`, 'utf8')) as { perks: Array<{ name: string }> }).perks.map((each) => each.name);
+    } catch {
+      return {};
+    }
+    const perkSlots = this.perkSlots();
+    return { perks, ...(perkSlots ? { perkSlots } : {}) };
+  }
+
+  /// By the lab levels in the newest export kept with a run: a run's folder and an export's name both begin with
+  /// when they were made. (Only the last few runs are looked through: some are kept without exports.)
+  private perkSlots(): PresetsRead['perkSlots'] {
+    const newest = (folder: string, name: RegExp) => { try { return readdirSync(folder).filter((each) => name.test(each)).sort().reverse(); } catch { return []; } };
+    for (const run of newest(this.parts.out, /^\d{4}-\d\d-\d\dT/).slice(0, 10)) {
+      const folder = `${this.parts.out}/${run}/exports`;
+      // ("b2-2026-…-rewrite.json": the battle's number, then the time.)
+      const [last] = newest(folder, /\.json$/).sort((a, b) => b.replace(/^b\d+-/, '').localeCompare(a.replace(/^b\d+-/, '')));
+      if (!last) continue;
+      try {
+        const labs = (JSON.parse(readFileSync(`${folder}/${last}`, 'utf8')) as { ResearchLevel?: number[] }).ResearchLevel;
+        // (The labs' places in the game's list, as in PerkLoadout.swift: Ban Perks, Auto Pick Ranking.)
+        const ban = labs?.[87], rank = labs?.[153];
+        if (typeof ban === 'number' && typeof rank === 'number') return { ban, rank };
+      } catch { /* an export cut short: an older run's does */ }
+    }
+    return undefined;
   }
 
   /// Runs the tool on presets that are not (yet) the player's: from a file of their own, in a folder of its own.

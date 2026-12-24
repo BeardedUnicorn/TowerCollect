@@ -69,6 +69,17 @@ export function nameTaken(file: PresetFile, name: string): string | null {
 
 export const listOf = (value: Json | undefined): string[] => (Array.isArray(value) ? value.filter((each): each is string => typeof each === 'string') : []);
 
+/// The perks a preset is played with (since 2026-12-24): those never offered, and the order Auto Pick takes them in.
+export type PerkList = 'ban' | 'rank';
+const perksIn = (preset: Fields): Fields => (isFields(preset.perks) ? preset.perks : {});
+export const perksOf = (preset: Fields, list: PerkList): string[] => listOf(perksIn(preset)[list]);
+/// One of the two lists changed. With both of them empty the field goes: the tool refuses a set that names no perk,
+/// and a preset without one leaves the game's perks as they are.
+export function setPerks(file: PresetFile, name: string, list: PerkList, names: string[]): PresetFile {
+  const preset = presetIn(file, name), next = withField(perksIn(preset), list, names.length > 0 ? names : undefined);
+  return setField(file, name, 'perks', next.ban === undefined && next.rank === undefined ? undefined : next);
+}
+
 /// How far an entry goes: to the highest, to a level, or by levels gained in the battle.
 export type Goal = 'max' | 'to' | 'gain';
 export const goalOf = (entry: Fields): Goal => (entry.gain !== undefined ? 'gain' : typeof entry.to === 'number' ? 'to' : 'max');

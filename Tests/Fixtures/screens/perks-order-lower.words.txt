@@ -1,0 +1,37 @@
+0.451,0.097  w0.291  x1.99 Health Regen
+0.804,0.101  w0.043  32
+0.394,0.138  w0.173  speed +50%
+0.514,0.161  w0.409  Boss health - 12.4%, but boss
+0.386,0.192  w0.157  force -70%
+0.801,0.207  w0.049  30
+0.520,0.215  w0.426  Lifesteal x2.68, but knockback
+0.413,0.245  w0.211  have x8 health
+0.804,0.260  w0.043  29
+0.529,0.267  w0.443  x1.61 tower damage, but bosses
+0.482,0.309  w0.348  x1.31 Defense Absolute
+0.798,0.313  w0.056  28
+0.408,0.361  w0.204  Interest x1.71
+0.803,0.366  w0.041  27
+0.496,0.402  w0.377  enemy kills don't give cash
+0.804,0.418  w0.043  26
+0.489,0.426  w0.364  x12.84 cash per wave, but
+0.451,0.455  w0.291  tower damage -50%
+0.804,0.471  w0.043  25
+0.512,0.480  w0.409  Enemies damage -53.5%, but
+0.525,0.519  w0.434  Spotlight damage bonus x1.5
+0.804,0.524  w0.043  24
+0.509,0.574  w0.398  Black Hole duration +12.0s
+0.804,0.577  w0.043  23
+0.503,0.626  w0.391  Chrono Field Duration +5s
+0.804,0.630  w0.043  22
+0.508,0.678  w0.400  Chain lightning damage x2
+0.804,0.682  w0.034  21
+0.488,0.733  w0.361  Extra set of inner mines
+0.803,0.735  w0.045  20
+0.499,0.775  w0.542  Select the order tor auto picking perks
+0.667,0.827  w0.108  Auto Pick
+0.499,0.827  w0.116  Ban Perks
+0.331,0.828  w0.125  First Perks
+0.795,0.885  w0.045  ×
+0.499,0.887  w0.159  PERKS
+0.182,0.982  w0.097  The Towel

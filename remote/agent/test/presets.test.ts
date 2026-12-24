@@ -46,6 +46,27 @@ test('a save writes the file, keeps the one before it, and says the new stamp', 
   assert.equal(kept(repo).length, 2);
 });
 
+test('the perks are named, with as many slots as the newest export\'s labs give, and are left out where not known', () => {
+  const { repo, presets } = aDesk();
+  assert.ok(!('perks' in presets.read()));
+  writeFileSync(`${repo}/perks.json`, JSON.stringify({ perks: [{ index: 0, name: 'x1.20 Max Health' }, { index: 7, name: 'Orbs +1' }] }));
+  assert.deepEqual([presets.read().perks, presets.read().perkSlots], [['x1.20 Max Health', 'Orbs +1'], undefined]);
+  const kept = (run: string, name: string, ban: number) => {
+    mkdirSync(`${repo}/out/${run}/exports`, { recursive: true });
+    const labs = Array.from({ length: 160 }, () => 0);
+    [labs[87], labs[153]] = [ban, 7];
+    writeFileSync(`${repo}/out/${run}/exports/${name}.json`, JSON.stringify({ ResearchLevel: labs }));
+  };
+  kept('2026-12-22T10-00-00', 'b1-2026-12-22T10-05-00-000-start', 1);
+  kept('2026-12-23T10-00-00', 'b2-2026-12-23T11-05-00-000-start', 2);
+  kept('2026-12-23T10-00-00', 'b10-2026-12-23T19-05-00-000-rewrite', 3);
+  kept('2026-12-23T10-00-00', 'b9-2026-12-23T18-05-00-000-rewrite', 2);
+  // (A run kept without exports, and a folder that is no run.)
+  mkdirSync(`${repo}/out/2026-12-24T10-00-00`);
+  mkdirSync(`${repo}/out/presets-backup`);
+  assert.deepEqual(presets.read().perkSlots, { ban: 3, rank: 7 });
+});
+
 test('a preset file changed elsewhere is not overwritten', async () => {
   const { repo, file, presets, asked } = aDesk();
   const { stamp } = presets.read();

@@ -232,11 +232,12 @@ func tap(_ point: CGPoint, wait: Double = 0.4, purpose: TapPurpose = .step) {
 
 /// A slow drag, as a finger would scroll a list: press, move in steps, hold so it does not fling, lift.
 /// (The steps, the time each takes and the hold before the lift can be given: a visit to the
-/// Utility section drags faster than this, and slows towards its end.)
-func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false, shortFirst: Bool = false) {
+/// Utility section drags faster than this, and slows towards its end. `purpose` is what is dragged when it is
+/// not a list.)
+func drag(from start: CGPoint, to end: CGPoint, settle: Double = 0.5, steps: Int = 14, step stepSeconds: Double = 0.03, hold: Double = 0.25, slowing: Bool = false, shortFirst: Bool = false, purpose: TapPurpose = .list) {
     if scriptedGame == nil { yieldToUser() }
     guard !stopRequested else { return }
-    recordTap("drag", at: start, to: end, purpose: .list)
+    recordTap("drag", at: start, to: end, purpose: purpose)
     // (A test's game has moved its list by now: there is no finger to wait for.)
     guard scriptedGame == nil else { return }
     var laps = Laps()
@@ -1169,8 +1170,9 @@ func restartBattle() -> Bool {
     // (A Dissonant run is started from the main menu: RETRY is not known to keep the kind.)
     // (So is one after a battle a card was swapped in: RETRY would start it on the swapped cards.)
     // (And so is the usual battle after a Dissonant run, its tier known or not.)
+    // (And one whose preset has other perks than the battle that ended: they are the main menu's to set.)
     let presets = presetsForNextBattle(tournamentHeld: held)
-    if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil {
+    if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil || perksDifferNow() {
         // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
         // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
         // tier's arrows first).

@@ -69,6 +69,8 @@ struct Options: Sendable {
     var workshopPresetOnce: String? = nil
     /// --dissonant-cards TAB: set the cards of a Dissonant run without that tab, and end.
     var dissonantCardsOnce: String? = nil
+    /// --perks-set PRESET: set an upgrade preset's bans and Auto Pick ranking, and end.
+    var perksSetOnce: String? = nil
     /// --cards-probe [boss|clear]: the Cards screen opened with a battle in hand, kept and closed, and end.
     var cardsProbe: BossWanted? = nil
     /// --card-swap "OUT,IN": one card taken out and another put in, with a battle in hand, and end.
@@ -334,6 +336,10 @@ func parseOptions(_ arguments: [String]) throws -> Options {
             let tab = try value(flag).lowercased()
             guard DissonantTab(rawValue: tab) != nil else { throw OptionError("--dissonant-cards takes the tab the run goes without: attack, defense, utility or weapons") }
             options.dissonantCardsOnce = tab
+        case "--perks-set":
+            let name = try value(flag).trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { throw OptionError("--perks-set needs the name of an upgrade preset") }
+            options.perksSetOnce = name
         case "--card-swap":
             let names = try value(flag).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             guard names.count == 2 else { throw OptionError("--card-swap takes two cards: the one to take out and the one to put in (\"Cash,Land Mine Stun\")") }
@@ -466,7 +472,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                                "--build-templates", "--build-stats-templates", "--gather-templates", "--capture-check", "--stats-survey", "--upgrades-probe",
                                "--info-survey", "--workshop-survey", "--workshop-read", "--upgrades-plan", "--upgrades-replay", "--upgrades-read", "--perks-probe", "--perks-read", "--heat-read", "--round-stats-read",
                                "--health-read", "--cash-read", "--coin-bonuses-read", "--health-learn", "--battle-watch", "--find-gem", "--find-demon",
-                               "--learn-survey", "--fold-names", "--mend", "--repair", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--workshop-preset", "--dissonant-cards", "--cards-probe", "--card-swap"]
+                               "--learn-survey", "--fold-names", "--mend", "--repair", "--prune", "--dry-run", "--history-json", "--summary-json", "--catalog-json", "--card-preset", "--workshop-preset", "--dissonant-cards", "--perks-set", "--cards-probe", "--card-swap"]
     if !given.contains("--no-stats"), given.isDisjoint(with: oneOff) {
         (options.stats, options.everyWave) = (true, true)
         // "Every wave", said in a run that drives the game: every wave filmed (Collection.swift).
@@ -503,7 +509,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     for flag in ["--auto-start", "--auto-restart"] where given.contains(flag) && options.noSetup {
         throw OptionError("\(flag) does not go with --no-setup: a battle the script starts has to be set up")
     }
-    for flag in ["--upgrade-presets"] where given.contains(flag) && options.upgrades == nil && options.upgradesPlan == nil && options.upgradesReplay == nil {
+    for flag in ["--upgrade-presets"] where given.contains(flag) && options.upgrades == nil && options.upgradesPlan == nil && options.upgradesReplay == nil && options.perksSetOnce == nil {
         throw OptionError("\(flag) goes with --upgrades, --upgrades-plan or --upgrades-replay")
     }
     if given.contains("--upgrade-taps"), options.upgrades == nil { throw OptionError("--upgrade-taps goes with --upgrades") }

@@ -241,6 +241,23 @@ Dissonant goes back to the card preset that was in use before (kept in
 in the app or by hand. (Since 2026-12-23 a tournament with cards of its own is gone back from in the same way.) A run started by hand has its upgrades by its kind, and its cards left alone.
 `./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
 
+**The perks of a preset** (since 2026-12-24, `PerkLoadout.swift`). A preset for any kind of battle may say which
+perks are never offered in it and in what order the game's Auto Pick takes the others:
+`"perks": { "ban": ["x1.80 Coins, but Tower Max Health -70%", ...], "rank": ["Perk Wave Requirement -20.00%", ...] }`.
+A perk is named as `perks.json` has it, or with your own figures as the game writes them. The game has one list of each for every battle, so the tool sets
+them at the main menu, after the cards, before each battle it starts from there: it opens PERKS, takes out the
+bans that are not wanted and puts in those that are, and drags the rows of Auto Pick into place. As many are used as
+the labs allow (Ban Perks, Auto Pick Ranking), counted on the screen: those further down each list wait for the next
+level. One the game does not list (a weapon's perk without the weapon) gives its place to the next. A list left out is left as the game has it,
+and so is everything with a preset that has no `"perks"`. First Perks and the Auto Pick Perks setting are never touched; with Auto Pick off the
+ranking does nothing, and the log says so.
+Which preset it is goes by the card preset in use, read off the Cards screen, or by the kind of a Dissonant run. What
+the game has is read off the PERKS box, not from the export, which may be from before you changed something; with nothing to change
+nothing is tapped in it. A battle by RETRY starts on the perks the last one had: where the export says they are not the
+preset's, the tool goes by HOME instead. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
+the same: it is said in the log, and in the `perksSet` event.
+`./capture --perks-set "Dissonant Utility"` sets those of that preset and starts nothing.
+
 A preset may also have one card swapped for another once Demon Mode has fired (`"afterDemonMode"`): see
 "A card swapped after Demon Mode".
 

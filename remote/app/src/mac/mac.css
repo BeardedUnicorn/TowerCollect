@@ -947,6 +947,15 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .number-field::placeholder { color: var(--text-3); }
 .buy-list li > .number-field:first-of-type { width: 48px; padding: 0 6px; text-align: center; color: var(--text-2); }
 .add-entry { align-self: flex-start; }
+/* A preset's perks: two short lists in the side column, whose names are whole. */
+.perk-set { display: flex; flex-direction: column; gap: var(--s-2); }
+.perk-set h4 { display: flex; justify-content: space-between; font-size: var(--fs-2); font-weight: 600; }
+.perk-set small { font: var(--t-small); color: var(--text-2); }
+.perk-list li { grid-template-columns: 28px 20px minmax(0, 1fr) 32px; padding: 4px 0; font-size: var(--fs-2); }
+.perk-list .place { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.perk-list li.past .perk-name { color: var(--text-3); }
+/* Where today's slots end. */
+.perk-list li:not(.past) + li.past { border-top: 2px dashed var(--line-2); }
 .also-for { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-3); }
 .also-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .also-chips .chip { height: 28px; padding: 0 10px; font-size: var(--fs-1); }

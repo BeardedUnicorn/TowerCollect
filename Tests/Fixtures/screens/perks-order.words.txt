@@ -1,0 +1,31 @@
+0.425,0.093  w0.234  Bounce Shot +2
+0.803,0.096  w0.037  12
+0.413,0.144  w0.211  x1.31 Damage
+0.802,0.148  w0.030  11
+0.360,0.186  w0.105  +5.70%
+0.802,0.202  w0.039  10
+0.501,0.210  w0.387  Free upgrade chance for all
+0.510,0.251  w0.404  The Dome Cooldown -20%
+0.802,0.254  w0.026  9
+0.536,0.293  w0.460  tower health regen and lifesteal -90%
+0.804,0.307  w0.026  8
+0.504,0.314  w0.394  Enemies have -53.5% health, but
+0.498,0.351  w0.252  7 Rankings Unlocked
+0.496,0.400  w0.372  Defense percent +4.56%
+0.434,0.453  w0.254  x1.3/ max health
+0.342,0.493  w0.069  +1.14
+0.801,0.509  w0.028  5
+0.510,0.517  w0.409  Increase max game speed by
+0.477,0.558  w0.340  x1.31 all coins bonuses
+0.262,0.561  w0.026  C
+0.804,0.562  w0.026  4
+0.494,0.610  w0.368  Golden tower bonus x1.5
+0.535,0.664  w0.460  Perk wave requirement -22.80%
+0.804,0.668  w0.026  2
+0.408,0.704  w0.205  health -70.0%
+0.492,0.728  w0.374  x1.93 coins, but tower max
+0.499,0.775  w0.542  Select the order tor auto picking perks
+0.667,0.827  w0.108  Auto Pick
+0.499,0.827  w0.116  Ban Perks
+0.331,0.828  w0.125  First Perks
+0.499,0.887  w0.159  PERKS

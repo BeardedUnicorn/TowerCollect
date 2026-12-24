@@ -216,6 +216,10 @@ function madeUpBuilds(): BuildStep[] {
   }));
 }
 
+const madeUpPerks = [
+  'x1.20 Max Health', 'x1.15 Damage', 'Orbs +1', 'Defense Percent +4.00%', 'Perk Wave Requirement -20.00%', 'Increase Max Game Speed by +1.00', 'Free Upgrade Chance for All +5.0%', 'Golden Tower Bonus x1.5',
+  'x1.80 Coins, but Tower Max Health -70%', 'Enemies Speed -40%, but Enemies Damage x2.5', 'Tower Health Regen x8.00, but Tower Max Health -60%', 'Enemies Damage -50%, but Tower Damage -50%', 'Enemies Have -50% Health, but Tower Health Regen and Lifesteal -90%',
+];
 /// Presets like a player's, and an agent that keeps a save as long as the page is open. It refuses a "Cash Bonus"
 /// gained by a thousand, to see a refusal; and tries a preset with figures of no battle's.
 let madeUpPresets = JSON.stringify({
@@ -230,7 +234,7 @@ let madeUpPresets = JSON.stringify({
     ],
   },
   Push: { freeHorizonWaves: 30, keepCash: '1.00M', bracketMinutes: 0.5, afterDemonMode: { out: 'Cash', in: 'Land Mine Stun', waves: 5 }, buy: [{ stat: 'Health', to: 'max' }, { stat: 'Defense Absolute', to: 'max' }, { stat: 'Damage', to: 'max' }] },
-  'Dissonant Attack': { dissonant: 'attack', freeHorizonWaves: 100, cards: { preset: 'DISSONANT', equip: ['Health', 'Extra Defense', 'Second Wind', 'Extra Orb', 'Plasma Cannon', 'Slow Aura'] }, buy: [{ stat: 'Health', gain: 50 }, { stat: 'Enemy Attack Level Skip', to: 60 }] },
+  'Dissonant Attack': { dissonant: 'attack', freeHorizonWaves: 100, cards: { preset: 'DISSONANT', equip: ['Health', 'Extra Defense', 'Second Wind', 'Extra Orb', 'Plasma Cannon', 'Slow Aura'] }, perks: { ban: [madeUpPerks[8], madeUpPerks[10], madeUpPerks[9]], rank: [4, 11, 3, 0, 2, 5, 6, 1].map((at) => madeUpPerks[at]), why: 'Orbs do the damage there, so half the tower\'s own is a small price for half the enemies\'.' }, buy: [{ stat: 'Health', gain: 50 }, { stat: 'Enemy Attack Level Skip', to: 60 }] },
 }, null, 2) + '\n';
 const madeUpStats: PresetStat[] = [
   ...[['Damage', 6000], ['Attack Speed', 99], ['Critical Chance', 79], ['Critical Factor', 150], ['Bounce Shot Range', 60], ['Super Crit Mult', 120]].map(([name, max]) => ({ name: name as string, tab: 'attack', max: max as number })),
@@ -239,7 +243,7 @@ const madeUpStats: PresetStat[] = [
 ];
 const soon = (ms: number) => new Promise((done) => setTimeout(done, ms));
 export const madeUpDesk = (capturing: boolean): PresetsDesk => ({
-  read: async () => ({ text: madeUpPresets, stamp: 'sample', stats: madeUpStats, capturing }),
+  read: async () => ({ text: madeUpPresets, stamp: 'sample', stats: madeUpStats, perks: madeUpPerks, perkSlots: { ban: 2, rank: 7 }, capturing }),
   save: async (text) => {
     await soon(400);
     const root = JSON.parse(text) as Record<string, { buy?: Array<{ stat: string; gain?: number }> }>;

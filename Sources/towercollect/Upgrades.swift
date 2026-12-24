@@ -396,6 +396,9 @@ struct GameExport: Sendable {
     /// Every lab's level, by its research index (`ResearchLevel`): the Interest and Max Interest
     /// labs are among them.
     var researchLevels: [Int] = []
+    /// The perks banned and the Auto Pick ranking, as they stand for the next battle. Nil from an
+    /// export that does not say.
+    var perkChoices: PerkChoices? = nil
     /// The utility tab's workshop enhancements (`EnhancementUtilityLevel`). The Cash one raises max
     /// interest, which the interest reserve does not count.
     var utilityEnhancements: [Int] = []
@@ -533,6 +536,7 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     if let levels = field(root, "CardLevel") as? [Any] { export.cardLevels = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let mastery = field(root, "CardMasteryUnlocked") as? [Any] { export.cardsMastery = mastery.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
+    export.perkChoices = perkChoicesOf(root, labs: export.researchLevels)
     if let levels = field(root, "EnhancementUtilityLevel") as? [Any] { export.utilityEnhancements = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let names = field(root, "WorkshopPresetName") as? [Any] {
         export.workshopPresetNames = names.map { ($0 as? String ?? "").trimmingCharacters(in: .whitespaces) }
@@ -834,6 +838,9 @@ struct UpgradePreset: Sendable, Equatable {
     var cards: CardSet? = nil
     /// The card swapped in its battles once Demon Mode has fired, when it says (CardSwap.swift).
     var afterDemonMode: CardSwapOrder? = nil
+    /// The perks never offered in its battles and the order the game picks them in, when it says
+    /// (PerkLoadout.swift).
+    var perks: PerkSet? = nil
     /// Other card presets this one is also bought by under "auto", beside the one of its own name.
     var cardPresets: [String] = []
     /// How far ahead free upgrades are counted on: levels a stat is expected to get free within
@@ -869,15 +876,15 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "cards", "afterDemonMode", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "cards", "afterDemonMode", "perks", "notes", "why"]
 private let presetEntryKeys: Set<String> = ["stat", "to", "gain", "brackets", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
 }
 
-/// `cards` is the game's cards by name, to refuse one that is not there; nil (cards.json is
-/// missing), they are taken as written.
-func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil) throws -> [String: UpgradePreset] {
+/// `cards` is the game's cards by name and `perks` its perks, to refuse one that is not there; nil
+/// (cards.json or perks.json is missing), they are taken as written.
+func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, perks: PerkCatalog? = nil) throws -> [String: UpgradePreset] {
     let parsed: Any
     do {
         parsed = try JSONSerialization.jsonObject(with: data)
@@ -934,6 +941,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil) 
             preset.cards = try parseCardSet(set, preset: name, dissonant: preset.dissonant != nil, catalog: cards)
         }
         if let swap = body["afterDemonMode"] { preset.afterDemonMode = try parseCardSwap(swap, preset: name, catalog: cards) }
+        if let set = body["perks"] { preset.perks = try parsePerkSet(set, preset: name, catalog: perks) }
         for answering in preset.dissonant == nil ? [name] + preset.cardPresets : [] {
             let key = presetNameKey(answering)
             if let other = claimed[key], other != name {
@@ -1007,6 +1015,33 @@ private func parseCardSet(_ value: Any, preset name: String, dissonant: Bool, ca
     return CardSet(preset: into, equip: cards)
 }
 
+/// A preset's "perks": { "ban": ["x1.80 Coins, but Tower Max Health -70%", ...], "rank": [...] }.
+/// A perk is named as the catalog has it; the game's own figures ("x1.82 coins") do as well.
+private func parsePerkSet(_ value: Any, preset name: String, catalog: PerkCatalog?) throws -> PerkSet {
+    guard let body = value as? [String: Any], unknownKeys(body, known: ["ban", "rank", "notes", "why"]).isEmpty,
+          body["ban"] == nil || body["ban"] is [String], body["rank"] == nil || body["rank"] is [String] else {
+        throw UpgradeError("preset \(name): perks has the perks never offered (\"ban\") and the order they are picked in (\"rank\"), each a list of names")
+    }
+    var seen: [String: String] = [:]
+    func read(_ key: String) throws -> [String] {
+        try (body[key] as? [String] ?? []).map { said in
+            var perk = said.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let catalog = catalog {
+                guard let known = catalog.match(perk).perk else { throw UpgradeError("preset \(name): no perk is called \"\(perk)\"") }
+                perk = known.name
+            }
+            if let other = seen[presetNameKey(perk)] {
+                throw UpgradeError("preset \(name): the perk \(perk) is " + (other == key ? "there twice" : "both banned and ranked"))
+            }
+            seen[presetNameKey(perk)] = key
+            return perk
+        }
+    }
+    let set = PerkSet(ban: try read("ban"), rank: try read("rank"))
+    guard !set.ban.isEmpty || !set.rank.isEmpty else { throw UpgradeError("preset \(name): perks names no perk: leave it out to leave the game's as they are") }
+    return set
+}
+
 /// "afterDemonMode": the card taken out, the card put in, and how many waves after Demon Mode.
 private func parseCardSwap(_ value: Any, preset name: String, catalog: CardCatalog?) throws -> CardSwapOrder {
     guard let body = value as? [String: Any], unknownKeys(body, known: ["out", "in", "waves", "notes", "why"]).isEmpty,
@@ -1031,7 +1066,7 @@ func loadPresets(_ path: String = upgradePresetsPath, table: UpgradeTable) throw
     guard let data = FileManager.default.contents(atPath: path) else {
         throw UpgradeError("\(path) is missing. upgrade-presets.example.json beside it shows the form.")
     }
-    return try parsePresets(data, table: table, cards: cardCatalog)
+    return try parsePresets(data, table: table, cards: cardCatalog, perks: try? loadPerkCatalog())
 }
 
 /// Whether `--upgrades` left the choice to the card preset in use.

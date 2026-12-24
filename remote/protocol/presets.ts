@@ -12,6 +12,10 @@ export interface PresetsRead {
   stamp: string;
   missing?: true;
   stats: PresetStat[];
+  /// The game's perks by name (perks.json), for a preset's bans and ranking. None where the table is not there yet.
+  perks?: string[];
+  /// How many of them the labs let be banned and ranked, by the newest export kept with a run.
+  perkSlots?: { ban: number; rank: number };
   /// A capture is running: it goes on with the presets it was started with, and no past battle is played again beside it.
   capturing: boolean;
 }

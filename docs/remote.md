@@ -325,7 +325,8 @@ back again (each once an outage, however often the tool is started again inside 
 
 **The upgrade presets' editor** (Start, Edit upgrade presets; since 2026-12-21; the Mac alone). `upgrade-presets.json` without a text editor: each
 preset's buying list, put in order by its handle, by the arrow keys on it or by a number typed in; what is bought and how far (to a level, levels
-gained, to the highest) and from which wave; the reason noted beside it; and the preset's own settings. A preset can be copied and taken out. What the
+gained, to the highest) and from which wave; the reason noted beside it; and the preset's own settings. Since 2026-12-24 its perks too: those never offered and Auto Pick's order,
+dragged into place, with a line where the slots of today's labs end (by the newest export kept with a run). A preset can be copied and taken out. What the
 editor does not know (the cards of a Dissonant run, a card swapped after Demon Mode, notes) is said and written back as it was.
 - **Save** has the tool read the whole new file first (`--upgrades-plan`, which taps nothing). What it refuses is not saved, and its reason stands at the entry it
   is about. The file as it was goes to `out/presets-backup/`, and the new one takes its place in one step. A file changed by

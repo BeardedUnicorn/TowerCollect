@@ -1,0 +1,16 @@
+0.434,0.122  w0.271  x1.99 Health Regen
+0.395,0.210  w0.192  x1.31 Damage
+0.417,0.299  w0.237  x1.37 max health
+0.500,0.368  w0.217  Available Perks
+0.502,0.445  w0.179  Empty Slot
+0.555,0.539  w0.305  enemies damage x2.5
+0.556,0.565  w0.389  Enemies speed -42.8%, but
+0.554,0.647  w0.338  tower max health -60%
+0.555,0.671  w0.422  tower health regen x8.56, but
+0.499,0.735  w0.206  Selected Perks
+0.500,0.775  w0.652  Select perks to never show up on perk choices
+0.667,0.827  w0.108  Auto Pick
+0.499,0.827  w0.116  Ban Perks
+0.331,0.828  w0.125  First Perks
+0.499,0.887  w0.159  PERKS
+0.187,0.981  w0.095  ne rower
