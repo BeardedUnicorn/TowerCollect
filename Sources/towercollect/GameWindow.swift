@@ -834,7 +834,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     var waiting = false
     var nextStart = Date()
     var unfoldTries = 0
-    var tournamentSteps = 0, homeTaps = 0
+    var tournamentSteps = 0, homeTaps = 0, waysHome = 0
     // The battle the cards have been set for: once for each kind asked for while one is waited for.
     var cardsReadyFor: String? = nil
     var boxesClosed = 0
@@ -955,6 +955,20 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
                 tap(way.point, wait: 1.5, purpose: way.purpose)
+                continue
+            }
+            // Another tab of the game, a page or a box over one, with a battle to be started: by the way every
+            // other start goes to the Battle tab (`goToHomeTab`; since 2026-12-24). Until then nothing was done
+            // from here: the capture waited ten minutes, and ended with a word about the game's speed. (A page
+            // opened from a battle's menu goes back to its battle, which the next look finds.)
+            if button == nil, options.autoStart, waysHome < 2, case .home = seen.screen {
+                waysHome += 1
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                let from = seen.screen.name
+                if let why = goToHomeTab(.battle).why, !stopRequested {
+                    print(timePrefix(stamp()) + warning("The main menu was not reached from \(from): \(why). A battle is waited for."))
+                }
                 continue
             }
             if let button = button {

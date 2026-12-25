@@ -644,6 +644,36 @@ extension SharedStateTests {
         #expect(remoteEvent("battleEnded", [:], title: "Tier7-Wave743")?.tier == 7)
     }
 
+    // Started with the game on another tab: the Battle tab first, and then its BATTLE.
+    @Test func aBattleAskedForIsStartedFromAnotherTabByWayOfTheBattleTab() throws {
+        let was = options
+        defer { options = was; recogniser.replace() }
+        var asked = Options()
+        (asked.autoStart, asked.stats) = (true, true)
+        options = asked
+        let text = try String(contentsOfFile: "\(testFixtures)/screens/labs.words.txt", encoding: .utf8)
+        let labs: [(String, Double, Double)] = text.split(separator: "\n").compactMap { line in
+            guard let m = firstMatch(#"^(\d\.\d+),(\d\.\d+)  w(\d\.\d+)  (.+)$"#, in: String(line)), let x = Double(m[1]), let y = Double(m[2]) else { return nil }
+            return (m[4], x, y)
+        }
+        guard case .home(.tab) = look(labs).screen else { Issue.record("the kept Labs screen is no tab: \(look(labs).screen.name)"); return }
+        final class Game: @unchecked Sendable { var at = 0 }
+        let game = Game()
+        let panel = try screen("upgrade-panel-attack.png")
+        let shows = [look(labs), look(menu), panel]
+        recogniser.replace { image, region, level, onCPU in
+            image.width > 1 ? try recogniserWords(image, region: region, level: level, onCPU: onCPU) : shows[min(game.at, 1)].words
+        }
+        let run = withScriptedGame(ScriptedGame(rule: { tap in
+            // The bar's tap leaves the tab for the main menu, and BATTLE the menu for the battle.
+            if let tap = tap, (game.at == 0 && tap.purpose == .menu) || (game.at == 1 && tap.purpose == .start) { game.at += 1 }
+            return shows[game.at]
+        })) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }
+        #expect(game.at == 2)
+        #expect(run.taps.first?.purpose == .menu && run.taps.first?.down == HomeTab.barDown)
+        #expect(run.taps.filter { $0.purpose == .start }.count == 1)
+    }
+
     @Test func whatOnlyTheMainMenuStartsIsKnownFromTheOptions() {
         func asked(_ set: (inout Options) -> Void) -> Bool { var given = Options(); given.autoStart = true; set(&given); return battleAskedForByTheMenu(given) }
         #expect(asked { $0.tier = 11 } && asked { $0.dissonant = "attack" } && asked { $0.tournament = true })
