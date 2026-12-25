@@ -1065,7 +1065,10 @@ export class Agent {
         if (tool.mode === 'browse') return;
         const { type: _type, ...catalog } = message;
         const upgradePresets = catalog.upgradePresets.length > 0 ? catalog.upgradePresets : this.machine.presets();
-        const known = filled({ ...catalog, upgradePresets });
+        const known: Partial<Catalog> = filled({ ...catalog, upgradePresets });
+        // The last preset with perks gone from the file: the list kept is taken away, not left as it was. (A tool
+        // that names no preset has not read the file yet, and takes nothing away.)
+        if (catalog.upgradePresets.length > 0 && catalog.upgradePresetPerks?.length === 0) known.upgradePresetPerks = null;
         if (Object.keys(known).length > 0) {
           // What the export said is no longer what is told: read again, it is told again.
           this.exportTold = '';

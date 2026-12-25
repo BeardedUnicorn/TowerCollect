@@ -64,6 +64,10 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     /// The tab the Dissonant run in hand goes without ("on" when not known), or nil for a usual battle.
     var dissonant: String? = nil
     var upgradePreset: String? = nil
+    /// Why that upgrade preset, or none ("the card preset in use is Farm"), in the tool's own words; and how
+    /// the setting of a preset's perks last went (since 2026-12-25).
+    var upgradePresetWhy: String? = nil
+    var perksSet: RemotePerksSet? = nil
     var gemsGained: Int? = nil
     /// What the battle in hand has earned so far: its coins as the game writes them
     /// ("544.82M") and as a number, and its cells.
@@ -97,6 +101,22 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var buying = false
 }
 
+/// How the perks of an upgrade preset were last set at the main menu (`setPerks(of:)`): whose they were,
+/// whether the bans and the ranking were all as asked after, and why not.
+struct RemotePerksSet: Codable, Sendable, Equatable {
+    var preset: String
+    var done: Bool
+    var why: String? = nil
+}
+
+/// The perks an upgrade preset is played with: those never offered, and the order Auto Pick takes them in.
+/// (A list with each preset's name in it, not a table by name: the phones' database refuses some names as keys.)
+struct RemotePerks: Codable, Sendable, Equatable {
+    var preset: String
+    var ban: [String] = []
+    var rank: [String] = []
+}
+
 struct RemoteStatusLine: Codable, Sendable, Equatable {
     var type = "remoteStatus"
     var status: RemoteStatus
@@ -111,6 +131,9 @@ struct RemoteCatalog: Codable, Sendable, Equatable {
     var workshopPresets: [String] = []
     var workshopPreset: String? = nil
     var upgradePresets: [String] = []
+    /// The perks of each upgrade preset that says any, by the preset's name (since 2026-12-25). Here and not
+    /// in the status: the names are long, and the status is sent with every wave.
+    var upgradePresetPerks: [RemotePerks] = []
     var tier: Int? = nil
     /// The account's tournaments, from the game's export.
     var tournament: RemoteTournament? = nil
@@ -234,6 +257,11 @@ struct RemoteTerminalFrame<Frame: Encodable>: Encodable {
 
 // MARK: - What the capture thread knows and the model does not
 
+/// The perks of the presets that say any, as the apps are told them.
+func remotePerks(of presets: [String: UpgradePreset]) -> [RemotePerks] {
+    presets.keys.sorted().compactMap { name in presets[name]?.perks.map { RemotePerks(preset: name, ban: $0.ban, rank: $0.rank) } }
+}
+
 /// What the thread that works the game hands over for a phone to be told: the presets in use
 /// and to choose from, and what the run was asked to do. The capture thread writes, the main
 /// thread reads.
@@ -247,7 +275,11 @@ struct RemoteFacts: Sendable, Equatable {
     var workshopPresetNext: String? = nil
     var workshopPresets: [String] = []
     var upgradePreset: String? = nil
+    var upgradePresetWhy: String? = nil
     var upgradePresets: [String] = []
+    var upgradePresetPerks: [RemotePerks] = []
+    /// The last setting of a preset's perks (`setPerks(of:)`).
+    var perksSet: RemotePerksSet? = nil
     var autoRestart = false
     var tournament = false
     /// A tournament battle's league, heat and rank (`RemoteStatus`), and the account's tournaments (`RemoteCatalog`).
@@ -384,6 +416,8 @@ extension CaptureModel {
             said.cellsEarned = summary.cellsAmount
         }
         said.upgradePreset = facts.upgradePreset
+        said.upgradePresetWhy = facts.upgradePresetWhy
+        said.perksSet = facts.perksSet
         said.gemsGained = replaying ? nil : gemsGained
         said.tournament = facts.tournament
         if facts.tournament {

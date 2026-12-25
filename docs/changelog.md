@@ -6,6 +6,12 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-25
+
+- **[remote.md](remote.md), "The Mac app".** Until 2026-12-25 the run's controls gave the upgrade preset by its name alone, on the Mac
+  and on the phone: why it was the one in use, which perks it bans and ranks, and whether the tool had set them, were only in the log
+  and in the `upgradePreset` and `perksSet` events.
+
 ## 2026-12-24
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-24, out of a tournament, every wave's cycle was made

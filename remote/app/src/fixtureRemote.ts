@@ -19,7 +19,7 @@ let sent = 0;
 const madeUp: RemoteStatus = {
   v: 1, mode: 'capture', state: 'capturing', folder: 'out/play320', startedAt: now - 2564_000, updatedAt: now,
   tier: 1, wave: 320, battle: 2, cashText: '$1.25M', coinsText: '48.2K', coinsPerHour: 446.51e6, wavesPerHour: 450,
-  gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', workshopPreset: 'Farm', upgradePreset: 'Farming', gemsGained: 5, tournament: false,
+  gameSpeed: 5, autoRestart: true, cardPreset: 'Farming', workshopPreset: 'Farm', upgradePreset: 'Farming', upgradePresetWhy: 'the card preset in use is Farming', perksSet: { preset: 'Farming', done: true }, gemsGained: 5, tournament: false,
   recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, gems: true, demon: true, buying: true, dissonant: 'Utility', coinsEarnedText: '544.82M', coinsEarned: 544.82e6, cellsEarned: 240,
 };
 
@@ -33,6 +33,7 @@ const madeUpWidget: WidgetSummary = {
 
 const madeUpCatalog: Catalog = {
   cardPresets: ['Farming', 'Tournament', 'Milestones'], cardPreset: 'Farming', workshopPresets: ['Farm', 'Dissonant'], workshopPreset: 'Farm', upgradePresets: ['Farming', 'Push', 'No attack'], tier: 1, updatedAt: now,
+  upgradePresetPerks: [{ preset: 'Farming', ban: ['x1.80 Coins, but Tower Max Health -70%', "x12.00 Cash Per Wave, but Enemy Kills Don't Give Cash"], rank: ['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses', 'Golden Tower Bonus x1.5', 'Increase Max Game Speed by +1.00'] }],
   dissonantPresets: { attack: { upgrades: 'No attack', cards: { in: 'Milestones', equip: ['Health', 'Extra Defense', 'Recovery Package Chance', 'Second Wind', 'Demon Mode', 'Extra Orb', 'Plasma Cannon', 'Slow Aura', 'Wave Skip'] } } },
   tournament: { league: 'Gold', highestLeague: 'Gold', joined: false, results: [{ number: 323, date: '2026-12-05T00:00:00.000Z', league: 'Gold', wave: 771, rank: 7 }, { number: 324, date: '2026-12-09T00:00:00.000Z', league: 'Gold', wave: 702, rank: 9 }] },
   // (As a tool of today says it: Start's tournament can be looked at here. A tool that has not said so is a test's.)

@@ -255,13 +255,15 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             var facts = RemoteFacts()
             (facts.driving, facts.autoRestart, facts.gems, facts.demon, facts.buying) = (true, true, true, true, true)
             (facts.cardPreset, facts.cardPresets, facts.upgradePresets) = ("Farm", ["Farm", "Push"], ["Farm"])
+            (facts.upgradePreset, facts.upgradePresetWhy, facts.perksSet) = ("Farm", "the card preset in use is Farm", RemotePerksSet(preset: "Farm", done: true))
+            facts.upgradePresetPerks = [RemotePerks(preset: "Farm", ban: ["x1.80 Coins, but Tower Max Health -70%"], rank: ["Perk Wave Requirement -20.00%", "x1.15 All Coin Bonuses"])]
             (facts.workshopPreset, facts.workshopPresetNext, facts.workshopPresets) = ("Farm", "Dissonant", ["Farm", "Dissonant"])
             let at = Date(timeIntervalSince1970: 1_800_002_560)
             var said = Data()
             said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320", version: "0.2.7", commit: "a5ced3c"))
             said += dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts)))
             said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, workshopPresets: facts.workshopPresets,
-                                                workshopPreset: facts.workshopPreset, upgradePresets: facts.upgradePresets, tier: 1))
+                                                workshopPreset: facts.workshopPreset, upgradePresets: facts.upgradePresets, upgradePresetPerks: facts.upgradePresetPerks, tier: 1))
             for (kind, fields) in [("workshopPreset", ["to": "Dissonant", "by": "remote", "battle": 1] as [String: Any]), ("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]), ("slept", ["seconds": 3960.0]),
                                    ("startCheck", ["warnings": ["The game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
                 if let event = remoteEvent(kind, fields, title: "Tier1-Wave320", at: at) { said += dashboardLine(RemoteEventLine(event: event)) }

@@ -175,7 +175,9 @@ button.setting { width: 100%; text-align: left; }
 /* Something kept closed until it is wanted */
 .setting .value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold > .setting > div:first-child { flex: 1 1 auto; min-width: 40%; }
-.fold > .setting .value { flex: 0 1 auto; margin-left: auto; }
+/* A long hint gives way before the value does: under "Upgrades" the preset's name was cut to "Farmi…" beside
+   the reason for it (2026-12-25). The name still has its ellipsis at six tenths of the row. */
+.fold > .setting .value { flex: 0 0 auto; max-width: 60%; margin-left: auto; }
 .fold > .setting .value svg { transition: transform 0.15s; }
 .fold.open > .setting .value svg { transform: rotate(180deg); }
 .fold-body { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-2); }
@@ -347,6 +349,11 @@ button.setting { width: 100%; text-align: left; }
 
 /* Presets */
 .choices { display: flex; flex-direction: column; gap: 6px; }
+/* A preset's perks under the run's controls: the bans, and the ranking by its number. */
+.perk-list { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2); }
+.perk-list b { color: var(--text-2); font-weight: 600; }
+.perk-list ul, .perk-list ol { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; }
+.perk-list li { overflow-wrap: anywhere; }
 .choices button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface-2);
   font: 500 var(--fs-3) var(--ui); text-align: left; }
 .choices button > i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-3); flex: none; display: grid; place-items: center; }

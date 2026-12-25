@@ -297,7 +297,9 @@ rules' change takes effect when they are deployed (`firebase deploy --only datab
 
 **The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
 in full. The run shown and a list of the others; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
-(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first); the Overview, every view
+(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first; under Upgrades, since 2026-12-25, why that
+upgrade preset is the one in use, and a Perks row with the perks it bans and ranks and how the tool's setting of them went, as the
+phone's Live has them under More controls: `upgradePresetWhy` and `perksSet` in the status, `upgradePresetPerks` in the catalog); the Overview, every view
 of the seven groups and each view's own graphs; a wave's table (`d`); LAST WAVES and EVENTS; the run's
 log with its filter and the agent's, in a drawer (`l`). With the agent not reached it says so, and that a capture's state is not known, and
 keeps the last figures, dimmed, with when they were heard. The keys are the ones the terminal dashboard had

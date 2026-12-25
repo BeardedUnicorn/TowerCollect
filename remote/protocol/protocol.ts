@@ -145,6 +145,11 @@ export interface RemoteStatus {
   /// The tab the Dissonant run in hand goes without ("Utility"; "on" when not known), or null for a usual battle.
   dissonant?: string | null;
   upgradePreset?: string | null;
+  /// Why that upgrade preset, or none, in the tool's words ("the card preset in use is Farm"), and how the
+  /// perks of a preset were last set at the main menu (since 2026-12-25; absent from an older tool, and
+  /// `perksSet` until the tool has set any).
+  upgradePresetWhy?: string | null;
+  perksSet?: PerksSet | null;
   gemsGained?: number | null;
   /// The coins the battle in hand has earned so far, as the game writes them ("544.82M") and as a number.
   coinsEarnedText?: string | null;
@@ -204,6 +209,12 @@ export interface RemoteEvent {
   by?: string | null;
 }
 
+/// How the perks of an upgrade preset were last set: whose, whether all were as asked after, and why not.
+export interface PerksSet { preset: string; done: boolean; why?: string | null }
+/// The perks an upgrade preset is played with: those never offered, and the order Auto Pick takes them in.
+/// Either list may be absent (the database keeps no empty one).
+export interface PresetPerks { preset: string; ban?: string[]; rank?: string[] }
+
 /// tc/catalog. Only what is known is written, and the database keeps no null and no empty list:
 /// each may be absent.
 export interface Catalog {
@@ -213,6 +224,8 @@ export interface Catalog {
   workshopPresets?: string[];
   workshopPreset?: string | null;
   upgradePresets?: string[];
+  /// The perks of each upgrade preset that says any (since 2026-12-25). Absent where none does.
+  upgradePresetPerks?: PresetPerks[] | null;
   /// What each kind of Dissonant run is bought for by and played with, by the tab it goes without
   /// (upgrade-presets.json). Absent where no preset is for one.
   dissonantPresets?: DissonantPresets | null;
@@ -761,7 +774,7 @@ export interface SocketEvent { type: 'event'; event: RemoteEvent }
 /// From towercollect: what became of a command.
 export interface SocketReply { type: 'reply'; id: string; state: CommandState; message?: string }
 /// From towercollect: the catalog's part it knows (the card presets, the upgrade presets).
-export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; workshopPresets?: string[]; workshopPreset?: string | null; upgradePresets: string[]; tier?: number | null; tournament?: TournamentStanding | null; tournamentEntry?: boolean }
+export interface SocketCatalog { type: 'catalog'; cardPresets: string[]; cardPreset?: string | null; workshopPresets?: string[]; workshopPreset?: string | null; upgradePresets: string[]; upgradePresetPerks?: PresetPerks[]; tier?: number | null; tournament?: TournamentStanding | null; tournamentEntry?: boolean }
 /// From towercollect: a dashboard frame for the remote viewer ("hello", "status", "panels",
 /// "view", "detail"), as the dashboard is sent them.
 export type SocketFrame = DashHello | DashStatus | DashPanels | DashViewFrame | DashDetail;
@@ -922,7 +935,7 @@ export type ToMac =
 // these shapes do not have fails there. Each list is held to its shape by the compiler: a name
 // that is no field of it, or a field left out of the list, does not compile.
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
-export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
+export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
 export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds', 'by'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;

@@ -306,7 +306,9 @@ final class UpgradeState: @unchecked Sendable {
                 }
             }
             $0.upgradePreset = chosen.preset?.name
+            $0.upgradePresetWhy = chosen.why
             $0.upgradePresets = names
+            $0.upgradePresetPerks = remotePerks(of: presets)
         }
         let changed = chosen.preset?.name != preset?.name || (chosen.preset == nil && chosen.why != presetWhy)
         guard changed else { return }

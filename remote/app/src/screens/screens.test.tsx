@@ -186,6 +186,48 @@ test('what the tool does in the game is switched while it runs, and what the nex
   expect((sent[0][1] as { without?: string[] }).without).toEqual(['gems', 'demon']);
 });
 
+test('under Upgrades the run says why its preset, and the perks that preset is played with and how they were set', () => {
+  const perks = [{ preset: 'Farm', ban: ['x1.80 Coins, but Tower Max Health -70%'], rank: ['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses'] }, { preset: 'Push', rank: ['x1.15 Damage'] }];
+  const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: ['Farm', 'Push', 'Plain'], upgradePresetPerks: perks, tier: 7, updatedAt: now };
+  const doing = { ...status, gems: true, demon: true, buying: true, upgradePreset: 'Farm', upgradePresetWhy: 'the card preset in use is Farm' };
+  const row = () => screen.getByRole('button', { name: /^Perks/ }).textContent;
+  const farm = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: true } }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(screen.getByRole('button', { name: /^Upgrades/ }).textContent).toContain('The card preset in use is Farm');
+  expect(row()).toContain('1 banned, 2 ranked');
+  expect(row()).toContain('Set as the preset has them');
+  // Closed, the lists are not drawn; open, the ranking is in the preset's order.
+  expect(document.querySelector('.perk-list')).toBeNull();
+  unfold(/^Perks/);
+  expect([...document.querySelectorAll('.perk-list ul li')].map((each) => each.textContent)).toEqual(['x1.80 Coins, but Tower Max Health -70%']);
+  expect([...document.querySelectorAll('.perk-list ol li')].map((each) => each.textContent)).toEqual(['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses']);
+  farm.unmount();
+
+  // What could not all be set is said with its reason.
+  const failed = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: false, why: 'the Auto Pick tab did not open' } }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(row()).toContain('Not all set: the Auto Pick tab did not open');
+  failed.unmount();
+
+  // A setting of another preset's perks says nothing of this one's, and a list the database left out is none.
+  const other = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, upgradePreset: 'Push', perksSet: { preset: 'Farm', done: true } }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(row()).toContain('1 ranked');
+  expect(row()).toContain('Not set by the tool in this run');
+  other.unmount();
+
+  // A preset that names no perks leaves the game's as they are.
+  const plain = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, upgradePreset: 'Plain' }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(row()).toContain('as the game has them');
+  expect(row()).toContain('Plain names no perks');
+  plain.unmount();
+
+  // With no preset to buy by, or a tool from before 2026-12-25, there is no such row.
+  const none = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, upgradePreset: null, upgradePresetWhy: 'the export does not say which card preset is in use' }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(screen.queryByRole('button', { name: /^Perks/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Upgrades/ }).textContent).toContain('The export does not say which card preset is in use');
+  none.unmount();
+  render(<RemoteContext.Provider value={remote({ agent, status: { ...status, upgradePreset: 'Farm' }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(screen.queryByRole('button', { name: /^Perks/ })).toBeNull();
+});
+
 test('a run that only watches, or a tool too old to say, is not switched', () => {
   const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
   const watching = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, driving: false, gems: false, demon: false, buying: false }, catalog })}><RunDoes /></RemoteContext.Provider>);

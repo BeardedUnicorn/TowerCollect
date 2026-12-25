@@ -279,7 +279,9 @@ Which preset it is goes by the card preset in use, read off the Cards screen, or
 the game has is read off the PERKS box, not from the export, which may be from before you changed something; with nothing to change
 nothing is tapped in it. A battle by RETRY starts on the perks the last one had: where the export says they are not the
 preset's, the tool goes by HOME instead. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
-the same: it is said in the log, and in the `perksSet` event.
+the same: it is said in the log, and in the `perksSet` event. Since 2026-12-25 the apps show it too, under Upgrades among the run's
+controls: the perks of the preset in use, and whether they were set as it has them, not all of them (with the reason), or not by the
+tool in this run ([remote.md](remote.md), "The Mac app").
 `./capture --perks-set "Dissonant Utility"` sets those of that preset and starts nothing.
 
 A preset may also have one card swapped for another once Demon Mode has fired (`"afterDemonMode"`): see

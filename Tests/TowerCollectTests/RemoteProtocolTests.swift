@@ -11,6 +11,17 @@ import Testing
         (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] ?? [:]
     }
 
+    /// The apps show a preset's perks under the preset in use: each preset that says any, by its name and in
+    /// the preset's own order, and nothing for one that says none.
+    @Test func thePerksOfThePresetsThatSayAnyAreToldByThePresetsName() {
+        let farm = UpgradePreset(name: "Farm", perks: PerkSet(ban: ["x1.80 Coins, but Tower Max Health -70%"], rank: ["Perk Wave Requirement -20.00%", "x1.15 All Coin Bonuses"]))
+        let said = remotePerks(of: ["Push": UpgradePreset(name: "Push"), "Farm": farm, "Attack": UpgradePreset(name: "Attack", perks: PerkSet(rank: ["x1.15 Damage"]))])
+        #expect(said == [RemotePerks(preset: "Attack", ban: [], rank: ["x1.15 Damage"]),
+                         RemotePerks(preset: "Farm", ban: ["x1.80 Coins, but Tower Max Health -70%"], rank: ["Perk Wave Requirement -20.00%", "x1.15 All Coin Bonuses"])])
+        let line = object(dashboardLine(RemoteCatalog(upgradePresets: ["Attack", "Farm", "Push"], upgradePresetPerks: said)))
+        #expect((line["upgradePresetPerks"] as? [[String: Any]])?.map { $0["preset"] as? String } == ["Attack", "Farm"])
+    }
+
     /// The run in plain figures: the tier and wave of the newest row, the battle in hand, and
     /// what the capture thread handed over.
     @Test func theStatusIsTheRunInPlainFigures() {
@@ -32,6 +43,15 @@ import Testing
         #expect(said["v"] as? Int == remoteProtocolVersion)
         #expect(said["wave"] as? Int == 320 && said["battle"] as? Int == 2)
         #expect(said["cashText"] == nil)
+        // Why the preset and how its perks were set are said once the capture thread knows them, and left out before.
+        #expect(said["upgradePresetWhy"] == nil && said["perksSet"] == nil)
+        var chosen = facts
+        chosen.upgradePresetWhy = "the card preset in use is Farm"
+        chosen.perksSet = RemotePerksSet(preset: "Farm", done: false, why: "the Auto Pick tab did not open")
+        let told = object(dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: chosen))))["status"] as? [String: Any] ?? [:]
+        #expect(told["upgradePresetWhy"] as? String == "the card preset in use is Farm")
+        #expect((told["perksSet"] as? [String: Any])?["preset"] as? String == "Farm" && (told["perksSet"] as? [String: Any])?["done"] as? Bool == false)
+        #expect((told["perksSet"] as? [String: Any])?["why"] as? String == "the Auto Pick tab did not open")
         // What the run does in the game is said as the capture thread has it, and only of a run that drives.
         #expect(!status.gems && !status.demon && !status.buying)
         var doing = facts

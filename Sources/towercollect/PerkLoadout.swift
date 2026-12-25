@@ -420,6 +420,7 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
     let catalog: PerkCatalog
     do { catalog = try loadPerkCatalog() } catch {
         print(timePrefix(stamp()) + warning("Perks: not set for \(preset.name): \(error)"))
+        remoteFacts.withLock { $0.perksSet = RemotePerksSet(preset: preset.name, done: false, why: "\(error)") }
         return PerkLoadout(why: "\(error)")
     }
     let began = Date()
@@ -428,6 +429,8 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
                                  "seconds": (Date().timeIntervalSince(began) * 10).rounded() / 10]
     if let why = result.why { fields["why"] = why }
     recordEvent("perksSet", fields)
+    // What the apps say under the preset in use (RemoteProtocol.swift).
+    remoteFacts.withLock { $0.perksSet = RemotePerksSet(preset: preset.name, done: result.done, why: result.why) }
     let changed = [result.out.isEmpty ? nil : "let back: \(result.out.joined(separator: ", "))", result.put.isEmpty ? nil : "banned: \(result.put.joined(separator: ", "))",
                    result.moved.isEmpty ? nil : "moved: \(result.moved.joined(separator: ", "))"].compactMap { $0 }
     if result.done {

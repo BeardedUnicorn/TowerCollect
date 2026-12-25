@@ -266,7 +266,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
                     let state = try loadUpgrades(driver.presetAsked ?? options.upgrades ?? "auto")
                     driver.upgrades = state
                     recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
-                    remoteFacts.withLock { $0.upgradePreset = state.preset?.name; $0.upgradePresets = state.presets.keys.sorted() }
+                    remoteFacts.withLock { $0.upgradePreset = state.preset?.name; $0.upgradePresetWhy = state.presetWhy; $0.upgradePresets = state.presets.keys.sorted(); $0.upgradePresetPerks = remotePerks(of: state.presets) }
                 } catch {
                     return .failed("Upgrades cannot be bought: \(error)")
                 }

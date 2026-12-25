@@ -445,6 +445,20 @@ test('the phone is told the presets there are, before any battle', async () => {
   await agent.leave();
 });
 
+test('the perks of the upgrade presets are kept as the tool says them, and taken away when no preset has any', async () => {
+  const { agent, store, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  const perks = [{ preset: 'Farm', ban: ['x1.80 Coins, but Tower Max Health -70%'], rank: ['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses'] }];
+  await tool.say({ type: 'catalog', cardPresets: ['Farm'], upgradePresets: ['Farm', 'Push'], upgradePresetPerks: perks });
+  assert.deepEqual(store.at('catalog/upgradePresetPerks'), perks);
+  // A tool that has read no presets yet says none, and what is kept stays.
+  await tool.say({ type: 'catalog', cardPresets: ['Farm'], upgradePresets: [], upgradePresetPerks: [] });
+  assert.deepEqual(store.at('catalog/upgradePresetPerks'), perks);
+  await tool.say({ type: 'catalog', cardPresets: ['Farm'], upgradePresets: ['Farm', 'Push'], upgradePresetPerks: [] });
+  assert.equal(store.at('catalog/upgradePresetPerks') ?? null, null);
+  await agent.leave();
+});
+
 test('the phone is told what each kind of Dissonant run is bought for by and played with', async () => {
   const attack = { upgrades: 'No attack', cards: { in: 'DISSONANT', equip: ['Health'] } };
   const { agent, store } = await anAgent(({ machine }) => { machine.forDissonant = { attack }; });
