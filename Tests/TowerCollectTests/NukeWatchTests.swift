@@ -58,6 +58,13 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         #expect(see(503.6, running: false) == .tap("health 18% (3.00B / 16.05B)"))
     }
 
+    // out/2026-12-24T19-42-47, seven seconds after the tap of wave 43: the button gone, and Missile
+    // Barrage's green frame in its place. Nothing is there to tap a second time.
+    @Test func onceNukeIsSpentItsButtonIsGone() throws {
+        #expect(findNukeButton(try pixels("nuke-spent")) == nil)
+        #expect(findDemonButton(try pixels("nuke-spent")) == nil)
+    }
+
     // out/2026-12-24T15-20-50: Rush as it was, with no Nuke. Missile Barrage's green frame is the first.
     @Test func aCardPresetWithoutNukeHasNoButtonOfIts() throws {
         #expect(findNukeButton(try pixels("no-nuke")) == nil)

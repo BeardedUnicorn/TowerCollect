@@ -14,10 +14,12 @@
 // next (0.278), then Demon Mode's (0.395): a card preset without Nuke has those two one place to
 // the left. The frame was the same from wave 1 to the battle's end at wave 30: nothing pressed it.
 //
-// Not seen: the button once Nuke is spent, the button during an Intro Sprint (when the game lets
-// nobody press it), and whether Smart Nuke Automation changes it. So only that yellow frame is
-// tapped, a picture is kept before and after each tap, and what the button showed after is said: the
-// first battle with a tap is where the rest is learned from.
+// Once Nuke is spent its button is gone altogether, and Missile Barrage's takes the first place
+// (the third battle of that day, out/2026-12-24T19-42-47: tapped at wave 43, 84 seconds after Demon
+// Mode's tap and as its button went; the look after the tap had no yellow frame, and a yellow blast
+// crossed the field). Not seen: the button during an Intro Sprint (when the game lets nobody press
+// it), with the Recharge Nuke lab, and whether Smart Nuke Automation changes it. So only that yellow
+// frame is tapped, a picture is kept before and after each tap, and what the button showed after is said.
 //
 // When it is tapped. Demon Mode comes first, by its own rules. Nuke is for after it: Second Wind
 // has fired, Demon Mode is spent (or is not in the card preset) and is over, by the horns its button
@@ -28,7 +30,9 @@
 // this watch on): Second Wind and Demon Mode at wave 33, Demon Mode over at about wave 43, and the
 // tower gone at wave 46 from seven times its most health. Nuke was not tapped: the watch took Demon
 // Mode to be running still (see `demonHornsShown`), and waited for a health under half that a tower
-// ended by one hit never shows.
+// ended by one hit never shows. The third (out/2026-12-24T19-42-47), with both put right: Second
+// Wind and Demon Mode at wave 33, Nuke at wave 43 ("one hit would end it", 105.49B held against a
+// hit of 117B), the end at wave 46, 24 seconds after the tap. The same wave as the battle before.
 
 import CoreGraphics
 import Foundation

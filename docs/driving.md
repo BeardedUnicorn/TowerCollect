@@ -850,8 +850,10 @@ for the button, it waits by the clock instead: twice what Demon Mode lasts at th
 the level is the export's), or at level 7 where the level is not known. A picture is kept before and after the
 tap (`nuke-<time>.png`, `nuke-after-<time>.png`) and `nukeTap` says what the button showed after; two taps at the
 most. Only the yellow frame is tapped: the button was looked at through two Tier 15 battles
-(out/2026-12-24T18-42-05 and 19-24-30) in which nothing pressed it, so what it shows once Nuke is spent, or during an Intro
-Sprint, has not been seen. Not yet tapped in a battle.
+(out/2026-12-24T18-42-05 and 19-24-30) in which nothing pressed it, and a third in which it was
+tapped (out/2026-12-24T19-42-47: at wave 43, as Demon Mode ended, with 105.49B held against a hit of 117B; the
+battle ended at wave 46, 24 seconds later). Once Nuke is spent its button is gone and Missile Barrage's stands
+first. What it shows during an Intro Sprint, or with the Recharge Nuke lab, has not been seen.
 
 **Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
 come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same
