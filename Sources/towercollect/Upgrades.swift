@@ -799,7 +799,9 @@ func exportBelongs(_ export: GameExport, battleBegan: Date?, tier: Int?, wave: I
 // preset, by its name. A preset may name other card presets it also serves ("cardPresets").
 // A preset for a Dissonant run says which tab the run goes without ("dissonant"), and answers to
 // that and to no card preset: the cards in use do not say what kind of run it is. It may also say
-// which cards such a run is played with ("cards", CardLoadout.swift).
+// which cards such a run is played with ("cards", CardLoadout.swift). Since 2026-12-24 a preset for
+// usual battles may say its cards too: those are set only when asked (--cards-set), never before a
+// battle, and are there so that the deck a list was written for is written down beside it.
 // upgrade-presets.example.json shows the form.
 
 struct PresetEntry: Sendable, Equatable {
@@ -822,7 +824,7 @@ struct PresetEntry: Sendable, Equatable {
     }
 }
 
-/// The cards a Dissonant run is played with: the game's card preset they are put in, and the cards
+/// The cards a preset's battles are played with: the game's card preset they are put in, and the cards
 /// in the order they are wanted. As many as there are slots are put in; any after those stand in
 /// for a card that cannot be (one not owned, or not found on the screen).
 struct CardSet: Sendable, Equatable {
@@ -938,7 +940,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
             preset.dissonant = tab
         }
         if let set = body["cards"] {
-            preset.cards = try parseCardSet(set, preset: name, dissonant: preset.dissonant != nil, catalog: cards)
+            preset.cards = try parseCardSet(set, preset: name, catalog: cards)
         }
         if let swap = body["afterDemonMode"] { preset.afterDemonMode = try parseCardSwap(swap, preset: name, catalog: cards) }
         if let set = body["perks"] { preset.perks = try parsePerkSet(set, preset: name, catalog: perks) }
@@ -994,8 +996,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
 }
 
 /// A preset's "cards": { "preset": "DISSONANT", "equip": ["Health", ...] }.
-private func parseCardSet(_ value: Any, preset name: String, dissonant: Bool, catalog: CardCatalog?) throws -> CardSet {
-    guard dissonant else { throw UpgradeError("preset \(name) has cards and is for no Dissonant run: the tool sets the cards of Dissonant runs only") }
+private func parseCardSet(_ value: Any, preset name: String, catalog: CardCatalog?) throws -> CardSet {
     guard let body = value as? [String: Any], unknownKeys(body, known: ["preset", "equip", "notes", "why"]).isEmpty,
           let into = (body["preset"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !into.isEmpty,
           let equip = body["equip"] as? [String], !equip.isEmpty else {

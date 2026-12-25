@@ -39,6 +39,10 @@ Options:
                          that tab is played with (attack, defense, utility or weapons; the
                          "cards" of its preset in upgrade-presets.json), and exit. No battle is
                          started. The card preset they are in is left in use.
+  --cards-set <preset>   From any screen out of a battle: put the cards an upgrade preset names
+                         (its "cards" in upgrade-presets.json) into the game's card preset it
+                         names, go back to the card preset that was in use, and exit. No battle
+                         is started.
   --perks-set <preset>   From any screen out of a battle: ban the perks an upgrade preset names and put
                          the Auto Pick ranking in its order (its "perks" in upgrade-presets.json),
                          and exit. No battle is started.

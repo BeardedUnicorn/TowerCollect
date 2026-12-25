@@ -512,11 +512,13 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         """#)
         #expect(presets["No attack"]?.dissonant == .attack && presets["DISSONANT"]?.dissonant == .utility)
         #expect(presets["No attack"]?.cards == CardSet(preset: "DISSONANT", equip: ["Health", "Coins"]))
+        // A preset for usual battles may say its cards as well (since 2026-12-24): --cards-set puts them in.
+        #expect(try read(#"{ "Push": { "cards": { "preset": "Push", "equip": ["Health", "damage"] }, "buy": [] } }"#)["Push"]?.cards
+                == CardSet(preset: "Push", equip: ["Health", "Damage"]))
         let wrong = [
             (#"{ "A": { "dissonant": "orbs", "buy": [] } }"#, "preset A: dissonant is the tab the run goes without: attack, defense, utility or weapons"),
             (#"{ "A": { "dissonant": "attack", "buy": [] }, "B": { "dissonant": "attack", "buy": [] } }"#, "presets A and B are both for a Dissonant run without Attack: only one may be"),
             (#"{ "A": { "dissonant": "attack", "cardPresets": ["X"], "buy": [] } }"#, "preset A is for a Dissonant run, which is not told by its cards: it has no cardPresets"),
-            (#"{ "A": { "cards": { "preset": "X", "equip": ["Health"] }, "buy": [] } }"#, "preset A has cards and is for no Dissonant run: the tool sets the cards of Dissonant runs only"),
             (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Healht"] }, "buy": [] } }"#, "preset A: no card is called \"Healht\""),
             (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Health", "health"] }, "buy": [] } }"#, "preset A: the card Health is there twice"),
             (#"{ "A": { "dissonant": "attack", "cards": ["Health"], "buy": [] } }"#, "preset A: cards has the game's card preset they go in (\"preset\") and the cards (\"equip\", a list of names)"),

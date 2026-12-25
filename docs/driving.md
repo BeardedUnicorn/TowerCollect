@@ -241,6 +241,12 @@ Dissonant goes back to the card preset that was in use before (kept in
 in the app or by hand. (Since 2026-12-23 a tournament with cards of its own is gone back from in the same way.) A run started by hand has its upgrades by its kind, and its cards left alone.
 `./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
 
+**The cards of any other preset** (since 2026-12-24). A preset for usual battles may say its cards in the same
+way (`"cards": { "preset": "Push", "equip": [...] }`), so that the deck a list was written for is written down
+beside it. They are never set before a battle: `./capture --cards-set Push` puts them into that card preset
+from the main menu with no battle in hand, by the same taps under the same rule, then takes again the card
+preset that was in use, and starts nothing. Nothing is kept to go back to.
+
 **The perks of a preset** (since 2026-12-24, `PerkLoadout.swift`). A preset for any kind of battle may say which
 perks are never offered in it and in what order the game's Auto Pick takes the others:
 `"perks": { "ban": ["x1.80 Coins, but Tower Max Health -70%", ...], "rank": ["Perk Wave Requirement -20.00%", ...] }`.

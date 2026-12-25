@@ -1121,6 +1121,7 @@ func runMain() -> Never {
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
     if let name = options.workshopPresetOnce { workshopPresetOnce(name) }
     if let tab = options.dissonantCardsOnce { dissonantCardsOnce(tab) }
+    if let name = options.cardsSetOnce { cardsSetOnce(name) }
     if let name = options.perksSetOnce { perksSetOnce(name) }
     if let wanted = options.cardsProbe { probeBattleCards(wanted) }
     if let order = options.cardSwapOnce { cardSwapOnce(order) }
