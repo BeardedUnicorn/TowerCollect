@@ -598,6 +598,9 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-app .field input, .mac-app .field select { min-height: 34px; font-size: var(--fs-3); border-radius: var(--r-s); }
 .start-foot { box-shadow: 0 -10px 24px color-mix(in srgb, var(--canvas) 70%, transparent); }
 .mac-start > .screen { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: var(--s-3); padding: 0; }
+.mac-start .start-main, .mac-start .start-side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+/* Side by side, the queue is over the presets: what is to come first, beside what is being described. */
+.mac-start .start-side > .queue { order: -1; }
 .mac-start .card { padding: var(--s-4); gap: var(--s-3); }
 /* In a window, four choices are one row. */
 .mac-app .segments:has(> button:nth-child(4)) { grid-auto-flow: column; grid-template-columns: none; gap: 0; }
@@ -691,7 +694,9 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
   .mac-view-menu { display: block; }
   .mac-earned { padding-left: var(--s-4); }
   .mac-history-panes { grid-template-columns: 300px minmax(0, 1fr); }
-  .mac-start > .screen { grid-template-columns: minmax(0, 1fr); max-width: 640px; }
+  .mac-start > .screen { display: flex; flex-direction: column; align-items: stretch; max-width: 640px; }
+  .mac-start .start-main, .mac-start .start-side { display: contents; }
+  .mac-start .start-side > .queue { order: 0; }
   .mac-find { width: 120px; }
 }
 /* (Large text in a small window: the figures take a second line before one is cut off.) */

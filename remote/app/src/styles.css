@@ -322,7 +322,11 @@ button.setting { width: 100%; text-align: left; }
 .next-up.waits .dot { background: var(--paused); }
 .next-up span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .next-up svg { width: 14px; height: 14px; fill: none; stroke: var(--text-3); stroke-width: 2; flex: none; }
-.start-main, .start-side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+/* One column (the phone, a narrow window on the Mac): the two halves are let go, so that the screen reads what to
+   start, what it is played with, the queue, and the button stays at the foot over all of it. (Until 2026-12-24 the
+   button stood between what to start and what it is started with.) Two columns are the Mac's own (mac.css). */
+.start-main, .start-side { display: contents; }
+.start-foot { order: 9; }
 .start-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-l); }
 /* (What scrolls under it is not seen again below it.) */
 .start-foot::after { content: ''; position: absolute; top: 100%; left: -1px; right: -1px; height: 48px; background: var(--canvas); }

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LAB_RESEARCH_SLUG_TO_INDEX } from '@beardedunicorn/thetowersdk';
 import { labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics';
 import { planSpendingFromSave } from '@beardedunicorn/thetowersdk/save';
-import { accountOf, buyOf, nextLabsOf, planOf, unrankedOf } from '../../../account.ts';
+import { accountOf, buyOf, nextLabsOf, planOf, topTierOf, unrankedOf } from '../../../account.ts';
 
 const at = Date.parse('2026-12-17T17:00:00.000Z'), hour = 3_600_000;
 const levels = (given: Record<number, number>) => Array.from({ length: 260 }, (_, index) => given[index] ?? 0);
@@ -141,4 +141,17 @@ test('what was not ranked leaves out what cannot be bought, and what is said els
     { name: 'Module slot levels', why: 'no model' },
     { name: 'Standard Perks Bonus', why: 'it goes by the perks a run takes, which this reckoning leaves out' },
   ]);
+});
+
+test('the highest tier unlocked is as far as each tier\'s best wave opens the next, and never less than one played', () => {
+  const tier = (of: number, highestWave: number, roundsStarted = 1) => ({ tier: of, highestWave, roundsStarted });
+  // 100 waves open the next tier, and 300 from Tier 16 (TheTowerSDK's rows; the wiki's "Tiers").
+  assert.equal(topTierOf([tier(1, 4000), tier(2, 100), tier(3, 99)]), 3);
+  assert.equal(topTierOf([...Array.from({ length: 14 }, (_, at) => tier(at + 1, 500)), tier(15, 299)]), 15);
+  assert.equal(topTierOf([...Array.from({ length: 14 }, (_, at) => tier(at + 1, 500)), tier(15, 300)]), 16);
+  // A tier a battle was begun on is open, whatever the export has of the one before it.
+  assert.equal(topTierOf([tier(1, 50), tier(4, 12)]), 4);
+  // A row with no battle begun opens nothing by itself, and an export with no records says nothing.
+  assert.equal(topTierOf([tier(1, 50), tier(4, 0, 0)]), 1);
+  assert.equal(topTierOf([]), null);
 });

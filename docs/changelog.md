@@ -8,6 +8,12 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[remote.md](remote.md), "Start".** Until 2026-12-24 the button stood between what to start and the presets it is started with,
+  on the phone and in a narrow window on the Mac, and stuck only over the first of them. The choice of what to do with a battle
+  read "With a battle in hand" with no capture too, and nothing said that it changes what the buttons do. Any tier from 1 to 99
+  was taken without a word, and one not unlocked ended the capture with no battle started. A battle of the queue being changed
+  wrote its tier, speed and switches over the ones kept on the device, put back only if the app stayed open. The queue's button
+  said Continue with no capture, where it starts one.
 - **[development.md](development.md), "How a message is worded".** Until 2026-12-24 the tool's and the agent's messages were written
   for a terminal: a reply began lower-case and the apps put the capital on it; a stop named the flag ("--tier 14: the main menu stays on
   Tier 13"); the agent's log quoted the command line it started (`starting ./capture --plain --auto-start --tier 1`) and a process id;

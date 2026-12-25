@@ -55,6 +55,9 @@ function keptSwitch(key: string): boolean | null {
 /// The cards and the Workshop chosen for the battle described here: kept while the app is open, so that a look at
 /// the run does not lose them, and no longer: chosen last week, they are not what anyone means today.
 const wantedKey = 'towercollect.wanted';
+/// What the screen stood at before a battle of the queue was taken up to be changed: kept until the change is saved
+/// or let go, so that an app closed meanwhile opens as it was left, and not on the queue's battle (since 2026-12-24).
+const beforeEditKey = 'towercollect.beforeEdit';
 function keptWanted(): Wanted {
   try { return (JSON.parse(sessionStorage.getItem(wantedKey) ?? '{}') ?? {}) as Wanted; } catch { return {}; }
 }
@@ -160,6 +163,12 @@ export function Start({ onStarted, roomy = false, expect }: {
   const edited = queue.entries.find((entry) => entry.id === editing) ?? null;
   const before = useRef<{ start: SetupStart; wanted: Wanted; picked: string | null } | null>(null);
   const played = tiersPlayed(data.history);
+  // A tier that will not come up on the main menu ends the capture with no battle started: said before it is asked
+  // for (since 2026-12-24). By the game's export where it says how far the account has got, else by what was recorded.
+  const topTier = catalog?.account?.topTier ?? null;
+  const recorded = data.history.flatMap((run) => run.battles).reduce((most, battle) => (battle.tournament || battle.tier == null ? most : Math.max(most, battle.tier)), 0);
+  const beyond = topTier != null ? (tier > topTier ? `Tier ${tier} is not unlocked by the game's last export: Tier ${topTier} is the highest. If it does not come up, no battle is started.` : null)
+    : recorded > 0 && tier > recorded ? `Tier ${tier} has not been recorded here. If it is not unlocked, no battle is started.` : null;
   const pick = (value: number) => {
     const chosen = Math.min(99, Math.max(1, value));
     setTier(chosen);
@@ -341,6 +350,7 @@ export function Start({ onStarted, roomy = false, expect }: {
   // A battle of the queue changed here: the screen is filled in as it stands, and put back as it was after.
   const edit = (entry: QueueEntry) => {
     before.current ??= { start: stands, wanted, picked };
+    localStorage.setItem(beforeEditKey, JSON.stringify(before.current));
     take({ id: entry.id, name: '', start: { ...entry.start, without: entry.start.without ?? [] } });
     setPicked(null);
     setEditing(entry.id);
@@ -348,12 +358,20 @@ export function Start({ onStarted, roomy = false, expect }: {
   const editDone = () => {
     const was = before.current;
     before.current = null;
+    localStorage.removeItem(beforeEditKey);
     setEditing(null);
     if (!was) return;
     take({ id: '', name: '', start: was.start });
     setWanted(was.wanted);
     setPicked(was.picked);
   };
+  // (Left in the middle of a change, by an app that was closed: the screen is put back as it stood before it.)
+  useEffect(() => {
+    const kept = localStorage.getItem(beforeEditKey);
+    if (kept === null) return;
+    try { before.current = JSON.parse(kept) as typeof before.current; } catch { before.current = null; }
+    editDone();
+  }, []);
   // (Begun meanwhile, or taken out on another device: there is nothing left to change.)
   useEffect(() => { if (editing !== null && !edited) editDone(); }, [editing, !edited]);
   const add = (to?: number) => actions.send('queueAdd', { setup: { id: planId(), name: '', start: stands }, ...(to !== undefined ? { to } : {}) });
@@ -400,6 +418,7 @@ export function Start({ onStarted, roomy = false, expect }: {
             )}
           </div>
         )}
+        {(kind === 'battle' || kind === 'dissonant') && beyond && <Notice>{beyond}</Notice>}
         {(kind === 'battle' || kind === 'dissonant') && expect?.(tier, kind, kind === 'dissonant' ? dissonant : undefined)}
         {kind === 'dissonant' && (
           <div>
@@ -421,8 +440,12 @@ export function Start({ onStarted, roomy = false, expect }: {
           </div>
         )}
         {!edited && <div className="stacked">
-          <p className="label lead">With a battle in hand: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
-          <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: 'After it ends' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+          {/* With no capture nobody knows whether the game is in a battle: it is said as a case, and what is then done
+              with it. With one, what the buttons below do by this choice (since 2026-12-24; until then both read "With
+              a battle in hand", and nothing said why the buttons had changed). */}
+          <p className="label lead">{inHand ? 'The current battle' : 'If the game is in a battle'}: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
+          <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: inHand ? 'After it ends' : 'Record it first' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+          {inHand && plans.known && <p className="note under">{when === 'next' ? 'It goes in the queue: nothing is ended, and the battle being recorded is left as it is.' : 'The button below ends the battle being recorded, and starts this one at once.'}</p>}
           {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
         </div>}
         <div className="rows">
@@ -474,11 +497,13 @@ export function Start({ onStarted, roomy = false, expect }: {
       </div>
 
       <div className="start-side">
-        <Queue queue={queue} actions={actions} online={now.online} attached={now.attached} inHand={plans.known && inHand ? now.status : null} editing={editing} onEdit={edit} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
+        {/* What it is played with comes before the button that uses it, where the screen is one column (since
+            2026-12-24): the styles put the queue first again where the Mac's window has two. */}
         <Presets chosen={has} onChoose={(key, name) => setWanted({ ...wanted, [key]: name })} inHand={inHand || !!edited} mayStand={edited ? ['cards', 'workshop'] : special ? ['cards'] : []} />
+        <Queue queue={queue} actions={actions} online={now.online} attached={now.attached} inHand={plans.known && inHand ? now.status : null} editing={editing} onEdit={edit} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
         <section className="card record">
           <div className="setting">
-            <div><b>Record current battle</b><small>{now.attached ? 'The battle in hand is being recorded already.' : 'Takes over the battle the game is in, at the speed it has. None is started or ended.'}</small></div>
+            <div><b>Record current battle</b><small>{now.attached ? 'The current battle is being recorded already.' : `Takes over the battle the game is in, at the speed it has. None is started or ended. Auto-restart is ${restarts ? 'on' : 'off'} for it, as set on this screen.`}</small></div>
             {!now.attached && <button type="button" className="button" disabled={!!unreachable(now) || now.phase === 'stopping' || now.phase === 'starting'} onClick={record}>Record it</button>}
           </div>
         </section>

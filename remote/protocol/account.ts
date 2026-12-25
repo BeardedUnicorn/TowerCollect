@@ -124,6 +124,9 @@ export interface Account {
   /// The game is of a build newer than any TheTowerSDK was checked against: its prices may have changed.
   sdkBehind?: boolean;
   boosts?: AccountBoosts;
+  /// The highest tier the export says is unlocked: by the wave reached on the one before, as TheTowerSDK has the
+  /// game's rule (100 waves, 300 from Tier 16), and never less than a tier a battle was begun on (since 2026-12-24).
+  topTier?: number;
   /// What is in hand. This Mac's alone: `forPhones` takes it out.
   balances?: { coins: number; cells: number; stones?: number; gems?: number; medals?: number; bits?: number; keys?: number };
 }

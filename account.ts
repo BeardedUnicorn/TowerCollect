@@ -17,7 +17,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { getTournamentRewardsForLeague, MILESTONE_WAVES, TOURNAMENT_PROMOTION_RULES } from '@beardedunicorn/thetowersdk/data'
+import { getTournamentRewardsForLeague, MILESTONE_WAVES, TIER_UNLOCK_REQUIREMENT_ROWS, TOURNAMENT_PROMOTION_RULES } from '@beardedunicorn/thetowersdk/data'
 import { dissonantBoostOfType, labCoinCostToReachLevel, labDurationDaysToReachLevel, ultimateWeaponStats, ultimateWeaponStoneCost } from '@beardedunicorn/thetowersdk/mechanics'
 import { decodePlayerInfoSaveBytes, findToolExport } from '@beardedunicorn/thetowersdk/node'
 import {
@@ -31,6 +31,7 @@ import {
   readLabLevelsBySlugFromSaveRoot,
   readLabsFromSaveRoot,
   readMilestonesFromSaveRoot,
+  readTierRecordsFromSaveRoot,
   readTournamentsFromSaveRoot,
   readUltimateWeaponsFromSaveRoot,
   readWorkshopUnlocksFromSaveRoot,
@@ -70,6 +71,9 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
       }
     })
   }
+
+  const top = topTierOf(readTierRecordsFromSaveRoot(root)?.tiers ?? [])
+  if (top !== null) account.topTier = top
 
   const made = spendingOf(root)
   const levels = readLabLevelsBySlugFromSaveRoot(root)
@@ -325,4 +329,23 @@ if (process.argv[1] && import.meta.url.endsWith(encodeURI(process.argv[1].split(
   if (!file) throw new Error('no export of the game was found')
   const account = accountOf(decodePlayerInfoSaveBytes(readFileSync(file)).parsedRoot, Intl.DateTimeFormat().resolvedOptions().timeZone)
   process.stdout.write(`${JSON.stringify(account && !given.includes('--in-hand') ? forPhones(account) : account)}\n`)
+}
+
+/**
+ * The highest tier the export says is unlocked: each tier by the wave its row asks of the one before
+ * (TIER_UNLOCK_REQUIREMENT_ROWS: 100 waves, 300 from Tier 16), as far as that holds without a break, and never less
+ * than a tier a battle was begun on. Null for an export with no record of any tier. (Start says of a tier past it
+ * that it may not come up: the capture ends with no battle started when one does not.)
+ */
+export function topTierOf(records: Array<{ tier: number; highestWave: number | null; roundsStarted?: number | null }>): number | null {
+  if (records.length === 0) return null
+  const best = new Map(records.map((each) => [each.tier, each.highestWave ?? 0]))
+  let open = 1
+  for (const row of TIER_UNLOCK_REQUIREMENT_ROWS) {
+    if (row.requiredPreviousTier === null || row.requiredWave === null) continue
+    if (row.tier !== open + 1 || (best.get(row.requiredPreviousTier) ?? 0) < row.requiredWave) continue
+    open = row.tier
+  }
+  const begun = records.filter((each) => (each.roundsStarted ?? 0) > 0).reduce((most, each) => Math.max(most, each.tier), 0)
+  return Math.max(open, begun)
 }

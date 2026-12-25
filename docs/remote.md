@@ -99,6 +99,13 @@ shown to be one's own, by the link in an email, before it is let in.
   without that tab has reached on the tier and the boost it gave, and what reaching each of the next waves would
   add; for Utility on the tier farmed, also in how many days the coins make up for the farm's battle given up. With **End
   it now** it says what the battle in hand is earning an hour: a farm earns most in its last waves.
+  Since 2026-12-24: in one column (the phone, a narrow window on the Mac) the screen reads what to start, the presets, the
+  queue, with the button at the foot over all of it. With no capture the choice is worded "If the game is in a battle"
+  (**Record it first** or **End it now**), and with one it says what the buttons then do. A tier past the highest the
+  game's export has unlocked is said before it is asked for (`topTier`, by `account.ts` from each tier's best wave and
+  TheTowerSDK's rule; where there is no export, a tier never recorded): it is said and not refused, for the export may
+  be older than the tier. **Record it** says which auto-restart it takes. A battle of the queue left half changed by
+  closing the app leaves the screen as it stood before.
 - **Labs** (on Live, and on the Mac's Upcoming; since 2026-12-17): what each lab slot is at work on, how long it has
   left with its speed-up counted, and which stands idle. The phone is told when a lab is done and what its slot does then, and once of a slot
   that stands idle. The agent reads them from the game's export every ten minutes, with a capture running or not,

@@ -233,11 +233,13 @@ test('the battle in hand is recorded by a button of its own, and none is offered
   const idle = show({ agent: agentWith(null) });
   press('Record it');
   expect(sent).toEqual([['start', { kind: 'inHand', on: true }]]);
+  // (It takes the auto-restart of the switch beside it, and says so.)
+  expect(screen.getByText(/Auto-restart is on for it, as set on this screen/)).toBeTruthy();
   idle.unmount();
   localStorage.setItem('towercollect.startKind', 'inHand');
   show({ agent: agentWith(null, { capture: 'running' }), status });
   expect(screen.queryByRole('button', { name: 'Record it' })).toBeNull();
-  expect(screen.getByText('The battle in hand is being recorded already.')).toBeTruthy();
+  expect(screen.getByText('The current battle is being recorded already.')).toBeTruthy();
   // A kind kept from before, which is one no more, is a battle.
   expect(screen.getByLabelText('what the button starts').textContent).toContain('Tier 7');
 });
@@ -249,4 +251,52 @@ test('the tiers played are a press each, the highest first, tournaments left out
   show({ agent: agentWith(null), history }, false);
   fireEvent.click(within(screen.getByRole('group', { name: 'tiers you have played' })).getByRole('button', { name: 'Tier 3' }));
   expect(screen.getByRole('button', { name: 'Start Tier 3' })).toBeTruthy();
+});
+
+// MARK: - What is said before a start
+
+test('what is done with a battle the game may be in is said as a case with no capture, and of the battle with one', () => {
+  const idle = show({ agent: agentWith(null) });
+  expect(screen.getByText(/^If the game is in a battle: it is recorded, and a battle starts when it ends/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Record it first' })).toBeTruthy();
+  idle.unmount();
+  show({ agent: agentWith({ queue: null }, { capture: 'running' }), status });
+  expect(screen.getByText(/^The current battle: it is recorded/)).toBeTruthy();
+  expect(screen.getByText(/It goes in the queue: nothing is ended/)).toBeTruthy();
+  press('End it now');
+  expect(screen.getByText(/The button below ends the battle being recorded/)).toBeTruthy();
+});
+
+test('a tier past the highest the export has unlocked is said before it is asked for, and one never recorded where it says nothing', () => {
+  const known = show({ agent: agentWith(null), catalog: { ...catalog, account: { exportedAt: now, topTier: 7 } } });
+  expect(screen.queryByText(/is not unlocked/)).toBeNull();
+  press('more tier');
+  expect(screen.getByText(/Tier 8 is not unlocked by the game's last export: Tier 7 is the highest/)).toBeTruthy();
+  // (Said, not refused: the export may be older than the tier.)
+  expect((screen.getByRole('button', { name: 'Start Tier 8' }) as HTMLButtonElement).disabled).toBe(false);
+  known.unmount();
+  localStorage.clear();
+  const battle = (tier: number) => ({ tier, tournament: false });
+  show({ agent: agentWith(null), history: [{ battles: [battle(7), battle(5)] }] as never });
+  expect(screen.queryByText(/has not been recorded here/)).toBeNull();
+  press('more tier');
+  expect(screen.getByText(/Tier 8 has not been recorded here/)).toBeTruthy();
+});
+
+test('a change of a queued battle left by closing the app leaves the screen as it stood before it', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9, speed: 3 } }], next: 'a', waiting: null };
+  const first = show(recording({ queue }));
+  press('change Tier 9');
+  expect(localStorage.getItem('towercollect.startTier')).toBe('9');
+  first.unmount();
+  show(recording({ queue }));
+  expect(screen.getByLabelText('what the button starts').textContent).toContain('Tier 7');
+  expect(localStorage.getItem('towercollect.startTier')).toBe('7');
+  expect(screen.queryByText(/Changing Tier 9 in the queue/)).toBeNull();
+});
+
+test('what the battle is played with stands before the queue, for a screen of one column', () => {
+  show(recording({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: 'a', waiting: null } }));
+  const side = document.querySelector('.start-side')!;
+  expect([...side.children].map((each) => each.querySelector('h3')?.textContent ?? each.querySelector('b')?.textContent)).toEqual(['Presets', 'Queue', 'Record current battle']);
 });
