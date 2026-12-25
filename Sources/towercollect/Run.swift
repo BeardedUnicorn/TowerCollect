@@ -458,6 +458,15 @@ func runStats() -> Never {
     }
     /// Neither the modal nor the battle screen as it should be: the way back is looked for, and a
     /// battle that has ended is restarted or ends the run. True when the run ends.
+    /// The next battle was not started, and the run stops: why, as `restartBattle` kept it, in the log and as an
+    /// event the apps are told (since 2026-12-24; until then "The GAME STATS box did not close", whatever it was).
+    func sayNotStarted(or other: String) {
+        guard !stopRequested else { return }
+        let why = driver.restartFailure ?? other
+        driver.restartFailure = nil
+        print(timePrefix(stamp()) + paint("The next battle was not started: \(why). Stopping.", .bold, .yellow))
+        recordEvent("battleNotStarted", ["why": why, "screen": driver.screenSeen?.name ?? ""])
+    }
     func lostTheScreen() -> Bool {
         if lost == 5 {
             sayStanding(warning("The battle screen is not showing. Waiting for it."))
@@ -485,7 +494,7 @@ func runStats() -> Never {
                     lost = 0
                     return false
                 }
-                print(timePrefix(stamp()) + paint("The TOURNAMENT STATS box did not close for the main menu. Stopping.", .bold, .yellow))
+                sayNotStarted(or: "the TOURNAMENT STATS box did not close for the main menu")
                 return true
             }
             // A card swapped in the battle is put back at once (the player's choice of 2026-12-16): the one
@@ -506,7 +515,7 @@ func runStats() -> Never {
                 lost = 0
                 return false
             }
-            print(timePrefix(stamp()) + paint("The GAME STATS box did not close when the next battle was to be started. Stopping.", .bold, .yellow))
+            sayNotStarted(or: "the GAME STATS box did not close")
             return true
         }
         print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping.", .bold, .yellow))

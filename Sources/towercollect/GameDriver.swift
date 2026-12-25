@@ -1142,6 +1142,7 @@ func presetsForNextBattle(tournamentHeld: Bool) -> Bool {
 /// battle, and sets it up as the first was. False when the box would not go (the run then ends).
 /// After a Dissonant run it is a usual battle that comes, by HOME (`farmAfterDissonant`).
 func restartBattle() -> Bool {
+    driver.restartFailure = nil
     var left = false
     var by = "RETRY"
     let dissonantMade = farmAfterDissonant()
@@ -1156,7 +1157,8 @@ func restartBattle() -> Bool {
         takeSpeedNext()
         // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
         driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()
-        guard goHome(), !stopRequested else { return false }
+        if let why = goHome() { driver.restartFailure = why; return false }
+        guard !stopRequested else { return false }
         atMenu = true
         _ = prepareCards(dissonant: nil)
         takePresetsForTournament()
@@ -1192,7 +1194,8 @@ func restartBattle() -> Bool {
         driver.nextTier = nil
         // (Its speed with it. Not where a tournament is held back for the battery: the speed is that one's.)
         if tier != nil, !held { takeSpeedNext() }
-        guard goHome(), !stopRequested else { return false }
+        if let why = goHome() { driver.restartFailure = why; return false }
+        guard !stopRequested else { return false }
         if presets {
             _ = takeCardsNext()
             _ = takeWorkshopNext()
@@ -1202,7 +1205,10 @@ func restartBattle() -> Bool {
         by = tier.map { "BATTLE on Tier \($0)" } ?? "BATTLE"
         left = true
     }
-    if !left { left = clickRetry() }
+    if !left {
+        left = clickRetry()
+        if !left { driver.restartFailure = "RETRY was tapped on the box the battle ended on, and the box stayed" }
+    }
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")
     driver.battles += 1

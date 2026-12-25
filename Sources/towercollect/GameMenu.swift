@@ -265,9 +265,11 @@ private func surrenderPaused() -> DriverOutcome {
 }
 
 /// To the main menu: from the box a battle ended on by HOME, and from any other screen out of a
-/// battle by its way back (`goToHomeTab`). True at the main menu.
-func goHome() -> Bool {
-    goToHomeTab(.battle).look != nil
+/// battle by its way back (`goToHomeTab`). Nil at the main menu, else why it was not reached. (A yes or a no until
+/// 2026-12-24: the reason was dropped, and a run that stopped there said only that a box had not closed.)
+func goHome() -> String? {
+    let way = goToHomeTab(.battle)
+    return way.look != nil ? nil : way.why ?? "the main menu was not reached"
 }
 
 /// How a try at a card preset on the Cards screen came out.

@@ -410,6 +410,8 @@ final class Driver: @unchecked Sendable {
     /// into `options.dissonant` at once, which also says what the farm in hand is (`farmInHand`): a Dissonant run
     /// queued behind a usual battle, and then a tournament, left a Dissonant farm to go back to.
     var nextKind: NextKind? = nil
+    /// Why the next battle was not started, where `restartBattle` gave up: said as the run stops for it.
+    var restartFailure: String? = nil
     enum NextKind: Equatable, Sendable {
         case usual
         case dissonant(String)

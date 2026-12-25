@@ -674,6 +674,21 @@ extension SharedStateTests {
         #expect(run.taps.filter { $0.purpose == .start }.count == 1)
     }
 
+    // A screen with no known way to the Battle tab: the battle asked for is not started, and why is kept to be said.
+    @Test func aBattleThatCannotBeStartedForTheWayHomeKeepsWhy() {
+        let (was, next, kind, failure, seen) = (options, driver.nextTier, driver.battleKind, driver.restartFailure, driver.screenSeen)
+        defer { (options, driver.nextTier, driver.battleKind, driver.restartFailure, driver.screenSeen) = (was, next, kind, failure, seen) }
+        options = Options()
+        options.stats = true
+        (driver.nextTier, driver.battleKind, driver.screenSeen) = (9, .usual, .battleEnded)
+        let strange = look([("Something Nobody Has Seen", 0.5, 0.5), ("Another Line Of It", 0.5, 0.4)])
+        let run = withScriptedGame([strange], answering: true) { restartBattle() }
+        #expect(run.result == false && run.taps.isEmpty)
+        #expect(driver.restartFailure?.contains("no known way from it to the Battle tab") == true, "\(driver.restartFailure ?? "nil")")
+        #expect(withScriptedGame([look(menu)], answering: true) { goHome() }.result == nil)
+        #expect(remoteEvent("battleNotStarted", ["why": driver.restartFailure ?? ""], title: nil)?.title.hasPrefix("The next battle was not started: ") == true)
+    }
+
     @Test func whatOnlyTheMainMenuStartsIsKnownFromTheOptions() {
         func asked(_ set: (inout Options) -> Void) -> Bool { var given = Options(); given.autoStart = true; set(&given); return battleAskedForByTheMenu(given) }
         #expect(asked { $0.tier = 11 } && asked { $0.dissonant = "attack" } && asked { $0.tournament = true })

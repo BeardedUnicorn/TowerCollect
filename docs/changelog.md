@@ -8,6 +8,11 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[driving.md](driving.md), "Starting battles".** Until 2026-12-24 nothing was taken from a battle's end until after RETRY: a start
+  asked for in that moment came a battle late, and auto-restart turned off there still got one more. A capture started on another
+  tab waited ten minutes and ended with a word about the game's speed. A start for after the current battle wrote its kind and its
+  speed into the run at once, and a tournament asked for after it left its tier standing. A run that could not start its next
+  battle said "The GAME STATS box did not close", whatever the reason was.
 - **[driving.md](driving.md), "Starting battles".** Until 2026-12-24 a tier was taken for picked on the first look that showed it, a
   `battleStarted` said no tier, the set-up checked the battle's tier only against `--tier` (nil once the menu had been set), and the
   agent's queue took its entry for played on any battle the tool started.

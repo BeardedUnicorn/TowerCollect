@@ -48,6 +48,7 @@ import Testing
             ("presetNotSet", ["what": "Workshop", "preset": "Dissonant", "why": workshopSwitchSaid(.refused, "Dissonant").message ?? ""]),
             ("presetNotSet", ["what": "card", "preset": "Push", "why": ""]),
             ("tierNotAsAsked", ["asked": 9, "tier": 8]),
+            ("battleNotStarted", ["why": "the Workshop tab is showing, and there is no known way from it to the Battle tab"]),
         ]
     }
 

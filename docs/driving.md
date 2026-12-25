@@ -178,6 +178,14 @@ says the tier the menu showed (`tier`), and the set-up holds the battle's own ti
 differ it says so, with a `tierNotAsAsked` event (`asked`, `tier`). The agent's queue keeps an entry whose battle began
 on another tier, and stands still with why.
 
+Also since 2026-12-24. A start and auto-restart are taken once more between a battle's end and the start of the
+next, so that one asked for as the battle fell is the battle that comes, and not one after it; what taps the game
+waits for a battle to tap in. A capture started with the game on another tab, a page or a box over one goes to the
+Battle tab first, as every other start does. The kind and the speed of a battle asked for after the current one
+wait with its tier, and are the main menu's as it is started; a tournament asked for after it lets it go. Where
+the next battle is not started, the run stops and says why (the way to the main menu that failed, or a RETRY the
+box did not answer), with a `battleNotStarted` event (`why`, `screen`).
+
 `--auto-restart`: when a battle ends on its GAME STATS box, the tool keeps that screen
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
 folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
