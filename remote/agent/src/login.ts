@@ -120,7 +120,7 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
         } catch {
           return answer(response, 400, 'That was not a sign-in.');
         }
-        if (said.code !== code) return answer(response, 403, 'This page is an old one: run pnpm agent --login again.');
+        if (said.code !== code) return answer(response, 403, 'This page is an old one. Ask to sign in again, and use the window that opens then.');
         const user = slimmed(said.user);
         if (!user) return answer(response, 400, 'That was not a sign-in.');
         // It is signed in when the agent is, and not before: that is what the page says.
@@ -134,7 +134,7 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
     const server = createServer((request, response) => {
       serve(request, response).catch(() => { if (!response.headersSent) answer(response, 500, 'Something went wrong.'); });
     });
-    const timer = setTimeout(() => finish(() => fail(new Error(`nobody signed in within ${Math.round(withinMs / 60_000)} minutes`))), withinMs);
+    const timer = setTimeout(() => finish(() => fail(new Error(`Nobody signed in within ${Math.round(withinMs / 60_000)} minutes`))), withinMs);
     const finish = (then: () => void) => {
       clearTimeout(timer);
       server.close();
@@ -143,7 +143,7 @@ export function askToSignIn(config: WebConfig, options: LoginOptions = {}): Prom
     };
     server.on('error', (problem) => finish(() => fail(problem)));
     // (A sign-in after this would turn the link on, the moment after it was turned off.)
-    const abort = () => finish(() => fail(new Error('the sign-in was no longer wanted')));
+    const abort = () => finish(() => fail(new Error('The sign-in was no longer wanted')));
     if (options.signal?.aborted) return abort();
     options.signal?.addEventListener('abort', abort, { once: true });
     server.listen(0, '127.0.0.1', () => {

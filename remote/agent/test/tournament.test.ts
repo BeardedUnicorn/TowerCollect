@@ -16,7 +16,7 @@ test('an open tournament is told of as it opens, and once more four hours before
     if (next.news) said.push([(at - opened) / hour, next.news.title]);
   }
   // (The first export written after it opened is the one of ten past.)
-  assert.deepEqual(said.map(([, title]) => title), ['TowerCollect: a tournament is open', 'TowerCollect: the tournament closes soon']);
+  assert.deepEqual(said.map(([, title]) => title), ['A tournament is open', 'The tournament closes soon']);
   assert.ok(said[0][0] < 0.5 && said[1][0] === 20, JSON.stringify(said));
 });
 

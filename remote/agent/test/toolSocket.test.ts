@@ -104,7 +104,7 @@ test('a line that is not JSON is said and passed over; one before the hello is n
   const client = connect(path);
   client.write('{"type":"remoteStatus"}\nnot json\n{"type":"remoteHello","v":1,"pid":3,"mode":"capture","folder":""}\n{"type":"catalog"}\n');
   await pause(60);
-  assert.deepEqual(said, ['trouble a line from the tool is not JSON: not json', 'attached capture 3', 'message catalog']);
+  assert.deepEqual(said, ['trouble A line from the capture could not be read: not json', 'attached capture 3', 'message catalog']);
   client.destroy();
   socket.close();
 });
@@ -114,7 +114,7 @@ test('a second agent started at the same moment does not take the socket from th
   const capture = tool(path, 'capture', 1);
   await pause(60);
   const second = new ToolSocket({ attached() {}, message() {}, gone() {}, refused() {}, trouble() {} });
-  await assert.rejects(second.listen(path), /another agent is already listening/);
+  await assert.rejects(second.listen(path), /Another agent is already running/);
   // The first still has its file, and its tool.
   assert.equal(await someoneListens(path, (at) => connect(at)), true);
   await pause(60);

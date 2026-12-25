@@ -38,7 +38,7 @@ export const scenes: Record<string, Scene> = {
   starting: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting' }, status: null, dashStatus: null, panels: null }),
   // Asked for, and waiting for the tool to be built.
   building: (data) => ({ ...data, agent: data.agent && { ...data.agent, capture: 'starting', buildingSince: Date.now() - 80_000 }, status: null, dashStatus: null, panels: null }),
-  stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', plans: { ...data.agent.plans, queue: data.agent.plans?.queue ? { ...data.agent.plans.queue, next: null, waiting: 'the capture ended' } : null }, lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
+  stopped: (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', plans: { ...data.agent.plans, queue: data.agent.plans?.queue ? { ...data.agent.plans.queue, next: null, waiting: 'The capture ended' } : null }, lastExit: 'The game closed, and the capture ended with it.' }, panels: null }),
   // Nothing has been on for hours, with the game open (told once: protocol's idle.ts).
   'idle-tower': (data) => ({ ...idle(status(data, { state: 'stopped' })), agent: data.agent && { ...data.agent, capture: 'none', lastExit: null, idleSince: Date.now() - 4.6 * 3_600_000 }, panels: null }),
   fresh: (data) => ({ ...idle(data), status: null, hello: null, dashStatus: null, panels: null, catalog: null, widget: null, history: [], viewer: {} }),
@@ -56,8 +56,8 @@ export const scenes: Record<string, Scene> = {
   toasts: (data) => ({
     ...data,
     commands: [
-      command('t4', 'setSpeed', 'failed', { speed: 6 }, 'sent 73 seconds ago: too old to act on'),
-      command('t2', 'setCardPreset', 'done', { name: 'Tournament' }, 'the game changes cards only between battles: Tournament is taken at the main menu before the next battle the tool starts'),
+      command('t4', 'setSpeed', 'failed', { speed: 6 }, 'Not done: this was sent 73 seconds ago, too long ago to act on'),
+      command('t2', 'setCardPreset', 'done', { name: 'Tournament' }, 'Cards change only between battles: Tournament is taken at the main menu before the next battle the capture starts'),
       command('t1', 'pause', 'running'),
     ],
   }),

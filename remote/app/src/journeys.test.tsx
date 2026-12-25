@@ -226,7 +226,7 @@ test('with no run on, the last one is there to open', () => {
 
 test('only the events that are news are shown, the newest five', () => {
   const event = (text: string, kind = 'game') => ({ wave: 9, text, kind });
-  const told = { ...panels, events: [event('STATS swept: 144 rows in 2 s'), event('rate 15→16', 'change'), ...[1, 2, 3, 4, 5, 6].map((each) => event(`✦ perk ${each} taken`))] } as unknown as RemoteData['panels'];
+  const told = { ...panels, events: [{ ...event('STATS swept: 144 rows in 2 s'), routine: true }, event('rate 15→16', 'change'), ...[1, 2, 3, 4, 5, 6].map((each) => event(`✦ perk ${each} taken`))] } as unknown as RemoteData['panels'];
   const first = render(<App remote={remote({ ...running, panels: told })} />);
   expect([...document.querySelectorAll('.events li')].map((each) => each.textContent)).toEqual([1, 2, 3, 4, 5].map((each) => `Wave 9✦ perk ${each} taken`));
   // All of them are with the wave data.

@@ -23,7 +23,7 @@ describe('the Mac app\'s alerts', () => {
 
   it('says a battle ended, once', () => {
     const first = alertsBetween(look({}), look({ events: [ended] }), 1000);
-    expect(first).toEqual([{ kind: 'battle', title: 'TowerCollect: Tier 7 battle ended', body: ended.title }]);
+    expect(first).toEqual([{ kind: 'battle', title: 'Battle ended on Tier 7', body: ended.title }]);
     expect(alertsBetween(look({ events: [ended] }), look({ events: [ended] }), 1000)).toEqual([]);
   });
 
@@ -31,28 +31,28 @@ describe('the Mac app\'s alerts', () => {
     const low: RemoteEvent = { at: 2000, kind: 'batteryLow', title: 'The Mac is on battery at 14%: plug it in, or text recognition may stop' };
     const held: RemoteEvent = { at: 2001, kind: 'tournamentHeld', title: 'The tournament waits: the Mac is on battery at 14%. Plug it in' };
     expect(alertsBetween(look({}), look({ events: [low, held] }), 1000)).toEqual([
-      { kind: 'power', title: 'TowerCollect: the Mac\'s battery is low', body: low.title },
-      { kind: 'tournament', title: 'TowerCollect: the tournament waits', body: held.title },
+      { kind: 'power', title: 'The Mac\'s battery is low', body: low.title },
+      { kind: 'tournament', title: 'The tournament is waiting', body: held.title },
     ]);
   });
 
   it('says that a battle was started without a preset it was asked for with', () => {
     const event: RemoteEvent = { at: 2000, kind: 'presetNotSet', title: 'The Workshop preset Dissonant was not set' };
-    expect(alertsBetween(look({}), look({ events: [event] }), 1000)).toEqual([{ kind: 'capture', title: 'TowerCollect: a preset was not set', body: event.title }]);
+    expect(alertsBetween(look({}), look({ events: [event] }), 1000)).toEqual([{ kind: 'capture', title: 'A preset was not set', body: event.title }]);
   });
 
   it('says that the Mac slept, once for a sleep it woke from for a moment', () => {
     const minute = 60_000;
     const slept = (at: number, minutes: number): RemoteEvent => ({ at, kind: 'slept', title: `The Mac slept for ${minutes}m`, seconds: minutes * 60 });
     const one = slept(100 * minute, 17), on = slept(154 * minute, 53), another = slept(500 * minute, 30);
-    expect(alertsBetween(look({}), look({ events: [one] }), 0)).toEqual([{ kind: 'power', title: 'TowerCollect: the Mac went to sleep', body: one.title }]);
+    expect(alertsBetween(look({}), look({ events: [one] }), 0)).toEqual([{ kind: 'power', title: 'The Mac went to sleep', body: one.title }]);
     expect(alertsBetween(look({ events: [one] }), look({ events: [one, on] }), 0)).toEqual([]);
     expect(alertsBetween(look({ events: [one, on] }), look({ events: [one, on, another] }), 0)).toHaveLength(1);
   });
 
   it('says the capture stopped, and why, and that the reader is failing', () => {
-    expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ kind: 'capture', title: 'TowerCollect: the capture has stopped', body: 'The game closed.' }]);
-    expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['TowerCollect: text recognition is out']);
+    expect(alertsBetween(look({ capture: 'running' }), look({ capture: 'none', lastExit: 'The game closed.' }), 0)).toEqual([{ kind: 'capture', title: 'The capture stopped', body: 'The game closed.' }]);
+    expect(alertsBetween(look({}), look({ failing: true }), 0).map((alert) => alert.title)).toEqual(['Text recognition is out']);
     expect(alertsBetween(look({ capture: 'none' }), look({ capture: 'none' }), 0)).toEqual([]);
   });
 });
@@ -60,13 +60,13 @@ describe('the Mac app\'s alerts', () => {
 describe('the labs and the tower, while the phone link is off', () => {
   it('says that the tower stands idle, as the agent does', () => {
     const idle = (since: number | null) => { const now = look({ capture: 'none' }); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, idleSince: since } } }; };
-    expect(alertsBetween(idle(null), idle(5000), 0).map((alert) => alert.title)).toEqual(['TowerCollect: the tower stands idle']);
+    expect(alertsBetween(idle(null), idle(5000), 0).map((alert) => alert.title)).toEqual(['The tower stands idle']);
     expect(alertsBetween(idle(5000), idle(5000), 0)).toEqual([]);
     expect(alertsBetween(idle(5000), idle(null), 0)).toEqual([]);
   });
 
   it('says what the agent does of an open tournament, once, and nothing of one told before the app was opened', () => {
-    const said = { at: 5000, title: 'TowerCollect: a tournament is open', body: 'You have not entered it yet.' };
+    const said = { at: 5000, title: 'A tournament is open', body: 'You have not entered it yet.' };
     const told = (news: typeof said | null) => { const now = look({}); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, tournamentNews: news } } }; };
     expect(alertsBetween(told(null), told(said), 0)).toEqual([{ kind: 'tournament', title: said.title, body: said.body }]);
     expect(alertsBetween(told(said), told(said), 0)).toEqual([]);
@@ -75,7 +75,7 @@ describe('the labs and the tower, while the phone link is off', () => {
 
   it('says once that the queue waits, and nothing of a queue that is empty', () => {
     const queue = (waiting: string | null, entries = 1) => { const now = look({}); return { ...now, mac: { ...now.mac, agent: { ...now.mac.agent!, plans: { queue: { waiting, entries: Array.from({ length: entries }, (_, id) => ({ id: String(id) })) } } } as never } }; };
-    expect(alertsBetween(queue(null), queue('the agent was started again'), 0)).toEqual([{ kind: 'capture', title: 'TowerCollect: the queue waits', body: 'The agent was started again. Press Continue to go on with it.' }]);
+    expect(alertsBetween(queue(null), queue('The agent was started again'), 0)).toEqual([{ kind: 'capture', title: 'The queue is waiting', body: 'The agent was started again. Press Continue to go on with it.' }]);
     expect(alertsBetween(queue('stopped'), queue('stopped'), 0)).toEqual([]);
     expect(alertsBetween(queue(null, 0), queue('stopped', 0), 0)).toEqual([]);
   });
@@ -84,7 +84,7 @@ describe('the labs and the tower, while the phone link is off', () => {
     const at = 1_800_000_000_000, boosts = { current: [] };
     const labs = look({}), now = { ...labs, data: { ...labs.data, catalog: { updatedAt: 1, account: { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, boost: 2, boostEndsAt: at + 30 * 60_000 }] } } } };
     const titles = () => alertsBetween(now, now, 0, { current: null }, at, boosts).map((alert) => alert.title);
-    expect(titles()).toEqual(['TowerCollect: a lab speed-up ends soon']);
+    expect(titles()).toEqual(['A lab speed-up ends soon']);
     expect(titles()).toEqual([]);
   });
 });
@@ -99,7 +99,7 @@ describe('a recognition outage', () => {
   it('is said once, however many times the tool is started again inside it, and when it is over', () => {
     const outage = { current: null };
     const titles = (before: ReturnType<typeof look>, now: ReturnType<typeof look>, at: number) => alertsBetween(before, now, 0, outage, at).map((alert) => alert.title);
-    expect(titles(look({}), look({ failing: true }), 1000)).toEqual(['TowerCollect: text recognition is out']);
+    expect(titles(look({}), look({ failing: true }), 1000)).toEqual(['Text recognition is out']);
     // ./capture starts the tool again: it reads for a moment, and fails as the last one did.
     const one = [started(2000, 'recognition')];
     expect(titles(look({ failing: true }), reading({ events: one }), 2000)).toEqual([]);
@@ -108,9 +108,9 @@ describe('a recognition outage', () => {
     expect(titles(look({ events: one, failing: true }), reading({ events: two }), 60_000)).toEqual([]);
     expect(titles(reading({ events: two }), reading({ events: two }), 61_000)).toEqual([]);
     // Two minutes of reading, and it is over.
-    expect(titles(reading({ events: two }), reading({ events: two }), 60_000 + 2 * 60_000)).toEqual(['TowerCollect: reading again']);
+    expect(titles(reading({ events: two }), reading({ events: two }), 60_000 + 2 * 60_000)).toEqual(['Text recognition is back']);
     // A start after a crash is none of it.
-    expect(titles(reading({ events: two }), reading({ events: [...two, started(400_000, 'crash')] }), 400_000)).toEqual(['TowerCollect: the capture was started again']);
+    expect(titles(reading({ events: two }), reading({ events: [...two, started(400_000, 'crash')] }), 400_000)).toEqual(['The capture was started again']);
   });
 });
 

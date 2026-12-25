@@ -59,8 +59,8 @@ test('what Start stands at is saved under a name', () => {
 
 test('the queue is added to, moved, taken from, and says why it waits', () => {
   const entries = [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }, { id: 'b', start: { kind: 'tournament' as const } }];
-  const waiting = show({ agent: agentWith({ queue: { entries, next: null, waiting: 'the capture ended' } }) });
-  expect(screen.getByText(/The queue waits: the capture ended/)).toBeTruthy();
+  const waiting = show({ agent: agentWith({ queue: { entries, next: null, waiting: 'The capture ended' } }) });
+  expect(screen.getByText(/The queue is waiting. The capture ended/)).toBeTruthy();
   press('Continue');
   press('Tier 9 later');
   press('take Tournament out');
@@ -75,7 +75,7 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
 });
 
 test('auto-restart is off on Start while battles are queued, and is as it was chosen once none is', () => {
-  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }], next: null, waiting: 'the capture ended' };
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }], next: null, waiting: 'The capture ended' };
   localStorage.setItem('towercollect.startAutoRestart', '1');
   const page = show({ agent: agentWith({ queue }) });
   const restart = () => screen.getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement;

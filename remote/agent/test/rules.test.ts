@@ -7,7 +7,7 @@ import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } f
 import {
   LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, workshopSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
-  battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked, powerSaid,
+  battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked, powerSaid, commandWords, launchWords, senderWords,
 } from '../src/rules.ts';
 import { outageNews, outageOverMs } from '@towercollect/protocol/outage';
 
@@ -23,9 +23,9 @@ test('a command older than a minute is refused, and one already taken', () => {
   assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 5_000, askedAt: now - 5_000 }, now), null);
   assert.equal(refusal({ type: 'pause', state: 'pending', createdAt: now - 60_000, askedAt: now - 60_000 }, now), null);
   assert.match(refusal({ type: 'endBattle', state: 'pending', createdAt: now - 61_000, askedAt: now - 61_000 }, now) ?? '', /61 seconds ago/);
-  assert.equal(refusal({ type: 'pause', state: 'done', createdAt: now, askedAt: now }, now), 'already taken');
-  assert.equal(refusal({ type: 'pause', state: 'pending' }, now), 'the command does not say when it was sent');
-  assert.equal(refusal(null, now), 'not a command');
+  assert.equal(refusal({ type: 'pause', state: 'done', createdAt: now, askedAt: now }, now), 'This command was already taken');
+  assert.equal(refusal({ type: 'pause', state: 'pending' }, now), 'The command does not say when it was sent');
+  assert.equal(refusal(null, now), 'This is not a command');
 });
 
 test('a command is as old as its tap, however late the phone could send it', () => {
@@ -137,17 +137,17 @@ test("a capture's last words are why it ended", () => {
 test("what is news in a run's status", () => {
   const before = status({ state: 'starting', tier: null, wave: null });
   const said = (now: RemoteStatus, was: RemoteStatus | null = before) => statusNews(was, now).map((each) => (each.warning ? '! ' : '') + each.text);
-  assert.deepEqual(said(before, null), ['waiting for a battle']);
-  assert.deepEqual(said(status({ tier: 7, wave: 1 })), ['capturing: Tier 7, wave 1']);
+  assert.deepEqual(said(before, null), ['Waiting for a battle']);
+  assert.deepEqual(said(status({ tier: 7, wave: 1 })), ['Capturing: Tier 7, wave 1']);
   // A new wave, or more coins, is not news.
   assert.deepEqual(said(status({ wave: 321, coinsPerHour: 5 }), status({ wave: 320 })), []);
-  assert.deepEqual(said(status({ state: 'paused' }), status()), ['paused']);
-  assert.deepEqual(said(status({ state: 'stopping' }), status()), ['stopping']);
-  assert.deepEqual(said(status({ recogniserFailing: true }), status()), ['! text recognition is failing']);
-  assert.deepEqual(said(status(), status({ recogniserFailing: true })), ['text recognition is working again']);
-  assert.deepEqual(said(status({ quiet: 1 }), status()), ['! no new wave for a while']);
-  assert.deepEqual(said(status({ quiet: 2 }), status({ quiet: 1 })), ['! stalled: no new wave']);
-  assert.deepEqual(said(status(), status({ quiet: 2 })), ['waves are coming again']);
+  assert.deepEqual(said(status({ state: 'paused' }), status()), ['Paused']);
+  assert.deepEqual(said(status({ state: 'stopping' }), status()), ['Stopping']);
+  assert.deepEqual(said(status({ recogniserFailing: true }), status()), ['! Text recognition is failing']);
+  assert.deepEqual(said(status(), status({ recogniserFailing: true })), ['Text recognition is working again']);
+  assert.deepEqual(said(status({ quiet: 1 }), status()), ['! No new wave for a while']);
+  assert.deepEqual(said(status({ quiet: 2 }), status({ quiet: 1 })), ['! Stalled: no new wave']);
+  assert.deepEqual(said(status(), status({ quiet: 2 })), ['Waves are coming again']);
 });
 
 test('an account has one Mac at work at a time', () => {
@@ -214,7 +214,7 @@ test("a command's arguments are of the types the tool reads them as", () => {
   assert.match(argsProblem({ on: 'yes' }) ?? '', /on/);
   assert.match(argsProblem({ name: 5 }) ?? '', /name/);
   assert.match(argsProblem({ without: 'gems' }) ?? '', /without/);
-  assert.match(argsProblem([1]) ?? '', /arguments/);
+  assert.match(argsProblem([1]) ?? '', /details of the command/);
   assert.match(refusal({ type: 'setSpeed', args: { speed: '6' } as never, state: 'pending', createdAt: now, askedAt: now }, now) ?? '', /speed/);
 });
 
@@ -525,7 +525,7 @@ test('what the one-off card switch printed is what the phone is told', () => {
     done: false, message: 'a battle is in progress: the game changes cards only between battles', presets: [],
   });
   assert.equal(cardSwitchSaid('').done, false);
-  assert.equal(cardSwitchSaid('not json').message, 'the tool did not say how the switch went');
+  assert.equal(cardSwitchSaid('not json').message, 'The capture did not say how the switch went');
 });
 
 test('what the one-off Workshop switch printed is what the phone is told', () => {
@@ -592,7 +592,7 @@ test('a recognition outage is news when it begins and when it is over, not at ea
 
 test('no more gems may be allowed for a ticket than the limit, whoever asks', () => {
   assert.equal(argsProblem({ kind: 'tournament', ticketGems: 200 }), null);
-  assert.match(argsProblem({ kind: 'tournament', ticketGems: 201 }) ?? '', /ticketGems is not of the kind/);
+  assert.match(argsProblem({ kind: 'tournament', ticketGems: 201 }) ?? '', /sent as ticketGems is not of the kind/);
   assert.match(argsProblem({ kind: 'tournament', ticketGems: 5000 }) ?? '', /ticketGems/);
   const asked = startAsked('start', { kind: 'tournament', ticketGems: 200 }, false);
   assert.equal(typeof asked === 'string' ? null : asked.ticketGems, 200);
@@ -623,4 +623,38 @@ test('what the Mac runs on is read from what the system says', () => {
   // A Mac with no battery, and words that are none of it.
   assert.deepEqual(powerSaid("Now drawing from 'AC Power'\n"), { onBattery: false, charge: null });
   assert.equal(powerSaid(''), null);
+});
+
+// MARK: - Words (since 2026-12-24)
+
+test('the log says a start by what was asked for, and the arguments say the same', () => {
+  const asked = startAsked('start', { kind: 'battle', tier: 1, on: true });
+  assert.ok(typeof asked !== 'string');
+  assert.deepEqual(captureArguments('/tmp/s', { ...asked, upgrades: null }).slice(2), ['--plain', '--auto-start', '--tier', '1', '--auto-restart']);
+  assert.equal(launchWords({ ...asked, upgrades: null }), 'Tier 1, Auto-restart on');
+  // Ending a battle, and what may be spent, are never left out.
+  const now = startAsked('start', { kind: 'tournament', when: 'now', ticketGems: 50, speed: 5 });
+  assert.ok(typeof now !== 'string');
+  assert.equal(launchWords({ ...now, upgrades: 'Tournament' }), 'Tournament, a ticket for up to 50 gems, ending the current battle first, Auto-restart off, Game speed x5, upgrade preset Tournament');
+  // The current battle is recorded as it stands: no speed is set, and a preset beside "no upgrades" buys nothing.
+  const inHand = startAsked('startMonitor', { without: ['upgrades'], speed: 5 });
+  assert.ok(typeof inHand !== 'string');
+  assert.equal(launchWords({ ...inHand, upgrades: 'Farm' }), 'the current battle, as it stands, Auto-restart off, Upgrade buying off');
+});
+
+test('the log says a command by its button and the few details that matter, and who sent it', () => {
+  assert.equal(commandWords('endBattle', { x: 1 }), 'End battle');
+  assert.equal(commandWords('setSpeed', { speed: 4.5 }), 'Game speed x4.5');
+  assert.equal(commandWords('setCardPreset', { name: 'Farm' }), 'Card preset Farm');
+  assert.equal(commandWords('setCollect', { what: 'gems', on: true }), 'Gems on');
+  assert.equal(commandWords('start', { kind: 'dissonant', tier: 7, dissonant: 'utility' }), 'Start Dissonant Tier 7 next');
+  assert.equal(commandWords('start', {}), 'Record the current battle');
+  assert.equal(commandWords('queueAdd', { setup: { id: 'a', start: { kind: 'tournament' } } }), 'Add Tournament to the queue');
+  // One the agent does not know, or with details of no shape, is still a line.
+  assert.equal(commandWords('dance', [1, 2]), 'Command dance');
+  assert.equal(commandWords('setSpeed', null), 'Game speed');
+  assert.equal(senderWords('mac', undefined), 'the Mac app');
+  assert.equal(senderWords('phone', 'mac'), 'a phone calling itself the Mac app');
+  assert.equal(senderWords('phone', 'dk3j9x0a1'), 'the phone dk3j9');
+  assert.equal(senderWords('phone', undefined), 'a phone');
 });

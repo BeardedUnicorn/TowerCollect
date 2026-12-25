@@ -5,6 +5,9 @@ import type { Plans } from '../plans';
 import type { RemoteActions } from '../remote';
 import { Chevron, Icon, Notice, Panel } from '../ui';
 
+/// Why the queue waits, as a sentence: the agent writes it so (since 2026-12-24), but for the one this goes by to word its button.
+const said = (why: string) => why[0].toUpperCase() + why.slice(1);
+
 /// The battles to come, in their order (since 2026-12-21): changed, moved, taken out, and gone on with after the
 /// queue has stood still. With a battle in hand it stands over them, also when none is queued.
 export function Queue({ queue, actions, online, busy, inHand = null, editing = null, onEdit }: {
@@ -28,7 +31,7 @@ export function Queue({ queue, actions, online, busy, inHand = null, editing = n
     <Panel title="Queue" aside={entries.length === 0 ? 'empty' : entries.length === 1 ? '1 battle' : `${entries.length} battles`} className="queue">
       {waiting && (
         <div className="queue-waits">
-          <Notice>The queue waits: {waiting}.</Notice>
+          <Notice>The queue is waiting. {said(waiting)}.</Notice>
           <button type="button" className="button go" disabled={!online || busy} onClick={() => actions.send('queueGo')}>{waiting === 'no capture is running' ? 'Start the queue' : 'Continue'}</button>
         </div>
       )}
@@ -65,7 +68,7 @@ export function NextUp({ queue, onOpen }: { queue: Plans['queue']; onOpen: () =>
   const words = queueWords(queue);
   if (!words) return null;
   return (
-    <button type="button" className={'next-up' + (queue.waiting ? ' waits' : '')} onClick={onOpen} title={queue.waiting ? `The queue waits: ${queue.waiting}. Open Start to go on with it` : 'The queue of battles, on Start'}>
+    <button type="button" className={'next-up' + (queue.waiting ? ' waits' : '')} onClick={onOpen} title={queue.waiting ? `The queue is waiting. ${said(queue.waiting)}. Open Start to go on with it` : 'The queue of battles, on Start'}>
       <i className="dot" /><span>{queue.waiting ? `Queue waits · ${words}` : words}</span><Chevron />
     </button>
   );

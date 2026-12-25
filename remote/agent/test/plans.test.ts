@@ -52,7 +52,7 @@ test('a setup is kept over a start of the agent, and is held to what a start is 
 
 test('of a setup that is sent only what is known of one is kept', () => {
   assert.deepEqual(setupAsked({ id: 'a', name: '  Push ', start: { kind: 'tournament', ticketGems: 50, tier: 9, shell: 'rm' } }), { id: 'a', name: 'Push', start: { kind: 'tournament', ticketGems: 50 } });
-  assert.match(setupAsked({ id: 'a', name: 'x', start: { kind: 'inHand' } }) as string, /a setup is of a battle/);
+  assert.match(setupAsked({ id: 'a', name: 'x', start: { kind: 'inHand' } }) as string, /A setup is of a battle/);
   assert.match(setupAsked({ id: '../a', name: 'x', start: { kind: 'battle', tier: 1 } }) as string, /no id/);
 });
 
@@ -71,7 +71,7 @@ test('a start whose preset is refused starts nothing, and says why', async () =>
   const id = await tap('start', { kind: 'battle', tier: 9, workshop: 'Dissonant' });
   await pause(10);
   assert.equal(machine.captures.length, 0);
-  assert.match(command(id).message ?? '', /nothing is started: the Workshop preset Dissonant could not be set \(the preset costs more coins/);
+  assert.match(command(id).message ?? '', /Nothing was started: the Workshop preset Dissonant could not be set\. The preset costs more coins/);
   assert.equal((store.at('agent') as { capture: string }).capture, 'none');
   await agent.leave();
 });
@@ -135,7 +135,7 @@ test('a tournament in the queue is entered with the free ticket alone, and one n
   await tool.say(started('RETRY'));
   assert.equal(plans(store).queue?.next, 't');
   await tool.say(started('BATTLE'));
-  assert.equal(plans(store).queue?.waiting, 'the tournament was not entered');
+  assert.equal(plans(store).queue?.waiting, 'The tournament was not entered');
   await agent.leave();
 });
 
@@ -153,7 +153,7 @@ test('the queue waits for Continue after the capture has ended, and Continue sta
   await tool.gone();
   machine.captures[0].end({ code: 0 });
   await pause(10);
-  assert.equal(plans(store).queue?.waiting, 'the capture ended');
+  assert.equal(plans(store).queue?.waiting, 'The capture ended');
   assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['a', 'b']);
   await agent.leave();
 });
@@ -178,7 +178,7 @@ test('auto-restart is turned off once, when the tool has the battle that is queu
   // It is not turned on while a battle is queued.
   const refused = await tap('setAutoRestart', { on: true });
   assert.equal(command(refused).state, 'failed');
-  assert.match(command(refused).message ?? '', /battles are queued/);
+  assert.match(command(refused).message ?? '', /Battles are queued/);
   await tool.say(started('BATTLE'));
   await tool.say(running({ autoRestart: false, battle: 2, tier: 9, wave: 1 }));
   await pause(20);
@@ -262,7 +262,7 @@ test('a queue kept over a start of the agent waits', async () => {
   answering(tool);
   await tool.say(running());
   await pause(30);
-  assert.equal(plans(store).queue?.waiting, 'the agent was started again');
+  assert.equal(plans(store).queue?.waiting, 'The agent was started again');
   assert.deepEqual(asked(tool, 'start'), []);
   await tap('queueGo');
   await pause(40);
@@ -376,7 +376,7 @@ test('behind a tournament a battle with another Workshop preset does not take th
   assert.equal(plans(store).queue?.next, 'a');
   const refused = await tap('queueEdit', tier('a', 9, { workshop: 'Dissonant' }));
   await pause(20);
-  assert.match(command(refused).message ?? '', /a tournament battle is in hand/);
+  assert.match(command(refused).message ?? '', /a tournament battle is on/);
   // The one it has is what begins, and is what goes out of the queue.
   await tool.say(started('BATTLE'));
   assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['b']);
@@ -409,7 +409,7 @@ test('a battle started without a preset it was asked for with is told', async ()
   await tool.say(running());
   await tool.say({ type: 'event', event: { at: Date.now(), kind: 'presetNotSet', title: 'The Workshop preset Dissonant was not set' } });
   await pause(20);
-  assert.ok(one.pushed.some((note) => note.title === 'TowerCollect: a preset was not set' && /Dissonant/.test(note.body ?? '')));
+  assert.ok(one.pushed.some((note) => note.title === 'A preset was not set' && /Dissonant/.test(note.body ?? '')));
   await one.agent.leave();
 });
 

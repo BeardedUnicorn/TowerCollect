@@ -47,22 +47,15 @@ test('the header facts the Live screen already has as figures are not said again
   expect(keptReport(undefined, true)).toBe('');
 });
 
-test('news is what happened in the game and what went wrong, not what the tool does with every wave', () => {
-  const told = (kind: string, text: string) => news([{ kind, text } as never]).length === 1;
-  for (const text of ['◆ +6 gems from the ad gems (703 now)', '✦ perk 3 taken: the next comes at wave 60', '💨 Second Wind fired (1st this battle)', 'the battle ended at wave 4321, killed by Boss']) expect(told('game', text)).toBe(true);
-  for (const text of ['no new wave for a while: checked the screen', 'the tool crashed and was started again (1 so far)', 'the Mac slept for 9m 54s; the game is at x5.0.', 'the Mac is on battery: it sleeps when the battery runs low']) expect(told('warning', text)).toBe(true);
-  expect(told('problem', 'text recognition is failing: a request has not come back for 15 s')).toBe(true);
-  for (const text of ['STATS swept: 144 rows in 2 s', 'ROUND STATS read: 155 rows', 'ⓘ Damage: level 12 of 6000', '▲ 34 upgrade levels bought for $30.11M']) expect(told('game', text)).toBe(false);
-  for (const text of [
-    'Health +0 of 1 → 2988 (at level 2988 its next level costs $126.12K: more than the $123.41K planned for it)',
-    'the film of STATS did not cover the list (the last frame is not at the list\'s end, 31 frames): the next wave\'s is made as usual.',
-    'the filmed sweep did not cover the STATS list (nothing in common between frames 7 and 8, 40 frames): it is made again at the next wave.',
-    'the sweep of STATS lacks 1 of the list\'s 144 rows: Enemies Destroyed By/Other.',
-    'the game\'s window came forward past 1 other (place 3 → 4 from the top) after a screenshot, 3.09 s after the last click.',
-    'W531 STATS list: retired 1 learned drawing that votes contradicted twice: [ (votes read it as ])',
-    'round stats: left unread, its letter read as a digit and not spelled by the drawings: Damage/Damage Dealt (read as 13.910)',
-  ]) expect(told('warning', text), text).toBe(false);
-  for (const text of ['WAVE INFO incomplete read', 'STATS incomplete read']) expect(told('problem', text)).toBe(false);
+test('news is what happened in the game and what went wrong, not what the tool says is its routine', () => {
+  const told = (kind: string, text: string, routine?: boolean) => news([{ kind, text, routine } as never]).length === 1;
+  for (const text of ['◆ +6 gems from the ad gems (703 now)', '✦ perk 3 taken: the next comes at wave 60', '💨 Second Wind fired (1st this battle)']) expect(told('game', text)).toBe(true);
+  expect(told('warning', 'No new wave for a while: checked the screen')).toBe(true);
+  expect(told('problem', 'Text recognition is failing')).toBe(true);
+  // Which lines are routine is the tool's to say (`LogLine.routine`, since 2026-12-24): nothing is told from the words here.
+  expect(told('game', 'STATS swept: 144 rows in 2 s', true)).toBe(false);
+  expect(told('game', 'STATS swept: 144 rows in 2 s')).toBe(true);
+  expect(told('warning', 'The film of STATS did not cover the list', true)).toBe(false);
   for (const kind of ['change', 'note']) expect(told(kind, 'rate 15→16')).toBe(false);
 });
 
@@ -106,20 +99,16 @@ test('a row to open is named by its own battle or run, not by where it is in the
   expect(isMarker({ ...table, cols: [col('wave'), col('battle'), col('tier')] })).toBe(false);
 });
 
-test('the tool\'s command line is said as the apps say it: the switch or the button, not the flag or the terminal\'s key', () => {
-  expect(plain('The run has had one battle (--auto-restart starts the next when one ends)')).toBe('The run has had one battle (Auto-restart starts the next when one ends)');
-  expect(plain('20 waves the game showed have no row: lower --speed if this grows')).toBe('20 waves the game showed have no row: lower the game speed if this grows');
-  expect(plain('to stop Ctrl-C here, or hold Escape for a second in any app')).toBe('to stop: Stop tool, or hold Escape for a second in any app');
+test('what the tool says with no key hint in it is shown as it was written', () => {
+  expect(plain('The run has had one battle (Auto-restart starts the next when one ends)')).toBe('The run has had one battle (Auto-restart starts the next when one ends)');
 });
 
 test('the game\'s own coins an hour is read from the report line, where it is there', async () => {
-  const { gameCoinsPerHour, isRoutine } = await import('./plain');
+  const { gameCoinsPerHour } = await import('./plain');
   expect(gameCoinsPerHour('coins 148 (67/h) · cells 270 (122/h) · game time 8h 50m 56s · at wave 1184')).toBe('67');
   expect(gameCoinsPerHour('coins 544.82M (446.51M/h) · cells 240 (197/h)')).toBe('446.51M');
   expect(gameCoinsPerHour('cells 240 (197/h) · game time 4h 55m 33s')).toBeNull();
   expect(gameCoinsPerHour(undefined)).toBeNull();
-  expect(isRoutine('STATS swept: 144 rows in 3 s')).toBe(true);
-  expect(isRoutine('◆ +6 gems from the ad gems (132 now)')).toBe(false);
 });
 
 test('a figure as the game writes it is read back as a number', async () => {

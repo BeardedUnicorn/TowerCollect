@@ -30,7 +30,7 @@ test('a Mac gone quiet with a capture running is told, with where the run was', 
   assert.equal(await gone(io), 'said');
   assert.equal(did.waited, quietMs);
   assert.equal(did.sent.length, 1);
-  assert.equal(did.sent[0].title, 'TowerCollect: the Mac has gone quiet');
+  assert.equal(did.sent[0].title, 'The Mac has gone quiet');
   assert.match(did.sent[0].body, /^The run was at Tier 7, wave 895\. /);
 });
 

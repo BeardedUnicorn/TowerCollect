@@ -255,7 +255,7 @@ test('the Mac app is told which build the agent is, and which the tool on the li
   assert.equal(mac().toolBuild ?? null, null);
   const tool = await aTool(socketFile, 'browse', 1, undefined, { version: '0.2.5', commit: 'b0b0b0b-dirty' });
   assert.deepEqual(mac().toolBuild, { version: '0.2.5', commit: 'b0b0b0b-dirty' });
-  assert.ok(said.some((line) => line.includes('(process 1, 0.2.5 (b0b0b0b, with changes))')), said.join('\n'));
+  assert.ok(said.some((line) => line.includes('A viewer of past runs is connected (build 0.2.5 (b0b0b0b, with changes))')), said.join('\n'));
   await tool.gone();
   // One from before builds said what they are is on the line all the same.
   const old = await aTool(socketFile, 'browse', 2);
@@ -291,7 +291,7 @@ test('a phone may not switch the link, nor speak as the Mac app', async () => {
   await pause(10);
   assert.deepEqual(switched, []);
   assert.equal((store.at('commands/c1') as { state: string }).state, 'failed');
-  assert.match((store.at('commands/c2') as { message: string }).message, /may not speak for the Mac app/);
+  assert.match((store.at('commands/c2') as { message: string }).message, /may not send commands as the Mac app/);
   // (Neither is written on the Mac.)
   assert.equal(local.get('commands'), null);
   await agent.leave();
@@ -405,7 +405,7 @@ test('with the Mac app open and no capture, a viewer of past runs is started for
 test('the Mac app asks why a battle went as it did, by its run and number, and is told or told why not', async () => {
   const { local, log, file } = await aLink();
   const asked: Array<[string, number]> = [];
-  const link = new MacLink({ local, log, file, causes: async (run, battle) => { asked.push([run, battle]); if (battle === 9) throw new Error('that battle is not among the runs the agent knows'); return { run, battle }; } });
+  const link = new MacLink({ local, log, file, causes: async (run, battle) => { asked.push([run, battle]); if (battle === 9) throw new Error('That battle is not among the runs the agent knows'); return { run, battle }; } });
   const port = await link.listen();
   const app = await anApp(port);
   await app.say({ op: 'hello', token: (JSON.parse(readFileSync(file, 'utf8')) as MacLinkPlace).token, v: macLinkVersion });
@@ -416,7 +416,7 @@ test('the Mac app asks why a battle went as it did, by its run and number, and i
   await app.say({ op: 'ask', rid: 4, what: '../../etc', run: 'x', battle: 1 });
   const answers = app.heard.filter((each) => each.op === 'answer');
   assert.deepEqual(answers[0], { op: 'answer', rid: 1, value: { run: '2026-12-20T19-23-26', battle: 1 } });
-  assert.deepEqual(answers.slice(1).map((each) => [each.rid, each.why]), [[2, 'that battle is not among the runs the agent knows'], [3, 'this agent does not know what was asked for'], [4, 'this agent does not know what was asked for']]);
+  assert.deepEqual(answers.slice(1).map((each) => [each.rid, each.why]), [[2, 'That battle is not among the runs the agent knows'], [3, 'The agent does not know what was asked for'], [4, 'The agent does not know what was asked for']]);
   assert.deepEqual(asked, [['2026-12-20T19-23-26', 1], ['x', 9]]);
   await app.close();
   await link.close();

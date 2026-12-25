@@ -34,7 +34,7 @@ export interface QueueEntry { id: string; start: SetupStart }
 export interface StartQueue { entries: QueueEntry[]; next?: string | null; waiting?: string | null }
 
 /// The alert of a battle started without a preset it was asked for with (the tool's `presetNotSet`; since 2026-12-23).
-export const presetNotSetTitle = 'TowerCollect: a preset was not set';
+export const presetNotSetTitle = 'A preset was not set';
 
 export const mostSetups = 24, mostQueued = 20, longestName = 40;
 

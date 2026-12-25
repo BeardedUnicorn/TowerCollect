@@ -41,7 +41,7 @@ test('its events have only the fields the agent knows, and a start again says wh
   }
   assert.equal(events.find((event) => event.kind === 'relaunched')?.reason, 'recognition');
   assert.equal(events.find((event) => event.kind === 'slept')?.seconds, 3960);
-  assert.match(String(events.find((event) => event.kind === 'startCheck')?.title), /^Before the run: the game is on build 1326/);
+  assert.match(String(events.find((event) => event.kind === 'startCheck')?.title), /^The game is on build 1326/);
 });
 
 test('a reply says which command it is of, and a heartbeat how old the capture thread is', () => {

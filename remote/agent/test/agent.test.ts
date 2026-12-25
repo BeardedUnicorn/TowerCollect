@@ -96,8 +96,8 @@ test('a viewer that ends by itself says why, and is not started over and over', 
   await pause(10);
   for (let view = 0; view < 5; view++) await look({ show: show(view) });
   assert.equal(machine.viewers.length, 1);
-  assert.equal(said.filter((line) => /starting a viewer/.test(line)).length, 1);
-  assert.ok(said.some((line) => /^! viewer .*unknown option: --remote/.test(line)));
+  assert.equal(said.filter((line) => /Starting a viewer/.test(line)).length, 1);
+  assert.ok(said.some((line) => /^! viewer .*The viewer ended by itself: Unknown option: --remote\. Trying again/.test(line)));
   await agent.leave();
 });
 
@@ -114,7 +114,7 @@ test('a viewer left over does not disturb a capture, its commands or the phone',
   assert.equal(command(id).state, 'accepted');
   assert.equal(all.pushed.length, pushes);
   assert.equal(said.filter((line) => /left out/.test(line)).length, 1);
-  assert.equal(said.filter((line) => /is here|is back/.test(line)).length, 1);
+  assert.equal(said.filter((line) => /tool +A (capture|viewer of past runs) is connected/.test(line)).length, 1);
   assert.equal(store.at('agent/capture'), 'running');
   await capture.gone();
   await agent.leave();
@@ -125,7 +125,7 @@ test('a tool of another version of the remote protocol is said once, and is stil
   const tool = await aTool(socketFile, 'capture', 9, 1);
   await tool.gone();
   await aTool(socketFile, 'capture', 9, 1);
-  assert.equal(said.filter((line) => /^! tool .*process 9\) speaks version 1 of the remote protocol, and this agent 2/.test(line)).length, 1);
+  assert.equal(said.filter((line) => /^! tool .*A capture speaks version 1 of the link to the agent, and the agent version 2/.test(line)).length, 1);
   assert.equal(store.at('agent/capture'), 'running');
   await aTool(socketFile, 'capture', 10);
   assert.equal(said.filter((line) => /speaks version/.test(line)).length, 1);
@@ -162,8 +162,8 @@ test('a command is logged as it comes, and as it ends', async () => {
   await tool.say({ type: 'reply', id, state: 'done', message: 'the game is at x4.5' });
   const lines = said.filter((line) => line.includes('command'));
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^ {2}command {3}setSpeed \{"speed":4.5\} from phone dk3j9$/);
-  assert.match(lines[1], /^ {2}command {3}setSpeed done in 0\.\ds: the game is at x4\.5$/);
+  assert.match(lines[0], /^ {2}command {3}Game speed x4\.5, from the phone dk3j9$/);
+  assert.match(lines[1], /^ {2}command {3}Game speed x4\.5: done in 0\.\ds\. The game is at x4\.5\.$/);
   await agent.leave();
 });
 
@@ -171,9 +171,9 @@ test('a command refused, or that fails, is marked', async () => {
   const { agent, said, tap, command } = await anAgent();
   const old = await tap('endBattle', undefined, { askedAt: Date.now() - 73_000 });
   assert.equal(command(old).state, 'failed');
-  assert.ok(said.some((line) => /^! command {3}endBattle from phone dk3j9 refused: sent 73 seconds ago/.test(line)));
+  assert.ok(said.some((line) => /^! command {3}End battle, from the phone dk3j9: refused\. Not done: this was sent 73 seconds ago/.test(line)));
   await tap('pause');
-  assert.ok(said.some((line) => /^! command {3}pause failed in 0\.0s: no capture is running/.test(line)));
+  assert.ok(said.some((line) => /^! command {3}Pause: failed in 0\.0s\. No capture is running/.test(line)));
   await agent.leave();
 });
 
@@ -649,10 +649,10 @@ test('a capture that fails says why in its own words, on the phone and in the lo
   const id = await tap('startRun', { tier: 7 });
   machine.captures[0].end({ code: 1, words: "The tool could not read the game's speed." });
   await pause(20);
-  assert.equal(store.at('agent/lastExit'), "The capture stopped: The tool could not read the game's speed.");
+  assert.equal(store.at('agent/lastExit'), "The capture stopped: the tool could not read the game's speed");
   assert.equal(command(id).message, "The tool could not read the game's speed.");
   assert.ok(said.some((line) => /^! capture .*could not read the game's speed/.test(line)));
-  assert.ok(all.pushed.some((each) => each.title === 'TowerCollect: the capture stopped'));
+  assert.ok(all.pushed.some((each) => each.title === 'The capture stopped'));
   // Nothing is left half started: another can be asked for.
   await tap('startRun', { tier: 7 });
   assert.equal(machine.captures.length, 2);
@@ -672,7 +672,7 @@ test('the capture it started is stopped with the agent, and that is no alarm', a
   await pause(10);
   assert.equal(all.pushed.some((each) => each.title), false);
   assert.equal(store.at('agent/lastExit'), undefined);
-  assert.ok(said.some((line) => /^ {2}capture .*has ended after/.test(line)));
+  assert.ok(said.some((line) => /^ {2}capture .*The capture ended after/.test(line)));
   await agent.leave();
 });
 
@@ -690,7 +690,7 @@ test('a capture somebody else started goes on, and that is said', async () => {
   assert.equal(agent.startedCapture, false);
   assert.equal(await agent.stopCapture(), true);
   await agent.leave();
-  assert.ok(said.some((line) => /^! capture .*process 4242.* goes on/.test(line)));
+  assert.ok(said.some((line) => /^! capture .*The capture goes on without the agent/.test(line)));
 });
 
 test('a capture that cannot be started at all does not end the agent', async () => {
@@ -728,15 +728,15 @@ test('what goes on at the phone is logged', async () => {
   await phone(false);
   const lines = said.filter((line) => /^ {2}phone/.test(line)).map((line) => line.slice(12));
   assert.deepEqual(lines, [
-    'no phone has signed up for notifications yet',
-    'phone dk3j9 opened the app',
-    'phone dk3j9 can be sent notifications',
-    'phone dk3j9 is looking at the graph "Coins"',
-    'phone dk3j9 is looking at the graph "All runs"',
-    'phone dk3j9 is looking at the graph "Coins"',
-    'phone dk3j9 asks for the run 2026-12-01',
-    'phone dk3j9 left the graphs',
-    'phone dk3j9 left the app after 0.0s',
+    'No phone has signed up for notifications yet',
+    'Phone dk3j9 opened the app',
+    'Phone dk3j9 can be sent notifications',
+    'Phone dk3j9 is looking at the graph "Coins"',
+    'Phone dk3j9 is looking at the graph "All runs"',
+    'Phone dk3j9 is looking at the graph "Coins"',
+    'Phone dk3j9 asks for the run 2026-12-01',
+    'Phone dk3j9 left the graphs',
+    'Phone dk3j9 left the app after 0.0s',
   ]);
   await agent.leave();
 });
@@ -754,7 +754,7 @@ test('an alert is left for the phone, and said to be sent to nobody when there i
   all.machine.captures[1].end({ code: 1, words: 'no' });
   await pause(20);
   const alert = all.pushed.find((each) => each.title)!;
-  assert.deepEqual([alert.title, alert.body, alert.priority], ['TowerCollect: the capture stopped', 'no', 'high']);
+  assert.deepEqual([alert.title, alert.body, alert.priority], ['The capture stopped', 'No', 'high']);
   assert.equal(typeof JSON.parse(alert.widget).at, 'number');
   assert.ok(all.said.some((line) => /^ {2}push .*sent on to 1 phone/.test(line)));
   await all.agent.leave();
@@ -795,7 +795,7 @@ test('messages the Cloud Function does not take are said once, and when they are
   await all.store.remove('outbox');
   await pause(100);
   assert.equal(all.said.filter((line) => /^! push/.test(line)).length, 1);
-  assert.ok(all.said.some((line) => /^ {2}push +messages reach the phone again, after .*; this alert did not: "TowerCollect: the capture stopped"$/.test(line)));
+  assert.ok(all.said.some((line) => /^ {2}push +Messages reach the phone again, after .*; this alert did not: "The capture stopped"$/.test(line)));
   assert.equal(all.store.at('agent/pushFailingSince'), undefined);
   await all.agent.leave();
 });
@@ -883,8 +883,8 @@ test('while the database is away the run is not written, and is when it is back 
   store.reach(true);
   await pause(10);
   assert.equal(store.at('status/wave'), 339);
-  assert.ok(said.some((line) => /^! database .*the connection is lost/.test(line)));
-  assert.ok(said.some((line) => /database {2}connected again after/.test(line)));
+  assert.ok(said.some((line) => /^! database .*The connection is lost/.test(line)));
+  assert.ok(said.some((line) => /database {2}Connected again after/.test(line)));
   await agent.leave();
 });
 
@@ -912,7 +912,7 @@ test('a capture that goes leaves the past runs open to a dashboard still looking
   await capture.gone();
   // (Stop tool, from the Mac app: until now a run clicked in its strip opened nothing.)
   assert.equal(machine.viewers.length, before + 1);
-  assert.ok(said.some((line) => /starting a viewer of the past runs/.test(line)));
+  assert.ok(said.some((line) => /Starting a viewer of the past runs/.test(line)));
   await agent.leave();
 });
 
@@ -964,7 +964,7 @@ test('a capture that stops answering is said once, and one the agent started is 
   // The heartbeat stops (the tool has hung: it does not hear a stop either).
   machine.captures[0].deaf = true;
   await pause(140);
-  assert.equal(said.filter((line) => /the capture has stopped answering: nothing has been heard/.test(line)).length, 1);
+  assert.equal(said.filter((line) => /The capture has stopped answering: nothing has been heard/.test(line)).length, 1);
   assert.equal(alerts(/stopped answering/), 1);
   // Still silent: it is asked to stop, does not, is ended, and a capture is started in its place,
   // told that it is a start again so that it does not end the battle it finds for the one asked for.
@@ -974,7 +974,7 @@ test('a capture that stops answering is said once, and one the agent started is 
   assert.deepEqual(machine.captures[1].args, machine.captures[0].args);
   assert.deepEqual(machine.captures[1].again, { starts: 1, reason: 'stalled' });
   // The alert was the one: the stop it made itself is not "the capture stopped".
-  assert.equal(alerts(/the capture stopped/), 0);
+  assert.equal(alerts(/The capture stopped/), 0);
   assert.equal(alerts(/stopped answering/), 1);
   await tool.gone();
   await agent.leave();
@@ -1004,18 +1004,18 @@ test('a capture started in a terminal that stops answering is said, and left to 
   await tool.say({ type: 'remoteStatus', status });
   await tool.say({ type: 'beat', loopAge: 0.2 });
   await pause(400);
-  assert.equal(said.filter((line) => /the capture has stopped answering: /.test(line)).length, 1);
+  assert.equal(said.filter((line) => /The capture has stopped answering: /.test(line)).length, 1);
   assert.equal(machine.captures.length, 0);
   // It answers again: said, and watched afresh.
   await tool.say({ type: 'beat', loopAge: 0.2 });
   await pause(40);
-  assert.ok(said.some((line) => /the capture answers again/.test(line)));
+  assert.ok(said.some((line) => /The capture answers again/.test(line)));
   // A tool that never beats (an older one) is never said to have stopped.
   await tool.gone();
   const old = await aTool(socketFile, 'capture', 79);
   await old.say({ type: 'remoteStatus', status });
   await pause(300);
-  assert.equal(said.filter((line) => /the capture has stopped answering: /.test(line)).length, 1);
+  assert.equal(said.filter((line) => /The capture has stopped answering: /.test(line)).length, 1);
   await old.gone();
   await agent.leave();
 });
@@ -1033,7 +1033,7 @@ test('a sleep of the Mac is told to the phones once, however often it wakes for 
   await slept(began, 17);
   // It woke for a minute, and slept on: the same sleep.
   await slept(began + 54 * minute, 53);
-  assert.deepEqual(titles(), [['TowerCollect: the Mac went to sleep', 'The Mac slept for 17m']]);
+  assert.deepEqual(titles(), [['The Mac went to sleep', 'The Mac slept for 17m']]);
   // Awake for hours, and asleep again: another.
   await slept(began + 400 * minute, 30);
   assert.equal(titles().length, 2);
@@ -1077,8 +1077,8 @@ test('a lab that is done is told with what its slot does now, and one swapped by
   await tool.say({ type: 'event', event: { at, kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
   const told = all.pushed.filter((each) => /lab/.test(each.title ?? '')).map((each) => [each.title, each.body]);
   assert.deepEqual(told, [
-    ['TowerCollect: a lab is done', 'Damage 5 is done. Slot 1 goes on with Damage 6.'],
-    ['TowerCollect: a lab is done', 'Health 9 is done. Slot 2 stands idle.'],
+    ['A lab is done', 'Damage 5 is done. Slot 1 goes on with Damage 6.'],
+    ['A lab is done', 'Health 9 is done. Slot 2 stands idle.'],
   ]);
   assert.equal((all.store.at('catalog/account') as { exportedAt: number }).exportedAt, at + 21 * minute);
   // The same export again is nothing new; the idle slot was told of.
@@ -1104,7 +1104,7 @@ test('a tower that stands idle is told once, and is over with a capture', async 
   assert.equal(told(), 1);
   const since = all.store.at('agent/idleSince') as number;
   assert.ok(Math.abs(Date.now() - 2000 - since) < 500);
-  assert.match(all.pushed.find((each) => /idle/.test(each.title ?? ''))!.body!, /^No battle has been on since .+, and no capture is running\.$/);
+  assert.match(all.pushed.find((each) => /idle/.test(each.title ?? ''))!.body!, /^No battle has been on since .+, and no capture is running$/);
   await look({ ageSeconds: 3 });
   assert.equal(told(), 1);
   // A capture comes: the tower is not idle, whatever the last export said.
@@ -1130,8 +1130,8 @@ test('the lab speed-ups about to end are told in one message', async () => {
   const tool = await aTool(all.socketFile, 'capture');
   await tool.say({ type: 'event', event: { at, kind: 'battleEnded', title: 'The battle ended at wave 3000' } });
   await tool.say({ type: 'event', event: { at: at + 1, kind: 'battleEnded', title: 'The battle ended at wave 10' } });
-  assert.deepEqual(told().map((each) => each.title), ['TowerCollect: 2 lab speed-ups end soon']);
-  assert.match(told()[0].body!, /^x2 on Damage at .+, x3 on Health at .+\.$/);
+  assert.deepEqual(told().map((each) => each.title), ['Lab speed-ups end soon']);
+  assert.match(told()[0].body!, /^The x2 on Damage ends at .+, the x3 on Health at .+$/);
   await tool.gone();
   await all.agent.leave();
 });
@@ -1150,8 +1150,8 @@ test('an open tournament is told to the phones once, though the agent is started
   void local.update('catalog', { tournament: { league: 'Platinum', joined: false }, tournamentEntry: true });
   const first = await anAgent((parts) => { prepare(parts); void parts.store.set('devices/dk3j9x0a1', { online: true, token: 'token' }); }, { told, local });
   await pause(20);
-  assert.deepEqual(titles(first), ['TowerCollect: a tournament is open']);
-  assert.equal((local.get('mac/agent') as { tournamentNews?: { title: string } }).tournamentNews?.title, 'TowerCollect: a tournament is open');
+  assert.deepEqual(titles(first), ['A tournament is open']);
+  assert.equal((local.get('mac/agent') as { tournamentNews?: { title: string } }).tournamentNews?.title, 'A tournament is open');
   await first.agent.leave();
   const again = await anAgent((parts) => { prepare(parts); void parts.store.set('devices/dk3j9x0a1', { online: true, token: 'token' }); }, { told, local });
   await pause(20);

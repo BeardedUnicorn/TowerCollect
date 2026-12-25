@@ -199,6 +199,9 @@ export interface RemoteEvent {
   reason?: string | null;
   /// How long, where it is of a stretch of time: the sleep a `slept` tells of.
   seconds?: number | null;
+  /// What started a battle, for a `battleStarted`: "BATTLE", "RETRY", "Tournament", "Dissonant Run", or "seen" for
+  /// one the capture only saw begin (since 2026-12-24; until then the agent read it out of the title).
+  by?: string | null;
 }
 
 /// tc/catalog. Only what is known is written, and the database keeps no null and no empty list:
@@ -694,7 +697,8 @@ export interface DashThisWave {
 }
 export interface DashTotalRow { name: string; count: string; share: string; gain: string; spark: number[] }
 export interface DashTotals { note: string; none: boolean; total: string; gain: string; ratio: string; rows: DashTotalRow[]; others: string; report?: string }
-export interface DashEvent { wave?: number; text: string; kind: 'change' | 'warning' | 'problem' | 'note' | 'game' }
+/// `routine`: said of every wave (a film of STATS, a card's level, a buy), as the tool tells it.
+export interface DashEvent { wave?: number; text: string; routine?: boolean; kind: 'change' | 'warning' | 'problem' | 'note' | 'game' }
 export interface DashPanels {
   type: 'panels';
   modeNote: string;
@@ -707,7 +711,7 @@ export interface DashPanels {
 export interface DashViewFrame { type: 'view'; show: DashShow; blocks: DashBlock[] }
 export interface DashDetail { type: 'detail'; back: number; head: DashSpan[]; table: DashTable }
 /// A line of the run's log (capture.log), for the agent's own screen alone.
-export interface DashLogLine { id: number; kind: string; text: string }
+export interface DashLogLine { id: number; kind: string; text: string; routine?: boolean }
 export interface DashLog { type: 'log'; lines: DashLogLine[] }
 
 /// The dashboard's palette: a colour's name (as the tool's frames say it), and what it looks like.
@@ -920,7 +924,7 @@ export type ToMac =
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
 export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
-export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
+export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds', 'by'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;
 export const socketHelloFields = ['type', 'v', 'pid', 'mode', 'folder', 'version', 'commit'] as const satisfies ReadonlyArray<keyof SocketHello>;
 export const socketHelloFieldsWhole: Listed<SocketHello, typeof socketHelloFields> = true;

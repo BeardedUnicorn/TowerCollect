@@ -12,6 +12,7 @@
 
 import type { Collect, CommandArgs, RemoteStatus } from '@towercollect/protocol';
 import { battleOf, mostQueued, type QueueEntry, type StartQueue } from '@towercollect/protocol/plans';
+import { afterColon, sentence, sentences } from './rules.ts';
 
 export interface Said { done: boolean; message: string }
 
@@ -32,7 +33,11 @@ export interface QueueParts {
 }
 
 const everyCollect: Collect[] = ['gems', 'demon', 'upgrades'];
+/// Why the queue stands still, as the apps show it and as it is kept with the queue: a sentence, since 2026-12-24.
+/// But this one, which the phone's Queue goes by to call its button "Start the queue": its words stay as they
+/// were until the apps are told that by a field. (One kept from before that day is small too.)
 export const nothingRuns = 'no capture is running';
+const captureEnded = 'The capture ended', agentStarted = 'The agent was started again';
 
 /// An entry as it is kept: a tournament is entered by the free ticket alone.
 function queued({ id, start: { ticketGems: _gems, ...start } }: QueueEntry): QueueEntry { return { id, start }; }
@@ -62,7 +67,7 @@ export class BattleQueue {
   restore(kept: StartQueue | null | undefined) {
     this.entries = (kept?.entries ?? []).slice(0, mostQueued);
     this.next = kept?.next ?? null;
-    this.waiting = this.entries.length > 0 ? kept?.waiting ?? 'the agent was started again' : null;
+    this.waiting = this.entries.length > 0 ? kept?.waiting ?? agentStarted : null;
   }
 
   said(): StartQueue | null {
@@ -74,8 +79,8 @@ export class BattleQueue {
   /// `to` is its place, from 0: the end when none is said.
   async add(entry: QueueEntry, to?: number): Promise<Said> {
     return this.inLine(async () => {
-      if (this.entries.length >= mostQueued) return { done: false, message: `the queue holds ${mostQueued} battles at the most` };
-      if (this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'that battle is in the queue already' };
+      if (this.entries.length >= mostQueued) return { done: false, message: `Not added: the queue holds ${mostQueued} battles at the most` };
+      if (this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'That battle is in the queue already' };
       if (this.entries.length === 0) this.waiting = this.parts.attached() ? null : nothingRuns;
       const all = [...this.entries];
       all.splice(Math.max(0, Math.min(all.length, to ?? all.length)), 0, queued(entry));
@@ -88,9 +93,9 @@ export class BattleQueue {
   /// Puts a battle in place of the one of its id (since 2026-12-23). One the tool has been given is given again.
   async edit(entry: QueueEntry): Promise<Said> {
     return this.inLine(async () => {
-      if (!this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'that battle is not in the queue any more' };
+      if (!this.entries.some((each) => each.id === entry.id)) return { done: false, message: 'That battle is not in the queue any more' };
       // (Changed here alone, the tool would play the one it has, and then this.)
-      if (this.next === entry.id && this.refusedNow(entry)) return { done: false, message: 'the tool has this battle already, and a tournament battle is in hand: its Workshop preset can be changed when that has ended' };
+      if (this.next === entry.id && this.refusedNow(entry)) return { done: false, message: 'Not changed: the capture has this battle already, and a tournament battle is on. Its Workshop preset can be changed when that has ended.' };
       this.entries = this.entries.map((each) => (each.id === entry.id ? queued(entry) : each));
       if (this.next === entry.id) this.next = null;
       this.settle();
@@ -122,7 +127,7 @@ export class BattleQueue {
   async move(id: string, to: number): Promise<Said> {
     return this.inLine(async () => {
       const entry = this.entries.find((each) => each.id === id);
-      if (!entry) return { done: false, message: 'that battle is not in the queue any more' };
+      if (!entry) return { done: false, message: 'That battle is not in the queue any more' };
       const rest = this.entries.filter((each) => each.id !== id);
       rest.splice(Math.max(0, Math.min(rest.length, to)), 0, entry);
       this.entries = rest;
@@ -140,7 +145,7 @@ export class BattleQueue {
       if (this.next === id && rest.length === 0 && this.parts.attached()) {
         // The tool has it, and nothing comes in its place: it is told that none is asked for. Not behind a
         // tournament's battle, where that would take away the farm the tool goes back to.
-        if (this.parts.status()?.tournament) return { done: false, message: 'the tool has this battle already, and a tournament battle is in hand: take it out when that has ended' };
+        if (this.parts.status()?.tournament) return { done: false, message: 'Not taken out: the capture has this battle already, and a tournament battle is on. Take it out when that has ended.' };
         const turn = this.turn;
         const said = await this.parts.ask('start', { kind: 'inHand', when: 'next' });
         if (!said.done) return said;
@@ -158,11 +163,11 @@ export class BattleQueue {
   /// Continue, with a capture running: the first entry is handed over at once.
   async go(): Promise<Said> {
     return this.inLine(async () => {
-      if (this.entries.length === 0) return { done: false, message: 'the queue is empty' };
+      if (this.entries.length === 0) return { done: false, message: 'The queue is empty' };
       this.waiting = null;
       this.parts.changed();
       await this.handOver(true);
-      return this.waiting === null ? { done: true, message: 'the queue goes on' } : { done: false, message: this.waiting };
+      return this.waiting === null ? { done: true, message: 'The queue goes on' } : { done: false, message: sentence(this.waiting) };
     });
   }
 
@@ -195,7 +200,7 @@ export class BattleQueue {
     if (!entry) return;
     const tournament = entry.start.kind === 'tournament';
     if (tournament !== (by === 'Tournament')) {
-      if (tournament && !this.held) this.stand('the tournament was not entered', true);
+      if (tournament && !this.held) this.stand('The tournament was not entered', true);
       this.held = false;
       return;
     }
@@ -221,7 +226,7 @@ export class BattleQueue {
     this.turn += 1;
     this.next = null;
     this.given = {};
-    if (kind === 'inHand') return this.stand('the battle in hand was asked for alone', false);
+    if (kind === 'inHand') return this.stand('The current battle was asked for alone', false);
     this.byHand = true;
     this.parts.changed();
   }
@@ -234,7 +239,7 @@ export class BattleQueue {
     this.held = false;
     this.restartTold = false;
     if (this.entries.length === 0) return;
-    if (over) return this.waiting === null ? this.stand('the capture ended', false) : undefined;
+    if (over) return this.waiting === null ? this.stand(captureEnded, false) : undefined;
     if (this.next === null) return;
     this.next = null;
     this.parts.changed();
@@ -288,7 +293,7 @@ export class BattleQueue {
       if (turn !== this.turn) return;
       if (!said.done) {
         await this.putBack();
-        if (turn === this.turn) this.stand(`${battleOf(start)} was not asked for: its ${words} preset ${want} could not be set (${said.message})`, true);
+        if (turn === this.turn) this.stand(sentences(`${battleOf(start)} was not asked for: its ${words} preset ${want} could not be set`, said.message), true);
         return;
       }
       if (start[key]) this.given[key] = want; else delete this.given[key];
@@ -300,7 +305,7 @@ export class BattleQueue {
     if (turn !== this.turn) return;
     if (!said.done) {
       await this.putBack();
-      if (turn === this.turn) this.stand(`${battleOf(start)} could not be asked for: ${said.message}`, true);
+      if (turn === this.turn) this.stand(sentences(`${battleOf(start)} could not be asked for: ${afterColon(said.message)}`), true);
       return;
     }
     this.next = entry.id;

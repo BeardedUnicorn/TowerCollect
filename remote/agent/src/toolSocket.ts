@@ -54,14 +54,14 @@ export class ToolSocket {
   async listen(path: string): Promise<void> {
     mkdirSync(dirname(path), { recursive: true });
     if (existsSync(path)) {
-      if (await someoneListens(path, (at) => connect(at))) throw new Error(`another agent is already listening on ${path}: stop that one first`);
+      if (await someoneListens(path, (at) => connect(at))) throw new Error('Another agent is already running on the Mac: stop that one first');
       unlinkSync(path);
     }
     await new Promise<void>((done, fail) => {
       this.server.once('error', fail);
       this.server.listen(path, () => {
         this.server.off('error', fail);
-        this.server.on('error', (problem) => this.handlers.trouble(`the socket: ${problem.message}`));
+        this.server.on('error', (problem) => this.handlers.trouble(`The link to the capture has a fault: ${problem.message}`));
         done();
       });
     });
@@ -89,7 +89,7 @@ export class ToolSocket {
         try {
           message = JSON.parse(line) as FromTool;
         } catch {
-          this.handlers.trouble(`a line from the tool is not JSON: ${line.slice(0, 80)}`);
+          this.handlers.trouble(`A line from the capture could not be read: ${line.slice(0, 80)}`);
           continue;
         }
         try {
@@ -100,7 +100,7 @@ export class ToolSocket {
             if (mine === null) return;
           }
         } catch (problem) {
-          this.handlers.trouble(`a line from the tool could not be acted on (${message.type}): ${problem}`);
+          this.handlers.trouble(`A line from the capture could not be acted on (${message.type}): ${problem}`);
         }
       }
     });

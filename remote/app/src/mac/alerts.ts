@@ -1,6 +1,6 @@
 // What the Mac app says outside its window: the run's standing as the menu bar item's title, and
 // an alert in the Notification Center when a battle ends, the capture stops or the reader fails.
-// The alerts are the phone's own (agent.ts sends them by the phone link); while that link is on
+// The alerts are the phone's own (agent.ts sends them by the phone link), in the same words; while that link is on
 // they are left to the phone, and while it is off they come here, so that one is told once.
 
 import { useEffect, useRef } from 'react';
@@ -27,16 +27,16 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   const outageSeen = (what: 'failing' | 'relaunched' | 'reading') => {
     const was = outage.current, news = outageNews(was, what, at);
     outage.current = news.outage;
-    if (news.say === 'out') alerts.push({ kind: 'reading', title: 'TowerCollect: text recognition is out', body: 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.' });
-    else if (news.say === 'back' && was) alerts.push({ kind: 'reading', title: 'TowerCollect: reading again', body: `Text recognition is back after ${duration(at - was.since)}.` });
+    if (news.say === 'out') alerts.push({ kind: 'reading', title: 'Text recognition is out', body: 'The capture reads by glyph meanwhile, and is started again until text recognition is back. Nothing needs doing.' });
+    else if (news.say === 'back' && was) alerts.push({ kind: 'reading', title: 'Text recognition is back', body: `It was out for ${duration(at - was.since)}` });
   };
   const seen = new Set(before.mac.events.map((event) => `${event.at} ${event.kind}`));
   for (const event of now.mac.events) {
     if (seen.has(`${event.at} ${event.kind}`) || event.at < since) continue;
-    if (event.kind === 'battleEnded') alerts.push({ kind: 'battle', title: `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, body: event.title });
-    if (event.kind === 'batteryLow') alerts.push({ kind: 'power', title: 'TowerCollect: the Mac\'s battery is low', body: event.title });
+    if (event.kind === 'battleEnded') alerts.push({ kind: 'battle', title: `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, body: event.title });
+    if (event.kind === 'batteryLow') alerts.push({ kind: 'power', title: 'The Mac\'s battery is low', body: event.title });
     if (event.kind === 'presetNotSet') alerts.push({ kind: 'capture', title: presetNotSetTitle, body: event.title });
-    if (event.kind === 'tournamentHeld') alerts.push({ kind: 'tournament', title: 'TowerCollect: the tournament waits', body: event.title });
+    if (event.kind === 'tournamentHeld') alerts.push({ kind: 'tournament', title: 'The tournament is waiting', body: event.title });
     // (Each sleep is held to the one before it, told or not.)
     if (event.kind === 'slept') {
       const last = now.mac.events.filter((other) => other.kind === 'slept' && other.at < event.at).at(-1);
@@ -44,7 +44,7 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
     }
     if (event.kind !== 'relaunched') continue;
     if (event.reason === 'recognition') outageSeen('relaunched');
-    else alerts.push({ kind: 'capture', title: 'TowerCollect: the capture was started again', body: event.title });
+    else alerts.push({ kind: 'capture', title: 'The capture was started again', body: event.title });
   }
   // (The first account heard of says nothing of what has changed.)
   const account = now.data.catalog?.account;
@@ -60,9 +60,9 @@ export function alertsBetween(before: { data: RemoteData; mac: MacData } | null,
   if (open && before.mac.agent && before.mac.agent.tournamentNews?.at !== open.at) alerts.push({ kind: 'tournament', title: open.title, body: open.body });
   // (The queue waits for a word from the player: the agent says why.)
   const waits = now.mac.agent?.plans?.queue?.waiting;
-  if (waits && before.mac.agent && !before.mac.agent.plans?.queue?.waiting && (before.mac.agent.plans?.queue?.entries ?? []).length > 0) alerts.push({ kind: 'capture', title: 'TowerCollect: the queue waits', body: `${waits[0].toUpperCase()}${waits.slice(1)}. Press Continue to go on with it.` });
+  if (waits && before.mac.agent && !before.mac.agent.plans?.queue?.waiting && (before.mac.agent.plans?.queue?.entries ?? []).length > 0) alerts.push({ kind: 'capture', title: 'The queue is waiting', body: `${waits[0].toUpperCase()}${waits.slice(1)}. Press Continue to go on with it.` });
   const was = before.mac.agent?.capture, is = now.mac.agent?.capture;
-  if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ kind: 'capture', title: 'TowerCollect: the capture has stopped', body: now.mac.agent?.lastExit ?? 'The capture tool is no longer running.' });
+  if ((was === 'running' || was === 'stopping') && is === 'none') alerts.push({ kind: 'capture', title: 'The capture stopped', body: now.mac.agent?.lastExit ?? 'The capture is no longer running on the Mac' });
   // (An outage ends with the capture it was in: the next capture's is told afresh.)
   if (is === 'none') outage.current = null;
   const status = now.data.status;

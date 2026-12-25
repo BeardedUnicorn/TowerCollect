@@ -62,7 +62,7 @@ export class Presets {
       const { upgrades } = JSON.parse(readFileSync(`${this.parts.repo}/in-run-upgrades.json`, 'utf8')) as { upgrades: Array<{ name: string; tab: string; maxLevel: number }> };
       return upgrades.map(({ name, tab, maxLevel }) => ({ name, tab, max: maxLevel }));
     } catch {
-      throw new Error('the table of upgrades (in-run-upgrades.json) is not there yet: ./capture writes it as it starts');
+      throw new Error('The table of upgrades is not there yet: a capture writes it as it starts');
     }
   }
 
@@ -102,7 +102,7 @@ export class Presets {
   /// Nothing it is asked for here taps the game.
   private async asked(text: string, args: (file: string) => string[], ms: number): Promise<{ ok: boolean; out: string; said: string }> {
     const tool = this.parts.tool();
-    if (!tool) throw new Error('the capture tool is not built yet, and it is what checks the presets');
+    if (!tool) throw new Error('The capture is not built yet, and it is what checks the presets');
     const [program, ...before] = this.parts.gently ?? ['/usr/sbin/taskpolicy', '-b'];
     const folder = mkdtempSync(path.join(tmpdir(), 'tc-presets-'));
     try {
@@ -128,14 +128,14 @@ export class Presets {
   }
 
   async save(text: string, stamp: string): Promise<PresetsSaved> {
-    if (this.saving) return { ok: false, why: 'another save is under way' };
+    if (this.saving) return { ok: false, why: 'Not saved: another save is under way' };
     this.saving = true;
     try {
-      if (text.length > mostText) return { ok: false, why: 'that is too long to be a presets file' };
+      if (text.length > mostText) return { ok: false, why: 'Not saved: that is too long to be upgrade presets' };
       const file = this.file;
       // Looked at before the check, to say so at once, and again after it, just before the file is written over.
       const changed = () => (existsSync(file) ? stampOf(readFileSync(file, 'utf8')) : 'none') !== stamp;
-      const moved: PresetsSaved = { ok: false, changed: true, why: 'the file has been changed outside the app since it was opened' };
+      const moved: PresetsSaved = { ok: false, changed: true, why: 'Not saved: the presets were changed outside the app since they were opened' };
       if (changed()) return moved;
       const refused = await this.refusal(text);
       if (refused) return { ok: false, ...refused };
@@ -163,17 +163,17 @@ export class Presets {
 
   /// What a preset would have bought in a run that was kept: the tool plays its exports again.
   async try(text: string, preset: string, run: string): Promise<PresetTried> {
-    if (this.parts.capturing()) throw new Error('a capture is running: a past battle is played again once it has ended');
+    if (this.parts.capturing()) throw new Error('A capture is running: a past battle can be played again once it has ended');
     const folders = this.parts.folders(run);
-    if (!folders) throw new Error('that run is not among those the agent knows');
-    if (preset.startsWith('-')) throw new Error('a preset whose name begins with a dash cannot be tried');
-    let why = 'the run has no folder';
+    if (!folders) throw new Error('That run is not among those the agent knows');
+    if (preset.startsWith('-')) throw new Error('A preset whose name begins with a dash cannot be tried');
+    let why = 'Nothing of that run is kept on the Mac';
     // A run in several folders is gone on with in the last: the game's own count of what the battle earned is whole there.
     for (const folder of [...folders].reverse()) {
       const { ok, out, said } = await this.asked(text, (file) => ['--upgrades-replay', path.join(this.parts.out, path.basename(folder)), preset, '--upgrade-presets', file], 60_000);
       if (ok) return { text: out };
       const refused = refusalOf(said);
-      why = /has no export of a battle/.test(refused.why) ? 'this run was kept without the game\'s exports, which it is played again by' : [refused.preset && `preset ${refused.preset}${refused.entry ? `, entry ${refused.entry}` : ''}`, refused.why].filter(Boolean).join(': ');
+      why = /has no export of a battle/.test(refused.why) ? 'This run was kept without the game\'s exports, which a battle is played again from' : [refused.preset && `Preset ${refused.preset}${refused.entry ? `, entry ${refused.entry}` : ''}`, refused.why].filter(Boolean).join(': ');
     }
     throw new Error(why);
   }

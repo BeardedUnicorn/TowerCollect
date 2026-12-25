@@ -114,5 +114,5 @@ test('a sign-in from anywhere else is not taken', async () => {
   assert.equal((await hand({ code, user }, { Origin: 'https://elsewhere.example' })).status, 403);
   assert.equal((await hand({ code, user: { uid: 'u1' } })).status, 400);
   // And nobody is waited for for ever.
-  await assert.rejects(asked, /nobody signed in/);
+  await assert.rejects(asked, /Nobody signed in/);
 });

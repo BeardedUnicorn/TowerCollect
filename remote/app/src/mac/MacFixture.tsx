@@ -130,11 +130,11 @@ export function fixtureRuns(shownAt = 0): DashRunTab[] {
 }
 
 const agentLog: AgentLogLine[] = [
-  { at: Date.now() - 64_000, area: 'agent', text: 'the agent is up; the Mac app is served on 127.0.0.1:55681' },
-  { at: Date.now() - 60_000, area: 'command', text: 'startRun {"tier":1,"on":true} from the Mac app' },
-  { at: Date.now() - 58_000, area: 'capture', text: 'starting ./capture --plain --auto-start --tier 1 --auto-restart' },
-  { at: Date.now() - 41_000, area: 'run', text: 'capturing: Tier 1, wave 1' },
-  { at: Date.now() - 12_000, area: 'push', text: 'messages are not reaching the phone', warn: true },
+  { at: Date.now() - 64_000, area: 'agent', text: 'The agent is up, version 0.2.7 (a5ced3c)' },
+  { at: Date.now() - 60_000, area: 'command', text: 'Start Tier 1, from the Mac app' },
+  { at: Date.now() - 58_000, area: 'capture', text: 'Starting a capture: Tier 1, Auto-restart on' },
+  { at: Date.now() - 41_000, area: 'run', text: 'Capturing: Tier 1, wave 1' },
+  { at: Date.now() - 12_000, area: 'push', text: 'Messages are not reaching the phone', warn: true },
 ];
 
 /// Lines of the shapes a real run's log has (2026-12-21): longer than the drawer is wide, the setting up's steps,
@@ -153,7 +153,8 @@ const shapes: Array<[kind: string, text: string]> = [
   ...Array.from({ length: 24 }, (_, at): [string, string] => ['note', `17:0${1 + Math.floor(at / 6)}:${10 + (at % 6) * 8}  ♥ max health ${(17.67 + at * 0.2).toFixed(2)}B → ${(17.87 + at * 0.2).toFixed(2)}B (x1.011), now ${76 + at}.97B / ${(17.87 + at * 0.2).toFixed(2)}B`]),
   ['note', '17:06:12  counts: Second Wind and Demon Mode are read on each wave\'s film of STATS, and each time either fires is recorded with its wave; when Second Wind fires Demon Mode\'s button is watched from home, and tapped once the tower is under half its health, or, where bosses come every 9 waves, at the wave before the next boss'],
 ];
-const shapedLog = shapes.map(([kind, text], at) => ({ id: 100_000 + at, kind, text }));
+// (Which are routine the tool says: here, by the marks it gives them.)
+const shapedLog = shapes.map(([kind, text], at) => ({ id: 100_000 + at, kind, text, ...(/^\d\d:\d\d:\d\d\s+[♥ⓘ▲⇩]/.test(text) ? { routine: true } : {}) }));
 
 /// How the run stands, for looking at each state the window has a screen for
 /// (#scene=mac&state=paused). `down` is the agent lost with a run on the screen, `noagent` the

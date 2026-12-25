@@ -29,9 +29,9 @@ export function idleAfter(was: Idle, capturing: boolean, look: IdleLook, now: nu
   return { idle: { since, told: was.told || tell }, tell };
 }
 
-export const idleTitle = 'TowerCollect: the tower stands idle';
+export const idleTitle = 'The tower stands idle';
 /// (It is told once, so it gives the time it began and not how long it has been.)
-export const idleBody = (since: number) => `No battle has been on since ${clockOf(since)}, and no capture is running.`;
+export const idleBody = (since: number) => `No battle has been on since ${clockOf(since)}, and no capture is running`;
 
 /// A moment by the clock of whoever says it ("10:10 PM").
 export const clockOf = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

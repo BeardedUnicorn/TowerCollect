@@ -7,7 +7,7 @@ import type { DashEvent, DashPanels, RunSummary } from '@towercollect/protocol';
 import { Spans } from '../blocks/Spans';
 import { Table } from '../blocks/Table';
 import { count, duration, figure, gained, hours, speedText, when } from '../blocks/format';
-import { gameCoinsPerHour, isRoutine, keptFacts, keptReport, modeWords, news, nothingRead, orUnread, plain, plainSpans, skipWords, wavesOnly } from '../blocks/plain';
+import { gameCoinsPerHour, keptFacts, keptReport, modeWords, news, nothingRead, orUnread, plain, plainSpans, skipWords, wavesOnly } from '../blocks/plain';
 import { runWords } from '../labels';
 import { Labs, NextMoves } from '../account';
 import { Building } from '../Building';
@@ -108,7 +108,7 @@ export function Events({ events }: { events: DashEvent[] }) {
   return (
     <ul className="events rows">
       {events.map((event, index) => (
-        <li key={keys[index]} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (isRoutine(event.text) ? ' routine' : '')}><span>{event.wave != null ? <><em>Wave </em>{count(event.wave)}</> : ''}</span><Said text={event.text} /></li>
+        <li key={keys[index]} className={event.kind + (event.text.trimStart().startsWith('◆') ? ' gem' : '') + (event.routine ? ' routine' : '')}><span>{event.wave != null ? <><em>Wave </em>{count(event.wave)}</> : ''}</span><Said text={event.text} /></li>
       ))}
     </ul>
   );

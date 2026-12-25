@@ -450,6 +450,8 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 /* (A "note" is a kind of line here, and small print everywhere else: it has the log's own size.) */
 .mac-log p { font: inherit; white-space: pre; padding: 2px var(--s-3) 2px 0; border-bottom: 1px solid var(--line); background: var(--row, transparent); }
 .mac-log time, .mac-log .no-time { position: sticky; left: 0; z-index: 1; display: inline-block; vertical-align: top; width: var(--at); height: 1.55em; padding-left: 14px; text-indent: 0; color: var(--text-3); background: linear-gradient(var(--row, transparent), var(--row, transparent)), var(--surface-1); }
+/* What the capture says of every wave (the tool marks it): set back, so that the news among it is seen. */
+.mac-log p.routine { color: var(--text-3); }
 .mac-log p:hover { --row: var(--hover); }
 .mac-log p.found { --row: color-mix(in srgb, var(--paused) 20%, transparent); }
 /* Wrapped, what goes on stays clear of the times, under its own message. */

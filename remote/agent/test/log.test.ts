@@ -8,7 +8,7 @@ const at = new Date(2026, 11, 9, 19, 42, 43);
 
 test('a line says when, where and what, and a warning is marked', () => {
   assert.equal(logLine(at, 'tool', 'a capture is attached', false), '19:42:43   tool      a capture is attached');
-  assert.equal(logLine(at, 'command', 'pause refused', true), '19:42:43 ! command   pause refused');
+  assert.equal(logLine(at, 'command', 'Pause: refused', true), '19:42:43 ! command   Pause: refused');
   // One event to a line, whatever was in what it quotes.
   assert.equal(logLine(at, 'capture', 'first\n  second\n', false), '19:42:43   capture   first | second');
 });
@@ -19,8 +19,8 @@ const stretches = (line: string) => [...line.matchAll(/\x1b\[([0-9;]+)m([^\x1b]+
 
 test('a coloured line says what the plain one does, to the letter', () => {
   for (const [area, text, warning] of [
-    ['command', 'setSpeed {"speed":4.5} from phone dk3j9', false], ['command', 'endBattle failed in 4.1s: the menu failed to open', true],
-    ['tool', 'a capture is here', false], ['phone', 'phone dk3j9 left the app after 4m 12s', false], ['push', '"A battle ended" sent on to 1 phone', false],
+    ['command', 'Game speed x4.5, from the phone dk3j9', false], ['command', 'End battle: failed in 4.1s. The menu failed to open.', true],
+    ['tool', 'A capture is connected', false], ['phone', 'Phone dk3j9 left the app after 4m 12s', false], ['push', 'The alert "Battle ended on Tier 7" was sent on to 1 phone', false],
   ] as const) assert.equal(plain(paintedLine(at, area, text, warning)), logLine(at, area, text, warning));
 });
 
@@ -35,11 +35,11 @@ test('a colour says which part of the agent it is', () => {
 
 test('how a command ended, and who sent it, stand out', () => {
   const line = (text: string, warning = false) => stretches(paintedLine(at, 'command', text, warning)).slice(2);
-  assert.deepEqual(line('setSpeed {"speed":4.5} from phone dk3j9'), ['1:setSpeed', '2:{"speed":4.5}', '36:phone dk3j9']);
-  assert.deepEqual(line('setSpeed done in 0.7s: the game is done at x4.5'), ['1:setSpeed', '32:done']);
+  assert.deepEqual(line('Game speed x4.5, from the phone dk3j9'), ['1:Game speed x4.5', '36:phone dk3j9']);
+  assert.deepEqual(line('Game speed x4.5: done in 0.7s. The game is done at x4.5.'), ['1:Game speed x4.5', '32:done']);
   // A warning is yellow throughout, but for the word that says what it is.
-  assert.deepEqual(stretches(paintedLine(at, 'command', 'endBattle failed in 4.1s: no', true)), ['2:19:42:43', '1;33:!', '1;36:command', '1;33:endBattle', '1;31:failed', '33:in 4.1s: no']);
-  assert.deepEqual(line('pause from phone dk3j9 refused: too old', true).slice(-3), ['36:phone dk3j9', '1;31:refused', '33:: too old']);
+  assert.deepEqual(stretches(paintedLine(at, 'command', 'End battle: failed in 4.1s. No.', true)), ['2:19:42:43', '1;33:!', '1;36:command', '1;33:End battle', '1;31:failed', '33:in 4.1s. No.']);
+  assert.deepEqual(line('Pause, from the phone dk3j9: refused. Too old.', true).slice(-3), ['36:phone dk3j9', '1;31:refused', '33:. Too old.']);
 });
 
 test('colours are for a terminal that wants them', () => {
@@ -87,8 +87,8 @@ test('what is said is printed and kept in the file with its day', () => {
 
 test('an event is said each time it happens; detail only when asked for', () => {
   const { log, out } = logged();
-  log.event('command', 'pause from phone d3f2');
-  log.event('command', 'pause from phone d3f2');
+  log.event('command', 'Pause, from the phone d3f2');
+  log.event('command', 'Pause, from the phone d3f2');
   log.detail('push', 'widgets');
   assert.equal(out.length, 2);
   const chatty = logged(true);
@@ -108,7 +108,7 @@ test('the file has no colours, whatever the terminal has', () => {
   const file = `${mkdtempSync(`${tmpdir()}/tc-log-`)}/agent.log`;
   const out: string[] = [];
   const log = new Log({ file, verbose: false, print: (line) => out.push(line), colour: true, clock: () => at });
-  log.event('command', 'pause done in 0.1s');
+  log.event('command', 'Pause: done in 0.1s');
   assert.match(out[0], /\x1b\[/);
   assert.doesNotMatch(readFileSync(file, 'utf8'), /\x1b/);
 });
@@ -131,11 +131,11 @@ test("while the agent's screen has the terminal, the lines go to it, those said 
   const sunk: LogEntry[] = [];
   log.divert((entry) => sunk.push(entry));
   now = new Date(at.getTime() + 1000);
-  log.warn('database', 'the connection is lost:\n phones see this Mac as offline');
+  log.warn('database', 'The connection is lost:\n phones see the Mac as offline');
   assert.equal(printed.length, 1);
   assert.deepEqual(sunk.map(({ area, text, warning }) => [area, text, warning]), [
     ['sign-in', 'signed in as a@b.example', false],
-    ['database', 'the connection is lost: | phones see this Mac as offline', true],
+    ['database', 'The connection is lost: | phones see the Mac as offline', true],
   ]);
   // What the terminal is given when it has the lines back is what it would have had: in colour here.
   assert.equal(log.printed(sunk[1]), paintedLine(sunk[1].at, 'database', sunk[1].text, true));

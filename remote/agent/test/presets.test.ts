@@ -80,7 +80,7 @@ test('a preset file changed elsewhere is not overwritten', async () => {
 test('one changed while the tool was looking is not overwritten either', async () => {
   const { repo, file, presets } = aDesk('sleep 0.4; echo "export: here"');
   const saving = presets.save(second, presets.read().stamp);
-  assert.deepEqual(await presets.save(second, presets.read().stamp), { ok: false, why: 'another save is under way' });
+  assert.deepEqual(await presets.save(second, presets.read().stamp), { ok: false, why: 'Not saved: another save is under way' });
   writeFileSync(file, first.replace('mine', 'by hand'));
   assert.equal((await saving as { changed?: true }).changed, true);
   assert.match(readFileSync(file, 'utf8'), /by hand/);

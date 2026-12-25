@@ -48,7 +48,7 @@ export function logParts(line: string): { time?: string; text: string } {
 export function runLines(log: DashLogLine[]): Line[] {
   return log.filter((line) => line.text.trim() !== '').map((line) => {
     const { time, text } = logParts(line.text);
-    return { key: line.id, className: line.kind + (/^ /.test(text) ? ' step' : ''), plain: line.text, time, text };
+    return { key: line.id, className: line.kind + (/^ /.test(text) ? ' step' : '') + (line.routine ? ' routine' : ''), plain: line.text, time, text };
   });
 }
 

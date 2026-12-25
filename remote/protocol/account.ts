@@ -190,9 +190,9 @@ export function labNews(before: Account | null | undefined, now: Account | null 
     const plan = now!.labPlan?.find((each) => each.slot === slot.slot);
     const worth = !plan ? '' : slot.name ? ` After that, worth most there: ${plannedWords(plan)}.` : ` Worth most there: ${plannedWords(plan)}.`;
     if (was?.name && (was.name !== slot.name || was.level !== slot.level) && was.endsAt != null && was.endsAt <= now!.exportedAt + doneWithin) {
-      news.push({ title: 'TowerCollect: a lab is done', body: `${was.name} ${was.level} is done. ` + (slot.name ? `Slot ${slot.slot} goes on with ${slot.name} ${slot.level}.` : `Slot ${slot.slot} stands idle.`) + worth });
+      news.push({ title: 'A lab is done', body: `${was.name} ${was.level} is done. ` + (slot.name ? `Slot ${slot.slot} goes on with ${slot.name} ${slot.level}.` : `Slot ${slot.slot} stands idle.`) + worth });
     } else if (!slot.name && (!was || was.name)) {
-      news.push({ title: 'TowerCollect: a lab slot stands idle', body: `Lab slot ${slot.slot} has nothing in it.` + worth });
+      news.push({ title: 'A lab slot stands idle', body: `Lab slot ${slot.slot} has nothing in it` + (worth ? `.${worth}` : '') });
     }
   }
   return news;
@@ -224,8 +224,8 @@ export function boostNews(account: Account | null | undefined, told: BoostTold[]
   const one = ending.length === 1;
   return {
     news: {
-      title: `TowerCollect: ${one ? 'a lab speed-up ends' : `${ending.length} lab speed-ups end`} soon`,
-      body: `${ending.map((each) => `x${each.boost} on ${each.name} at ${clockOf(each.endsAt)}`).join(', ')}.`,
+      title: one ? 'A lab speed-up ends soon' : 'Lab speed-ups end soon',
+      body: ending.map((each, at) => `${at === 0 ? 'The' : 'the'} x${each.boost} on ${each.name}${at === 0 ? ' ends' : ''} at ${clockOf(each.endsAt)}`).join(', '),
     },
     told: [...kept, ...ending.map(({ slot, endsAt }) => ({ slot, endsAt }))],
   };

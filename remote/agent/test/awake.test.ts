@@ -22,11 +22,11 @@ test('the Mac is kept awake until the agent stops, and by caffeinate again if it
   }, 30);
   await pause(60);
   assert.deepEqual(asked, [['-ims', '-w', '4242']]);
-  assert.deepEqual(said, ['this Mac is kept awake while the agent runs (caffeinate)']);
+  assert.deepEqual(said, ['The Mac is kept awake while the agent runs']);
   children[0].kill();
   await pause(150);
   assert.equal(asked.length, 2);
-  assert.deepEqual(said.slice(1), ['caffeinate has stopped (SIGTERM), so this Mac could go to sleep: starting it again', 'this Mac is kept awake again']);
+  assert.deepEqual(said.slice(1), ['The Mac is no longer kept awake (SIGTERM) and could go to sleep: keeping it awake again', 'The Mac is kept awake again']);
   awake.stop();
   await pause(100);
   assert.equal(asked.length, 2);
@@ -37,7 +37,7 @@ test('a caffeinate that cannot be started is said, and does not end the agent', 
   const { said, log } = quiet();
   const awake = keepAwake(log, 1, () => spawn('/nowhere/caffeinate'), 10_000);
   await pause(60);
-  assert.match(said[0], /caffeinate has stopped \(spawn \/nowhere\/caffeinate ENOENT\)/);
+  assert.match(said[0], /The Mac is no longer kept awake \(spawn \/nowhere\/caffeinate ENOENT\)/);
   awake.stop();
 });
 

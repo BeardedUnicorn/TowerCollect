@@ -37,7 +37,7 @@ import { Log, colourful } from './log.ts';
 import { MacLink } from './macLink.ts';
 import { realMachine, toolBinary, toolIsBuilt, versionSaid } from './machine.ts';
 import { Presets } from './presets.ts';
-import { PhoneLink, named, notLetIn, restored, webConfig } from './phoneLink.ts';
+import { PhoneLink, inviteHint, named, notLetIn, restored, webConfig } from './phoneLink.ts';
 import { askedFor, someoneListens } from './rules.ts';
 import { fileKeep, keychain, type Keep } from './session.ts';
 
@@ -83,18 +83,18 @@ const keep: Keep = emulator ? fileKeep(`${support}/sign-in.json`) : keychain;
 
 async function invite(email: string, letIn: boolean): Promise<never> {
   const config = webConfig(support, repo, env, emulator);
-  if (!config) return stop(`the Firebase project's settings are not here: copy remote/app/.env.example to remote/app/.env and fill it in, or put them in ${support}/remote.json`, 2);
+  if (!config) return stop(`The Firebase project's settings are not here: copy remote/app/.env.example to remote/app/.env and fill it in, or put them in ${support}/remote.json`, 2);
   const account = await restored(config, keep, emulator);
-  if (!account) return stop('nobody is signed in on this Mac: run pnpm agent --login', 2);
+  if (!account) return stop('Nobody is signed in on this Mac: run pnpm agent --login', 2);
   const why = await notLetIn(account);
-  if (why) return stop(why, 2);
+  if (why) return stop(`${why} ${inviteHint(account.user)}`, 2);
   const place = ref(account.db, `${invitesPath}/${inviteKey(email)}`);
   try {
     await (letIn ? set(place, true) : remove(place));
   } catch (problem) {
-    return stop(/permission.denied/i.test(words(problem)) ? 'only the owner of this TowerCollect may let people in or shut them out' : `could not be done: ${words(problem)}`, 1);
+    return stop(/permission.denied/i.test(words(problem)) ? 'Only the owner of this TowerCollect may let people in or shut them out' : `That could not be done: ${words(problem)}`, 1);
   }
-  log.event('sign-in', `${email} ${letIn ? 'may now sign in, on a phone and on a Mac' : 'is shut out from now on'} (asked by ${named(account.user)})`);
+  log.event('sign-in', `The account ${email} ${letIn ? 'may now sign in, on a phone and on a Mac' : 'is shut out from now on'} (asked by ${named(account.user)})`);
   process.exit(0);
 }
 
@@ -104,7 +104,7 @@ async function run(login: boolean) {
   // One agent to a Mac. Two would each do every command: two captures started and tapping the
   // same game, two tools switching the cards at once (2026-12-09).
   if (existsSync(socketFile) && (await someoneListens(socketFile, (path) => connect(path)))) {
-    stop(`another agent is already running on this Mac (it is listening on ${socketFile}). Stop that one first: two would each do every command.`, 1);
+    stop(`Another agent is already running on this Mac (it is listening on ${socketFile}). Stop that one first: two would each do every command.`, 1);
   }
 
   let awake: Awake | null = null;
@@ -121,12 +121,16 @@ async function run(login: boolean) {
   const mac: MacLink = new MacLink({ local, log, file: macFile, changed: () => agent.macChanged(), causes: (run, battle): Promise<Causes> => agent.causes(run, battle),
     presets: new Presets({
       repo, out: env.TOWER_REMOTE_OUT ?? `${repo}/out`, tool: () => toolBinary(repo), capturing: () => agent.capturing, folders: (run) => agent.foldersOf(run),
-      saved: (backup) => { log.event('agent', `the upgrade presets were saved from the Mac app${backup ? `; the file as it was is ${backup}` : ''}`); agent.tellPresets(); },
+      saved: (backup) => {
+        log.event('agent', `The upgrade presets were saved from the Mac app${backup ? ', and a copy of them as they were is kept' : ''}`);
+        if (backup) log.detail('agent', `Detail: the copy is ${backup}`);
+        agent.tellPresets();
+      },
     }) });
   const toldFile = `${support}/tournament-told.json`;
   const told = {
     read: (): unknown => { try { return JSON.parse(readFileSync(toldFile, 'utf8')); } catch { return null; } },
-    write: (value: unknown) => { try { writeFileSync(toldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `what was told of the tournament was not kept: ${words(problem)}`); } },
+    write: (value: unknown) => { try { writeFileSync(toldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `What was told of the tournament was not kept: ${words(problem)}`); } },
   };
   // What the player has asked to be kept (plans.ts): written whole, beside its place, and put there in one step.
   const plansFile = `${support}/plans.json`;
@@ -136,7 +140,7 @@ async function run(login: boolean) {
       try {
         writeFileSync(`${plansFile}.new`, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
         renameSync(`${plansFile}.new`, plansFile);
-      } catch (problem) { log.warn('agent', `the setups, the queue and the goal were not kept: ${words(problem)}`); }
+      } catch (problem) { log.warn('agent', `The setups, the queue and the goal were not kept: ${words(problem)}`); }
     },
   };
   const machine = realMachine({ repo, support, socketFile, game: env.TOWER_GAME_APP ?? 'The Tower' });
@@ -151,7 +155,7 @@ async function run(login: boolean) {
     log, socketFile, machineId: machineId(), build,
     terminal: mac.viewer,
     elsewhere(host) {
-      void phoneLink.off(`${host} is already running an agent for this account. An account has one Mac at a time: two would each do every command. Stop that one first`);
+      void phoneLink.off(`Another Mac (${host}) is already running an agent for this account. An account has one Mac at a time: stop that one first.`);
     },
   });
   phoneLink.agent = agent;
@@ -168,10 +172,10 @@ async function run(login: boolean) {
     leaving = true;
     toldAt = Date.now();
     if (stopCapture && agent.startedCapture) {
-      log.event('agent', 'stopping the capture: it saves what it has read (Ctrl-C again leaves without waiting)');
-      if (!(await agent.stopCapture())) log.warn('agent', 'the capture has not stopped yet');
+      log.event('agent', 'Stopping the capture: it saves what it has read');
+      if (!(await agent.stopCapture())) log.warn('agent', 'The capture has not stopped yet');
     }
-    log.event('agent', 'leaving');
+    log.event('agent', 'The agent is stopping');
     awake?.stop();
     await Promise.race([agent.leave(), new Promise((done) => setTimeout(done, 2000))]);
     await phoneLink.close();
@@ -181,28 +185,29 @@ async function run(login: boolean) {
   };
   process.on('SIGINT', () => void leave(0, true));
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void leave());
-  process.on('unhandledRejection', (problem) => log.warn('agent', `something went wrong, and the agent goes on: ${problem instanceof Error ? problem.stack ?? problem.message : problem}`));
+  process.on('unhandledRejection', (problem) => log.warn('agent', `Something went wrong, and the agent goes on: ${problem instanceof Error ? problem.stack ?? problem.message : problem}`));
 
   log.start();
   if (env.TOWER_REMOTE_ALLOW_SLEEP !== '1') awake = keepAwake(log, process.pid);
   await agent.start();
   const port = await mac.listen().catch((problem) => {
-    log.warn('agent', `the Mac app cannot be served: ${words(problem)}`);
+    log.warn('agent', `The Mac app cannot be connected: ${words(problem)}`);
     return null;
   });
-  log.event('agent', `the agent is up, ${buildSaid(build)}${emulator ? ' (emulators)' : ''}` + (port ? `; the Mac app is served on 127.0.0.1:${port}` : '') + '. Ctrl-C stops it, and a capture it started');
+  log.event('agent', `The agent is up, ${build.version ? 'version ' : ''}${buildSaid(build)}${emulator ? ' (emulators)' : ''}`);
+  if (port) log.detail('agent', `Detail: the Mac app is served on 127.0.0.1:${port}`);
   // The phone link, as it was left: no window opens by itself (--login asks for one).
   if (login) void phoneLink.on({ login: true }).then((why) => { if (why === null) phoneLink.keepOn(); });
   else if (await phoneLink.wasOn()) void phoneLink.on();
-  else log.say('sign-in', 'the phone link is off: the Mac app turns it on');
+  else log.say('sign-in', 'The phone link is off: the Mac app turns it on');
   if (env.TOWER_REMOTE_NO_BUILD !== '1') {
     // The history and the viewer are the tool's to give: it is built first. (A capture asked for
     // meanwhile waits for this same build: agent.ts `startCapture`.) One that fails is gone on without.
-    log.say('agent', 'building the capture tool (swift build -c release)');
+    log.say('agent', 'Building the capture');
     const { seconds, why } = await machine.build();
-    if (why) log.warn('agent', `the capture tool did not build (${seconds}s): ${why}. ${toolIsBuilt(repo) ? 'Going on with the tool already built.' : 'There is no tool to go on with.'}`);
+    if (why) log.warn('agent', `The capture did not build (${seconds}s): ${why}. ${toolIsBuilt(repo) ? 'Going on with the one already built.' : 'There is none to go on with.'}`);
     else {
-      log.say('agent', `the capture tool is built (${seconds}s)`);
+      log.say('agent', `The capture is built (${seconds}s)`);
       agent.toolBuilt();
     }
   }
@@ -217,11 +222,11 @@ async function main() {
   }
   if (asked.what === 'logout') {
     await keep.clear();
-    log.event('sign-in', 'signed out on this Mac');
+    log.event('sign-in', 'Signed out on this Mac');
     process.exit(0);
   }
   if (asked.what === 'run') return run(asked.login);
   await invite(asked.email, asked.what === 'invite');
 }
 
-main().catch((problem) => stop(`the agent could not start: ${words(problem)}`, 1));
+main().catch((problem) => stop(`The agent could not start: ${words(problem)}`, 1));

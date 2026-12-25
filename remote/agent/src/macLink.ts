@@ -134,7 +134,7 @@ export class MacLink {
       client.watches.clear();
       this.clients.delete(client);
       if (client.ready) {
-        this.parts.log.say('agent', 'the Mac app has closed its window');
+        this.parts.log.say('agent', 'The Mac app has closed its window');
         if (this.connected === 0) this.viewer.gone();
         this.parts.changed?.();
       }
@@ -144,7 +144,7 @@ export class MacLink {
 
   /// A message from the Mac app that threw as it was acted on: said, and the page let go.
   private failed(socket: WebSocket, problem: unknown) {
-    this.parts.log.warn('agent', `a message from the Mac app could not be acted on: ${problem instanceof Error ? problem.message : String(problem)}`);
+    this.parts.log.warn('agent', `A message from the Mac app could not be acted on: ${problem instanceof Error ? problem.message : String(problem)}`);
     try {
       socket.close(4005, 'a message failed');
     } catch {
@@ -156,17 +156,17 @@ export class MacLink {
     const given = message.op === 'hello' && typeof message.token === 'string' ? Buffer.from(message.token) : Buffer.alloc(0);
     const ours = Buffer.from(this.token);
     if (given.length !== ours.length || !timingSafeEqual(given, ours)) {
-      this.send(client, { op: 'refused', why: 'not this agent\'s token' });
+      this.send(client, { op: 'refused', why: 'Refused: the app did not give this agent\'s key' });
       return client.socket.close(4003, 'refused');
     }
     if (message.op === 'hello' && message.v !== macLinkVersion) {
-      this.send(client, { op: 'refused', why: `the app speaks version ${message.v} of the Mac link, and this agent ${macLinkVersion}: build both from one checkout` });
+      this.send(client, { op: 'refused', why: `The app speaks version ${message.v} of its link to the agent, and the agent version ${macLinkVersion}: build both from the same version of TowerCollect` });
       return client.socket.close(4004, 'another version');
     }
     client.ready = true;
     this.send(client, { op: 'welcome', v: macLinkVersion, now: Date.now() });
     if (this.lines.length > 0) this.send(client, { op: 'agentLog', lines: this.lines });
-    this.parts.log.say('agent', 'the Mac app is open');
+    this.parts.log.say('agent', 'The Mac app is open');
     this.parts.changed?.();
   }
 
@@ -217,15 +217,15 @@ export class MacLink {
     if (question.what === 'presets' && presets) return presets.read();
     if (question.what === 'presetsSave' && presets && words(question.text, question.stamp)) return presets.save(question.text, question.stamp);
     if (question.what === 'presetTry' && presets && words(question.text, question.preset, question.run)) return presets.try(question.text, question.preset, question.run);
-    throw new Error('this agent does not know what was asked for');
+    throw new Error('The agent does not know what was asked for');
   }
 
   /// A command from the Mac app, added to the tree for the agent to take (agent.ts).
   private async write(client: Client, message: Extract<FromMac, { op: 'write' }>) {
     const refuse = (why: string) => this.send(client, { op: 'written', rid: message.rid, ok: false, why });
-    if (message.kind !== 'push' || message.path !== branch.commands) return refuse('the Mac app may only add commands');
+    if (message.kind !== 'push' || message.path !== branch.commands) return refuse('The Mac app may only add commands');
     const value = message.value as Record<string, unknown> | null;
-    if (!value || typeof value !== 'object' || typeof value.type !== 'string') return refuse('not a command');
+    if (!value || typeof value !== 'object' || typeof value.type !== 'string') return refuse('This is not a command');
     const now = Date.now();
     const command = {
       ...value,

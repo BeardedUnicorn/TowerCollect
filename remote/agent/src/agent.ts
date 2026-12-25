@@ -38,7 +38,7 @@ import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
 import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
 import {
-  PushPace, Throttle, captureArguments, filled, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, stallOf, stallTimes, startAsked, statusNews, alertsAsked, goalAsked, setupAsked,
+  PushPace, Throttle, afterColon, captureArguments, commandWords, filled, launchWords, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, senderWords, sentence, sentences, stallOf, stallTimes, startAsked, statusNews, alertsAsked, goalAsked, setupAsked,
   stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type StallTimes, type StartAsked,
 } from './rules.ts';
 import { outageNews, type Outage } from '@towercollect/protocol/outage';
@@ -127,23 +127,37 @@ interface Phone { online: boolean; since: number; token: string | null }
 
 const toolNames: Record<SocketHello['mode'], string> = { capture: 'a capture', replay: 'a replay', browse: 'a viewer of past runs' };
 const stepWords: Record<string, string> = {
-  battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the run in hand',
+  battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the current run',
 };
 const minute = 60_000;
+/// (The capture is told the time too, `notAfter`, and does not do it after.)
+const notAnswered = 'The capture did not answer within three minutes, so this was given up';
 
 /// A preset to be set in the game before a start: the cards', the Workshop's.
 interface PresetFirst { what: 'card' | 'Workshop'; name: string }
 const presetsFirst = (args: { cards?: string; workshop?: string }): PresetFirst[] =>
   ([['card', args.cards], ['Workshop', args.workshop]] as const).flatMap(([what, name]) => (name?.trim() ? [{ what, name: name.trim() }] : []));
+/// A start that was given up for a preset: that nothing was started, which preset, and why in the words of what
+/// was to set it.
+const notSet = (preset: PresetFirst, said: Said) => sentences(`Nothing was started: the ${preset.what} preset ${preset.name} could not be set`, said.message);
 /// How many runs the phones are sent, the newest: the database is paid for by what it holds.
 export const phoneHistoryRuns = 200;
 
-/// Why a program ended, or null when it ended as it should.
-export function endedBadly(how: Ended): string | null {
-  if (how.error) return `it could not be started: ${how.error}`;
-  if (how.signal) return `it was stopped (${how.signal})`;
-  return how.code === 0 ? null : how.words ?? `it ended with status ${how.code}`;
+/// Why a program ended, as a sentence of `what` it was ("The capture"), or null when it ended as it should. Its own
+/// last words are said as it said them.
+export function endedBadly(how: Ended, what = 'The capture'): string | null {
+  if (how.error) return `${what} could not be started: ${afterColon(how.error)}`;
+  if (how.signal) return `${what} was stopped from outside (${how.signal})`;
+  return how.code === 0 ? null : how.words ? sentence(how.words) : `${what} ended with an error (status ${how.code})`;
 }
+
+/// Why the last capture stopped, as the apps show it where a run would be (`lastExit`).
+export function stoppedWords(why: string): string {
+  return sentences(/^The capture /.test(why) ? why : `The capture stopped: ${afterColon(why)}`);
+}
+
+/// What a command is answered with when the agent itself failed at it.
+const wentWrong = (problem: unknown) => `Something went wrong in the agent: ${problem instanceof Error ? problem.message : String(problem)}`;
 
 /// A battle's causes: how long before its first row and after its last its own files may go, how long an
 /// answer of the battle in hand stands, and how many answers are kept.
@@ -198,7 +212,7 @@ export class Agent {
   private otherVersions = new Set<number>();
 
   /// The commands taken and not yet answered for good; and, of those, the ones the tool has.
-  private taken = new Map<string, { what: string; at: number }>();
+  private taken = new Map<string, { what: string; words: string; at: number }>();
   /// Where each command came from, the last few hundred: its answers are written back there.
   private origins = new Map<string, Origin>();
   /// The widget's figures as last written to this Mac's tree.
@@ -206,7 +220,7 @@ export class Agent {
   private inHand = new Map<string, NodeJS.Timeout>();
   /// Commands sent to the tool and given up on (it did not answer in time, or went away): how one
   /// ended may still come, and is then said. Anything else of them is too late to hear.
-  private givenUp = new Map<string, { what: string; at: number }>();
+  private givenUp = new Map<string, { what: string; words: string; at: number }>();
   /// What became of the last game speed asked for: the widget that asked says so.
   private speedAsked: WidgetAsked | null = null;
 
@@ -307,8 +321,8 @@ export class Agent {
       status: () => (this.tool?.mode === 'capture' && this.status?.state !== 'stopped' ? this.status : null),
       changed: () => this.plansChanged(),
       waits: (why, news) => {
-        this.log.event('agent', `the queue waits: ${why}`, news);
-        if (news) this.notify('capture', 'TowerCollect: the queue waits', `${why[0].toUpperCase()}${why.slice(1)}. Press Continue to go on with it.`);
+        this.log.event('agent', `The queue is waiting: ${afterColon(why)}`, news);
+        if (news) this.notify('capture', 'The queue is waiting', sentences(why, 'Press Continue to go on with it'));
       },
       settleMs: parts.queueSettleMs,
     });
@@ -327,8 +341,8 @@ export class Agent {
       message: (message, tool) => this.heard(message, tool),
       gone: (tool, by) => this.toolGone(tool, by),
       refused: (hello, by) => this.log.warn('tool', hello.mode === 'capture'
-        ? `a second capture (process ${hello.pid}) is running: it is left out while process ${by.hello.pid} has the line. Two tap the same game: stop one.`
-        : `${toolNames[hello.mode]} (process ${hello.pid}) is left out while ${toolNames[by.mode]} has the line`),
+        ? 'A second capture is running, and is left out while the first is connected. Two would tap the same game: stop one.'
+        : `${sentence(toolNames[hello.mode])} is left out while ${toolNames[by.mode]} is connected`),
       trouble: (what) => this.log.warn('tool', what),
     });
   }
@@ -358,10 +372,11 @@ export class Agent {
   /// Takes up its work. Rejects when it cannot listen for the tool.
   async start() {
     await this.socket.listen(this.parts.socketFile);
-    this.log.say('tool', `listening for the capture tool on ${this.parts.socketFile}`);
+    this.log.say('tool', 'Listening for a capture');
+    this.log.detail('tool', `Detail: listening on ${this.parts.socketFile}`);
     // The Mac app's commands, as a phone's come from the database.
     this.local.watchAdded(branch.commands, (id, value) => {
-      this.take(id, value as Command | null, 'mac').catch((problem) => this.finish(id, 'failed', String(problem), 'mac'));
+      this.take(id, value as Command | null, 'mac').catch((problem) => this.finish(id, 'failed', wentWrong(problem), 'mac'));
     });
     this.tellPresets();
     void this.readExport('the agent started', true);
@@ -432,7 +447,7 @@ export class Agent {
   private watchCloud(store: Store) {
     store.onConnected((up) => { if (this.cloud === store) void this.connected(up); });
     const timer = setTimeout(() => {
-      if (this.cloud === store && !this.everUp) this.log.warn('database', 'not reached yet: is this Mac online?');
+      if (this.cloud === store && !this.everUp) this.log.warn('database', 'The database is not reached yet: is the Mac online?');
     }, 10_000);
     timer.unref();
     this.timers.push(timer);
@@ -440,7 +455,7 @@ export class Agent {
 
   /// The tool has been built as the agent started (main.ts): what it says is asked again, for the
   /// one asked before was the last build.
-  toolBuilt() { void this.readExport('the tool was built', true); }
+  toolBuilt() { void this.readExport('the capture was built', true); }
 
   /// How the phone link stands changed (main.ts): the Mac app is told.
   phoneLinkChanged() { this.tellMac(); }
@@ -464,7 +479,7 @@ export class Agent {
     store.watch(branch.views, (value) => { if (this.cloud === store) this.viewsAre(value); });
     store.watchAdded(branch.commands, (id, value) => {
       if (this.cloud !== store) return;
-      this.take(id, value as Command | null, 'phone').catch((problem) => this.finish(id, 'failed', String(problem), 'phone'));
+      this.take(id, value as Command | null, 'phone').catch((problem) => this.finish(id, 'failed', wentWrong(problem), 'phone'));
     });
     void this.sweepCommands();
   }
@@ -495,14 +510,14 @@ export class Agent {
     if (this.left) return;
     this.left = true;
     if (this.tool?.mode === 'capture') {
-      this.log.event('capture', `the capture (process ${this.tool.hello.pid}) goes on: hold Escape for a second to stop it, or start the agent again and stop it from the phone`, true);
+      this.log.event('capture', 'The capture goes on without the agent. To stop it, hold Escape for a second, or start the agent again and press Stop.', true);
     }
     for (const timer of this.timers) clearInterval(timer);
     for (const timer of [this.viewerIdle, this.homeTimer, this.starting?.timer, ...this.inHand.values()]) if (timer) clearTimeout(timer);
     this.frames.clear();
     this.stopViewer();
     this.socket.close();
-    for (const id of [...this.taken.keys()]) this.finish(id, 'failed', 'the agent on the Mac was stopped before it heard how this went');
+    for (const id of [...this.taken.keys()]) this.finish(id, 'failed', 'The agent on the Mac was stopped before it heard how this went');
     if (this.up && this.known) await this.store.update(branch.agent, { online: false, quit: true, lastSeen: this.store.stamp });
   }
 
@@ -520,7 +535,7 @@ export class Agent {
       this.letGo();
       if (before) {
         this.lostAt = Date.now();
-        this.log.event('database', 'the connection is lost: phones see this Mac as offline until it is back', true);
+        this.log.event('database', 'The connection is lost: phones see the Mac as offline until it is back', true);
         this.tellMac();
       }
       return;
@@ -546,7 +561,7 @@ export class Agent {
     });
     // A note left while the line was down was never taken back: it is too late for it now.
     void this.sweepOutbox();
-    this.log.event('database', this.everUp ? `connected again after ${lasted(Date.now() - this.lostAt)}` : 'connected');
+    this.log.event('database', this.everUp ? `Connected again after ${lasted(Date.now() - this.lostAt)}` : 'Connected');
     if (this.everUp) {
       // What changed meanwhile was not written: it is as it now stands that counts.
       if (this.status) void this.store.set(branch.status, { ...this.status, updatedAt: this.store.stamp });
@@ -652,13 +667,13 @@ export class Agent {
     try {
       said = await this.machine.exportCatalog();
     } catch (problem) {
-      this.log.detail('agent', `the game's export was not read (${why}): ${String(problem)}`);
+      this.log.detail('agent', `The game's export was not read (${why}): ${String(problem)}`);
       return;
     }
     if (!said.found) {
       if (said.refused && !this.exportRefusedSaid) {
         this.exportRefusedSaid = true;
-        this.log.warn('agent', 'the game\'s export cannot be read: macOS refuses it (another app\'s data). The Mac app\'s Setup says how to allow it; until then the card presets are known only from a battle.');
+        this.log.warn('agent', 'The game\'s export cannot be read: macOS refuses it as another app\'s data. Setup in the Mac app says how to allow it. Until then the card presets are known only from a battle.');
       }
     } else this.exportRefusedSaid = false;
     this.lookIdle({ ageMs: said.ageSeconds == null ? null : said.ageSeconds * 1000, ...(said.roundActive == null ? {} : { battle: said.roundActive }) });
@@ -675,7 +690,7 @@ export class Agent {
     void this.store.update(branch.catalog, { ...news, updatedAt: this.store.stamp });
     if (!said.found) return;
     const age = said.ageSeconds == null ? '' : `, written ${lasted(said.ageSeconds * 1000)} ago`;
-    this.log.say('agent', `the game's export (${why}${age}): card preset ${said.cardPreset ?? 'not said'} of ${said.cardPresets.length}${said.tournament?.league ? `, ${said.tournament.league} league` : ''}`);
+    this.log.say('agent', `The game's export was read (${why}${age}): card preset ${said.cardPreset ?? 'not said'} of ${said.cardPresets.length}${said.tournament?.league ? `, ${said.tournament.league} league` : ''}`);
   }
 
   /// The labs, the Dissonant runs and the labs worth most next, from the game's export by TheTowerSDK
@@ -687,7 +702,7 @@ export class Agent {
       account = await this.machine.account();
     } catch (problem) {
       // (Said once: with no export yet, or one macOS refuses, every reading fails alike.)
-      if (!this.accountUnreadSaid) this.log.detail('agent', `the labs were not read from the game's export: ${String(problem)}`);
+      if (!this.accountUnreadSaid) this.log.detail('agent', `The labs were not read from the game's export: ${String(problem)}`);
       this.accountUnreadSaid = true;
       return;
     }
@@ -716,7 +731,7 @@ export class Agent {
       const changes = await this.machine.changes();
       if (!this.left) void this.local.set(macBranch.changes, changes);
     } catch (problem) {
-      this.log.detail('agent', `what changed in the account was not read: ${String(problem)}`);
+      this.log.detail('agent', `What changed in the account was not read: ${String(problem)}`);
     }
     try {
       if (!this.left) {
@@ -724,7 +739,7 @@ export class Agent {
         if (!this.left) void this.local.set(macBranch.builds, builds);
       }
     } catch (problem) {
-      this.log.detail('agent', `what the battles were played with was not read: ${String(problem)}`);
+      this.log.detail('agent', `What the battles were played with was not read: ${String(problem)}`);
     } finally {
       this.changesReading = false;
     }
@@ -735,7 +750,7 @@ export class Agent {
   /// battle are looked up among those of the history: nothing but them is read.
   async causes(runId: string, battleId: number): Promise<Causes> {
     const run = this.runs.find((each) => each.id === runId), at = run?.battles.findIndex((each) => each.id === battleId) ?? -1;
-    if (!run || at < 0) throw new Error('that battle is not among the runs the agent knows');
+    if (!run || at < 0) throw new Error('That battle is not among the runs the agent knows');
     const battle = run.battles[at], before = run.battles[at - 1], next = run.battles[at + 1];
     const folder = this.liveFolder(), live = !next && folder !== null && run.folders.includes(folder);
     const key = `${runId}#${battleId}`, now = Date.now(), kept = this.causesKept.get(key);
@@ -754,7 +769,7 @@ export class Agent {
       return await causes;
     } catch (problem) {
       if (this.causesKept.get(key)?.causes === causes) this.causesKept.delete(key);
-      this.log.detail('agent', `why the battle of ${key} went as it did was not read: ${String(problem)}`);
+      this.log.detail('agent', `Why battle ${battleId} of the run ${runId} went as it did was not read: ${String(problem)}`);
       throw problem;
     }
   }
@@ -820,18 +835,18 @@ export class Agent {
   private async push(note: Omit<OutboxNote, 'at'>) {
     const phones = [...this.phones.values()].filter((phone) => phone.token).length;
     if (phones === 0) {
-      if (note.title) this.log.event('push', `"${note.title}" was sent to nobody: no phone has signed up for notifications`, true);
+      if (note.title) this.log.event('push', `The alert "${note.title}" was sent to nobody: no phone has signed up for notifications`, true);
       return;
     }
     if (!this.up) {
-      if (note.title) this.log.event('push', `"${note.title}" was sent to nobody: the database is not reached`, true);
+      if (note.title) this.log.event('push', `The alert "${note.title}" was sent to nobody: the database is not reached`, true);
       return;
     }
     const key = await this.store.push(branch.outbox, { ...note, at: this.store.stamp });
     if (key === null) return;
     const said = `${phones} ${phones === 1 ? 'phone' : 'phones'}`;
-    if (note.title) this.log.event('push', `"${note.title}" sent on to ${said}`);
-    else this.log.detail('push', `the widgets' figures sent on to ${said}`);
+    if (note.title) this.log.event('push', `The alert "${note.title}" was sent on to ${said}`);
+    else this.log.detail('push', `The widgets' figures were sent on to ${said}`);
     const wait = this.parts.pushWaitMs ?? minute;
     const timer = setTimeout(() => void this.takeBack(`${branch.outbox}/${key}`, note.title, wait), wait);
     timer.unref();
@@ -848,12 +863,12 @@ export class Agent {
     if (read.found === 'error') return;
     if (this.unsent) {
       if (title) this.unsent.lost.push(title);
-      this.log.detail('push', title ? `"${title}" did not reach the phone either` : 'the widgets\' figures did not reach the phone either');
+      this.log.detail('push', title ? `The alert "${title}" did not reach the phone either` : 'The widgets\' figures did not reach the phone either');
       return;
     }
     this.unsent = { since: this.store.serverNow() - wait, lost: title ? [title] : [] };
     void this.store.update(branch.agent, { pushFailingSince: this.unsent.since });
-    this.log.warn('push', 'messages are not reaching the phone: the Cloud Function left one unsent for a minute. It is not deployed, it is failing, or the Firebase project\'s billing is off: `firebase functions:log --only sendtophones` in remote/firebase says which. Said again when they get through.');
+    this.log.warn('push', 'Messages are not reaching the phone: the Cloud Function left one unsent for a minute. It is not deployed, it is failing, or the Firebase project\'s billing is off: the function\'s own log says which. This is said again when they get through.');
   }
 
   /// The notes in the outbox older than the Cloud Function is given are taken away: an alert is
@@ -867,7 +882,7 @@ export class Agent {
     const stale = Object.entries((read.value ?? {}) as Record<string, Partial<OutboxNote> | null>)
       .filter(([, note]) => typeof note?.at !== 'number' || now - note.at > wait);
     for (const [key] of stale) void this.store.remove(`${branch.outbox}/${key}`);
-    if (stale.length > 0) this.log.detail('push', `${stale.length} ${stale.length === 1 ? 'message' : 'messages'} left unsent in the outbox taken back`);
+    if (stale.length > 0) this.log.detail('push', `Took back ${stale.length} ${stale.length === 1 ? 'message' : 'messages'} left unsent for the phone`);
   }
 
   /// With no phone signed up for notifications, nothing is failing to reach one: what was said
@@ -876,7 +891,7 @@ export class Agent {
     if (!this.unsent) return;
     this.unsent = null;
     void this.store.update(branch.agent, { pushFailingSince: null });
-    this.log.event('push', 'no phone is signed up for notifications any more: the messages are no longer said to be failing');
+    this.log.event('push', 'No phone is signed up for notifications any more: the messages are no longer said to be failing');
   }
 
   /// The Cloud Function takes the messages again.
@@ -887,7 +902,7 @@ export class Agent {
     void this.store.update(branch.agent, { pushFailingSince: null });
     const { lost } = unsent;
     const named = lost.slice(0, 5).map((title) => `"${title}"`).join(', ') + (lost.length > 5 ? ` and ${lost.length - 5} more` : '');
-    this.log.event('push', `messages reach the phone again, after ${lasted(this.store.serverNow() - unsent.since)}` + (lost.length > 0 ? `; ${lost.length === 1 ? 'this alert' : 'these alerts'} did not: ${named}` : ''));
+    this.log.event('push', `Messages reach the phone again, after ${lasted(this.store.serverNow() - unsent.since)}` + (lost.length > 0 ? `; ${lost.length === 1 ? 'this alert' : 'these alerts'} did not: ${named}` : ''));
   }
 
   private summary() {
@@ -931,7 +946,7 @@ export class Agent {
   /// One of a kind that is not wanted, or not at this hour, is not given: the figures go alone.
   private notify(kind: AlertKind, title: string, body: string) {
     if (!alertWanted(this.alerts, kind)) {
-      this.log.detail('push', `"${title}" is not sent: such alerts are switched off, or it is the quiet hours`);
+      this.log.detail('push', `The alert "${title}" is not sent: such alerts are switched off, or it is the quiet hours`);
       return void this.push({ widget: JSON.stringify(this.summary()), priority: 'high' });
     }
     void this.push({ title: title.slice(0, outboxLimits.title), body: body.slice(0, outboxLimits.body), widget: JSON.stringify(this.summary()), priority: 'high' });
@@ -966,7 +981,7 @@ export class Agent {
     try {
       this.runs = await this.machine.history();
     } catch (problem) {
-      const why = `the run history could not be read: ${problem instanceof Error ? problem.message : problem}`;
+      const why = `The run history could not be read: ${afterColon(problem instanceof Error ? problem.message : String(problem))}`;
       this.log.warn('history', why);
       return why;
     }
@@ -982,8 +997,8 @@ export class Agent {
     // (Not waited for with the line down: the next reading waits for this one, and the Mac app's own
     // history stood still until the line was back, or for good once the link was turned off.)
     const written = this.cloud ? await this.unlessAway(this.store.set(branch.history, forPhones)) : null;
-    if (written === false) return 'the run history could not be written';
-    const said = `${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'} read` + (written ? ' and sent to the phone' : this.cloud ? ', to be sent to the phone when the database is reached' : '');
+    if (written === false) return 'The run history was read, and could not be sent to the phone';
+    const said = `Read ${this.runs.length} ${this.runs.length === 1 ? 'run' : 'runs'}` + (written ? ', and sent them to the phone' : this.cloud ? ': they go to the phone when the database is reached' : '');
     if (asked || this.runs.length !== this.runsSaid) this.log.event('history', said);
     else this.log.detail('history', said);
     this.runsSaid = this.runs.length;
@@ -994,12 +1009,13 @@ export class Agent {
 
   private attached(tool: AttachedTool, again: boolean) {
     const { mode, pid, folder } = tool.hello;
-    this.log.say('tool', `${toolNames[mode]} is ${again ? 'back' : 'here'} (process ${pid}${tool.hello.version ? `, ${buildSaid(tool.hello)}` : ''})` + (mode === 'browse' ? '' : `: ${folder || 'no folder yet'}`));
+    this.log.say('tool', `${sentence(toolNames[mode])} is connected${again ? ' again' : ''}` + (tool.hello.version ? ` (build ${buildSaid(tool.hello)})` : ''));
+    this.log.detail('tool', `Detail: process ${pid}` + (mode === 'browse' ? '' : `, ${folder || 'no folder yet'}`));
     this.scope = '';
     // Its lines are of the protocol it says: one of another may say what this agent cannot read.
     if (tool.hello.v !== remoteProtocolVersion && !this.otherVersions.has(pid)) {
       this.otherVersions.add(pid);
-      this.log.warn('tool', `${toolNames[mode]} (process ${pid}) speaks version ${tool.hello.v} of the remote protocol, and this agent ${remoteProtocolVersion}: build the tool and the agent from the same checkout`);
+      this.log.warn('tool', `${sentence(toolNames[mode])} speaks version ${tool.hello.v} of the link to the agent, and the agent version ${remoteProtocolVersion}: build both from the same version of TowerCollect`);
     }
     if (mode === 'capture') {
       // A viewer the agent started has nothing more to show: the capture has the runs too.
@@ -1007,7 +1023,7 @@ export class Agent {
       this.setCapture('running', null);
       if (this.starting) {
         clearTimeout(this.starting.timer);
-        this.finish(this.starting.id, 'done', 'the capture has started');
+        this.finish(this.starting.id, 'done', 'The capture has started');
         this.starting = null;
       }
       // One ./capture started again after a crash has the preset it was first started with.
@@ -1142,35 +1158,37 @@ export class Agent {
     const { outage, say } = outageNews(before, what, Date.now());
     this.outage = outage;
     if (say === 'out') {
-      this.notify('reading', 'TowerCollect: text recognition is out', 'The capture reads by glyph meanwhile, and is started again until it reads: nothing needs doing.');
+      this.notify('reading', 'Text recognition is out', 'The capture reads by glyph meanwhile, and is started again until text recognition is back. Nothing needs doing.');
     } else if (say === 'back' && before) {
-      this.log.event('run', `text recognition is back after ${lasted(Date.now() - before.since)}`);
-      this.notify('reading', 'TowerCollect: reading again', `Text recognition is back after ${lasted(Date.now() - before.since)}.`);
+      this.log.event('run', `Text recognition is back after ${lasted(Date.now() - before.since)}`);
+      this.notify('reading', 'Text recognition is back', `It was out for ${lasted(Date.now() - before.since)}`);
     }
   }
 
   private async tellEvent(event: RemoteEvent) {
-    const where = event.tier != null && !/\bTier\b/.test(event.title) ? ` (Tier ${event.tier}` + (event.wave != null && !/\bwave\b/.test(event.title) ? `, wave ${event.wave})` : ')') : '';
+    // Where it was, but for the events whose words say it themselves.
+    const where = event.tier != null && event.kind !== 'tierPicked' ? ` (Tier ${event.tier}` + (event.wave != null && event.kind !== 'battleEnded' ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');
     // (The boost of a Dissonant run, and the coins of any, are in the export written at its end.)
     if (event.kind === 'battleEnded') {
       void this.readAccount();
       void this.readChanges();
     }
-    if (event.kind === 'battleEnded') this.notify('battle', `TowerCollect: ${event.tier ? `Tier ${event.tier} ` : ''}battle ended`, event.title);
-    if (event.kind === 'batteryLow') this.notify('power', 'TowerCollect: the Mac\'s battery is low', event.title);
-    if (event.kind === 'tournamentHeld') this.notify('tournament', 'TowerCollect: the tournament waits', event.title);
+    if (event.kind === 'battleEnded') this.notify('battle', `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, event.title);
+    if (event.kind === 'batteryLow') this.notify('power', 'The Mac\'s battery is low', event.title);
+    if (event.kind === 'tournamentHeld') this.notify('tournament', 'The tournament is waiting', event.title);
     if (event.kind === 'presetNotSet') this.notify('capture', presetNotSetTitle, event.title);
     if (event.kind === 'slept') {
       if (sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
       this.sleptAt = event.at;
     }
     if (event.kind === 'tournamentHeld') this.queue.tournamentHeld();
-    if (event.kind === 'battleStarted') this.queue.begun(/\(([^)]*)\)$/.exec(event.title)?.[1] ?? '');
+    // (A tool of before 2026-12-24 said what started it in the title alone.)
+    if (event.kind === 'battleStarted') this.queue.begun(event.by ?? /\(([^)]*)\)$/.exec(event.title)?.[1] ?? '');
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');
-      else this.notify('capture', 'TowerCollect: the capture was started again', event.title);
+      else this.notify('capture', 'The capture was started again', event.title);
     }
     // A battle's start and its end go to the widgets at once, and again when the history has them.
     if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {
@@ -1201,22 +1219,22 @@ export class Agent {
     }
     for (const [id, timer] of this.inHand) {
       clearTimeout(timer);
-      this.giveUp(id, 'the capture tool went away before it answered');
+      this.giveUp(id, 'The capture went away before it answered');
     }
     this.inHand.clear();
     this.startsByHand.clear();
-    for (const answer of [...this.asked.values()]) answer({ done: false, message: 'the capture tool went away before it answered' });
+    for (const answer of [...this.asked.values()]) answer({ done: false, message: 'The capture went away before it answered' });
     if (this.left) return;
     // (A capture this agent started may be on its way back: its end says when it is not.)
     if (tool.mode === 'capture' && !by) this.queue.gone(!this.capture);
-    this.log.say('tool', `${toolNames[tool.mode]} has gone (process ${tool.hello.pid})` + (by ? `: ${toolNames[by.mode]} has taken its place` : ''));
+    this.log.say('tool', `${sentence(toolNames[tool.mode])} is no longer connected` + (by ? `: ${toolNames[by.mode]} has taken its place` : ''));
     if (by) return;
     if (tool.mode === 'capture') {
       // ./capture may start it again after a crash; if it does not, its exit says so below.
       if (!this.capture) {
         this.setCapture('none');
         // A capture started by hand has no exit for the agent to see: its going is the news.
-        this.notify('capture', 'TowerCollect: the capture has stopped', 'The capture tool is no longer running on the Mac.');
+        this.notify('capture', 'The capture stopped', 'The capture is no longer running on the Mac');
       }
       if (this.status) this.status = { ...this.status, state: 'stopped' };
       this.statusSaid = null;
@@ -1249,17 +1267,17 @@ export class Agent {
     const why = this.machine.noViewer();
     if (why) {
       this.viewerNotBefore = Date.now() + minute / 2;
-      this.log.warn('viewer', `a graph was asked for, but ${why}`);
+      this.log.warn('viewer', `A graph was asked for, but ${afterColon(why)}`);
       return;
     }
-    this.log.say('viewer', 'starting a viewer of the past runs (it taps nothing)');
+    this.log.say('viewer', 'Starting a viewer of the past runs (it taps nothing)');
     const viewer = this.machine.startViewer();
     this.viewer = viewer;
     void viewer.ended.then((how) => {
       if (this.viewer !== viewer) return;
       this.viewer = null;
       this.viewerNotBefore = Date.now() + minute / 2;
-      this.log.warn('viewer', `the viewer ended by itself: ${endedBadly(how) ?? 'it gave no reason'}. Trying again in half a minute, if a graph is still asked for.`);
+      this.log.warn('viewer', sentences(`The viewer ended by itself: ${afterColon(endedBadly(how, 'It') ?? 'it gave no reason')}`, 'Trying again in half a minute, if a graph is still asked for'));
       setTimeout(() => this.settleViewer(), minute / 2 + 100).unref();
     });
   }
@@ -1273,7 +1291,7 @@ export class Agent {
     if ((this.viewing && this.online > 0) || this.parts.terminal?.watched === true) return this.startViewer();
     if (!this.viewer) return;
     this.viewerIdle = setTimeout(() => {
-      this.log.say('viewer', 'the viewer is let go: nobody has looked at the graphs for five minutes');
+      this.log.say('viewer', 'The viewer is let go: nobody has looked at the graphs for five minutes');
       this.stopViewer();
     }, 5 * minute);
   }
@@ -1281,12 +1299,13 @@ export class Agent {
   private async startCapture(id: string, asked: StartAsked) {
     this.stopViewer();
     const preset = presetAsked(asked.upgrades, this.machine.presets());
-    if (preset.missing) this.log.event('capture', `there is no upgrade preset named ${preset.missing} in upgrade-presets.json: the run goes by the card preset`, true);
+    if (preset.missing) this.log.event('capture', `There is no upgrade preset named ${preset.missing}: the run buys by the card preset's own`, true);
     // Kept for when buying is switched on later, or the capture is started again after a crash.
     this.presetWanted = preset.name;
     this.restartWanted = null;
     const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
-    this.log.event('capture', `starting ./capture ${args.slice(2).join(' ')}`);
+    // (In the controls' words. The arguments themselves are in the launch's own file: machine.ts `startCapture`.)
+    this.log.event('capture', `Starting a capture: ${launchWords({ ...asked, upgrades: preset.name })}`);
     this.setCapture('starting', null);
     // The game is opened if it is not running; the tool waits for its window. (Not for the battle in
     // hand: that is there to be watched as it stands, and nothing is started. A tournament has no
@@ -1303,13 +1322,13 @@ export class Agent {
     if (this.left || this.building !== building) return;
     const waited = Date.now() - building.since;
     this.setBuilding(null);
-    if (why) this.log.warn('capture', `the capture tool did not build: ${why}. Going on with the one already built, if there is one`);
-    else if (waited >= 5000) this.log.say('capture', `the tool is built, after ${lasted(waited)}: starting the capture`);
+    if (why) this.log.warn('capture', sentences(`The capture did not build: ${why}`, 'Going on with the one already built, if there is one'));
+    else if (waited >= 5000) this.log.say('capture', `The capture is built, after ${lasted(waited)}: starting it`);
     // One begun in a terminal meanwhile has the game.
-    if (this.tool?.mode === 'capture') return this.finish(id, 'failed', 'another capture was started while the tool was being built: ask again, and it takes the start');
+    if (this.tool?.mode === 'capture') return this.finish(id, 'failed', 'Another capture was started while this one was being built: ask again, and it takes the start');
     // A battle is not ended long after it was asked for: whatever is on now was not what was looked at.
     if (asked.when === 'now' && asked.kind !== 'inHand' && waited > (this.parts.endsWithinMs ?? minute)) {
-      const late = `the tool took ${lasted(waited)} to build, and a battle is not ended that long after it was asked for. The tool is ready now: ask again`;
+      const late = `The battle was not ended: the capture took ${lasted(waited)} to build, too long after it was asked for. It is ready now: ask again.`;
       this.setCapture('none', null);
       this.finish(id, 'failed', late);
       return this.settleViewer();
@@ -1329,8 +1348,8 @@ export class Agent {
     const { id: start } = this.building!;
     this.setBuilding(null);
     this.setCapture('none', null);
-    this.finish(start, 'failed', 'it was called off before the tool was built');
-    this.finish(id, 'done', 'the capture is not started');
+    this.finish(start, 'failed', 'The start was called off before the capture was built');
+    this.finish(id, 'done', 'The capture was not started');
     this.settleViewer();
   }
 
@@ -1343,9 +1362,9 @@ export class Agent {
       capture = this.machine.startCapture(args, again);
     } catch (problem) {
       // (A full disk: its log could not be opened. The capture was left "starting" until another was.)
-      const why = `it could not be started: ${problem instanceof Error ? problem.message : problem}`;
+      const why = `The capture could not be started: ${afterColon(problem instanceof Error ? problem.message : String(problem))}`;
       this.log.event('capture', why, true);
-      this.setCapture('none', `The capture stopped: ${why}`);
+      this.setCapture('none', stoppedWords(why));
       if (id !== null) this.finish(id, 'failed', why);
       return;
     }
@@ -1358,7 +1377,7 @@ export class Agent {
         timer: setTimeout(() => {
           if (this.starting?.id !== id) return;
           this.starting = null;
-          this.finish(id, 'failed', 'the capture did not start within five minutes: capture-launch.log on the Mac says why');
+          this.finish(id, 'failed', 'The capture did not start within five minutes, and is still trying: check on the Mac that the game is open');
         }, 5 * minute),
       };
     }
@@ -1366,15 +1385,15 @@ export class Agent {
       if (this.capture === capture) this.capture = null;
       if (this.left) return;
       const why = this.stopping === capture ? null : endedBadly(how);
-      this.log.event('capture', `the capture has ended after ${lasted(Date.now() - began)}` + (why ? `: ${why}` : ''), why !== null);
-      this.setCapture('none', why === null ? null : `The capture stopped: ${why}`);
-      if (why) this.notify('capture', 'TowerCollect: the capture stopped', why);
+      this.log.event('capture', sentences(`The capture ended after ${lasted(Date.now() - began)}`, why), why !== null);
+      this.setCapture('none', why === null ? null : stoppedWords(why));
+      if (why) this.notify('capture', 'The capture stopped', sentences(why));
       // (An outage ends with the capture it was in: the next capture's is told afresh.)
       this.outage = null;
       if (id !== null && this.starting?.id === id) {
         clearTimeout(this.starting.timer);
         this.starting = null;
-        this.finish(id, 'failed', why ?? 'the capture ended before it started a battle');
+        this.finish(id, 'failed', why ?? 'The capture ended before it started a battle');
       }
       void this.refreshHistory();
       // With the capture gone the runs have no tool to show them: a viewer is started for whoever
@@ -1409,18 +1428,18 @@ export class Agent {
     const stalled = stallOf(this.beat, this.status?.state === 'capturing', now, times);
     if (!stalled) {
       if (this.stall) {
-        this.log.event('capture', `the capture answers again, after ${lasted(now - this.stall.since)}`);
-        this.notify('capture', 'TowerCollect: the capture answers again', `It had stopped answering for ${lasted(now - this.stall.since)}.`);
+        this.log.event('capture', `The capture answers again, after ${lasted(now - this.stall.since)}`);
+        this.notify('capture', 'The capture answers again', `It had stopped answering for ${lasted(now - this.stall.since)}`);
         this.stall = null;
       }
       return;
     }
     if (!this.stall) {
       this.stall = { since: now };
-      const how = stalled.kind === 'silent' ? `nothing has been heard from the tool for ${lasted(stalled.forMs)}` : `the tool has not moved for ${lasted(stalled.forMs)}`;
-      const next = this.capture ? `It is stopped and started again if it stays so for ${lasted(times.restartMs)}.` : 'It was started in a terminal: stop it there and start it again.';
-      this.log.event('capture', `the capture has stopped answering: ${how}`, true);
-      this.notify('capture', 'TowerCollect: the capture has stopped answering', `${how[0].toUpperCase()}${how.slice(1)}. ${next}`);
+      const how = stalled.kind === 'silent' ? `Nothing has been heard from the capture for ${lasted(stalled.forMs)}` : `The capture has not moved for ${lasted(stalled.forMs)}`;
+      const next = this.capture ? `It is stopped and started again if it stays so for ${lasted(times.restartMs)}` : 'It was started in a terminal: stop it there and start it again';
+      this.log.event('capture', `The capture has stopped answering: ${afterColon(how)}`, true);
+      this.notify('capture', 'The capture has stopped answering', sentences(how, next));
       return;
     }
     if (this.capture && now - this.stall.since >= times.restartMs) void this.restartCapture();
@@ -1433,7 +1452,7 @@ export class Agent {
     const capture = this.capture, args = this.captureArgs;
     if (!capture || !args || this.restarting) return;
     this.restarting = true;
-    this.log.event('capture', 'the capture has not answered for too long: it is stopped, and started again', true);
+    this.log.event('capture', 'The capture has not answered for too long: it is stopped, and started again', true);
     try {
       // Asked first, as from the phone; a tool that has hung does not hear, and is ended.
       if (!(await this.stopCapture((this.parts.stallTimes ?? stallTimes).stopMs))) {
@@ -1462,13 +1481,12 @@ export class Agent {
     if (state === 'failed' && this.tournamentAsked?.id === id) this.tournamentAsked = null;
     if ((state === 'done' || state === 'failed') && this.queueStart === id) {
       this.queueStart = null;
-      if (state === 'failed') this.queue.notStarted(message ?? 'the capture could not be started');
+      if (state === 'failed') this.queue.notStarted(message ?? 'The capture could not be started');
     }
     if (state === 'done' || state === 'failed') {
       const command = this.taken.get(id);
       this.taken.delete(id);
-      const how = `${state} in ${command ? lasted(Date.now() - command.at) : 'the end'}${message ? `: ${message}` : ''}`;
-      if (command) this.log.event('command', `${command.what} ${how}`, state === 'failed');
+      if (command) this.log.event('command', sentences(`${command.words}: ${state} in ${lasted(Date.now() - command.at)}`, message), state === 'failed');
       if (command?.what === 'setSpeed') this.speedWas(id, state === 'done');
     }
     void where.update(`${branch.commands}/${id}`, { state, message, updatedAt: where.stamp });
@@ -1487,20 +1505,22 @@ export class Agent {
     for (const old of [...this.origins.keys()].slice(0, Math.max(0, this.origins.size - 500))) this.origins.delete(old);
     if (command.state === 'accepted' || command.state === 'running') {
       // Taken by an agent that is gone: nobody is left to say how it went.
-      if (!this.taken.has(id)) this.finish(id, 'failed', 'the agent on the Mac was started again before this was done');
+      if (!this.taken.has(id)) this.finish(id, 'failed', 'The agent on the Mac was started again before this was done');
       return;
     }
     if (command.state !== 'pending') return;
-    const said = command.type + (command.args ? ' ' + JSON.stringify(command.args) : '') + ` from ${from === 'mac' ? 'the Mac app' : phoneName(command.device)}`;
-    const why = from === 'phone' && command.device === macDevice ? 'a phone may not speak for the Mac app'
+    // (In words, since 2026-12-24: until then its name and its arguments as they were sent.)
+    const words = commandWords(command.type, command.args);
+    const said = `${words}, from ${senderWords(from, command.device)}`;
+    const why = from === 'phone' && command.device === macDevice ? 'A phone may not send commands as the Mac app'
       : refusal(command, from === 'mac' ? this.local.serverNow() : this.store.serverNow());
     if (why) {
-      this.log.event('command', `${said} refused: ${why}`, true);
+      this.log.event('command', sentences(`${said}: refused`, why), true);
       if (command.type === 'setSpeed') this.speedWas(id, false);
       return this.finish(id, 'failed', why);
     }
     this.log.event('command', said);
-    this.taken.set(id, { what: command.type, at: Date.now() });
+    this.taken.set(id, { what: command.type, words, at: Date.now() });
     this.finish(id, 'accepted', null);
     const fail = (message: string) => this.finish(id, 'failed', message);
     const tool = this.tool?.mode === 'capture' ? this.tool : null;
@@ -1508,13 +1528,13 @@ export class Agent {
 
     switch (command.type) {
       case 'setPhoneLink': {
-        if (from !== 'mac') return fail('the phone link is switched on the Mac');
-        if (!this.parts.phoneLink) return fail('this agent has no phone link');
+        if (from !== 'mac') return fail('The phone link is turned on and off in the Mac app');
+        if (!this.parts.phoneLink) return fail('This agent has no phone link');
         const on = args.on === true;
-        this.finish(id, 'running', on ? 'signing in and reaching the database' : 'letting the database go');
+        this.finish(id, 'running', on ? 'Signing in and reaching the database' : 'Turning the phone link off');
         const problem = await this.parts.phoneLink.set(on);
         this.tellMac();
-        return this.finish(id, problem ? 'failed' : 'done', problem ?? (on ? 'the phone link is on' : 'the phone link is off'));
+        return this.finish(id, problem ? 'failed' : 'done', problem ?? (on ? 'The phone link is on' : 'The phone link is off'));
       }
       case 'refreshHistory': {
         const problem = await this.refreshHistory(true);
@@ -1532,10 +1552,10 @@ export class Agent {
         if (tool) {
           // Its presets first: with a battle in hand they are taken before the next, which this one is.
           if (presets.length > 0) {
-            this.finish(id, 'running', 'setting the presets it is played with');
+            this.finish(id, 'running', 'Setting the presets it is played with');
             const why = await this.setInTool(presets);
-            if (why) return fail(`nothing is started: ${why}`);
-            if (this.tool !== tool) return fail('the capture tool went away before the battle was asked for');
+            if (why) return fail(why);
+            if (this.tool !== tool) return fail('Nothing was started: the capture went away after the presets were set');
           }
           this.startsByHand.set(id, asked.kind);
           // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
@@ -1556,19 +1576,19 @@ export class Agent {
             ...(ticketGems ? { ticketGems } : {}),
           });
         }
-        if (this.capture || this.starting || this.building) return fail('a capture is already starting: wait for it to reach the game');
+        if (this.capture || this.starting || this.building) return fail('A capture is already starting: wait for it to reach the game');
         // The one-shot card switch is tapping the game: two of the tool at once would tap it both.
-        if (this.switching || this.readying) return fail(`the ${this.switching ?? 'card'} preset is being switched: wait for it, then start`);
+        if (this.switching || this.readying) return fail(`The ${this.switching ?? 'card'} preset is being switched: wait for it, then start`);
         if (presets.length > 0 && !(await this.setInGame(id, presets))) return;
-        this.finish(id, 'running', asked.kind === 'inHand' ? 'building the tool and starting a capture of the battle in hand: it starts none' : 'building the tool and starting the capture');
+        this.finish(id, 'running', asked.kind === 'inHand' ? 'Getting the capture ready to record the current battle: no battle is started' : 'Getting the capture ready, then starting it');
         return void this.startCapture(id, asked);
       }
       case 'saveSetup': {
         const setup = setupAsked(args.setup);
         if (typeof setup === 'string') return fail(setup);
-        if (setup.name === '') return fail('a setup needs a name');
+        if (setup.name === '') return fail('Not saved: a setup needs a name');
         const at = this.setups.findIndex((each) => each.id === setup.id);
-        if (at < 0 && this.setups.length >= mostSetups) return fail(`${mostSetups} setups are kept at the most: take one away first`);
+        if (at < 0 && this.setups.length >= mostSetups) return fail(`Not saved: ${mostSetups} setups are kept at the most, so delete one first`);
         this.setups = at < 0 ? [...this.setups, setup] : this.setups.map((each, index) => (index === at ? setup : each));
         this.plansChanged();
         return this.finish(id, 'done', null);
@@ -1587,7 +1607,7 @@ export class Agent {
       }
       case 'queueMove':
       case 'queueRemove': {
-        if (typeof args.id !== 'string') return fail('no battle of the queue was named');
+        if (typeof args.id !== 'string') return fail('No battle of the queue was named');
         const said = await (command.type === 'queueMove' ? this.queue.move(args.id, args.to ?? 0) : this.queue.remove(args.id));
         return this.finish(id, said.done ? 'done' : 'failed', said.message || null);
       }
@@ -1597,9 +1617,9 @@ export class Agent {
           return this.finish(id, said.done ? 'done' : 'failed', said.message);
         }
         const entry = this.queue.first;
-        if (!entry) return fail('the queue is empty');
-        if (this.coming || this.starting) return fail('a capture is already starting: wait for it to reach the game');
-        if (this.switching) return fail(`the ${this.switching} preset is being switched: wait for it`);
+        if (!entry) return fail('The queue is empty');
+        if (this.coming || this.starting) return fail('A capture is already starting: wait for it to reach the game');
+        if (this.switching) return fail(`The ${this.switching} preset is being switched: wait for it`);
         const asked = startAsked('start', { ...entry.start, when: 'next', on: false });
         if (typeof asked === 'string') return fail(asked);
         if (asked.kind === 'tournament') this.tournamentAsked = { id, at: Date.now() };
@@ -1607,7 +1627,7 @@ export class Agent {
         this.queue.startedWith(entry);
         const presets = presetsFirst(entry.start);
         if (presets.length > 0 && !(await this.setInGame(id, presets))) return;
-        this.finish(id, 'running', 'building the tool and starting the capture');
+        this.finish(id, 'running', 'Getting the capture ready, then starting it');
         return void this.startCapture(id, asked);
       }
       case 'setGoal': {
@@ -1619,17 +1639,17 @@ export class Agent {
       }
       case 'setAlerts': {
         const alerts = alertsAsked(args.alerts);
-        if (!alerts) return fail('those are not alerts this agent knows');
+        if (!alerts) return fail('Not changed: those are not alerts the agent knows');
         this.alerts = alerts;
         this.plansChanged();
         return this.finish(id, 'done', null);
       }
       case 'setAutoRestart':
-        if (args.on === true && this.queue.first) return fail('battles are queued: auto-restart is off until the queue is empty');
+        if (args.on === true && this.queue.first) return fail('Battles are queued: Auto-restart stays off until the queue is empty');
         break;
       case 'setUpgradePreset':
         if (this.coming && typeof args.name === 'string') this.presetWanted = args.name;
-        if (!tool && this.coming) return this.finish(id, 'done', `the capture is starting: it buys by ${args.name} from its first battle`);
+        if (!tool && this.coming) return this.finish(id, 'done', `The capture is starting: it buys by the upgrade preset ${args.name} from its first battle`);
         break;
       case 'setCardPreset':
         // The game's card preset can be changed with no capture: the tool is run once to switch
@@ -1649,25 +1669,25 @@ export class Agent {
     }
 
     // Everything else is the running capture's to do.
-    if (!tool) return fail(this.coming ? 'the capture is still starting: try again when it has reached the game' : 'no capture is running on the Mac');
+    if (!tool) return fail(this.coming ? 'The capture is still starting: try again when it has reached the game' : 'No capture is running on the Mac');
     this.toTool(tool, id, toolCommandName(command.type), command.args);
   }
 
   /// A question of this agent's own to the capture in hand, and its answer.
   private askTool(name: string, args: CommandArgs): Promise<Said> {
     const tool = this.tool;
-    if (tool?.mode !== 'capture') return Promise.resolve({ done: false, message: 'no capture is running on the Mac' });
+    if (tool?.mode !== 'capture') return Promise.resolve({ done: false, message: 'No capture is running on the Mac' });
     const wait = this.parts.toolWaitMs ?? 3 * minute, id = `agent-${++this.askedCount}`;
     return new Promise((done) => {
-      const timer = setTimeout(() => answer({ done: false, message: 'the capture tool did not answer within three minutes' }), wait);
+      const timer = setTimeout(() => answer({ done: false, message: notAnswered }), wait);
       const answer = (said: Said) => { clearTimeout(timer); this.asked.delete(id); done(said); };
       this.asked.set(id, answer);
       tool.send({ type: 'cmd', name, id, notAfter: Date.now() + wait, args });
     });
   }
 
-  /// The presets a start is played with, asked of the capture in hand; or why one was refused. The ones set
-  /// before it are then asked back.
+  /// The presets a start is played with, asked of the capture in hand; or what is said of one that was refused.
+  /// The ones set before it are then asked back.
   private async setInTool(presets: PresetFirst[]): Promise<string | null> {
     const before = { card: this.status?.cardPreset, Workshop: this.status?.workshopPreset };
     const name = (what: PresetFirst['what']) => (what === 'card' ? 'setCardPreset' : 'setWorkshopPreset');
@@ -1675,7 +1695,7 @@ export class Agent {
       const said = await this.askTool(name(preset.what), { name: preset.name });
       if (said.done) continue;
       for (const each of presets.slice(0, at)) if (before[each.what]) await this.askTool(name(each.what), { name: before[each.what]! });
-      return `the ${preset.what} preset ${preset.name} could not be set (${said.message})`;
+      return notSet(preset, said);
     }
     return null;
   }
@@ -1687,20 +1707,20 @@ export class Agent {
     this.readying = readying;
     this.setCapture('starting', null);
     for (const preset of presets) {
-      this.finish(id, 'running', `setting the ${preset.what} preset ${preset.name} first`);
+      this.finish(id, 'running', `Setting the ${preset.what} preset ${preset.name} first`);
       const said = await this.switched(preset.what, preset.name);
       if (this.left || this.readying !== readying) return false;
       if (said.done) continue;
       this.readying = null;
       this.setCapture('none', null);
-      this.finish(id, 'failed', `nothing is started: the ${preset.what} preset ${preset.name} could not be set (${said.message})`);
+      this.finish(id, 'failed', notSet(preset, said));
       this.settleViewer();
       return false;
     }
     this.readying = null;
     if (this.tool?.mode !== 'capture') return true;
     // One begun in a terminal meanwhile has the game.
-    this.finish(id, 'failed', 'another capture was started while the presets were being set: ask again, and it takes the start');
+    this.finish(id, 'failed', 'Another capture was started while the presets were being set: ask again, and it takes the start');
     return false;
   }
 
@@ -1709,8 +1729,8 @@ export class Agent {
     const { id: start } = this.readying!;
     this.readying = null;
     this.setCapture('none', null);
-    this.finish(start, 'failed', 'it was called off before the capture was started');
-    this.finish(id, 'done', 'the capture is not started');
+    this.finish(start, 'failed', 'The start was called off before the capture was started');
+    this.finish(id, 'done', 'The capture was not started');
     this.settleViewer();
   }
 
@@ -1724,7 +1744,7 @@ export class Agent {
       id,
       setTimeout(() => {
         this.inHand.delete(id);
-        this.giveUp(id, 'the capture tool did not answer within three minutes');
+        this.giveUp(id, notAnswered);
       }, wait),
     );
   }
@@ -1748,7 +1768,7 @@ export class Agent {
     if (!command || (reply.state !== 'done' && reply.state !== 'failed')) return;
     this.givenUp.delete(reply.id);
     const message = reply.message ?? null;
-    this.log.event('command', `${command.what} ${reply.state} after all, ${lasted(Date.now() - command.at)} after it was asked${message ? `: ${message}` : ''}`, reply.state === 'failed');
+    this.log.event('command', sentences(`${command.words}: ${reply.state} after all, ${lasted(Date.now() - command.at)} after it was asked`, message), reply.state === 'failed');
     if (command.what === 'setSpeed') this.speedWas(reply.id, reply.state === 'done');
     const where = this.origins.get(reply.id) === 'mac' ? this.local : this.store;
     void where.update(`${branch.commands}/${reply.id}`, { state: reply.state, message, updatedAt: where.stamp });
@@ -1758,9 +1778,9 @@ export class Agent {
   /// Workshop preset on its page, and says how it went. One at a time: each taps the game.
   private async switchPreset(what: 'card' | 'Workshop', id: string, name: unknown) {
     const fail = (message: string) => this.finish(id, 'failed', message);
-    if (typeof name !== 'string' || name.trim() === '') return fail('no preset was named');
-    if (this.switching) return fail(`the ${this.switching} preset is being switched: wait for it`);
-    this.finish(id, 'running', what === 'card' ? 'switching the cards at the game\'s main menu' : 'switching the Workshop preset, with no battle in hand');
+    if (typeof name !== 'string' || name.trim() === '') return fail('No preset was named');
+    if (this.switching) return fail(`The ${this.switching} preset is being switched: wait for it`);
+    this.finish(id, 'running', what === 'card' ? 'Switching the card preset at the game\'s main menu' : 'Switching the Workshop preset, with no battle on');
     const said = await this.switched(what, name.trim());
     this.finish(id, said.done ? 'done' : 'failed', said.message);
   }
@@ -1816,18 +1836,19 @@ export class Agent {
     }));
     for (const [device, phone] of this.phones) {
       const was = before.get(device);
-      if (phone.online && !was?.online) this.log.event('phone', `${phoneName(device)} ${this.phonesHeard ? 'opened the app' : 'has the app open'}`);
-      if (!phone.online && was?.online) this.log.event('phone', `${phoneName(device)} left the app after ${lasted(now - was.since)}`);
-      if (phone.token && !was?.token && this.phonesHeard) this.log.event('phone', `${phoneName(device)} can be sent notifications`);
-      if (phone.token && was?.token && phone.token !== was.token) this.log.event('phone', `${phoneName(device)} has a new address for its notifications`);
-      if (!phone.token && was?.token) this.log.event('phone', `${phoneName(device)} can no longer be sent notifications`);
+      const named = sentence(phoneName(device));
+      if (phone.online && !was?.online) this.log.event('phone', `${named} ${this.phonesHeard ? 'opened the app' : 'has the app open'}`);
+      if (!phone.online && was?.online) this.log.event('phone', `${named} left the app after ${lasted(now - was.since)}`);
+      if (phone.token && !was?.token && this.phonesHeard) this.log.event('phone', `${named} can be sent notifications`);
+      if (phone.token && was?.token && phone.token !== was.token) this.log.event('phone', `${named} has a new address for its notifications`);
+      if (!phone.token && was?.token) this.log.event('phone', `${named} can no longer be sent notifications`);
     }
-    for (const device of before.keys()) if (!this.phones.has(device)) this.log.event('phone', `${phoneName(device)} signed out`);
+    for (const device of before.keys()) if (!this.phones.has(device)) this.log.event('phone', `${sentence(phoneName(device))} signed out`);
     if (![...this.phones.values()].some((phone) => phone.token)) this.noPhoneToFail();
     if (!this.phonesHeard) {
       this.phonesHeard = true;
       const signed = [...this.phones.values()].filter((phone) => phone.token).length;
-      this.log.say('phone', signed === 0 ? 'no phone has signed up for notifications yet' : `${signed} ${signed === 1 ? 'phone' : 'phones'} can be sent notifications`);
+      this.log.say('phone', signed === 0 ? 'No phone has signed up for notifications yet' : `Notifications can be sent to ${signed} ${signed === 1 ? 'phone' : 'phones'}`);
     }
     if (this.online !== wasOnline) this.tellMac();
     if (this.online > 0 && wasOnline === 0) {
@@ -1868,7 +1889,7 @@ export class Agent {
       this.lastScopeSeq.set(device, request.scopeSeq ?? 0);
     } else if (before) {
       this.lookedAt = '';
-      this.log.event('phone', `${phoneName(before.device)} left the graphs`);
+      this.log.event('phone', `${sentence(phoneName(before.device))} left the graphs`);
     }
     this.settleScope();
     this.settleViewer();
@@ -1879,12 +1900,12 @@ export class Agent {
     const at = `${device} ${request.show.view} ${request.show.capture}`;
     if (at === this.lookedAt) return;
     this.lookedAt = at;
-    this.log.event('phone', `${phoneName(device)} is looking at ${name ? `the graph "${name}"` : 'the graphs'}`);
+    this.log.event('phone', `${sentence(phoneName(device))} is looking at ${name ? `the graph "${name}"` : 'the graphs'}`);
   }
 
   private step(device: string, request: ViewRequest) {
     const opens = request.scope === 'open' && request.run;
-    this.log.event('phone', `${phoneName(device)} asks for ${opens ? `the run ${request.run}` : stepWords[request.scope!] ?? request.scope}`);
+    this.log.event('phone', `${sentence(phoneName(device))} asks for ${opens ? `the run ${request.run}` : stepWords[request.scope!] ?? request.scope}`);
     // A run opened by its id (History's rows), or the dashboard's own steps.
     const message: ToTool = opens
       ? { type: 'cmd', name: 'openRun', args: { name: request.run! } }

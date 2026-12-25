@@ -56,7 +56,7 @@ export function tournamentNews(look: TournamentLook, told: TournamentTold | null
   const how = !look.canEnter ? 'Enter it in the game.' : look.battle ? `The farm is at ${look.battle}: Start enters the tournament after it.` : 'Start enters it.';
   return {
     news: {
-      title: closing ? 'TowerCollect: the tournament closes soon' : 'TowerCollect: a tournament is open',
+      title: closing ? 'The tournament closes soon' : 'A tournament is open',
       body: `${league} have not entered it yet, and it closes at ${clockOf(closes)} on ${day}. ${how}`,
     },
     told: { opened, said: closing ? 'closing' : 'open' },

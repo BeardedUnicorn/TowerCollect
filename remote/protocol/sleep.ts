@@ -16,4 +16,4 @@ export function sleepIsNews(last: number | null, event: Pick<RemoteEvent, 'at' |
   return last === null || event.at - (event.seconds ?? 0) * 1000 - last >= awakeBetweenSleepsMs;
 }
 
-export const sleptTitle = 'TowerCollect: the Mac went to sleep';
+export const sleptTitle = 'The Mac went to sleep';

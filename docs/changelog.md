@@ -8,6 +8,13 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[development.md](development.md), "How a message is worded".** Until 2026-12-24 the tool's and the agent's messages were written
+  for a terminal: a reply began lower-case and the apps put the capital on it; a stop named the flag ("--tier 14: the main menu stays on
+  Tier 13"); the agent's log quoted the command line it started (`starting ./capture --plain --auto-start --tier 1`) and a process id;
+  every alert's title began "TowerCollect:"; the run's log said the export's file with every copy kept, and prefixed a command's answer
+  "remote: setSpeed done". The thing recorded was "the battle in hand" and the program "the tool" in what the apps showed. The apps told the
+  routine lines by a pattern of their words and put the flags into their own (`blocks/plain.ts`), and the agent read what had started a
+  battle out of the event's title.
 - **[driving.md](driving.md), "The perks of a preset".** Until 2026-12-24 the bans and the Auto Pick ranking were yours to set in the game, one of
   each for every kind of battle: a Dissonant run was played with the farm's.
 

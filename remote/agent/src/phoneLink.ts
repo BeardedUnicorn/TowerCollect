@@ -15,6 +15,7 @@ import { connectDatabaseEmulator, get, getDatabase, ref, type Database } from 'f
 import type { PhoneLinkSwitch } from './agent.ts';
 import type { Log } from './log.ts';
 import { askToSignIn, type WebConfig } from './login.ts';
+import { afterColon, sentence } from './rules.ts';
 import { persistence, type Keep } from './session.ts';
 import { databaseStore, type Store } from './store.ts';
 
@@ -80,9 +81,13 @@ export async function notLetIn({ user, db }: SignedIn): Promise<string | null> {
   } catch (problem) {
     if (!refused(problem)) return null;
     return `${named(user)} has not been let in to this TowerCollect` + (user.emailVerified ? '' : ' (its email address has not been shown to be its own either)')
-      + `. Its owner can, with: pnpm agent --invite ${user.email ?? 'your email'}`;
+      + '. Its owner lets an account in from the agent on their own Mac.';
   }
 }
+
+/// How the owner lets that account in: for the log and the terminal, which whoever types it reads. (The apps are
+/// told that the owner can, and not the command: since 2026-12-24.)
+export const inviteHint = (user: SignedIn['user']) => `Detail: the owner runs pnpm agent --invite ${user.email ?? 'your email'}`;
 
 export interface LoginParts {
   log: Log;
@@ -100,7 +105,7 @@ export interface LoginParts {
 /// when the account has not been let in. Gives the account, or why there is none.
 export async function login(config: WebConfig, parts: LoginParts): Promise<SignedIn | string> {
   const { log, keep, emulator } = parts;
-  log.say('sign-in', 'opening a window in the browser to sign in (five minutes)');
+  log.say('sign-in', 'Opening a window in the browser to sign in: it waits five minutes');
   let account: SignedIn | null = null;
   try {
     await askToSignIn(config, {
@@ -117,13 +122,13 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
           try {
             await keep.write(before);
           } catch (problem) {
-            log.warn('sign-in', `the sign-in kept before could not be put back: ${words(problem)}`);
+            log.warn('sign-in', `The sign-in kept before could not be put back: ${words(problem)}`);
           }
         };
         try {
           await keep.write(JSON.stringify(user));
         } catch (problem) {
-          log.warn('sign-in', words(problem));
+          log.warn('sign-in', sentence(words(problem)));
           return { status: 500, text: 'Signed in, but the Mac could not keep the sign-in. The agent\'s log says why.' };
         }
         const tried = await restored(config, keep, emulator);
@@ -137,6 +142,7 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
           return null;
         }
         log.warn('sign-in', why);
+        log.say('sign-in', inviteHint(tried.user));
         await tried.auth.signOut();
         await deleteApp(tried.app);
         await putBack();
@@ -144,9 +150,9 @@ export async function login(config: WebConfig, parts: LoginParts): Promise<Signe
       },
     });
   } catch (problem) {
-    return `not signed in: ${words(problem)}`;
+    return `Not signed in: ${afterColon(words(problem))}`;
   }
-  return account ?? 'not signed in';
+  return account ?? 'Not signed in';
 }
 
 /// What the phone link does with the agent: give it the database, and take it away.
@@ -196,7 +202,7 @@ export class PhoneLink implements PhoneLinkSwitch {
     try {
       writeFileSync(this.file, JSON.stringify({ phoneLink: on }) + '\n', { mode: 0o600 });
     } catch (problem) {
-      this.parts.log.warn('agent', `whether the phone link is on could not be kept: ${words(problem)}`);
+      this.parts.log.warn('agent', `Whether the phone link is on could not be kept: ${words(problem)}`);
     }
   }
 
@@ -236,14 +242,14 @@ export class PhoneLink implements PhoneLinkSwitch {
     const { log, keep, emulator, support, repo, env } = this.parts;
     this.say({ status: 'connecting' });
     const config = webConfig(support, repo, env, emulator);
-    if (!config) return this.failed(`the Firebase project's settings are not here: copy remote/app/.env.example to remote/app/.env and fill it in, or put them in ${support}/remote.json`);
-    if (emulator) log.say('agent', 'using the Firebase emulators on this Mac: nothing goes to the cloud');
+    if (!config) return this.failed('The Firebase project\'s settings are not on the Mac: the phone link has yet to be set up', `Detail: copy remote/app/.env.example to remote/app/.env and fill it in, or put the settings in ${support}/remote.json`);
+    if (emulator) log.say('agent', 'Using the Firebase emulators on the Mac: nothing goes to the cloud');
     let account: SignedIn | string | null = freshly ? null : await restored(config, keep, emulator);
     if (!account) {
       const kept = (await keep.read()) !== null;
       if (!freshly && !askIfNone) {
-        return this.failed(kept ? 'the sign-in kept on this Mac is no longer good: sign in again (the Mac app\'s Phone link, or pnpm agent --login)'
-          : 'nobody is signed in on this Mac: turn the phone link on in the Mac app (or pnpm agent --login) to sign in');
+        return this.failed(kept ? 'The sign-in kept on the Mac is no longer good: turn the phone link on in the Mac app to sign in again'
+          : 'Nobody is signed in on the Mac: turn the phone link on in the Mac app to sign in');
       }
       this.signingIn = new AbortController();
       account = await login(config, { ...this.parts, signal: this.signingIn.signal });
@@ -252,7 +258,7 @@ export class PhoneLink implements PhoneLinkSwitch {
     const why = await notLetIn(account);
     if (why) {
       await deleteApp(account.app);
-      return this.failed(why);
+      return this.failed(why, inviteHint(account.user));
     }
     const signedIn = account;
     const store = databaseStore(signedIn.db, accountRoot(signedIn.user.uid), log, () => {
@@ -260,17 +266,19 @@ export class PhoneLink implements PhoneLinkSwitch {
     });
     const stop = onIdTokenChanged(signedIn.auth, (user) => {
       if (user || this.current?.account !== signedIn) return;
-      void this.off('the sign-in is no longer good (signed out elsewhere, or its password changed): sign in again');
+      void this.off('The sign-in is no longer good (signed out elsewhere, or its password changed): sign in again');
     });
     this.current = { account: signedIn, stop };
-    log.event('sign-in', `signed in as ${named(signedIn.user)}: the phone link is on`);
+    log.event('sign-in', `Signed in as ${named(signedIn.user)}: the phone link is on`);
     this.say({ status: 'on', account: named(signedIn.user) });
     await this.agent?.useCloud(store);
     return null;
   }
 
-  private failed(why: string): string {
-    this.parts.log.warn('sign-in', `the phone link is off: ${why}`);
+  /// `detail` is for the log alone: what whoever set the agent up types, or where its files go.
+  private failed(why: string, detail?: string): string {
+    this.parts.log.warn('sign-in', `The phone link is off: ${afterColon(why)}`);
+    if (detail) this.parts.log.say('sign-in', detail);
     this.say({ status: 'failed', why });
     return why;
   }
@@ -283,7 +291,7 @@ export class PhoneLink implements PhoneLinkSwitch {
       await this.turnOff();
       if (why) this.failed(why);
       else {
-        this.parts.log.event('sign-in', 'the phone link is off: the phones are told nothing, and their commands are not taken');
+        this.parts.log.event('sign-in', 'The phone link is off: the phones are told nothing, and their commands are not taken');
         this.say({ status: 'off' });
       }
       return null;

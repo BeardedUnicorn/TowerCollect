@@ -51,30 +51,30 @@ export function databaseStore(db: Database, root: string, log: Log, shutOut: () 
     try {
       return await doing();
     } catch (problem) {
-      log.warn('database', `could not ${what}: ${words(problem)}`);
+      log.warn('database', `The database did not ${what}: ${words(problem)}`);
       return null;
     }
   };
   const made = async (what: string, doing: () => Promise<unknown>) => (await tried(what, async () => { await doing(); return true; })) === true;
   const lost = (path: string) => (problem: Error) => {
-    log.warn('database', `may no longer read ${named(path)}: ${words(problem)}`);
+    log.warn('database', `The account may no longer read "${named(path)}" in the database: ${words(problem)}`);
     shutOut();
   };
   return {
     stamp: serverTimestamp(),
     serverNow: () => Date.now() + offset,
-    set: (path, value) => made(`write ${named(path)}`, () => set(at(path), value)),
-    update: (path, value) => made(`update ${named(path)}`, () => update(at(path), value)),
-    push: (path, value) => tried(`add to ${named(path)}`, async () => (await push(at(path), value)).key),
-    remove: (path) => made(`remove from ${named(path)}`, () => remove(at(path))),
+    set: (path, value) => made(`take a write to "${named(path)}"`, () => set(at(path), value)),
+    update: (path, value) => made(`take a change to "${named(path)}"`, () => update(at(path), value)),
+    push: (path, value) => tried(`take what was added to "${named(path)}"`, async () => (await push(at(path), value)).key),
+    remove: (path) => made(`take away from "${named(path)}"`, () => remove(at(path))),
     read: async (path) => {
-      const snapshot = await tried(`read ${named(path)}`, () => get(at(path)));
+      const snapshot = await tried(`give "${named(path)}" to read`, () => get(at(path)));
       if (snapshot === null) return { found: 'error' };
       return snapshot.exists() ? { found: 'value', value: snapshot.val() as unknown } : { found: 'missing' };
     },
     watch: (path, take) => { onValue(at(path), (snapshot) => take(snapshot.val()), lost(path)); },
     watchAdded: (path, take) => { onChildAdded(at(path), (snapshot) => take(snapshot.key!, snapshot.val()), lost(path)); },
     onConnected: (take) => { onValue(ref(db, '.info/connected'), (snapshot) => take(snapshot.val() === true)); },
-    onAway: (path, value) => { void made('leave word for when this Mac goes', () => onDisconnect(at(path)).update(value)); },
+    onAway: (path, value) => { void made('take word for when the Mac goes', () => onDisconnect(at(path)).update(value)); },
   };
 }

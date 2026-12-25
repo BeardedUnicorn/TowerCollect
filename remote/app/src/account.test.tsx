@@ -63,7 +63,7 @@ test('a Dissonant run says what it must beat, and what getting further would giv
 
 test('a slot first heard of idle is said, and one known to be is not said again', () => {
   const idle = { exportedAt: now, labs: [{ slot: 1 }] };
-  expect(labNews(null, idle).map((each) => each.title)).toEqual(['TowerCollect: a lab slot stands idle']);
+  expect(labNews(null, idle).map((each) => each.title)).toEqual(['A lab slot stands idle']);
   expect(labNews(idle, { ...idle, exportedAt: now + hour })).toEqual([]);
   expect(labNews(account, null)).toEqual([]);
 });
@@ -77,14 +77,14 @@ test('the speed-ups about to end are told an hour before the first, all of a nig
   expect(boostNews(of(now), [], now)).toEqual({ news: null, told: [] });
   const at = now + 2 * hour;
   const { news, told } = boostNews(of(at), [], at);
-  expect(news!.title).toBe('TowerCollect: 2 lab speed-ups end soon');
+  expect(news!.title).toBe('Lab speed-ups end soon');
   // The one that ends first is named first; the third, over ten hours on, waits for its own.
-  expect(news!.body).toMatch(/^x3 on Lab 2 at .+, x2 on Lab 1 at .+\.$/);
+  expect(news!.body).toMatch(/^The x3 on Lab 2 ends at .+, the x2 on Lab 1 at .+$/);
   // Told once, though the next export puts an end a minute later.
   expect(boostNews(of(at, [lab(1, 2, now + 5 * hour + minute), labs[1]]), told, at + 5 * minute).news).toBeNull();
   // One bought again ends a day later, and is told of then.
   const again = of(now + 26 * hour, [lab(2, 3, now + 27 * hour)]);
-  expect(boostNews(again, told, now + 26 * hour).news!.title).toBe('TowerCollect: a lab speed-up ends soon');
+  expect(boostNews(again, told, now + 26 * hour).news!.title).toBe('A lab speed-up ends soon');
   // An export hours old is not gone by: the game may be played on the phone, and they may have been bought again.
   expect(boostNews({ exportedAt: now - hour, labs }, [], at).news).toBeNull();
   expect(boostNews(null, [], now).news).toBeNull();

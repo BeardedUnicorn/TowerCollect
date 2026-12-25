@@ -26,12 +26,12 @@ export const keychain: Keep = {
   write: (text) => new Promise((done, fail) => {
     const line = `add-generic-password -U -s "${service}" -a "${account}" -w ${Buffer.from(text).toString('base64')}\n`;
     // (`security -i` reads no more than 4096 characters to a line.)
-    if (line.length > 4000) return fail(new Error('the sign-in is too long for the Keychain'));
+    if (line.length > 4000) return fail(new Error('The sign-in is too long for the Keychain'));
     const child = spawn('/usr/bin/security', ['-i'], { stdio: ['pipe', 'ignore', 'pipe'] });
     let said = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => { said += chunk; });
     child.once('error', fail);
-    child.once('close', (code) => (code === 0 && said.trim() === '' ? done() : fail(new Error(`the Keychain did not take the sign-in: ${said.trim() || `status ${code}`}`))));
+    child.once('close', (code) => (code === 0 && said.trim() === '' ? done() : fail(new Error(`The Keychain did not take the sign-in: ${said.trim() || `status ${code}`}`))));
     child.stdin.end(line);
   }),
   clear: () => new Promise((done) => {

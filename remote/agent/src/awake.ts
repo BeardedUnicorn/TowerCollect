@@ -22,11 +22,11 @@ export function keepAwake(log: Log, pid: number, start: (args: string[]) => Chil
       if (failed || stopped || child !== mine) return;
       failed = true;
       child = null;
-      log.warn('agent', `caffeinate has stopped (${why}), so this Mac could go to sleep: starting it again`);
+      log.warn('agent', `The Mac is no longer kept awake (${why}) and could go to sleep: keeping it awake again`);
       timer = setTimeout(() => run(false), againMs);
       timer.unref();
     };
-    mine.once('spawn', () => log.say('agent', first ? 'this Mac is kept awake while the agent runs (caffeinate)' : 'this Mac is kept awake again'));
+    mine.once('spawn', () => log.say('agent', first ? 'The Mac is kept awake while the agent runs' : 'The Mac is kept awake again'));
     mine.once('error', (problem) => over(problem.message));
     mine.once('exit', (code, signal) => over(signal ?? `status ${code}`));
   };

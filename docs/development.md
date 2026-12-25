@@ -115,6 +115,49 @@ A figure a person read off a kept picture goes in `out/labels.jsonl`, a line eac
 right. A run keeps the pictures for that since 2026-12-07: every 50th wave's STATS screenshot, cut
 down to the list (`--keep-stats-every`), and one whose rows were not all read.
 
+### How a message is worded
+
+Since 2026-12-24 every message the Mac app or the phone shows is written for them where it is written, in
+the tool and the agent: a command's reply (a toast), an event (the Events list), an alert, why a capture
+stopped, and the lines of the agent's log and the run's log. Until then they were written for a terminal,
+and the apps took out what they could (`blocks/plain.ts`). What only a terminal reads (a probe, `--replay`,
+`--mend`, `--help`) names its flags as before: whoever reads it typed them.
+
+1. **What happened, then why, then what to do**, each only where it adds something. A reply fits a toast:
+   one sentence of about ninety characters, and a second only for what to do.
+2. **Nothing of the command line or the disk**: no flag (`--tier`), file name, path, process id, key
+   (Ctrl-C, `q`) or `./capture`. A control is called what the apps call it: Auto-restart, Game speed, Every
+   wave, Stop, Start, Continue. (The run's folder is said once, in the run's log, as the run stops.)
+3. **One name for a thing**, by the table below.
+4. **A sentence as it is shown**: a capital first, no full stop after a single sentence, full stops between
+   two. The apps add and change nothing.
+5. **An alert's title is the news** ("The capture stopped", "Battle ended on Tier 7"), with no
+   "TowerCollect:" before it: the phone shows the app's name beside it. Its body is the detail.
+6. **What a program needs is a field, not a word.** Who started a battle is `RemoteEvent.by`; whether a
+   line is said of every wave is `routine`; a line's kind is `kind`. Nothing reads a message to decide.
+7. **Nothing the player could act on is left out**: what was or was not spent, ended or changed stays in
+   the sentence ("Nothing was spent", "The battle was not ended").
+
+| Say | Not |
+|---|---|
+| the capture | the tool, the capture tool, the script, the run's process |
+| the Mac | this machine, the host |
+| the game | the app (that is TowerCollect's own), the window (but for the window itself) |
+| the current battle | the battle in hand |
+| the next battle | the battle to come, the battle asked for |
+| the main menu, the battle screen | home (but for the game's HOME button) |
+| the game's own words, in its capitals: BATTLE, RETRY, HOME, GAME STATS, ROUND STATS, WAVE INFO | those words for anything not on its screen |
+| card preset, Workshop preset, upgrade preset | cards preset, loadout |
+| text recognition | the recogniser, OCR, Vision |
+| the queue | the list of battles |
+| Stop, Start, Continue, Auto-restart, Game speed, Every wave | `stopTool`, `--auto-restart`, `--speed`, `--collect full` |
+
+A line of the run's log keeps its mark (`✓ ! ✗ ◆ ✦ ▲ ⓘ ♥ ⇩`) and its time, which the Mac app sets in
+columns. Whether a line is routine (`LogLine.routine(of:)`: an upgrade bought, a card's level, the export
+kept, a film of STATS) and whether it is for the terminal alone (`LogLine.terminalOnly`: which key stops
+the run or carries it on, and the folder it writes to as it starts) are told from the line, so that a run recorded before reads the same. A test holds every message an
+app is sent to rule 2 (`MessageWordingTests`, and `wording.test.ts` in the agent).
+
 ### Versions
 
 Since 2026-12-23 nobody types a version into a file. `tools/version.sh` works it out from git, one number for the

@@ -30,7 +30,7 @@ import {
   type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
-import { alertRows, longestName, type AlertChoices, type AlertKind, type Goal, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
+import { alertRows, battleOf, longestName, type AlertChoices, type AlertKind, type Goal, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { earnedBetween, earnedBy, gameLength, localMidnight } from '@towercollect/protocol/days';
 
 /// Splits what a socket gives into lines: a line may come in pieces, and several at once.
@@ -45,23 +45,124 @@ export class LineSplitter {
   }
 }
 
+// MARK: - How a message is worded
+//
+// Since 2026-12-24 what the agent says is written for the Mac app and the phone, which show it as it is
+// (docs/development.md, "How a message is worded"): a sentence with a capital first, no full stop after one
+// alone, and nothing of the command line or the disk.
+
+/// A message as it is shown: with a capital first. (What the system says of a fault, and a capture of before
+/// 2026-12-24, begin as they like.)
+export function sentence(text: string): string {
+  const said = text.trim();
+  return said === '' ? '' : said[0].toUpperCase() + said.slice(1);
+}
+
+/// A sentence set after a colon in a longer one: its first word small again, where it is a word that has a
+/// capital only for beginning a sentence. A name stays as it is (Tier 9, Workshop, BATTLE, Auto-restart).
+export function afterColon(text: string): string {
+  const said = text.trim();
+  return /^(The|A|An|It|Its|No|Nothing|Nobody|Another|That|This|There|Those|Not|Only|Something)\b/.test(said) ? said[0].toLowerCase() + said.slice(1) : said;
+}
+
+/// Sentences as one message: one alone has no full stop, two and more have one each.
+export function sentences(...parts: Array<string | null | undefined | false>): string {
+  const said = parts.filter((each): each is string => typeof each === 'string' && each.trim() !== '').map(sentence);
+  if (said.length === 0) return '';
+  if (said.length === 1 && !/[.!?] /.test(said[0])) return said[0].replace(/\.$/, '');
+  return said.map((each) => (/[.!?]$/.test(each) ? each : `${each}.`)).join(' ');
+}
+
+const collectWords: Record<string, string> = { gems: 'Gems', demon: 'Demon Mode', upgrades: 'Upgrade buying' };
+const tabWords: Record<string, string> = { attack: 'Attack', defense: 'Defense', utility: 'Utility', weapons: 'UW' };
+
+/// A capture as it is started, in the words of the controls it was asked for with: "Tier 1, Auto-restart on". The
+/// log's line of a start: the arguments themselves are in the launch's own file (machine.ts `startCapture`).
+export function launchWords(args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string {
+  const tournament = args.kind === 'tournament', inHand = !tournament && args.tier === null;
+  const tab = args.dissonant && tabWords[args.dissonant];
+  const without = args.without ?? [];
+  return [
+    inHand ? 'the current battle, as it stands' : tournament ? 'Tournament' : `${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}${tab ? `, no ${tab}` : ''}`,
+    tournament && args.ticketGems ? `a ticket for up to ${args.ticketGems} gems` : null,
+    !inHand && args.when === 'now' ? 'ending the current battle first' : null,
+    `Auto-restart ${args.autoRestart ? 'on' : 'off'}`,
+    !inHand && args.speed !== null ? `Game speed x${args.speed}` : null,
+    args.upgrades && !without.includes('upgrades') ? `upgrade preset ${args.upgrades}` : null,
+    ...without.map((each) => `${collectWords[each] ?? each} off`),
+    args.collect === 'full' ? 'Every wave on' : args.collect === 'lean' ? 'lean collection' : null,
+  ].filter((each): each is string => each !== null).join(', ');
+}
+
+/// A command in a few words, as the log says it: what was pressed, and what of its details matters ("Game speed
+/// x4.5", "Card preset Farm", "Start Tier 9 next"). Said before the command is looked at, so of whatever was sent.
+export function commandWords(type: string, args?: unknown): string {
+  const said = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+  const name = typeof said.name === 'string' ? ` ${said.name}` : '';
+  const on = said.on === true ? 'on' : 'off';
+  const setup = said.setup && typeof said.setup === 'object' ? (said.setup as { name?: unknown; start?: unknown }) : null;
+  const start = setup?.start && typeof setup.start === 'object' ? (setup.start as SetupStart) : null;
+  const battle = start && ['battle', 'dissonant', 'tournament'].includes(start.kind) ? battleOf(start).replace(' · ', ', ') : 'a battle';
+  const tier = `${said.dissonant || said.kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${typeof said.tier === 'number' ? said.tier : '?'}`;
+  const when = said.when === 'now' ? 'now' : 'next';
+  switch (type) {
+    case 'pause': return 'Pause';
+    case 'resume': return 'Resume';
+    case 'stopTool': return 'Stop';
+    case 'endBattle': return 'End battle';
+    case 'setSpeed': return `Game speed${typeof said.speed === 'number' ? ` x${said.speed}` : ''}`;
+    case 'setAutoRestart': return `Auto-restart ${on}`;
+    case 'setUpgradePreset': return `Upgrade preset${name}`;
+    case 'setCardPreset': return `Card preset${name}`;
+    case 'setWorkshopPreset': return `Workshop preset${name}`;
+    case 'setCollect': return `${collectWords[String(said.what)] ?? 'Switch'} ${on}`;
+    case 'setCollection': return said.name === 'full' ? 'Every wave on' : said.name === 'lean' ? 'Lean collection' : 'Every wave off';
+    case 'startMonitor': return 'Record the current battle';
+    case 'startRun': return `Start ${tier}`;
+    case 'start':
+      if (said.kind === 'inHand' || (said.kind === undefined && said.tier === undefined && !said.dissonant)) return 'Record the current battle';
+      if (said.kind === 'tournament') return `Enter the tournament ${when}` + (typeof said.ticketGems === 'number' && said.ticketGems > 0 ? `, a ticket for up to ${said.ticketGems} gems` : '');
+      return `Start ${tier} ${when}`;
+    case 'refreshHistory': return 'Refresh history';
+    case 'setPhoneLink': return `Phone link ${on}`;
+    case 'saveSetup': return `Save the setup${typeof setup?.name === 'string' && setup.name.trim() !== '' ? ` ${setup.name.trim()}` : ''}`;
+    case 'removeSetup': return 'Delete a setup';
+    case 'queueAdd': return `Add ${battle} to the queue${said.to === 0 ? ', as the next battle' : ''}`;
+    case 'queueEdit': return `Change ${battle} in the queue`;
+    case 'queueMove': return 'Move a battle in the queue';
+    case 'queueRemove': return 'Take a battle out of the queue';
+    case 'queueGo': return 'Continue the queue';
+    case 'setGoal': return said.goal ? 'Set a goal' : 'Take the goal away';
+    case 'setAlerts': return 'Change the alerts';
+    default: return `Command ${type}`;
+  }
+}
+
+/// Who a command came from, for the log's line of it: "the Mac app", "the phone dk3j9".
+export function senderWords(from: 'mac' | 'phone', device: string | undefined): string {
+  if (from === 'mac') return 'the Mac app';
+  // (A phone that gives the Mac app's name is refused: the line of it does not take its word.)
+  if (device === 'mac') return 'a phone calling itself the Mac app';
+  return device ? `the ${phoneName(device)}` : 'a phone';
+}
+
 /// Why a command must not be acted on, or null when it may be. A command that waited longer
 /// than a minute (the agent was away, the phone was offline) is refused: a tap in the game must
 /// never fire long after it was asked for. `now` is by the database server's clock, as
 /// `createdAt` is. A phone that was cut off sends its command when it is back, and the database
 /// stamps it then: when it was tapped (`askedAt`) is what counts.
 export function refusal(command: Partial<Command> | null, now: number): string | null {
-  if (!command || typeof command.type !== 'string') return 'not a command';
-  if (command.state !== 'pending') return 'already taken';
-  if (typeof command.createdAt !== 'number') return 'the command does not say when it was sent';
+  if (!command || typeof command.type !== 'string') return 'This is not a command';
+  if (command.state !== 'pending') return 'This command was already taken';
+  if (typeof command.createdAt !== 'number') return 'The command does not say when it was sent';
   // When it was tapped is what its age is counted from, and a command must say it: one that does
   // not, queued on a phone that was cut off, is stamped by the database only when the phone is
   // back, and would be done an hour late as if it were new. (An app older than 2026-12-14 leaves
   // it out when it has not yet heard the database's clock: such a command is refused.)
-  if (typeof command.askedAt !== 'number') return 'the command does not say when it was asked for: update the app that sent it';
+  if (typeof command.askedAt !== 'number') return 'The command does not say when it was asked for: update the app that sent it';
   const asked = Math.min(command.askedAt, command.createdAt);
   const age = now - asked;
-  if (age > commandMaxAgeMs) return `sent ${Math.round(age / 1000)} seconds ago: too old to act on`;
+  if (age > commandMaxAgeMs) return `Not done: this was sent ${Math.round(age / 1000)} seconds ago, too long ago to act on`;
   return argsProblem(command.args);
 }
 
@@ -92,10 +193,10 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
 /// whose arguments is of another type than it reads it as: it is refused here, and not sent.
 export function argsProblem(args: unknown): string | null {
   if (args === undefined || args === null) return null;
-  if (typeof args !== 'object' || Array.isArray(args)) return 'its arguments are not a set of named values';
+  if (typeof args !== 'object' || Array.isArray(args)) return 'The details of the command are not of a shape the agent can read';
   for (const [name, value] of Object.entries(args)) {
     const fits = argTypes[name as keyof CommandArgs];
-    if (fits && value !== null && !fits(value)) return `its argument ${name} is not of the kind the tool takes (${JSON.stringify(value)})`;
+    if (fits && value !== null && !fits(value)) return `What was sent as ${name} is not of the kind the capture takes (${JSON.stringify(value)})`;
   }
   return null;
 }
@@ -154,6 +255,9 @@ export function workshopSwitchSaid(stdout: string): { done: boolean; message: st
   return { ...said, ...(now !== undefined ? { workshopPreset: now } : {}) };
 }
 
+/// What is said of a switch the tool did not answer for: machine.ts puts the program's own error in its place.
+export const switchNotSaid = 'The capture did not say how the switch went';
+
 function switchSaid(stdout: string, key: 'cardPreset' | 'workshopPreset'): { done: boolean; message: string; now?: string; presets: string[] } {
   const lines = stdout.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('{'));
   try {
@@ -161,12 +265,12 @@ function switchSaid(stdout: string, key: 'cardPreset' | 'workshopPreset'): { don
     const now = said[key];
     return {
       done: said.done === true,
-      message: typeof said.message === 'string' ? said.message : 'the tool did not say how the switch went',
+      message: typeof said.message === 'string' ? said.message : switchNotSaid,
       ...(typeof now === 'string' ? { now } : {}),
       presets: Array.isArray(said.presets) ? said.presets.filter((each): each is string => typeof each === 'string') : [],
     };
   } catch {
-    return { done: false, message: 'the tool did not say how the switch went', presets: [] };
+    return { done: false, message: switchNotSaid, presets: [] };
   }
 }
 
@@ -243,23 +347,23 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
   const kind: StartKind = type === 'startMonitor' ? 'inHand'
     : type === 'startRun' ? (args.dissonant ? 'dissonant' : 'battle')
     : (args.kind ?? (args.dissonant ? 'dissonant' : args.tier !== undefined ? 'battle' : 'inHand'));
-  if (!(startKinds as string[]).includes(kind)) return `a start is of a battle, a Dissonant run or the battle in hand, not ${JSON.stringify(kind)}`;
+  if (!(startKinds as string[]).includes(kind)) return `Nothing was started: a start is of a battle, a Dissonant run, a tournament or the current battle, not ${JSON.stringify(kind)}`;
   const without = withoutAsked(args.without);
-  if (without === null) return 'a run is started without gems, demon or upgrades, and nothing else';
+  if (without === null) return 'Nothing was started: only gems, Demon Mode and upgrade buying can be switched off for a run';
   const when: StartWhen = type === 'startRun' ? (attached ? 'now' : 'next') : args.when ?? 'next';
   const base = { kind, when, autoRestart: args.on === true, without, upgrades: args.upgrades, ...(args.collect && args.collect !== 'auto' ? { collect: args.collect } : {}) };
   if (kind === 'inHand') return { ...base, tier: null, speed: null };
   if (kind === 'tournament') {
     const speed = args.speed === undefined ? null : speedAsked(args.speed);
-    if ((args.ticketGems ?? 0) > maxTicketGems) return `no more than ${maxTicketGems} gems may be allowed for a ticket`;
+    if ((args.ticketGems ?? 0) > maxTicketGems) return `Nothing was started: no more than ${maxTicketGems} gems may be allowed for a ticket`;
     return { ...base, tier: null, speed, ticketGems: Math.max(0, args.ticketGems ?? 0) };
   }
   const tier = tierAsked(args.tier);
-  if (tier === null) return 'a run needs a tier from 1 to 99';
+  if (tier === null) return 'Nothing was started: a battle needs a tier from 1 to 99';
   const speed = args.speed === undefined ? null : speedAsked(args.speed);
-  if (args.speed !== undefined && speed === null) return 'the speed asked for is not one the game has';
+  if (args.speed !== undefined && speed === null) return 'Nothing was started: the game speed asked for is not one the game has';
   const dissonant = kind === 'dissonant' ? dissonantAsked(args.dissonant ?? 'keep') : undefined;
-  if (dissonant === null) return 'a Dissonant run disables attack, defense, utility or weapons';
+  if (dissonant === null) return 'Nothing was started: a Dissonant run disables attack, defense, utility or weapons';
   return { ...base, tier, speed, ...(dissonant ? { dissonant } : {}) };
 }
 
@@ -267,12 +371,12 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
 /// is none. It is held to what a start is held to, so that one kept is one that can be started.
 export function setupAsked(value: unknown): StartSetup | string {
   const said = value as { id?: unknown; name?: unknown; start?: Record<string, unknown> } | null;
-  if (!said || typeof said !== 'object' || typeof said.start !== 'object' || said.start === null) return 'no setup was sent';
-  if (typeof said.id !== 'string' || !/^[\w-]{1,40}$/.test(said.id)) return 'the setup has no id';
+  if (!said || typeof said !== 'object' || typeof said.start !== 'object' || said.start === null) return 'No setup was sent';
+  if (typeof said.id !== 'string' || !/^[\w-]{1,40}$/.test(said.id)) return 'The setup has no id';
   const args = Object.fromEntries(Object.entries(said.start).filter(([, each]) => each !== null)) as CommandArgs;
   const wrong = argsProblem(args);
   if (wrong) return wrong;
-  if (args.kind !== 'battle' && args.kind !== 'dissonant' && args.kind !== 'tournament') return 'a setup is of a battle, a Dissonant run or a tournament';
+  if (args.kind !== 'battle' && args.kind !== 'dissonant' && args.kind !== 'tournament') return 'A setup is of a battle, a Dissonant run or a tournament';
   const asked = startAsked('start', args);
   if (typeof asked === 'string') return asked;
   const name = (each: unknown) => (typeof each === 'string' && each.trim() !== '' ? each.trim().slice(0, 100) : undefined);
@@ -289,7 +393,7 @@ export function setupAsked(value: unknown): StartSetup | string {
 /// A goal as it was asked for, or why it is none.
 export function goalAsked(value: unknown, now: number): Goal | string {
   const said = value as { name?: unknown; coins?: unknown } | null;
-  if (typeof said?.coins !== 'number' || !Number.isFinite(said.coins) || said.coins <= 0) return 'a goal is a number of coins';
+  if (typeof said?.coins !== 'number' || !Number.isFinite(said.coins) || said.coins <= 0) return 'Not set: a goal is a number of coins';
   const name = typeof said.name === 'string' ? said.name.trim().slice(0, longestName) : '';
   return { name: name || 'Coins', coins: said.coins, setAt: now };
 }
@@ -422,16 +526,16 @@ export function statusNews(before: RemoteStatus | null, now: RemoteStatus): Arra
   const say = (text: string, warning = false) => news.push({ text, warning });
   if (before?.state !== now.state) {
     const where = now.tier != null ? `: Tier ${now.tier}` + (now.wave != null ? `, wave ${now.wave}` : '') : '';
-    if (now.state === 'starting') say('waiting for a battle');
-    else if (now.state === 'capturing') say('capturing' + where);
-    else say(now.state);
+    if (now.state === 'starting') say('Waiting for a battle');
+    else if (now.state === 'capturing') say('Capturing' + where);
+    else say(sentence(now.state));
   }
   if (now.recogniserFailing !== (before?.recogniserFailing ?? false)) {
-    say(now.recogniserFailing ? 'text recognition is failing' : 'text recognition is working again', now.recogniserFailing);
+    say(now.recogniserFailing ? 'Text recognition is failing' : 'Text recognition is working again', now.recogniserFailing);
   }
   const quiet = before?.quiet ?? 0;
-  if (now.quiet > quiet) say(now.quiet >= 2 ? 'stalled: no new wave' : 'no new wave for a while', true);
-  else if (now.quiet === 0 && quiet > 0) say('waves are coming again');
+  if (now.quiet > quiet) say(now.quiet >= 2 ? 'Stalled: no new wave' : 'No new wave for a while', true);
+  else if (now.quiet === 0 && quiet > 0) say('Waves are coming again');
   return news;
 }
 

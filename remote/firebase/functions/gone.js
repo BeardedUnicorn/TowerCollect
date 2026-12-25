@@ -32,7 +32,7 @@ export async function macGone(uid, away, io, now = Date.now) {
   await io.tell(uid, { at: now(), folder: status?.folder ?? null, battle: status?.battle ?? null, wave: status?.wave ?? null });
   await deliver(uid, '', {
     at: now(), priority: 'high', widget: JSON.stringify(widget ?? { run: null }),
-    title: 'TowerCollect: the Mac has gone quiet',
+    title: 'The Mac has gone quiet',
     body: `${where}Its lid may be closed, its battery out or its network down. Asleep, the farm stands still.`,
   }, { ...io, takeAway: async () => {} }, now());
   return 'said';

@@ -1,9 +1,10 @@
 // What the agent says: one line to an event, in the terminal and in a file.
 //
-//   19:42:43   command   endBattle from phone d3f2
-//   19:42:47 ! command   endBattle failed in 4.1s: the game's menu did not open
+//   19:42:43   command   End battle, from the phone d3f2
+//   19:42:47 ! command   End battle: failed in 4.1s. The game's menu did not open.
 //
-// The time, a "!" for what went wrong, what part of the agent it is about, and what happened.
+// The time, a "!" for what went wrong, what part of the agent it is about, and what happened, in the words the
+// apps have for it (since 2026-12-24; rules.ts `commandWords`): the Mac app shows these lines.
 // A line said again within a minute is folded: it is printed once, and how often it was said is
 // added when the minute is up. (On 2026-12-09 one line came every second for 48 seconds.)
 //
@@ -202,15 +203,15 @@ export function paintedLine(at: Date, area: Area, text: string, warning: boolean
 function wording(area: Area, text: string, base: string): string {
   const phones = (part: string) => part.replace(/\bphone \w+/g, (phone) => inked('36', phone, base));
   if (area !== 'command') return area === 'phone' ? phones(text) : text;
-  const [, name, rest] = /^(\S*)(.*)$/.exec(text)!;
+  // (The command in its words, up to who sent it or how it ended: "Game speed x4.5, from …", "End battle: failed …".)
+  const [, name, rest = ''] = /^(.*?)(, from .*|: .*)?$/.exec(text)!;
   let ended = false;
-  const told = rest.replace(/ (\{.*\})(?= from )| (done|failed|refused)\b|\bphone \w+/g, (all, args: string | undefined, how: string | undefined) => {
-    if (args) return ` ${inked('2', args, base)}`;
+  const told = rest.replace(/: (done|failed|refused)\b|\bphone \w+/g, (all, how: string | undefined) => {
     if (!how) return ended ? all : inked('36', all, base);
     // (Once: what is said of it after may have the same word.)
     if (ended) return all;
     ended = true;
-    return ` ${inked(how === 'done' ? '32' : '1;31', how, base)}`;
+    return `: ${inked(how === 'done' ? '32' : '1;31', how, base)}`;
   });
   return inked(base ? `1;${base}` : '1', name, base) + told;
 }
