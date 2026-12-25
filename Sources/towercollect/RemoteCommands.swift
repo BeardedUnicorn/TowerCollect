@@ -387,6 +387,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         takeAutoRestart(args)
         driver.nextTier = nil
         driver.nextSpeed = nil
+        driver.nextKind = nil
         driver.nextTournament = nil
         driver.farmAfterTournament = nil
         driver.endForStart = false
@@ -405,9 +406,12 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     if let tab = tab, tab != "keep", DissonantTab(rawValue: tab) == nil { return .failed("A Dissonant run disables Attack, Defense, Utility or Ultimate Weapons") }
     /// `atOnce`: the battle asked for is the next thing. Behind the battle in hand its speed waits for
     /// it (`startAtChosenSpeed`), as the app says ("Set when the run starts").
+    /// So does its kind (`driver.nextKind`): `options.dissonant` is the farm in hand's until then.
     func take(atOnce: Bool) {
         takeAutoRestart(args)
         takeSpeed(args, atOnce: atOnce)
+        guard atOnce else { driver.nextKind = tab.map { .dissonant($0) } ?? .usual; return }
+        driver.nextKind = nil
         options.dissonant = tab
         if tab == nil { remoteFacts.withLock { $0.dissonant = nil } }
     }
@@ -442,7 +446,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     // end, and, behind a tournament's battle, in place of the farm it would go back to.
     driver.nextTournament = nil
     if now { return .did("The battle is ended: starting a \(what) from the main menu") }
-    if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: options.dissonant) }
+    if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: tab) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did(over ? "The battle has ended: a \(what) is started from the main menu" : "A \(what) is started when the current battle ends")
 }
@@ -458,6 +462,14 @@ private func takeSpeed(_ args: RemoteArgs, atOnce: Bool) {
     driver.nextSpeed = nil
     runAtSpeed(speed)
     chooseSpeed(speed)
+}
+
+/// The kind kept for the battle that is now being started: from here on it is what the main menu is asked for.
+func takeKindNext() {
+    guard let kind = driver.nextKind else { return }
+    driver.nextKind = nil
+    options.dissonant = kind.tab
+    if kind == .usual { remoteFacts.withLock { $0.dissonant = nil } }
 }
 
 /// The speed kept for the battle that is now being started: chosen, so that its set-up begins at it (`startAtChosenSpeed`).
@@ -506,6 +518,10 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
         guard ended.done else { return ended }
     }
     takeAutoRestart(args)
+    // What was asked for last is what comes: a battle asked for before it, and not started yet, is let go with its
+    // kind and its speed, as a battle asked for lets a tournament go. (Until 2026-12-24 its tier stayed, and where
+    // the tournament was not entered that battle was started in its place.)
+    (driver.nextTier, driver.nextKind, driver.nextSpeed) = (nil, nil, nil)
     takeSpeed(args, atOnce: now)
     // (A Dissonant run ended for the tournament was not played out: it is made again after it.)
     driver.farmAfterTournament = farmInHand(finished: !now)

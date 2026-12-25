@@ -143,13 +143,16 @@ extension SharedStateTests {
         private func putBackAfter(_ body: () -> Void) {
             let (optionsBefore, nextBefore, gemsBefore) = (options, driver.nextTier, driver.nextTournament)
             let (farmBefore, endBefore, watchBefore) = (driver.farmAfterTournament, driver.endForStart, driver.tournament)
+            let (kindBefore, speedBefore, battleKindBefore) = (driver.nextKind, driver.nextSpeed, driver.battleKind)
             defer {
+                (driver.nextKind, driver.nextSpeed, driver.battleKind) = (kindBefore, speedBefore, battleKindBefore)
                 (options, driver.nextTier, driver.nextTournament) = (optionsBefore, nextBefore, gemsBefore)
                 (driver.farmAfterTournament, driver.endForStart, driver.tournament) = (farmBefore, endBefore, watchBefore)
             }
             options = Options()
             options.stats = true
             (driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.endForStart) = (nil, nil, nil, false)
+            (driver.nextKind, driver.nextSpeed) = (nil, nil)
             body()
         }
 
@@ -234,6 +237,47 @@ extension SharedStateTests {
                 queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "inHand")))
                 doDriverCommands(at: .battle)
                 #expect(driver.farmAfterTournament == nil)
+            }
+        }
+
+        /// Two starts in a row behind a usual battle: the second is what comes, and nothing of the first is left.
+        @Test func aDissonantRunAskedForNextAndThenATournamentLeavesTheUsualFarmToGoBackTo() {
+            putBackAfter {
+                (driver.tournament, driver.battleKind) = (TournamentWatch(), .usual)
+                _ = takeDriverCommands()
+                var run = RemoteArgs(kind: "dissonant", when: "next")
+                (run.tier, run.dissonant, run.speed) = (12, "utility", 4)
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: run))
+                doDriverCommands(at: .battle)
+                // The kind waits with the tier: what the farm in hand is, is not written over.
+                #expect(driver.nextTier == 12 && driver.nextKind == .dissonant("utility") && options.dissonant == nil)
+                #expect(farmInHand()?.dissonant == nil)
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "tournament", when: "next")))
+                doDriverCommands(at: .battle)
+                #expect(driver.nextTournament == 0 && driver.nextTier == nil && driver.nextKind == nil && driver.nextSpeed == nil)
+                #expect(driver.farmAfterTournament?.dissonant == nil)
+            }
+        }
+
+        @Test func theKindAskedForIsTheMainMenusOnceItsBattleIsTheOneThatComes() {
+            putBackAfter {
+                driver.tournament = TournamentWatch()
+                _ = takeDriverCommands()
+                var run = RemoteArgs(kind: "dissonant", when: "next")
+                (run.tier, run.dissonant) = (12, "attack")
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: run))
+                doDriverCommands(at: .battle)
+                takeKindNext()
+                #expect(options.dissonant == "attack" && driver.nextKind == nil)
+                // A usual battle asked for behind a Dissonant run lets its kind go as it is started, not before.
+                options.dissonant = "attack"
+                var usual = RemoteArgs(kind: "battle", when: "next")
+                usual.tier = 9
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: usual))
+                doDriverCommands(at: .battle)
+                #expect(options.dissonant == "attack" && driver.nextKind == .usual)
+                takeKindNext()
+                #expect(options.dissonant == nil)
             }
         }
 

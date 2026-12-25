@@ -405,6 +405,16 @@ final class Driver: @unchecked Sendable {
     /// The game's speed that battle was asked for with: taken as it is started (`takeSpeedNext`), and until then
     /// the battle in hand goes on at its own (since 2026-12-24).
     var nextSpeed: Double? = nil
+    /// What kind that battle is to be, where a start said it: a usual battle, or a Dissonant run without a tab
+    /// ("keep": the tab the game has). Taken as it is started (`takeKindNext`). Until 2026-12-24 it was written
+    /// into `options.dissonant` at once, which also says what the farm in hand is (`farmInHand`): a Dissonant run
+    /// queued behind a usual battle, and then a tournament, left a Dissonant farm to go back to.
+    var nextKind: NextKind? = nil
+    enum NextKind: Equatable, Sendable {
+        case usual
+        case dissonant(String)
+        var tab: String? { if case .dissonant(let tab) = self { return tab } else { return nil } }
+    }
     var nextCards: String? = nil
     /// The Workshop preset to take at the main menu on the way, as the cards are (WorkshopPresets.swift).
     var nextWorkshop: String? = nil

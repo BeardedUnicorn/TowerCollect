@@ -346,7 +346,8 @@ func switchCardPresetAtHome(_ name: String, stopping: Bool = false) -> DriverOut
 
 /// What to add to a card preset's answer when a Dissonant run is what comes next: it has its own.
 func dissonantCardsNote() -> String? {
-    options.dissonant == nil ? nil : ". A Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
+    // (By the kind a start said for the battle to come, where one did.)
+    !(driver.nextKind.map { $0.tab != nil } ?? (options.dissonant != nil)) ? nil : ". A Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
 }
 
 /// The card preset waiting for the main menu, taken there: before the next battle the tool starts, and

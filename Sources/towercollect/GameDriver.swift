@@ -1181,6 +1181,9 @@ func restartBattle() -> Bool {
     // (And so is the usual battle after a Dissonant run, its tier known or not.)
     // (And one whose preset has other perks than the battle that ended: they are the main menu's to set.)
     let presets = presetsForNextBattle(tournamentHeld: held)
+    // The kind of the battle asked for, now that it is the one that comes. (Not into a tournament just entered:
+    // it has none, and what was asked for before it was let go as it was asked.)
+    if !left, driver.nextTier != nil { takeKindNext() }
     if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil || perksDifferNow() {
         // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
         // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
