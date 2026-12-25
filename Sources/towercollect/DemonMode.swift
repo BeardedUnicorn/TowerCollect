@@ -121,8 +121,11 @@ func ordinal(_ n: Int) -> String {
 //   frame a dull mauve, about (122, 96, 99), no glow. The Nuke's frame was dull too, and a
 //   stopwatch crossed out stood at the left: the battle was still in its Intro Sprint.
 //
-// What it looks like while Demon Mode runs has not been seen: anything else is neither, and is
-// not tapped.
+// While Demon Mode runs the frame is gone and a red ring runs down round the horns; once it is over
+// the horns stand alone (the Tier 15 battle of 2026-12-24, out/2026-12-24T18-42-05, a picture every
+// three seconds). Neither is a frame, and neither is tapped. With the Nuke card in use the buttons
+// stand one place to the right: Nuke's, Missile Barrage's, then this one at 0.395 across. (The
+// "Nuke's green one" above was Missile Barrage's: the yellow one is Nuke's, NukeWatch.swift.)
 
 enum DemonButtonState: String, Sendable { case enabled, disabled }
 
@@ -147,60 +150,68 @@ let demonBand = (across: 0.03...0.62, down: 0.40...0.58)
 /// The frame's size, as fractions of the window's width (125 and 88 pixels of 1284).
 let demonFrame = (wide: 0.0974, tall: 0.0685)
 
-/// The Demon Mode button in a picture of the battle screen with the modal closed, and whether
-/// it is enabled. Nil when no frame of its size and colour is there.
-func findDemonButton(_ pixels: Pixels) -> DemonButton? {
+/// A button's frame in a picture of the battle screen with the modal closed: the most of the pixels
+/// `isFrame` takes that make a hollow outline of the buttons' size, in the band the buttons stand in.
+/// Its middle, across as a fraction of the width and down as a fraction of the height, and the
+/// pixels it was found by. (Demon Mode's and, since 2026-12-24, Nuke's: NukeWatch.swift.)
+func findButtonFrame(_ pixels: Pixels, isFrame: (UInt8, UInt8, UInt8) -> Bool) -> (x: Double, y: Double, frame: Int)? {
     let width = Double(pixels.width), height = Double(pixels.height)
     let x0 = Int(demonBand.across.lowerBound * width), x1 = min(pixels.width, Int(demonBand.across.upperBound * width))
     let y0 = Int(demonBand.down.lowerBound * height), y1 = min(pixels.height, Int(demonBand.down.upperBound * height))
     guard x1 > x0, y1 > y0 else { return nil }
     let w = x1 - x0, h = y1 - y0
+    var best: (x: Double, y: Double, frame: Int)? = nil
+    var mask = [Bool](repeating: false, count: w * h)
+    pixels.data.withUnsafeBufferPointer { data in
+        for y in 0..<h {
+            var i = ((y + y0) * pixels.width + x0) * 4
+            for x in 0..<w {
+                if isFrame(data[i], data[i + 1], data[i + 2]) { mask[y * w + x] = true }
+                i += 4
+            }
+        }
+    }
+    // Pieces of frame, joined across a pixel or two (something passing over it cuts it).
+    var seen = [Bool](repeating: false, count: w * h)
+    var stack: [Int] = []
+    let wide = demonFrame.wide * width, tall = demonFrame.tall * width
+    for start in 0..<(w * h) where mask[start] && !seen[start] {
+        var members = 0
+        seen[start] = true
+        stack.append(start)
+        var minX = w, maxX = 0, minY = h, maxY = 0
+        while let at = stack.popLast() {
+            members += 1
+            let x = at % w, y = at / w
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            for dy in -2...2 { for dx in -2...2 {
+                let nx = x + dx, ny = y + dy
+                guard nx >= 0, nx < w, ny >= 0, ny < h else { continue }
+                let next = ny * w + nx
+                if mask[next], !seen[next] { seen[next] = true; stack.append(next) }
+            } }
+        }
+        let across = Double(maxX - minX + 1), down = Double(maxY - minY + 1)
+        // The frame's size, within a fifth either way.
+        guard across >= wide * 0.8, across <= wide * 1.2, down >= tall * 0.8, down <= tall * 1.2 else { continue }
+        // A frame: enough of its outline (a few pixels thick all round), and hollow.
+        guard Double(members) >= (across + down) * 2 * 2.5 else { continue }
+        let mx = Double(minX + maxX) / 2, my = Double(minY + maxY) / 2
+        var inside = 0
+        for y in Int(my - down * 0.25)...Int(my + down * 0.25) { for x in Int(mx - across * 0.25)...Int(mx + across * 0.25) where mask[y * w + x] { inside += 1 } }
+        guard inside * 10 < members else { continue }
+        if members > best?.frame ?? 0 { best = ((mx + Double(x0)) / width, (my + Double(y0)) / height, members) }
+    }
+    return best
+}
+
+/// The Demon Mode button in a picture of the battle screen with the modal closed, and whether
+/// it is enabled. Nil when no frame of its size and colour is there.
+func findDemonButton(_ pixels: Pixels) -> DemonButton? {
     var best: DemonButton? = nil
     for state in [DemonButtonState.enabled, .disabled] {
-        var mask = [Bool](repeating: false, count: w * h)
-        pixels.data.withUnsafeBufferPointer { data in
-            for y in 0..<h {
-                var i = ((y + y0) * pixels.width + x0) * 4
-                for x in 0..<w {
-                    let r = data[i], g = data[i + 1], b = data[i + 2]
-                    if state == .enabled ? isEnabledFrame(r, g, b) : isDisabledFrame(r, g, b) { mask[y * w + x] = true }
-                    i += 4
-                }
-            }
-        }
-        // Pieces of frame, joined across a pixel or two (something passing over it cuts it).
-        var seen = [Bool](repeating: false, count: w * h)
-        var stack: [Int] = []
-        let wide = demonFrame.wide * width, tall = demonFrame.tall * width
-        for start in 0..<(w * h) where mask[start] && !seen[start] {
-            var members = 0
-            seen[start] = true
-            stack.append(start)
-            var minX = w, maxX = 0, minY = h, maxY = 0
-            while let at = stack.popLast() {
-                members += 1
-                let x = at % w, y = at / w
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-                for dy in -2...2 { for dx in -2...2 {
-                    let nx = x + dx, ny = y + dy
-                    guard nx >= 0, nx < w, ny >= 0, ny < h else { continue }
-                    let next = ny * w + nx
-                    if mask[next], !seen[next] { seen[next] = true; stack.append(next) }
-                } }
-            }
-            let across = Double(maxX - minX + 1), down = Double(maxY - minY + 1)
-            // The frame's size, within a fifth either way.
-            guard across >= wide * 0.8, across <= wide * 1.2, down >= tall * 0.8, down <= tall * 1.2 else { continue }
-            // A frame: enough of its outline (a few pixels thick all round), and hollow.
-            guard Double(members) >= (across + down) * 2 * 2.5 else { continue }
-            let mx = Double(minX + maxX) / 2, my = Double(minY + maxY) / 2
-            var inside = 0
-            for y in Int(my - down * 0.25)...Int(my + down * 0.25) { for x in Int(mx - across * 0.25)...Int(mx + across * 0.25) where mask[y * w + x] { inside += 1 } }
-            guard inside * 10 < members else { continue }
-            if members > best?.frame ?? 0 {
-                best = DemonButton(state: state, x: (mx + Double(x0)) / width, y: (my + Double(y0)) / height, frame: members)
-            }
-        }
+        guard let found = findButtonFrame(pixels, isFrame: state == .enabled ? isEnabledFrame : isDisabledFrame) else { continue }
+        if found.frame > best?.frame ?? 0 { best = DemonButton(state: state, x: found.x, y: found.y, frame: found.frame) }
     }
     return best
 }
@@ -570,6 +581,18 @@ struct DemonWatch: Sendable {
         restartTimers()
     }
 
+    /// Whether a boss is alive and one hit of it is as much as the tower holds, whatever has become of
+    /// Demon Mode: asked for Nuke, once Demon Mode is spent (NukeWatch.swift).
+    func bossEnds(alive: () -> Bool, _ read: HealthRead, knownMax: String?) -> Bool {
+        guard let hit = hit, let current = panelAmount(read.current), current > 0, read.max == knownMax || read.max == lastBarMax, hit >= current else { return false }
+        return alive()
+    }
+
+    /// Demon Mode cannot be turned on again this battle: tapped and taken, or counted in STATS.
+    var isSpent: Bool { spent }
+    /// Second Wind has been counted this battle.
+    var secondWindFired: Bool { (counts.count(secondWindName) ?? 0) > 0 }
+
     /// One picture of the watch: the button's state (nil: none found) and the bar's reading (nil:
     /// not read). `knownMax` is the max the battle's readings agree on (`HealthTrack`), and
     /// `healthReadable` whether the bar can be read at all (its drawings are there).
@@ -767,6 +790,8 @@ func noteCardsInUse(_ export: GameExport, ageSeconds: Int) {
           let demonMode = cardInUse(demonModeName, active: export.cardsActive, catalog: cardCatalog) else { return }
     let wasOff = driver.demon.isOff
     driver.demon.cards = (secondWind, demonMode)
+    // The card's level, for how long Demon Mode lasts where its ring cannot be watched (NukeWatch.swift).
+    demonModeLevel = cardCatalog?.index(of: demonModeName).flatMap { $0 < export.cardLevels.count ? export.cardLevels[$0] : nil }.flatMap { $0 > 0 ? $0 : nil }
     guard options.demonOnSecondWind else { return }
     if driver.demon.isOff, !driver.demon.offSaid {
         driver.demon.offSaid = true
@@ -947,6 +972,8 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     let waited = driver.demon.armedAt.map { Date().timeIntervalSince($0) }
     driver.demon.tapped(after: afterButton?.state, wave: wave)
+    // Where its ring runs down while it lasts: Nuke waits for that (NukeWatch.swift).
+    driver.nuke.demonButton = (button.x, button.y)
     // From here a card swap counts its waves, once the count bears the tap out (CardSwap.swift).
     driver.cardSwap.tapWave = wave
     var fields: [String: Any] = ["why": due.why, "reason": reason, "secondWind": due.secondWind, "found": true, "tapped": true, "buttonBefore": button.state.rawValue,

@@ -201,7 +201,9 @@ any app. docs/driving.md has the whole of it.
                          from the battle screen and tap it once it is enabled and the health is
                          under half, or (bosses every 9 waves, as on Tier 14 and up, outside a
                          tournament) at the wave before the next boss. Off for a battle whose card preset has no Second Wind or no
-                         Demon Mode, by the game's export.
+                         Demon Mode, by the game's export. With the Nuke card in use, its button is
+                         tapped after Demon Mode is over, with the tower under half its health or a
+                         boss alive that would end it.
   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
                          folder, and whether it is enabled.
   --upgrades <preset|auto>

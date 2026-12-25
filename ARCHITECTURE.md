@@ -133,6 +133,7 @@ What stands between a misread screen and a tap that costs something:
 | A tournament ticket (gems) | Only from a box the tool opened, at a price read the same twice, within the gems allowed (200 at most) and held. | `Tournament.swift` `ticketVerdict`, `enterTournament` |
 | Surrender | Only under the exit box's own title (EXIT BATTLE's Surrender; END ROUND's Yes, with its question read too); a box not known is not answered; never a tournament's battle, nor a battle the command was not sent in. | `GameMenu.swift`; `RemoteCommands.swift` |
 | In-run upgrades (the battle's cash) | The game paused, each price read before and after, a floor of cash kept, no card with an unread price. | `UpgradePanel.swift` `buyLevels` |
+| Nuke's button | Only its yellow frame found in the same picture, once Second Wind has fired and Demon Mode is spent and over; twice a battle at the most, a picture kept before and after. | `NukeWatch.swift` `nukeFrame` |
 | A card in the player's presets | Only with the preset they are for (a Dissonant run's own, or the one `--cards-set` was asked for) seen in use in the same look, under the INVENTORY heading, once, its tick looked at after. | `CardLoadout.swift` `equipCards` |
 | A card in a battle | Only where the upgrade preset asks, with no boss bar on two looks of the paused battle, both cards seen as they should be, written down first to be put back; each tapped once. | `CardSwap.swift` `swapCardsPaused`, `swapCards` |
 | A perk banned, or its row moved in the ranking | Only in the main menu's PERKS box with no battle in hand, on the tab whose own sentence is read in the look just taken; one at a time, what it did read off the screen before the next; a perk tapped twice at most. | `PerkLoadout.swift` `setPerks` |
@@ -218,6 +219,7 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
 | `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
 | `CardLoadout.swift` | The cards of a Dissonant run: the Cards screen's list read, the run's card preset made up for the tab it goes without, and the preset gone back to after. Also the cards any other preset names, put in when asked (`--cards-set`). |
+| `NukeWatch.swift` | Nuke: its yellow button found on the battle screen, Demon Mode told over by the ring its button shows, and the tap once the tower is about to fall again. |
 | `PerkLoadout.swift` | The perks banned and the Auto Pick ranking an upgrade preset asks for (`"perks"`): the main menu's PERKS box read, what is to be changed worked out, and set before a battle; `--perks-set`. |
 | `CardSwap.swift` | A card swapped in a battle after Demon Mode (`"afterDemonMode"`): whether a boss is alive, the Cards screen of a battle, the swap, and the card put back after; `--card-swap`, `--cards-probe`. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |

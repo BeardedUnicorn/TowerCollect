@@ -432,6 +432,7 @@ func runStats() -> Never {
             // (Slowed for the last battle's watch, the game still goes at x1: set from home.)
             if driver.demon.slowedFrom != nil { driver.speedOwed = true }
             driver.demon.newBattle()
+            driver.nuke.newBattle()
             driver.cardSwap = CardSwapWatch()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()

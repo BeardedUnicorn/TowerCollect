@@ -839,6 +839,19 @@ that hit and Demon Mode follows it. On Tier 12 that day it was tapped at wave 59
 with nothing after it, and the tower died that wave; the run with Second Wind at 702 and Demon Mode at 703
 reached 747. One run each way.
 
+**Nuke** (since 2026-12-24, `NukeWatch.swift`). With the Nuke card in the card preset its button is the first of
+the row over the stat panels, a yellow frame, and Missile Barrage's and Demon Mode's stand one place to the
+right. Demon Mode comes first, by the rules above. Nuke is tapped after it: once Second Wind has fired, Demon
+Mode is spent (or is not in the card preset) and is over, and then the tower is under half its health or a boss
+is alive one hit of which would end it. Demon Mode is over when the red ring that runs down round its horns has
+been gone a second and a half; where the tool did not make Demon Mode's tap, and so does not know where to look
+for the ring, it waits by the clock instead: twice what Demon Mode lasts at the card's level (180 to 300 of the game's seconds;
+the level is the export's), or at level 7 where the level is not known. A picture is kept before and after the
+tap (`nuke-<time>.png`, `nuke-after-<time>.png`) and `nukeTap` says what the button showed after; two taps at the
+most. Only the yellow frame is tapped: the button was looked at through one Tier 15 battle
+(out/2026-12-24T18-42-05) in which nothing pressed it, so what it shows once Nuke is spent, or during an Intro
+Sprint, has not been seen. Not yet tapped in a battle.
+
 **Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
 come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same
 way, is as much as the tower holds. In those battles the most was 10 at the end and an attack 1.73B or more: the bar went from
