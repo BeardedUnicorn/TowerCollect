@@ -8,7 +8,7 @@ import type { DashShow } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
-import { Dashboard, ThisWave, battleWords, capital, captureGoesOn, wordOf } from './Dashboard';
+import { Dashboard, ThisWave, battleWords, capital, captureGoesOn, shareOf, wordOf } from './Dashboard';
 import { startUi, type DashUi } from './keys';
 import { fixtureView, panelsOf } from './MacFixture';
 import { takeFrame, type MacData, type MacViewer } from './macRemote';
@@ -186,6 +186,18 @@ describe('the Mac app\'s dashboard', () => {
     again();
     // The newest run is the list's first row: b is the third of four from there.
     expect(asked.at(-1)).toMatchObject({ view: runsView.id, pick: 2 });
+  });
+
+  it('says why every wave is filmed or not under the switch, at the card\'s width', () => {
+    const given = remote();
+    const why = 'Lean: a full film every 50 waves, and what the capture decides by on the battle screen: Tier 7, build 1330 has 9 battles recorded in full';
+    given.data = { ...given.data, agent: { online: true, lastSeen: 0, host: 'mac', version: 2, capture: 'running' }, status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out', updatedAt: 0, battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true, collect: 'lean', collectWhy: why } };
+    const view = render(<RemoteContext.Provider value={given}><Dashboard data={data()} viewer={{ show: () => {}, step: vi.fn(), openRun: () => {} }} /></RemoteContext.Provider>);
+    const said = view.container.querySelector('.mac-controls .mac-setting-why');
+    expect(said?.textContent).toBe(why);
+    // (Not in the row with the switch, where it was three short lines beside it.)
+    expect(said?.closest('.setting')).toBeNull();
+    expect(within(view.container.querySelector<HTMLElement>('.mac-controls')!).getByRole('switch', { name: 'every wave' }).closest('.setting')?.textContent).toBe('Film every wave');
   });
 
   it('shows what the capture has earned, and not while another run is looked at', () => {
@@ -458,6 +470,38 @@ describe('the Mac app\'s dashboard', () => {
     expect('from' in asked.at(-1)!).toBe(false);
     expect(view.queryByRole('group', { name: 'the waves the graphs show' })).toBeNull();
   });
+});
+
+it('the chances are one bar cut by them, drawn only where every one of them was read', () => {
+  const view = render(<RemoteContext value={remote()}><ThisWave panels={frames.panels} live /></RemoteContext>);
+  const chances = frames.panels.thisWave.chances;
+  // A piece for each chance that is not nought, as wide as the chance is; the names and figures under it.
+  const pieces = [...view.container.querySelectorAll<HTMLElement>('.chances .mix i')];
+  expect(pieces.map((piece) => Number(piece.style.flexGrow))).toEqual(chances.map((chance) => shareOf(chance.text)).filter((share) => share! > 0));
+  for (const chance of chances) expect(view.container.querySelector('.chances')?.textContent).toContain(chance.name + chance.text.trim());
+  // One of them not read: no bar says what it cannot, and the figures stand as they are.
+  const unread = chances.map((chance, at) => (at === 1 ? { ...chance, text: '?' } : chance));
+  view.rerender(<RemoteContext value={remote()}><ThisWave panels={{ ...frames.panels, thisWave: { ...frames.panels.thisWave, chances: unread } }} live /></RemoteContext>);
+  expect(view.container.querySelector('.chances .mix')).toBeNull();
+  expect(view.container.querySelectorAll('.chances span').length).toBe(chances.length);
+  expect(shareOf('52%')).toBe(52);
+  expect(shareOf(' 0.5%')).toBe(0.5);
+  expect(shareOf('?')).toBeNull();
+});
+
+it('the facts of a line are each one piece, and the dot between two ends the first of them', () => {
+  const view = render(<RemoteContext value={remote()}><ThisWave panels={frames.panels} live /></RemoteContext>);
+  const lines = [...view.container.querySelectorAll('.mac-lines dd')];
+  expect(lines.length).toBeGreaterThan(0);
+  for (const line of lines) {
+    const facts = [...line.querySelectorAll('.fact')];
+    expect(facts.length).toBeGreaterThan(0);
+    // Every fact but the last ends in the dot, and none begins with it.
+    facts.forEach((fact, at) => {
+      expect(fact.textContent!.trimStart().startsWith('·')).toBe(false);
+      expect(fact.textContent!.endsWith(' ·')).toBe(at < facts.length - 1);
+    });
+  }
 });
 
 it('a wave not read yet is said to be that once, and no question mark stands in the panel', () => {

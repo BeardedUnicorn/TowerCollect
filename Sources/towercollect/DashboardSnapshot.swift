@@ -27,8 +27,24 @@ private func axisUnit(_ top: Double) -> (suffix: String, by: Double) {
     return (suffixes[step], pow(1000, Double(step)))
 }
 
+/// Text with its first letter a capital, whatever spaces stand before it. The tables' headings, their rows' names
+/// and the views' first lines were all in lower case and cut short ("secs", "Rngd", "coins/h") while a terminal
+/// drew them; since 2026-12-25 they are written for a window, which is all that draws them now.
+func headed(_ text: String) -> String {
+    guard let at = text.firstIndex(where: { !$0.isWhitespace }) else { return text }
+    return text[..<at] + text[at...].prefix(1).uppercased() + text[text.index(after: at)...]
+}
+
+/// A row of STATS kept beside the counts ("Coins/Coins / Kill", "?/Golden Tower" where its heading was off the
+/// screenshot) as its section and its own name: the first slash parts them, and a row's name may have others.
+func sectionAndRow(_ key: String) -> (section: String, row: String) {
+    guard let slash = key.firstIndex(of: "/") else { return ("", key) }
+    let section = String(key[..<slash])
+    return (section == "?" ? "" : section, String(key[key.index(after: slash)...]))
+}
+
 private func column(_ title: String, _ width: Int, right: Bool = true, colour: String? = nil, min: Int? = nil) -> DashColumn {
-    DashColumn(title: title, w: width, right: right, c: colour, min: min)
+    DashColumn(title: headed(title), w: width, right: right, c: colour, min: min)
 }
 
 extension CaptureModel {
@@ -279,23 +295,29 @@ extension CaptureModel {
             return out
         }()
         let secondsByWave = Dictionary(paces.suffix(16).map { ($0.wave, $0.value) }, uniquingKeysWith: { $1 })
-        var cols = [column("wave", 6), column("skip", 5), column("added", 7)]
-        cols += mainTypes.map { column($0 == "Ranged" ? "Rngd" : $0, 6) }
-        cols += [column("coins", 10, min: 78), column("secs", 6, min: 78), column("rate", 5)]
+        // What each wave added, in all and by type, has columns where a row shown has it. A lean capture counts
+        // every fiftieth wave, so none of its rows has, and five columns stood empty in every row (the Tier 7 farm
+        // of 2026-12-24, looked at on the 25th).
+        let counted = rows.contains { gainByWave[$0.wave] != nil }
+        var cols = [column("wave", 6), column("skipped", 8)]
+        if counted { cols += [column("added", 7)] + mainTypes.map { column($0, 6) } }
+        cols += [column("coins", 10, min: 78), column("seconds", 8, min: 78), column("rate", 5)]
         return DashTable(cols: cols, rows: rows.map { wave in
             let gain = gainByWave[wave.wave]
             var cells = [span(String(wave.wave), bold: true),
                          // Wave numbers the game never showed before this one (its Wave Skip card).
-                         span((wave.skippedBefore ?? 0) > 0 ? "⤼\(wave.skippedBefore!)" : "", "muted"),
-                         span(gain.map { "+" + grouped($0.total) } ?? "", "good", bold: true)]
-            cells += mainTypes.map { name in span(gain?.parts[name].map { "+" + grouped($0) } ?? "", typeColour(name)) }
+                         span((wave.skippedBefore ?? 0) > 0 ? "⤼\(wave.skippedBefore!)" : "", "muted")]
+            if counted {
+                cells.append(span(gain.map { "+" + grouped($0.total) } ?? "", "good", bold: true))
+                cells += mainTypes.map { name in span(gain?.parts[name].map { "+" + grouped($0) } ?? "", typeColour(name)) }
+            }
             cells += [span(coinsByWave[wave.wave].flatMap { $0 > 0 ? "+" + abbreviated($0) : nil } ?? "", "warn"),
                       span((wave.seconds.map { $0 / Double(1 + (wave.passedOver ?? 0)) } ?? secondsByWave[wave.wave]).map { String(format: "%.1f", $0) } ?? "", "muted"),
                       span(wave.spawnRate.map(String.init) ?? "?")]
             let reader = statsReader[wave.wave]
             let tail = [span("  " + wave.reader + "/" + (reader ?? "—"), wave.reader == "vote" || !["glyph", nil].contains(reader) ? "warn" : "muted")] + marks(wave)
             return DashRow(cells: cells, tail: tail)
-        }, tailTitle: "  read by")
+        }, tailTitle: "  Read by")
     }
 
     /// A capture without STATS has only the chances, and shows them.
@@ -305,14 +327,14 @@ extension CaptureModel {
         let protector = rows.contains { ($0.chances["Protector"] ?? 0) > 0 }
         let types = mainTypes + (protector ? ["Protector"] : [])
         var cols = [column("wave", 6)]
-        cols += types.map { column($0 == "Ranged" ? "Rngd" : $0 == "Protector" ? "Prot" : $0, 6, min: $0 == "Protector" ? 68 : nil) }
+        cols += types.map { column($0, $0 == "Protector" ? 9 : 6, min: $0 == "Protector" ? 68 : nil) }
         cols += [column("rate", 5), column("speed", 6)]
         return DashTable(cols: cols, rows: rows.map { wave in
             var cells = [span(String(wave.wave), bold: true)]
             cells += types.map { name in span(wave.chances[name].map(percent) ?? "?", wave.chances[name] == 0 ? "muted" : typeColour(name)) }
             cells += [span(wave.spawnRate.map(String.init) ?? "?"), span(wave.speed, "muted")]
             return DashRow(cells: cells, tail: [span("  " + wave.reader, wave.reader == "vote" ? "warn" : "muted")] + marks(wave))
-        }, tailTitle: "  read by")
+        }, tailTitle: "  Read by")
     }
 
     // MARK: One wave's table
@@ -556,11 +578,16 @@ extension CaptureModel {
         let rows = keys.map { key in (key: key, now: moreNow(key)) }
         let over = rows.compactMap { $0.now?.over }.max() ?? 0
         let table = DashBlock(k: "table", table: DashTable(
-            cols: [column("STATS row, as written", 24, right: false), column("now", 14), column(over > 0 ? "last \(over) waves" : "", 15)],
-            rows: rows.map { row in
-                // A row whose heading was off the screenshot has no section to name.
-                DashRow(cells: [span(row.key.hasPrefix("?/") ? String(row.key.dropFirst(2)) : row.key), span(row.now?.text ?? "?", bold: true),
-                                span(row.now?.gained.map { "+" + abbreviated($0) } ?? "", (row.now?.gained ?? 0) > 0 ? "good" : "muted")])
+            cols: [column("section", 22, right: false), column("row, as STATS writes it", 22, right: false), column("now", 14),
+                   column(over > 0 ? "last \(over) waves" : "", 15)],
+            rows: rows.enumerated().map { at, row in
+                // A row is kept as "Section/Row". Its section has a column of its own and is said once, at the first of
+                // its rows: until 2026-12-25 every row was the whole path ("Killed With Effect Active/Amplify Bot").
+                // A row whose heading was off the screenshot ("?/Row") has no section to name.
+                let (section, name) = sectionAndRow(row.key)
+                let above = at > 0 ? sectionAndRow(rows[at - 1].key).section : nil
+                return DashRow(cells: [span(section == above ? "" : section, "muted"), span(name), span(row.now?.text ?? "?", bold: true),
+                                       span(row.now?.gained.map { "+" + abbreviated($0) } ?? "", (row.now?.gained ?? 0) > 0 ? "good" : "muted")])
             }))
         let gains = keys.first { $0.hasSuffix("/Coins Earned") }.map { moreGains($0) } ?? []
         guard gains.count >= 2 else { return [table] }
@@ -602,8 +629,8 @@ extension CaptureModel {
                 return DashRow(cells: [span(visit.wave.map { "W\($0)" } ?? "", colour), span("+\(visit.levels)", colour), span("$" + abbreviated(visit.cost), colour),
                                        span(String(format: "%.0fs", visit.seconds), colour)],
                                tail: [span("  " + visit.why, colour)])
-            }, tailTitle: "  why"))
-        return [.line(head, tally.preset == nil ? "warn" : nil), .line(sums), DashBlock(k: "row", children: [bought, visits], first: 78, minRest: 40)]
+            }, tailTitle: "  Why"))
+        return [.line(headed(head), tally.preset == nil ? "warn" : nil), .line(sums), DashBlock(k: "row", children: [bought, visits], first: 78, minRest: 40)]
     }
 
     /// The gems the run has taken, and the looks made for them.
@@ -614,11 +641,11 @@ extension CaptureModel {
         }
         return [
             .line("◆ +\(gemsGained) gems this run" + (gemsNow.map { " (\($0) now)" } ?? "") + (next.adGemAt.map { " · the next look for the ad gem " + until($0) } ?? ""), "accent"),
-            .line("ad gem: \(gems.adClaims) claimed, +\(gems.adGems) gems, in \(gems.looks) looks · floating gem: \(gems.floatingTaken) tapped, +\(gems.floatingGems) gems, "
+            .line("Ad gem: \(gems.adClaims) claimed, +\(gems.adGems) gems, in \(gems.looks) looks · floating gem: \(gems.floatingTaken) tapped, +\(gems.floatingGems) gems, "
                 + "\(gems.floatingMisses) looks found none"),
             DashBlock(k: "table", table: DashTable(cols: [column("wave", 8, right: false)], rows: gems.recent.reversed().map { entry in
                 DashRow(cells: [span(entry.wave.map { "W\($0)" } ?? "", "muted")], tail: [span(entry.text)])
-            }, tailTitle: "what")),
+            }, tailTitle: "What")),
         ]
     }
 
@@ -632,7 +659,7 @@ extension CaptureModel {
         }
         let index = min(max(0, asked), sections.count - 1)
         return [
-            .text([span("section \(index + 1) of \(sections.count) ( ,  . ): ", "accent"), span(sections[index], bold: true),
+            .text([span("Section \(index + 1) of \(sections.count) ( ,  . ): ", "accent"), span(sections[index], bold: true),
                    span("   pass \(sweepCount) of this battle" + (latestSweep?.wave.map { ", at wave \($0)" } ?? "")
                        + (sweepCount < 2 ? ": a second pass will show what each row gained" : ""), "muted")]),
             DashBlock(k: "table", table: DashTable(
@@ -651,12 +678,12 @@ extension CaptureModel {
         guard !battles.isEmpty else { return [.line("not enough readings yet")] }
         let inHand = battles.count, shown = battle
         return [
-            .text([span(battles.count > 1 ? "battle \(shown) of \(battles.count) is shown" + (shown == inHand ? " (the current battle)" : "") : "one battle so far",
+            .text([span(battles.count > 1 ? "Battle \(shown) of \(battles.count) is shown" + (shown == inHand ? " (the current battle)" : "") : "One battle so far",
                         shown == inHand ? "muted" : "accent"),
                    span(battles.count > 1 ? "   ,  .  pick a battle · Enter opens it · [ ]  the battle before and after · r  the current battle" : "", "muted")]),
             DashBlock(k: "table", table: DashTable(
                 cols: [column("", 2, right: false), column("battle", 7, right: false), column("tier", 5), column("waves", 13), column("read", 7),
-                       column("skipped", 9, min: 150), column("time", 10), column("enemies", 12), column("coins", 11), column("coins/h", 11, min: 100),
+                       column("skipped", 9, min: 150), column("time", 10), column("enemies", 12), column("coins", 11), column("coins / hour", 12, min: 100),
                        column("cells", 9, min: 110), column("gems", 6, min: 120), column("upgrades", 18, min: 150)],
                 rows: battles.reversed().enumerated().map { place, battle in
                     let current = battle.id == inHand, open = battle.id == shown && !current
@@ -669,7 +696,7 @@ extension CaptureModel {
                                            span(battle.upgradeLevels > 0 ? "+\(battle.upgradeLevels) $\(abbreviated(battle.upgradeCost))" : "")],
                                    tail: [span("  " + (battle.endedAt.map { "at wave \($0)" + (battle.endedBy.map { ", \($0)" } ?? "") } ?? (current && !replaying ? "under way" : ""))
                                                + (open ? "  · shown" : ""), battle.endedAt == nil ? "muted" : "warn")])
-                }, tailTitle: "  ended", focus: battles.count > 1 ? pick : nil)),
+                }, tailTitle: "  Ended", focus: battles.count > 1 ? pick : nil)),
         ]
     }
 
@@ -680,7 +707,7 @@ extension CaptureModel {
         guard !battles.isEmpty else { return [.line("not enough readings yet")] }
         let totals = self.totals
         let ended = battles.filter { $0.endedAt != nil }.count
-        func row(_ label: String, _ value: String, _ colour: String? = nil) -> DashRow { DashRow(cells: [span(label, "muted"), span(value, colour, bold: true)]) }
+        func row(_ label: String, _ value: String, _ colour: String? = nil) -> DashRow { DashRow(cells: [span(headed(label), "muted"), span(value, colour, bold: true)]) }
         let none = "not read"
         let run = DashBlock(k: "table", table: DashTable(
             cols: [column("the run so far", 18, right: false), column("", 40, right: false)],
@@ -697,7 +724,7 @@ extension CaptureModel {
                    row("gems", totals.gems > 0 ? "+\(totals.gems)" : "none", "accent"),
                    row("upgrades", totals.upgradeLevels > 0 ? "+\(grouped(Double(totals.upgradeLevels))) levels for $\(abbreviated(totals.upgradeCost))" : "none")]))
         func best(_ label: String, _ found: (battle: Int, value: Double)?, _ mean: Double?, _ text: (Double) -> String) -> DashRow {
-            DashRow(cells: [span(label, "muted"), span(found.map { text($0.value) } ?? "", bold: true), span(found.map { String($0.battle) } ?? "", "accent"),
+            DashRow(cells: [span(headed(label), "muted"), span(found.map { text($0.value) } ?? "", bold: true), span(found.map { String($0.battle) } ?? "", "accent"),
                             span(mean.map(text) ?? "")])
         }
         let count = Double(max(1, totals.battles))
@@ -710,7 +737,7 @@ extension CaptureModel {
                    best("time", totals.longest, totals.seconds / count, clock),
                    best("enemies", totals.bestEnemies, totals.enemiesBattles > 0 ? totals.enemies / Double(totals.enemiesBattles) : nil, abbreviated)]))
         return [
-            .text([span("run ", "muted"), span(runName(folder), bold: true),
+            .text([span("Run ", "muted"), span(runName(folder), bold: true),
                    span("   " + folder.split(separator: "/").suffix(2).joined(separator: "/") + (relaunches > 0 ? " · started again \(relaunches) time\(relaunches == 1 ? "" : "s")" : "")
                        + " · per hour is of real time", "muted")]),
             DashBlock(k: "row", children: [run, battleByBattle], first: 62, minRest: 50),
@@ -755,7 +782,7 @@ extension CaptureModel {
                    span("   ,  .  pick a run · Enter opens it · { }  the run before and after · r  back", "muted")]),
             DashBlock(k: "table", table: DashTable(
                 cols: [column("", 2, right: false), column("run", 13, right: false), column("folders", 8, min: 130), column("tier", 6), column("battles", 8),
-                       column("best wave", 10), column("waves", 9, min: 110), column("time", 10), column("coins", 11), column("coins/h", 11),
+                       column("best wave", 10), column("waves", 9, min: 110), column("time", 10), column("coins", 11), column("coins / hour", 12),
                        column("cells", 9, min: 100), column("gems", 6, min: 120)],
                 rows: runs.enumerated().map { place, run in
                     let totals = run.totals, shown = run.id == known.shown

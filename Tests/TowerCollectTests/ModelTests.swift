@@ -520,7 +520,7 @@ import Testing
         #expect(model.gameSkipped == "179")
         #expect(model.battles.last?.upgradeLevels == 95)
         let text = sent(model, .upgrades)
-        #expect(text.contains("preset Farm") && text.contains("the card preset in use is Farm"))
+        #expect(text.contains("Preset Farm") && text.contains("the card preset in use is Farm"))
         #expect(text.contains("Damage") && text.contains("+95") && text.contains("2016"))
         #expect(text.contains("waiting for: Damage, 132 more"))
         // The top panel says the same in a line.
@@ -554,6 +554,23 @@ import Testing
         model.record(SweepRecord(wave: 40, sections: ["Coins": ["Spotlight": "40.00M", "Orbs": "0"]]))
         // "Snotlight" is no row of Coins; a section no sweep has seen has nothing to be held to.
         #expect(model.moreKeys == ["?/Orbs", "Coins/Spotlight", "Elsewhere/Thing"])
+    }
+
+    @Test func theCoinsRowsNameTheirSectionOnceInAColumnOfItsOwn() {
+        #expect(sectionAndRow("Coins/Coins / Kill").section == "Coins" && sectionAndRow("Coins/Coins / Kill").row == "Coins / Kill")
+        #expect(sectionAndRow("?/Orbs").section == "" && sectionAndRow("?/Orbs").row == "Orbs" && sectionAndRow("Orbs").row == "Orbs")
+        let model = CaptureModel()
+        play(model, waves: 1...40)
+        for index in model.stats.indices {
+            model.stats[index].more = ["Coins/Coins / Kill": "\(index).00K", "Coins/Coins Earned": "\(index).00M", "Killed With Effect Active/Orbs": "\(index) [1.0%]",
+                                       "?/Spotlight": "\(index)"]
+        }
+        let blocks = model.dashView(DashShow(view: DashView.coins.rawValue)).blocks
+        let table = blocks.first?.table ?? blocks.first?.children?.first?.table
+        #expect(table?.cols.prefix(3).map { $0.title } == ["Section", "Row, as STATS writes it", "Now"])
+        // Until 2026-12-25 each row was its whole path ("Killed With Effect Active/Orbs"). A row whose heading was
+        // off the screenshot has no section to name.
+        #expect(table?.rows.map { [$0.cells[0].t, $0.cells[1].t] } == [["", "Spotlight"], ["Coins", "Coins / Kill"], ["", "Coins Earned"], ["Killed With Effect Active", "Orbs"]])
     }
 
     @Test func aSectionIsSetOutAcrossItsPasses() {

@@ -13,8 +13,9 @@ import { plain, plainSpans } from './plain';
 export interface Picking { picked: number; onPick: (row: number) => void }
 
 /// `slicing` is for the Mac app's dashboard, whose graphs by wave can be cut to a range of waves
-/// (Chart.tsx); the phone gives none.
-export function Block({ block, picking, slicing }: { block: DashBlock; picking?: Picking; slicing?: Slicing }) {
+/// (Chart.tsx); the phone gives none. `open` is the Mac app's too: what a phone keeps folded for
+/// want of room (the sections of the STATS list) is open there from the start.
+export function Block({ block, picking, slicing, open }: { block: DashBlock; picking?: Picking; slicing?: Slicing; open?: boolean }) {
   switch (block.k) {
     case 'text': {
       // A line that was only key hints for the terminal is not drawn at all.
@@ -35,14 +36,14 @@ export function Block({ block, picking, slicing }: { block: DashBlock; picking?:
     case 'strip':
       return <Strip block={block} />;
     case 'sections':
-      return <Sections block={block} />;
+      return <Sections block={block} open={open} />;
     case 'cards':
       return <Cards block={block} />;
     case 'row':
       // Side by side where there is room; one under the other on a phone held upright.
       return (
         <div className="block-row">
-          {(block.children ?? []).map((child, index) => <div key={index}><Block block={child} picking={picking} slicing={slicing} /></div>)}
+          {(block.children ?? []).map((child, index) => <div key={index}><Block block={child} picking={picking} slicing={slicing} open={open} /></div>)}
         </div>
       );
     default:
@@ -50,8 +51,8 @@ export function Block({ block, picking, slicing }: { block: DashBlock; picking?:
   }
 }
 
-export function BlockRenderer({ blocks, picking, slicing }: { blocks: DashBlock[]; picking?: Picking; slicing?: Slicing }) {
-  return <div className="blocks">{(blocks ?? []).map((block, index) => <Block key={index} block={block} picking={picking} slicing={slicing} />)}</div>;
+export function BlockRenderer({ blocks, picking, slicing, open }: { blocks: DashBlock[]; picking?: Picking; slicing?: Slicing; open?: boolean }) {
+  return <div className="blocks">{(blocks ?? []).map((block, index) => <Block key={index} block={block} picking={picking} slicing={slicing} open={open} />)}</div>;
 }
 
 /// Whether any of the blocks is a graph by wave, which a range of waves cuts.

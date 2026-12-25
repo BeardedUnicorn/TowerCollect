@@ -349,11 +349,15 @@ button.setting { width: 100%; text-align: left; }
 
 /* Presets */
 .choices { display: flex; flex-direction: column; gap: 6px; }
-/* A preset's perks under the run's controls: the bans, and the ranking by its number. */
-.perk-list { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2); }
-.perk-list b { color: var(--text-2); font-weight: 600; }
-.perk-list ul, .perk-list ol { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; }
-.perk-list li { overflow-wrap: anywhere; }
+/* A preset's perks under the run's controls: the bans, and the ranking by its number. (Not "perk-list": that is the
+   list the Mac's preset editor ranks perks in, and with one name each was drawn by the other's rules.) */
+.preset-perks { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2); }
+.preset-perks b { color: var(--text-2); font-weight: 600; }
+.preset-perks ul, .preset-perks ol { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; }
+.preset-perks li { overflow-wrap: anywhere; }
+/* (The bans have a mark each, as the ranking has its numbers: set in with none, they read as a paragraph.) */
+.preset-perks ul { list-style: disc; }
+.preset-perks li::marker { color: var(--text-3); }
 .choices button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface-2);
   font: 500 var(--fs-3) var(--ui); text-align: left; }
 .choices button > i { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--text-3); flex: none; display: grid; place-items: center; }

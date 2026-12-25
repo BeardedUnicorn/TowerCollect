@@ -79,9 +79,9 @@ func perksBlocks(_ export: GameExport?, tournament: Bool, perks: PerkCatalog?) -
                                span(picked, "muted"), span(type.word, type.colour)],
                        tail: [span(perk?.name ?? "perk \(pick.perk)", type.colour)])
     }
-    out.append(DashBlock(k: "table", table: DashTable(cols: [DashColumn(title: "#", w: 4, right: true), DashColumn(title: "wave", w: 8),
-                                                              DashColumn(title: "picked", w: 8, right: true), DashColumn(title: "type", w: 17)],
-                                                       rows: rows, tailTitle: "perk")))
+    out.append(DashBlock(k: "table", table: DashTable(cols: [DashColumn(title: "#", w: 4, right: true), DashColumn(title: "Wave", w: 8),
+                                                              DashColumn(title: "Picked", w: 8, right: true), DashColumn(title: "Type", w: 17)],
+                                                       rows: rows, tailTitle: "Perk")))
     return out
 }
 

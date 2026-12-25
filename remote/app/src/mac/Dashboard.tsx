@@ -12,7 +12,7 @@
 import { NextUp } from '../screens/Queue';
 import { RunDoes } from '../screens/RunDoes';
 import { plansOf } from '../plans';
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { Fragment, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { DashShow, DashStatus, DashViewFrame, DashViewName, RunSummary } from '@towercollect/protocol';
 import { BlockRenderer, hasGraphByWave } from '../blocks/BlockRenderer';
 import { Spans } from '../blocks/Spans';
@@ -55,10 +55,13 @@ const keysHelp = (groups: number): Array<[string, string]> => [
 ];
 
 /// What the last waves' terse headings mean, said on hover.
+/// (A tool built before 2026-12-25 heads two of them "skip" and "secs".)
 const waveHints: Record<string, string> = {
+  skipped: 'Waves the game or the tool passed over before this one',
   skip: 'Waves the game or the tool passed over before this one',
   added: 'Enemies this wave added to the total (STATS: Total Enemies)',
   coins: 'Coins as they stood at this wave',
+  seconds: 'The seconds the wave took',
   secs: 'The seconds the wave took',
   rate: 'The spawn rate the wave was read at',
   'read by': 'How WAVE INFO and STATS were read: by glyph (matched against drawings the tool has learned), or by a vote of text-recognition passes',
@@ -98,6 +101,12 @@ export function thousands(text: string): string {
 /// terminal's status line ("how each wave was read").
 export function capital(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/// A chance as a number, from the tool's words for it ("52%", "0.5%"); null for one not read ("?").
+export function shareOf(text: string): number | null {
+  const found = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(text);
+  return found ? Number(found[1]) : null;
 }
 
 /// What is wrong with the capture, in a sentence; null when nothing is.
@@ -255,9 +264,12 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       </div>
       {status.collect != null && (
         <div className={waiting('setCollection') ? 'busy' : ''} title={status.collectWhy ? undefined : status.collect === 'lean' ? 'Lean now: a full film every so many waves' : 'Every wave is filmed'}>
-          <Setting label="Film every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'Lean now: a full film every so many waves' : undefined)}>
+          <Setting label="Film every wave">
             <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
           </Setting>
+          {/* (Why it films as it does is a sentence or two, the tool's own. Under the row it has the card's width:
+              beside the switch it was three short lines, and the switch stood out of line with the one above.) */}
+          {(status.collectWhy || status.collect === 'lean') && <p className="note mac-setting-why">{status.collectWhy || 'Lean now: a full film every so many waves'}</p>}
         </div>
       )}
       <RunDoes />
@@ -283,6 +295,9 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
 
 /// The wave in hand, in the side column's width: the chances; the short facts two to a row; the
 /// run's own lines, each under its name; and the tool's notes.
+/// The chances are one bar, cut by them, over their names and figures (since 2026-12-25). Until then each was a
+/// tile, four to a row: a fifth (Protector, from the tier it comes at) stood alone under them at half the width.
+/// The bar is drawn where every chance was read; the names and figures are there either way.
 export function ThisWave({ panels, live }: {
   panels: NonNullable<MacData['frames']['panels']>;
   /// The capture is running and this is its wave: otherwise it is the last wave that was read,
@@ -299,15 +314,18 @@ export function ThisWave({ panels, live }: {
   pairs.push(['Skips', skipWords(wave.skips), 'whole']);
   const lines = (wave.lines ?? []).map((line) => ({ label: capital(line.label), said: plainSpans(line.facts) })).filter((line) => line.said.length > 0 && (live || line.label !== 'Next'));
   const notes = (panels.notes ?? []).map(plain).filter((note) => note !== '');
+  const shares = (wave.chances ?? []).map((chance) => shareOf(chance.text));
+  const mixed = shares.length > 0 && shares.every((share) => share != null) && shares.some((share) => share! > 0);
   return (
     <section className="card mac-wave">
       <header><h3>{live ? 'This wave' : 'The last wave read'}</h3>{panels.modeNote && <span className="aside" title={panels.modeNote}>{modeWords(panels.modeNote)}</span>}</header>
       {none && <p className="note">{live ? 'Not read yet: the first wave read fills this in.' : 'No wave of it was read.'}</p>}
       {!none && (wave.chances ?? []).length > 0 && (
         <div className="chances">
+          {mixed && <div className="mix" aria-hidden="true">{wave.chances.map((chance, at) => shares[at]! > 0 && <i key={chance.name} style={{ flexGrow: shares[at]!, background: enemyColour(chance.name) }} />)}</div>}
           {wave.chances.map((chance) => (
             <span key={chance.name} className={(chance.lit ? 'lit ' : '') + (chance.zero ? 'zero' : '')}>
-              <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text.trim() === '?' ? '–' : chance.text}
+              <em><i className="dot" style={{ background: enemyColour(chance.name) }} />{chance.name}</em>{chance.text.trim() === '?' ? '–' : chance.text.trim()}
             </span>
           ))}
         </div>
@@ -318,13 +336,14 @@ export function ThisWave({ panels, live }: {
       {lines.length > 0 && (
         <dl className="mac-lines">
           {lines.map((line) => (
-            <div key={line.label}><dt>{line.label}</dt><dd>{line.said.map((fact, at) => <span key={at}>{at > 0 && <span className="fact-gap"> · </span>}<Spans spans={[fact]} /></span>)}</dd></div>
+            // A fact goes to the next line whole, and the dot between two stays with the one before it: no line begins with a dot.
+            <div key={line.label}><dt>{line.label}</dt><dd>{line.said.map((fact, at) => <Fragment key={at}><span className="fact"><Spans spans={[fact]} />{at < line.said.length - 1 && <span className="fact-gap"> ·</span>}</span>{' '}</Fragment>)}</dd></div>
           ))}
         </dl>
       )}
       {notes.length > 0 && (
         <details className="mac-notes">
-          <summary>{notes.length === 1 ? '1 note from the tool' : `${notes.length} notes from the tool`}</summary>
+          <summary><Chevron />{notes.length === 1 ? '1 note from the tool' : `${notes.length} notes from the tool`}</summary>
           {notes.map((note, index) => <p key={index} className="note">{note}</p>)}
         </details>
       )}
@@ -513,7 +532,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown, overview }: {
               </dl>
             </div>
           ) : frame && words ? <EmptyState title={capital(inner[shown.capture] ?? current?.long ?? 'Nothing here')}>{words.map(capital).join(' ')}</EmptyState>
-            : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} slicing={slicing} />
+            : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} slicing={slicing} open />
             : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
         </div>}
         {ui.detail >= 0 && (

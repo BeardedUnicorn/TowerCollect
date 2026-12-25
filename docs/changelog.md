@@ -11,6 +11,15 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "The Mac app".** Until 2026-12-25 the run's controls gave the upgrade preset by its name alone, on the Mac
   and on the phone: why it was the one in use, which perks it bans and ranks, and whether the tool had set them, were only in the log
   and in the `upgradePreset` and `perksSet` events.
+- **[dashboard.md](dashboard.md), the tables and THIS WAVE.** Until 2026-12-25 the tables' headings, their rows' names and the views'
+  first lines were as the terminal dashboard had them, in lower case and cut short: "wave skip added Basic Fast Tank Rngd coins
+  secs rate", "coins/h", "the run so far", "battles", "preset Farm · …", "one battle so far". LAST WAVES had the columns for what a
+  wave added whatever the rows held, so a lean capture (the Tier 7 farm of 2026-12-24) showed five of its ten columns empty in
+  every row. A row of the Coins view was its whole path ("Killed With Effect Active/Amplify Bot"). In the Mac app each chance of
+  THIS WAVE was a tile, four to a row, and a fifth (Protector) stood alone under them; a line of the run's facts could begin
+  with the dot between two of them; why every wave is filmed stood in three short lines beside its switch; an event's wave had
+  48 points and "Wave 1,978" broke in two in every row; and Battle stats opened its first section alone, in a grid whose rows
+  left a hole beside the one that was open.
 
 ## 2026-12-24
 

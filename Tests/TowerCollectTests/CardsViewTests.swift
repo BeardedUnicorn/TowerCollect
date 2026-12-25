@@ -86,7 +86,7 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
         // Damage the second time is its second pick of the five a battle allows; a perk not in the catalog says nothing.
         #expect(table.rows.map { $0.cells[2].t } == ["1 of 3", "1 of 5", "1 of 1", "2 of 5", ""])
         #expect(table.rows.map { $0.cells[3].t } == ["Standard", "Standard", "Trade-off", "Standard", ""])
-        #expect(table.rows[2].tail?.first?.c == "warn" && table.cols.map(\.title) == ["#", "wave", "picked", "type"])
+        #expect(table.rows[2].tail?.first?.c == "warn" && table.cols.map(\.title) == ["#", "Wave", "Picked", "Type"])
     }
 
     @Test func eachEmptyCaseSaysWhy() {

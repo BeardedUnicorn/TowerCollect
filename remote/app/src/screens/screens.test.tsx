@@ -196,10 +196,10 @@ test('under Upgrades the run says why its preset, and the perks that preset is p
   expect(row()).toContain('1 banned, 2 ranked');
   expect(row()).toContain('Set as the preset has them');
   // Closed, the lists are not drawn; open, the ranking is in the preset's order.
-  expect(document.querySelector('.perk-list')).toBeNull();
+  expect(document.querySelector('.preset-perks')).toBeNull();
   unfold(/^Perks/);
-  expect([...document.querySelectorAll('.perk-list ul li')].map((each) => each.textContent)).toEqual(['x1.80 Coins, but Tower Max Health -70%']);
-  expect([...document.querySelectorAll('.perk-list ol li')].map((each) => each.textContent)).toEqual(['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses']);
+  expect([...document.querySelectorAll('.preset-perks ul li')].map((each) => each.textContent)).toEqual(['x1.80 Coins, but Tower Max Health -70%']);
+  expect([...document.querySelectorAll('.preset-perks ol li')].map((each) => each.textContent)).toEqual(['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses']);
   farm.unmount();
 
   // What could not all be set is said with its reason.

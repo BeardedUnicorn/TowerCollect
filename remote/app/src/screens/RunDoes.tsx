@@ -46,13 +46,13 @@ export function RunDoes() {
           hint={!perks ? `${inUse} names no perks` : set ? (set.done ? 'Set as the preset has them' : `Not all set: ${set.why ?? 'they could not be set'}`) : 'Not set by the tool in this run'}>
           {!perks && <p className="note">An upgrade preset may say which perks are never offered and the order Auto Pick takes them in. This one does not, so the game's are left as they are.</p>}
           {ban.length > 0 && (
-            <div className="perk-list">
+            <div className="preset-perks">
               <b>Never offered</b>
               <ul>{ban.map((name) => <li key={name}>{name}</li>)}</ul>
             </div>
           )}
           {rank.length > 0 && (
-            <div className="perk-list">
+            <div className="preset-perks">
               <b>Auto Pick takes, in order</b>
               <ol>{rank.map((name) => <li key={name}>{name}</li>)}</ol>
             </div>

@@ -40,6 +40,16 @@ describe('the kept stream of frames', () => {
     for (const view of frames.views) for (const block of everyBlock(view.blocks)) expect(kinds.has(block.k)).toBe(true);
   });
 
+  it('opens the first section of STATS alone, and every one of them where it is told to', () => {
+    const sections = frames.views.flatMap((view) => everyBlock(view.blocks)).find((block) => block.k === 'sections');
+    expect((sections?.sections ?? []).length).toBeGreaterThan(1);
+    const open = (container: HTMLElement) => container.querySelectorAll('.section .fold.open').length;
+    // A phone has the room for one; the Mac's window for the list.
+    expect(open(render(<BlockRenderer blocks={[sections!]} />).container)).toBe(1);
+    cleanup();
+    expect(open(render(<BlockRenderer blocks={[sections!]} open />).container)).toBe(sections!.sections!.length);
+  });
+
   for (const view of frames.views) {
     it(`draws view ${view.show.view}, graph ${view.show.capture}`, () => {
       const { container } = render(<BlockRenderer blocks={view.blocks} picking={{ picked: 0, onPick: () => {} }} />);

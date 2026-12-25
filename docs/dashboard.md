@@ -28,7 +28,11 @@ that program and is no more.
   header, with what happens next and See the log. While an earlier battle or another run is being
   shown it says which, where the capture has got to meanwhile, and that `r` goes back.
 - **THIS WAVE:** three lines on the wave (the ordinary chances, lit when one changes; elites,
-  fleets and boss; speed, spawn rate, skips, active enemies) and three on the run:
+  fleets and boss; speed, spawn rate, skips, active enemies) and three on the run. In the Mac app the chances are one bar cut by
+  them, in the enemies' colours, over each kind's name and figure, three to a line (since 2026-12-25; the bar is drawn where every
+  chance was read). A fact of the run's lines goes to the next line whole, and what the tool says of why every wave is filmed or
+  not stands under that switch, at the column's width, as the reasons under Upgrades and Perks do under theirs
+  ([remote.md](remote.md)). The three lines on the run:
   - `next`: when the next ad gem and export from the game fall due (every wave's STATS is filmed,
     so no sweep is waited for);
   - `waves`: how many the battle has read, how many the game skipped (with its own count from
@@ -62,7 +66,7 @@ that program and is no more.
   - **Coins:** the rows of STATS that are read with every count (`statsMore`: where each wave's
     film stops for Total Enemies, the rows of Killed With Effect Active above it, and now and then
     Coins Earned below it), each as written and with what it gained over the last fifty readings, beside the coins
-    earned per wave. The rows are whatever the run kept (`statsMore`): none is named in the code.
+    earned per wave. A row's section has a column of its own and is said once, at the first of its rows (since 2026-12-25). The rows are whatever the run kept (`statsMore`): none is named in the code.
     A name the sweeps of the whole list do not have is a misreading and is left out. A figure the
     game abbreviates moves in steps of its last digit, so a wave's gain is no finer than that.
   - **Upgrades:** the preset in use and why, the cash, what the list waits for, each upgrade
@@ -72,7 +76,8 @@ that program and is no more.
   - **Battle stats:** every section of the STATS list as the last pass through it read them
     (`stats-sections.jsonl`), in columns; `,` and `.` turn the pages. A row's name that most
     passes do not have is a misreading and is left out, and a figure in none of the forms the
-    list writes is lit.
+    list writes is lit. In the Mac app every section is open from the start and they go down columns, each as tall as its
+    rows (since 2026-12-25); the phone opens the first, and the others as they are tapped.
   - **Between passes:** one section (`,` `.` choose it) with each row as first read, at the pass
     before and now, what it gained between those two, and that gain per hour.
   - **Run totals:** what the run's battles come to: battles and how many ended, waves reached
@@ -106,7 +111,10 @@ that program and is no more.
   a battle's end and what ended it. LAST WAVES has, for each wave, the wave numbers skipped
   before it, what it added in all and by type, the coins it earned, its seconds and its spawn
   rate (the chances stand for hundreds of waves at a time, and are in THIS WAVE and the Wave Info
-  views; a capture under `--no-stats` has only the chances, and shows those). It marks a stale
+  views; a capture under `--no-stats` has only the chances, and shows those). What a wave added has its columns only where a
+  row shown has it (since 2026-12-25): a lean capture, which counts every fiftieth wave, has none. In the Mac app an event's wave
+  is in a column as wide as the longest of them. A table's headings, its rows' names and a view's first line begin with a
+  capital and are written out (since 2026-12-25: "Seconds", "Ranged", "Coins / hour"). It marks a stale
   panel. The log's wave lines write the chances when they change and every twenty-fifth line,
   and "chances as before" between.
 

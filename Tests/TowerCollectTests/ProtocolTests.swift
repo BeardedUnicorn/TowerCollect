@@ -112,7 +112,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
     @Test func theRunsViewsSetItsBattlesSideBySide() {
         let model = fixtureModel()
         let totals = sent(model, .runTotals)
-        #expect(totals.contains("2 (1 ended)") && totals.contains("546.02M") && totals.contains("battle by battle"))
+        #expect(totals.contains("2 (1 ended)") && totals.contains("546.02M") && totals.contains("Battle by battle") && totals.contains("Waves reached"))
         let battles = model.dashView(DashShow(view: DashView.battles.rawValue, pick: 1))
         // The newest battle is the first row; the row picked is marked and kept in sight.
         let table = battles.blocks.last?.table
@@ -147,7 +147,40 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
         play(model, waves: 1...30, withStats: false)
         #expect(model.dashStatus().defaultView == DashView.chances.rawValue)
         // Its last waves are the chances, which is all it has.
-        #expect(model.dashPanels().lastWaves.cols.map { $0.title } == ["wave", "Basic", "Fast", "Tank", "Rngd", "rate", "speed"])
+        #expect(model.dashPanels().lastWaves.cols.map { $0.title } == ["Wave", "Basic", "Fast", "Tank", "Ranged", "Rate", "Speed"])
+    }
+
+    @Test func theLastWavesLeaveOutTheColumnsNoRowHasAFigureFor() {
+        // A lean capture reads every fiftieth wave: what one wave added is known of none of the rows shown, and
+        // the columns for it stood empty in every row (the Tier 7 farm of 2026-12-24).
+        let lean = CaptureModel()
+        for wave in stride(from: 50, through: 600, by: 50) { play(lean, waves: wave...wave) }
+        let table = lean.dashPanels().lastWaves
+        #expect(table.cols.map { $0.title } == ["Wave", "Skipped", "Coins", "Seconds", "Rate"])
+        #expect(table.rows.count == 12 && table.rows.allSatisfy { $0.cells.count == table.cols.count })
+        // Read wave by wave, each row has what it added, in all and by type.
+        let every = CaptureModel()
+        play(every, waves: 1...30)
+        let whole = every.dashPanels().lastWaves
+        #expect(whole.cols.map { $0.title } == ["Wave", "Skipped", "Added", "Basic", "Fast", "Tank", "Ranged", "Coins", "Seconds", "Rate"])
+        #expect(whole.rows.allSatisfy { $0.cells.count == whole.cols.count } && whole.rows.contains { $0.cells[2].t == "+40" })
+    }
+
+    @Test func aHeadingBeginsWithACapitalWhateverSpacesStandBeforeIt() {
+        #expect(headed("coins / hour") == "Coins / hour" && headed("  read by") == "  Read by" && headed("STATS row") == "STATS row")
+        #expect(headed("12 runs") == "12 runs" && headed("") == "" && headed("  ") == "  ")
+        // Every view's tables are headed so, and none has the terminal's short names.
+        let model = fixtureModel()
+        for view in DashView.allCases {
+            let line = sent(model, view)
+            #expect(!line.contains("Rngd") && !line.contains("coins/h") && !line.contains("\"secs\""), "\(view)")
+        }
+        func tables(_ blocks: [DashBlock]) -> [DashTable] { blocks.flatMap { [$0.table].compactMap { $0 } + tables($0.children ?? []) } }
+        for view in DashView.allCases {
+            for table in tables(model.dashView(DashShow(view: view.rawValue)).blocks) {
+                for title in table.cols.map({ $0.title }) + [table.tailTitle ?? ""] { #expect(title == headed(title), "\(view): \(title)") }
+            }
+        }
     }
 
     @Test func thePanelsCarryTheTotalsAndTheBattleSoFar() {
