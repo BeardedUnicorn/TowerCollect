@@ -464,6 +464,11 @@ func runStats() -> Never {
         }
         guard let why = findTheWayBack() else { return false }
         sayCardSwapAtTheEnd()
+        // What was asked as the battle fell is taken before what comes next is decided (`DriverMoment.battleOver`).
+        // Not after a tournament's battle, whose farm is put back by what was kept of it, nor one that was left.
+        if !(driver.screenSeen == .battleEnded && driver.tournament.isTournament), driver.battleLeftSince == nil {
+            doDriverCommands(at: .battleOver)
+        }
         if driver.screenSeen == .battleEnded, driver.tournament.isTournament {
             // A tournament the tool entered from a farm: its box is closed by OK (its rank recorded
             // first), and the farm started again; so is one entered from the main menu, with

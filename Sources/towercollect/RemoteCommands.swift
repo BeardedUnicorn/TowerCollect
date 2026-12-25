@@ -40,14 +40,24 @@ func queueDriverCommand(_ command: DriverCommand) {
     waitingCommands.withLock { $0.append(command) }
 }
 
-/// The commands waiting, in the order they came, and none left behind.
-func takeDriverCommands() -> [DriverCommand] {
+/// The commands waiting, in the order they came, and none left behind. With `only`, those of these names alone:
+/// the rest wait for the next moment.
+func takeDriverCommands(only names: Set<String>? = nil) -> [DriverCommand] {
     waitingCommands.withLock { waiting in
-        let all = waiting
-        waiting = []
-        return all
+        guard let names = names else {
+            let all = waiting
+            waiting = []
+            return all
+        }
+        let taken = waiting.filter { names.contains($0.name) }
+        waiting.removeAll { names.contains($0.name) }
+        return taken
     }
 }
+
+/// What is taken between a battle's end and the start of the next (`DriverMoment.battleOver`): what says which
+/// battle comes, and whether one does. Nothing that taps: the box of a battle that is over is on the screen.
+let commandsAtBattleOver: Set<String> = ["start", "startRun", "setAutoRestart"]
 
 /// Where the capture thread is when it takes its commands.
 enum DriverMoment: Sendable {
@@ -57,6 +67,10 @@ enum DriverMoment: Sendable {
     case playerPause
     /// At the start, with no battle showing yet.
     case waitingForBattle
+    /// A battle has just ended, and what comes after it is about to be decided (since 2026-12-24). Until then
+    /// nothing was taken from here to after RETRY: a start asked for as the battle fell, or auto-restart turned
+    /// off, came a whole battle late.
+    case battleOver
 }
 
 /// What became of a command: whether it was done, and what to say of it.
@@ -126,7 +140,7 @@ func endForStartIfAsked(at moment: DriverMoment) {
 
 /// On the capture thread: does the commands that are waiting, and answers each.
 func doDriverCommands(at moment: DriverMoment) {
-    for command in takeDriverCommands() {
+    for command in takeDriverCommands(only: moment == .battleOver ? commandsAtBattleOver : nil) {
         let id = command.id
         if let late = command.tooLate() {
             let why = "The command waited too long for the capture to come to it (\(Int(late.rounded())) s past its time). Nothing was done"
@@ -202,6 +216,9 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         case .playerPause:
             // The game stands at x0.0 for the player: it is set going at the new speed when carried on.
             return .did("The game goes at x\(speed) when the capture continues")
+        case .battleOver:
+            // (Not taken at this moment, `commandsAtBattleOver`: said for a caller that hands it one all the same.)
+            return .failed("The battle has ended")
         case .battle:
             switch setSpeed(speed, must: false) {
             case .reached:
@@ -406,7 +423,9 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         options.tier = tier
         return .did("Starting a \(what) from the main menu")
     }
-    let now = args.when == "now"
+    // (With the battle over there is none to end: the one asked for is what comes, by HOME and the main menu.)
+    let over = moment == .battleOver
+    let now = args.when == "now" && !over
     if now, driver.tournament.isTournament { return .failed("The current battle is a tournament's: ending it is yours to do. Start the next battle after it instead") }
     guard !options.noSetup else { return .failed(noSetUpText) }
     if now {
@@ -425,7 +444,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     if now { return .did("The battle is ended: starting a \(what) from the main menu") }
     if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: options.dissonant) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
-    return .did("A \(what) is started when the current battle ends")
+    return .did(over ? "The battle has ended: a \(what) is started from the main menu" : "A \(what) is started when the current battle ends")
 }
 
 /// The game's speed, as a start asks for it: the run's at once, or the next battle's.
@@ -477,7 +496,8 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     }
     guard !driver.tournament.isTournament else { return .failed("The current battle is a tournament's already") }
     guard !options.noSetup else { return .failed(noSetUpText) }
-    let now = args.when == "now"
+    let over = moment == .battleOver
+    let now = args.when == "now" && !over
     if now {
         // Nothing is ended for a tournament the battery would hold back. (Asked for after this
         // battle, it is looked at when that ends: the Mac may be plugged in by then.)
@@ -494,5 +514,5 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     driver.endForStart = false
     if now { return .did("The battle is ended: entering the tournament, and the farm after it") }
     recordEvent("startQueued", ["kind": "tournament", "when": "next", "ticketGems": gems])
-    return .did("The tournament is entered when the current battle ends, and the farm is started again after it")
+    return .did(over ? "The battle has ended: the tournament is entered, and the farm is started again after it" : "The tournament is entered when the current battle ends, and the farm is started again after it")
 }

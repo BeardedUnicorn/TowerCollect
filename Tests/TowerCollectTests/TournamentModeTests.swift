@@ -237,6 +237,30 @@ extension SharedStateTests {
             }
         }
 
+        /// Asked as the battle fell: taken before RETRY, so that it is the battle that comes, and not one after it.
+        @Test func whatSaysWhichBattleComesIsTakenBetweenABattlesEndAndTheNext() {
+            putBackAfter {
+                driver.tournament = TournamentWatch()
+                (options.stats, options.autoRestart, driver.nextTier) = (true, true, nil)
+                _ = takeDriverCommands()
+                var start = RemoteArgs(kind: "battle", when: "now")
+                (start.tier, start.speed) = (12, 4)
+                var off = RemoteArgs()
+                off.on = false
+                var speed = RemoteArgs()
+                speed.speed = 3
+                queueDriverCommand(DriverCommand(id: nil, name: "setSpeed", args: speed))
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: start))
+                queueDriverCommand(DriverCommand(id: nil, name: "setAutoRestart", args: off))
+                doDriverCommands(at: .battleOver)
+                // Nothing is ended for it (there is no battle), and it comes by the main menu with its speed.
+                #expect(driver.nextTier == 12 && driver.nextSpeed == 4 && !options.autoRestart)
+                #expect(nextBattleComes(autoRestart: options.autoRestart))
+                // What taps the game waits for a battle to tap in.
+                #expect(takeDriverCommands().map(\.name) == ["setSpeed"])
+            }
+        }
+
         /// A start's speed is the battle's it asks for: the one in hand goes on at its own.
         @Test func aSpeedAskedForWithABattleToComeWaitsForIt() {
             let (chosen, phone) = (chosenGameSpeed, speedChosenByPhone)
