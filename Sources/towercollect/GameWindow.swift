@@ -825,6 +825,15 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     var boxesClosed = 0
     var asked: String { options.tournament ? "usual" : options.dissonant ?? "usual" }
     let giveUp = Date().addingTimeInterval(600)
+    /// A battle found in hand, with one asked for (--auto-start --tier, a Dissonant run, a tournament): the one
+    /// asked for comes after it, or ends it (`queueAskedBattle`).
+    func queueBehindTheBattleFound() {
+        guard options.autoStart, options.tier != nil || options.tournament || (!waiting && kind == .unknown && options.dissonant != nil) else { return }
+        // (A start after a crash, of a run that had started the battle asked for: this is
+        // that battle or one after it, and nothing is queued behind it. A tournament still
+        // asked for was not entered: `optionsOnRelaunch` takes out one that was.)
+        if options.askedBattleDone, !options.tournament { options.tier = nil } else { queueAskedBattle(found: !waiting) }
+    }
     while Date() < giveUp, !stopRequested {
         // (Waiting for a battle is going on, not being stuck: the agent's watch is told so.)
         stampAlive()
@@ -846,12 +855,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // was taken for a battle found in hand, with the farm's next run to come after it.)
             // (Waited for, only a start not taken yet: one that came in the moment after BATTLE was
             // tapped was lost, and its tier left behind. It comes after this battle.)
-            if options.autoStart, options.tier != nil || options.tournament || (!waiting && kind == .unknown && options.dissonant != nil) {
-                // (A start after a crash, of a run that had started the battle asked for: this is
-                // that battle or one after it, and nothing is queued behind it. A tournament still
-                // asked for was not entered: `optionsOnRelaunch` takes out one that was.)
-                if options.askedBattleDone, !options.tournament { options.tier = nil } else { queueAskedBattle(found: !waiting) }
-            }
+            queueBehindTheBattleFound()
             // --keep-speed: the game is put back to the speed it was found at.
             if options.keepSpeed { keepFoundSpeed(speed.value) }
             // The clicks are sent, and then the speed is read again: a battle the script has
@@ -997,12 +1001,15 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // No speed control. If the modal is open it is only hidden, and the set-up will close
             // the modal and pause. Otherwise no battle is showing yet: wait for one, so the script
             // can be launched first and the battle paused the moment it starts.
+            // Either way a battle is in hand, and one asked for comes after it. (Until 2026-12-24 it was queued only
+            // where the speed control showed: a capture started over a battle left with its modal open, as a
+            // capture that is stopped leaves it, recorded that battle and never started the one asked for.)
             let words = recognise(image)
-            if words.contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { return }
+            if words.contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { queueBehindTheBattleFound(); return }
             // So is it under a pop-up of the battle's (an upgrade's info, the perks, the heat): the
             // set-up reads it, closes it and pauses. (Not ROUND STATS: that is over a battle's end.)
             // Nor the heat a tournament shows before its battle, which none has started behind.
-            if tournamentStartButton(in: words) == nil, knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { return }
+            if tournamentStartButton(in: words) == nil, knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { queueBehindTheBattleFound(); return }
             waiting = true
             // (Two lines since 2026-12-24: the news is for the apps too, the key for the terminal alone, `LogLine.terminalOnly`.)
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once.", .bold, .yellow))

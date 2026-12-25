@@ -589,6 +589,27 @@ extension SharedStateTests {
         #expect(first { _ in }?.purpose == .retry)
     }
 
+    // The speed control is under the modal a stopped capture leaves open, or under a pop-up: no less a battle in hand.
+    @Test func aBattleFoundUnderItsModalOrAPopUpHasTheOneAskedForQueuedBehindIt() {
+        let (was, next, gems, end) = (options, driver.nextTier, driver.nextTournament, driver.endForStart)
+        defer { (options, driver.nextTier, driver.nextTournament, driver.endForStart) = (was, next, gems, end); recogniser.replace() }
+        let modal = look([("Tier 7 - Wave 1204", 0.5, 0.2), ("STATS", 0.3, 0.26), ("WAVE INFO", 0.7, 0.26)])
+        recogniser.replace { _, _, _, _ in modal.words }
+        func found(_ asked: (inout Options) -> Void) -> [TapRecord] {
+            var given = Options()
+            (given.autoStart, given.stats) = (true, true)
+            asked(&given)
+            options = given
+            (driver.nextTier, driver.nextTournament, driver.endForStart) = (nil, nil, false)
+            return withScriptedGame([modal], answering: true) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }.taps
+        }
+        #expect(found { $0.tier = 11 }.isEmpty && driver.nextTier == 11 && options.tier == nil && !driver.endForStart)
+        #expect(found { ($0.tier, $0.startWhen) = (11, "now") }.isEmpty && driver.nextTier == 11 && driver.endForStart)
+        #expect(found { ($0.tournament, $0.ticketGems) = (true, 40) }.isEmpty && driver.nextTournament == 40 && !options.tournament)
+        // With none asked for, nothing is queued.
+        #expect(found { _ in }.isEmpty && driver.nextTier == nil && driver.nextTournament == nil)
+    }
+
     @Test func whatOnlyTheMainMenuStartsIsKnownFromTheOptions() {
         func asked(_ set: (inout Options) -> Void) -> Bool { var given = Options(); given.autoStart = true; set(&given); return battleAskedForByTheMenu(given) }
         #expect(asked { $0.tier = 11 } && asked { $0.dissonant = "attack" } && asked { $0.tournament = true })
