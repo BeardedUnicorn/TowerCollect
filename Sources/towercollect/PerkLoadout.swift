@@ -387,7 +387,7 @@ private func setRanking(_ names: [String], _ catalog: PerkCatalog, _ result: ino
 func setPerks(_ set: PerkSet, catalog: PerkCatalog) -> PerkLoadout {
     var result = PerkLoadout()
     guard let menu = look(), menu.screen == .mainMenu, battleButton(in: menu.words) != nil else {
-        result.why = "the main menu with no battle in hand is not showing"
+        result.why = "the main menu is not showing with no battle waiting to be resumed"
         return result
     }
     tap(pointIn(menu.window, fx: PerksBox.button.across, fy: PerksBox.button.down), wait: 1.0, purpose: .info)
@@ -419,7 +419,7 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
     guard let set = preset.perks else { return nil }
     let catalog: PerkCatalog
     do { catalog = try loadPerkCatalog() } catch {
-        print(timePrefix(stamp()) + warning("perks: not set for \(preset.name): \(error)"))
+        print(timePrefix(stamp()) + warning("Perks: not set for \(preset.name): \(error)"))
         return PerkLoadout(why: "\(error)")
     }
     let began = Date()
@@ -431,13 +431,13 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
     let changed = [result.out.isEmpty ? nil : "let back: \(result.out.joined(separator: ", "))", result.put.isEmpty ? nil : "banned: \(result.put.joined(separator: ", "))",
                    result.moved.isEmpty ? nil : "moved: \(result.moved.joined(separator: ", "))"].compactMap { $0 }
     if result.done {
-        print(timePrefix(stamp()) + paint("perks: set for \(preset.name)" + (changed.isEmpty ? ", as they were" : " (\(changed.joined(separator: "; ")))"), .cyan)
+        print(timePrefix(stamp()) + paint("Perks: set for \(preset.name)" + (changed.isEmpty ? ", as they were" : " (\(changed.joined(separator: "; ")))"), .cyan)
               + (result.missing.isEmpty ? "" : paint("; not on the game's list: \(result.missing.joined(separator: ", "))", .dim)))
         if !set.rank.isEmpty, findGameExport().flatMap(readGameExport)?.perkChoices?.autoPick == false {
-            print(timePrefix(stamp()) + warning("perks: Auto Pick Perks was off in the last battle: the ranking does nothing until it is on."))
+            print(timePrefix(stamp()) + warning("Perks: Auto Pick Perks was off in the last battle: the ranking does nothing until it is on."))
         }
     } else {
-        print(timePrefix(stamp()) + warning("perks: not all as \(preset.name) has them: \(result.why ?? "they could not be set")" + (changed.isEmpty ? "" : " (\(changed.joined(separator: "; ")))") + "."))
+        print(timePrefix(stamp()) + warning("Perks: not all as \(preset.name) has them: \(result.why ?? "they could not be set")" + (changed.isEmpty ? "" : " (\(changed.joined(separator: "; ")))") + "."))
     }
     return result
 }
@@ -458,7 +458,7 @@ private func perksPreset(dissonant kind: String?) -> (preset: UpgradePreset?, mo
     let inUse = cards.look.map { seen in cardPresetButtons(in: seen.words).filter { cardPresetChosen($0, in: seen.image) } } ?? []
     _ = goToHomeTab(.battle)
     guard inUse.count == 1 else {
-        print(timePrefix(stamp()) + warning("perks: left as they are: the card preset in use could not be read, and with it which preset the battle is for"))
+        print(timePrefix(stamp()) + warning("Perks: left as they are: the card preset in use could not be read, and with it which preset the battle is for"))
         return (nil, true)
     }
     return (choosePreset(asked, from: presets, cardPreset: inUse[0].text, kind: .usual).preset, true)

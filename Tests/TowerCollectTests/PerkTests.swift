@@ -161,7 +161,7 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         #expect(feed(&watch, 791, 792) == nil)
         let change = feed(&watch, 794, 858)
         #expect(change?.taken == 6 && change?.before == 792 && change?.next == 858)
-        #expect(change?.text == "perk 6 taken, due at wave 792: seen at wave 794, the next comes at 858")
+        #expect(change?.text == "Perk 6 taken, due at wave 792: seen at wave 794, the next comes at 858")
     }
 
     @Test func aNewNumberIsBelievedWhenItHasBeenReadTwice() {
@@ -219,7 +219,7 @@ private let catalog = try! parsePerkCatalog(Data(catalogJSON.utf8))
         #expect(!watch.fromStart)
         let change = feed(&watch, 1320, 1403)
         #expect(change?.taken == 1 && change?.fromStart == false)
-        #expect(change?.text.hasPrefix("perk (1 seen) taken") == true)
+        #expect(change?.text.hasPrefix("Perk (1 seen) taken") == true)
         // A read a wave low (2996 read as 2995) is a misread, not a new battle.
         #expect(feed(&watch, 1319, 1403) == nil)
         #expect(watch.taken == 1 && !watch.fromStart && watch.lastWave == 1320)
@@ -468,7 +468,7 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         // The same words elsewhere on the screen are not the bar.
         #expect(!perkWaiting(in: bar("New Perk", down: 0.5)))
         // What the dashboard says of it.
-        #expect(gameEvent("perkWaiting", ["wave": 197])?.text == "✦ a perk waits to be picked: the bar says New Perk")
+        #expect(gameEvent("perkWaiting", ["wave": 197])?.text == "✦ A perk waits to be picked: the bar says New Perk")
         #expect(gameEvent("perkChoice", ["wave": 197, "picked": 1, "waited": 42.3])?.text == "✦ 1 perk picked by the player after 42 s")
         #expect(gameEvent("perkChoice", ["wave": 197, "picked": 0, "waited": 300.0])?.kind == .warning)
     }
@@ -535,7 +535,7 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
         #expect(player["autoPick"] as? Bool == false && (player["new"] as? [[String: Any]])?.first?["by"] as? String == "player")
         let game = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: true)
         #expect((game["new"] as? [[String: Any]])?.first?["by"] as? String == "auto")
-        #expect(gameEvent("perks", game)?.text == "✦ perks: 1 kind listed; new: Perk wave requirement -21.80%, taken by the game")
+        #expect(gameEvent("perks", game)?.text == "✦ Perks: 1 kind listed; new: Perk wave requirement -21.80%, taken by the game")
         // A perk the tool watched the player pick is the player's, though the box is ticked by the time of the read.
         let watched = perksFields(read, wave: 193, where: "battle", files: [], closedBy: "the panel's X", autoPick: true, pickedByPlayer: true)
         #expect(watched["autoPick"] as? Bool == true && (watched["new"] as? [[String: Any]])?.first?["by"] as? String == "player")
@@ -545,12 +545,12 @@ private let fullCatalog: PerkCatalog? = try? loadPerkCatalog()
 
     @Test func theDashboardSaysAPerkAndItsCount() {
         let taken = gameEvent("perkBar", ["wave": 794, "before": 792, "next": 858, "taken": 7, "fromStart": true, "title": "Tier7-Wave794"])
-        #expect(taken?.text == "✦ perk 7 taken: the next comes at wave 858" && taken?.wave == 794)
-        #expect(gameEvent("perkBar", ["wave": 1320, "next": 1403, "taken": 1, "fromStart": false])?.text == "✦ perk (1 seen) taken: the next comes at wave 1403")
+        #expect(taken?.text == "✦ Perk 7 taken: the next comes at wave 858" && taken?.wave == 794)
+        #expect(gameEvent("perkBar", ["wave": 1320, "next": 1403, "taken": 1, "fromStart": false])?.text == "✦ Perk (1 seen) taken: the next comes at wave 1403")
         // A battle met part way says where its bar stood, and counts no perk for it.
-        #expect(gameEvent("perkBar", ["wave": 2417, "next": 2453, "taken": 0, "fromStart": false, "start": true])?.text == "✦ the battle was met part way: the next perk comes at wave 2453")
+        #expect(gameEvent("perkBar", ["wave": 2417, "next": 2453, "taken": 0, "fromStart": false, "start": true])?.text == "✦ The battle was met part way: the next perk comes at wave 2453")
         let read = gameEvent("perks", ["wave": 303, "distinct": 3, "new": [["perk": "x1.15 All Coin Bonuses", "index": 3, "raw": "x1.74 all coins bonuses"]], "active": []])
-        #expect(read?.text == "✦ perks: 3 kinds listed; new: x1.74 all coins bonuses")
+        #expect(read?.text == "✦ Perks: 3 kinds listed; new: x1.74 all coins bonuses")
         #expect(gameEvent("perks", ["distinct": 0, "active": [], "new": []]) == nil)
     }
 
@@ -654,7 +654,7 @@ private let catalogWithUnlock = PerkCatalog(perks: catalog.perks + [
         #expect(found.crowded.map(\.wave) == [1350])
         #expect(found.crowded.first?.perks.count == 12)
         let text = found.text(catalogWithUnlock)
-        #expect(text.hasPrefix("the export lists 21 perks taken; the bar counted 10. 12 at wave 1350 (Perk Wave Requirement -20.00% ×2, Unlock a Random Ultimate Weapon,"))
+        #expect(text.hasPrefix("The game's export lists 21 perks taken; the bar counted 10. 12 at wave 1350 (Perk Wave Requirement -20.00% ×2, Unlock a Random Ultimate Weapon,"))
         #expect(text.contains("x1.15 All Coin Bonuses ×4"))
         let fields = found.fields(catalogWithUnlock)
         #expect(fields["export"] as? Int == 21 && fields["taken"] as? Int == 10)

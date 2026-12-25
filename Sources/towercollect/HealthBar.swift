@@ -417,7 +417,7 @@ func recordHealth(_ read: HealthRead) {
     append(healthCsvLine(sample, tier: titleTierWave(lastPanelKey).tier, wave: wave), to: healthCsvPath)
     if let change = change {
         recordEvent("maxHealthChanged", change.fields)
-        print(timePrefix(stamp()) + paint("♥ max health \(change.from) → \(change.to)", .bold) + paint(" (x\(change.ratio)), now \(sample.current) / \(sample.max)", .dim))
+        print(timePrefix(stamp()) + paint("♥ Max health \(change.from) → \(change.to)", .bold) + paint(" (x\(change.ratio)), now \(sample.current) / \(sample.max)", .dim))
     }
 }
 

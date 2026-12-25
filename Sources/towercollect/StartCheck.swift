@@ -33,16 +33,16 @@ struct StartCheck: Equatable {
 func startCheck(freeGB: Double?, recognition: String?, window: (width: Int, height: Int)?, gameVersion: Int?, lastGameVersion: Int?) -> StartCheck {
     var check = StartCheck()
     if let free = freeGB, free < startFreeGigabytes {
-        check.refusals.append(String(format: "only %.1f GB are free on the disk the run writes to, and %.0f are wanted before a run is begun: ./capture --prune out makes room", free, startFreeGigabytes))
+        check.refusals.append(String(format: "Only %.1f GB are free on the disk the capture writes to, and %.0f are wanted before one is begun: make room on the Mac's disk", free, startFreeGigabytes))
     }
     if let why = recognition {
-        check.refusals.append("text recognition does not answer (\(why)): nothing would be read")
+        check.refusals.append("Text recognition does not answer (\(why)): nothing would be read")
     }
     if let window = window, abs(window.width - windowExpected.width) > 2 || abs(window.height - windowExpected.height) > 2 {
-        check.warnings.append("the game's window is \(window.width) × \(window.height), and the readers' drawings were made at \(windowExpected.width) × \(windowExpected.height): figures are read the slow way, and less surely")
+        check.warnings.append("The game's window is \(window.width) × \(window.height), and the readers' drawings were made at \(windowExpected.width) × \(windowExpected.height): figures are read the slow way, and less surely")
     }
     if let now = gameVersion, let last = lastGameVersion, now != last {
-        check.warnings.append("the game is on build \(now), and the last run recorded was on build \(last): the tool has not seen this build. The first battle shows whether it reads it")
+        check.warnings.append("The game is on build \(now), and the last run recorded was on build \(last): the capture has not seen this build. The first battle shows whether it reads it")
     }
     return check
 }
@@ -93,15 +93,15 @@ func checkBeforeDriving(again: Bool = false) {
     fields["onBattery"] = power.onBattery
     if let charge = power.charge { fields["charge"] = charge }
     startCheckFound = fields
-    for warning in check.warnings where startCheckSaid.insert(warning).inserted { print(timePrefix(stamp()) + towercollect.warning("before the run: \(warning).")) }
+    for warning in check.warnings where startCheckSaid.insert(warning).inserted { print(timePrefix(stamp()) + towercollect.warning("\(warning).")) }
     guard let refusal = check.refusals.first else { return }
     recordStartCheck()
     if recognition != nil, check.refusals.count == 1, RecogniserOutage.underScript {
-        print(timePrefix(stamp()) + paint("✗ before the run: \(refusal). Ending for ./capture to start the tool again when it has waited.", .bold, .red))
+        print(timePrefix(stamp()) + paint("✗ \(refusal). The capture ends here, to be started again after a wait.", .bold, .red))
         recordEvent("recogniserRestart", ["failure": recognition ?? "no answer"])
         stopNow(code: RecogniserOutage.exitCode)
     }
-    fail("before the run: \(check.refusals.joined(separator: "; ")). \(again ? "The game is left as it is." : "Nothing was tapped.")")
+    fail("\(check.refusals.joined(separator: ". ")). \(again ? "The game is left as it is" : "Nothing was tapped")")
 }
 
 /// What the check before the run found, until it is recorded, and the warnings it has said.

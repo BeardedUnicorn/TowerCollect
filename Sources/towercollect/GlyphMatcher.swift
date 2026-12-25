@@ -483,18 +483,18 @@ func glyphTemplates() -> (values: TemplateIndex, title: TemplateIndex) {
     // and cannot be read is another matter: that is said, not passed over.
     var decoded = GlyphTemplates()
     if let data = FileManager.default.contents(atPath: templatesPath) {
-        guard let found = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else { fail("\(templatesPath) could not be read. Build it again with --build-templates <folder of read screenshots>, or remove it to learn every drawing afresh.") }
+        guard let found = try? JSONDecoder().decode(GlyphTemplates.self, from: data) else { fail("The file of the readers' drawings could not be read. It has to be built again, or removed for every drawing to be learned afresh") }
         decoded = found
     } else if readerKind == "match" {
         fail("--reader match needs \(templatesPath). Build it with --build-templates <folder of read screenshots>, or use --reader auto, which learns the drawings from the vote.")
     }
-    if decoded.rejected > 0 { print(warning("\(decoded.rejected) entries of \(templatesPath) are not drawings and were left out.")) }
+    if decoded.rejected > 0 { print(warning("\(decoded.rejected) entries of the readers' drawings are not drawings and were left out.")) }
     // Drawings learned from the vote in earlier runs sit in their own file beside the templates.
     let earlier = readLearned(from: learnedPath)
     learned = earlier.templates
     learning.learnedFileSuspect = earlier.suspect
     if let suspect = earlier.suspect {
-        print(warning("\(learnedPath): \(suspect). It will be kept under another name before anything new is saved."))
+        print(warning("The learned drawings: \(suspect). They will be kept under another name before anything new is saved."))
     }
     let ready = (indexed(decoded.values + learned.values), indexed(decoded.title + learned.title))
     statsIndex = indexed(decoded.stats + learned.stats)
@@ -695,10 +695,10 @@ func spell(_ pixels: Pixels, _ run: GlyphRun, with templates: TemplateIndex, whi
 let matcherAvailable: Bool = {
     if FileManager.default.fileExists(atPath: templatesPath) { return true }
     guard learningEnabled else {
-        print(warning("\(templatesPath) is missing and learning is off, so --reader auto will read by vote only."))
+        print(warning("The readers' drawings are missing and learning is off, so everything is read by vote."))
         return false
     }
-    print(warning("\(templatesPath) is missing: the matcher starts from the drawings learned so far and learns the rest from the vote."))
+    print(warning("The readers' drawings are missing: the matcher starts from the drawings learned so far and learns the rest from the vote."))
     return true
 }()
 

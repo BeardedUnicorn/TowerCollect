@@ -10,7 +10,7 @@ import Testing
 
     @Test func aTournamentIsNotEnteredOnABatteryThatIsRunningOut() {
         // 2026-12-16 15:08: 4%, and the recogniser stopped in the Intro Sprint.
-        #expect(battery(4).tournamentRefusal?.hasPrefix("the Mac is on battery at 4%") == true)
+        #expect(battery(4).tournamentRefusal?.hasPrefix("The Mac is on battery at 4%") == true)
         #expect(battery(24).tournamentRefusal != nil)
         #expect(battery(25).tournamentRefusal == nil)
         // Plugged in, or with no charge to read, nothing is held back.
@@ -42,9 +42,9 @@ import Testing
         #expect(remoteEvent("batteryLow", ["charge": 14, "level": 15], title: nil)?.title == "The Mac is on battery at 14%: plug it in, or text recognition may stop")
         #expect(remoteEvent("tournamentHeld", ["charge": 14], title: nil)?.title == "The tournament waits: the Mac is on battery at 14%. Plug it in")
         // And of a preset a battle was asked for with, and started without (2026-12-23).
-        #expect(remoteEvent("presetNotSet", ["what": "Workshop", "preset": "Dissonant", "why": "the Workshop stayed on the preset it had"], title: nil)?.title
-                == "The Workshop preset Dissonant was not set, and the one in use stays: the Workshop stayed on the preset it had")
-        #expect(gameEvent("presetNotSet", ["what": "card", "preset": "Push", "why": ""])?.text == "the card preset Push was not set: the one in use stays")
+        #expect(remoteEvent("presetNotSet", ["what": "Workshop", "preset": "Dissonant", "why": "The Workshop stayed on the preset it had"], title: nil)?.title
+                == "The Workshop preset Dissonant was not set, and the one in use stays. The Workshop stayed on the preset it had")
+        #expect(gameEvent("presetNotSet", ["what": "card", "preset": "Push", "why": ""])?.text == "The card preset Push was not set: the one in use stays")
     }
 }
 

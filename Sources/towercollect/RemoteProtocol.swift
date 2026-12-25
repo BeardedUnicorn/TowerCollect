@@ -153,6 +153,9 @@ struct RemoteEvent: Codable, Sendable, Equatable {
     var reason: String? = nil
     /// How long, in seconds, where it is of a stretch of time: the sleep a `slept` tells of.
     var seconds: Double? = nil
+    /// What started a battle, for a `battleStarted`: "BATTLE", "RETRY", "Tournament", "Dissonant Run", or "seen" for one
+    /// the capture only saw begin. The agent's queue goes by it (since 2026-12-24; until then it read it out of the title).
+    var by: String? = nil
 }
 
 /// The tool's heartbeat, every `remoteBeatSeconds`: that the thread the link is on is going
@@ -289,32 +292,40 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     if let asleep = asleep, asleep < sleepWorthTelling { return nil }
     var said: String
     switch kind {
-    case "battleStarted": said = "A battle was started" + ((fields["by"] as? String).map { " (\($0))" } ?? "")
+    case "battleStarted":
+        // (What started it is the event's `by`: the title only says it, and nothing reads it there.)
+        switch fields["by"] as? String {
+        case "seen"?: said = "A new battle began"
+        case "Tournament"?: said = "A tournament battle was started"
+        case "Dissonant Run"?: said = "A Dissonant run was started"
+        case let by?: said = "A battle was started by \(by)"
+        case nil: said = "A battle was started"
+        }
     case "battleEnded":
         let league = (fields["league"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         said = (league.map { "The \($0) League battle ended" } ?? "The battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
         if let by = fields["killedBy"] as? String, !by.isEmpty { said += ", killed by \(by)" }
         if let rank = fields["rank"] as? Int { said += ": rank \(rank)" }
-    case "tournamentRank": said = "The tournament rank: \((fields["rank"] as? Int).map(String.init) ?? "?")"
+    case "tournamentRank": said = (fields["rank"] as? Int).map { "The tournament rank is \($0)" } ?? "The tournament rank could not be read"
     case "tierPicked": said = "The main menu was set to Tier \((fields["tier"] as? Int).map(String.init) ?? "?")"
     case "upgradePreset":
         let to = fields["to"] as? String ?? ""
-        said = to.isEmpty ? "No upgrade preset to buy by" : "Buying upgrades by preset \(to)"
+        said = to.isEmpty ? "No upgrade preset to buy by" : "Buying by upgrade preset \(to)"
     case "relaunched":
         let reason = fields["reason"] as? String
-        said = reason == "recognition" ? "The tool was started again after its text recognition stopped"
-            : reason == "stalled" ? "The tool was started again after it stopped answering" : "The tool was started again after it stopped"
+        said = reason == "recognition" ? "The capture was started again after text recognition stopped"
+            : reason == "stalled" ? "The capture was started again after it stopped answering" : "The capture was started again after it stopped"
     case "playerPause": said = "The game was paused and set going again"
     case "startCheck":
         let first = (fields["warnings"] as? [String])?.first ?? ""
-        said = "Before the run: " + (first.split(separator: ":").first.map(String.init) ?? first)
+        said = first.split(separator: ":").first.map(String.init) ?? first
     case "batteryLow": said = "The Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%: plug it in, or text recognition may stop"
     case "tournamentHeld": said = "The tournament waits: the Mac is on battery at \((fields["charge"] as? Int).map(String.init) ?? "?")%. Plug it in"
     case "presetNotSet":
         said = "The \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set, and the one in use stays"
-        if let why = fields["why"] as? String, !why.isEmpty { said += ": \(why)" }
+        if let why = fields["why"] as? String, !why.isEmpty { said += ". \(why)" }
     case "slept": said = "The Mac slept for \(ageText(asleep ?? 0)), and the game stood still. With its lid closed it sleeps"
-    case "tournament": said = "A tournament battle"
+    case "tournament": said = "The battle is a tournament's"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     case "workshopPreset": said = "The Workshop preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind
@@ -329,7 +340,8 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         }
     }
     return RemoteEvent(at: (at.timeIntervalSince1970 * 1000).rounded(), kind: kind, title: said, battle: fields["battle"] as? Int, wave: wave, tier: tier,
-                       reason: kind == "relaunched" ? fields["reason"] as? String : nil, seconds: asleep)
+                       reason: kind == "relaunched" ? fields["reason"] as? String : nil, seconds: asleep,
+                       by: kind == "battleStarted" ? fields["by"] as? String : nil)
 }
 
 extension CaptureModel {

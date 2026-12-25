@@ -3,8 +3,8 @@
 {"cardPreset":"Farm","cardPresets":["Farm","Push"],"tier":1,"tournamentEntry":true,"type":"catalog","upgradePresets":["Farm"],"workshopPreset":"Farm","workshopPresets":["Farm","Dissonant"]}
 {"event":{"at":1800002560000,"battle":1,"kind":"workshopPreset","tier":1,"title":"The Workshop preset was changed to Dissonant","wave":320},"type":"event"}
 {"event":{"at":1800002560000,"battle":1,"kind":"battleEnded","tier":1,"title":"The battle ended at wave 13, killed by Boss","wave":13},"type":"event"}
-{"event":{"at":1800002560000,"kind":"relaunched","reason":"recognition","tier":1,"title":"The tool was started again after its text recognition stopped","wave":320},"type":"event"}
+{"event":{"at":1800002560000,"kind":"relaunched","reason":"recognition","tier":1,"title":"The capture was started again after text recognition stopped","wave":320},"type":"event"}
 {"event":{"at":1800002560000,"kind":"slept","seconds":3960,"tier":1,"title":"The Mac slept for 1h 6m, and the game stood still. With its lid closed it sleeps","wave":320},"type":"event"}
-{"event":{"at":1800002560000,"kind":"startCheck","tier":1,"title":"Before the run: the game is on build 1326, and the last run recorded was on build 1320","wave":320},"type":"event"}
+{"event":{"at":1800002560000,"kind":"startCheck","tier":1,"title":"The game is on build 1326, and the last run recorded was on build 1320","wave":320},"type":"event"}
 {"id":"c1","message":"the game is at x5.0","state":"done","type":"reply"}
 {"loopAge":0.4,"type":"beat"}

@@ -210,7 +210,7 @@ func unfoldUpgradePanel(_ window: GameWindow, why: String) -> Bool {
     } != nil
     recordEvent("panelUnfolded", ["why": why, "opened": opened, "taps": taps])
     say(opened ? paint("✓", .green) + " the upgrade panel was folded away: opened on ATTACK UPGRADES"
-               : warning("the upgrade panel is folded away and did not open on its Attack icon (\(taps) taps)"))
+               : warning("The upgrade panel is folded away and did not open on its Attack icon (\(taps) taps)"))
     return opened
 }
 

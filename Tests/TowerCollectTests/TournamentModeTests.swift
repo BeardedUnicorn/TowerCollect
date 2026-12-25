@@ -50,7 +50,7 @@ private func words(_ given: [(String, Double, Double)]) -> [Word] {
     @Test func itsEndIsSaidWithItsLeagueAndRank() {
         let ended = remoteEvent("battleEnded", ["wave": 771, "killedBy": "Boss", "league": "Gold", "rank": 7], title: "Tier5-Wave771")
         #expect(ended?.title == "The Gold League battle ended at wave 771, killed by Boss: rank 7")
-        #expect(remoteEvent("tournamentRank", ["rank": 6], title: nil)?.title == "The tournament rank: 6")
+        #expect(remoteEvent("tournamentRank", ["rank": 6], title: nil)?.title == "The tournament rank is 6")
         #expect(remoteEvent("battleEnded", ["wave": 3000, "killedBy": "Tank"], title: nil)?.title == "The battle ended at wave 3000, killed by Tank")
     }
 

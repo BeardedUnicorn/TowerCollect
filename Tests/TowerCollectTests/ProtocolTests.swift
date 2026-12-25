@@ -94,7 +94,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
         model.withBattle(1) {
             let status = model.dashStatus(scope: "#1")
             #expect(status.title == "Tier 1 · Wave 12")
-            #expect(status.word == "battle 1 of 2 · the capture goes on: Tier 1 · Wave 320 · r returns to the battle in hand")
+            #expect(status.word == "battle 1 of 2 · the capture goes on: Tier 1 · Wave 320 · r returns to the current battle")
             #expect(status.scope == "#1" && status.state == "capturing" && status.quiet == 0)
             #expect(status.footer.head == " battle 1 of 2 · 12 waves · ")
             let panels = model.dashPanels()
@@ -263,7 +263,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             said += dashboardLine(RemoteCatalog(cardPresets: facts.cardPresets, cardPreset: facts.cardPreset, workshopPresets: facts.workshopPresets,
                                                 workshopPreset: facts.workshopPreset, upgradePresets: facts.upgradePresets, tier: 1))
             for (kind, fields) in [("workshopPreset", ["to": "Dissonant", "by": "remote", "battle": 1] as [String: Any]), ("battleEnded", ["wave": 13, "killedBy": "Boss", "battle": 1] as [String: Any]), ("relaunched", ["count": 1, "reason": "recognition"]), ("slept", ["seconds": 3960.0]),
-                                   ("startCheck", ["warnings": ["the game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
+                                   ("startCheck", ["warnings": ["The game is on build 1326, and the last run recorded was on build 1320: the tool has not seen this build"]])] {
                 if let event = remoteEvent(kind, fields, title: "Tier1-Wave320", at: at) { said += dashboardLine(RemoteEventLine(event: event)) }
             }
             said += dashboardLine(RemoteReply(id: "c1", state: "done", message: "the game is at x5.0"))

@@ -360,7 +360,7 @@ final class ReadPipeline: @unchecked Sendable {
         finished = statsLane.drain(unless: hung) && finished
         // The cash and coins of the last waves, before their rows are written.
         finished = hudReader.drain(unless: hung) && finished
-        if !finished { print(warning("text recognition has hung: the screenshots still waiting to be read are not.")) }
+        if !finished { print(warning("Text recognition has hung: the screenshots still waiting are not read.")) }
         writer.async {
             finishEveryTrip()
             flushHeld()
@@ -492,7 +492,7 @@ final class ReadPipeline: @unchecked Sendable {
             statsWay = way
             let why = recogniser.failure ?? "it gave no words for a screen showing the STATS tab"
             print(timePrefix(job.capturedAt) + (way == "layout"
-                ? warning("text recognition is failing (\(why)): STATS is read by glyph from where its rows last were.")
+                ? warning("Text recognition is failing (\(why)): STATS is read by glyph from where its rows last were.")
                 : way == "unread"
                 ? paint("✗ STATS is not being read: text recognition is failing (\(why)). Its screenshots are still kept.", .bold, .red)
                 : paint("✓ STATS is being read again", .green)))

@@ -554,7 +554,7 @@ final class MadeUpRuns {
         #expect(model?.battles.first?.rows == 30 && model?.battles.first?.endedBy == "Boss" && model?.battles.first?.gems == 3)
         #expect(model?.withBattle(1) { model?.waves.count } == 30 && model?.waves.count == 4)
         #expect(model?.relaunches == 2 && model?.replaying == true && model?.logLines.count == 2)
-        #expect(model?.events.contains { $0.text.contains("the run's next folder") } == true)
+        #expect(model?.events.contains { $0.text.contains("the run goes on from here") } == true)
         // What the folders were read into quickly is what the run opened has.
         #expect(library.runs.first?.battles == model?.battles)
         #expect(library.opened(first) === model && library.opened(second) == nil)

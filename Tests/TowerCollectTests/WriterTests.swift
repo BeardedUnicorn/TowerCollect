@@ -347,7 +347,7 @@ extension SharedStateTests {
         #expect(rows().last?["wavesUnseenBefore"] as? Int == 2)
         #expect(rows().last?["wavesSkippedBefore"] == nil)
         #expect(loadRun(outDir).last?.wave.unseenBefore == 2)
-        #expect(waveAccount(rows: 80, shown: 80, notShown: 20, unseen: 3, held: 0, ran: 600, stats: true).first?.contains("3 more went by while the tool was away") == true)
+        #expect(waveAccount(rows: 80, shown: 80, notShown: 20, unseen: 3, held: 0, ran: 600, stats: true).first?.contains("3 more went by while the capture was away") == true)
     }
 
     @Test func aRowSaysHowManyWavesAfterItWerePassedOver() {
@@ -411,7 +411,7 @@ extension SharedStateTests {
         let lost = waveAccount(rows: 78, shown: 80, notShown: 0, held: 90, ran: 600, stats: true)
         #expect(lost.count == 2)
         #expect(lost[0].contains("2 waves the game showed have no row."))
-        #expect(lost[1] == "The game stood paused for the tool 1m 30s of 10m 0s (15%): sweeps of STATS and visits to the upgrade panel.")
+        #expect(lost[1] == "The game stood paused for the capture 1m 30s of 10m 0s (15%): sweeps of STATS and visits to the upgrade panel.")
     }
 
     @Test func aRowWaitsForItsVisitToBeTimedAndCarriesTheTime() throws {

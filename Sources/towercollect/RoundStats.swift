@@ -422,7 +422,7 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
         driver.roundStatsGivenUp = true
         sawScreen(now.screen, image: now.image)
         recordEvent("roundStats", ["rows": 0, "screen": now.screen.name, "file": files.first ?? ""])
-        print(timePrefix(stamp()) + warning("round stats: MORE STATS did not open the ROUND STATS panel" + (files.first.map { " (kept as \($0))" } ?? "") + ". It is not tried again this run."))
+        print(timePrefix(stamp()) + warning("Round stats: MORE STATS did not open the ROUND STATS panel" + (files.isEmpty ? "" : " (a picture was kept)") + ". It is not tried again this run."))
         return
     }
     func drag(_ seen: Look, toTop: Bool) {
@@ -489,14 +489,14 @@ func readRoundStats(from first: Look, verbose: Bool = false) {
     let said = ["Game Time", "Real Time", "Coins Earned", "Cells Earned"].compactMap { name in report[name].flatMap { $0.isEmpty ? nil : "\(name.lowercased()) \($0)" } }
     print(timePrefix(stamp()) + paint("ROUND STATS read: \(sweep.rowCount) rows in \(sweep.sections.count) sections" + (filmed ? ", filmed in one scroll (\(pages) frames)" : ", screen by screen (\(pages))")
           + (said.isEmpty ? "" : " (" + said.joined(separator: ", ") + ")"), .bold, .cyan)
-          + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s"), \(files[0]) on)", .dim))
+          + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s") kept)", .dim))
     if !misread.isEmpty {
-        print(timePrefix(stamp()) + warning("round stats: left unread, its letter read as a digit and not spelled by the drawings: "
+        print(timePrefix(stamp()) + warning("Round stats: left unread, its letter read as a digit and not spelled by the drawings: "
               + misread.sorted { $0.key < $1.key }.map { "\($0.key) (read as \($0.value))" }.joined(separator: ", ")))
     }
     if !closed {
         driver.roundStatsGivenUp = true
-        print(timePrefix(stamp()) + warning("round stats: the ROUND STATS panel would not close. It is left as it is."))
+        print(timePrefix(stamp()) + warning("Round stats: the ROUND STATS panel would not close. It is left as it is."))
     }
 }
 

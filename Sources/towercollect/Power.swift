@@ -36,7 +36,7 @@ struct PowerState: Sendable, Equatable {
     /// cannot be read holds nothing back.
     var tournamentRefusal: String? {
         guard onBattery, let charge = charge, charge < PowerState.tournamentLeast else { return nil }
-        return "the Mac is on battery at \(charge)%, and text recognition has stopped on a battery that runs out: a tournament is entered from \(PowerState.tournamentLeast)%, or plugged in"
+        return "The Mac is on battery at \(charge)%, and text recognition has stopped on a battery that runs out: a tournament is entered from \(PowerState.tournamentLeast)%, or plugged in"
     }
 }
 
@@ -75,6 +75,6 @@ func watchBattery(_ watch: inout BatteryWatch) {
     guard watch.due() else { return }
     let power = PowerState.now
     guard let level = watch.reached(power), let charge = power.charge else { return }
-    print(timePrefix(stamp()) + warning("the Mac is on battery at \(charge)%. Text recognition has stopped at about 11% and less: plug it in."))
+    print(timePrefix(stamp()) + warning("The Mac is on battery at \(charge)%. Text recognition has stopped at about 11% and less: plug it in."))
     recordEvent("batteryLow", ["charge": charge, "level": level])
 }

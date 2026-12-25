@@ -159,7 +159,7 @@ func openGameMenu() -> Look? {
     // Kept, to see what was in the way.
     if let last = last {
         _ = writePNG(last.image, to: "\(outDir)/menu-not-open-\(captureStamp().name).png")
-        print(timePrefix(stamp()) + warning("the game's menu did not open after \(tapped) tap\(tapped == 1 ? "" : "s"): the screen is \(last.screen.name)."))
+        print(timePrefix(stamp()) + warning("The game's menu did not open after \(tapped) tap\(tapped == 1 ? "" : "s"): the screen is \(last.screen.name)."))
     }
     return nil
 }
@@ -200,7 +200,7 @@ func surrenderBattle(paused: Bool) -> DriverOutcome {
     return outcome
 }
 
-private let endedAlready = DriverOutcome.did("the battle had ended already")
+private let endedAlready = DriverOutcome.did("The battle had ended already")
 
 private func surrender(paused: Bool) -> DriverOutcome {
     if !paused {
@@ -209,8 +209,8 @@ private func surrender(paused: Bool) -> DriverOutcome {
         case .reached, .notOffered: break
         case .battleOver:
             // (The main menu is told as the battle's end there, and a battle may be left behind it.)
-            return look().map(battleIsOver) == true ? endedAlready : .failed("the battle screen is not showing: the game is at its main menu with the battle in hand")
-        case .unread: return .failed("the game could not be paused before its menu was opened")
+            return look().map(battleIsOver) == true ? endedAlready : .failed("The battle screen is not showing: the game is at its main menu, with the battle waiting to be resumed")
+        case .unread: return .failed("The game could not be paused before its menu was opened. The battle was not ended")
         }
     }
     let outcome = surrenderPaused()
@@ -222,7 +222,7 @@ private func seenModalOpen() -> Bool { look()?.modalOpen ?? false }
 
 private func surrenderPaused() -> DriverOutcome {
     guard let menu = openGameMenu() else {
-        return look().map(battleIsOver) == true ? endedAlready : .failed("the game's menu did not open")
+        return look().map(battleIsOver) == true ? endedAlready : .failed("The game's menu did not open. The battle was not ended")
     }
     let name: String
     if exitBoxOpen(menu.words) {
@@ -233,14 +233,14 @@ private func surrenderPaused() -> DriverOutcome {
         // Once only: it opens a box that asks.
         tap(menu.point(exit), wait: 0.8, purpose: .menu)
     } else {
-        return .failed("the game's menu did not open")
+        return .failed("The game's menu did not open. The battle was not ended")
     }
     var answers = 0
     for _ in 0..<12 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
         if battleIsOver(seen) {
             recordEvent("surrendered", ["by": "remote", "button": name])
-            return .did("the battle is ended")
+            return .did("The battle is ended")
         }
         if let ends = surrenderButton(in: seen.words) ?? endRoundBox(in: seen.words)?.yes, answers < 3 {
             answers += 1
@@ -253,15 +253,15 @@ private func surrenderPaused() -> DriverOutcome {
     var kept = ""
     if !stopRequested, !outDir.isEmpty, scriptedGame == nil, let seen = look() {
         let file = "end-battle-unknown-\(captureStamp().name).png"
-        if writePNG(seen.image, to: "\(outDir)/\(file)") { kept = " (kept as \(file))" }
+        if writePNG(seen.image, to: "\(outDir)/\(file)") { kept = " (a picture was kept)" }
     }
     let why = answers > 0 ? "\(name) was answered, and the battle was not seen to end\(kept)"
-                          : "\(name) was tapped, and no box the tool knows was read\(kept)"
+                          : "\(name) was tapped, and no box the capture knows was read\(kept)"
     print(timePrefix(stamp()) + warning(why + "."))
     // Left as it was found: the box closed, the column closed.
     let closed = closeExitBox()
     closeGameMenu()
-    return .failed(why + (closed ? "" : ": a box may still be open in the game"))
+    return .failed(why + (closed ? "" : ". A box may still be open in the game"))
 }
 
 /// To the main menu: from the box a battle ended on by HOME, and from any other screen out of a
@@ -302,18 +302,18 @@ func tapCardPreset(_ name: String) -> CardSwitch {
 /// What a card switch came to, in words: whether it was done, and what to say of it.
 func cardSwitchSaid(_ outcome: CardSwitch, _ name: String) -> DriverOutcome {
     switch outcome {
-    case .switched: return .did("the game is on the card preset \(name)")
-    case .already: return .did("the game was already on the card preset \(name)")
-    case .refused: return .failed("the game stayed on the preset it had")
-    case .unknown(let shown): return .failed("the Cards screen has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
-    case .unread: return .failed("the Cards screen could not be read")
+    case .switched: return .did("The game is on the card preset \(name)")
+    case .already: return .did("The game was already on the card preset \(name)")
+    case .refused: return .failed("The game stayed on the card preset it had")
+    case .unknown(let shown): return .failed("The Cards screen has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
+    case .unread: return .failed("The Cards screen could not be read")
     }
 }
 
 /// From any screen out of a battle (a tab, a page, a box, the box a battle ended on): the Cards tab,
 /// the preset, and back to the Battle tab. Nil with why, when the Cards screen was not reached.
 func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
-    guard let seen = look() else { return (nil, "the game's window was not found") }
+    guard let seen = look() else { return (nil, "The game's window was not found") }
     // The tabs of the bar have no words: the taps go by place, and to the game's own window. A
     // tool still waiting for its first battle has not chosen how it clicks yet, and a click on
     // the screen would land on whatever is in front of the game (2026-12-09: "the Cards screen
@@ -321,7 +321,7 @@ func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
     clickMode = options.foregroundClicks ? .screen : .background
     clickWindow = seen.window
     let cards = goToHomeTab(.cards)
-    guard cards.look != nil else { return (nil, "the Cards screen was not reached: " + (cards.why ?? "")) }
+    guard cards.look != nil else { return (nil, "The Cards screen was not reached: " + (cards.why ?? "")) }
     let outcome = tapCardPreset(name)
     _ = goToHomeTab(.battle)
     return (outcome, nil)
@@ -330,7 +330,7 @@ func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
 /// The same for a run: the phone is told the preset in use, and the change is kept as an event.
 func switchCardPresetAtHome(_ name: String, stopping: Bool = false) -> DriverOutcome {
     let tried = cardSwitchAtHome(name)
-    guard let outcome = tried.outcome else { return .failed(tried.why ?? "the Cards screen did not open") }
+    guard let outcome = tried.outcome else { return .failed(tried.why ?? "The Cards screen did not open") }
     if outcome == .switched || outcome == .already {
         remoteFacts.withLock { $0.cardPreset = name }
         // The player's choice: there is no going back to the preset before a Dissonant run's.
@@ -346,7 +346,7 @@ func switchCardPresetAtHome(_ name: String, stopping: Bool = false) -> DriverOut
 
 /// What to add to a card preset's answer when a Dissonant run is what comes next: it has its own.
 func dissonantCardsNote() -> String? {
-    options.dissonant == nil ? nil : "; a Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
+    options.dissonant == nil ? nil : ". A Dissonant run comes next, and takes its own card preset where its upgrade preset names one"
 }
 
 /// The card preset waiting for the main menu, taken there: before the next battle the tool starts, and
@@ -356,7 +356,7 @@ func takeCardsNext(stopping: Bool = false) -> DriverOutcome? {
     driver.nextCards = nil
     remoteFacts.withLock { $0.cardPresetNext = nil }
     let outcome = switchCardPresetAtHome(name, stopping: stopping)
-    print(timePrefix(stamp()) + paint("cards: " + (outcome.message ?? name), outcome.done ? .dim : .yellow))
+    print(timePrefix(stamp()) + paint(outcome.message ?? "The card preset \(name) was \(outcome.done ? "set" : "not set")", outcome.done ? .dim : .yellow))
     if !outcome.done { presetNotSet("card", name, outcome) }
     return outcome
 }
@@ -387,11 +387,11 @@ func takePresetsForTournament() {
 /// player's to close.) What was done, in words, or nil when there was nothing to do.
 func leaveForHome() -> String? {
     guard options.stats, driver.screenSeen == .battleEnded || (driver.screenSeen == .mainMenu && driver.endedByTool), !driver.tournament.isTournament, !stopRequested else { return nil }
-    if let why = goToHomeTab(.battle).why { return "the game was not taken to its main menu: \(why)" }
+    if let why = goToHomeTab(.battle).why { return "The game was not taken to its main menu: \(why)" }
     _ = undoCardSwap()
-    let workshop = takeWorkshopNext().map { "; workshop: " + $0 } ?? ""
-    guard let name = driver.nextCards, let cards = takeCardsNext(stopping: true) else { return "the game is at its main menu" + workshop }
-    return "the game is at its main menu; cards: " + (cards.message ?? name) + workshop
+    let workshop = takeWorkshopNext().map { ". " + $0 } ?? ""
+    guard let name = driver.nextCards, let cards = takeCardsNext(stopping: true) else { return "The game is at its main menu" + workshop }
+    return "The game is at its main menu. " + (cards.message ?? name) + workshop
 }
 
 /// --card-preset NAME: switches the game's card preset with no capture running, and ends. The
@@ -405,15 +405,15 @@ func cardPresetOnce(_ name: String) -> Never {
         print(String(data: data, encoding: .utf8) ?? "{}")
         exit(done ? 0 : 1)
     }
-    guard AXIsProcessTrusted() else { answer(false, "the tool has no Accessibility permission on the Mac: it cannot tap in the game") }
-    guard setWindowLocation != nil else { answer(false, "the tool cannot click in the background on this Mac") }
+    guard AXIsProcessTrusted() else { answer(false, "TowerCollect has no Accessibility permission on the Mac: it cannot tap in the game") }
+    guard setWindowLocation != nil else { answer(false, "TowerCollect cannot tap in the background on this Mac") }
     clickMode = .background
-    guard let first = look() else { answer(false, "the game's window was not found: is the game open on the Mac?") }
+    guard let first = look() else { answer(false, "The game's window was not found: is the game open on the Mac?") }
     // A bare battle is refused here. A known pop-up (the heat boxes over the main menu or the
     // Tournament page look like the battle's) is closed on the way, and a battle under it refused then.
-    if case .battle(_, nil) = first.screen { answer(false, "a battle is in progress: the game changes cards only between battles") }
+    if case .battle(_, nil) = first.screen { answer(false, "A battle is in progress: the game changes cards only between battles") }
     let tried = cardSwitchAtHome(name)
-    guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Cards screen did not open") }
+    guard let outcome = tried.outcome else { answer(false, tried.why ?? "The Cards screen did not open") }
     let said = cardSwitchSaid(outcome, name)
     if said.done { keepCardsBefore(nil) }
     answer(said.done, said.message ?? name, current: said.done ? name : nil)
@@ -533,7 +533,7 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
         guard let seen = look() else { pause(0.4); continue }
         guard dissonantBoostLine(in: seen.words) != nil else {
             guard let button = dissonantButton(in: seen.words), opened < 3 else {
-                if opened >= 3 { return .failed("the Dissonant Run box did not open") }
+                if opened >= 3 { return .failed("The Dissonant Run box did not open") }
                 if case .battle = seen.screen { return .did("already in a battle") }
                 pause(0.5)
                 continue
@@ -546,7 +546,7 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
         if let tab = tab, has != tab {
             guard chosen < 3, let word = seen.word(tab.word) else {
                 closeDissonantBox(seen)
-                return .failed("the \(tab.name) tab could not be chosen in the Dissonant Run box")
+                return .failed("The \(tab.name) tab could not be chosen in the Dissonant Run box")
             }
             chosen += 1
             tap(seen.point(word), wait: 0.7, purpose: .menu)
@@ -559,5 +559,5 @@ func startDissonantRun(_ tab: DissonantTab?) -> DriverOutcome {
         remoteFacts.withLock { $0.dissonant = name ?? "on" }
         return .did(name.map { "\($0) disabled" } ?? "the tab the game had")
     }
-    return .failed("the Dissonant Run box could not be worked")
+    return .failed("The Dissonant Run box could not be worked")
 }

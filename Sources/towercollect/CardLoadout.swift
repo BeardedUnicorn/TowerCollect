@@ -389,24 +389,24 @@ func setDissonantCards(_ kind: String) -> (moved: Bool, result: CardLoadout?) {
     do {
         presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable())
     } catch {
-        print(timePrefix(stamp()) + warning("cards: not set for the Dissonant run: \(error)"))
+        print(timePrefix(stamp()) + warning("Cards: not set for the Dissonant run: \(error)"))
         return (false, nil)
     }
     // None of them says which cards: the player's presets are left alone.
     guard presets.values.contains(where: { $0.cards != nil }) else { return (false, nil) }
     guard let catalog = cardCatalog else {
-        print(timePrefix(stamp()) + warning("cards: not set for the Dissonant run: \(cardCatalogPath) is missing (./capture writes it)"))
+        print(timePrefix(stamp()) + warning("Cards: not set for the Dissonant run: the list of the game's cards is missing on the Mac"))
         return (false, nil)
     }
     // "As the game has it": which tab that is, only the game's box says.
     let asked = DissonantTab(rawValue: kind), without = asked ?? dissonantTabInBox()
     let moved = asked == nil
     guard let tab = without else {
-        print(timePrefix(stamp()) + warning("cards: not set: the tab the game's Dissonant Run box has disabled could not be read"))
+        print(timePrefix(stamp()) + warning("Cards: not set: the tab the game's Dissonant Run box has disabled could not be read"))
         return (moved, nil)
     }
     guard let set = presets.values.first(where: { $0.dissonant == tab })?.cards else {
-        print(timePrefix(stamp()) + paint("cards: left as they are: no upgrade preset says which a Dissonant run without \(tab.name) is played with", .dim))
+        print(timePrefix(stamp()) + paint("Cards: left as they are: no upgrade preset says which a Dissonant run without \(tab.name) is played with", .dim))
         return (moved, nil)
     }
     let began = Date()
@@ -417,10 +417,10 @@ func setDissonantCards(_ kind: String) -> (moved: Bool, result: CardLoadout?) {
     recordEvent("cardsSet", fields)
     let changed = [result.put.isEmpty ? nil : "in: \(result.put.joined(separator: ", "))", result.out.isEmpty ? nil : "out: \(result.out.joined(separator: ", "))"].compactMap { $0 }
     if result.done {
-        print(timePrefix(stamp()) + paint("cards: \(set.preset) is set for a Dissonant run without \(tab.name)" + (changed.isEmpty ? ", as it was" : " (\(changed.joined(separator: "; ")))"), .cyan)
+        print(timePrefix(stamp()) + paint("Cards: \(set.preset) is set for a Dissonant run without \(tab.name)" + (changed.isEmpty ? ", as it was" : " (\(changed.joined(separator: "; ")))"), .cyan)
               + (result.missing.isEmpty ? "" : paint("; not had: \(result.missing.joined(separator: ", "))", .dim)))
     } else {
-        print(timePrefix(stamp()) + warning("cards: \(set.preset) is not all it should be for a Dissonant run without \(tab.name): \(result.why ?? "it could not be set"). A run is started all the same."))
+        print(timePrefix(stamp()) + warning("Cards: \(set.preset) is not all it should be for a Dissonant run without \(tab.name): \(result.why ?? "it could not be set"). A run is started all the same."))
     }
     return (true, result)
 }
@@ -465,7 +465,7 @@ private func goBackToCards() -> Bool {
     let cards = goToHomeTab(.cards)
     defer { _ = goToHomeTab(.battle) }
     guard let seen = cards.look else {
-        print(timePrefix(stamp()) + warning("cards: not put back to \(before.from): " + (cards.why ?? "the Cards screen was not reached")))
+        print(timePrefix(stamp()) + warning("Cards: not put back to \(before.from): " + (cards.why ?? "the Cards screen was not reached")))
         return true
     }
     let buttons = cardPresetButtons(in: seen.words).filter { cardPresetChosen($0, in: seen.image) }
@@ -480,6 +480,6 @@ private func goBackToCards() -> Bool {
         remoteFacts.withLock { $0.cardPreset = before.from }
         recordEvent("cardPreset", ["to": before.from, "by": "after \(before.after ?? "a Dissonant run")"])
     }
-    print(timePrefix(stamp()) + paint("cards: " + (said.message ?? before.from), said.done ? .dim : .yellow))
+    print(timePrefix(stamp()) + paint("Cards: " + (said.message ?? before.from), said.done ? .dim : .yellow))
     return true
 }

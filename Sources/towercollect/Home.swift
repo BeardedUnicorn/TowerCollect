@@ -538,7 +538,7 @@ func raiseGameSpeed(to speed: Double) {
     case .unread:
         // What the clicks did is not known: back to the speed the run goes at.
         _ = setSpeedQuick(from)
-        print(timePrefix(stamp()) + warning(String(format: "the battle has the game speed perk, but x%.1f could not be set: the speed control could not be read.", speed)))
+        print(timePrefix(stamp()) + warning(String(format: "The battle has the game speed perk, but x%.1f could not be set: the speed control could not be read.", speed)))
         return
     case .battleOver: return
     }
@@ -554,7 +554,7 @@ func raiseGameSpeed(to speed: Double) {
     home.wavesSinceSpeedChange = 0
     home.work = []
     recordEvent("gameSpeedRaised", ["from": from, "to": reached, "wave": driver.wave ?? 0, "why": "the battle has the Increase Max Game Speed perk"])
-    print(timePrefix(stamp()) + paint(String(format: "⏫ game speed x%.1f → x%.1f: the battle has the game speed perk. A wave there is no time for goes by unfilmed, to keep it.", from, reached), .bold, .green))
+    print(timePrefix(stamp()) + paint(String(format: "⏫ Game speed x%.1f → x%.1f: the battle has the game speed perk. A wave there is no time for goes by unfilmed, to keep it.", from, reached), .bold, .green))
 }
 
 /// The game slowed a step, from home (the modal closed), for its waves to hold their cycles.
@@ -562,7 +562,7 @@ func lowerGameSpeed(to speed: Double) {
     let from = options.gameSpeed
     let outcome = setSpeedQuick(speed)
     guard outcome.isAt(speed) else {
-        print(timePrefix(stamp()) + warning(String(format: "the game could not be slowed to x%.1f for each wave's STATS film to fit.", speed)))
+        print(timePrefix(stamp()) + warning(String(format: "The game could not be slowed to x%.1f for each wave's STATS film to fit.", speed)))
         home.wavesSinceSpeedChange = 0
         return
     }
@@ -571,7 +571,7 @@ func lowerGameSpeed(to speed: Double) {
     home.wavesSinceSpeedChange = 0
     home.work = []
     recordEvent("gameSpeedLowered", ["from": from, "to": speed, "wave": driver.wave ?? 0, "why": "the wave's STATS film overran two of the last three waves"])
-    print(timePrefix(stamp()) + paint(String(format: "⏬ game speed x%.1f → x%.1f: each wave's STATS film did not fit in the wave (two of the last three)", from, speed), .bold, .yellow))
+    print(timePrefix(stamp()) + paint(String(format: "⏬ Game speed x%.1f → x%.1f: each wave's STATS film did not fit in the wave (two of the last three)", from, speed), .bold, .yellow))
 }
 
 /// The STATS list filmed from its top, with the modal open on it: the stop frames sent to their
@@ -635,7 +635,7 @@ func filmStatsAtTurn(from shot: Screenshot, ending: (trip: Int, seconds: Double,
     if unread {
         timings.add("wave: the film's frames left unread, the reader behind", 0)
         recordDroppedSweep("the reader is behind", made)
-        print(timePrefix(stamp()) + warning("the films of STATS wait to be read: this wave's was made for its stops alone."))
+        print(timePrefix(stamp()) + warning("The films of STATS wait to be read: this wave's was made for its stops alone."))
     } else {
         sweepFinisher.finish(pass, made)
     }
@@ -653,7 +653,7 @@ func homeDuties() {
         if back != .unread {
             driver.speedOwed = false
             recordEvent("speedSet", ["speed": driver.speedSeen ?? options.gameSpeed, "by": "after a sleep"])
-            print(timePrefix(stamp()) + "the game's speed is set again after the sleep: x\(driver.speedSeen ?? options.gameSpeed)")
+            print(timePrefix(stamp()) + "The game's speed is set again after the sleep: x\(driver.speedSeen ?? options.gameSpeed)")
         }
     } else if let speed = speedRaiseDue() {
         raiseGameSpeed(to: speed)

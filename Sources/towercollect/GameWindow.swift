@@ -532,9 +532,9 @@ func reportCamera() {
     for note in camera.takeNotes() {
         recordEvent("cameraChanged", note)
         if note["way"] as? String == "file" {
-            print(timePrefix(stamp()) + warning("the window's stream gave no picture three times running (\(note["why"] as? String ?? "?")): pictures are taken by the screenshot command, and STATS is swept page by page. The stream is tried again in a minute."))
+            print(timePrefix(stamp()) + warning("The window's stream gave no picture three times running (\(note["why"] as? String ?? "?")): pictures are taken the slow way, and STATS is swept page by page. The stream is tried again in a minute."))
         } else {
-            print(timePrefix(stamp()) + paint("✓ the window's stream is back after \(note["after"] as? Int ?? 0)s: pictures are taken from it again.", .dim))
+            print(timePrefix(stamp()) + paint("✓ The window's stream is back after \(note["after"] as? Int ?? 0)s: pictures are taken from it again.", .dim))
         }
     }
 }
@@ -558,7 +558,7 @@ let pictureWriter = Lane("picture writer")
 @discardableResult
 func keepPicture(_ image: CGImage, to path: String) -> Bool {
     pictureWriter.async {
-        if !writePNG(image, to: path) { print(warning("could not write the picture \((path as NSString).lastPathComponent).")) }
+        if !writePNG(image, to: path) { print(warning("A picture could not be written to the run's folder.")) }
     }
     return true
 }
@@ -777,7 +777,7 @@ func pickTier(_ wanted: Int) {
         guard let seen = look() else { pause(0.5); continue }
         guard seen.screen == .mainMenu, let shown = menuTier(in: seen.words) else {
             stuck += 1
-            if stuck > 6 { fail("--tier could not read the tier on the main menu. No battle was started.") }
+            if stuck > 6 { fail("The tier on the main menu could not be read. No battle was started") }
             pause(0.5)
             continue
         }
@@ -787,11 +787,11 @@ func pickTier(_ wanted: Int) {
             return
         }
         stuck = shown.tier == last ? stuck + 1 : 0
-        if stuck > 3 { fail("--tier \(wanted): the main menu stays on Tier \(shown.tier). Is Tier \(wanted) unlocked? No battle was started.") }
+        if stuck > 3 { fail("Tier \(wanted) did not come up: the main menu stays on Tier \(shown.tier), so it may not be unlocked. No battle was started") }
         last = shown.tier
         tap(seen.point(shown.word, right: step), wait: 0.5, purpose: .menu)
     }
-    if !stopRequested { fail("--tier \(wanted) could not be picked on the main menu. No battle was started.") }
+    if !stopRequested { fail("Tier \(wanted) could not be picked on the main menu. No battle was started") }
 }
 
 /// Whether a battle is asked for that only the main menu starts: one on a tier, a Dissonant run, a
@@ -922,7 +922,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                     continue
                 }
                 let started = startDissonantRun(DissonantTab(rawValue: kind))
-                guard started.done else { fail("--dissonant: \(started.message ?? "the Dissonant run could not be started"). No battle was started.") }
+                guard started.done else { fail("\(started.message ?? "The Dissonant run could not be started"). No battle was started") }
                 print(paint("Starting a Dissonant run from its open box: \(started.message ?? "").", .bold, .cyan))
                 recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
                 options.tier = nil
@@ -952,9 +952,9 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 if button.name == "BATTLE", options.tournament {
                     // A tournament, entered from the main menu: a run of the wrong kind is worse than none.
                     // (Not on a battery that is running out: Power.swift.)
-                    if let why = drivingPower.tournamentRefusal { fail("--tournament: \(why). No battle was started.") }
+                    if let why = drivingPower.tournamentRefusal { fail("\(why). No battle was started") }
                     let entered = enterTournament(ticketGems: options.ticketGems)
-                    guard entered.done else { fail("--tournament: \(entered.message ?? "the tournament could not be entered"). No battle was started.") }
+                    guard entered.done else { fail("\(entered.message ?? "The tournament could not be entered"). No battle was started") }
                     recordEvent("battleStarted", ["by": "Tournament"])
                     // With auto-restart on at its end, a farm follows, on the tier the menu was on.
                     driver.farmAfterTournament = Driver.Farm(tier: menuTier(in: seen.words)?.tier, dissonant: nil, onlyWithRestart: true)
@@ -973,14 +973,14 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 if button.name == "BATTLE", let kind = options.dissonant {
                     // The Dissonant Run button and its box. A run of the wrong kind is worse than none.
                     let started = startDissonantRun(DissonantTab(rawValue: kind))
-                    guard started.done else { fail("--dissonant: \(started.message ?? "the Dissonant run could not be started"). No battle was started.") }
+                    guard started.done else { fail("\(started.message ?? "The Dissonant run could not be started"). No battle was started") }
                     print(paint("Starting a Dissonant run: \(started.message ?? "").", .bold, .cyan))
                     recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
                     nextStart = Date().addingTimeInterval(2)
                     waiting = true
                     continue
                 }
-                print(paint("Starting a battle: clicking \(button.name).", .bold, .cyan))
+                print(paint("Starting a battle: tapping \(button.name).", .bold, .cyan))
                 recordEvent("battleStarted", ["by": button.name])
                 // (RETRY, on a box found as the tool started: what it ended is not known.)
                 if button.name == "BATTLE" { driver.battleKind = .usual }
@@ -1004,7 +1004,9 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // Nor the heat a tournament shows before its battle, which none has started behind.
             if tournamentStartButton(in: words) == nil, knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { return }
             waiting = true
-            print(paint("Waiting for a battle to start. Start one now; it will be paused at once. (\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .bold, .yellow))
+            // (Two lines since 2026-12-24: the news is for the apps too, the key for the terminal alone, `LogLine.terminalOnly`.)
+            print(paint("Waiting for a battle to start. Start one now; it will be paused at once.", .bold, .yellow))
+            print(paint("(\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .dim))
             fflush(stdout)
         }
         settle(0.2)

@@ -189,7 +189,7 @@ private let overheatTabWords: [(String, Double, Double)] = [
         #expect(refused(ticketVerdict(price: 50, again: 50, allowed: 100, held: 900, opened: false), "did not open"))
         #expect(refused(ticketVerdict(price: 0, again: 0, allowed: 100, held: 900, opened: true), "could not be read"))
         #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 50, held: 900, opened: true), "more than the 50 allowed"))
-        #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 0, held: 900, opened: true), "none was allowed"))
+        #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 0, held: 900, opened: true), "no gems were allowed"))
         #expect(refused(ticketVerdict(price: 90, again: 90, allowed: 100, held: 40, opened: true), "40 are held"))
         // No more than the most that may be allowed, whatever limit was asked for.
         #expect(refused(ticketVerdict(price: 250, again: 250, allowed: 5000, held: 9000, opened: true), "more than the 200 allowed"))

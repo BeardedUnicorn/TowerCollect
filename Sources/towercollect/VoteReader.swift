@@ -230,7 +230,7 @@ final class Recogniser: @unchecked Sendable {
                 if let limit = failsAfter, number > limit { throw RecogniserStopped() }
                 let words = try timed(region == nil ? "recognise, whole picture" : "recognise, a region") { try request(image, region, level, onCPU) }
                 if Date().timeIntervalSince(since) >= slowAfter { note(.slow) }
-                if settle(nil) != nil { say(paint("✓ text recognition is working again", .green)) }
+                if settle(nil) != nil { say(paint("✓ Text recognition is working again", .green)) }
                 return words
             } catch {
                 let why = error is RecogniserStopped ? "stopped by TOWER_RECOGNISER_FAILS_AFTER" : (error as NSError).localizedDescription
@@ -247,17 +247,17 @@ final class Recogniser: @unchecked Sendable {
                     self.onCPU = true
                     lock.unlock()
                     _ = settle(nil)
-                    say(warning("text recognition failed (\(why)) and answers on the CPU: it is run there from now on, which is slower."))
+                    say(warning("Text recognition failed (\(why)) and answers on the CPU: it is run there from now on, which is slower."))
                     return words
                 }
-                if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
+                if settle(why) == nil { say(paint("✗ Text recognition is failing: \(why)", .bold, .red)) }
                 return nil
             }
         }
         guard let answered = outcome else {
             let why = String(format: "a request has not come back for %.0f s", gate.stuckAfter)
             note(.hung)
-            if settle(why) == nil { say(paint("✗ text recognition is failing: \(why)", .bold, .red)) }
+            if settle(why) == nil { say(paint("✗ Text recognition is failing: \(why)", .bold, .red)) }
             return nil
         }
         return answered

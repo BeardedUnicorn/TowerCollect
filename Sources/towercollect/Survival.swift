@@ -281,5 +281,5 @@ func survivalFields(for reading: Reading, capturedAt: String) -> [String: Any] {
 func survivalAccount() -> String? {
     let state = survivalState
     guard options.stats, state.readings > 0 else { return nil }
-    return "Survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked): read on \(state.readings) waves, \(state.completeReadings) complete, in \(survivalCsvPath)."
+    return "Survival rows (Damage Taken, Bonus Health Gained, Health Regenerated, Damage Blocked): read on \(state.readings) waves, \(state.completeReadings) complete."
 }

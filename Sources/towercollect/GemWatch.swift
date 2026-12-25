@@ -221,8 +221,8 @@ private func reportClaim(_ result: (claimed: Int, clicks: Int, before: Int?, aft
         ?? "the gem counter could not be read to check it"
     let how = seenDuring.map { " Seen during the \($0)." } ?? " \(String(format: "%.1f", seconds))s away from STATS."
     print(timePrefix(stamp()) + (result.claimed > 0
-        ? paint("◆ ad gem claimed\(result.claimed > 1 ? " ×\(result.claimed)" : "") (+\(gems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
-        : warning("the ad gem's CLAIM button was clicked \(result.clicks) time\(result.clicks == 1 ? "" : "s") and stayed: \(check).")))
+        ? paint("◆ Ad gem claimed\(result.claimed > 1 ? " ×\(result.claimed)" : "") (+\(gems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
+        : warning("The ad gem's CLAIM button was tapped \(result.clicks) time\(result.clicks == 1 ? "" : "s") and stayed: \(check).")))
 }
 
 /// --gems: a look at the bare battle screen made for something else (home, a perk read, an upgrade
@@ -285,8 +285,8 @@ func takeGems(from seen: Look, adDue: Bool, floatingDue: Bool, floatingSeen: Boo
                     fields["aimedAt"] = result.aimed.map { ["x": ($0.block.x * 1000).rounded() / 1000, "y": ($0.block.y * 1000).rounded() / 1000, "glow": $0.block.glow] }
                 }
                 print(timePrefix(stamp()) + (tapped
-                    ? paint("◆ floating gem tapped (+\(driver.gems.rules.floatingGems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
-                    : warning("the floating gem was tapped \(result.taps) time\(result.taps == 1 ? "" : "s") and not taken: \(check).")))
+                    ? paint("◆ Floating gem tapped (+\(driver.gems.rules.floatingGems) gems)", .bold, .magenta) + paint(": \(check).\(how)", .dim)
+                    : warning("The floating gem was tapped \(result.taps) time\(result.taps == 1 ? "" : "s") and not taken: \(check).")))
                 now = after
             }
         }

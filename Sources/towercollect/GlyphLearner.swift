@@ -583,7 +583,7 @@ func saveLearned() {
         do {
             let aside = try writeLearned(snapshot, to: learnedPath, keepingOld: suspect != nil)
             learningLock.withLock {
-                if let aside = aside { print(warning("the learned drawings in \(learnedPath) were kept as \(aside): \(suspect ?? "")."))}
+                if let aside = aside { print(warning("The learned drawings were set aside under another name: \(suspect ?? "")."))}
                 learning.learnedFileSuspect = nil
                 learning.saveFailureSaid = false
             }
@@ -592,7 +592,7 @@ func saveLearned() {
                 // Said once, not at every drawing: the run goes on with what it has learned in memory.
                 guard !learning.saveFailureSaid else { return }
                 learning.saveFailureSaid = true
-                print(warning("could not save the learned drawings to \(learnedPath): \(error.localizedDescription). They will be lost when this run ends."))
+                print(warning("The learned drawings could not be saved (\(error.localizedDescription)). They will be lost when this run ends."))
             }
         }
     }

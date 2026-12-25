@@ -289,7 +289,7 @@ final class UpgradeState: @unchecked Sendable {
     func choose(from export: GameExport?, announce: Bool = true) {
         if let labs = export?.researchLevels, !labs.isEmpty { researchLevels = labs }
         if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
-            sayOnce("enhancements", paint("upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
+            sayOnce("enhancements", paint("Upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
         }
         let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset, kind: kind)
         cardPreset = export?.cardPreset
@@ -314,8 +314,8 @@ final class UpgradeState: @unchecked Sendable {
         preset = chosen.preset
         presetWhy = chosen.why
         guard announce else { return }
-        print(timePrefix(stamp()) + (chosen.preset.map { paint("▲ upgrades: now buying by preset \($0.name) (\(chosen.why))", .bold) }
-            ?? warning("upgrades: no preset to buy by now (\(chosen.why)). Nothing is bought until there is one.")))
+        print(timePrefix(stamp()) + (chosen.preset.map { paint("▲ Now buying by upgrade preset \($0.name) (\(chosen.why))", .bold) }
+            ?? warning("No upgrade preset to buy by now (\(chosen.why)). Nothing is bought until there is one.")))
         fflush(stdout)
         recordEvent("upgradePreset", ["from": before ?? "", "to": chosen.preset?.name ?? "", "why": chosen.why, "cardPreset": export?.cardPreset ?? ""])
     }
@@ -420,12 +420,12 @@ final class UpgradeState: @unchecked Sendable {
     /// of the newest export. Nil when the table has no interest (written before it was added).
     func interestReserve() -> InterestReserve? {
         guard let interest = table.interest else {
-            sayOnce("no table", warning("upgrades: \(upgradeTablePath) was written before it said what interest needs, so no cash is held for it. ./capture writes it again."))
+            sayOnce("no table", warning("Upgrades: the table of the game's upgrades is from before it said what interest needs, so no cash is held for it."))
             return nil
         }
         guard let info = table.named(interest.upgrade) else { return nil }
         if researchLevels.isEmpty {
-            sayOnce("no labs", paint("upgrades: no export has given the labs' levels yet: the interest reserve counts them at 0", .dim))
+            sayOnce("no labs", paint("Upgrades: no export has given the labs' levels yet: the interest reserve counts them at 0", .dim))
         }
         return interest.reserve(level: levels.level(info.key), labs: researchLevels)
     }
@@ -437,7 +437,7 @@ final class UpgradeState: @unchecked Sendable {
         guard let read = readGameExport(path)?.withWorkshopNow() else { return nil }
         if let preset = read.fromPreset {
             sayOnce("workshop \(captureStampName(read.export.writtenAt))",
-                    paint("upgrades: the game's export was written before the Workshop was switched to \(preset): the levels it keeps for \(preset) are taken", .dim))
+                    paint("Upgrades: the game's export was written before the Workshop was switched to \(preset): the levels it keeps for \(preset) are taken", .dim))
         }
         return read.export
     }
@@ -464,7 +464,7 @@ func loadUpgrades(_ asked: String) throws -> UpgradeState {
     let table = try loadUpgradeTable()
     let presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
     let path = findGameExport()
-    if path == nil { say(warning("--upgrades: the game's export (tool_export.json) was not found. Levels start from 0 until it is.")) }
+    if path == nil { say(warning("Upgrades: the game's export was not found. Levels start from 0 until it is.")) }
     return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
 }
 
@@ -475,14 +475,14 @@ func startUpgrades(_ asked: String) -> UpgradeState? {
         state = try loadUpgrades(asked)
     } catch {
         // On by default and not asked for: the run goes on without buying.
-        guard options.upgradesByDefault else { fail("--upgrades: \(error)") }
-        say(warning("upgrades: \(error). Nothing is bought this run (--no-upgrades says so without this line)."))
+        guard options.upgradesByDefault else { fail("Upgrades cannot be bought: \(error)") }
+        say(warning("Upgrades: \(error). Nothing is bought in this run."))
         return nil
     }
     // A preset asked for by name has to be there: a name misspelt would otherwise buy nothing all run.
-    if !upgradesAskedAuto(asked), state.preset == nil { fail("--upgrades: \(state.presetWhy)") }
+    if !upgradesAskedAuto(asked), state.preset == nil { fail("Upgrades cannot be bought: \(state.presetWhy)") }
     say(state.preset.map { paint("✓", .green) + " upgrades: preset \($0.name) (\(state.presetReason())), \($0.buy.count) entries" }
-        ?? warning("--upgrades: no preset to buy by (\(state.presetReason())). Nothing is bought until there is one."))
+        ?? warning("Upgrades: no upgrade preset to buy by (\(state.presetReason())). Nothing is bought until there is one."))
     recordEvent("upgradePreset", ["from": "", "to": state.preset?.name ?? "", "why": state.presetWhy, "cardPreset": state.cardPreset ?? ""])
     if let interest = state.interestReserve() { say(paint("✓", .green) + " upgrades: " + interest.text + ", never spent") }
     return state
@@ -967,7 +967,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
 /// Buys what the plan says, the modal closed and the game paused. Gives what was bought.
 func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double, lines: [[String: Any]]) {
     guard let now = multiplierToX1() else {
-        say(warning("the upgrade panel was not found, or its multiplier would not go to x1: nothing bought."))
+        say(warning("The upgrade panel was not found, or its multiplier would not go to x1: nothing bought."))
         return (0, 0, [])
     }
     // The cash the panel shows; else the top left's as last read (Cash.swift); the export's only
@@ -1038,7 +1038,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
             if let by = result.countedBy { event["countedBy"] = by }
             if let note = result.note { event["note"] = note }
             recordEvent("upgradeOverspend", event)
-            say(warning("overspent: \(info.name) left $\(abbreviated(after)), $\(abbreviated(under)) under the $\(abbreviated(plan.held)) held (\(result.taps) taps, \(result.levels) levels counted, $\(abbreviated(before)) before)."))
+            say(warning("Overspent: \(info.name) left $\(abbreviated(after)), $\(abbreviated(under)) under the $\(abbreviated(plan.held)) held (\(result.taps) taps, \(result.levels) levels counted, $\(abbreviated(before)) before)."))
         }
         total += result.levels
         cost += result.cost
@@ -1103,7 +1103,7 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
     if paused.paused, !stopRequested {
         result = buyPlanned(state, wave: wave)
     } else if !stopRequested, paused.pause != .battleOver {
-        print(timePrefix(stamp()) + warning("upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
+        print(timePrefix(stamp()) + warning("Upgrades: the game's speed could not be read, so it is not known to be paused: nothing is bought this time."))
     }
     laps.lap("upgrade visit: buying")
     // Health and Damage's info, on their schedule, while the game is still paused (not from the
@@ -1181,14 +1181,14 @@ func buyAtSetUp(_ state: UpgradeState, again: Bool, seenWave: Int? = nil) {
         // written while the game ran (five minutes ago at most) is gone by; an older one is not.
         if state.presetIsStale(now: began) {
             let refused = state.presetExportAt == nil && (state.exportPath ?? findGameExport()).map(exportReadRefused) == true
-            let age = state.presetExportAt.map { "written \(ageText(began.timeIntervalSince($0))) ago" } ?? (refused ? "not readable (\(exportRefusedText))" : "not there")
-            say(paint("upgrades: the game's export is \(age), so the card preset in use is not known; buying waits for its next export", .dim))
+            let age = state.presetExportAt.map { "written \(ageText(began.timeIntervalSince($0))) ago" } ?? (refused ? "not readable" : "not there")
+            say(paint("Upgrades: the game's export is \(age), so the card preset in use is not known; buying waits for its next export" + (refused ? ". \(exportRefusedText)." : ""), .dim))
             return
         }
     } else {
         _ = state.refresh(tier: tier, wave: wave)
         guard state.levels.export != nil else {
-            say(paint("upgrades: the battle was caught " + (wave.map { "at wave \($0)" } ?? "at a wave that could not be read") + "; buying waits for the game's next export of its levels", .dim))
+            say(paint("Upgrades: the battle was caught " + (wave.map { "at wave \($0)" } ?? "at a wave that could not be read") + "; buying waits for the game's next export of its levels", .dim))
             return
         }
     }

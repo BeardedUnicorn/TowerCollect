@@ -875,7 +875,7 @@ func takeFinishedSweeps() {
             recordSweep(sweep, done.made, taught: done.taught)
         case .dropped(let why):
             recordDroppedSweep(why, done.made)
-            print(timePrefix(stamp()) + warning("the film of STATS did not cover the list (\(why)): the next wave's is made as usual."))
+            print(timePrefix(stamp()) + warning("The film of STATS did not cover the list (\(why)): the next wave's is made as usual."))
         case .notMade:
             break
         }
@@ -893,7 +893,7 @@ func recordDroppedSweep(_ why: String, _ made: SweepMade) {
 /// counts it read, and a line of the log.
 func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, learned: Int)) {
     guard sweep.rowCount > 0 else {
-        print(timePrefix(stamp()) + warning("the STATS list could not be swept this time."))
+        print(timePrefix(stamp()) + warning("The STATS list could not be swept this time."))
         return
     }
     let seconds = made.seconds
@@ -954,7 +954,7 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     let pausedText = made.pausedSeconds.map { String(format: " (the game paused %.1fs of it)", $0) } ?? ""
     // Every wave is filmed (Home.swift): said only for the set-up's, made with the game paused.
     if !missing.isEmpty {
-        print(timePrefix(stamp()) + warning("the sweep of STATS lacks \(missing.count) of the list's \(rowsNamed + missing.count) rows: \(missing.joined(separator: ", "))."))
+        print(timePrefix(stamp()) + warning("The sweep of STATS lacks \(missing.count) of the list's \(rowsNamed + missing.count) rows: \(missing.joined(separator: ", "))."))
     }
     if !paused { return }
     print(timePrefix(stamp()) + paint("STATS swept: \(rowsNamed) rows in \(named.sections.count) sections, \(sweep.readBy["glyph"] ?? 0) read by glyph, in \(String(format: "%.0f", seconds))s\(pausedText)"

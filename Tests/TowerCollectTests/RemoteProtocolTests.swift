@@ -372,7 +372,7 @@ extension RemoteProtocolTests {
             return
         }
         #expect(reply.id == "c7" && reply.state == "failed")
-        #expect(reply.message?.contains("arguments") == true)
+        #expect(reply.message?.contains("could not read what the command asked for") == true)
         // One that can be read is the request it says.
         let good = Data(#"{"type":"cmd","name":"setSpeed","id":"c8","args":{"speed":6}}"#.utf8)
         guard case .request(let request) = readRemoteLine(good) else {
@@ -416,7 +416,7 @@ extension RemoteProtocolTests {
         // A replay or a viewer of past runs has no capture thread: the age is left out.
         #expect(!String(decoding: dashboardLine(RemoteBeat()), as: UTF8.self).contains("loopAge"))
         // A start in place of a capture that stopped answering says so to the phone.
-        #expect(remoteEvent("relaunched", ["count": 1, "reason": "stalled"], title: nil)?.title == "The tool was started again after it stopped answering")
+        #expect(remoteEvent("relaunched", ["count": 1, "reason": "stalled"], title: nil)?.title == "The capture was started again after it stopped answering")
         #expect(remoteEvent("relaunched", ["count": 1, "reason": "stalled"], title: nil)?.reason == "stalled")
     }
 }

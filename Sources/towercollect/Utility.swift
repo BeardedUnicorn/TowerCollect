@@ -407,8 +407,8 @@ func utilityFields(for reading: Reading, capturedAt: String) -> [String: Any] {
         let now = (differ["attack"] ?? 0, differ["health"] ?? 0)
         state.standing = now == (state.standing.attack, state.standing.health) ? (now.0, now.1, state.standing.times + 1) : (now.0, now.1, 1)
         if state.standing.times == 5, now != (0, 0) {
-            print(timePrefix(capturedAt) + warning("for five waves running the Utility section's skipped levels have stood apart from the Wave Info modal's by the same figure "
-                + "(attack \(now.0 >= 0 ? "+" : "")\(now.0), health \(now.1 >= 0 ? "+" : "")\(now.1)). Each row says so in utilitySkipsDiffer."))
+            print(timePrefix(capturedAt) + warning("For five waves running the Utility section's skipped levels have stood apart from the Wave Info modal's by the same figure "
+                + "(attack \(now.0 >= 0 ? "+" : "")\(now.0), health \(now.1 >= 0 ? "+" : "")\(now.1)). Each row says so."))
         }
     }
     // What is left for waves long past will never be asked for.

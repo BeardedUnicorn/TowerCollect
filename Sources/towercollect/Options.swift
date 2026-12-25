@@ -189,7 +189,8 @@ func fail(_ message: String) -> Never {
     if !lane, !outDir.isEmpty, FileManager.default.fileExists(atPath: outDir), let window = findWindow(owner: options.app),
        let image = picture(of: window) {
         let file = "failed-\(captureStamp().name).png"
-        if writePNG(image, to: "\(outDir)/\(file)") { message += " (The game's window as it was is kept as \(file).)" }
+        // (Since 2026-12-24 the file is not named: the message is shown in the apps, and the picture is in the run's folder.)
+        if writePNG(image, to: "\(outDir)/\(file)") { message = (message.hasSuffix(".") ? String(message.dropLast()) : message) + ". A picture of the game's window as it was is kept with the run" }
     }
     reportFailure(message)
     // What has been screenshotted is still read and written. (Not from a lane: it cannot wait for itself.)

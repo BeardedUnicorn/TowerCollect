@@ -109,31 +109,31 @@ func tapWorkshopPreset(_ name: String) -> WorkshopSwitch {
 /// What a Workshop switch came to, in words: whether it was done, and what to say of it.
 func workshopSwitchSaid(_ outcome: WorkshopSwitch, _ name: String) -> DriverOutcome {
     switch outcome {
-    case .switched: return .did("the game is on the Workshop preset \(name)")
-    case .already: return .did("the game was already on the Workshop preset \(name)")
-    case .refused: return .failed("the Workshop stayed on the preset it had")
-    case .unknown(let shown): return .failed("the Workshop has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
-    case .unread: return .failed("the Workshop could not be read")
-    case .battleInHand: return .failed("a battle is in hand (the main menu says RESUME BATTLE): the Workshop preset is changed only between battles")
-    case .unsure(let shown): return .failed("which Workshop preset is in use could not be told" + (shown.isEmpty ? "" : " (of \(shown.joined(separator: ", ")))") + ": nothing was tapped")
-    case .guarded(let why): return .failed("the tap on \(name) was refused: \(why)")
+    case .switched: return .did("The game is on the Workshop preset \(name)")
+    case .already: return .did("The game was already on the Workshop preset \(name)")
+    case .refused: return .failed("The Workshop stayed on the preset it had")
+    case .unknown(let shown): return .failed("The Workshop has no preset named \(name)" + (shown.isEmpty ? "" : " (it has \(shown.joined(separator: ", ")))"))
+    case .unread: return .failed("The Workshop could not be read")
+    case .battleInHand: return .failed("The main menu says RESUME BATTLE: the Workshop preset changes only between battles")
+    case .unsure(let shown): return .failed("Which Workshop preset is in use could not be told" + (shown.isEmpty ? "" : " (of \(shown.joined(separator: ", ")))") + ". Nothing was tapped")
+    case .guarded(let why): return .failed("The tap on \(name) was refused: \(why)")
     }
 }
 
 /// From any screen out of a battle: the main menu, with no battle in hand; the Workshop, the preset,
 /// and back to the Battle tab. Nil with why, when the main menu or the Workshop was not reached.
 func workshopSwitchAtHome(_ name: String) -> (outcome: WorkshopSwitch?, why: String?) {
-    guard let seen = look() else { return (nil, "the game's window was not found") }
+    guard let seen = look() else { return (nil, "The game's window was not found") }
     // As for the cards: the bar's tabs are tapped by place, and to the game's own window.
     clickMode = options.foregroundClicks ? .screen : .background
     clickWindow = seen.window
     let menu = goToHomeTab(.battle)
-    guard let atMenu = menu.look else { return (nil, "the main menu was not reached: " + (menu.why ?? "")) }
+    guard let atMenu = menu.look else { return (nil, "The main menu was not reached: " + (menu.why ?? "")) }
     guard !battleInHand(atMenu.words) else { return (.battleInHand, nil) }
     let workshop = goToHomeTab(.workshop)
     guard workshop.look != nil else {
         _ = goToHomeTab(.battle)
-        return (nil, "the Workshop was not reached: " + (workshop.why ?? ""))
+        return (nil, "The Workshop was not reached: " + (workshop.why ?? ""))
     }
     let outcome = tapWorkshopPreset(name)
     _ = goToHomeTab(.battle)
@@ -145,7 +145,7 @@ func workshopSwitchAtHome(_ name: String) -> (outcome: WorkshopSwitch?, why: Str
 /// preset taken. `outcome` is nil when the Workshop was not reached.
 func switchWorkshopPresetAtHome(_ name: String) -> (said: DriverOutcome, outcome: WorkshopSwitch?) {
     let tried = workshopSwitchAtHome(name)
-    guard let outcome = tried.outcome else { return (.failed(tried.why ?? "the Workshop did not open"), nil) }
+    guard let outcome = tried.outcome else { return (.failed(tried.why ?? "The Workshop did not open"), nil) }
     if outcome == .switched || outcome == .already {
         remoteFacts.withLock {
             $0.workshopPreset = name
@@ -165,7 +165,7 @@ func takeWorkshopNext() -> String? {
     driver.nextWorkshop = nil
     remoteFacts.withLock { $0.workshopPresetNext = nil }
     let said = switchWorkshopPresetAtHome(name).said
-    print(timePrefix(stamp()) + paint("workshop: " + (said.message ?? name), said.done ? .dim : .yellow))
+    print(timePrefix(stamp()) + paint(said.message ?? "The Workshop preset \(name) was \(said.done ? "set" : "not set")", said.done ? .dim : .yellow))
     if !said.done { presetNotSet("Workshop", name, said) }
     return said.message ?? name
 }
@@ -217,13 +217,13 @@ func workshopPresetOnce(_ name: String) -> Never {
         print(String(data: data, encoding: .utf8) ?? "{}")
         exit(done ? 0 : 1)
     }
-    guard AXIsProcessTrusted() else { answer(false, "the tool has no Accessibility permission on the Mac: it cannot tap in the game") }
-    guard setWindowLocation != nil else { answer(false, "the tool cannot click in the background on this Mac") }
+    guard AXIsProcessTrusted() else { answer(false, "TowerCollect has no Accessibility permission on the Mac: it cannot tap in the game") }
+    guard setWindowLocation != nil else { answer(false, "TowerCollect cannot tap in the background on this Mac") }
     clickMode = .background
-    guard let first = look() else { answer(false, "the game's window was not found: is the game open on the Mac?") }
-    if case .battle(_, nil) = first.screen { answer(false, "a battle is in progress: the Workshop preset is changed only between battles") }
+    guard let first = look() else { answer(false, "The game's window was not found: is the game open on the Mac?") }
+    if case .battle(_, nil) = first.screen { answer(false, "A battle is in progress: the Workshop preset changes only between battles") }
     let tried = workshopSwitchAtHome(name)
-    guard let outcome = tried.outcome else { answer(false, tried.why ?? "the Workshop did not open") }
+    guard let outcome = tried.outcome else { answer(false, tried.why ?? "The Workshop did not open") }
     let said = workshopSwitchSaid(outcome, name)
     answer(said.done, said.message ?? name, current: said.done ? name : nil)
 }

@@ -76,7 +76,7 @@ extension CaptureModel {
         if capture !== self {
             (mark, word, tone) = ("◂", "another run" + (battles.count > 1 ? ", battle \(battle) of \(battles.count)" : "") + goesOn + " · r returns", "accent")
         } else if !showsBattleInHand {
-            (mark, word, tone) = ("◂", "battle \(battle) of \(battles.count)" + goesOn + " · r returns to the battle in hand", "accent")
+            (mark, word, tone) = ("◂", "battle \(battle) of \(battles.count)" + goesOn + " · r returns to the current battle", "accent")
         }
         var facts: [String] = []
         if let speed = gameSpeed { facts.append("x\(speed)") }
@@ -150,7 +150,7 @@ extension CaptureModel {
                            case .game: return "game"
                            }
                        }()
-                       return DashEvent(wave: event.wave, text: event.text, kind: kind)
+                       return DashEvent(wave: event.wave, text: event.text, routine: event.routine ? true : nil, kind: kind)
                    },
                    lastWaves: stats.isEmpty ? lastWavesByChance() : lastWavesByGain())
     }
@@ -173,7 +173,7 @@ extension CaptureModel {
         if let at = next.adGemAt { nextFacts.append(span("gem look " + until(at))) }
         if let at = next.exportAt { nextFacts.append(span("export " + until(at))) }
         // Nothing is to come in a battle that is over.
-        if !showsBattleInHand { nextFacts = [span("battle \(battle) of \(battles.count), as it ended · ] the battle after · r the battle in hand", "accent")] }
+        if !showsBattleInHand { nextFacts = [span("battle \(battle) of \(battles.count), as it ended · ] the battle after · r the current battle", "accent")] }
         if nextFacts.isEmpty { nextFacts.append(span(replaying ? "a replay: nothing is to come" : "nothing is due (sweeps, gems and upgrades are off)", "muted")) }
 
         var waveFacts: [DashSpan] = [span("\(waves.count) read")]
@@ -361,7 +361,7 @@ extension CaptureModel {
     }
 
     private func blocks(of view: DashView, _ show: DashShow) -> [DashBlock] {
-        let waiting = DashBlock.line(stats.isEmpty && view.needsStats ? "this view needs the enemy counts from the STATS tab: run without --no-stats" : "not enough readings yet")
+        let waiting = DashBlock.line(stats.isEmpty && view.needsStats ? "this view needs the enemy counts from the STATS tab: this capture only watches the game, and does not open it" : "not enough readings yet")
         let complete = waves.filter { $0.complete }
         switch view {
         case .perWave:
@@ -441,7 +441,7 @@ extension CaptureModel {
             return gemsBlocks()
         case .battleStats:
             guard let sweep = latestSweep, !sweep.sections.isEmpty else {
-                return [.line(stats.isEmpty ? "this view needs the STATS tab: run without --no-stats"
+                return [.line(stats.isEmpty ? "this view needs the STATS tab: this capture only watches the game, and does not open it"
                     : "no pass through the whole STATS list has been made in this battle yet (the capture makes one from time to time)")]
             }
             return [DashBlock(k: "sections", sections: sweep.sections.map { section in
@@ -474,7 +474,7 @@ extension CaptureModel {
     /// the panel gave it.
     private func hundredsBlocks() -> [DashBlock] {
         let rows = hundreds()
-        guard !rows.isEmpty else { return [.line("this view needs the enemy counts from the STATS tab: run without --no-stats")] }
+        guard !rows.isEmpty else { return [.line("this view needs the enemy counts from the STATS tab: this capture only watches the game, and does not open it")] }
         let types = ordinaryTypes.filter { name in rows.contains { ($0.mix[name]?.seen ?? 0) > 0 || ($0.mix[name]?.panel ?? 0) > 0 } }
         let cols = [column(" waves", 12, right: false), column("counted", 8), column("rate", 7), column("added", 9), column("per rate", 10)]
             + types.map { column($0, 14, colour: typeColour($0)) }
@@ -550,7 +550,7 @@ extension CaptureModel {
     private func coinsBlocks() -> [DashBlock] {
         let keys = moreKeys
         guard !keys.isEmpty else {
-            return [.line(stats.isEmpty ? "this view needs the rows beside the enemy counts on the STATS tab: run without --no-stats"
+            return [.line(stats.isEmpty ? "this view needs the rows beside the enemy counts on the STATS tab: this capture only watches the game, and does not open it"
                 : "this run kept no rows from the STATS tab's other sections (they are kept in runs made since this view was added)")]
         }
         let rows = keys.map { key in (key: key, now: moreNow(key)) }
@@ -579,7 +579,7 @@ extension CaptureModel {
     private func upgradesBlocks() -> [DashBlock] {
         let tally = upgrades
         guard !tally.isEmpty else {
-            return [.line(replaying ? "this run bought no upgrades" : "no upgrades bought yet (they are bought by upgrade-presets.json unless --no-upgrades or --no-stats is given; see upgrade-presets.example.json)")]
+            return [.line(replaying ? "this run bought no upgrades" : "no upgrades bought yet (they are bought by an upgrade preset, while buying upgrades is on)")]
         }
         let cash = shownHud.cashText.map { "cash \($0) now" }
             ?? (tally.cash ?? next.exportCash).map { "cash $" + abbreviated($0) + ((tally.cash != nil ? tally.cashWave : nil).map { " at wave \($0)" } ?? "") }
@@ -610,7 +610,7 @@ extension CaptureModel {
     private func gemsBlocks() -> [DashBlock] {
         let gems = gemLog
         guard gems.looks > 0 || gems.floatingTaken > 0 || gems.floatingMisses > 0 else {
-            return [.line(replaying ? "this run made no looks for gems" : "no gems looked for yet (they are taken unless --no-gems or --no-stats is given)")]
+            return [.line(replaying ? "this run made no looks for gems" : "no gems looked for yet (they are taken while taking gems is on)")]
         }
         return [
             .line("◆ +\(gemsGained) gems this run" + (gemsNow.map { " (\($0) now)" } ?? "") + (next.adGemAt.map { " · the next look for the ad gem " + until($0) } ?? ""), "accent"),
@@ -627,8 +627,8 @@ extension CaptureModel {
     private func trendsBlocks(_ asked: Int) -> [DashBlock] {
         let sections = trendSections
         guard !sections.isEmpty else {
-            return [.line(stats.isEmpty ? "this view needs the STATS tab: run without --no-stats"
-                : "no pass through the whole STATS list has been made in this battle yet (one is made every 10 waves; --stats-sweep 5 makes it every 5, and 0 none)")]
+            return [.line(stats.isEmpty ? "this view needs the STATS tab: this capture only watches the game, and does not open it"
+                : "no pass through the whole STATS list has been made in this battle yet")]
         }
         let index = min(max(0, asked), sections.count - 1)
         return [
@@ -651,9 +651,9 @@ extension CaptureModel {
         guard !battles.isEmpty else { return [.line("not enough readings yet")] }
         let inHand = battles.count, shown = battle
         return [
-            .text([span(battles.count > 1 ? "battle \(shown) of \(battles.count) is shown" + (shown == inHand ? " (the battle in hand)" : "") : "one battle so far",
+            .text([span(battles.count > 1 ? "battle \(shown) of \(battles.count) is shown" + (shown == inHand ? " (the current battle)" : "") : "one battle so far",
                         shown == inHand ? "muted" : "accent"),
-                   span(battles.count > 1 ? "   ,  .  pick a battle · Enter opens it · [ ]  the battle before and after · r  the battle in hand" : "", "muted")]),
+                   span(battles.count > 1 ? "   ,  .  pick a battle · Enter opens it · [ ]  the battle before and after · r  the current battle" : "", "muted")]),
             DashBlock(k: "table", table: DashTable(
                 cols: [column("", 2, right: false), column("battle", 7, right: false), column("tier", 5), column("waves", 13), column("read", 7),
                        column("skipped", 9, min: 150), column("time", 10), column("enemies", 12), column("coins", 11), column("coins/h", 11, min: 100),
@@ -728,7 +728,7 @@ extension CaptureModel {
         let measure = measures[min(max(0, inner), measures.count - 1)]
         let points = battles.compactMap { battle in measure.value(battle).map { (battle: battle.id, value: $0) } }
         guard points.count >= 2 else {
-            return [.line(battles.count < 2 ? "the run has had one battle: this view sets a run's battles side by side (--auto-restart starts the next when one ends)"
+            return [.line(battles.count < 2 ? "the run has had one battle: this view sets a run's battles side by side (Auto-restart starts the next when one ends)"
                 : "fewer than two of the run's battles have their \(measure.name) read")]
         }
         let (suffix, unit) = measure.money ? axisUnit(points.map { $0.value }.max() ?? 0) : ("", 1)
@@ -801,7 +801,7 @@ extension CaptureModel {
         case 2:
             let visits = waves.compactMap { wave in wave.visitSeconds.map { (wave: wave.wave, value: $0) } }
             guard visits.count >= 2 else {
-                return [.line("this run has no times for its visits to WAVE INFO (they are recorded unless --no-stats is given, in runs made since this graph was added)")]
+                return [.line("this run has no times for its visits to WAVE INFO (they are recorded in runs made since this graph was added, by a capture that opens it)")]
             }
             // Both are seconds. The visit is the only time STATS is not being watched.
             return [secondsChart("Seconds away from STATS on each wave's visit to WAVE INFO, against the seconds the wave took",
@@ -840,13 +840,13 @@ extension CaptureModel {
         let told = waves.contains { $0.skippedBefore != nil }
         var out: [DashBlock] = [
             .line("waves of this battle: \(waves.count) read"
-                + (told ? " · \(skipped) the game never showed (its Wave Skip card)" + (unseenThisBattle > 0 ? " · \(unseenThisBattle) went by while the tool was away" : "")
-                        + (passed > 0 ? " · \(passed) the tool passed over" : "")
+                + (told ? " · \(skipped) the game never showed (its Wave Skip card)" + (unseenThisBattle > 0 ? " · \(unseenThisBattle) went by while the capture was away" : "")
+                        + (passed > 0 ? " · \(passed) the capture passed over" : "")
                         + (gameSkipped.map { "; the game's own count of skipped at the last sweep: \($0)" } ?? "")
                     : " · this run's rows do not say which wave numbers the game skipped"), nil),
-            .line(unread > 0 ? "\(unread) wave\(unread == 1 ? "" : "s") the game showed \(unread == 1 ? "has" : "have") no row: lower --speed if this grows"
+            .line(unread > 0 ? "\(unread) wave\(unread == 1 ? "" : "s") the game showed \(unread == 1 ? "has" : "have") no row: lower Game speed if this grows"
                 : told ? "every wave the game showed has a row" + (passed > 0 ? ", but for those passed over" : "") : "", unread > 0 ? "warn" : "good"),
-            .line("the game paused for the tool: \(pauses.sweeps) sweep\(pauses.sweeps == 1 ? "" : "s") of STATS, \(ageText(pauses.sweepSeconds))"
+            .line("the game paused for the capture: \(pauses.sweeps) sweep\(pauses.sweeps == 1 ? "" : "s") of STATS, \(ageText(pauses.sweepSeconds))"
                 + " · \(pauses.visits) visit\(pauses.visits == 1 ? "" : "s") to the upgrade panel, \(ageText(pauses.visitSeconds))"
                 + (pausedShare.map { String(format: " · %.0f%% of the \(showsBattleInHand ? "run" : "battle")", 100 * $0) } ?? "")),
         ]
@@ -856,7 +856,7 @@ extension CaptureModel {
         }
         let again = max(relaunches, next.relaunches)
         out.append(.line("text recognition: " + (next.recogniserFailing ? "failing" : "answering")
-            + (again > 0 ? " · the tool has been started again \(again) time(s) this run" : ""), next.recogniserFailing ? "bad" : "muted"))
+            + (again > 0 ? " · the capture has been started again \(again) time(s) this run" : ""), next.recogniserFailing ? "bad" : "muted"))
         return out
     }
 
@@ -894,7 +894,7 @@ extension CaptureModel {
                 case .note: return "note"
                 }
             }()
-            return DashLogLine(id: line.id, kind: kind, text: line.text)
+            return DashLogLine(id: line.id, kind: kind, text: line.text, routine: line.routine ? true : nil)
         }
     }
 }

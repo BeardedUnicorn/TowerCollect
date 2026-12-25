@@ -18,7 +18,7 @@ private func exportSays(_ export: GameExport) -> String {
 }
 
 /// What the game's export has not been read for.
-private let noExport = DashBlock.line("the game's export has not been read in this battle: the cards and perks come from it (tool_export.json)")
+private let noExport = DashBlock.line("the game's export has not been read in this battle: the cards and perks come from it")
 
 /// The Cards view: the cards equipped, a tile to each at its level, from the newest copy of the
 /// game's export made in the battle.
@@ -39,7 +39,7 @@ func cardsBlocks(_ export: GameExport?, cards: CardCatalog?) -> [DashBlock] {
             let mastered = index < export.cardsMastery.count && export.cardsMastery[index]
             return DashCard(id: info?.id ?? "card-\(index)", name: cards?.name(of: index) ?? "Card \(index)",
                             rarity: info?.rarity ?? "common", level: level, max: 7,
-                            value: at?.value ?? "", effect: at?.effect ?? (info == nil ? "not in TheTowerSDK's card catalog (cards.json)" : ""),
+                            value: at?.value ?? "", effect: at?.effect ?? (info == nil ? "not in TheTowerSDK's card catalog" : ""),
                             mastery: mastered ? info?.mastery ?? "mastery" : nil)
         }
         out.append(DashBlock(k: "cards", cards: tiles))

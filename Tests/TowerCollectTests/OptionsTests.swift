@@ -271,15 +271,15 @@ import Testing
         #expect(startCheck(freeGB: nil, recognition: nil, window: nil, gameVersion: nil, lastGameVersion: 1320) == StartCheck())
         #expect(startCheck(freeGB: 5, recognition: nil, window: (643, 950), gameVersion: 1326, lastGameVersion: nil) == StartCheck())
         let full = startCheck(freeGB: 3.4, recognition: nil, window: (642, 951), gameVersion: 1320, lastGameVersion: 1320)
-        #expect(full.refusals.count == 1 && full.refusals[0].hasPrefix("only 3.4 GB are free") && full.warnings.isEmpty)
+        #expect(full.refusals.count == 1 && full.refusals[0].hasPrefix("Only 3.4 GB are free") && full.warnings.isEmpty)
         let blind = startCheck(freeGB: 34, recognition: "no answer", window: (642, 951), gameVersion: 1320, lastGameVersion: 1320)
-        #expect(blind.refusals == ["text recognition does not answer (no answer): nothing would be read"])
+        #expect(blind.refusals == ["Text recognition does not answer (no answer): nothing would be read"])
         let other = startCheck(freeGB: 34, recognition: nil, window: (800, 1185), gameVersion: 1326, lastGameVersion: 1320)
         #expect(other.refusals.isEmpty && other.warnings.count == 2)
-        #expect(other.warnings[0].hasPrefix("the game's window is 800 × 1185") && other.warnings[1].hasPrefix("the game is on build 1326, and the last run recorded was on build 1320"))
+        #expect(other.warnings[0].hasPrefix("The game's window is 800 × 1185") && other.warnings[1].hasPrefix("The game is on build 1326, and the last run recorded was on build 1320"))
         // Only a check that found something is news to the phone.
         #expect(remoteEvent("startCheck", ["warnings": [String](), "refusals": [String]()], title: nil) == nil)
-        #expect(remoteEvent("startCheck", ["warnings": other.warnings], title: nil)?.title == "Before the run: the game's window is 800 × 1185, and the readers' drawings were made at 642 × 951")
+        #expect(remoteEvent("startCheck", ["warnings": other.warnings], title: nil)?.title == "The game's window is 800 × 1185, and the readers' drawings were made at 642 × 951")
     }
 
     /// The game's build of the newest run before this one that recorded it.

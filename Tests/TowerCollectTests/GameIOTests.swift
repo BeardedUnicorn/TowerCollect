@@ -50,7 +50,7 @@ extension SharedStateTests {
 
     @Test func aTournamentIsEnteredWithATicketInHandByTheTrophyAndItsBattle() {
         let run = withScriptedGame([look(menu), look(tournament), look(battle)]) { enterTournament(ticketGems: 0) }
-        #expect(run.result.done && run.result.message?.hasPrefix("entered with a ticket in hand") == true)
+        #expect(run.result.done && run.result.message?.hasPrefix("Entered with a ticket already held") == true)
         // The trophy, then the tournament's BATTLE: two taps in the game's menus, and nothing that spends.
         #expect(purposes(run.taps) == [.menu, .menu])
         #expect(run.taps.allSatisfy { $0.kind == "tap" && !$0.sent })
@@ -60,7 +60,7 @@ extension SharedStateTests {
         // The first visit to a tournament (2026-12-15): the ticket given, then the tournament's screen.
         let given = [("SKIP", 0.766, 0.938), ("1 TICKET", 0.504, 0.387), ("CLAIM", 0.497, 0.134)]
         let run = withScriptedGame([look(menu), look(given), look(tournament), look(battle)]) { enterTournament(ticketGems: 0) }
-        #expect(run.result.done && run.result.message?.hasPrefix("entered with a ticket in hand") == true)
+        #expect(run.result.done && run.result.message?.hasPrefix("Entered with a ticket already held") == true)
         #expect(purposes(run.taps) == [.menu, .claim, .menu] && run.taps[1].across == 0.497)
         // A CLAIM that does nothing is not tapped for ever.
         let stuck = withScriptedGame([look(menu), look(given)]) { enterTournament(ticketGems: 0) }
@@ -123,7 +123,7 @@ extension SharedStateTests {
         let dear = withScriptedGame([look(menu), look(tournament), look(ticket("90")), look(tournament), look(menu)]) { enterTournament(ticketGems: 50) }
         #expect(!dear.result.done && dear.result.message?.contains("more than the 50 allowed") == true && !purposes(dear.taps).contains(.ticket))
         let none = withScriptedGame([look(menu), look(tournament), look(ticket("20")), look(tournament), look(menu)]) { enterTournament(ticketGems: 0) }
-        #expect(!none.result.done && none.result.message?.contains("none was allowed") == true && !purposes(none.taps).contains(.ticket))
+        #expect(!none.result.done && none.result.message?.contains("no gems were allowed") == true && !purposes(none.taps).contains(.ticket))
         // A box that was open before the tool pressed anything is cancelled, whatever it costs.
         let found = withScriptedGame([look(ticket("20")), look(tournament), look(menu)]) { enterTournament(ticketGems: 50) }
         #expect(!found.result.done && found.result.message?.contains("did not open") == true && !purposes(found.taps).contains(.ticket))
@@ -137,7 +137,7 @@ extension SharedStateTests {
         let play = try screen("tournament-ticket-play.png")
         // The battle follows the press, or the tournament's screen with the ticket in hand: both are entered.
         let once = withScriptedGame([look(menu), look(tournament), play, look(battle)]) { enterTournament(ticketGems: 0) }
-        #expect(once.result.done && once.result.message?.hasPrefix("entered with the free extra ticket") == true)
+        #expect(once.result.done && once.result.message?.hasPrefix("Entered with the free extra ticket") == true)
         #expect(purposes(once.taps) == [.menu, .menu, .claim])
         #expect(once.taps.last?.across == 0.643 && once.taps.last?.down == 0.639)
         let again = withScriptedGame([look(menu), look(tournament), play, look(tournament), look(battle)]) { enterTournament(ticketGems: 20) }
@@ -202,7 +202,7 @@ extension SharedStateTests {
         #expect(events.first?.contains(#""pressed":true"#) == true && events.first?.contains(#""price":20"#) == true)
         // With none bought it says what it was, and that BATTLE was pressed.
         let idle = withScriptedGame([look(menu), look(tournament)]) { enterTournament(ticketGems: 0) }
-        #expect(idle.result.message == "the tournament's BATTLE did nothing" && purposes(idle.taps) == [.menu, .menu, .menu, .menu, .menu])
+        #expect(idle.result.message == "The tournament's BATTLE did nothing" && purposes(idle.taps) == [.menu, .menu, .menu, .menu, .menu])
     }
 
 
@@ -318,7 +318,7 @@ extension SharedStateTests {
         inABattle {
             let strange = look([("END ROUND", 0.5, 0.571), ("Claim a reward first?", 0.5, 0.522), ("Yes", 0.361, 0.424), ("No", 0.64, 0.424)])
             let run = withScriptedGame([column("END ROUND"), strange], answering: true) { surrenderBattle(paused: true) }
-            #expect(!run.result.done && run.result.message?.contains("no box the tool knows was read") == true && run.result.message?.contains("still be open") == true)
+            #expect(!run.result.done && run.result.message?.contains("no box the capture knows was read") == true && run.result.message?.contains("still be open") == true)
             #expect(!purposes(run.taps).contains(.surrender) && !run.taps.contains { $0.across == 0.361 || $0.across == 0.64 })
         }
     }
@@ -342,7 +342,7 @@ extension SharedStateTests {
                 // HOME is the one tap that follows.
                 driver.screenSeen = .battleEnded
                 let home = withScriptedGame([ended, look(menu)], answering: true) { leaveForHome() }
-                #expect(home.result == "the game is at its main menu" && home.taps.count == 1 && home.taps[0].across == 0.65)
+                #expect(home.result == "The game is at its main menu" && home.taps.count == 1 && home.taps[0].across == 0.65)
             }
         }
         inABattle {
@@ -360,7 +360,7 @@ extension SharedStateTests {
             let noHome = look([("GAME STATS", 0.5, 0.8), ("Wave 2", 0.5, 0.65), ("RETRY", 0.35, 0.2)])
             for missed in [noHome, look(battle)] {
                 let run = withScriptedGame([missed, ended, look(menu)]) { leaveForHome() }
-                #expect(run.result == "the game is at its main menu" && run.taps.count == 1 && run.taps[0].across == 0.65)
+                #expect(run.result == "The game is at its main menu" && run.taps.count == 1 && run.taps[0].across == 0.65)
             }
             // A tournament's box that stays is the player's still, and the answer says so.
             let box = look([("TOURNAMENT STATS", 0.5, 0.8), ("Wave 771", 0.5, 0.65), ("OK", 0.5, 0.2)])

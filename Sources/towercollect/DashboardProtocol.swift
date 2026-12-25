@@ -297,6 +297,8 @@ struct DashTotals: Codable, Sendable, Equatable {
 struct DashEvent: Codable, Sendable, Equatable {
     var wave: Int? = nil
     var text: String
+    /// True for what is said of every wave (`LogLine.routine`); left out otherwise.
+    var routine: Bool? = nil
     /// "change", "warning", "problem", "note" or "game".
     var kind: String
 }
@@ -356,6 +358,8 @@ struct DashLogLine: Codable, Sendable, Equatable {
     /// "wave", "vote", "learned", "warning", "problem" or "note".
     var kind: String
     var text: String
+    /// True for what is said of every wave (`LogLine.routine`); left out otherwise.
+    var routine: Bool? = nil
 }
 
 struct DashLog: Codable, Sendable, Equatable {

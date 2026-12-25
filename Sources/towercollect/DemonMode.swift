@@ -255,7 +255,7 @@ var cardCatalogPath: String { "\(packageFolder?.path ?? ".")/cards.json" }
 
 func parseCardCatalog(_ data: Data) throws -> CardCatalog {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = root["cards"] as? [[String: Any]] else {
-        throw PerkError("cards.json is not the JSON names.ts writes")
+        throw PerkError("the list of the game's cards is not in the form the capture knows")
     }
     var info: [Int: CardInfo] = [:]
     for row in rows {
@@ -529,7 +529,7 @@ struct DemonWatch: Sendable {
             } else if !rise.beforeWatching {
                 due = ("second wind seen", sighting.wave, rise.count)
             } else if counts.count(demonModeName) == 0 {
-                due = ("second wind before the tool was watching", sighting.wave, rise.count)
+                due = ("second wind before the capture was watching", sighting.wave, rise.count)
             } else if counts.count(demonModeName) == nil {
                 spentBeforeWatching = (sighting.wave, rise.count)
             }
@@ -538,7 +538,7 @@ struct DemonWatch: Sendable {
         // Demon Mode's count read for the first time at 0, after a Second Wind spent before watching.
         if due == nil, taps == 0, let spent = spentBeforeWatching, counts.count(demonModeName) == 0 {
             spentBeforeWatching = nil
-            due = ("second wind before the tool was watching", sighting.wave ?? spent.wave, spent.count)
+            due = ("second wind before the capture was watching", sighting.wave ?? spent.wave, spent.count)
             newlyDue()
         }
         // The Second Wind that made it due was a misread, taken back (three readings lower): it is due
@@ -726,11 +726,11 @@ func recordRise(_ rise: CountRise, byTool: Bool) {
     if rise.name == demonModeName { fields["byTool"] = byTool }
     recordEvent(rise.name == secondWindName ? "secondWind" : "demonMode", fields)
     countRises.append((driver.battles, rise))
-    let when = rise.beforeWatching ? "before the tool was watching (\(rise.count) by wave \(rise.wave.map(String.init) ?? "?"))"
+    let when = rise.beforeWatching ? "before the capture was watching (\(rise.count) by wave \(rise.wave.map(String.init) ?? "?"))"
         : "at wave \(rise.wave.map(String.init) ?? "?")" + (rise.since.map { $0 != rise.wave && $0 + 1 != rise.wave ? " (after wave \($0))" : "" } ?? "")
             + " (\(ordinal(rise.count)) this battle)"
     print(timePrefix(stamp()) + paint((rise.name == secondWindName ? "💨 Second Wind fired " : "😈 Demon Mode fired ") + when
-        + (rise.name == demonModeName && byTool ? ", tapped by the tool" : ""), .bold, .magenta))
+        + (rise.name == demonModeName && byTool ? ", tapped by the capture" : ""), .bold, .magenta))
 }
 
 /// The closing lines' account of the triggers, by battle.
@@ -783,7 +783,7 @@ private func tell(_ step: DemonStep, picture: CGImage?) {
         fields["found"] = false
         fields["tapped"] = false
         recordEvent("demonModeTap", fields)
-        print(timePrefix(stamp()) + warning("Demon Mode is due, and no Demon Mode button showed for three seconds: the card may not be in this card preset, or it was tapped by hand. Given up for this Second Wind" + (kept ? " (\(file))." : ".")))
+        print(timePrefix(stamp()) + warning("Demon Mode is due, and no Demon Mode button showed for three seconds: the card may not be in this card preset, or it was tapped by hand. Given up for this Second Wind" + (kept ? " (a picture was kept)." : ".")))
     case .hold, .tap:
         break
     }
@@ -840,7 +840,7 @@ func settleDemonSpeed() {
         driver.demon.slowTries += 1
         let outcome = setSpeedQuick(demonWaitSpeed)
         guard outcome.isAt(demonWaitSpeed) else {
-            if outcome != .battleOver { print(timePrefix(stamp()) + warning("the game could not be slowed to x\(demonWaitSpeed) while Demon Mode is waited for.")) }
+            if outcome != .battleOver { print(timePrefix(stamp()) + warning("The game could not be slowed to x\(demonWaitSpeed) while Demon Mode is waited for.")) }
             return
         }
         // What later battles start at, as when the governor slows one (`lowerGameSpeed`).
@@ -850,7 +850,7 @@ func settleDemonSpeed() {
         home.wavesSinceSpeedChange = 0
         home.work = []
         recordEvent("demonModeSpeed", ["from": from, "to": demonWaitSpeed, "wave": driver.waveNow ?? 0, "why": "second wind has fired"])
-        print(timePrefix(stamp()) + paint("⏬ game speed x\(from) → x\(demonWaitSpeed): Second Wind has fired, and Demon Mode is waited for.", .bold, .magenta))
+        print(timePrefix(stamp()) + paint("⏬ Game speed x\(from) → x\(demonWaitSpeed): Second Wind has fired, and Demon Mode is waited for.", .bold, .magenta))
     } else if !wanted, let before = driver.demon.slowedFrom {
         driver.demon.slowedFrom = nil
         driver.demon.slowTries = 0
@@ -860,7 +860,7 @@ func settleDemonSpeed() {
         // Not read: set when it can be (`homeDuties`).
         driver.speedOwed = setSpeedQuick(speedToSet()) == .unread
         recordEvent("demonModeSpeed", ["from": demonWaitSpeed, "to": before, "wave": driver.waveNow ?? 0, "why": "demon mode is no longer waited for"])
-        print(timePrefix(stamp()) + paint("⏫ game speed x\(demonWaitSpeed) → x\(before): Demon Mode is no longer waited for.", .bold, .magenta))
+        print(timePrefix(stamp()) + paint("⏫ Game speed x\(demonWaitSpeed) → x\(before): Demon Mode is no longer waited for.", .bold, .magenta))
     }
 }
 
@@ -881,10 +881,10 @@ func armDemonWatch(first: CGImage?) {
         if let wave = driver.wave { fields["wave"] = wave }
         if let health = first.flatMap({ readHealth($0, words: [], mayVote: false) }) { fields["health"] = "\(health.current) / \(health.max)" }
         recordEvent("demonModeArmed", fields)
-        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is watched from home with the tower's health, and tapped once the health is under half"
+        print(timePrefix(stamp()) + paint("😈 Demon Mode is due (\(due.why)): its button is watched from the battle screen with the tower's health, and tapped once the health is under half"
             + (driver.demon.nextBossWave(after: due.wave ?? driver.wave ?? 0).map { " or at wave \($0 - 1), the wave before the next boss" } ?? "") + ".", .bold, .magenta)
             + paint(" Each wave's cycle still opens the modal for a few seconds; everything else goes on as before.", .dim))
-        if !readable { print(timePrefix(stamp()) + warning("health-glyphs.json is missing, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
+        if !readable { print(timePrefix(stamp()) + warning("The health bar's drawings are missing on the Mac, so the health bar cannot be read: Demon Mode is tapped as soon as its button is enabled.")) }
     }
 }
 

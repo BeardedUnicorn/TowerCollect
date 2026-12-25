@@ -224,7 +224,7 @@ extension SharedStateTests {
             let game = FakeWorkshop()
             let run = withScriptedGame(ScriptedGame(rule: game.answer)) { switchWorkshopPresetAtHome("Preset 3") }
             #expect(run.result.outcome == .unknown(["Farm", "Dissonant"]) && game.presetTaps == 0 && !game.atWorkshop)
-            #expect(run.result.said.message == "the Workshop has no preset named Preset 3 (it has Farm, Dissonant)")
+            #expect(run.result.said.message == "The Workshop has no preset named Preset 3 (it has Farm, Dissonant)")
         }
     }
 
@@ -251,7 +251,7 @@ extension SharedStateTests {
             #expect(asked.taps.isEmpty && driver.nextWorkshop == "Dissonant" && remoteFacts.withLock { $0.workshopPresetNext } == "Dissonant")
             // At the main menu before the next battle: taken, and forgotten.
             let taken = withScriptedGame(ScriptedGame(rule: game.answer)) { takeWorkshopNext() }
-            #expect(taken.result == "the game is on the Workshop preset Dissonant" && game.preset == "Dissonant")
+            #expect(taken.result == "The game is on the Workshop preset Dissonant" && game.preset == "Dissonant")
             #expect(driver.nextWorkshop == nil && remoteFacts.withLock { $0.workshopPresetNext } == nil)
             // A tournament's battle: refused, and nothing kept.
             remoteFacts.withLock { $0.tournament = true }

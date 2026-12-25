@@ -63,26 +63,26 @@ func runWithLink(_ work: @escaping @Sendable () -> Void) -> Never {
     let model = dashboardModel
     switch name {
     case "stop":
-        guard model.status != .stopping, model.status != .stopped else { return "the run is already stopping" }
+        guard model.status != .stopping, model.status != .stopped else { return "The capture is already stopping" }
         requestStop()
         model.status = .stopping
         return nil
     case "pause":
         // Pausing is for a capture; a replay has its own controls. The capture thread pauses
         // the game when it is done with its step (`waitWhilePaused`).
-        guard !model.replaying else { return "a replay is not paused this way" }
-        guard model.status == .capturing else { return model.status == .paused ? "the run is already paused" : "the run is not capturing" }
+        guard !model.replaying else { return "A replay is not paused this way" }
+        guard model.status == .capturing else { return model.status == .paused ? "The capture is already paused" : "The capture is not running" }
         requestPause()
         model.status = .paused
         return nil
     case "resume":
-        guard !model.replaying else { return "a replay is not carried on this way" }
-        guard model.status == .paused else { return "the run is not paused" }
+        guard !model.replaying else { return "A replay is not continued this way" }
+        guard model.status == .paused else { return "The capture is not paused" }
         requestResume()
         model.status = .capturing
         return nil
     default:
-        return "not a control"
+        return "That is not a control the capture has"
     }
 }
 
@@ -276,11 +276,11 @@ final class RemoteLink {
             if let why = applyControl(name) {
                 reply("failed", why)
             } else {
-                reply("done", name == "pause" ? "the game is paused when the step in hand is done" : name == "stop" ? "the tool stops when the look in hand is done; the game is left as it is" : nil)
+                reply("done", name == "pause" ? "The game is paused once the capture has finished its step" : name == "stop" ? "The capture stops once it has finished its step. The game is left as it is" : nil)
             }
         case "replayPause", "replayEnd":
             // A replay's space bar and e, from the Mac app's dashboard as from the terminal's.
-            guard dashboardModel.replaying else { return reply("failed", "nothing is being replayed") }
+            guard dashboardModel.replaying else { return reply("failed", "Nothing is being replayed") }
             if name == "replayPause" { replayPaused.store(!replayPaused.load(ordering: .relaxed), ordering: .relaxed) } else { replayToEnd.store(true, ordering: .relaxed) }
             reply("done")
         case "battleBefore", "battleAfter", "runBefore", "runAfter", "open", "home":
@@ -289,21 +289,21 @@ final class RemoteLink {
             reply("done")
         case "openRun":
             // A run by its id, from the phone's history: the capture's own run is "home".
-            guard let id = request.args?.name, let run = runLibrary?.runs.first(where: { $0.id == id }) else { return reply("failed", "that run is not among the runs known") }
+            guard let id = request.args?.name, let run = runLibrary?.runs.first(where: { $0.id == id }) else { return reply("failed", "That run is not among the runs known") }
             viewers[viewer].scope.run = run.id == homeRun ? nil : run.id
             viewers[viewer].scope.battle = nil
             reply("done")
         case _ where driverCommandNames.contains(name):
             // The capture thread's to do, between its steps (RemoteCommands.swift).
             let model = dashboardModel
-            guard !model.replaying else { return reply("failed", "nothing is being captured: this is a look at a finished run") }
-            guard model.status != .stopping, model.status != .stopped else { return reply("failed", "the run is stopping") }
-            guard remoteFacts.withLock({ $0.driving }) else { return reply("failed", "the run does not drive the game (--no-stats)") }
+            guard !model.replaying else { return reply("failed", "Nothing is being captured: this is a look at a finished run") }
+            guard model.status != .stopping, model.status != .stopped else { return reply("failed", "The capture is stopping") }
+            guard remoteFacts.withLock({ $0.driving }) else { return reply("failed", onlyWatchingText) }
             queueDriverCommand(DriverCommand(id: request.id, name: name, args: request.args ?? RemoteArgs(),
                                              notAfter: request.notAfter.map { Date(timeIntervalSince1970: $0 / 1000) },
                                              battle: remoteFacts.withLock { $0.battle }))
         default:
-            reply("failed", "this build of the tool does not know the command \(name)")
+            reply("failed", "This build of the capture does not know the command \(name)")
         }
     }
 
@@ -474,7 +474,7 @@ func readRemoteLine(_ line: Data) -> RemoteLine {
         var id: String?
     }
     guard let named = try? JSONDecoder().decode(Named.self, from: line), named.type == "cmd", let id = named.id else { return .unreadable }
-    return .refused(RemoteReply(id: id, state: "failed", message: "this build of the tool could not read the command's arguments: build the tool and the agent from the same checkout"))
+    return .refused(RemoteReply(id: id, state: "failed", message: "This build of the capture could not read what the command asked for: the capture and the app are of different versions"))
 }
 
 /// Waits for what `queue` has in hand to be done, for `seconds` at most. False when it was not.

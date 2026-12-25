@@ -182,7 +182,7 @@ extension CaptureModel {
                 // The same rule the folders were joined by: a battle not ended, met part way
                 // at a wave no lower, is the one in hand; anything else is the next battle.
                 joinSeam(tier: tier, wave: wave, startSeen: startSeen)
-                addEvent("the tool was started again: the run's next folder", wave: wave, kind: .note)
+                addEvent("The capture was started again, and the run goes on from here", wave: wave, kind: .note)
             }
         }
         step.before.forEach(apply)
@@ -208,6 +208,6 @@ extension CaptureModel {
         replaying = was.replaying
         status = was.status
         if let first = steps.first { startedAt = min(startedAt, first.wave.at) }
-        if !steps.isEmpty { addEvent("this start of the tool carries on a run: its \(battles.count == 1 ? "battle" : "\(battles.count) battles") so far read back from the folders before", kind: .note) }
+        if !steps.isEmpty { addEvent("This capture carries on a run: its \(battles.count == 1 ? "battle" : "\(battles.count) battles") so far were read back from before it was started again", kind: .note) }
     }
 }

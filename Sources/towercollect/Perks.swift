@@ -206,7 +206,7 @@ var perkCatalogPath: String { "\(packageFolder?.path ?? ".")/perks.json" }
 
 func parsePerkCatalog(_ data: Data) throws -> PerkCatalog {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = root["perks"] as? [[String: Any]] else {
-        throw PerkError("the perk catalog is not the JSON perks.ts writes")
+        throw PerkError("the list of the game's perks is not in the form the capture knows")
     }
     let perks = try rows.map { row -> Perk in
         guard let index = row["index"] as? Int, let pool = row["pool"] as? String, let name = row["name"] as? String, let maxLevel = row["maxLevel"] as? Int else {
@@ -226,7 +226,7 @@ func parsePerkCatalog(_ data: Data) throws -> PerkCatalog {
 
 func loadPerkCatalog(_ path: String = perkCatalogPath) throws -> PerkCatalog {
     guard let data = FileManager.default.contents(atPath: path) else {
-        throw PerkError("\(path) is missing. ./capture writes it from TheTowerSDK (it needs node and this folder's packages: pnpm install).")
+        throw PerkError("the list of the game's perks is missing on the Mac (it is written from TheTowerSDK when a capture is started)")
     }
     return try parsePerkCatalog(data)
 }
@@ -319,8 +319,8 @@ struct PerkBarChange: Sendable, Equatable {
         return fields
     }
     var text: String {
-        if let corrects = corrects { return "the next perk comes at wave \(next), not \(corrects) as the bar was read before" }
-        return "perk \(fromStart ? "\(taken)" : "(\(taken) seen)") taken" + (before.map { ", due at wave \($0)" } ?? "") + ": seen at wave \(wave), the next comes at \(next)"
+        if let corrects = corrects { return "The next perk comes at wave \(next), not \(corrects) as the bar was read before" }
+        return "Perk \(fromStart ? "\(taken)" : "(\(taken) seen)") taken" + (before.map { ", due at wave \($0)" } ?? "") + ": seen at wave \(wave), the next comes at \(next)"
     }
 }
 
@@ -419,7 +419,7 @@ struct PerkReconcile: Sendable, Equatable {
             let names = order.map { (catalog.perk(index: $0)?.name ?? "perk \($0)") + (times[$0]! > 1 ? " ×\(times[$0]!)" : "") }
             return "\(group.perks.count) at wave \(group.wave) (" + names.joined(separator: ", ") + ")"
         }
-        return "the export lists \(exportTaken) perks taken; the bar counted \(barTaken)" + (waves.isEmpty ? "" : ". " + waves.joined(separator: "; "))
+        return "The game's export lists \(exportTaken) perks taken; the bar counted \(barTaken)" + (waves.isEmpty ? "" : ". " + waves.joined(separator: "; "))
     }
 }
 
@@ -645,7 +645,7 @@ func perkCatalog() -> PerkCatalog {
     if !driver.perks.catalogAsked {
         driver.perks.catalogAsked = true
         do { driver.perks.catalog = try loadPerkCatalog() } catch {
-            print(timePrefix(stamp()) + warning("perks: \(error). Perks are recorded as they are read, without the catalog's names."))
+            print(timePrefix(stamp()) + warning("Perks: \(error). Perks are recorded as they are read, without the catalog's names."))
         }
     }
     return driver.perks.catalog ?? PerkCatalog(perks: [])
@@ -664,7 +664,7 @@ func watchPerkBar(in image: CGImage) {
         if !driver.perks.choiceSaid {
             driver.perks.choiceSaid = true
             recordEvent("perkWaiting", ["wave": wave])
-            print(timePrefix(stamp()) + paint("✦ the perk bar says New Perk at wave \(wave): a perk waits to be picked.", .bold, .cyan))
+            print(timePrefix(stamp()) + paint("✦ The perk bar says New Perk at wave \(wave): a perk waits to be picked.", .bold, .cyan))
         }
         return
     }
@@ -677,8 +677,8 @@ func watchPerkBar(in image: CGImage) {
         // not seen being taken, so where it stands is recorded, and the list read at once.
         if !followed, let next = driver.perks.bar.next, !driver.perks.bar.fromStart {
             recordEvent("perkBar", ["wave": bar.wave, "next": next, "taken": 0, "fromStart": false, "start": true])
-            print(timePrefix(stamp()) + paint("✦ the battle was met at wave \(bar.wave), part way: the next perk comes at \(next)."
-                + (options.perkList ? " The perks it has are read from the list now." : " (--perk-list reads which perks it has.)"), .bold, .cyan))
+            print(timePrefix(stamp()) + paint("✦ The battle was met at wave \(bar.wave), part way: the next perk comes at \(next)."
+                + (options.perkList ? " The perks it has are read from the list now." : " (Which perks it has is not read: the perk list is off.)"), .bold, .cyan))
             driver.perks.listDue = true
         }
         return
@@ -885,7 +885,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
             if let after = look(), back(after) { return PerkListRead([], after: driver.perks.listed) }
         }
         driver.perks.listGivenUp = true
-        print(timePrefix(stamp()) + warning("perks: a choice of perks was open and would not close. It is left as it is, and the list is not opened again this run."))
+        print(timePrefix(stamp()) + warning("Perks: a choice of perks was open and would not close. It is left as it is, and the list is not opened again this run."))
         return PerkListRead([], after: driver.perks.listed)
     }
     let panelOpened = seen.popUp?.popUp.name == "Perks"
@@ -954,11 +954,11 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     if listed.isEmpty, panelOpened {
         // The panel, with no row: the battle has no perk yet.
         driver.perks.listDue = false
-        print(timePrefix(stamp()) + paint("✦ perks: the list is empty: no perk has been taken yet.", .dim))
+        print(timePrefix(stamp()) + paint("✦ Perks: the list is empty: no perk has been taken yet.", .dim))
     } else if listed.isEmpty {
         if finalTry {
             driver.perks.listGivenUp = true
-            print(timePrefix(stamp()) + warning("perks: the tap opened nothing that names a perk" + (files.first.map { " (kept as \($0))" } ?? "") + ". The list is not tried again this run; the bar is still watched."))
+            print(timePrefix(stamp()) + warning("Perks: the tap opened nothing that names a perk" + (files.isEmpty ? "" : " (a picture was kept)") + ". The list is not tried again this run; the bar is still watched."))
         }
     } else {
         driver.perks.listed = listed
@@ -966,14 +966,14 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
         bossPerkKept.withLock { $0 = bossHealthKept(in: listed.map(\.match.raw), before: $0) }
         driver.perks.listDue = false
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
-        print(timePrefix(stamp()) + paint("✦ perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
+        print(timePrefix(stamp()) + paint("✦ Perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
               + paint(unseen.isEmpty ? "" : "  (not seen on this read, kept from before: \(unseen.map(\.match.raw).joined(separator: "; ")))", .dim)
-              + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
+              + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s") kept)", .dim))
     }
     if closedBy == nil {
         driver.perks.listGivenUp = true
         sawScreen(now.screen, image: now.image)
-        print(timePrefix(stamp()) + warning("perks: the list would not close. It is left as it is and not opened again this run."))
+        print(timePrefix(stamp()) + warning("Perks: the list would not close. It is left as it is and not opened again this run."))
     }
     return listed.isEmpty && !panelOpened ? nil : read
 }
@@ -1121,12 +1121,12 @@ func offerPerkChoice(home: Bool = false) {
     guard closeIt() else {
         driver.perks.choiceGivenUp = true
         sawScreen(now.screen, image: now.image)
-        print(timePrefix(stamp()) + warning("perks: the choice would not close. It is left as it is and not opened again this run."))
+        print(timePrefix(stamp()) + warning("Perks: the choice would not close. It is left as it is and not opened again this run."))
         return
     }
     driver.perks.choiceNotBefore = perkChoiceAgain(picked: picked, waiting: waiting(now), at: Date())
     if picked == 0 {
-        print(timePrefix(stamp()) + warning("no perk was picked in \(Int(waited)) s: the capture carries on, and the choice is opened again in ten minutes if the bar still says New Perk."))
+        print(timePrefix(stamp()) + warning("No perk was picked in \(Int(waited)) s: the capture carries on, and the choice is opened again in ten minutes if the bar still says New Perk."))
         return
     }
     print(timePrefix(stamp()) + paint("✦ \(picked) perk\(picked == 1 ? "" : "s") picked by the player after \(Int(waited)) s.", .bold, .cyan))

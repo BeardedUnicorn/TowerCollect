@@ -99,7 +99,7 @@ final class ExportKeeper: @unchecked Sendable {
         }
         guard let data = FileManager.default.contents(atPath: path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return .failed(exportReadRefused(path) ? exportRefusedText : "the game's export could not be read as JSON")
+            return .failed(exportReadRefused(path) ? exportRefusedText : "The game's export could not be read")
         }
         let age = max(0, Int(now.timeIntervalSince(modified).rounded()))
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -112,7 +112,7 @@ final class ExportKeeper: @unchecked Sendable {
             try FileManager.default.createDirectory(atPath: "\(folder)/exports", withIntermediateDirectories: true)
             try data.write(to: URL(fileURLWithPath: "\(folder)/\(file)"))
         } catch {
-            return .failed("a copy of the game's export could not be written: \(error.localizedDescription)")
+            return .failed("A copy of the game's export could not be written: \(error.localizedDescription)")
         }
         seenModified = modified
         lastHash = hash
@@ -181,8 +181,8 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
     switch outcome {
     case .saved(let copy):
         exportFailureSaid = false
-        print(timePrefix(stamp()) + paint("⇩ export kept (\(copy.why.rawValue), battle \(copy.battle)): \(copy.file), written \(ageText(Double(copy.ageSeconds))) ago"
-            + (copy.cardPreset.map { ", card preset \($0)" } ?? "") + ", \(copy.bytes / 1000) kB", .dim))
+        print(timePrefix(stamp()) + // (Short since 2026-12-24: it is said every five minutes. The file, its age and its size are in the `exportSaved` event.)
+        paint("⇩ Game export saved (battle \(copy.battle))", .dim))
         recordEvent("exportSaved", copy.fields)
         // The copy, parsed once for both that ask (it was parsed twice: 380 kB each time).
         guard let export = readGameExport("\(outDir)/\(copy.file)") else { break }
@@ -199,7 +199,7 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         recordEvent("exportUnchanged", ["why": why.rawValue, "battle": battle, "file": file, "ageSeconds": age])
     case .missing(let first):
         guard first else { return }
-        print(timePrefix(stamp()) + warning("the game's export (tool_export.json) was not found: no copies of it are kept until it is."))
+        print(timePrefix(stamp()) + warning("The game's export was not found: no copies of it are kept until it is."))
         recordEvent("exportMissing", ["why": why.rawValue, "battle": battle])
     case .failed(let text):
         guard !exportFailureSaid else { return }

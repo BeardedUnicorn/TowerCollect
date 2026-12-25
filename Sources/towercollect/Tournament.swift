@@ -83,8 +83,8 @@ func markTournament(tier given: String?, by: String) {
     var fields: [String: Any] = ["tier": tier, "by": by]
     if let wave = driver.wave { fields["wave"] = wave }
     recordEvent("tournament", fields)
-    print(timePrefix(stamp()) + paint("🏆 a tournament battle (Tier \(tier), seen by its \(by)): there are no perks; the bar at the top is the heat's"
-        + (options.perkList ? ", and the heat is read from the modal it opens." : ". (--perk-list reads the heat itself.)"), .bold, .cyan))
+    print(timePrefix(stamp()) + paint("🏆 A tournament battle (Tier \(tier), seen by its \(by)): there are no perks; the bar at the top is the heat's"
+        + (options.perkList ? ", and the heat is read from the modal it opens." : ". (The heat itself is not read: reading the perk list is off.)"), .bold, .cyan))
 }
 
 /// A look the driver made: a tile that says "Tier 5+", or the heat modal, makes the battle a tournament.
@@ -106,7 +106,7 @@ func watchHeatBar(_ words: [Word], wave: Int) {
     recordEvent("heatBar", fields)
     guard step.before != nil else { return }
     driver.tournament.heatDue = true
-    print(timePrefix(stamp()) + paint("🔥 the heat stepped up at wave \(wave): the next step is at wave \(step.next).", .bold, .cyan))
+    print(timePrefix(stamp()) + paint("🔥 The heat stepped up at wave \(wave): the next step is at wave \(step.next).", .bold, .cyan))
 }
 
 /// Whether the heat modal should be read now (--perk-list).
@@ -148,7 +148,7 @@ var battleConditionsPath: String { "\(packageFolder?.path ?? ".")/battle-conditi
 
 func parseBattleConditions(_ data: Data) throws -> BattleConditionCatalog {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let names = root["conditions"] as? [String] else {
-        throw PerkError("battle-conditions.json is not the JSON names.ts writes")
+        throw PerkError("The list of battle conditions is not in the form the capture knows")
     }
     return BattleConditionCatalog(names: names)
 }
@@ -157,7 +157,7 @@ func parseBattleConditions(_ data: Data) throws -> BattleConditionCatalog {
 let battleConditions: BattleConditionCatalog = {
     guard let data = FileManager.default.contents(atPath: battleConditionsPath) else {
         if options.stats || options.heatRead != nil {
-            print(timePrefix(stamp()) + warning("\(battleConditionsPath) is missing (./capture writes it from TheTowerSDK: pnpm install is needed). A tournament's heat is recorded as it is read."))
+            print(timePrefix(stamp()) + warning("The list of battle conditions is missing on the Mac (it is written from TheTowerSDK when a capture is started). A tournament's heat is recorded as it is read."))
         }
         return BattleConditionCatalog(names: [])
     }
@@ -380,21 +380,21 @@ func readHeatModal(_ opened: Look, overheatToo: Bool, back: (Look) -> Bool) -> B
     if let heat = heat {
         if !heat.rows.isEmpty { driver.tournament.lastHeat = heat.rows }
         driver.tournament.heatDue = false
-        print(timePrefix(stamp()) + paint("🔥 heat at wave \(driver.waveNow.map(String.init) ?? "?"): " + heatText(heat.rows, changed: changed, first: first), .bold, .cyan)
-              + paint(files.isEmpty ? "" : "  (\(files.joined(separator: ", ")))", .dim))
+        print(timePrefix(stamp()) + paint("🔥 Heat at wave \(driver.waveNow.map(String.init) ?? "?"): " + heatText(heat.rows, changed: changed, first: first), .bold, .cyan)
+              + paint(files.isEmpty ? "" : "  (\(files.count) picture\(files.count == 1 ? "" : "s") kept)", .dim))
     }
     if let overheat = overheat {
         driver.tournament.overheatRead = true
-        print(timePrefix(stamp()) + paint("🔥 overheat: " + (overheat.rows.isEmpty ? "nothing read" : overheat.rows.map { "\($0.name) (wave \($0.value.map(String.init) ?? "?"))" }.joined(separator: "; ")), .bold, .cyan))
+        print(timePrefix(stamp()) + paint("🔥 Overheat: " + (overheat.rows.isEmpty ? "nothing read" : overheat.rows.map { "\($0.name) (wave \($0.value.map(String.init) ?? "?"))" }.joined(separator: "; ")), .bold, .cyan))
     }
     if heat == nil, overheat == nil {
         driver.tournament.heatGivenUp = true
-        print(timePrefix(stamp()) + warning("tournament heat: the modal was open but no tab of it could be read" + (files.first.map { " (kept as \($0))" } ?? "") + ". It is not opened again this run."))
+        print(timePrefix(stamp()) + warning("The heat modal was open but no tab of it could be read" + (files.isEmpty ? "" : " (a picture was kept)") + ". It is not opened again this run."))
     }
     if closedBy == nil {
         driver.tournament.heatGivenUp = true
         sawScreen(now.screen, image: now.image)
-        print(timePrefix(stamp()) + warning("tournament heat: the modal would not close. It is left as it is and not opened again this run."))
+        print(timePrefix(stamp()) + warning("The heat modal would not close. It is left as it is and not opened again this run."))
     }
     return closedBy != nil
 }
@@ -418,7 +418,7 @@ func readHeat(from seen: Look, back: (Look) -> Bool) {
     if let wave = driver.waveNow { fields["wave"] = wave }
     if kept { fields["file"] = file }
     recordEvent("tournamentHeat", fields)
-    print(timePrefix(stamp()) + warning("tournament heat: the tap on the bar opened \(opened.screen.name), not the heat" + (kept ? " (kept as \(file))" : "") + ". It is not tried again this run."))
+    print(timePrefix(stamp()) + warning("The tap on the bar opened \(opened.screen.name), not the heat" + (kept ? " (a picture was kept)" : "") + ". It is not tried again this run."))
 }
 
 // MARK: - By hand
@@ -667,15 +667,15 @@ enum TicketVerdict: Equatable {
 }
 
 func ticketVerdict(price: Int, again: Int?, allowed: Int, held: Int?, opened: Bool) -> TicketVerdict {
-    guard opened else { return .refuse("a ticket box the tool did not open was showing: it was cancelled. Nothing was spent") }
-    guard price > 0 else { return .refuse("the ticket's price could not be read: none was bought. Nothing was spent") }
+    guard opened else { return .refuse("A ticket box the capture did not open was showing: it was cancelled. Nothing was spent") }
+    guard price > 0 else { return .refuse("The ticket's price could not be read: none was bought. Nothing was spent") }
     guard price <= min(allowed, maxTicketGems) else {
-        return .refuse(allowed == 0 ? "no ticket is in hand, and another costs \(price) gems: none was bought (none was allowed). Nothing was spent"
-                                    : "another ticket costs \(price) gems, more than the \(min(allowed, maxTicketGems)) allowed: none was bought")
+        return .refuse(allowed == 0 ? "There is no ticket, and another costs \(price) gems: none was bought, as no gems were allowed. Nothing was spent"
+                                    : "Another ticket costs \(price) gems, more than the \(min(allowed, maxTicketGems)) allowed: none was bought. Nothing was spent")
     }
-    if let held = held, held < price { return .refuse("another ticket costs \(price) gems and \(held) are held: none was bought") }
-    guard let again = again else { return .refuse("the ticket's price was read as \(price) gems once and could not be read again: none was bought. Nothing was spent") }
-    guard again == price else { return .refuse("the ticket's price was read as \(price) gems and then as \(again): none was bought. Nothing was spent") }
+    if let held = held, held < price { return .refuse("Another ticket costs \(price) gems and \(held) are held: none was bought. Nothing was spent") }
+    guard let again = again else { return .refuse("The ticket's price was read as \(price) gems once and could not be read again: none was bought. Nothing was spent") }
+    guard again == price else { return .refuse("The ticket's price was read as \(price) gems and then as \(again): none was bought. Nothing was spent") }
     return .buy
 }
 
@@ -719,7 +719,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
                 return .failed(why)
             }
             bought = box.price
-            print(timePrefix(stamp()) + paint("🏆 buying a tournament ticket for \(box.price) gems" + (gemsBefore.map { " (\($0) held)" } ?? ""), .bold, .cyan))
+            print(timePrefix(stamp()) + paint("🏆 Buying a tournament ticket for \(box.price) gems" + (gemsBefore.map { " (\($0) held)" } ?? ""), .bold, .cyan))
             tap(seen.point(box.buy), wait: 1.5, purpose: .ticket)
             continue
         }
@@ -730,12 +730,12 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
                 tap(seen.point(free.cancel), wait: 0.8, purpose: .close)
                 if let after = look() { leave(after) }
                 recordEvent("tournamentEntry", ["entered": false, "allowed": ticketGems])
-                return .failed("a ticket box the tool did not open was showing: it was cancelled. Nothing was spent")
+                return .failed("A ticket box the capture did not open was showing: it was cancelled. Nothing was spent")
             }
             unknown = seen
             guard played < 3 else { break }
             played += 1
-            print(timePrefix(stamp()) + paint("🏆 taking the tournament's free extra ticket", .bold, .cyan))
+            print(timePrefix(stamp()) + paint("🏆 Taking the tournament's free extra ticket", .bold, .cyan))
             tap(free.press, wait: 1.5, purpose: .claim)
             continue
         }
@@ -757,14 +757,14 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             if let price = bought, let held = gemsBefore, let after = seen.gemsShown {
                 fields["gemsAfter"] = after
                 if held - after != price {
-                    print(timePrefix(stamp()) + warning("the ticket was \(price) gems and the gems went from \(held) to \(after)."))
+                    print(timePrefix(stamp()) + warning("The ticket was \(price) gems and the gems went from \(held) to \(after)."))
                 }
             }
             if let league = league { fields["league"] = league }
             if let left = timeLeft { fields["timeLeft"] = left }
             recordEvent("tournamentEntry", fields)
             remoteFacts.withLock { $0.tournament = true }
-            return .did((bought.map { "entered with a ticket bought for \($0) gems" } ?? (played > 0 ? "entered with the free extra ticket" : "entered with a ticket in hand"))
+            return .did((bought.map { "Entered with a ticket bought for \($0) gems" } ?? (played > 0 ? "Entered with the free extra ticket" : "Entered with a ticket already held"))
                         + (league.map { " (\($0) League)" } ?? ""))
         }
         // The free ticket, given at the first visit: claimed, and the tournament's screen follows.
@@ -772,7 +772,7 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
             unknown = seen
             guard claimed < 3 else { break }
             claimed += 1
-            print(timePrefix(stamp()) + paint("🏆 claiming the tournament's free ticket", .bold, .cyan))
+            print(timePrefix(stamp()) + paint("🏆 Claiming the tournament's free ticket", .bold, .cyan))
             tap(seen.point(claim), wait: 1.5, purpose: .claim)
             continue
         }
@@ -797,9 +797,9 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
         }
         if seen.screen == .mainMenu {
             if pressed > 0 { pause(0.5); continue }
-            guard !battleInHand(seen.words) else { return .failed("a battle is in hand (the main menu says RESUME BATTLE): it is ended first. Nothing was spent") }
-            guard let open = tournamentOpenWord(in: seen.words) else { return .failed("no tournament is open (the main menu's trophy does not say OPEN). Nothing was spent") }
-            guard opened < 3 else { return .failed("the tournament's screen did not open") }
+            guard !battleInHand(seen.words) else { return .failed("The main menu says RESUME BATTLE: a tournament is entered only once that battle has ended. Nothing was spent") }
+            guard let open = tournamentOpenWord(in: seen.words) else { return .failed("No tournament is open (the main menu's trophy does not say OPEN). Nothing was spent") }
+            guard opened < 3 else { return .failed("The tournament's screen did not open. Nothing was spent") }
             opened += 1
             gemsBefore = gemsBefore ?? menuGems(in: seen.words)
             tap(seen.point(open, up: tournamentTrophyAbove), wait: 1.2, purpose: .menu)
@@ -823,13 +823,13 @@ func enterTournament(ticketGems: Int) -> DriverOutcome {
         let file = "tournament-unknown-\(captureStamp().name).png"
         if scriptedGame == nil, keepPicture(unknown.image, to: "\(outDir)/\(file)") {
             fields["file"] = file
-            stoodOn += " (kept as \(file))"
+            stoodOn += " (a picture was kept)"
         }
     }
     recordEvent("tournamentEntry", fields)
-    if let price = bought { return .failed("a ticket was bought for \(price) gems, but the battle was not seen to start\(stoodOn)") }
-    if didNothing { return .failed("the tournament's BATTLE did nothing") }
-    return .failed("the tournament could not be entered from the main menu\(stoodOn)")
+    if let price = bought { return .failed("A ticket was bought for \(price) gems, but the battle was not seen to start\(stoodOn)") }
+    if didNothing { return .failed("The tournament's BATTLE did nothing") }
+    return .failed("The tournament could not be entered from the main menu\(stoodOn)")
 }
 
 /// Closes a tournament's end box by its OK, for the main menu. True at the main menu. (Only when the
@@ -867,7 +867,7 @@ func closeTournamentBox() -> Bool {
     if let last = last, !stopRequested {
         let file = "tournament-box-\(captureStamp().name).png"
         let kept = scriptedGame == nil && keepPicture(last.image, to: "\(outDir)/\(file)")
-        print(timePrefix(stamp()) + warning("after the tournament's box the game showed \(last.screen.name), not its main menu" + (kept ? " (kept as \(file))" : "") + "."))
+        print(timePrefix(stamp()) + warning("After the tournament's box the game showed \(last.screen.name), not its main menu" + (kept ? " (a picture was kept)" : "") + "."))
     }
     return false
 }
@@ -937,6 +937,6 @@ func farmAfterDissonant() -> Bool {
     remoteFacts.withLock { $0.dissonant = nil }
     // (With a tournament to come first, its own farm says the tier: `restartBattle`.)
     if driver.nextTournament == nil { driver.nextTier = tier }
-    print(timePrefix(stamp()) + paint("The Dissonant run is made: usual battles" + (tier.map { " on Tier \($0)" } ?? "") + " come after it.", .bold, .cyan))
+    print(timePrefix(stamp()) + paint("The Dissonant run is done: usual battles" + (tier.map { " on Tier \($0)" } ?? "") + " come after it.", .bold, .cyan))
     return true
 }

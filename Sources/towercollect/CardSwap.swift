@@ -278,7 +278,7 @@ func keepCardsSwapped(_ swapped: CardsSwapped?) -> Bool {
 
 /// What to say of a swap that could not be put back.
 var swapStandsText: String {
-    cardsSwapped().map { "the card preset \($0.preset) still has \($0.put) in place of \($0.out). It is put back before the next battle the tool starts." } ?? "nothing is left to put back."
+    cardsSwapped().map { "the card preset \($0.preset) still has \($0.put) in place of \($0.out). It is put back before the next battle the capture starts." } ?? "nothing is left to put back."
 }
 
 // MARK: - Making it
@@ -459,7 +459,7 @@ func cardSwapDuty(at tile: Int? = nil) -> Bool {
     case .swap:
         guard let catalog = cardCatalog ?? cardCatalogInATest else {
             driver.cardSwap.done = true
-            saySwapOff(order, "\(cardCatalogPath) is missing (./capture writes it)")
+            saySwapOff(order, "the list of the game's cards is missing on the Mac")
             return false
         }
         makeCardSwap(order, catalog: catalog, wave: wave)
@@ -469,7 +469,7 @@ func cardSwapDuty(at tile: Int? = nil) -> Bool {
 
 private func saySwapOff(_ order: CardSwapOrder, _ why: String) {
     recordEvent("cardSwapOff", ["out": order.out, "in": order.put, "why": why, "wave": driver.waveNow ?? 0])
-    print(timePrefix(stamp()) + paint("cards: \(order.out) is not swapped for \(order.put) after Demon Mode: \(why).", .dim))
+    print(timePrefix(stamp()) + paint("Cards: \(order.out) is not swapped for \(order.put) after Demon Mode: \(why).", .dim))
 }
 
 /// A battle has ended: a swap asked for, not made, and not spoken of is said to be so.
@@ -512,10 +512,10 @@ func makeCardSwap(_ order: CardSwapOrder, catalog: CardCatalog, wave: Int?) {
     let at = " at wave \(wave.map(String.init) ?? "?")", why = result.why.map { ": \($0)" } ?? ""
     switch result.end {
     case .swapped: print(timePrefix(stamp()) + paint("🃏 \(order.out) out, \(order.put) in\(at). It is put back when the battle has ended.", .bold, .magenta))
-    case .putBack, .unchanged, .unread, .boss: print(timePrefix(stamp()) + warning("cards: \(order.out) was not swapped for \(order.put)\(at)\(why). The cards are as they were."))
-    case .empty: print(timePrefix(stamp()) + warning("cards: a slot may be EMPTY in the card preset \(result.preset ?? "in use")\(at)\(why)."))
+    case .putBack, .unchanged, .unread, .boss: print(timePrefix(stamp()) + warning("Cards: \(order.out) was not swapped for \(order.put)\(at)\(why). The cards are as they were."))
+    case .empty: print(timePrefix(stamp()) + warning("Cards: a slot may be EMPTY in the card preset \(result.preset ?? "in use")\(at)\(why)."))
     }
-    if result.stuck { print(timePrefix(stamp()) + warning("cards: the Cards screen could not be closed: close it by hand (\(file ?? "no picture was kept")).")) }
+    if result.stuck { print(timePrefix(stamp()) + warning("Cards: the Cards screen could not be closed: close it by hand (\(file == nil ? "no picture was kept" : "a picture was kept")).")) }
 }
 
 // MARK: - Putting it back
@@ -529,7 +529,7 @@ func makeCardSwap(_ order: CardSwapOrder, catalog: CardCatalog, wave: Int?) {
 func undoCardSwap() -> Bool {
     guard !observeOnly, !stopRequested, let swapped = cardsSwapped() else { return false }
     guard let catalog = cardCatalog ?? cardCatalogInATest else {
-        print(timePrefix(stamp()) + warning("cards: \(cardCatalogPath) is missing (./capture writes it), so " + swapStandsText))
+        print(timePrefix(stamp()) + warning("Cards: the list of the game's cards is missing on the Mac, so " + swapStandsText))
         return false
     }
     // (With a battle left in hand the main menu's bar leads to the same screen, and the cards are its.)
@@ -537,7 +537,7 @@ func undoCardSwap() -> Bool {
     let cards = goToHomeTab(.cards)
     defer { _ = goToHomeTab(.battle) }
     guard let seen = cards.look else {
-        print(timePrefix(stamp()) + warning("cards: the Cards screen was not reached (\(cards.why ?? "")), so " + swapStandsText))
+        print(timePrefix(stamp()) + warning("Cards: the Cards screen was not reached (\(cards.why ?? "")), so " + swapStandsText))
         return true
     }
     let was = readCardsScreen(seen.words, seen.image, catalog: catalog)?.preset
@@ -566,9 +566,9 @@ func undoCardSwap() -> Bool {
     if let why = why { fields["why"] = why }
     recordEvent("cardSwapUndone", fields)
     if done {
-        print(timePrefix(stamp()) + paint("cards: " + (why.map { "\(swapped.preset) is left as it is: \($0)" } ?? "\(swapped.out) is back in \(swapped.preset), and \(swapped.put) out"), .cyan))
+        print(timePrefix(stamp()) + paint("Cards: " + (why.map { "\(swapped.preset) is left as it is: \($0)" } ?? "\(swapped.out) is back in \(swapped.preset), and \(swapped.put) out"), .cyan))
     } else {
-        print(timePrefix(stamp()) + warning("cards: \(why ?? "it did not take"), so " + swapStandsText))
+        print(timePrefix(stamp()) + warning("Cards: \(why ?? "it did not take"), so " + swapStandsText))
     }
     return true
 }
@@ -577,7 +577,7 @@ func undoCardSwap() -> Bool {
 /// card put back from the main menu.
 func putBackAfterTournament() {
     guard closeTournamentBox() else {
-        print(timePrefix(stamp()) + warning("cards: the TOURNAMENT STATS box did not close, so " + swapStandsText))
+        print(timePrefix(stamp()) + warning("Cards: the TOURNAMENT STATS box did not close, so " + swapStandsText))
         return
     }
     undoCardSwap()

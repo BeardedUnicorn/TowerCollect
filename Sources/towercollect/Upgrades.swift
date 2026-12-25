@@ -125,7 +125,7 @@ var upgradeTablePath: String { "\(packageFolder?.path ?? ".")/in-run-upgrades.js
 
 func parseUpgradeTable(_ data: Data) throws -> UpgradeTable {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = root["upgrades"] as? [[String: Any]] else {
-        throw UpgradeError("the upgrade table is not the JSON in-run-upgrades.ts writes")
+        throw UpgradeError("the table of the game's upgrades is not in the form the capture knows")
     }
     var upgrades: [UpgradeInfo] = []
     for row in rows {
@@ -209,7 +209,7 @@ struct InterestReserve: Sendable, Equatable {
 
 func loadUpgradeTable(_ path: String = upgradeTablePath) throws -> UpgradeTable {
     guard let data = FileManager.default.contents(atPath: path) else {
-        throw UpgradeError("\(path) is missing. ./capture writes it from TheTowerSDK (it needs node and this folder's packages: pnpm install).")
+        throw UpgradeError("the table of the game's upgrades is missing on the Mac (it is written from TheTowerSDK when a capture is started)")
     }
     return try parseUpgradeTable(data)
 }
@@ -605,8 +605,8 @@ func exportReadRefused(_ path: String) -> Bool {
 }
 
 /// What is said when it is.
-let exportRefusedText = "macOS refuses to let the game's export be read (it is another app's data): in System Settings, "
-    + "Privacy & Security, give the app that started the tool (TowerCollect, or the terminal) App Data or Full Disk Access, and start it again"
+let exportRefusedText = "The game's export cannot be read: macOS keeps another app's data from the capture. In System Settings, "
+    + "Privacy & Security, give the app that started the capture (TowerCollect, or the terminal) App Data or Full Disk Access, and start it again"
 
 extension GameExport {
     /// What the export says of the kind of the battle it was written in: the tab a Dissonant run
@@ -891,10 +891,10 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
     } catch {
         // The parser's own words say where: "Unexpected character } around line 12, column 3."
         let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
-        throw UpgradeError("the presets are not JSON: \(detail)")
+        throw UpgradeError("the upgrade presets could not be read: \(detail)")
     }
     guard let root = parsed as? [String: Any] else {
-        throw UpgradeError("the presets are not a JSON object of presets by name")
+        throw UpgradeError("the upgrade presets are not a list of presets by name")
     }
     var presets: [String: UpgradePreset] = [:]
     // Which preset answers to each card preset's name, to refuse two that claim the same one.
@@ -995,7 +995,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
 
 /// A preset's "cards": { "preset": "DISSONANT", "equip": ["Health", ...] }.
 private func parseCardSet(_ value: Any, preset name: String, dissonant: Bool, catalog: CardCatalog?) throws -> CardSet {
-    guard dissonant else { throw UpgradeError("preset \(name) has cards and is for no Dissonant run: the tool sets the cards of Dissonant runs only") }
+    guard dissonant else { throw UpgradeError("preset \(name) has cards and is for no Dissonant run: the capture sets the cards of Dissonant runs only") }
     guard let body = value as? [String: Any], unknownKeys(body, known: ["preset", "equip", "notes", "why"]).isEmpty,
           let into = (body["preset"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !into.isEmpty,
           let equip = body["equip"] as? [String], !equip.isEmpty else {
@@ -1064,7 +1064,7 @@ private func parseCardSwap(_ value: Any, preset name: String, catalog: CardCatal
 
 func loadPresets(_ path: String = upgradePresetsPath, table: UpgradeTable) throws -> [String: UpgradePreset] {
     guard let data = FileManager.default.contents(atPath: path) else {
-        throw UpgradeError("\(path) is missing. upgrade-presets.example.json beside it shows the form.")
+        throw UpgradeError("there is no file of upgrade presets on the Mac yet")
     }
     return try parsePresets(data, table: table, cards: cardCatalog, perks: try? loadPerkCatalog())
 }

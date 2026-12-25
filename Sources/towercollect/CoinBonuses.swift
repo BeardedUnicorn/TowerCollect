@@ -104,7 +104,7 @@ func noteCoinMultiplier(words: [Word]) {
         var fields: [String: Any] = ["from": change.from, "to": change.to]
         if let wave = driver.wave { fields["wave"] = wave }
         recordEvent("coinMultiplierChanged", fields)
-        print(timePrefix(stamp()) + paint("¢ the coin multiplier went from \(change.from) to \(change.to)", .cyan))
+        print(timePrefix(stamp()) + paint("¢ The coin multiplier went from \(change.from) to \(change.to)", .cyan))
     }
 }
 
@@ -140,7 +140,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
         // to 2026-12-15 none had kept it, and the cause could be shown for some of them only.
         let file = "coin-multiplier-not-read-\(captureStamp().name).png"
         let kept = !outDir.isEmpty && keepPicture(bare.image, to: "\(outDir)/\(file)")
-        say(warning("the coin multiplier was not read on the battle screen in two looks: All Coins Bonuses is not read this battle" + (kept ? " (kept as \(file))." : ".")))
+        say(warning("The coin multiplier was not read on the battle screen in two looks: All Coins Bonuses is not read this battle" + (kept ? " (a picture was kept)." : ".")))
         return
     }
     say(paint("✓", .green) + " coin multiplier \(multiplier.text)")
@@ -166,7 +166,7 @@ func readCoinBonusesAtSetUp(_ closed: Look?) {
         if let other = last, keepPicture(other.image, to: "\(outDir)/coin-bonuses-\(stampName).png") { fields["file"] = "coin-bonuses-\(stampName).png" }
         if let other = last, other.popUp != nil, let close = other.popUpClose { tap(close, wait: 0.4, purpose: .close) }
         recordEvent("coinBonuses", fields)
-        say(warning("a click on the coin multiplier did not open All Coins Bonuses; it is not tried again this run."))
+        say(warning("A tap on the coin multiplier did not open All Coins Bonuses; it is not tried again this run."))
         return
     }
     var fields: [String: Any] = ["multiplier": multiplier.text, "opened": true]

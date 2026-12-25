@@ -73,7 +73,7 @@ private func export(active: [Int], levels: [Int: Int], mastery: [Int] = [], pick
         #expect(cards[1].value == "17%" && cards[1].effect == "Gain a 17% chance of skipping waves" && cards[1].mastery == nil)
         #expect(cards[2].rarity == "epic" && cards[2].value == "15 sec")
         // A card the SDK has no template for keeps its name, and says why it has no effect.
-        #expect(cards[3].name == "Demon Mode" && cards[3].value == "" && cards[3].effect.contains("cards.json"))
+        #expect(cards[3].name == "Demon Mode" && cards[3].value == "" && cards[3].effect.contains("card catalog"))
     }
 
     @Test func thePerksAreListedInTheOrderPickedWithWhichTimeOfEach() throws {

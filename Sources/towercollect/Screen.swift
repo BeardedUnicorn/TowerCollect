@@ -453,7 +453,7 @@ func sawScreen(_ screen: Screen, image: CGImage? = nil) {
         driver.unknownSaved.insert(signature)
         let file = "unknown-\(captureStamp().name).png"
         if keepPicture(image, to: "\(outDir)/\(file)") { fields["file"] = file }
-        print(timePrefix(stamp()) + warning("a screen the script does not know is showing. It clicks nothing there and waits. (Kept as \(file).)"))
+        print(timePrefix(stamp()) + warning("A screen the capture does not know is showing. It taps nothing there and waits. (A picture was kept.)"))
     }
     recordEvent("screen", fields)
 }

@@ -106,7 +106,7 @@ func append(_ line: String, to path: String) {
         try handle.write(contentsOf: data)
     } catch {
         let first = failedWrites.withLock { $0.insert(path).inserted }
-        if first { print(warning("could not write to \(path): \(error.localizedDescription). What was to be written there is lost.")) }
+        if first { print(warning("A file of the run could not be written (\(error.localizedDescription)). What was to be written there is lost.")) }
     }
 }
 
@@ -275,7 +275,7 @@ func battlesApart(row: Int, driver: Int?, wave: Int?, at: String) -> Int? {
     }
     if battlesApartSaid?.row != row || battlesApartSaid?.driver != driver {
         battlesApartSaid = (row, driver)
-        print(timePrefix(at) + warning("the rows count battle \(row)\(wave.map { " from wave \($0)" } ?? "") and the driver battle \(driver): the events say the driver's, and each row says it beside its own (driverBattle)."))
+        print(timePrefix(at) + warning("The rows count battle \(row)\(wave.map { " from wave \($0)" } ?? "") and the capture counts battle \(driver): the events go by the capture's, and each row says both."))
     }
     return driver
 }
@@ -535,7 +535,7 @@ func tripFinished(_ trip: Int, seconds: Double? = nil) {
                 if !lateStatsSaid {
                     lateStatsSaid = true
                     print(timePrefix(kept.capturedAt) + warning("STATS is being read later than its waves are written (W\(wave)'s count came after its row). "
-                        + "Such counts are added to readings.jsonl as lines of their own (\"kind\": \"lateStats\")."))
+                        + "Such counts are written as lines of their own."))
                 }
             } else {
                 statsByWave["\(tier)|\(wave)"] = kept.stats

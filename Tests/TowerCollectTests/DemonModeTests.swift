@@ -536,7 +536,7 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
     @Test func aSecondWindBeforeTheToolWasWatchingIsDueOnlyWithDemonModeUnused() {
         var unused = DemonWatch()
         _ = unused.saw(sighting(1, 0, wave: 752))
-        #expect(unused.due?.why == "second wind before the tool was watching")
+        #expect(unused.due?.why == "second wind before the capture was watching")
         var used = DemonWatch()
         _ = used.saw(sighting(1, 1, wave: 752))
         #expect(used.due == nil)

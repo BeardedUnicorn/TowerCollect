@@ -32,7 +32,7 @@ enum CollectMode: String, Sendable, Equatable {
 struct CollectionState: Sendable, Equatable {
     var asked = "auto"
     var mode: CollectMode = .full
-    var why = "every wave, until the battle is known"
+    var why = "Every wave, until the battle is known"
     /// The battle the mode was decided for (`driver.battles`), and with what was known then.
     var decidedFor: Int? = nil
     var decidedWith: String? = nil
@@ -75,15 +75,15 @@ func countCoverage(root: String, live: String) {
 
 /// Full or lean, and why, for a battle of `key` (nil while its tier is not known).
 func collectMode(asked: String, key: CoverageKey?, coverage: [CoverageKey: Int]?, enough: Int, every: Int) -> (CollectMode, String) {
-    let lean = "lean: a full film every \(every) waves, and what the run decides by at home"
+    let lean = "Lean: a full film every \(every) waves, and what the capture decides by on the battle screen"
     switch asked {
-    case "full": return (.full, "every wave (asked for)")
+    case "full": return (.full, "Every wave (asked for)")
     case "lean": return (.lean, lean + " (asked for)")
     default: break
     }
-    guard let key = key else { return (.full, "every wave, until the battle's tier is known") }
-    if key.tournament { return (.full, "every wave: a tournament") }
-    guard let coverage = coverage else { return (.full, "every wave, while the battles recorded are counted") }
+    guard let key = key else { return (.full, "Every wave, until the battle's tier is known") }
+    if key.tournament { return (.full, "Every wave: a tournament") }
+    guard let coverage = coverage else { return (.full, "Every wave, while the battles recorded are counted") }
     // No export read yet (or none can be): the build is not known, and the newest build recorded for
     // this kind stands for it. Counted against no build, every battle would be filmed in full.
     var counted = key, guessed = false
@@ -93,7 +93,7 @@ func collectMode(asked: String, key: CoverageKey?, coverage: [CoverageKey: Int]?
     }
     let have = coverage[counted] ?? 0
     let kind = "Tier \(counted.tier)" + (counted.build.map { guessed ? ", build \($0) (the newest recorded: no export has said)" : ", build \($0)" } ?? "")
-    if have < enough { return (.full, "every wave: \(kind) has \(have) of \(enough) battles recorded in full") }
+    if have < enough { return (.full, "Every wave: \(kind) has \(have) of \(enough) battles recorded in full") }
     return (.lean, "\(lean): \(kind) has \(have) battles recorded in full")
 }
 
@@ -125,7 +125,7 @@ func decideCollection(force: Bool = false) {
     remoteFacts.withLock { $0.collect = mode.rawValue; $0.collectWhy = why; $0.collectAsked = collection.asked }
     onMain { dashboardModel.collectNote = mode == .lean ? "lean · film every \(options.sampleEvery)" : nil }
     guard firstForBattle || mode != before || force else { return }
-    print(timePrefix(stamp()) + paint("collect: \(why)", .dim))
+    print(timePrefix(stamp()) + paint(why, .dim))
     var fields: [String: Any] = ["mode": mode.rawValue, "why": why, "asked": collection.asked, "sampleEvery": options.sampleEvery]
     if let key = key, let have = counted?[key] { fields["coverage"] = have }
     recordEvent("collectMode", fields)

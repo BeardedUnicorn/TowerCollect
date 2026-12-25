@@ -33,17 +33,21 @@ func waitWhilePaused() {
     let held = window ? pauseForWork("your pause") : nil
     let said: String
     if !options.stats {
-        said = "paused: the script is not looking or clicking. The game runs on: under --no-stats the tool does not set its speed."
+        said = "Paused: the capture is not looking or tapping. The game runs on: this capture only watches it, and does not set its speed."
     } else if !window {
-        said = "paused: the script is not looking or clicking. The game's window is not on screen, so the game was not paused."
+        said = "Paused: the capture is not looking or tapping. The game's window is not on screen, so the game was not paused."
     } else if held?.paused == true {
-        said = "paused: the game is at x0.0 and the script is not looking or clicking."
+        said = "Paused: the game is at x0.0 and the capture is not looking or tapping."
     } else if held?.pause == .battleOver {
-        said = "paused: the script is not looking or clicking (the battle has ended)."
+        said = "Paused: the capture is not looking or tapping (the battle has ended)."
     } else {
-        said = "paused: the script is not looking or clicking, but the game's speed could not be read: it may still be running."
+        said = "Paused: the capture is not looking or tapping, but the game's speed could not be read: it may still be running."
     }
-    if !stopRequested { print(timePrefix(stamp()) + warning(said + " Press u to carry on.")) }
+    // (The key on a line of its own since 2026-12-24: the apps have a Continue button, `LogLine.terminalOnly`.)
+    if !stopRequested {
+        print(timePrefix(stamp()) + warning(said))
+        print(paint("(u to carry on.)", .dim))
+    }
     onMain { dashboardModel.pauseTaken = true }
     let endedBefore = driver.endedByTool
     var ended = false
@@ -62,15 +66,15 @@ func waitWhilePaused() {
         }
         Thread.sleep(forTimeInterval: 0.1)
     }
-    var carrying = "carrying on"
+    var carrying = "Carrying on"
     if let held = held {
         if stopRequested {
-            if held.paused { carrying = "stopping with the game paused at x0.0: it is left that way." }
+            if held.paused { carrying = "Stopping with the game paused at x0.0: it is left that way." }
         } else if ended {
             // No speed to set again: the battle is over.
             if held.paused { driver.stoodForPlayer(held.since.seconds()) }
         } else {
-            let resumed = resumeAfterWork(held, what: "while the script was paused")
+            let resumed = resumeAfterWork(held, what: "while the capture was paused")
             // The wave stood still for the pause: its length leaves it out.
             if held.paused { driver.stoodForPlayer(resumed.pausedSeconds) }
             if let back = resumed.back, back.isAt(speedToSet()) { carrying += ": the game is at x\(speedToSet())" }
@@ -259,8 +263,8 @@ var lookNote: String {
 
 var modeNote: String {
     lookNote
-    + ", read by the " + ["vote": "text recogniser (five-way vote)", "match": "glyph matcher",
-                          "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
+    + ", read by " + ["vote": "text recognition (five-way vote)", "match": "the glyph matcher",
+                       "auto": "the glyph matcher, with the vote for anything it cannot read"][readerKind]!
 }
 
 /// Says what this run is.
@@ -268,7 +272,7 @@ func announce() {
     print(paint("TowerCollect", .bold, .cyan))
     print("  " + paint("writing to", .dim) + " " + paint(outDir, .bold))
     print("  " + paint("mode", .dim) + "       " + lookNote)
-    print("  " + paint("reader", .dim) + "     " + ["vote": "text recogniser, five-way vote", "match": "glyph matcher",
+    print("  " + paint("reader", .dim) + "     " + ["vote": "text recognition, five-way vote", "match": "glyph matcher",
                                                        "auto": "glyph matcher, with the vote for anything it cannot read"][readerKind]!
         + (readerKind == "auto" && learningEnabled ? paint(" (and it learns from the vote)", .dim) : ""))
     if options.cropKept {
@@ -276,7 +280,7 @@ func announce() {
     } else if options.keepAll {
         print("  " + paint("keeping", .dim) + "    every reading's screenshot, whole (about 1.3 MB each)")
     }
-    if options.reopen != nil { print("  " + warning("--reopen is on: this will click in the game window before every capture.")) }
+    if options.reopen != nil { print("  " + warning("The panel is opened again by a click in the game's window before every capture.")) }
     print("  " + paint(outputView == .dashboard ? "q or Ctrl-C to stop" : "Ctrl-C to stop", .dim))
     print("")
 }
@@ -298,9 +302,9 @@ func getReady() {
                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let blank = context.makeImage() {
             _ = recognise(blank)
         }
-        if recogniser.failure == nil { print("  " + paint("✓", .green) + " text recogniser loaded") }
+        if recogniser.failure == nil { print("  " + paint("✓", .green) + " text recognition loaded") }
     }
-    var state = warning("no window owned by \"\(options.app)\" is on screen yet. Waiting for it.")
+    var state = warning("The game's window is not on screen yet. Waiting for it.")
     if let window = findWindow(owner: options.app) {
         if options.reopen == nil, let image = picture(of: window) {
             let reading = readPanel(image)
@@ -309,12 +313,12 @@ func getReady() {
                 state = "the Wave Info panel is showing: " + paint("Tier \(reading.tier!), wave \(reading.panelWave!)", .bold)
             } else {
                 state = options.stats ? "the game window is found; the set-up will open the Wave Info panel"
-                    : warning("the game window is found, but the Wave Info panel is not showing. Open it in the game.")
+                    : warning("The game window is found, but the Wave Info panel is not showing. Open it in the game.")
             }
         } else if options.reopen != nil {
             state = "the game window is found"
         } else {
-            state = paint("✗ the game window is found but could not be captured. Check Screen Recording permission.", .bold, .red)
+            state = paint("✗ The game window is found but could not be captured. Check Screen Recording permission.", .bold, .red)
         }
     }
     print("  " + state)
@@ -335,16 +339,16 @@ enum WindowGone {
     static func ends(since: Date, now: Date = Date()) -> Bool { now.timeIntervalSince(since) >= patience }
 }
 
-func noWindowText() -> String { warning("no window owned by \"\(options.app)\" is on screen") }
-let captureFailedText = paint("✗ capture failed. Check Screen Recording permission for the app running this script.", .bold, .red)
+func noWindowText() -> String { warning("The game's window is not on screen") }
+let captureFailedText = paint("✗ The game's window could not be captured. Check the Screen Recording permission of the app the capture was started from.", .bold, .red)
 
 func runStats() -> Never {
     guard AXIsProcessTrusted() else {
-        fail("The tool clicks in the game, which needs Accessibility permission for the app this runs from (System Settings > Privacy & Security > Accessibility). With --no-stats it clicks nothing, and reads WAVE INFO as you leave it open.")
+        fail("The capture taps in the game, which needs the Accessibility permission for the app it was started from (System Settings > Privacy & Security > Accessibility)")
     }
     clickMode = options.foregroundClicks ? .screen : .background
     if clickMode == .background, setWindowLocation == nil {
-        fail("The tool cannot click in the background on this system (a function it relies on is missing). Run it with --foreground-clicks instead.")
+        fail("The capture cannot tap in the background on this Mac (a function it relies on is missing)")
     }
     if clickMode == .background {
         print("  " + paint("clicks", .dim) + "     in the background: the mouse is left alone and the game can sit behind other windows (not minimised)")
@@ -352,7 +356,7 @@ func runStats() -> Never {
     } else {
         print("  " + paint("clicks", .dim) + "     with the real mouse: keep the game window in front and uncovered")
         print("  " + paint("to stop", .dim) + "    hold Escape for a second in any app")
-        print("             Moving the mouse makes the script hold off until it has been still for three seconds.")
+        print("             Moving the mouse makes the capture hold off until it has been still for three seconds.")
     }
     print("")
     // How much each battle is filmed (Collection.swift): the battles recorded so far are counted
@@ -361,15 +365,15 @@ func runStats() -> Never {
     if options.collect == "auto", !outDir.isEmpty {
         countCoverage(root: (outDir as NSString).deletingLastPathComponent, live: (outDir as NSString).lastPathComponent)
     }
-    print("  " + paint("collect", .dim) + "    " + (options.collect == "full" ? "every wave filmed (--collect full)"
-        : options.collect == "lean" ? "lean: a full film every \(options.sampleEvery) waves, and what the run decides by at home"
+    print("  " + paint("collect", .dim) + "    " + (options.collect == "full" ? "every wave filmed (Every wave is on)"
+        : options.collect == "lean" ? "lean: a full film every \(options.sampleEvery) waves, and what the capture decides by on the battle screen"
         : "auto: every wave while this tier on this build has under \(options.coverageBattles) battles recorded in full (always for a tournament), lean after: a film every \(options.sampleEvery) waves"))
     // `./capture` started the tool again, after it crashed or its text recognition stopped
     // working (`RecogniserOutage`): the run's history says so.
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
         let reason = environment["TOWER_CAPTURE_RELAUNCH_REASON"] ?? "crash"
-        let what = reason == "recognition" ? "its text recognition stopped working and it was started again"
-            : reason == "stalled" ? "the tool had stopped answering, and the agent stopped it and started it again" : "the tool crashed and was started again"
+        let what = reason == "recognition" ? "Text recognition stopped working and the capture was started again"
+            : reason == "stalled" ? "The capture had stopped answering, and was stopped and started again" : "The capture crashed and was started again"
         print(timePrefix(stamp()) + warning("\(what) (\(again) so far). It carries on from the screen the game is on."))
         recordEvent("relaunched", ["count": again, "reason": reason])
     }
@@ -378,7 +382,7 @@ func runStats() -> Never {
     remoteFacts.withLock { $0.buying = buyingUpgrades != nil }
     // --observe: the run goes through every step, and sends the game nothing (GameIO.swift, `takeOptions`).
     if observeOnly {
-        print(timePrefix(stamp()) + paint("observing: nothing is sent to the game. Each tap the run would make is written to taps.jsonl as not sent; the game does not answer them, so what is seen is what the tool would do first on each screen.", .bold, .cyan))
+        print(timePrefix(stamp()) + paint("Observing: nothing is sent to the game. Each tap the capture would make is written down as not sent; the game does not answer them, so what is seen is what the capture would do first on each screen.", .bold, .cyan))
     }
     // What was looked at before anything was tapped (`runAll`), in the run's record.
     recordStartCheck()
@@ -399,17 +403,17 @@ func runStats() -> Never {
     var sleepWatch = SleepWatch()
     var batteryWatch = BatteryWatch()
     if PowerState.now.onBattery {
-        say(warning("the Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
+        say(warning("The Mac is on battery: it sleeps when the battery runs low, and the game stands still until it wakes. Plug it in for a long run."))
     }
-    if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is clicked and the new battle is set up and recorded") }
-    print("  " + paint("home", .dim) + "       the battle screen, with the modal closed: as each wave begins the modal is opened, STATS filmed and WAVE INFO screenshotted")
-    print("  " + paint("health", .dim) + "     the tower's health bar is read on every frame at home"
-        + (options.noHealthTrace ? " and written once a wave (--no-health-trace)" : ", and every change written"))
-    if options.gems { print("  " + paint("gems", .dim) + "       the ad gem and floating gems are taken from home as they show") }
+    if options.autoRestart { print("  " + paint("restart", .dim) + "    when a battle ends, RETRY is tapped and the new battle is set up and recorded") }
+    print("  " + paint("screen", .dim) + "     the battle screen, with the modal closed: as each wave begins the modal is opened, STATS filmed and WAVE INFO screenshotted")
+    print("  " + paint("health", .dim) + "     the tower's health bar is read on every frame on the battle screen"
+        + (options.noHealthTrace ? " and written once a wave" : ", and every change written"))
+    if options.gems { print("  " + paint("gems", .dim) + "       the ad gem and floating gems are taken from the battle screen as they show") }
     print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read on each wave's film of STATS, and each time either fires is recorded with its wave"
-        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from home, and tapped once the tower is under half its health, or, where bosses come every 9 waves, at the wave before the next boss" : ""))
+        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from the battle screen, and tapped once the tower is under half its health, or, where bosses come every 9 waves, at the wave before the next boss" : ""))
     print("  " + paint("perks", .dim) + "      the bar is read each wave: a perk taken is recorded with its wave"
-        + (options.perkList ? "; the game's list of perks is filmed after each" : " (without --no-perk-list, which ones)")
+        + (options.perkList ? "; the game's list of perks is filmed after each" : " (which ones is not read: the perk list is off)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the cash buys a level of the preset (\(options.upgradeEvery) waves apart at least), the game is paused and they are bought at x1") }
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
@@ -438,7 +442,7 @@ func runStats() -> Never {
             driver.towerStats.newBattle()
             driver.upgradeMaps = [:]
             driver.healthInfoWave = nil
-            print(timePrefix(stamp()) + paint("↻ a new battle, seen at wave \(wave): battle \(driver.battles) of this run.", .bold, .cyan))
+            print(timePrefix(stamp()) + paint("↻ A new battle, seen at wave \(wave): battle \(driver.battles) of this run.", .bold, .cyan))
             recordEvent("battleStarted", ["by": "seen", "battle": driver.battles, "wave": wave])
             keepExport(.start)
             driver.gems.newBattle()
@@ -456,7 +460,7 @@ func runStats() -> Never {
     /// battle that has ended is restarted or ends the run. True when the run ends.
     func lostTheScreen() -> Bool {
         if lost == 5 {
-            sayStanding(warning("the battle screen is not showing. Waiting for it."))
+            sayStanding(warning("The battle screen is not showing. Waiting for it."))
         }
         guard let why = findTheWayBack() else { return false }
         sayCardSwapAtTheEnd()
@@ -497,10 +501,10 @@ func runStats() -> Never {
                 lost = 0
                 return false
             }
-            print(timePrefix(stamp()) + paint("The GAME STATS box did not go when the next battle was asked for. Stopping.", .bold, .yellow))
+            print(timePrefix(stamp()) + paint("The GAME STATS box did not close when the next battle was to be started. Stopping.", .bold, .yellow))
             return true
         }
-        print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping. (The screen is kept as battle-ended.png.)", .bold, .yellow))
+        print(timePrefix(stamp()) + paint("The battle has ended: \(why). Stopping.", .bold, .yellow))
         // The game is not left on the box: HOME, and a card preset that was waiting is taken.
         if let left = leaveForHome() { print(timePrefix(stamp()) + paint(left, .dim)) }
         return true
@@ -547,8 +551,8 @@ func runStats() -> Never {
             restartForRecognition()
         } else if let since = failingSince, started.timeIntervalSince(since) >= RecogniserOutage.patience, !outageSaid {
             outageSaid = true
-            print(timePrefix(stamp()) + warning("text recognition has failed for a minute and does not come back in the same process. "
-                + "STATS is read by glyph meanwhile; gems, upgrades, sweeps and the end of a battle wait for it. Stop and start the run again (./capture does that by itself)."))
+            print(timePrefix(stamp()) + warning("Text recognition has failed for a minute and does not come back by itself. "
+                + "STATS is read by glyph meanwhile; gems, upgrades, sweeps and the end of a battle wait for it. Stop the capture and start it again."))
         }
         // One look, and whatever it leads to. This thread runs for the whole capture, so what
         // the system autoreleases along the way is let go at the end of each look.
@@ -561,7 +565,7 @@ func runStats() -> Never {
             let since = windowGoneSince ?? Date()
             windowGoneSince = since
             if WindowGone.ends(since: since) {
-                print(timePrefix(stamp()) + paint("✗ the game's window has been gone for \(Int(WindowGone.patience / 60)) minutes. Ending the run.", .bold, .red))
+                print(timePrefix(stamp()) + paint("✗ The game's window has been gone for \(Int(WindowGone.patience / 60)) minutes. The capture ends here.", .bold, .red))
                 recordEvent("windowGone", ["seconds": Int(Date().timeIntervalSince(since))])
                 ended = true
             } else {
@@ -703,12 +707,12 @@ func tellDashboardWhatIsNext(now: Date = Date()) {
         // Under the floor the run stops while it can still write what it has read: on a full
         // disk the readings themselves are lost, and nothing says so.
         if let free = next.freeGB, free < stopDiskGigabytes, !stopRequested {
-            print(timePrefix(stamp()) + paint(String(format: "✗ the disk has %.1f GB free: the run stops here, while what it has read can still be written. ./capture --prune out makes room.", free), .bold, .red))
+            print(timePrefix(stamp()) + paint(String(format: "✗ The disk has %.1f GB free: the capture stops here, while what it has read can still be written. Make room on the Mac's disk.", free), .bold, .red))
             recordEvent("diskFull", ["freeGB": free])
             requestStop()
         }
         if let free = next.freeGB, free < lowDiskGigabytes, (before ?? .infinity) >= lowDiskGigabytes {
-            print(timePrefix(stamp()) + warning("the disk has \(String(format: "%.1f", free)) GB free. Screenshots that are kept (--save-all, --keep-all) take about 0.7 MB a wave; when the disk is full, readings are lost."))
+            print(timePrefix(stamp()) + warning("The disk has \(String(format: "%.1f", free)) GB free. Screenshots that are kept take about 0.7 MB a wave; when the disk is full, readings are lost."))
         }
     }
     guard next != nextTold else { return }
@@ -730,13 +734,13 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, passedOv
     var lines: [String] = []
     var text = "\(rows) wave\(rows == 1 ? "" : "s") written."
     if notShown > 0 { text += " \(notShown) wave number\(notShown == 1 ? "" : "s") the game never showed (the Wave Skip card)." }
-    if unseen > 0 { text += " \(unseen) more went by while the tool was away from the title (skipped, or played unseen)." }
+    if unseen > 0 { text += " \(unseen) more went by while the capture was away from the title (skipped, or played unseen)." }
     if passedOver > 0 { text += " \(passedOver) passed over, to keep the game at its speed or for a perk to be read." }
     let lost = max(0, shown - rows - passedOver)
     if lost > 0 { text += " " + warning("\(lost) wave\(lost == 1 ? "" : "s") the game showed \(lost == 1 ? "has" : "have") no row.") }
     lines.append(text)
     if held >= 1, ran > 0 {
-        lines.append("The game stood paused for the tool \(ageText(held)) of \(ageText(ran)) (\(String(format: "%.0f", 100 * held / ran))%): sweeps of STATS and visits to the upgrade panel.")
+        lines.append("The game stood paused for the capture \(ageText(held)) of \(ageText(ran)) (\(String(format: "%.0f", 100 * held / ran))%): sweeps of STATS and visits to the upgrade panel.")
     }
     return lines
 }
@@ -744,25 +748,26 @@ func waveAccount(rows: Int, shown: Int, notShown: Int, unseen: Int = 0, passedOv
 /// Where the readings went and how they were read: the last thing a capture says.
 func sayClosingSummary() {
     if options.stats { writeTowerStats(why: "stop") }
-    print(paint("Stopped.", .bold, .green) + " Readings are in \(csvPath)" + (options.stats ? ", enemy totals in \(statsCsvPath)." : "."))
+    // (The folder, once: no other line of a capture names a file or a path, since 2026-12-24.)
+    print(paint("Stopped.", .bold, .green) + " The run is in \(outDir)")
     for line in waveAccount(rows: rowsWritten, shown: driver.tripsBegun, notShown: driver.wavesNotShown, unseen: driver.wavesUnseen, passedOver: driver.wavesPassedOver, held: driver.heldInAll,
                             ran: Date().timeIntervalSince(runBegan), stats: options.stats) { print(line) }
     for line in utilityAccount() { print(line) }
     if let line = survivalAccount() { print(line) }
     if options.stats, healthWritten > 0 {
         print("Tower health: \(healthWritten) reading\(healthWritten == 1 ? "" : "s") of the bar written ("
-            + (options.noHealthTrace ? "once a wave" : "every change at home, and once each wave") + "), in \(healthCsvPath).")
+            + (options.noHealthTrace ? "once a wave" : "every change on the battle screen, and once each wave") + ").")
     }
     if let line = namesTally.withLock({ $0.line }) { print(line) }
     if let line = countRisesLine() { print(line) }
     // Every run keeps its timings; the summary prints them when asked (TOWER_TIMING).
-    if !outDir.isEmpty, !timings.all.isEmpty, !timings.write(to: timingsPath) { print(warning("the timings could not be written to \(timingsPath).")) }
+    if !outDir.isEmpty, !timings.all.isEmpty, !timings.write(to: timingsPath) { print(warning("The run's timings could not be written.")) }
     // The battles in the figures a coach decides by, as the run's files now stand (Summary.swift).
-    if !outDir.isEmpty, !summaryClock.finish(outDir) { print(warning("the run's summary.json could not be written.")) }
+    if !outDir.isEmpty, !summaryClock.finish(outDir) { print(warning("The run's summary could not be written.")) }
     if timings.shown { for line in timings.lines { print(line) } }
     if readerKind == "auto", matcherAvailable {
         print("Read by the matcher: \(readerCounts.match). Passed to the vote: \(readerCounts.vote)."
-            + (learnedCount > 0 ? " New drawings learned: \(learnedCount), saved in \(learnedPath)." : ""))
+            + (learnedCount > 0 ? " New drawings learned: \(learnedCount)." : ""))
         if let waiting = waitingSummary {
             print("Drawings still waiting for a second sighting (kept for the next run): \(waiting).")
         }
@@ -1151,7 +1156,7 @@ func runMain() -> Never {
         // and the keys go to the others.
         let outFolder = "\(packageFolder?.path ?? ".")/out"
         let opened = MainActor.assumeIsolated { openForBrowsing(options.browseDir, outFolder: outFolder) }
-        guard let run = opened else { fail("--browse found no run under \(options.browseDir ?? outFolder): a run's folder has readings.jsonl in it") }
+        guard let run = opened else { fail("There is no recorded run to show yet") }
         // The runs are shown by whoever the agent tells of them (the Mac app, a phone at the
         // graphs): with no agent to tell there is nobody to show them to.
         guard options.remote != nil else {
@@ -1227,7 +1232,7 @@ func runMain() -> Never {
     // run stopped before its first reading) is taken away again as the program ends: 55 of the 142
     // folders of 2026-12-08 to -14 held a table's header and nothing else.
     runFolderMadeHere = !FileManager.default.fileExists(atPath: outDir)
-    do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("cannot create \(outDir): \(error)") }
+    do { try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) } catch { fail("The run's folder could not be made on the Mac: \(error.localizedDescription)") }
     if runFolderMadeHere { atexit { removeRunFolderIfEmpty(outDir) } }
     if !options.workshopSurvey, !FileManager.default.fileExists(atPath: csvPath) { append(csvHeader, to: csvPath) }
     // `./capture` started the tool again: what the first start's options asked for once is not
@@ -1236,10 +1241,10 @@ func runMain() -> Never {
         let asked = options
         options = optionsOnRelaunch(asked, done: doneBefore(outDir))
         if asked.tournament, !options.tournament {
-            print(warning("started again by ./capture: no tournament is entered and no ticket is bought a second time. The battle the game is in is recorded."))
+            print(warning("The capture was started again: no tournament is entered and no ticket is bought a second time. The battle the game is in is recorded."))
         }
         if asked.startWhen == "now" {
-            print(warning("started again by ./capture: the battle in hand is not ended (--start-when now was for the first start)."))
+            print(warning("The capture was started again: the current battle is not ended, which was asked of the first start alone."))
         }
     }
     deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }

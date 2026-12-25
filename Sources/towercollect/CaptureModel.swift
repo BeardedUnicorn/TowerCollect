@@ -113,11 +113,33 @@ struct LogLine: Sendable, Identifiable {
     var id: Int
     var text: String
     var kind: Kind
+    /// Said of every wave or every buy: the apps set it back, so that the news among such lines is seen.
+    var routine = false
+
+    /// A line without the time it may lead with ("01:59:43  ! …").
+    static func said(_ line: String) -> String {
+        line.replacingOccurrences(of: #"^\s*\d\d:\d\d:\d\d(\.\d+)?\s+"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Whether a line, or an event's words, is the capture's routine: what it does with every wave (its films of
+    /// STATS, a card's level, what it buys, the export kept) and how well it read. Told from the line, as its
+    /// kind is, so that a run recorded before reads the same. (Until 2026-12-24 the apps told it, each by a
+    /// pattern of its own: `blocks/plain.ts`.)
+    static func routine(of line: String) -> Bool {
+        firstMatch(#"^(STATS swept|STATS incomplete|STATS is being|ROUND STATS read|[Rr]ound stats:|ⓘ|▲|♥|⇩|next: )|incomplete read$| \+\d+ of \d+ → |STATS list: retired|film of STATS|filmed sweep|sweep of (the )?STATS|window came forward"#, in: said(line)) != nil
+    }
+
+    /// Whether a line is for the terminal alone: which key stops the run, gives a wait up or carries a pause on, and
+    /// (since 2026-12-24) where the run writes, said as it starts. It is printed, and kept in capture.log, and the
+    /// apps are not sent it: they have a button for each, and the folder is said once as the run stops.
+    static func terminalOnly(_ line: String) -> Bool {
+        firstMatch(#"Ctrl-C|^(q|to stop|writing to)\b|\((q|u) to (give up|carry on)"#, in: said(line)) != nil
+    }
 
     /// What a line is, from how the tool writes it.
     static func kind(of line: String) -> Kind {
-        let text = line.replacingOccurrences(of: #"^\s*\d\d:\d\d:\d\d(\.\d+)?\s+"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
+        let text = said(line)
         if text.hasPrefix("+") || text.contains("matcher learned") { return .learned }
         if text.hasPrefix("·") { return .vote }
         if text.hasPrefix("✗") || text.contains("incomplete read") && !text.hasPrefix("T") { return .problem }
@@ -135,6 +157,7 @@ struct EventRecord: Sendable, Identifiable {
     var wave: Int?
     var text: String
     var kind: Kind
+    var routine = false
 }
 
 /// One pass through the whole STATS list: every section's rows as written.
@@ -183,16 +206,16 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     switch kind {
     case "battleEnded":
         let by = fields["by"] as? String
-        var text = (by == "TOURNAMENT STATS" ? "the tournament battle ended" : "the battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
+        var text = (by == "TOURNAMENT STATS" ? "The tournament battle ended" : "The battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
         if let killer = fields["killedBy"] as? String, !killer.isEmpty { text += ", killed by \(killer)" }
         else if let by = by, by != "GAME STATS", by != "TOURNAMENT STATS" { text += " (\(by))" }
         if let league = fields["league"] as? String { text += " (\(league) League" + ((fields["rank"] as? Int).map { ", rank \($0)" } ?? "") + ")" }
         return GameEvent(text: text, wave: wave)
     case "tournamentRank":
-        return (fields["rank"] as? Int).map { GameEvent(text: "the tournament rank: \($0)", wave: wave) }
+        return (fields["rank"] as? Int).map { GameEvent(text: "The tournament rank is \($0)", wave: wave) }
     case "upgradeInfo":
         let details = (fields["details"] as? [[String: String]] ?? []).compactMap { row in row["label"].map { $0 + (row["value"].map { " \($0)" } ?? "") } }
-        return GameEvent(text: "ⓘ " + ((fields["stat"] ?? fields["name"]) as? String ?? "an upgrade") + ": "
+        return GameEvent(text: "ⓘ " + ((fields["stat"] ?? fields["name"]) as? String ?? "An upgrade") + ": "
                          + ((fields["level"] as? Int).map { "level \($0)" } ?? "level not read") + ((fields["maxLevel"] as? Int).map { " of \($0)" } ?? "")
                          + (details.isEmpty ? "" : " (" + details.joined(separator: ", ") + ")"), wave: wave)
     case "adGems":
@@ -203,12 +226,12 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     case "floatingGem":
         guard fields["found"] as? Bool ?? true else { return nil }
         let (gained, now) = gems()
-        return GameEvent(text: "◆ a floating gem" + (gained > 0 ? ": +\(gained) gems" : "") + (now.map { " (\($0) now)" } ?? ""), wave: wave, gems: gained, gemsNow: now)
+        return GameEvent(text: "◆ A floating gem" + (gained > 0 ? ": +\(gained) gems" : "") + (now.map { " (\($0) now)" } ?? ""), wave: wave, gems: gained, gemsNow: now)
     case "statsSweep":
         let rows = fields["rows"] as? Int, seconds = fields["seconds"] as? Double
         return GameEvent(text: "STATS swept" + (rows.map { ": \($0) rows" } ?? "") + (seconds.map { String(format: " in %.0f s", $0) } ?? ""), wave: wave)
     case "stallCheck":
-        return GameEvent(text: "no new wave for a while: checked the screen" + ((fields["screen"] as? String).map { " (\($0))" } ?? ""), wave: wave, kind: .warning)
+        return GameEvent(text: "No new wave for a while: checked the screen" + ((fields["screen"] as? String).map { " (\($0))" } ?? ""), wave: wave, kind: .warning)
     case "upgradeVisit":
         guard let levels = fields["levels"] as? Int, levels > 0 else { return nil }
         let cost = fields["cost"] as? Double ?? 0
@@ -222,26 +245,26 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
                          + (unread == 0 ? "" : ", \(unread) figure\(unread == 1 ? "" : "s") left unread"), wave: wave)
     case "perkBar":
         if fields["start"] as? Bool == true {
-            return GameEvent(text: "✦ the battle was met part way" + ((fields["next"] as? Int).map { ": the next perk comes at wave \($0)" } ?? ""), wave: wave)
+            return GameEvent(text: "✦ The battle was met part way" + ((fields["next"] as? Int).map { ": the next perk comes at wave \($0)" } ?? ""), wave: wave)
         }
         let taken = fields["taken"] as? Int ?? 0, all = fields["fromStart"] as? Bool ?? false
-        return GameEvent(text: "✦ perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
+        return GameEvent(text: "✦ Perk " + (all ? "\(taken)" : "(\(taken) seen)") + " taken" + ((fields["next"] as? Int).map { ": the next comes at wave \($0)" } ?? ""), wave: wave)
     case "perkWaiting":
-        return GameEvent(text: "✦ a perk waits to be picked: the bar says New Perk", wave: wave)
+        return GameEvent(text: "✦ A perk waits to be picked: the bar says New Perk", wave: wave)
     case "perkChoice":
         let picked = fields["picked"] as? Int ?? 0, waited = Int(fields["waited"] as? Double ?? 0)
-        return GameEvent(text: picked > 0 ? "✦ \(picked) perk\(picked == 1 ? "" : "s") picked by the player after \(waited) s" : "no perk was picked in \(waited) s", wave: wave, kind: picked > 0 ? .game : .warning)
+        return GameEvent(text: picked > 0 ? "✦ \(picked) perk\(picked == 1 ? "" : "s") picked by the player after \(waited) s" : "No perk was picked in \(waited) s", wave: wave, kind: picked > 0 ? .game : .warning)
     case "perks":
         guard let kinds = fields["distinct"] as? Int, kinds > 0 else { return nil }
         let new = (fields["new"] as? [[String: Any]] ?? []).compactMap { $0["raw"] as? String ?? $0["perk"] as? String }
-        return GameEvent(text: "✦ perks: \(kinds) kind\(kinds == 1 ? "" : "s") listed" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ") + ((fields["autoPick"] as? Bool).map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), wave: wave)
+        return GameEvent(text: "✦ Perks: \(kinds) kind\(kinds == 1 ? "" : "s") listed" + (new.isEmpty ? "" : "; new: " + new.joined(separator: "; ") + ((fields["autoPick"] as? Bool).map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), wave: wave)
     case "tournament":
-        return GameEvent(text: "🏆 a tournament battle" + ((fields["tier"] as? String).map { " (Tier \($0))" } ?? "") + ": no perks; the bar is the heat's", wave: wave)
+        return GameEvent(text: "🏆 A tournament battle" + ((fields["tier"] as? String).map { " (Tier \($0))" } ?? "") + ": no perks; the bar is the heat's", wave: wave)
     case "heatBar":
         guard fields["start"] as? Bool != true else { return nil }
-        return GameEvent(text: "🔥 the heat stepped up" + ((fields["next"] as? Int).map { ": the next step is at wave \($0)" } ?? ""), wave: wave)
+        return GameEvent(text: "🔥 The heat stepped up" + ((fields["next"] as? Int).map { ": the next step is at wave \($0)" } ?? ""), wave: wave)
     case "tournamentHeat":
-        guard fields["opened"] as? Bool != false else { return GameEvent(text: "the bar did not open the heat", wave: wave, kind: .warning) }
+        guard fields["opened"] as? Bool != false else { return GameEvent(text: "The bar did not open the heat", wave: wave, kind: .warning) }
         func rows(_ key: String, _ figure: String) -> [String] {
             (fields[key] as? [[String: Any]] ?? []).map { row in (row["name"] as? String ?? "?") + ((row[figure] as? Int).map { " \($0)" } ?? "") }
         }
@@ -249,16 +272,16 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
             (row["name"] as? String ?? "?") + ((row["was"] as? Int).map { " \($0) →" } ?? "") + ((row["level"] as? Int).map { " \($0)" } ?? "")
         }
         var parts: [String] = []
-        if fields["heat"] != nil { parts.append("heat: " + (changed.isEmpty ? "no change" : changed.joined(separator: "; "))) }
-        if fields["overheat"] != nil { parts.append("overheat: " + rows("overheat", "wave").map { $0.replacingOccurrences(of: #" (\d+)$"#, with: " from wave $1", options: .regularExpression) }.joined(separator: "; ")) }
-        return GameEvent(text: "🔥 " + (parts.isEmpty ? "the heat modal: nothing read" : parts.joined(separator: ". ")), wave: wave, kind: fields["closed"] as? Bool == false ? .warning : .game)
+        if fields["heat"] != nil { parts.append("Heat: " + (changed.isEmpty ? "no change" : changed.joined(separator: "; "))) }
+        if fields["overheat"] != nil { parts.append("Overheat: " + rows("overheat", "wave").map { $0.replacingOccurrences(of: #" (\d+)$"#, with: " from wave $1", options: .regularExpression) }.joined(separator: "; ")) }
+        return GameEvent(text: "🔥 " + (parts.isEmpty ? "The heat modal: nothing read" : parts.joined(separator: ". ")), wave: wave, kind: fields["closed"] as? Bool == false ? .warning : .game)
     case "secondWind", "demonMode":
         let count = fields["count"] as? Int ?? 1
         let name = kind == "secondWind" ? "💨 Second Wind" : "😈 Demon Mode"
-        if fields["beforeWatching"] as? Bool == true { return GameEvent(text: "\(name) had fired before the tool was watching (\(count))", wave: wave) }
-        return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the tool" : ""), wave: wave)
+        if fields["beforeWatching"] as? Bool == true { return GameEvent(text: "\(name) had fired before the capture was watching (\(count))", wave: wave) }
+        return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the capture" : ""), wave: wave)
     case "demonModeTap":
-        guard fields["tapped"] as? Bool == true else { return GameEvent(text: "😈 no Demon Mode button on three looks: given up for this Second Wind", wave: wave, kind: .warning) }
+        guard fields["tapped"] as? Bool == true else { return GameEvent(text: "😈 No Demon Mode button on three looks: given up for this Second Wind", wave: wave, kind: .warning) }
         return GameEvent(text: "😈 Demon Mode tapped" + ((fields["buttonAfter"] as? String).map { " (the button then showed \($0))" } ?? ""), wave: wave)
     case "demonModeWaiting":
         return GameEvent(text: "😈 Demon Mode is due; its button is disabled, and is tapped once enabled", wave: wave)
@@ -268,13 +291,15 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
     case "demonModeUnconfirmed":
         return GameEvent(text: "😈 Demon Mode was tapped, and STATS does not count it", wave: wave, kind: .warning)
     case "relaunched":
-        let what = fields["reason"] as? String == "recognition" ? "text recognition stopped: the tool was started again" : "the tool crashed and was started again"
+        let reason = fields["reason"] as? String
+        let what = reason == "recognition" ? "Text recognition stopped: the capture was started again"
+            : reason == "stalled" ? "The capture stopped answering and was started again" : "The capture crashed and was started again"
         return GameEvent(text: what + ((fields["count"] as? Int).map { " (\($0) so far)" } ?? ""), wave: wave, kind: .warning)
     case "presetNotSet":
-        return GameEvent(text: "the \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set: the one in use stays"
-                         + ((fields["why"] as? String).flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""), wave: wave, kind: .warning)
+        return GameEvent(text: "The \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set: the one in use stays"
+                         + ((fields["why"] as? String).flatMap { $0.isEmpty ? nil : ". \($0)" } ?? ""), wave: wave, kind: .warning)
     case "recogniserRestart":
-        return GameEvent(text: "text recognition failed for a minute: ending the run for ./capture to start it again", wave: wave, kind: .warning)
+        return GameEvent(text: "Text recognition failed for a minute: the capture ends, to be started again", wave: wave, kind: .warning)
     default:
         return nil
     }
@@ -543,8 +568,8 @@ final class CaptureModel {
     private var nextLogLine = 0
 
     func log(_ line: String) {
-        guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let entry = LogLine(id: nextLogLine, text: line, kind: LogLine.kind(of: line))
+        guard !line.trimmingCharacters(in: .whitespaces).isEmpty, !LogLine.terminalOnly(line) else { return }
+        let entry = LogLine(id: nextLogLine, text: line, kind: LogLine.kind(of: line), routine: LogLine.routine(of: line))
         logLines.append(entry)
         nextLogLine += 1
         if logLines.count > logLimit { logLines.removeFirst(logLines.count - logLimit) }
@@ -565,7 +590,7 @@ final class CaptureModel {
     var latestStats: StatsRecord? { stats.last { $0.complete } }
 
     func addEvent(_ text: String, wave: Int? = nil, kind: EventRecord.Kind) {
-        events.append(EventRecord(id: nextEvent, wave: wave, text: text, kind: kind))
+        events.append(EventRecord(id: nextEvent, wave: wave, text: text, kind: kind, routine: LogLine.routine(of: text)))
         nextEvent += 1
         if events.count > 400 { events.removeFirst(events.count - 400) }
     }
@@ -574,9 +599,8 @@ final class CaptureModel {
     /// only the ones that need attention are kept, as events.
     func note(_ line: String) {
         // A line may lead with the time it was written ("01:59:43  ! …").
-        let text = line.replacingOccurrences(of: #"^\s*\d\d:\d\d:\d\d(\.\d+)?\s+"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
+        let text = LogLine.said(line)
+        guard !text.isEmpty, !LogLine.terminalOnly(line) else { return }
         if waves.isEmpty {
             notes.append(text)
             if notes.count > 14 { notes.removeFirst(notes.count - 14) }
@@ -684,7 +708,7 @@ final class CaptureModel {
             settleBattleInHand()
             series.append(BattleSeries())
             battleTallies.append(Tallies())
-            addEvent("a new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
+            addEvent("A new battle: Tier \(wave.tier), wave \(wave.wave)", wave: wave.wave, kind: .note)
         }
         if waves.last.map({ $0.wave != wave.wave || $0.tier != wave.tier }) ?? true { lastWaveAt = wave.at }
         if let previous = waves.last, previous.tier == wave.tier, wave.complete, previous.complete {

@@ -186,7 +186,7 @@ func pause(_ seconds: Double) {
 /// time enough to reach the terminal.
 func yieldToUser() {
     guard clickMode == .screen, let left = pointerLeftAt, var now = CGEvent(source: nil)?.location, hypot(now.x - left.x, now.y - left.y) > 4 else { return }
-    say(warning("the mouse was moved: holding off clicking until it has been still for three seconds."))
+    say(warning("The mouse was moved: holding off clicking until it has been still for three seconds."))
     var stillSince = Date()
     while !stopRequested, Date().timeIntervalSince(stillSince) < 3 {
         pause(0.1)
@@ -213,7 +213,7 @@ func watchWindowOrder(after what: String) {
     let passed = before.intersection(now.all).subtracting(now.inFront)
     guard !passed.isEmpty else { return }
     let sinceClick = lastClickAt.map { String(format: ", %.2f s after the last click", Date().timeIntervalSince($0)) } ?? ", before any click"
-    print(timePrefix(stamp()) + warning("the game's window came forward past \(passed.count) other\(passed.count == 1 ? "" : "s") (place \(rankBefore ?? before.count) → \(now.inFront.count) from the top) after \(what)\(sinceClick)."))
+    print(timePrefix(stamp()) + warning("The game's window came forward past \(passed.count) other\(passed.count == 1 ? "" : "s") (place \(rankBefore ?? before.count) → \(now.inFront.count) from the top) after \(what)\(sinceClick)."))
     fflush(stdout)
 }
 
@@ -306,7 +306,7 @@ func stopNow(code: Int32 = 0) -> Never {
 func restartForRecognition() -> Never {
     let often = recogniser.failingsBegun.filter { Date().timeIntervalSince($0) <= RecogniserOutage.flapWindow }.count
     let why = recogniser.failure ?? (often >= RecogniserOutage.flapLimit ? "it failed \(often) times in two minutes, answering in between" : "no answer")
-    print(timePrefix(stamp()) + paint("✗ text recognition has failed for a minute or keeps failing (\(why)). Ending this run for ./capture to start the tool again: a new process can read text.", .bold, .red))
+    print(timePrefix(stamp()) + paint("✗ Text recognition has failed for a minute or keeps failing (\(why)). The capture ends here to be started again, which brings it back.", .bold, .red))
     recordEvent("recogniserRestart", ["failure": why])
     stopNow(code: RecogniserOutage.exitCode)
 }
@@ -320,7 +320,7 @@ func say(_ text: String) {
 /// and a click made on what it seems to show (no modal, so "open the modal") would be made blind.
 func unreadable(_ seen: Look) -> String? {
     guard seen.words.isEmpty, let why = recogniser.failure else { return nil }
-    return "The tool could not read the screen: text recognition is failing (\(why))."
+    return "The capture could not read the screen: text recognition is failing (\(why))"
 }
 
 func giveUp(_ message: String) -> Look? {
@@ -345,7 +345,7 @@ func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (
         if act(seen) { clicked = true } else { Thread.sleep(forTimeInterval: 0.5) }
     }
     if !clicked, let missing = missing { return giveUp(missing) }
-    return giveUp("The tool could not \(what). The game is left as it is. Check that its window is visible and nothing covers it.")
+    return giveUp("The capture could not \(what). The game is left as it is. Check that its window is visible and nothing covers it")
 }
 
 /// Closes a pop-up of the game's that the script knows (`knownPopUps`) when a look shows it, by
@@ -354,7 +354,7 @@ func bring(_ what: String, tries: Int = 8, missing: String? = nil, until done: (
 @discardableResult
 func closePopUp(_ seen: Look) -> Bool {
     guard let open = seen.popUp, let close = seen.popUpClose else { return false }
-    say(warning("the game's \(open.popUp.name) pop-up is open: closing it."))
+    say(warning("The game's \(open.popUp.name) pop-up is open: closing it."))
     // An upgrade's info says its level: read and logged before it goes.
     if open.popUp.name == upgradeInfoPopUp, let read = UpgradeInfoRead(seen.words) { noteUpgradeInfo(seen, read, why: "found open") }
     tap(close, wait: 0.5, purpose: .close)
@@ -402,7 +402,7 @@ enum AfterPause: Equatable {
         switch outcome {
         case .reached, .notOffered: return nil
         case .battleOver: return nil
-        case .unread: return "the game was paused \(what) and its speed could not be set again. Set it by hand."
+        case .unread: return "The game was paused \(what) and its speed could not be set again. Set it by hand."
         }
     }
 }
@@ -453,7 +453,7 @@ func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)
         // to reach. Seen on the live run of 2026-12-05.)
         if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1 { speedStep = abs(speed.value - before) }
         if watch.saw(speed.value, last: last) {
-            say(warning("the game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
+            say(warning("The game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)
         }
         last = speed.value
@@ -470,14 +470,14 @@ func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)
         }
     }
     guard must else { return .unread }
-    fail("The tool could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
+    fail("The capture could not read the game's speed (the \"x5.0\" between the minus and plus buttons). Is the modal closed and the battle screen showing?")
 }
 
 @discardableResult
 func openModal() -> Look? {
     let clock = TimedScope("openModal"); defer { clock.end() }
-    return bring("open the Wave Info modal by clicking the Tier / Wave tile",
-          missing: "The tool could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window.",
+    return bring("open the Wave Info modal by tapping the Tier / Wave tile",
+          missing: "The capture could not find the Tier / Wave tile on the battle screen, so it could not open the Wave Info modal. The game is left as it is. Check that a battle is showing and that nothing covers the game's window",
           until: { $0.modalOpen }) { seen in
         guard let tile = seen.tile else { return false }
         tap(seen.point(tile), purpose: .modal)
@@ -617,7 +617,7 @@ func showStats(back startBack: Bool = false) -> Look? {
             same = 0
         }
     }
-    return giveUp("The tool could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start again with --no-setup.")
+    return giveUp("The capture could not find the Total Enemies section on the STATS tab. Scroll to it by hand and start the capture again")
 }
 
 var statsCsvPath: String { "\(outDir)/stats.csv" }
@@ -883,7 +883,7 @@ func setUpForStats(again: Bool = false) {
     if let pause = driver.pauseReport {
         say(pause.confirmed
             ? paint("✓", .green) + String(format: " paused %.1fs after the battle was seen", pause.seconds) + (pause.bursts > 1 ? " (it took \(pause.bursts) bursts of clicks)" : "")
-            : warning("a pause was sent as soon as the battle was seen, but the speed did not read x0.0 afterwards: pausing now, step by step."))
+            : warning("A pause was sent as soon as the battle was seen, but the speed did not read x0.0 afterwards: pausing now, step by step."))
         driver.pauseReport = nil
     }
     if let seen = look(), seen.modalOpen { closeModal() }
@@ -893,7 +893,7 @@ func setUpForStats(again: Bool = false) {
     // and every capture after it found x5.0.)
     let keepFirst: ((Double) -> Void)? = options.keepSpeed && !speedFoundRead ? { found in
         keepFoundSpeed(found)
-        if found > 0 { say(paint("✓", .green) + " the game was found at x\(found): kept (--keep-speed)") }
+        if found > 0 { say(paint("✓", .green) + " the game was found at x\(found): that speed is kept") }
     } : nil
     setSpeed(0, firstSeen: keepFirst)
     let opened = openModal()
@@ -904,11 +904,11 @@ func setUpForStats(again: Bool = false) {
     if let title = opened?.title, let m = firstMatch(#"Wave\s*(\d+)"#, in: title.text), let wave = Int(m[1]) {
         seenWave = wave
         say(wave <= 1 ? paint("✓", .green) + " paused at wave \(wave)"
-            : warning("paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the script could pause it."))
+            : warning("Paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the capture could pause it."))
     }
     // --tier is only acted on at the main menu. A battle that was already running is recorded as it is.
     if let wanted = options.tier, let m = opened?.title.flatMap({ firstMatch(#"Tier\s*(\d+)"#, in: $0.text) }), let tier = Int(m[1]), tier != wanted {
-        say(warning("--tier \(wanted) was not applied: a battle was already running, on Tier \(tier)."))
+        say(warning("Tier \(wanted) was not picked: a battle was already running, on Tier \(tier)."))
     }
     _ = showStats()
     say(paint("✓", .green) + " STATS scrolled to Total Enemies")
@@ -967,7 +967,7 @@ func setUpForStats(again: Bool = false) {
     // The wave's length is counted from here: the game stood paused for all of the above.
     (driver.tripBeganAt, driver.tripHeld) = (Date(), 0)
     home = HomeState()
-    say(paint("✓", .green) + " home on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
+    say(paint("✓", .green) + " on the battle screen: STATS is filmed and WAVE INFO screenshotted as each wave begins")
     print("")
 }
 
@@ -1062,7 +1062,7 @@ func afterWake(slept seconds: Double) {
     let speed = seen.flatMap(speedShown)?.value
     var fields: [String: Any] = ["seconds": (seconds * 10).rounded() / 10]
     if let speed = speed { fields["speedSeen"] = speed }
-    var said = "the Mac slept for \(ageText(seconds))"
+    var said = "The Mac slept for \(ageText(seconds))"
     if let seen = seen, [Screen.battleEnded, .mainMenu].contains(seen.screen) {
         // The loop's next look ends the run or starts the next battle.
         recordEvent("slept", fields)
@@ -1119,7 +1119,7 @@ func clickRetry() -> Bool {
 /// phone, and it is asked again when the next battle ends.
 func tournamentHeld(_ power: PowerState) -> Bool {
     guard let why = power.tournamentRefusal else { return false }
-    print(timePrefix(stamp()) + warning("the tournament is not entered yet: \(why). It is tried again when the next battle ends."))
+    print(timePrefix(stamp()) + warning("The tournament is not entered yet. \(why). It is tried again when the next battle ends."))
     recordEvent("tournamentHeld", ["charge": power.charge ?? NSNull(), "least": PowerState.tournamentLeast])
     return true
 }
@@ -1152,7 +1152,7 @@ func restartBattle() -> Bool {
         _ = prepareCards(dissonant: nil)
         takePresetsForTournament()
         let entered = enterTournament(ticketGems: gems)
-        print(timePrefix(stamp()) + paint("tournament: " + (entered.message ?? (entered.done ? "entered" : "not entered")), entered.done ? .cyan : .yellow))
+        print(timePrefix(stamp()) + paint(entered.message ?? (entered.done ? "The tournament was entered" : "The tournament was not entered"), entered.done ? .cyan : .yellow))
         if entered.done {
             // The battle is under way: set up below, as after RETRY.
             by = "Tournament"
@@ -1205,7 +1205,7 @@ func restartBattle() -> Bool {
     driver.towerStats.newBattle()
     driver.upgradeMaps = [:]
     driver.healthInfoWave = nil
-    print(timePrefix(stamp()) + paint("↻ \(by) \(by == "RETRY" ? "clicked" : "is next"): battle \(driver.battles) of this run is starting.", .bold, .cyan))
+    print(timePrefix(stamp()) + paint("↻ \(by) \(by == "RETRY" ? "tapped" : "is next"): battle \(driver.battles) of this run is starting.", .bold, .cyan))
     // (By HOME, the click on BATTLE is `pauseAtOnce`'s, and so is the news of it.)
     if by == "RETRY" || by == "Tournament" { recordEvent("battleStarted", ["by": by, "battle": driver.battles]) }
     keepExport(.start)
@@ -1247,7 +1247,7 @@ func findTheWayBack() -> String? {
         sawScreen(screen)
         guard driver.nothingKnown(at: Date()) else { return nil }
         nothingKnownSince = nil
-        print(timePrefix(stamp()) + warning("the game's box to leave the battle has been open for a minute: closing it, and the battle goes on."))
+        print(timePrefix(stamp()) + warning("The game's box to leave the battle has been open for a minute: closing it, and the battle goes on."))
         if closeExitBox() {
             closeGameMenu()
             setSpeed(options.gameSpeed, must: false)
@@ -1321,7 +1321,7 @@ func findTheWayBack() -> String? {
         let since = driver.battleLeftSince ?? Date()
         if driver.battleLeftSince == nil {
             driver.battleLeftSince = since
-            print(timePrefix(stamp()) + warning("the game is at its main menu with the battle still in hand (RESUME BATTLE). Waiting for it to be resumed."))
+            print(timePrefix(stamp()) + warning("The game is at its main menu with the battle waiting (RESUME BATTLE). Waiting for it to be resumed."))
         }
         guard WindowGone.ends(since: since) else { return nil }
         recordEvent("battleLeft", ["seconds": Int(Date().timeIntervalSince(since))])

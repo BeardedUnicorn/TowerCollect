@@ -491,8 +491,8 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
             _ = try parse("{ \"Farm\": { \"buy\": [ }")
             Issue.record("it was read")
         } catch {
-            #expect("\(error)".hasPrefix("the presets are not JSON: "))
-            #expect("\(error)".count > "the presets are not JSON: ".count)
+            #expect("\(error)".hasPrefix("the upgrade presets could not be read: "))
+            #expect("\(error)".count > "the upgrade presets could not be read: ".count)
         }
     }
 
@@ -516,7 +516,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
             (#"{ "A": { "dissonant": "orbs", "buy": [] } }"#, "preset A: dissonant is the tab the run goes without: attack, defense, utility or weapons"),
             (#"{ "A": { "dissonant": "attack", "buy": [] }, "B": { "dissonant": "attack", "buy": [] } }"#, "presets A and B are both for a Dissonant run without Attack: only one may be"),
             (#"{ "A": { "dissonant": "attack", "cardPresets": ["X"], "buy": [] } }"#, "preset A is for a Dissonant run, which is not told by its cards: it has no cardPresets"),
-            (#"{ "A": { "cards": { "preset": "X", "equip": ["Health"] }, "buy": [] } }"#, "preset A has cards and is for no Dissonant run: the tool sets the cards of Dissonant runs only"),
+            (#"{ "A": { "cards": { "preset": "X", "equip": ["Health"] }, "buy": [] } }"#, "preset A has cards and is for no Dissonant run: the capture sets the cards of Dissonant runs only"),
             (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Healht"] }, "buy": [] } }"#, "preset A: no card is called \"Healht\""),
             (#"{ "A": { "dissonant": "attack", "cards": { "preset": "X", "equip": ["Health", "health"] }, "buy": [] } }"#, "preset A: the card Health is there twice"),
             (#"{ "A": { "dissonant": "attack", "cards": ["Health"], "buy": [] } }"#, "preset A: cards has the game's card preset they go in (\"preset\") and the cards (\"equip\", a list of names)"),
