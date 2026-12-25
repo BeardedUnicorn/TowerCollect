@@ -1044,6 +1044,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             waiting = true
             // (Two lines since 2026-12-24: the news is for the apps too, the key for the terminal alone, `LogLine.terminalOnly`.)
             print(paint("Waiting for a battle to start. Start one now; it will be paused at once.", .bold, .yellow))
+            // (Told the agent since 2026-12-24: with the game reached and no battle in it, a start has its answer.)
+            recordEvent("waitingForBattle", [:])
             print(paint("(\(outputView == .dashboard ? "q" : "Ctrl-C") to give up.)", .dim))
             fflush(stdout)
         }

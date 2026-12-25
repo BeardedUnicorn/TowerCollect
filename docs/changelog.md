@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[remote.md](remote.md), a start that begins a capture.** Until 2026-12-24 it was answered "The capture has started" as the tool
+  connected to the agent, before the game's window was looked for: a start that then failed (a tier that did not come up) had been
+  said to be done, and its failure was only that the capture had stopped.
 - **[driving.md](driving.md), "Starting battles".** Until 2026-12-24 nothing was taken from a battle's end until after RETRY: a start
   asked for in that moment came a battle late, and auto-restart turned off there still got one more. A capture started on another
   tab waited ten minutes and ended with a word about the game's speed. A start for after the current battle wrote its kind and its

@@ -277,7 +277,7 @@ let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
 let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "workshopPreset", "startCheck",
-                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet", "tierNotAsAsked", "battleNotStarted"]
+                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet", "tierNotAsAsked", "battleNotStarted", "waitingForBattle"]
 
 /// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
 let sleepWorthTelling = 300.0
@@ -330,6 +330,7 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "battleNotStarted":
         let why = fields["why"] as? String ?? ""
         said = "The next battle was not started" + (why.isEmpty ? "" : ": \(why)")
+    case "waitingForBattle": said = "No battle is showing in the game: the capture waits for one"
     case "tournament": said = "The battle is a tournament's"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     case "workshopPreset": said = "The Workshop preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")

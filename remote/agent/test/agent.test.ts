@@ -259,6 +259,44 @@ test('a start waits for the tool to be built, says since when, and is launched w
   await agent.leave();
 });
 
+test('a start that begins a capture is answered when the capture has reached the game, with what it found there', async () => {
+  const event = (kind: string, title: string) => ({ type: 'event', event: { at: Date.now(), kind, title, ...(kind === 'battleStarted' ? { by: 'BATTLE', tier: 7 } : {}) } });
+  const reaches: Array<[unknown, RegExp]> = [
+    [event('battleStarted', 'A battle was started by BATTLE'), /^A battle was started by BATTLE$/],
+    [event('waitingForBattle', 'No battle is showing in the game: the capture waits for one'), /reached the game\. No battle is showing/],
+    [{ type: 'remoteStatus', status: { ...status, tier: 7, wave: 120 } }, /reached the game, and is recording Tier 7 at wave 120/],
+  ];
+  for (const [said, answer] of reaches) {
+    const { agent, tap, command, socketFile } = await anAgent();
+    const id = await tap('start', { kind: 'battle', tier: 7 });
+    await pause(20);
+    const tool = await aTool(socketFile, 'capture');
+    await pause(20);
+    // Up, and not at the game yet: the start is still on its way.
+    assert.equal(command(id).state, 'running');
+    assert.match(command(id).message ?? '', /is looking for the game/);
+    await tool.say(said as never);
+    await pause(20);
+    assert.equal(command(id).state, 'done');
+    assert.match(command(id).message ?? '', answer);
+    await agent.leave();
+  }
+});
+
+test('a capture that ends before it reaches the game fails the start that began it', async () => {
+  const { agent, machine, tap, command, socketFile } = await anAgent();
+  const id = await tap('start', { kind: 'battle', tier: 7 });
+  await pause(20);
+  const tool = await aTool(socketFile, 'capture');
+  await pause(20);
+  await tool.gone();
+  machine.captures[0].end({ code: 1, words: 'Tier 7 did not come up: the main menu stays on Tier 6, so it may not be unlocked. No battle was started' });
+  await pause(20);
+  assert.equal(command(id).state, 'failed');
+  assert.match(command(id).message ?? '', /Tier 7 did not come up/);
+  await agent.leave();
+});
+
 test('Stop tool calls off a start that waits for the build', async () => {
   const { agent, machine, store, tap, command } = await anAgent(({ machine }) => { machine.buildMs = 60; });
   const start = await tap('start', { kind: 'battle', tier: 7 });

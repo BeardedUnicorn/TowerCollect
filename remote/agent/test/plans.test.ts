@@ -206,6 +206,8 @@ test('the queue waits for Continue after the capture has ended, and Continue sta
   assert.equal(plans(store).queue?.next, 'a');
   const tool = await aTool(socketFile, 'capture');
   answering(tool);
+  // (It reaches the game, and so Continue has its answer: a capture that ends before that was not started.)
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'waitingForBattle', title: 'No battle is showing in the game: the capture waits for one' } });
   await tap('queueAdd', tier('b', 3));
   await tool.gone();
   machine.captures[0].end({ code: 0 });

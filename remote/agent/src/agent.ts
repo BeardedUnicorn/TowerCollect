@@ -1027,11 +1027,9 @@ export class Agent {
       // A viewer the agent started has nothing more to show: the capture has the runs too.
       this.stopViewer();
       this.setCapture('running', null);
-      if (this.starting) {
-        clearTimeout(this.starting.timer);
-        this.finish(this.starting.id, 'done', 'The capture has started');
-        this.starting = null;
-      }
+      // The capture has come up, and has yet to find the game: the start is answered when it has (`reachedTheGame`).
+      // (Until 2026-12-24 it was answered here, "The capture has started", before the game's window was looked for.)
+      if (this.starting) this.finish(this.starting.id, 'running', 'The capture is up, and is looking for the game');
       // One ./capture started again after a crash has the preset it was first started with.
       if (this.capture && this.presetWanted) this.sendPreset(tool, this.presetWanted);
       // So has it the auto-restart: turned off for the queue, or by hand, it was on again after a crash. (With battles
@@ -1145,6 +1143,8 @@ export class Agent {
     if (tool.mode === 'capture' && this.capture) this.restartWanted = status.autoRestart;
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     if (tool.mode === 'capture') this.queue.look();
+    // A battle found in the game, or one the capture started and has set up: it is at the game, and recording.
+    if (tool.mode === 'capture' && status.wave != null) this.reachedTheGame(`The capture has reached the game, and is recording${status.tier != null ? ` Tier ${status.tier}` : ''} at wave ${status.wave}`);
     // An outage is news once when it begins and once when it is over, however many times the tool
     // is started again inside it (outage.ts `outageNews`).
     if (status.recogniserFailing && !failing) this.outageSeen('failing');
@@ -1172,7 +1172,18 @@ export class Agent {
     }
   }
 
+  /// A start that began a capture has its answer: the capture has reached the game, and says what it found there.
+  private reachedTheGame(found: string) {
+    if (!this.starting) return;
+    clearTimeout(this.starting.timer);
+    const { id } = this.starting;
+    this.starting = null;
+    this.finish(id, 'done', found);
+  }
+
   private async tellEvent(event: RemoteEvent) {
+    if (event.kind === 'battleStarted') this.reachedTheGame(event.title);
+    if (event.kind === 'waitingForBattle') this.reachedTheGame('The capture has reached the game. No battle is showing, and it waits for one');
     // Where it was, but for the events whose words say it themselves.
     const where = event.tier != null && event.kind !== 'tierPicked' ? ` (Tier ${event.tier}` + (event.wave != null && event.kind !== 'battleEnded' ? `, wave ${event.wave})` : ')') : '';
     this.log.event('run', event.title + where, event.kind === 'relaunched');

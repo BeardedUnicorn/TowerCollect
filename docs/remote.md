@@ -184,6 +184,9 @@ timed from there: its five minutes are the game's and the main menu's. Live and 
 **Don't start it** beside it. With no capture running the build has the whole Mac; beside one it is made in the background. A start that
 was to end the battle in hand, and has waited over a minute for the build, is not made: it says that the tool is ready, and is asked
 for again.
+Since 2026-12-24 the start is answered when the capture has reached the game, with what it found there: the battle it
+started, the battle it is recording, or that none is showing and it waits for one (a `waitingForBattle` event). Until
+then it says that the capture is up and looking for the game.
 
 **Commands**, and what each does today:
 
