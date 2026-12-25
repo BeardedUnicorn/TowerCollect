@@ -369,6 +369,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         // Nothing is to be started: the battle in hand, or the next the game shows, is recorded.
         takeAutoRestart(args)
         driver.nextTier = nil
+        driver.nextSpeed = nil
         driver.nextTournament = nil
         driver.farmAfterTournament = nil
         driver.endForStart = false
@@ -428,9 +429,22 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
 }
 
 /// The game's speed, as a start asks for it: the run's at once, or the next battle's.
+///
+/// The next battle's is kept for it (`driver.nextSpeed`; since 2026-12-24). Until then it was chosen at once, and
+/// the speed perk's raise goes by what is chosen (`speedRaiseDue`): a battle run at x4.0 on purpose, with one
+/// queued at x5.0, was raised to x6.0 as it took the perk, and one at x5.0 with a slower one queued was not raised.
 private func takeSpeed(_ args: RemoteArgs, atOnce: Bool) {
     guard let speed = speedAsked(args.speed) else { return }
-    if atOnce { runAtSpeed(speed) }
+    guard atOnce else { driver.nextSpeed = speed; return }
+    driver.nextSpeed = nil
+    runAtSpeed(speed)
+    chooseSpeed(speed)
+}
+
+/// The speed kept for the battle that is now being started: chosen, so that its set-up begins at it (`startAtChosenSpeed`).
+func takeSpeedNext() {
+    guard let speed = driver.nextSpeed else { return }
+    driver.nextSpeed = nil
     chooseSpeed(speed)
 }
 

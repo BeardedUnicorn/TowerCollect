@@ -1145,6 +1145,7 @@ func restartBattle() -> Bool {
     let held = driver.nextTournament != nil && tournamentHeld(drivingPower)
     if let gems = driver.nextTournament, !held {
         driver.nextTournament = nil
+        takeSpeedNext()
         // (Queued as the tool started, the battle's tier was not read yet: it is by its end.)
         driver.farmAfterTournament = driver.farmAfterTournament ?? farmInHand()
         guard goHome(), !stopRequested else { return false }
@@ -1178,6 +1179,8 @@ func restartBattle() -> Bool {
         // tier's arrows first).
         let tier = driver.nextTier
         driver.nextTier = nil
+        // (Its speed with it. Not where a tournament is held back for the battery: the speed is that one's.)
+        if tier != nil, !held { takeSpeedNext() }
         guard goHome(), !stopRequested else { return false }
         if presets {
             _ = takeCardsNext()

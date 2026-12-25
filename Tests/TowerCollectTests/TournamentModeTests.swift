@@ -251,7 +251,11 @@ extension SharedStateTests {
                     _ = takeDriverCommands()
                     queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
                     doDriverCommands(at: .battle)
-                    #expect(options.gameSpeed == 5 && chosenGameSpeed == 3, "\(kind)")
+                    // Nothing of the battle in hand goes by it: the speed perk's raise is by what is chosen (`speedRaiseDue`).
+                    #expect(options.gameSpeed == 5 && chosenGameSpeed == nil && driver.nextSpeed == 3, "\(kind)")
+                    // As the battle asked for is started it is the one chosen, for its set-up to begin at.
+                    takeSpeedNext()
+                    #expect(chosenGameSpeed == 3 && driver.nextSpeed == nil, "\(kind)")
                     queueDriverCommand(DriverCommand(id: nil, name: "start", args: args))
                     doDriverCommands(at: .waitingForBattle)
                     #expect(options.gameSpeed == 3, "\(kind)")
