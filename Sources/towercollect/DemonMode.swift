@@ -339,6 +339,12 @@ let demonHealthPart = 0.5
 let demonHitMargin = 1.05
 /// The speed the game goes at from Second Wind until Demon Mode is tapped.
 let demonWaitSpeed = 1.0
+/// The tower in danger before Second Wind (`DemonWatch.noteDanger`): how long after overheal was last
+/// seen a tower at its most or under counts as having just lost it, how long one such reading holds
+/// the wave's cycle, and how many waves running are let by before one is filmed all the same.
+let demonDangerOverhealSeconds = 60.0
+let demonDangerSeconds = 10.0
+let demonDangerWaves = 8
 
 /// What one picture of the watch comes to.
 enum DemonStep: Sendable, Equatable {
@@ -417,6 +423,12 @@ struct DemonWatch: Sendable {
     /// The speed the run went at before the game was slowed for the watch; the tries made at it.
     var slowedFrom: Double? = nil
     var slowTries = 0
+    /// When the bar last showed more than the tower's most, and when it last showed the tower in
+    /// danger with Second Wind still to come (`noteDanger`).
+    private var overheldAt: Date? = nil
+    private var dangerAt: Date? = nil
+    /// The waves let by running for that danger (`demonDangerLetsBy`).
+    var dangerWavesLetBy = 0
 
     mutating func sawAttack(_ sighting: AttackSighting) { attack = sighting }
 
@@ -507,7 +519,12 @@ struct DemonWatch: Sendable {
         if current + digit < max / 2 {
             lastLow = (read.max, now)
         } else {
-            if let low = lastLow, low.max == read.max, now.timeIntervalSince(low.at) <= 1.5, due == nil,
+            // From under half a moment ago; or from anywhere, while the wave's cycle is held for a tower
+            // in danger (`noteDanger`): one hit can end a tower that holds more than half (288.48B /
+            // 87.97B, then Second Wind, 2026-12-24 11:59), no film is made to count it meanwhile, and
+            // a count that does not bear it out takes it back (`saw`).
+            let low = lastLow.map { $0.max == read.max && now.timeIntervalSince($0.at) <= 1.5 } ?? false
+            if low || holdsForSecondWind(at: now), due == nil,
                current <= (max + maxDigit) / 2, current + digit >= max / 2 {
                 let count = (counts.count(secondWindName) ?? 0) + 1
                 (barSecondWind, barDoubts) = (count, 0)
@@ -527,6 +544,37 @@ struct DemonWatch: Sendable {
             buttonGone = nil
         }
         return (began, fired)
+    }
+
+    /// One reading of the bar at home, before `noteHealth`, out of a tournament: whether the tower is
+    /// in danger with Second Wind and Demon Mode both still to come. That is a tower at its most or
+    /// under within a minute of holding more (its overheal just lost), or one under half. True when
+    /// the danger begins. While it lasts (`holdsForSecondWind`) the wave's cycle is not made, for the
+    /// modal hides the bar and the button for five to eight seconds of a wave of nine: on 2026-12-24
+    /// (out/2026-12-24T20-29-30, Tier 12, x6) the bar read 370.28B / 150.64B at 22:00:34 and 150.75B /
+    /// 150.75B at 22:00:40, the modal opened at 22:00:43, and by 22:00:50 the tower had fallen, come
+    /// back under Second Wind and fallen for good, with Demon Mode unused. A tower that stays without
+    /// overheal for more than the minute is not held for: every battle begins so.
+    mutating func noteDanger(_ read: HealthRead, knownMax: String?, tournament: Bool, at now: Date) -> Bool {
+        guard !tournament, waitingForSecondWind, !secondWindFired, barSecondWind == nil,
+              let current = panelAmount(read.current), let max = panelAmount(read.max), max > 0, current > 0,
+              read.max == knownMax || read.max == lastBarMax else { return false }
+        if current > max {
+            overheldAt = now
+            return false
+        }
+        let lost = overheldAt.map { now.timeIntervalSince($0) <= demonDangerOverhealSeconds } ?? false
+        guard lost || current + lastDigit(of: read.current) < max * demonHealthPart else { return false }
+        let began = !holdsForSecondWind(at: now)
+        dangerAt = now
+        return began
+    }
+
+    /// Whether the wave's cycle is held for a tower in danger: a reading said so in the last
+    /// `demonDangerSeconds`, and Second Wind has not been seen since, on the bar or in the count.
+    func holdsForSecondWind(at now: Date) -> Bool {
+        guard waitingForSecondWind, !secondWindFired, barSecondWind == nil, let danger = dangerAt else { return false }
+        return now.timeIntervalSince(danger) <= demonDangerSeconds
     }
 
     mutating func newBattle() { self = DemonWatch() }
@@ -837,6 +885,23 @@ func demonGuardLetsBy(tile: Int?) -> Bool {
     return tile > now && tile <= now + 40
 }
 
+/// Whether a wave the tile has turned to is let by for a tower in danger before Second Wind
+/// (`DemonWatch.noteDanger`), by the same bounds as the guard's. After `demonDangerWaves` running one
+/// is filmed all the same: a danger that never ends would otherwise leave the battle unfilmed.
+func demonDangerLetsBy(tile: Int?, at now: Date = Date()) -> Bool {
+    guard options.demonOnSecondWind, driver.demon.holdsForSecondWind(at: now), let tile = tile, let wave = driver.waveNow,
+          tile > wave, tile <= wave + 40 else {
+        driver.demon.dangerWavesLetBy = 0
+        return false
+    }
+    guard driver.demon.dangerWavesLetBy < demonDangerWaves else {
+        driver.demon.dangerWavesLetBy = 0
+        return false
+    }
+    driver.demon.dangerWavesLetBy += 1
+    return true
+}
+
 /// Whether a boss is alive that one hit of which would end the tower (`DemonWatch.noteBoss`): asked of
 /// each frame at home with the tower alive, before its health is noted.
 func demonBossThreat(_ health: HealthRead, pixels: () -> Pixels?) -> Bool {
@@ -850,8 +915,12 @@ func demonBossThreat(_ health: HealthRead, pixels: () -> Pixels?) -> Bool {
 func noteDemonHealth(_ health: HealthRead, at now: Date) {
     guard options.demonOnSecondWind else { return }
     let wave = driver.waveNow
-    let seen = driver.demon.noteHealth(health, knownMax: healthTrack.accepted?.text, tournament: driver.tournament.isTournament, wave: wave, at: now)
     let bar = "\(health.current) / \(health.max)"
+    if driver.demon.noteDanger(health, knownMax: healthTrack.accepted?.text, tournament: driver.tournament.isTournament, at: now) {
+        recordEvent("demonModeDanger", ["wave": wave ?? 0, "health": bar])
+        print(timePrefix(stamp()) + paint("😈 The tower is in danger (\(bar)) at wave \(wave.map(String.init) ?? "?"), with Second Wind still to come: the modal stays closed while it lasts, so that Second Wind is seen on the health bar and Demon Mode can follow it.", .bold, .magenta))
+    }
+    let seen = driver.demon.noteHealth(health, knownMax: healthTrack.accepted?.text, tournament: driver.tournament.isTournament, wave: wave, at: now)
     if seen.guardBegan {
         recordEvent("demonModeGuard", ["wave": wave ?? 0, "health": bar])
         print(timePrefix(stamp()) + paint("😈 The tower's overheal is gone (\(bar)) at wave \(wave.map(String.init) ?? "?"): the modal stays closed, and Demon Mode is tapped once its button is enabled with the health under half, or a boss is alive that would end the tower in one hit. No wave is filmed until then.", .bold, .magenta))

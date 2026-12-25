@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-24, out of a tournament, every wave's cycle was made
+  whatever the tower's health while Demon Mode waited for Second Wind, and the bar showed Second Wind only from a reading under
+  half. On Tier 12 that day (`out/2026-12-24T20-29-30`) the tower fell, came back under Second Wind and fell for good behind the
+  modal of wave 703, in seven seconds, and Demon Mode was never tapped.
 - **[remote.md](remote.md), a start that begins a capture.** Until 2026-12-24 it was answered "The capture has started" as the tool
   connected to the agent, before the game's window was looked for: a start that then failed (a tier that did not come up) had been
   said to be done, and its failure was only that the capture had stopped.

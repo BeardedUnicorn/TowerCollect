@@ -822,6 +822,21 @@ is not slowed where the frame that showed Second Wind already asks for the tap (
 once the phone has asked for a speed. A wait takes five times as long: the longest kept, 290 s at x5.0
 (2026-12-09, Tier 7), would be some 24 minutes.
 
+**Out of a tournament, a tower in danger is watched before Second Wind** (since 2026-12-24). The
+wave's cycle hides the bar and the button for five to eight seconds of a wave of nine (Tier 12 at
+x6, `out/2026-12-24T20-29-30`: no reading of the bar came within five seconds of a film's start in
+the whole battle). So while Second Wind and Demon Mode are both still to come and the tower is in
+danger, the modal stays closed and the wave is let by with no row, as under the guard below
+(`demonModeDanger` marks the start). In danger is a tower at its most health or under within a
+minute of holding more (its overheal just lost), or one under half; the hold lasts ten seconds past
+the last such reading, so overheal that comes back ends it. A tower that stays without overheal for
+longer is not held for: every battle begins so. Meanwhile a reading of exactly half the most is
+taken for Second Wind from anywhere, not only from under half (one hit can end a tower that holds
+more), and Demon Mode then follows as above; a film's count that does not bear it out takes it back.
+After eight waves let by running one is filmed all the same. Nothing is tapped any sooner for it.
+Not verified in a battle: the rule is from the readings of one, and a tower hit from more than its
+most straight to nothing gives no warning to hold for.
+
 **In a tournament the watch begins before Second Wind** (since 2026-12-16). The game lets nobody turn
 Demon Mode on during the Intro Sprint, and in the five tournaments kept with a Second Wind, it fired
 within about a wave of the sprint's end. On 2026-12-15 it fired behind the modal while wave 980 was

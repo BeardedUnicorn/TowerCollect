@@ -748,6 +748,79 @@ extension SharedStateTests {
         })
     }
 
+    /// 2026-12-24, Tier 12 (out/2026-12-24T20-29-30): the readings before the tower fell behind the modal.
+    @Test func aTowerThatHasJustLostItsOverhealIsInDangerUntilSecondWindIsSeen() {
+        var watch = DemonWatch()
+        let d1 = watch.noteDanger(bar("370.28B", "150.64B"), knownMax: "150.64B", tournament: false, at: at)
+        #expect(!d1)
+        #expect(!watch.holdsForSecondWind(at: at))
+        let d2 = watch.noteDanger(bar("150.75B", "150.75B"), knownMax: "150.75B", tournament: false, at: at.addingTimeInterval(6))
+        #expect(d2)
+        // It begins once, and lasts ten seconds past the last such reading.
+        let d3 = watch.noteDanger(bar("150.75B", "150.75B"), knownMax: "150.75B", tournament: false, at: at.addingTimeInterval(7))
+        #expect(!d3)
+        #expect(watch.holdsForSecondWind(at: at.addingTimeInterval(16)) && !watch.holdsForSecondWind(at: at.addingTimeInterval(18)))
+        // Second Wind, from a tower never seen under half: exactly half makes Demon Mode due, and the hold is over.
+        _ = watch.noteDanger(bar("150.75B", "150.75B"), knownMax: "150.75B", tournament: false, at: at.addingTimeInterval(8))
+        let seen = watch.noteHealth(bar("75.38B", "150.75B"), knownMax: "150.75B", tournament: false, wave: 703, at: at.addingTimeInterval(9))
+        #expect(seen.secondWind && watch.armed && watch.due?.why == "second wind seen on the health bar")
+        #expect(!watch.holdsForSecondWind(at: at.addingTimeInterval(9)))
+    }
+
+    @Test func noDangerIsSeenInATournamentNorWithoutOverhealLatelyNorOnceSecondWindHasFired() {
+        var tournament = DemonWatch()
+        _ = tournament.noteDanger(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: true, at: at)
+        let d4 = tournament.noteDanger(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: true, at: at)
+        #expect(!d4)
+        // Every battle begins without overheal, and a tower may stay so: not held for, but under half.
+        var plain = DemonWatch()
+        let d5 = plain.noteDanger(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at)
+        #expect(!d5)
+        _ = plain.noteDanger(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at)
+        let d6 = plain.noteDanger(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at.addingTimeInterval(61))
+        #expect(!d6)
+        let d7 = plain.noteDanger(bar("14.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at.addingTimeInterval(62))
+        #expect(d7)
+        // A max read once is not believed.
+        var misread = DemonWatch()
+        _ = misread.noteDanger(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at)
+        let d8 = misread.noteDanger(bar("90.00B", "300.00B"), knownMax: "30.00B", tournament: false, at: at)
+        #expect(!d8)
+        // Second Wind counted: Demon Mode is due, and the watch of it has the battle.
+        var fired = DemonWatch()
+        _ = fired.noteDanger(bar("90.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at)
+        _ = fired.saw(CountsSighting(secondWind: 0, demonMode: 0, wave: 700))
+        _ = fired.saw(CountsSighting(secondWind: 1, demonMode: 0, wave: 701))
+        let d9 = fired.noteDanger(bar("30.00B", "30.00B"), knownMax: "30.00B", tournament: false, at: at)
+        #expect(!d9)
+    }
+
+    @Test func aWaveIsLetByUnfilmedWhileTheTowerIsInDangerAndOneInNineIsFilmedAllTheSame() throws {
+        let events = try inARun(tournament: false) {
+            _ = healthTrack.take(bar("90.00B", "30.00B"), wave: 850, at: "")
+            noteDemonHealth(bar("90.00B", "30.00B"), at: Date())
+            home.tileWave = 851
+            var filmed = 0
+            #expect(!demonDangerLetsBy(tile: 851))
+            noteDemonHealth(bar("30.00B", "30.00B"), at: Date())
+            noteDemonHealth(bar("30.00B", "30.00B"), at: Date())
+            waveTurned { _, _ in filmed += 1 }
+            #expect(filmed == 0 && home.passed == 851 && driver.waveNow == 851)
+            // A lower tile (a new battle), or one far off (a misread), is asked of the modal's title, and the
+            // count of waves let by begins again.
+            #expect(!demonDangerLetsBy(tile: 1) && !demonDangerLetsBy(tile: 8600))
+            for tile in 852..<(852 + demonDangerWaves) {
+                #expect(demonDangerLetsBy(tile: tile))
+                letLeanWaveBy(tile)
+            }
+            #expect(!demonDangerLetsBy(tile: 852 + demonDangerWaves))
+            // Ten seconds with no such reading: filmed as before.
+            #expect(!demonDangerLetsBy(tile: 853 + demonDangerWaves, at: Date().addingTimeInterval(11)))
+        }
+        let dangers = events.filter { $0["kind"] as? String == "demonModeDanger" }
+        #expect(dangers.count == 1 && dangers.first?["health"] as? String == "30.00B / 30.00B")
+    }
+
     @Test func aGuardedWaveIsLetByUnfilmedAndFilmingResumesAfterTheTap() throws {
         let events = try inARun(tournament: true) {
             // As home does it: the bar recorded, which agrees on its max, and then the watch told.

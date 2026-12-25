@@ -276,6 +276,11 @@ func waveTurned(newWave: (String, Double) -> Void) {
         letLeanWaveBy(tile)
         return
     }
+    // A tower in danger before Second Wind, out of a tournament: so does it, while the danger lasts.
+    if demonDangerLetsBy(tile: home.tileWave), let tile = home.tileWave {
+        letLeanWaveBy(tile)
+        return
+    }
     if collection.mode == .lean, let tile = home.tileWave, !leanFilmDue(tile: tile) {
         letLeanWaveBy(tile)
         if listWaits {
