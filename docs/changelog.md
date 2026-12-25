@@ -8,6 +8,8 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[driving.md](driving.md), "A boss that would end the tower".** Until 2026-12-24 a live boss one hit of which would end the tower had
+  Demon Mode tapped before Second Wind on every tier.
 - **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-24 only a preset for a Dissonant run could say its cards: `"cards"` in
   any other was an error ("the tool sets the cards of Dissonant runs only"), and the cards of a usual preset were set by hand.
 - **[driving.md](driving.md), "The perks of a preset".** Until 2026-12-24 the bans and the Auto Pick ranking were yours to set in the game, one of

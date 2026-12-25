@@ -819,7 +819,7 @@ all, the guard is given up.
 
 **A boss that would end the tower** (since 2026-12-16). With a boss alive (the Boss Stats bar shows), the
 button is tapped as soon as one hit of it is as much as the tower holds, overheal and all, in any kind
-of battle and whether Second Wind has fired or not. The hit is worked out: WAVE INFO gives a boss the
+of battle and whether Second Wind has fired or not (but see the end of this paragraph). The hit is worked out: WAVE INFO gives a boss the
 attack of a Basic, before the tower's defenses, and that less the Defense % on its upgrade card is
 what the bar loses (with 69.10%, 0.31 to 0.32 of the attack on four runs of Tier 14 and of tournaments);
 5% is added, as an enemy's second hit is 4% more. Before Second Wind two things are asked besides: that the Defense % has been
@@ -827,6 +827,11 @@ read, and that the tower held more than the hit of an earlier boss. In the Tier 
 with a most of 2 at wave 10, every boss would have ended the tower from the first, and none came near
 it for 1,500 waves. On the runs kept the rule comes at Tier 14's bosses of waves 45 to 81, mostly the one
 that took Second Wind, and never in a tournament, where a boss's hit was about a tenth of the most.
+Since 2026-12-24, before Second Wind and out of a tournament, it is tapped for a boss only where the bosses
+WAVE INFO has shown come every 9 waves (Tier 14 and up): on a tier with a boss every 10, Second Wind takes
+that hit and Demon Mode follows it. On Tier 12 that day it was tapped at wave 590, Second Wind fired at 710
+with nothing after it, and the tower died that wave; the run with Second Wind at 702 and Demon Mode at 703
+reached 747. One run each way.
 
 **Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
 come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same

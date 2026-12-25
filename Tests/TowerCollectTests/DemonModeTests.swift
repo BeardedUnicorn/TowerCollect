@@ -448,6 +448,38 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) == .hold)
     }
 
+    // Tier 12, 2026-12-24 (out/2026-12-24T13-33-14): bosses every 10 waves; tapped at wave 590 with
+    // 84.55B held against a hit of 251B, 120 waves before Second Wind, which then had nothing after it.
+    @Test func whereBossesComeEveryTenWavesABossBeforeSecondWindIsLeftToSecondWind() {
+        var watch = DemonWatch()
+        watch.defense = 0.691
+        for boss in [570, 580, 590] { watch.sawBoss(wave: boss) }
+        watch.sawAttack(AttackSighting(wave: 580, attack: 100e9))
+        let first = bossFrame(&watch, "84.55B", "67.06B", boss: true, wave: 580)
+        #expect(first == .hold && watch.bossOutlasted)
+        watch.sawAttack(AttackSighting(wave: 590, attack: 773e9))
+        let threat = watch.noteBoss(alive: { true }, bar("84.55B", "67.06B"), knownMax: "67.06B")
+        #expect(threat)
+        let held = watch.look(button: .enabled, health: bar("84.55B", "67.06B"), knownMax: "67.06B", healthReadable: true, at: at, wave: 590)
+        #expect(held == .hold)
+        // A tournament keeps the tap, and so does a battle once Second Wind has fired.
+        let inTournament = watch.look(button: .enabled, health: bar("84.55B", "67.06B"), knownMax: "67.06B", healthReadable: true, at: at, wave: 590, tournament: true)
+        #expect(inTournament == .tap("a boss is alive, and one hit of it would end the tower (84.55B / 67.06B, a hit at wave 590 is 2.51e+11)"))
+        _ = watch.saw(sighting(0, 0, wave: 709))
+        _ = watch.saw(sighting(1, 0, wave: 710))
+        let after = watch.noteBoss(alive: { true }, bar("33.53B", "67.06B"), knownMax: "67.06B")
+        #expect(after)
+        if case .tap = watch.look(button: .enabled, health: bar("33.53B", "67.06B"), knownMax: "67.06B", healthReadable: true, at: at, wave: 710) {} else { Issue.record("not tapped after Second Wind") }
+        // Bosses every nine waves (Tier 14 and up): tapped before Second Wind, as since 2026-12-16.
+        var high = DemonWatch()
+        high.defense = 0.691
+        for boss in [36, 45, 54] { high.sawBoss(wave: boss) }
+        high.sawAttack(AttackSighting(wave: 45, attack: 60.40e9))
+        _ = bossFrame(&high, "39.15B", "6.95B", boss: true, wave: 45)
+        high.sawAttack(AttackSighting(wave: 54, attack: 90.90e9))
+        if case .tap = bossFrame(&high, "24.30B", "6.95B", boss: true) {} else { Issue.record("not tapped on Tier 14") }
+    }
+
     // The battles of 2026-12-15: a most of 2 at wave 10, a boss's hit 3.56K, no Defense %. They went on
     // for some 1,500 waves, and Demon Mode spent at wave 10 would have been spent for nothing.
     @Test func aBattleWhoseFirstBossWouldEndTheTowerDoesNotSpendItBeforeSecondWind() {

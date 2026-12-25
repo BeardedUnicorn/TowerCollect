@@ -315,6 +315,8 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // the tower's Defense %: with 69.10% the hits on the bar were 0.31 and 0.32 of it in four runs of
 // Tier 14 and of tournaments (the second hit of an enemy is 4% more). On the runs kept it would have
 // come first at the boss that took Second Wind, or a later one that ended the battle.
+// Since 2026-12-24, before Second Wind and out of a tournament that is so only where the bosses seen
+// come every 9 waves (`bossesOffTheSpacing`): elsewhere Second Wind takes the hit, and Demon Mode follows it.
 
 /// The boss spacing for which Demon Mode is tapped ahead of the next boss.
 let demonBossSpacing = 9
@@ -445,6 +447,10 @@ struct DemonWatch: Sendable {
         while next <= after { next += demonBossSpacing }
         return next
     }
+
+    /// Bosses seen on WAVE INFO this battle, and one of them off the nine-wave step: a tier whose
+    /// bosses come every ten waves, where a climb lasts hundreds of waves past Demon Mode.
+    var bossesOffTheSpacing: Bool { bossWaves.contains { $0 % demonBossSpacing != 0 } }
 
     var isOff: Bool { cards.map { !$0.secondWind || !$0.demonMode } ?? false }
 
@@ -623,6 +629,12 @@ struct DemonWatch: Sendable {
             buttonMissingSince = nil
         }
         if bossThreat, let health = health, let attack = attack {
+            // Before Second Wind, out of a tournament, on a tier whose bosses do not come every nine
+            // waves: held for Second Wind (since 2026-12-24). On Tier 12 that day it was tapped at wave
+            // 590 for a boss, Second Wind fired at wave 710 with nothing left to follow it, and the tower
+            // died that wave (out/2026-12-24T13-33-14); the run before, with Second Wind at 702 and
+            // Demon Mode at 703, went on to 747 (out/2026-12-24T10-04-50). One run each way.
+            if due == nil, !tournament, bossesOffTheSpacing { return .hold }
             return .tap("a boss is alive, and one hit of it would end the tower (\(health.current) / \(health.max), a hit at wave \(attack.wave) is \(String(format: "%.3g", hit ?? 0)))")
         }
         if !tournament, let wave = wave, let boss = nextBossWave(after: due?.wave ?? wave), wave >= boss - 1 {
