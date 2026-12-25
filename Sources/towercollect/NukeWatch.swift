@@ -20,11 +20,15 @@
 // first battle with a tap is where the rest is learned from.
 //
 // When it is tapped. Demon Mode comes first, by its own rules. Nuke is for after it: Second Wind
-// has fired, Demon Mode is spent (or is not in the card preset) and is over, by the ring its button
-// shows while it runs (`demonRingShown`), and
-// then the tower is under half its health, or a boss is alive one hit of which would end it. On
+// has fired, Demon Mode is spent (or is not in the card preset) and is over, by the horns its button
+// shows while it runs (`demonHornsShown`), and
+// then the tower is under half its health, or one hit of the wave's enemies is as much as it holds. On
 // Tier 15 that day Second Wind fired at wave 14, Demon Mode was tapped at wave 16, and the tower
-// fell at wave 30, to a Basic, with Nuke unspent.
+// fell at wave 30, to a Basic, with Nuke unspent. The second battle (out/2026-12-24T19-24-30, with
+// this watch on): Second Wind and Demon Mode at wave 33, Demon Mode over at about wave 43, and the
+// tower gone at wave 46 from seven times its most health. Nuke was not tapped: the watch took Demon
+// Mode to be running still (see `demonHornsShown`), and waited for a health under half that a tower
+// ended by one hit never shows.
 
 import CoreGraphics
 import Foundation
@@ -48,27 +52,33 @@ func findNukeButton(_ pixels: Pixels) -> NukeButton? {
     findButtonFrame(pixels, isFrame: isNukeFrame).map { NukeButton(x: $0.x, y: $0.y, frame: $0.frame) }
 }
 
-/// Whether Demon Mode is running, by its button: while it runs the frame is gone and a red ring,
-/// about (230, 50, 100), runs down round the horns; once it is over the horns stand alone. `at` is
-/// the button's middle as the tap found it. Pixels of ring in the button's place: 368 and 348 early
-/// in the run of 2026-12-24, 116 with a sixth of the ring left, 16 and none once it was over.
-func demonRingShown(_ pixels: Pixels, at button: (x: Double, y: Double)) -> Bool {
+/// Whether Demon Mode is running, by its button: while it runs the frame is gone and the white horns
+/// stand in a red ring that runs down; when it is over the button is gone altogether. `at` is the
+/// button's middle as the tap found it. White pixels in its place: 609 to 848 while it ran, in the two
+/// Tier 15 battles of 2026-12-24, and 0 to 15 once it was over.
+///
+/// (The ring was what this looked for at first. On the second of those battles,
+/// out/2026-12-24T19-24-30, the red outlines of the enemies of waves 44 to 46 crossed the button's
+/// place and read as 58 to 188 pixels of ring: Demon Mode was taken to be running for the half
+/// minute after it was over, and Nuke was never tapped.)
+func demonHornsShown(_ pixels: Pixels, at button: (x: Double, y: Double)) -> Bool {
     let width = Double(pixels.width), height = Double(pixels.height)
-    let halfWide = demonFrame.wide * width * 0.6, halfTall = demonFrame.tall * width * 0.75
-    let x0 = max(0, Int(button.x * width - halfWide)), x1 = min(pixels.width, Int(button.x * width + halfWide))
-    let y0 = max(0, Int(button.y * height - halfTall)), y1 = min(pixels.height, Int(button.y * height + halfTall))
+    let half = demonFrame.wide * width * 0.35
+    let x0 = max(0, Int(button.x * width - half)), x1 = min(pixels.width, Int(button.x * width + half))
+    let y0 = max(0, Int(button.y * height - half)), y1 = min(pixels.height, Int(button.y * height + half))
     guard x1 > x0, y1 > y0 else { return false }
-    var ring = 0
+    var white = 0
     pixels.data.withUnsafeBufferPointer { data in
         for y in y0..<y1 {
             var i = (y * pixels.width + x0) * 4
             for _ in x0..<x1 {
-                if data[i] >= 200, data[i + 1] <= 90, (60...140).contains(data[i + 2]) { ring += 1 }
+                if data[i] >= 235, data[i + 1] >= 235, data[i + 2] >= 235 { white += 1 }
                 i += 4
             }
         }
     }
-    return ring >= 60
+    // Of a picture 1284 wide: by the picture's own width.
+    return Double(white) >= 300 * (width / 1284) * (width / 1284)
 }
 
 /// How long Demon Mode lasts, in the game's seconds, by the card's level, 1 to 7 (the wiki's Cards
@@ -80,15 +90,15 @@ let demonModeSeconds: [Double] = [180, 200, 220, 240, 260, 280, 300]
 /// (`noteCardsInUse`). Nil until one has.
 nonisolated(unsafe) var demonModeLevel: Int? = nil
 
-/// The seconds of the game Nuke waits after Demon Mode is spent where its ring cannot be looked for
+/// The seconds of the game Nuke waits after Demon Mode is spent where its button cannot be looked at
 /// (a tap the tool did not make): twice what the card lasts at its level, or at level 7 where the
 /// level is not known. Twice, because the clock here is the wall's times the game's speed, and on
-/// 2026-12-24 that ran a third to a half ahead of the ring (68 s at x5 or x6 for the 260 of a card
+/// 2026-12-24 that ran half ahead of the button (78 s at x5 in both battles, for the 260 of a card
 /// at level 5).
 func nukeAfterDemonSeconds(level: Int?) -> Double {
     2 * (level.flatMap { (1...demonModeSeconds.count).contains($0) ? demonModeSeconds[$0 - 1] : nil } ?? demonModeSeconds[demonModeSeconds.count - 1])
 }
-/// How long the ring must have been gone, in seconds of the wall: something passing over it hides it for a frame.
+/// How long the horns must have been gone, in seconds of the wall: something passing over them hides them for a frame.
 let nukeRingGoneSeconds = 1.5
 
 enum NukeStep: Sendable, Equatable {
@@ -105,9 +115,9 @@ struct NukeWatch: Sendable {
     /// When Demon Mode was first seen spent this battle, and the game's seconds counted since.
     private var demonSpentAt: Date? = nil
     private var counted: (seconds: Double, at: Date)? = nil
-    /// Where Demon Mode's button was when the tool tapped it: its ring is looked for there.
+    /// Where Demon Mode's button was when the tool tapped it: its horns are looked for there.
     var demonButton: (x: Double, y: Double)? = nil
-    /// Since when the ring has not been seen.
+    /// Since when the horns have not been seen.
     private var ringGoneSince: Date? = nil
     /// A reading under half whose most the battle's readings do not agree on yet (as Demon Mode's `lastDip`).
     private var lastDip: String? = nil
@@ -117,11 +127,11 @@ struct NukeWatch: Sendable {
     var over: Bool { used || taps >= 2 }
 
     /// One picture at home. `ready` is whether the yellow frame was found; `demon` what Demon Mode's
-    /// watch knows (Second Wind fired, Demon Mode spent, the card preset without Demon Mode); `boss`
-    /// whether a boss is alive one hit of which would end the tower; `speed` what the game goes at.
-    /// `demonRunning` is whether Demon Mode's ring shows, nil where its button's place is not known.
+    /// watch knows (Second Wind fired, Demon Mode spent, the card preset without Demon Mode); `hit`
+    /// what one hit of the wave's enemies takes (`DemonWatch.hit`); `speed` what the game goes at.
+    /// `demonRunning` is whether Demon Mode's horns show, nil where its button's place is not known.
     mutating func look(ready: Bool, secondWind: Bool, demonSpent: Bool, demonOff: Bool, demonRunning: Bool? = nil, demonLevel: Int? = nil,
-                       health: HealthRead?, knownMax: String?, boss: Bool, speed: Double, at now: Date) -> NukeStep {
+                       health: HealthRead?, knownMax: String?, hit: (wave: Int, takes: Double)? = nil, speed: Double, at now: Date) -> NukeStep {
         guard !over, secondWind, demonSpent || demonOff else { return .hold }
         if demonSpent, let running = demonRunning {
             if running { ringGoneSince = nil; return .hold }
@@ -136,10 +146,13 @@ struct NukeWatch: Sendable {
         }
         guard ready else { return .hold }
         guard let health = health, let current = panelAmount(health.current), let most = panelAmount(health.max), most > 0, current > 0 else { return .hold }
-        if boss { return .tap("a boss is alive, and one hit of it would end the tower (\(health.current) / \(health.max))") }
+        // One hit is as much as the tower holds, overheal and all: on Tier 15 it stood at seven times its
+        // most (123.54B / 17.59B at wave 45, out/2026-12-24T19-24-30) and was gone at the next look. No
+        // health under half is ever shown there.
+        let oneHit = (hit?.takes ?? 0) >= current
         // Under half for certain, as Demon Mode's rule has it (the bar cuts its figures to two decimals).
         let digit = lastDigit(of: health.current)
-        guard digit > 0 ? current + digit <= most * demonHealthPart : current < most * demonHealthPart else {
+        guard oneHit || (digit > 0 ? current + digit <= most * demonHealthPart : current < most * demonHealthPart) else {
             lastDip = nil
             return .hold
         }
@@ -147,6 +160,7 @@ struct NukeWatch: Sendable {
             lastDip = health.max
             return .hold
         }
+        if oneHit, let hit = hit { return .tap("one hit would end it (\(health.current) / \(health.max), a hit at wave \(hit.wave) is \(String(format: "%.3g", hit.takes)))") }
         return .tap("health \(Int((current / most * 100).rounded(.down)))% (\(health.current) / \(health.max))")
     }
 
@@ -170,9 +184,9 @@ var nukeWatchOn: Bool {
 /// each showed and why it was tapped.
 func nukeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window: GameWindow, at now: Date) {
     let button = findNukeButton(pixels)
-    let boss = health.map { read in driver.demon.bossEnds(alive: { bossBarShown(pixels) }, read, knownMax: healthTrack.accepted?.text) } ?? false
+    let hit = driver.demon.hit.flatMap { takes in driver.demon.attack.map { (wave: $0.wave, takes: takes) } }
     let step = driver.nuke.look(ready: button != nil, secondWind: driver.demon.secondWindFired, demonSpent: driver.demon.isSpent, demonOff: driver.demon.isOff,
-                                demonRunning: driver.nuke.demonButton.map { demonRingShown(pixels, at: $0) }, demonLevel: demonModeLevel, health: health, knownMax: healthTrack.accepted?.text, boss: boss, speed: options.gameSpeed, at: now)
+                                demonRunning: driver.nuke.demonButton.map { demonHornsShown(pixels, at: $0) }, demonLevel: demonModeLevel, health: health, knownMax: healthTrack.accepted?.text, hit: hit, speed: options.gameSpeed, at: now)
     guard case .tap(let reason) = step, let button = button else { return }
     let wave = driver.waveNow
     let stampName = captureStamp().name

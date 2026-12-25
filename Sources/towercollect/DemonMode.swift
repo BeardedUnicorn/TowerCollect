@@ -122,8 +122,9 @@ func ordinal(_ n: Int) -> String {
 //   stopwatch crossed out stood at the left: the battle was still in its Intro Sprint.
 //
 // While Demon Mode runs the frame is gone and a red ring runs down round the horns; once it is over
-// the horns stand alone (the Tier 15 battle of 2026-12-24, out/2026-12-24T18-42-05, a picture every
-// three seconds). Neither is a frame, and neither is tapped. With the Nuke card in use the buttons
+// the button is gone altogether (the two Tier 15 battles of 2026-12-24, out/2026-12-24T18-42-05 and
+// 19-24-30, a picture every few seconds: 78 seconds of the wall at x5 for a card at level 5). Neither
+// is a frame, and neither is tapped. With the Nuke card in use the buttons
 // stand one place to the right: Nuke's, Missile Barrage's, then this one at 0.395 across. (The
 // "Nuke's green one" above was Missile Barrage's: the yellow one is Nuke's, NukeWatch.swift.)
 
@@ -581,13 +582,6 @@ struct DemonWatch: Sendable {
         restartTimers()
     }
 
-    /// Whether a boss is alive and one hit of it is as much as the tower holds, whatever has become of
-    /// Demon Mode: asked for Nuke, once Demon Mode is spent (NukeWatch.swift).
-    func bossEnds(alive: () -> Bool, _ read: HealthRead, knownMax: String?) -> Bool {
-        guard let hit = hit, let current = panelAmount(read.current), current > 0, read.max == knownMax || read.max == lastBarMax, hit >= current else { return false }
-        return alive()
-    }
-
     /// Demon Mode cannot be turned on again this battle: tapped and taken, or counted in STATS.
     var isSpent: Bool { spent }
     /// Second Wind has been counted this battle.
@@ -972,7 +966,7 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     let waited = driver.demon.armedAt.map { Date().timeIntervalSince($0) }
     driver.demon.tapped(after: afterButton?.state, wave: wave)
-    // Where its ring runs down while it lasts: Nuke waits for that (NukeWatch.swift).
+    // Where its horns stand while it lasts: Nuke waits for them to go (NukeWatch.swift).
     driver.nuke.demonButton = (button.x, button.y)
     // From here a card swap counts its waves, once the count bears the tap out (CardSwap.swift).
     driver.cardSwap.tapWave = wave

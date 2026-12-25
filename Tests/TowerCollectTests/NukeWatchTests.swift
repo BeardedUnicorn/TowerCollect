@@ -26,28 +26,29 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
     }
 
     @Test func itIsFoundWhileDemonModeRunsAndOnceItIsOver() throws {
-        for name in ["nuke-ready-demon-running", "nuke-ready-demon-running-out", "nuke-ready-demon-over"] {
+        for name in ["nuke-ready-demon-running", "nuke-ready-demon-running-out", "nuke-ready-demon-running-last", "nuke-ready-demon-over"] {
             #expect(findNukeButton(try pixels(name)) != nil)
-            // A ring round the horns, then the horns alone: no frame, and nothing for Demon Mode's tap.
+            // A ring round the horns, then nothing: no frame, and nothing for Demon Mode's tap.
             #expect(findDemonButton(try pixels(name)) == nil)
         }
     }
 
-    // 18:45:50, four seconds after the tap; 18:46:52, a sixth of the ring left; 18:47:00, over.
-    @Test func demonModeIsRunningWhileItsRingShows() throws {
+    // The first battle, 18:45:50 (four seconds after the tap), 18:46:52 (a sixth of the ring left) and
+    // 18:47:00 (the ring a sliver); the second, 19:32:13, twenty seconds after it was over, with the
+    // red enemies of wave 45 where the button had been.
+    @Test func demonModeIsRunningWhileItsHornsShow() throws {
         let button = (x: 0.395, y: 0.494)
-        #expect(demonRingShown(try pixels("nuke-ready-demon-running"), at: button))
-        #expect(demonRingShown(try pixels("nuke-ready-demon-running-out"), at: button))
-        #expect(!demonRingShown(try pixels("nuke-ready-demon-over"), at: button))
-        // (Before the tap the frame's own glow passes for a little ring, 55 to 113 pixels: it is asked
-        // only once Demon Mode is spent, when the frame is gone.)
+        for name in ["nuke-ready-demon-running", "nuke-ready-demon-running-out", "nuke-ready-demon-running-last"] {
+            #expect(demonHornsShown(try pixels(name), at: button))
+        }
+        #expect(!demonHornsShown(try pixels("nuke-ready-demon-over"), at: button))
     }
 
-    @Test func withTheRingInSightNukeWaitsForItToGoAndThenASecondMore() {
+    @Test func withTheButtonInSightNukeWaitsForItToGoAndThenASecondMore() {
         var watch = NukeWatch()
         func see(_ seconds: Double, running: Bool) -> NukeStep {
             watch.look(ready: true, secondWind: true, demonSpent: true, demonOff: false, demonRunning: running, health: bar("3.00B", "16.05B"),
-                       knownMax: "16.05B", boss: false, speed: 5, at: at.addingTimeInterval(seconds))
+                       knownMax: "16.05B", speed: 5, at: at.addingTimeInterval(seconds))
         }
         // However long it has run: the clock is not asked.
         #expect(see(0, running: true) == .hold && see(500, running: true) == .hold)
@@ -66,9 +67,9 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
 
     /// A watch a look at a time, the game at x5: every argument but those named is one that lets the tap by.
     private func look(_ watch: inout NukeWatch, after seconds: Double, ready: Bool = true, secondWind: Bool = true, demonSpent: Bool = true,
-                      demonOff: Bool = false, health: HealthRead? = nil, boss: Bool = false) -> NukeStep {
+                      demonOff: Bool = false, health: HealthRead? = nil, hit: Double? = nil) -> NukeStep {
         watch.look(ready: ready, secondWind: secondWind, demonSpent: demonSpent, demonOff: demonOff, health: health ?? bar("3.00B", "16.05B"),
-                   knownMax: "16.05B", boss: boss, speed: 5, at: at.addingTimeInterval(seconds))
+                   knownMax: "16.05B", hit: hit.map { (wave: 45, takes: $0) }, speed: 5, at: at.addingTimeInterval(seconds))
     }
 
     @Test func nukeWaitsForDemonModeToBeOver() {
@@ -87,7 +88,7 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         var watch = NukeWatch()
         func see(_ seconds: Double) -> NukeStep {
             watch.look(ready: true, secondWind: true, demonSpent: true, demonOff: false, demonLevel: 1, health: bar("3.00B", "16.05B"),
-                       knownMax: "16.05B", boss: false, speed: 5, at: at.addingTimeInterval(seconds))
+                       knownMax: "16.05B", speed: 5, at: at.addingTimeInterval(seconds))
         }
         #expect(see(0) == .hold && see(70) == .hold)
         #expect(see(73) == .tap("health 18% (3.00B / 16.05B)"))
@@ -102,13 +103,16 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         #expect(look(&watch, after: 701, demonSpent: false, demonOff: true) == .tap("health 18% (3.00B / 16.05B)"))
     }
 
-    @Test func aTowerOverHalfIsLeftUntilABossWouldEndIt() {
+    // Tier 15, wave 45 (out/2026-12-24T19-24-30): 123.54B held of a most of 17.59B, an attack of
+    // 399.42B less the Defense %, and the tower gone at the next look.
+    @Test func aTowerOverHalfIsLeftUntilOneHitWouldEndIt() {
         var watch = NukeWatch()
         _ = look(&watch, after: 0)
         #expect(look(&watch, after: 200, health: bar("12.00B", "16.05B")) == .hold)
         // Exactly half, as Second Wind leaves it, is not under.
         #expect(look(&watch, after: 201, health: bar("8.02B", "16.05B")) == .hold)
-        #expect(look(&watch, after: 202, health: bar("12.00B", "16.05B"), boss: true) == .tap("a boss is alive, and one hit of it would end the tower (12.00B / 16.05B)"))
+        #expect(look(&watch, after: 202, health: bar("123.54B", "16.05B"), hit: 116e9) == .hold)
+        #expect(look(&watch, after: 202.5, health: bar("123.54B", "16.05B"), hit: 129e9) == .tap("one hit would end it (123.54B / 16.05B, a hit at wave 45 is 1.29e+11)"))
         // A tower at 0 is dead, and a bar not read says nothing.
         #expect(look(&watch, after: 203, health: bar("0", "16.05B")) == .hold)
         // No yellow frame: nothing to tap.
