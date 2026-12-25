@@ -22,6 +22,9 @@
 // tapped again: a second tap would undo a first that was only slow. Taps stay under the INVENTORY
 // heading: BUY NEW CARD, over it, spends gems, and so does Unlock New Slot at the end of ACTIVE.
 //
+// Since 2026-12-24 a usual preset may name its cards too, and `--cards-set` puts them in when asked
+// (`setCards(of:)`): the same taps under the same rule, and the preset that was in use taken again.
+//
 // First done on the game on 2026-12-15 (`--dissonant-cards attack`): seven cards out and seven in, in
 // 78 seconds; the game's next export had the set as asked and the other four presets as they were.
 
@@ -439,6 +442,68 @@ func dissonantCardsOnce(_ kind: String) -> Never {
     }
     guard let result = setDissonantCards(kind).result else { fail("--dissonant-cards: no cards were set.") }
     exit(result.done ? 0 : 1)
+}
+
+// MARK: - A usual preset's cards, when asked
+
+/// From the main menu: the cards an upgrade preset names put into the game's card preset it names,
+/// and the card preset that was in use taken again, so that the next battle is played with the
+/// cards it would have been. Nothing is kept to go back to: this is no Dissonant run's set-up, and
+/// one that is waiting to be gone back from is left waiting. Nil when the preset names no cards or
+/// the catalog is missing. (Since 2026-12-24: the Rush and Push decks had drifted from the notes
+/// written for them, with nothing but a hand to set them by.)
+func setCards(of preset: UpgradePreset, catalog: CardCatalog? = cardCatalog) -> CardLoadout? {
+    guard let set = preset.cards else { return nil }
+    guard let catalog = catalog else {
+        print(timePrefix(stamp()) + warning("cards: not set: \(cardCatalogPath) is missing (./capture writes it)"))
+        return nil
+    }
+    let cards = goToHomeTab(.cards)
+    defer { _ = goToHomeTab(.battle) }
+    guard let seen = cards.look else { return CardLoadout(why: "the Cards screen was not reached: " + (cards.why ?? "")) }
+    let inUse = readCardsScreen(seen.words, seen.image, catalog: catalog)?.preset
+    let switched = tapCardPreset(set.preset)
+    guard switched == .switched || switched == .already else { return CardLoadout(why: cardSwitchSaid(switched, set.preset).message) }
+    let result = equipCards(set, catalog: catalog)
+    let changed = [result.put.isEmpty ? nil : "in: \(result.put.joined(separator: ", "))", result.out.isEmpty ? nil : "out: \(result.out.joined(separator: ", "))"].compactMap { $0 }
+    if result.done {
+        print(timePrefix(stamp()) + paint("cards: \(set.preset) has the cards of the upgrade preset \(preset.name)" + (changed.isEmpty ? ", as it had" : " (\(changed.joined(separator: "; ")))"), .cyan)
+              + (result.missing.isEmpty ? "" : paint("; not had: \(result.missing.joined(separator: ", "))", .dim)))
+    } else {
+        print(timePrefix(stamp()) + warning("cards: \(set.preset) is not all the upgrade preset \(preset.name) asks for: \(result.why ?? "it could not be set")"
+                                            + (changed.isEmpty ? "" : " (\(changed.joined(separator: "; ")))")))
+    }
+    // Back to the preset the player had in use. The presets' buttons stand still while the list
+    // under them scrolls, so they are tapped from where the list was left.
+    if switched == .switched {
+        if let inUse = inUse, presetNameKey(inUse) != presetNameKey(set.preset) {
+            let said = cardSwitchSaid(tapCardPreset(inUse), inUse)
+            print(timePrefix(stamp()) + (said.done ? paint("cards: " + (said.message ?? inUse), .dim)
+                                                   : warning("cards: not put back to \(inUse): \(said.message ?? "it could not be"). The game is on \(set.preset).")))
+        } else {
+            print(timePrefix(stamp()) + warning("cards: the preset in use before was not read: the game is left on \(set.preset)."))
+        }
+    }
+    return result
+}
+
+/// --cards-set PRESET: sets the cards an upgrade preset names, and ends: no battle is started.
+func cardsSetOnce(_ name: String) -> Never {
+    guard AXIsProcessTrusted() else { fail("--cards-set taps in the game, which needs Accessibility permission for the app this runs from.") }
+    guard setWindowLocation != nil else { fail("--cards-set cannot click in the background on this Mac.") }
+    let presets: [String: UpgradePreset]
+    do { presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()) } catch { fail("--cards-set: \(error)") }
+    guard let preset = presets.values.first(where: { presetNameKey($0.name) == presetNameKey(name) }) else {
+        fail("--cards-set: there is no upgrade preset called \(name) (there are: \(presets.keys.sorted().joined(separator: ", ")))")
+    }
+    guard preset.cards != nil else { fail("--cards-set: the preset \(preset.name) says nothing of cards (\"cards\" in upgrade-presets.json). Nothing was changed.") }
+    clickMode = .background
+    let home = goToHomeTab(.battle)
+    // (A battle left for the main menu has RESUME BATTLE there: its cards are not changed.)
+    guard let seen = home.look, battleButton(in: seen.words) != nil else {
+        fail("--cards-set: the main menu with no battle in hand was not reached" + (home.why.map { ": \($0)" } ?? "") + ". Nothing was changed.")
+    }
+    exit(setCards(of: preset)?.done == true ? 0 : 1)
 }
 
 /// From the main menu: the Cards tab, the set's preset taken, its cards made the set's, and back.

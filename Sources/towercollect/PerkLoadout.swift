@@ -446,6 +446,10 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
 /// any other the one bought by, which mostly goes by the card preset in use. That is read off the Cards
 /// screen: the export may be of a battle before the player changed it.
 private func perksPreset(dissonant kind: String?) -> (preset: UpgradePreset?, moved: Bool) {
+    // (A test's game: the player's own presets are not read by one that names none. With the player's
+    // file beside the code, and its Farm ranked otherwise than the game on 2026-12-24, a test of a
+    // battle's start went to the Cards screen first, and failed for it.)
+    guard scriptedGame == nil || options.upgradePresets != nil else { return (nil, false) }
     guard let presets = try? loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()), presets.values.contains(where: { $0.perks != nil }) else { return (nil, false) }
     let asked = options.upgrades ?? "auto"
     if let kind = kind {

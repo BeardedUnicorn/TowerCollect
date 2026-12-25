@@ -222,6 +222,12 @@ the set-up's buying waits for the next export. `./capture --upgrades-plan` lists
 preset with the upgrade preset it would be bought by, the preset and the cards of each kind of
 Dissonant run, and the export's age.
 
+**A tournament may have its own** (since 2026-12-24). One preset may say `"tournament": true`: under `auto`
+every tournament is bought for by it, whatever card preset is in use, from the moment the battle is known to
+be one (its tile, or the heat's modal); it answers to card presets as any other preset does besides. So the
+card preset a tournament is played with need not be one kept for tournaments alone. With no such preset a
+tournament is bought for by its cards, as before.
+
 **A Dissonant run has its own** (since 2026-12-15). A preset that says `"dissonant": "attack"`
 (or `defense`, `utility`, `weapons`) is for the runs that go without that tab. It is taken by the
 kind of run, whatever the cards in use and whatever `--upgrades` named: a preset named there is for
@@ -252,6 +258,12 @@ Dissonant goes back to the card preset that was in use before (kept in
 `~/Library/Application Support/towercollect/cards-before.json`), unless another has been chosen since,
 in the app or by hand. (Since 2026-12-23 a tournament with cards of its own is gone back from in the same way.) A run started by hand has its upgrades by its kind, and its cards left alone.
 `./capture --dissonant-cards attack` sets the cards of that kind and starts nothing.
+
+**The cards of any other preset** (since 2026-12-24). A preset for usual battles may say its cards in the same
+way (`"cards": { "preset": "Push", "equip": [...] }`), so that the deck a list was written for is written down
+beside it. They are never set before a battle: `./capture --cards-set Push` puts them into that card preset
+from the main menu with no battle in hand, by the same taps under the same rule, then takes again the card
+preset that was in use, and starts nothing. Nothing is kept to go back to.
 
 **The perks of a preset** (since 2026-12-24, `PerkLoadout.swift`). A preset for any kind of battle may say which
 perks are never offered in it and in what order the game's Auto Pick takes the others:
@@ -825,7 +837,7 @@ all, the guard is given up.
 
 **A boss that would end the tower** (since 2026-12-16). With a boss alive (the Boss Stats bar shows), the
 button is tapped as soon as one hit of it is as much as the tower holds, overheal and all, in any kind
-of battle and whether Second Wind has fired or not. The hit is worked out: WAVE INFO gives a boss the
+of battle and whether Second Wind has fired or not (but see the end of this paragraph). The hit is worked out: WAVE INFO gives a boss the
 attack of a Basic, before the tower's defenses, and that less the Defense % on its upgrade card is
 what the bar loses (with 69.10%, 0.31 to 0.32 of the attack on four runs of Tier 14 and of tournaments);
 5% is added, as an enemy's second hit is 4% more. Before Second Wind two things are asked besides: that the Defense % has been
@@ -833,6 +845,27 @@ read, and that the tower held more than the hit of an earlier boss. In the Tier 
 with a most of 2 at wave 10, every boss would have ended the tower from the first, and none came near
 it for 1,500 waves. On the runs kept the rule comes at Tier 14's bosses of waves 45 to 81, mostly the one
 that took Second Wind, and never in a tournament, where a boss's hit was about a tenth of the most.
+Since 2026-12-24, before Second Wind and out of a tournament, it is tapped for a boss only where the bosses
+WAVE INFO has shown come every 9 waves (Tier 14 and up): on a tier with a boss every 10, Second Wind takes
+that hit and Demon Mode follows it. On Tier 12 that day it was tapped at wave 590, Second Wind fired at 710
+with nothing after it, and the tower died that wave; the run with Second Wind at 702 and Demon Mode at 703
+reached 747. One run each way.
+
+**Nuke** (since 2026-12-24, `NukeWatch.swift`). With the Nuke card in the card preset its button is the first of
+the row over the stat panels, a yellow frame, and Missile Barrage's and Demon Mode's stand one place to the
+right. Demon Mode comes first, by the rules above. Nuke is tapped after it: once Second Wind has fired, Demon
+Mode is spent (or is not in the card preset) and is over, and then the tower is under half its health or one hit
+of the wave's enemies is as much as it holds, overheal and all (on Tier 15 the tower stood at seven times its most
+and was gone at the next look). Demon Mode is over when its button, whose horns stand in a ring while it runs, has
+been gone a second and a half; where the tool did not make Demon Mode's tap, and so does not know where to look
+for the button, it waits by the clock instead: twice what Demon Mode lasts at the card's level (180 to 300 of the game's seconds;
+the level is the export's), or at level 7 where the level is not known. A picture is kept before and after the
+tap (`nuke-<time>.png`, `nuke-after-<time>.png`) and `nukeTap` says what the button showed after; two taps at the
+most. Only the yellow frame is tapped: the button was looked at through two Tier 15 battles
+(out/2026-12-24T18-42-05 and 19-24-30) in which nothing pressed it, and a third in which it was
+tapped (out/2026-12-24T19-42-47: at wave 43, as Demon Mode ended, with 105.49B held against a hit of 117B; the
+battle ended at wave 46, 24 seconds later). Once Nuke is spent its button is gone and Missile Barrage's stands
+first. What it shows during an Intro Sprint, or with the Recharge Nuke lab, has not been seen.
 
 **Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
 come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same

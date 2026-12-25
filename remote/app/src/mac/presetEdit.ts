@@ -47,10 +47,10 @@ export const moveEntry = (file: PresetFile, name: string, from: number, to: numb
 });
 
 /// A preset copied under another name, after the one it is of. What only one preset may answer to (the other card
-/// presets, a kind of Dissonant run and its cards) stays with the first: the tool refuses two that claim the same.
+/// presets, a kind of Dissonant run and its cards, the tournaments) stays with the first: the tool refuses two that claim the same.
 export function copyPreset(file: PresetFile, name: string, as: string): PresetFile {
   const copy: Fields = { ...presetIn(file, name) };
-  for (const key of ['cardPresets', 'dissonant', 'cards']) delete copy[key];
+  for (const key of ['cardPresets', 'dissonant', 'tournament', 'cards']) delete copy[key];
   return { ...file, root: Object.fromEntries(Object.entries(file.root).flatMap(([key, value]) => (key === name ? [[key, value], [as, copy]] : [[key, value]]))) };
 }
 export function removePreset(file: PresetFile, name: string): PresetFile {

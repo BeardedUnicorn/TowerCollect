@@ -32,6 +32,14 @@ written) stays in `files.md`, beside the file.
   "remote: setSpeed done". The thing recorded was "the battle in hand" and the program "the tool" in what the apps showed. The apps told the
   routine lines by a pattern of their words and put the flags into their own (`blocks/plain.ts`), and the agent read what had started a
   battle out of the event's title.
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-24 nothing pressed Nuke: a card preset with it in gave a
+  slot to a button left alone.
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-24 a tournament was bought for by the upgrade preset its card preset
+  answered to, like any battle: a card preset had to be kept for tournaments alone for their list to be told from a climb's.
+- **[driving.md](driving.md), "A boss that would end the tower".** Until 2026-12-24 a live boss one hit of which would end the tower had
+  Demon Mode tapped before Second Wind on every tier.
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-24 only a preset for a Dissonant run could say its cards: `"cards"` in
+  any other was an error ("the tool sets the cards of Dissonant runs only"), and the cards of a usual preset were set by hand.
 - **[driving.md](driving.md), "The perks of a preset".** Until 2026-12-24 the bans and the Auto Pick ranking were yours to set in the game, one of
   each for every kind of battle: a Dissonant run was played with the farm's.
 

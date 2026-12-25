@@ -799,7 +799,9 @@ func exportBelongs(_ export: GameExport, battleBegan: Date?, tier: Int?, wave: I
 // preset, by its name. A preset may name other card presets it also serves ("cardPresets").
 // A preset for a Dissonant run says which tab the run goes without ("dissonant"), and answers to
 // that and to no card preset: the cards in use do not say what kind of run it is. It may also say
-// which cards such a run is played with ("cards", CardLoadout.swift).
+// which cards such a run is played with ("cards", CardLoadout.swift). Since 2026-12-24 a preset for
+// usual battles may say its cards too: those are set only when asked (--cards-set), never before a
+// battle, and are there so that the deck a list was written for is written down beside it.
 // upgrade-presets.example.json shows the form.
 
 struct PresetEntry: Sendable, Equatable {
@@ -822,7 +824,7 @@ struct PresetEntry: Sendable, Equatable {
     }
 }
 
-/// The cards a Dissonant run is played with: the game's card preset they are put in, and the cards
+/// The cards a preset's battles are played with: the game's card preset they are put in, and the cards
 /// in the order they are wanted. As many as there are slots are put in; any after those stand in
 /// for a card that cannot be (one not owned, or not found on the screen).
 struct CardSet: Sendable, Equatable {
@@ -836,6 +838,9 @@ struct UpgradePreset: Sendable, Equatable {
     var dissonant: DissonantTab? = nil
     /// The cards those runs are played with, when it says.
     var cards: CardSet? = nil
+    /// It is also the preset every tournament is bought for by, whatever card preset is in use
+    /// ("tournament": true, since 2026-12-24). It still answers to card presets as any other does.
+    var tournament = false
     /// The card swapped in its battles once Demon Mode has fired, when it says (CardSwap.swift).
     var afterDemonMode: CardSwapOrder? = nil
     /// The perks never offered in its battles and the order the game picks them in, when it says
@@ -876,7 +881,7 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "cards", "afterDemonMode", "perks", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "tournament", "cards", "afterDemonMode", "perks", "notes", "why"]
 private let presetEntryKeys: Set<String> = ["stat", "to", "gain", "brackets", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
@@ -901,6 +906,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
     var claimed: [String: String] = [:]
     // And which answers to each kind of Dissonant run.
     var dissonant: [DissonantTab: String] = [:]
+    var tournaments: String? = nil
     for name in root.keys.sorted() where !name.hasPrefix("$") && !name.hasPrefix("_") {
         guard let body = root[name] as? [String: Any] else { throw UpgradeError("preset \(name) is not an object") }
         let unknown = unknownKeys(body, known: presetKeys)
@@ -937,8 +943,17 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
             dissonant[tab] = name
             preset.dissonant = tab
         }
+        if let said = body["tournament"] {
+            guard let yes = said as? Bool else { throw UpgradeError("preset \(name): tournament is true or false") }
+            if yes {
+                guard preset.dissonant == nil else { throw UpgradeError("preset \(name) is for a Dissonant run: it cannot be the tournaments' too") }
+                if let other = tournaments { throw UpgradeError("presets \(other) and \(name) are both for tournaments: only one may be") }
+                tournaments = name
+                preset.tournament = true
+            }
+        }
         if let set = body["cards"] {
-            preset.cards = try parseCardSet(set, preset: name, dissonant: preset.dissonant != nil, catalog: cards)
+            preset.cards = try parseCardSet(set, preset: name, catalog: cards)
         }
         if let swap = body["afterDemonMode"] { preset.afterDemonMode = try parseCardSwap(swap, preset: name, catalog: cards) }
         if let set = body["perks"] { preset.perks = try parsePerkSet(set, preset: name, catalog: perks) }
@@ -994,8 +1009,7 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
 }
 
 /// A preset's "cards": { "preset": "DISSONANT", "equip": ["Health", ...] }.
-private func parseCardSet(_ value: Any, preset name: String, dissonant: Bool, catalog: CardCatalog?) throws -> CardSet {
-    guard dissonant else { throw UpgradeError("preset \(name) has cards and is for no Dissonant run: the capture sets the cards of Dissonant runs only") }
+private func parseCardSet(_ value: Any, preset name: String, catalog: CardCatalog?) throws -> CardSet {
     guard let body = value as? [String: Any], unknownKeys(body, known: ["preset", "equip", "notes", "why"]).isEmpty,
           let into = (body["preset"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !into.isEmpty,
           let equip = body["equip"] as? [String], !equip.isEmpty else {
@@ -1079,11 +1093,16 @@ func upgradesAskedAuto(_ asked: String) -> Bool { presetNameKey(asked) == "auto"
 /// visit of its first waves looked for Damage on a tab that reads DISABLED, the game paused for up
 /// to two minutes. A preset for a Dissonant run that is asked for by name is taken as asked.
 ///
+/// A tournament, under "auto", is bought for by the preset that says "tournament", whatever card
+/// preset is in use (since 2026-12-24): the Tournament card preset held Push's seventeen cards, and
+/// was kept only so that a tournament's list could be told from a climb's.
+///
 /// Any other battle: the preset `asked` names, or with "auto" the one that answers to the card
 /// preset in use: the one of its name, or one that lists it under "cardPresets", and never one
 /// for a Dissonant run. So too a Dissonant run with no preset for its kind. Names are compared
 /// without their case or the spaces around them.
-func choosePreset(_ asked: String, from presets: [String: UpgradePreset], cardPreset: String?, kind: BattleKind = .unknown) -> (preset: UpgradePreset?, why: String) {
+func choosePreset(_ asked: String, from presets: [String: UpgradePreset], cardPreset: String?, kind: BattleKind = .unknown,
+                  tournament: Bool = false) -> (preset: UpgradePreset?, why: String) {
     let auto = upgradesAskedAuto(asked)
     let ordered = presets.keys.sorted().compactMap { presets[$0] }
     let there = "there are: \(presets.keys.sorted().joined(separator: ", "))"
@@ -1098,6 +1117,7 @@ func choosePreset(_ asked: String, from presets: [String: UpgradePreset], cardPr
     guard auto else {
         return named.map { ($0, "asked for" + missing) } ?? (nil, "there is no preset called \(asked.trimmingCharacters(in: .whitespacesAndNewlines)) (\(there))")
     }
+    if tournament, let own = ordered.first(where: { $0.tournament }) { return (own, "a tournament") }
     guard let name = cardPreset?.trimmingCharacters(in: .whitespacesAndNewlines) else {
         return (nil, "the export does not say which card preset is in use" + missing)
     }

@@ -311,6 +311,23 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aPresetsCardsArePutInWhenAskedAndThePresetInUseIsTakenAgain() throws {
+        try withFiles {
+            let cards = game([], in: "Farm", slots: 2)
+            cards.atCards = false
+            let push = UpgradePreset(name: "Push", cards: CardSet(preset: "Push", equip: ["Health", "Slow Aura"]))
+            let run = withScriptedGame(ScriptedGame(rule: cards.answer)) { setCards(of: push, catalog: catalog) }
+            #expect(run.result?.done == true && cards.presets["Push"] == ["Health", "Slow Aura"])
+            // The farm's own cards are as they were, and the farm's preset is in use again.
+            #expect(cards.preset == "Farm" && cards.presets["Farm"] == ["Coins", "Cash"] && !cards.atCards)
+            // Nothing waits to be gone back from: this was no Dissonant run's set-up.
+            #expect(cardsBefore() == nil)
+            // A preset that names no cards taps nothing.
+            let none = withScriptedGame(ScriptedGame(rule: cards.answer)) { setCards(of: UpgradePreset(name: "Farm"), catalog: catalog) }
+            #expect(none.result == nil && none.taps.isEmpty)
+        }
+    }
+
     @Test func aDissonantRunsCardsAreSetAndThePresetBeforeKept() throws {
         // (The tables ./capture writes, where they are: prepareCards reads them itself.)
         guard cardCatalog != nil, (try? loadUpgradeTable()) != nil else { return }

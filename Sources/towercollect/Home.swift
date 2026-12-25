@@ -192,6 +192,8 @@ func watchHome(for seconds: Double) -> HomeOutcome {
             // Second Wind has fired and this frame asked for no tap: the game slowed, once.
             if alive, driver.demon.wantsSlow, driver.demon.slowedFrom == nil { armDemonWatch(first: nil); settleDemonSpeed() }
         }
+        // Nuke, once Second Wind has fired and Demon Mode is spent: its button on every frame (NukeWatch.swift).
+        if alive, nukeWatchOn, let pixels = framePixels() { nukeFrame(image, pixels: pixels, health: health, in: window, at: now) }
         // The tile: read when its part of the picture has changed, or half a second on.
         var tileRead: Bool? = nil
         if let region = tileRegion() {

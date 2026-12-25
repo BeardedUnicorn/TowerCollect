@@ -436,6 +436,7 @@ func runStats() -> Never {
             // (Slowed for the last battle's watch, the game still goes at x1: set from home.)
             if driver.demon.slowedFrom != nil { driver.speedOwed = true }
             driver.demon.newBattle()
+            driver.nuke.newBattle()
             driver.cardSwap = CardSwapWatch()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()
@@ -450,10 +451,11 @@ func runStats() -> Never {
             // further in (or a title misread lower), it waits for an export of its own: bought by
             // the workshop's levels it would be bought again for levels it has.
             driver.battleKind = .unknown
+            // (Before the upgrades choose their preset again: a farm after a tournament is not one.)
+            driver.tournament.newBattle()
             if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
             startAtChosenSpeed()
-            driver.tournament.newBattle()
         }
     }
     /// Neither the modal nor the battle screen as it should be: the way back is looked for, and a
@@ -1140,6 +1142,7 @@ func runMain() -> Never {
     if let name = options.cardPresetOnce { cardPresetOnce(name) }
     if let name = options.workshopPresetOnce { workshopPresetOnce(name) }
     if let tab = options.dissonantCardsOnce { dissonantCardsOnce(tab) }
+    if let name = options.cardsSetOnce { cardsSetOnce(name) }
     if let name = options.perksSetOnce { perksSetOnce(name) }
     if let wanted = options.cardsProbe { probeBattleCards(wanted) }
     if let order = options.cardSwapOnce { cardSwapOnce(order) }

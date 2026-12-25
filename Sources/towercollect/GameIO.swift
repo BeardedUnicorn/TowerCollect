@@ -57,6 +57,8 @@ enum TapPurpose: String, Sendable {
     case gem
     /// Demon Mode's button.
     case demon
+    /// Nuke's button.
+    case nuke
     /// The game's speed, stepped by its minus and plus.
     case speed
     /// A list dragged, or scrolled by the wheel.

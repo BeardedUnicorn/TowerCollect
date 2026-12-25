@@ -509,6 +509,8 @@ final class Driver: @unchecked Sendable {
     var upgradeTabsFilmed: Set<UpgradeTab> = []
     /// Second Wind and Demon Mode: their counts, and whether Demon Mode is due (DemonMode.swift).
     var demon = DemonWatch()
+    /// Nuke's button, once Demon Mode is over (NukeWatch.swift).
+    var nuke = NukeWatch()
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
     var roundStatsGivenUp = false
     /// When the search for the Total Enemies section last failed during the run.
