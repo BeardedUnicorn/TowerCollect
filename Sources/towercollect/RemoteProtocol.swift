@@ -277,7 +277,7 @@ let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
 let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "workshopPreset", "startCheck",
-                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet"]
+                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet", "tierNotAsAsked"]
 
 /// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
 let sleepWorthTelling = 300.0
@@ -325,14 +325,17 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         said = "The \(fields["what"] as? String ?? "card") preset \(fields["preset"] as? String ?? "?") was not set, and the one in use stays"
         if let why = fields["why"] as? String, !why.isEmpty { said += ". \(why)" }
     case "slept": said = "The Mac slept for \(ageText(asleep ?? 0)), and the game stood still. With its lid closed it sleeps"
+    case "tierNotAsAsked":
+        said = "The battle is on Tier \((fields["tier"] as? Int).map(String.init) ?? "?"), not the Tier \((fields["asked"] as? Int).map(String.init) ?? "?") asked for"
     case "tournament": said = "The battle is a tournament's"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     case "workshopPreset": said = "The Workshop preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     default: said = kind
     }
     var tier: Int? = fields["tier"] as? Int, wave: Int? = fields["wave"] as? Int
-    // "Tier7-Wave743": the tier and the wave the driver was on.
-    if let title = title {
+    // "Tier7-Wave743": the tier and the wave the driver was on. Not for a battle's start: the driver is still on
+    // the battle before it, and the agent's queue goes by the tier said (since 2026-12-24).
+    if let title = title, kind != "battleStarted" {
         let numbers = title.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         if numbers.count == 2 {
             tier = tier ?? numbers[0]

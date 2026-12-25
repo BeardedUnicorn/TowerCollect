@@ -399,6 +399,9 @@ final class Driver: @unchecked Sendable {
     /// Asked for from the phone, for the next battle the tool starts: its tier (by HOME and the
     /// main menu, not RETRY), and the card preset to take at the main menu on the way.
     var nextTier: Int? = nil
+    /// The tier the battle being started was asked for on, once the menu was set to it: held against the battle's
+    /// own title at its set-up, and then let go (since 2026-12-24; `options.tier` is nil by then).
+    var tierAsked: Int? = nil
     /// The game's speed that battle was asked for with: taken as it is started (`takeSpeedNext`), and until then
     /// the battle in hand goes on at its own (since 2026-12-24).
     var nextSpeed: Double? = nil

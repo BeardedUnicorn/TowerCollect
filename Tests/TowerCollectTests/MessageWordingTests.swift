@@ -47,6 +47,7 @@ import Testing
             ("slept", ["seconds": 1800.0]),
             ("presetNotSet", ["what": "Workshop", "preset": "Dissonant", "why": workshopSwitchSaid(.refused, "Dissonant").message ?? ""]),
             ("presetNotSet", ["what": "card", "preset": "Push", "why": ""]),
+            ("tierNotAsAsked", ["asked": 9, "tier": 8]),
         ]
     }
 

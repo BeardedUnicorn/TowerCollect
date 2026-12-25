@@ -907,9 +907,17 @@ func setUpForStats(again: Bool = false) {
             : warning("Paused at wave \(wave): waves 1 to \(wave - 1) of this battle were over before the capture could pause it."))
     }
     // --tier is only acted on at the main menu. A battle that was already running is recorded as it is.
-    if let wanted = options.tier, let m = opened?.title.flatMap({ firstMatch(#"Tier\s*(\d+)"#, in: $0.text) }), let tier = Int(m[1]), tier != wanted {
+    let titleTier = opened?.title.flatMap { firstMatch(#"Tier\s*(\d+)"#, in: $0.text) }.flatMap { Int($0[1]) }
+    if let wanted = options.tier, let tier = titleTier, tier != wanted {
         say(warning("Tier \(wanted) was not picked: a battle was already running, on Tier \(tier)."))
     }
+    // A battle the capture started on a tier it picked: its own title is held to that tier. (Until 2026-12-24
+    // nothing was: the check above goes by `options.tier`, which is nil once the menu has been set.)
+    if let wanted = driver.tierAsked, let tier = titleTier, tier != wanted {
+        say(warning("The battle is on Tier \(tier), not the Tier \(wanted) asked for: the main menu was set to Tier \(wanted), and the game started another."))
+        recordEvent("tierNotAsAsked", ["asked": wanted, "tier": tier])
+    }
+    driver.tierAsked = nil
     _ = showStats()
     say(paint("✓", .green) + " STATS scrolled to Total Enemies")
     // While the game is still paused, WAVE INFO is screenshotted for the wave it is paused at:

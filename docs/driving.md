@@ -173,6 +173,10 @@ the one the menu has selected, unless `--tier 11` names another: the tool then c
 Difficulty panel's arrows until the menu shows that tier, and only then BATTLE. If the tier will
 not come up (it is not unlocked) the run ends with no battle started. With a battle already
 running `--tier` does nothing, and says so. RETRY repeats the tier of the battle that ended.
+Since 2026-12-24 the tier is taken for picked on the second look that shows it, a `battleStarted` from the main menu
+says the tier the menu showed (`tier`), and the set-up holds the battle's own title to the tier asked for: where they
+differ it says so, with a `tierNotAsAsked` event (`asked`, `tier`). The agent's queue keeps an entry whose battle began
+on another tier, and stands still with why.
 
 `--auto-restart`: when a battle ends on its GAME STATS box, the tool keeps that screen
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same

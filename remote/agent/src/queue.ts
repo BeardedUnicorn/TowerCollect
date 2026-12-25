@@ -190,7 +190,8 @@ export class BattleQueue {
   }
 
   /// A battle was started: `by` is what started it, as the tool says ("BATTLE", "RETRY", "Tournament", "Dissonant Run", "seen").
-  begun(by: string) {
+  /// `tier` is the tier the main menu showed as it was started, where the tool says (since 2026-12-24).
+  begun(by: string, tier: number | null = null) {
     // One the tool only saw begin was started in the game by the player: the tool still has the one it was given.
     if (by === 'seen') return;
     this.turn += 1;
@@ -202,6 +203,12 @@ export class BattleQueue {
     if (tournament !== (by === 'Tournament')) {
       if (tournament && !this.held) this.stand('The tournament was not entered', true);
       this.held = false;
+      return;
+    }
+    // A battle on another tier than the entry's is not the entry: it is kept, and the queue stands still with why.
+    // (Until 2026-12-24 any battle the tool started took the entry for played.)
+    if (!tournament && tier !== null && entry.start.tier !== undefined && tier !== entry.start.tier) {
+      this.stand(`${battleOf(entry.start)} was asked for, and the battle began on Tier ${tier}`, true);
       return;
     }
     this.given = {};

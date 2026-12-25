@@ -122,6 +122,37 @@ test('a start the capture in hand takes leaves the presets it asked for', async 
 
 // MARK: - The queue
 
+test('a battle the tool says began on another tier leaves the entry in the queue, which stands still and says why', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say(running());
+  answering(tool);
+  await tap('queueAdd', tier('a', 9));
+  await pause(80);
+  assert.equal(plans(store).queue?.next, 'a');
+  const began = (on: number) => ({ type: 'event', event: { at: Date.now(), kind: 'battleStarted', title: 'A battle was started by BATTLE', by: 'BATTLE', tier: on } });
+  await tool.say(began(8));
+  await pause(40);
+  assert.deepEqual(plans(store).queue?.entries.map((each) => each.id), ['a']);
+  assert.match(plans(store).queue?.waiting ?? '', /Tier 9 was asked for, and the battle began on Tier 8/);
+  await agent.leave();
+});
+
+test('a battle that began on the entry\'s tier, or says none, takes the entry', async () => {
+  for (const said of [{ tier: 9 }, {}]) {
+    const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+    const tool = await aTool(socketFile, 'capture');
+    await tool.say(running());
+    answering(tool);
+    await tap('queueAdd', tier('a', 9));
+    await pause(80);
+    await tool.say({ type: 'event', event: { at: Date.now(), kind: 'battleStarted', title: 'A battle was started by BATTLE', by: 'BATTLE', ...said } });
+    await pause(40);
+    assert.equal(plans(store).queue ?? null, null);
+    await agent.leave();
+  }
+});
+
 test('an entry of the queue never ends a battle: each is asked for after the one in hand, and the next once it has started', async () => {
   const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
   const tool = await aTool(socketFile, 'capture');

@@ -1191,7 +1191,7 @@ export class Agent {
     }
     if (event.kind === 'tournamentHeld') this.queue.tournamentHeld();
     // (A tool of before 2026-12-24 said what started it in the title alone.)
-    if (event.kind === 'battleStarted') this.queue.begun(event.by ?? /\(([^)]*)\)$/.exec(event.title)?.[1] ?? '');
+    if (event.kind === 'battleStarted') this.queue.begun(event.by ?? /\(([^)]*)\)$/.exec(event.title)?.[1] ?? '', event.by != null ? event.tier ?? null : null);
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');

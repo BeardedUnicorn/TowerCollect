@@ -771,8 +771,12 @@ struct PauseCheck {
 /// asked for. Each click is aimed from the tier's word on a fresh look. A tier that will not
 /// come up (it is not unlocked, or the menu is not as expected) ends the run before any battle
 /// is started: starting the wrong tier is worse than starting none.
+///
+/// The tier is taken for picked on the second look that shows it (since 2026-12-24; a ticket's price is read
+/// twice for the same reason): one look that read another tier's figure as this one's started a battle on the
+/// wrong tier, and nothing after it said so.
 func pickTier(_ wanted: Int) {
-    var last: Int? = nil, stuck = 0
+    var last: Int? = nil, stuck = 0, agreed = 0
     for _ in 0..<60 where !stopRequested {
         guard let seen = look() else { pause(0.5); continue }
         guard seen.screen == .mainMenu, let shown = menuTier(in: seen.words) else {
@@ -782,16 +786,27 @@ func pickTier(_ wanted: Int) {
             continue
         }
         guard let step = tierStep(from: shown.tier, to: wanted) else {
+            agreed += 1
+            if agreed < 2 { pause(0.3); continue }
             print("  " + paint("✓", .green) + " the main menu is on Tier \(wanted)")
             recordEvent("tierPicked", ["tier": wanted])
             return
         }
+        agreed = 0
         stuck = shown.tier == last ? stuck + 1 : 0
         if stuck > 3 { fail("Tier \(wanted) did not come up: the main menu stays on Tier \(shown.tier), so it may not be unlocked. No battle was started") }
         last = shown.tier
         tap(seen.point(shown.word, right: step), wait: 0.5, purpose: .menu)
     }
     if !stopRequested { fail("Tier \(wanted) could not be picked on the main menu. No battle was started") }
+}
+
+/// What a `battleStarted` says of a battle started from the main menu: what started it, and the tier the menu
+/// showed as it was (since 2026-12-24), which the agent's queue holds to the tier it asked for. From a box (RETRY)
+/// no tier is said: the menu's is not on it.
+func battleStartedFields(by: String, menu words: [Word]) -> [String: Any] {
+    guard by != "RETRY", let tier = menuTier(in: words)?.tier else { return ["by": by] }
+    return ["by": by, "tier": tier]
 }
 
 /// Whether a battle is asked for that only the main menu starts: one on a tier, a Dissonant run, a
@@ -972,6 +987,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                     // The arrows first; then a fresh look, so BATTLE is clicked where it now is.
                     pickTier(tier)
                     options.tier = nil
+                    // (Kept for the set-up, which holds the battle's own title to it: `setUpForStats`.)
+                    driver.tierAsked = tier
                     continue
                 }
                 if button.name == "BATTLE", let kind = options.dissonant {
@@ -979,13 +996,13 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                     let started = startDissonantRun(DissonantTab(rawValue: kind))
                     guard started.done else { fail("\(started.message ?? "The Dissonant run could not be started"). No battle was started") }
                     print(paint("Starting a Dissonant run: \(started.message ?? "").", .bold, .cyan))
-                    recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
+                    recordEvent("battleStarted", battleStartedFields(by: "Dissonant Run", menu: seen.words).merging(["disabled": started.message ?? ""]) { first, _ in first })
                     nextStart = Date().addingTimeInterval(2)
                     waiting = true
                     continue
                 }
                 print(paint("Starting a battle: tapping \(button.name).", .bold, .cyan))
-                recordEvent("battleStarted", ["by": button.name])
+                recordEvent("battleStarted", battleStartedFields(by: button.name, menu: seen.words))
                 // (RETRY, on a box found as the tool started: what it ended is not known.)
                 if button.name == "BATTLE" { driver.battleKind = .usual }
                 // No wait here: the speed control is looked for at once, and the pause goes the

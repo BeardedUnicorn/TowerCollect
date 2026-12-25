@@ -610,6 +610,40 @@ extension SharedStateTests {
         #expect(found { _ in }.isEmpty && driver.nextTier == nil && driver.nextTournament == nil)
     }
 
+    // The menu's arrows, and a tier taken for picked only on the second look that shows it.
+    @Test func aTierIsPickedByTheArrowsAndOnlyOnceTwoLooksShowIt() {
+        let was = options
+        defer { options = was }
+        options = Options()
+        final class Menu: @unchecked Sendable { var tier = 7; var looks = 0 }
+        let game = Menu()
+        let shown = { look(menu + [("Tier \(game.tier)", 0.502, 0.421)]) }
+        let run = withScriptedGame(ScriptedGame(rule: { tap in
+            if let tap = tap, tap.purpose == .menu { game.tier += (tap.across ?? 0) > 0.502 ? 1 : -1 } else if tap == nil { game.looks += 1 }
+            return shown()
+        })) { pickTier(9) }
+        #expect(game.tier == 9)
+        let right = 0.502 + Double(tierArrow)
+        #expect(run.taps.count == 2)
+        #expect(run.taps.allSatisfy { $0.purpose == .menu && abs(($0.across ?? 0) - right) < 0.001 })
+        // Already on it, nothing is tapped, and it is looked at twice all the same.
+        game.looks = 0
+        let there = withScriptedGame(ScriptedGame(rule: { tap in if tap == nil { game.looks += 1 }; return shown() })) { pickTier(9) }
+        #expect(there.taps.isEmpty && game.looks >= 2)
+    }
+
+    @Test func aBattleStartedFromTheMenuSaysTheTierTheMenuShowed() {
+        let words = look(menu + [("Tier 11", 0.502, 0.421)]).words
+        #expect(battleStartedFields(by: "BATTLE", menu: words)["tier"] as? Int == 11)
+        #expect(battleStartedFields(by: "Dissonant Run", menu: words)["tier"] as? Int == 11)
+        // The box a battle ended on has the old battle's tier on it, and none is said for its RETRY.
+        #expect(battleStartedFields(by: "RETRY", menu: words)["tier"] == nil)
+        // The driver's title is of the battle before: it is not taken for the new battle's tier.
+        #expect(remoteEvent("battleStarted", ["by": "RETRY"], title: "Tier7-Wave743")?.tier == nil)
+        #expect(remoteEvent("battleStarted", ["by": "BATTLE", "tier": 11], title: "Tier7-Wave743")?.tier == 11)
+        #expect(remoteEvent("battleEnded", [:], title: "Tier7-Wave743")?.tier == 7)
+    }
+
     @Test func whatOnlyTheMainMenuStartsIsKnownFromTheOptions() {
         func asked(_ set: (inout Options) -> Void) -> Bool { var given = Options(); given.autoStart = true; set(&given); return battleAskedForByTheMenu(given) }
         #expect(asked { $0.tier = 11 } && asked { $0.dissonant = "attack" } && asked { $0.tournament = true })

@@ -8,6 +8,9 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[driving.md](driving.md), "Starting battles".** Until 2026-12-24 a tier was taken for picked on the first look that showed it, a
+  `battleStarted` said no tier, the set-up checked the battle's tier only against `--tier` (nil once the menu had been set), and the
+  agent's queue took its entry for played on any battle the tool started.
 - **[remote.md](remote.md), "Start".** Until 2026-12-24 the button stood between what to start and the presets it is started with,
   on the phone and in a narrow window on the Mac, and stuck only over the first of them. The choice of what to do with a battle
   read "With a battle in hand" with no capture too, and nothing said that it changes what the buttons do. Any tier from 1 to 99
