@@ -135,6 +135,7 @@ const notAnswered = 'The capture did not answer within three minutes, so this wa
 
 /// A preset to be set in the game before a start: the cards', the Workshop's.
 interface PresetFirst { what: 'card' | 'Workshop'; name: string }
+const presetCommand = (what: PresetFirst['what']) => (what === 'card' ? 'setCardPreset' : 'setWorkshopPreset');
 const presetsFirst = (args: { cards?: string; workshop?: string }): PresetFirst[] =>
   ([['card', args.cards], ['Workshop', args.workshop]] as const).flatMap(([what, name]) => (name?.trim() ? [{ what, name: name.trim() }] : []));
 /// A start that was given up for a preset: that nothing was started, which preset, and why in the words of what
@@ -305,6 +306,11 @@ export class Agent {
   private askedCount = 0;
   /// The starts by hand the capture in hand has yet to answer, and Continue, where it started a capture.
   private startsByHand = new Map<string, string>();
+  /// The presets asked of the capture for a start by hand it has yet to answer, each with the one that stood for
+  /// the next battle before: asked back where the start is refused (since 2026-12-24; until then only a preset
+  /// that was itself refused put the others back, and a start the capture refused left the farm's next battle
+  /// with other cards, or a Workshop switch that can cost coins).
+  private presetsOfStart = new Map<string, PresetFirst[]>();
   private queueStart: string | null = null;
   /// A start waiting for the presets it is to be played with to be set in the game.
   private readying: { id: string } | null = null;
@@ -1088,6 +1094,7 @@ export class Agent {
         if (byHand && (message.state === 'done' || message.state === 'failed')) {
           this.startsByHand.delete(message.id);
           if (message.state === 'done') this.queue.startedByHand(byHand);
+          this.startAnswered(message.id, message.state === 'done');
         }
         const timer = this.inHand.get(message.id);
         // Not waited for: the phone has been told it failed, or it is no command of the phone's.
@@ -1223,6 +1230,8 @@ export class Agent {
     }
     this.inHand.clear();
     this.startsByHand.clear();
+    // (With the capture gone there is nobody to ask them back of: the game has what it has.)
+    this.presetsOfStart.clear();
     for (const answer of [...this.asked.values()]) answer({ done: false, message: 'The capture went away before it answered' });
     if (this.left) return;
     // (A capture this agent started may be on its way back: its end says when it is not.)
@@ -1553,9 +1562,10 @@ export class Agent {
           // Its presets first: with a battle in hand they are taken before the next, which this one is.
           if (presets.length > 0) {
             this.finish(id, 'running', 'Setting the presets it is played with');
-            const why = await this.setInTool(presets);
-            if (why) return fail(why);
+            const set = await this.setInTool(presets);
+            if (set.why) return fail(set.why);
             if (this.tool !== tool) return fail('Nothing was started: the capture went away after the presets were set');
+            this.presetsOfStart.set(id, set.back);
           }
           this.startsByHand.set(id, asked.kind);
           // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
@@ -1688,16 +1698,34 @@ export class Agent {
 
   /// The presets a start is played with, asked of the capture in hand; or what is said of one that was refused.
   /// The ones set before it are then asked back.
-  private async setInTool(presets: PresetFirst[]): Promise<string | null> {
-    const before = { card: this.status?.cardPreset, Workshop: this.status?.workshopPreset };
-    const name = (what: PresetFirst['what']) => (what === 'card' ? 'setCardPreset' : 'setWorkshopPreset');
-    for (const [at, preset] of presets.entries()) {
-      const said = await this.askTool(name(preset.what), { name: preset.name });
-      if (said.done) continue;
-      for (const each of presets.slice(0, at)) if (before[each.what]) await this.askTool(name(each.what), { name: before[each.what]! });
-      return notSet(preset, said);
+  /// `back` is what puts them as they were, for a start that is then refused (`presetsBack`).
+  private async setInTool(presets: PresetFirst[]): Promise<{ why: string | null; back: PresetFirst[] }> {
+    // (What stood for the next battle: one the queue had asked for, else the one in use.)
+    const before = { card: this.status?.cardPresetNext ?? this.status?.cardPreset, Workshop: this.status?.workshopPresetNext ?? this.status?.workshopPreset };
+    const back: PresetFirst[] = [];
+    for (const preset of presets) {
+      const said = await this.askTool(presetCommand(preset.what), { name: preset.name });
+      if (said.done) {
+        const was = before[preset.what];
+        if (was && was !== preset.name) back.push({ what: preset.what, name: was });
+        continue;
+      }
+      await this.presetsBack(back);
+      return { why: notSet(preset, said), back: [] };
     }
-    return null;
+    return { why: null, back };
+  }
+
+  /// Asks the capture for the presets that stood before a start that did not come about.
+  private async presetsBack(back: PresetFirst[]) {
+    for (const each of back) await this.askTool(presetCommand(each.what), { name: each.name });
+  }
+
+  /// A start by hand has its answer, or is given up: where it was not taken, its presets are asked back.
+  private startAnswered(id: string, taken: boolean) {
+    const back = this.presetsOfStart.get(id);
+    this.presetsOfStart.delete(id);
+    if (back && !taken) void this.presetsBack(back);
   }
 
   /// The same with no capture: the tool is run once for each at the game's main menu. False when one was
@@ -1757,6 +1785,8 @@ export class Agent {
       // (Kept for the last few only: a tool that never answers does not fill the agent up.)
       for (const old of [...this.givenUp.keys()].slice(0, Math.max(0, this.givenUp.size - 50))) this.givenUp.delete(old);
     }
+    // (A start not answered in its time is not done after it, `notAfter`: its presets are not left behind either.)
+    this.startAnswered(id, false);
     this.finish(id, 'failed', why);
   }
 

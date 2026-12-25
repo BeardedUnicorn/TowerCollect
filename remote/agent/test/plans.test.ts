@@ -94,6 +94,32 @@ test('a start the capture in hand takes has its presets asked for first, and is 
   await agent.leave();
 });
 
+test('a start the capture in hand refuses has its presets asked back to what stood for the next battle', async () => {
+  const { agent, tap, command, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say(running({ workshopPresetNext: 'Push' }));
+  answering(tool, (name) => (name === 'start' ? 'The current battle is a tournament\'s' : null));
+  const id = await tap('start', { kind: 'battle', tier: 9, when: 'now', cards: 'Push', workshop: 'Dissonant' });
+  await pause(200);
+  assert.equal(command(id).state, 'failed');
+  // The cards go back to the ones in use, the Workshop to the one a battle of the queue had asked for.
+  assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }, { name: 'Farm' }]);
+  assert.deepEqual(asked(tool, 'setWorkshopPreset'), [{ name: 'Dissonant' }, { name: 'Push' }]);
+  await agent.leave();
+});
+
+test('a start the capture in hand takes leaves the presets it asked for', async () => {
+  const { agent, tap, command, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tool.say(running());
+  answering(tool);
+  const id = await tap('start', { kind: 'battle', tier: 9, when: 'now', cards: 'Push' });
+  await pause(200);
+  assert.equal(command(id).state, 'done');
+  assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }]);
+  await agent.leave();
+});
+
 // MARK: - The queue
 
 test('an entry of the queue never ends a battle: each is asked for after the one in hand, and the next once it has started', async () => {
