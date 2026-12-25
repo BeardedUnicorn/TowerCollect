@@ -291,7 +291,7 @@ final class UpgradeState: @unchecked Sendable {
         if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
             sayOnce("enhancements", paint("upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
         }
-        let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset, kind: kind)
+        let chosen = choosePreset(asked, from: presets, cardPreset: export?.cardPreset, kind: kind, tournament: driver.tournament.isTournament)
         cardPreset = export?.cardPreset
         presetExportAt = export?.writtenAt
         // What the phone shows and chooses from (RemoteProtocol.swift).
@@ -1346,6 +1346,9 @@ func showUpgradePlan(_ asked: String) {
             print("  " + (kind == .dissonant(tab) ? "▸ " : "  ") + "without \(tab.name)".padding(toLength: 26, withPad: " ", startingAt: 0)
                   + (found.map { $0.name + ($0.cards.map { paint("  (\($0.equip.count) cards for \($0.preset))", .dim) } ?? "") } ?? paint("none: bought for as a usual battle", .dim)))
         }
+    }
+    if let own = presets.keys.sorted().compactMap({ presets[$0] }).first(where: { $0.tournament }) {
+        print("tournaments, whatever the cards in use: \(own.name)")
     }
     if !export.cardPresetNames.isEmpty {
         print("card presets, and the upgrade preset each is bought by:")

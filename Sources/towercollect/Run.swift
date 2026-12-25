@@ -446,10 +446,11 @@ func runStats() -> Never {
             // further in (or a title misread lower), it waits for an export of its own: bought by
             // the workshop's levels it would be bought again for levels it has.
             driver.battleKind = .unknown
+            // (Before the upgrades choose their preset again: a farm after a tournament is not one.)
+            driver.tournament.newBattle()
             if wave <= 10 { driver.upgrades?.newBattle() } else { driver.upgrades?.metPartWay() }
             driver.perks.newBattle()
             startAtChosenSpeed()
-            driver.tournament.newBattle()
         }
     }
     /// Neither the modal nor the battle screen as it should be: the way back is looked for, and a

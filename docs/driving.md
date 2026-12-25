@@ -210,6 +210,12 @@ the set-up's buying waits for the next export. `./capture --upgrades-plan` lists
 preset with the upgrade preset it would be bought by, the preset and the cards of each kind of
 Dissonant run, and the export's age.
 
+**A tournament may have its own** (since 2026-12-24). One preset may say `"tournament": true`: under `auto`
+every tournament is bought for by it, whatever card preset is in use, from the moment the battle is known to
+be one (its tile, or the heat's modal); it answers to card presets as any other preset does besides. So the
+card preset a tournament is played with need not be one kept for tournaments alone. With no such preset a
+tournament is bought for by its cards, as before.
+
 **A Dissonant run has its own** (since 2026-12-15). A preset that says `"dissonant": "attack"`
 (or `defense`, `utility`, `weapons`) is for the runs that go without that tab. It is taken by the
 kind of run, whatever the cards in use and whatever `--upgrades` named: a preset named there is for

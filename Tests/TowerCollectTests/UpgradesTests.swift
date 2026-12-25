@@ -441,7 +441,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: brackets, fromWave, gain, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: afterDemonMode, bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, perks, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: afterDemonMode, bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, perks, tournament, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.
@@ -501,6 +501,30 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(ageText(190) == "3m 10s")
         #expect(ageText(7500) == "2h 5m")
         #expect(ageText(-3) == "0s")
+    }
+
+    @Test func aTournamentIsBoughtForByThePresetThatSaysSoWhateverTheCards() throws {
+        func read(_ json: String) throws -> [String: UpgradePreset] { try parsePresets(Data(json.utf8), table: sdkTable) }
+        let presets = try read(#"{ "Push": { "buy": [] }, "Gold": { "tournament": true, "cardPresets": ["Tournament"], "buy": [] }, "No attack": { "dissonant": "attack", "buy": [] } }"#)
+        #expect(presets["Gold"]?.tournament == true && presets["Push"]?.tournament == false)
+        // On Push's cards a tournament is Gold's, and a climb is Push's.
+        #expect(choosePreset("auto", from: presets, cardPreset: "Push", tournament: true).preset?.name == "Gold")
+        #expect(choosePreset("auto", from: presets, cardPreset: "Push", tournament: true).why == "a tournament")
+        #expect(choosePreset("auto", from: presets, cardPreset: "Push").preset?.name == "Push")
+        // With the card preset unread it is still known, and it answers to its card presets as before.
+        #expect(choosePreset("auto", from: presets, cardPreset: nil, tournament: true).preset?.name == "Gold")
+        #expect(choosePreset("auto", from: presets, cardPreset: "Tournament").preset?.name == "Gold")
+        // A preset asked for by name is the one played.
+        #expect(choosePreset("Push", from: presets, cardPreset: "Push", tournament: true).preset?.name == "Push")
+        // None says so: by the cards, as before 2026-12-24.
+        let plain = try read(#"{ "Push": { "buy": [] }, "Tournament": { "tournament": false, "buy": [] } }"#)
+        #expect(choosePreset("auto", from: plain, cardPreset: "Push", tournament: true).preset?.name == "Push")
+        let wrong = [
+            (#"{ "A": { "tournament": "yes", "buy": [] } }"#, "preset A: tournament is true or false"),
+            (#"{ "A": { "tournament": true, "buy": [] }, "B": { "tournament": true, "buy": [] } }"#, "presets A and B are both for tournaments: only one may be"),
+            (#"{ "A": { "dissonant": "attack", "tournament": true, "buy": [] } }"#, "preset A is for a Dissonant run: it cannot be the tournaments' too"),
+        ]
+        for (json, why) in wrong { #expect(throws: UpgradeError(why)) { try read(json) } }
     }
 
     @Test func aDissonantRunHasItsOwnPresetAndItsCards() throws {

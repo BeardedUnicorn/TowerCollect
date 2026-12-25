@@ -83,6 +83,9 @@ func markTournament(tier given: String?, by: String) {
     var fields: [String: Any] = ["tier": tier, "by": by]
     if let wave = driver.wave { fields["wave"] = wave }
     recordEvent("tournament", fields)
+    // The tournaments' own upgrade preset, where one says it is (choosePreset): chosen now, not at
+    // the next export, which a tournament of fifteen minutes cannot wait five for.
+    if let state = driver.upgrades { state.choose(from: state.exportPath.flatMap(readGameExport)) }
     print(timePrefix(stamp()) + paint("🏆 a tournament battle (Tier \(tier), seen by its \(by)): there are no perks; the bar at the top is the heat's"
         + (options.perkList ? ", and the heat is read from the modal it opens." : ". (--perk-list reads the heat itself.)"), .bold, .cyan))
 }

@@ -8,6 +8,8 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-24
 
+- **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-24 a tournament was bought for by the upgrade preset its card preset
+  answered to, like any battle: a card preset had to be kept for tournaments alone for their list to be told from a climb's.
 - **[driving.md](driving.md), "A boss that would end the tower".** Until 2026-12-24 a live boss one hit of which would end the tower had
   Demon Mode tapped before Second Wind on every tier.
 - **[driving.md](driving.md), "Buying upgrades".** Until 2026-12-24 only a preset for a Dissonant run could say its cards: `"cards"` in
