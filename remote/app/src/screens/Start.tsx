@@ -474,7 +474,7 @@ export function Start({ onStarted, roomy = false, expect }: {
       </div>
 
       <div className="start-side">
-        <Queue queue={queue} actions={actions} online={now.online} inHand={plans.known && inHand ? now.status : null} editing={editing} onEdit={edit} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
+        <Queue queue={queue} actions={actions} online={now.online} attached={now.attached} inHand={plans.known && inHand ? now.status : null} editing={editing} onEdit={edit} busy={queueBusy || now.phase === 'stopping' || (now.phase === 'starting' && !now.attached)} />
         <Presets chosen={has} onChoose={(key, name) => setWanted({ ...wanted, [key]: name })} inHand={inHand || !!edited} mayStand={edited ? ['cards', 'workshop'] : special ? ['cards'] : []} />
         <section className="card record">
           <div className="setting">

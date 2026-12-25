@@ -10,10 +10,14 @@ const said = (why: string) => why[0].toUpperCase() + why.slice(1);
 
 /// The battles to come, in their order (since 2026-12-21): changed, moved, taken out, and gone on with after the
 /// queue has stood still. With a battle in hand it stands over them, also when none is queued.
-export function Queue({ queue, actions, online, busy, inHand = null, editing = null, onEdit }: {
+export function Queue({ queue, actions, online, busy, attached, inHand = null, editing = null, onEdit }: {
   queue: Plans['queue']; actions: RemoteActions; online: boolean;
   /// A capture is starting or stopping, or the last thing asked of the queue has yet to be answered.
   busy: boolean;
+  /// A capture has the game: Continue hands it the next battle. With none, the button starts one, and says so
+  /// (since 2026-12-24; until then it went by the words of why the queue waits, and after "the capture ended"
+  /// said Continue for what builds the capture and opens the game).
+  attached: boolean;
   /// The run whose battle they come after.
   inHand?: RemoteStatus | null;
   /// The one that is being changed on Start, and how one is taken there.
@@ -32,7 +36,7 @@ export function Queue({ queue, actions, online, busy, inHand = null, editing = n
       {waiting && (
         <div className="queue-waits">
           <Notice>The queue is waiting. {said(waiting)}.</Notice>
-          <button type="button" className="button go" disabled={!online || busy} onClick={() => actions.send('queueGo')}>{waiting === 'no capture is running' ? 'Start the queue' : 'Continue'}</button>
+          <button type="button" className="button go" disabled={!online || busy} onClick={() => actions.send('queueGo')}>{attached ? 'Continue' : 'Start the queue'}</button>
         </div>
       )}
       <ol>

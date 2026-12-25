@@ -61,7 +61,9 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
   const entries = [{ id: 'a', start: { kind: 'battle' as const, tier: 9 } }, { id: 'b', start: { kind: 'tournament' as const } }];
   const waiting = show({ agent: agentWith({ queue: { entries, next: null, waiting: 'The capture ended' } }) });
   expect(screen.getByText(/The queue is waiting. The capture ended/)).toBeTruthy();
-  press('Continue');
+  // With no capture the button starts one, whatever the queue waits for, and says so.
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  press('Start the queue');
   press('Tier 9 later');
   press('take Tournament out');
   press('Add to queue');
@@ -72,6 +74,11 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
   expect(screen.getByText('next battle')).toBeTruthy();
   expect(screen.getByText('being recorded')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  // With a capture that has the game, a queue that waits is gone on with.
+  cleanup();
+  show({ agent: agentWith({ queue: { entries, next: null, waiting: 'The tournament was not entered' } }, { capture: 'running' }), status });
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Start the queue' })).toBeNull();
 });
 
 test('auto-restart is off on Start while battles are queued, and is as it was chosen once none is', () => {
