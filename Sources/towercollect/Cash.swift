@@ -280,7 +280,8 @@ struct HudReading: Sendable {
 
 /// Whether a reading of a figure counts: the same as the last that counted; or near it (within
 /// three times either way); or, a long way off, read the same twice running. Coins never fall
-/// within a battle, so coins that fall wait for a second reading too. A figure set aside says why.
+/// within a battle, so coins that fall wait for a second reading too, and coins that fall to a
+/// sliver of what they were for many more (`sliverReadings`). A figure set aside says why.
 struct FigureTrack: Sendable {
     let rises: Bool
     /// How far from the last a reading may be and count at once (a ratio either way, or up for
@@ -290,6 +291,15 @@ struct FigureTrack: Sendable {
     /// How close readings running must be to each other to stand for one figure: the cash moves
     /// between two readings (interest and kills, half a second apart), the coins hardly.
     let agree: ClosedRange<Double>
+    /// A figure that only rises, read at under a tenth of the last: how many readings running it
+    /// needs. The coins are drawn over for three to six seconds at a time and read clipped, the
+    /// same each second: "74" for 74.06B three times running at wave 3058 of 2026-12-25 03:58, and
+    /// "0.03B" for 20.03B, 17 times in the runs of 2026-12-20 to 12-25. Three readings let each
+    /// in, and the rows of two waves had the coins gained wrong. Coins spent from the game's menus
+    /// in a battle do fall, and stay fallen: twenty readings, about twenty seconds, let that by.
+    /// (Since 2026-12-25.)
+    static let sliver = 0.1
+    static let sliverReadings = 20
     private(set) var accepted: (text: String, value: Double)? = nil
     private var held: (value: Double, count: Int)? = nil
 
@@ -319,10 +329,11 @@ struct FigureTrack: Sendable {
         let ratio = figure.value / max(last.value, 1e-9)
         let small = last.value < 1000 && figure.value < 1000
         if small || near.contains(ratio) { accepted = figure; return nil }
-        if count >= readings { accepted = figure; return nil }
+        let needed = rises && ratio < Self.sliver ? Self.sliverReadings : readings
+        if count >= needed { accepted = figure; return nil }
         held = (figure.value, count)
         let fell = rises && figure.value < last.value
-        return (fell ? "lower than \(last.text)" : "far from \(last.text)") + ": until it is read \(readings == 2 ? "again" : "\(readings) times running")"
+        return (fell ? "lower than \(last.text)" : "far from \(last.text)") + ": until it is read \(needed == 2 ? "again" : "\(needed) times running")"
     }
 
     /// The figure is no longer held to the last: a new battle (its coins start again).

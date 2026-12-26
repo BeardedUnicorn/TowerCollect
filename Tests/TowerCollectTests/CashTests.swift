@@ -157,6 +157,35 @@ private func word(_ text: String, across: Double, down: Double, width: Double = 
         #expect(coins.take(("17.22B", 17_220_000_000)) == nil)
     }
 
+    /// Wave 3058 of 2026-12-25 03:58, a reading a second: the coins drawn over for six seconds.
+    @Test func coinsReadClippedThreeTimesRunningDoNotCount() {
+        var coins = FigureTrack(rises: true)
+        _ = coins.take(("74.06B", 74_060_000_000))
+        _ = coins.take(("74.06B", 74_060_000_000))
+        for clipped in [("4.07B", 4_070_000_000.0), ("74", 74), ("74", 74), ("74", 74), ("4.07B", 4_070_000_000)] {
+            #expect(coins.take(clipped) != nil, "\(clipped.0)")
+            #expect(coins.accepted?.value == 74_060_000_000)
+        }
+        // And the coins as they are again count at once: nothing has to be read three times to come back.
+        #expect(coins.take(("74.07B", 74_070_000_000)) == nil)
+        // 20.03B read as "0.03B", 2026-12-20 00:47.
+        var others = FigureTrack(rises: true)
+        _ = others.take(("20.03B", 20_030_000_000))
+        _ = others.take(("20.03B", 20_030_000_000))
+        for _ in 1...5 { #expect(others.take(("0.03B", 30_000_000)) != nil) }
+        #expect(others.accepted?.value == 20_030_000_000)
+    }
+
+    /// Coins spent from the game's menus while a battle runs: they stay fallen, and count in the end.
+    @Test func coinsThatStayASliverOfWhatTheyWereCountAfterTwentyReadings() {
+        var coins = FigureTrack(rises: true)
+        _ = coins.take(("74.06B", 74_060_000_000))
+        _ = coins.take(("74.06B", 74_060_000_000))
+        for reading in 1..<FigureTrack.sliverReadings { #expect(coins.take(("1.20B", 1_200_000_000)) != nil, "reading \(reading)") }
+        #expect(coins.take(("1.20B", 1_200_000_000)) == nil)
+        #expect(coins.accepted?.value == 1_200_000_000)
+    }
+
     @Test func aNewBattleStartsTheFiguresAgain() {
         var track = CashTrack()
         let reading = HudReading(cash: ("$18", 18), coins: ("9.48B", 9_480_000_000), at: "t", reader: "crop")

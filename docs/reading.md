@@ -252,7 +252,9 @@ for itself are taken too. A reading of the cash counts when it is near the last 
 three times either way); one further off counts when the next reading agrees with it within a fifth
 (after a buy the cash falls and then rises at every reading). The coins only rise, and slowly: a
 rise of a tenth counts at once, anything else on three readings running within a hundredth of each
-other. A K read small (`$ 646.60k`) is a K; the coin drawn before the coins, read into the figure
+other. Coins read at under a tenth of the last that counted need twenty readings running (since
+2026-12-25): the figure is drawn over for a few seconds at a time and read clipped, the same each
+second (`74` for 74.06B), while coins spent from the game's menus stay fallen. A K read small (`$ 646.60k`) is a K; the coin drawn before the coins, read into the figure
 (`17.22B` for 7.22B), is left out, as is "Interest: $5.00K" written under the cash, whether read as
 one word or two (its "$" stands about 0.15 across, the cash's at the left edge, under 0.09). An "interest" figure that floats up over the cash (`+$5.00K`) is not the
 cash, and stray marks read around a figure (`•$ 5.09M`, `>$ Z.32M`) are left out.

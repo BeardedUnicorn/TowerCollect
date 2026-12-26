@@ -12,6 +12,10 @@ written) stays in `files.md`, beside the file.
   only when a perk was taken. On 2026-12-25 at 13:34 the Improve Trade-off Perks lab went from level 8 to 9 in a Tier 7 battle
   (`out/2026-12-25T05-07-30`): "Boss health -72.8%" became -73.1%, and waves 4753 to 4826, 37 rows, were read by the vote in
   five to twelve seconds each and written incomplete, until perk 58 had the list read again.
+- **[reading.md](reading.md), the cash and the coins.** Until 2026-12-25 coins far under the last counted on three readings
+  running, as anything else far from it. The figure read clipped for three seconds was taken so 17 times in the runs of 2026-12-20
+  to 12-25 ("74" for 74.06B at wave 3058 of `out/2026-12-25T03-20-59`, "0.03B" for 20.03B), and the coins gained were wrong in
+  the rows of two waves each time.
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-25 any export six minutes old or less said which cards
   the battle had, the one copied as the battle started too. Written at the main menu before a switch of the card preset, it said
   the preset before: in `out/2026-12-24T18-42-05` it said Farm with the battle on Rush, Second Wind fired at 18:44:13 and the
