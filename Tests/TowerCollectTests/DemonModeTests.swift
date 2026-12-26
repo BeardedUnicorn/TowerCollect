@@ -601,6 +601,27 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         #expect(!DemonWatch().isOff)
     }
 
+    /// The start copy of 2026-12-24 18:43:00: the export of 18:39:14, written at the main menu with
+    /// the card preset Farm in use, and the battle started on Rush at 18:42:15.
+    @Test func aStartCopyFromBeforeTheBattleDoesNotSayItsCards() {
+        func export(active: Bool?, wave: Int?) -> GameExport {
+            var fields: [String: Any] = ["PresetName": ["Farm"], "CurrentPreset": 0]
+            if let active = active { fields["RoundActiveBool"] = active }
+            if let wave = wave { fields["CurrentWave"] = wave }
+            return parseGameExport(fields, path: "", writtenAt: Date())
+        }
+        // Written at the main menu, or in the battle before (a later wave than this one's).
+        #expect(!startCopySaysCards(export(active: false, wave: 0), .ifOfThisBattle, wave: 1))
+        #expect(!startCopySaysCards(export(active: true, wave: 30), .ifOfThisBattle, wave: 1))
+        // Of the battle the capture met part way: it says the cards at once, as before.
+        #expect(startCopySaysCards(export(active: true, wave: 3600), .ifOfThisBattle, wave: 3675))
+        // No wave read yet: nothing says whose it is.
+        #expect(!startCopySaysCards(export(active: true, wave: 3600), .ifOfThisBattle, wave: nil))
+        // By RETRY the cards are the last battle's, whatever the export; from the main menu, not known.
+        #expect(startCopySaysCards(export(active: false, wave: 0), .asBefore, wave: 4595))
+        #expect(!startCopySaysCards(export(active: true, wave: 4580), .notKnown, wave: 4595))
+    }
+
     @Test func theExportSaysWhichCardsAreInUse() throws {
         var active = [Any](repeating: false, count: 40)
         active[28] = true

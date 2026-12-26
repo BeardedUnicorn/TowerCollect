@@ -925,7 +925,12 @@ in use (`CardActive`), and `cards.json` (written by `./capture` from TheTowerSDK
 which of them are Second Wind and Demon Mode. When a recent export (six minutes or less) says the
 card preset lacks either, it is off for the battle, and said once (`demonModeOff`). When it is not
 known, the screen decides: Second Wind cannot fire without its card, and without Demon Mode's there
-is no button.
+is no button. The export there is as a battle starts was written before it, and the cards change
+between battles: since 2026-12-25 it is gone by only for a battle started by RETRY (the cards are
+the last battle's) and for one met part way whose export is its own (a round under way, at no later
+a wave). For a battle started from the main menu the cards are not known until the game next writes
+its export, five minutes at the most, and the watch is on meanwhile. The cards a preset swaps after
+Demon Mode are noted by the same rule.
 
 What the button looks like while Demon Mode runs has not been seen: anything that is neither of the
 two frames is not tapped.

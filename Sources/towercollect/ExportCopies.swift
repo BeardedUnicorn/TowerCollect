@@ -177,7 +177,7 @@ private func runExportKeeper() -> ExportKeeper {
 /// `exportUnchanged` when a battle's start or end found the bytes already kept, `exportMissing`
 /// once when there is no export. A failure is tried again at the next look, and said once.
 nonisolated(unsafe) private var exportFailureSaid = false
-private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle: Int) {
+private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle: Int, cards: StartCopyCards = .ifOfThisBattle) {
     switch outcome {
     case .saved(let copy):
         exportFailureSaid = false
@@ -186,10 +186,14 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         recordEvent("exportSaved", copy.fields)
         // The copy, parsed once for both that ask (it was parsed twice: 380 kB each time).
         guard let export = readGameExport("\(outDir)/\(copy.file)") else { break }
-        // Whether the card preset in use has Second Wind and Demon Mode (DemonMode.swift).
-        noteCardsInUse(export, ageSeconds: copy.ageSeconds)
-        // And whether the cards to be swapped after Demon Mode can be (CardSwap.swift).
-        if copy.ageSeconds <= Int(exportStaleAfter) { driver.cardSwap.note(export, catalog: cardCatalog) }
+        // A start copy is the export as it stood before the battle: of the cards it says only what
+        // `startCopySaysCards` lets by.
+        if copy.why != .start || startCopySaysCards(export, cards, wave: driver.waveNow) {
+            // Whether the card preset in use has Second Wind and Demon Mode (DemonMode.swift).
+            noteCardsInUse(export, ageSeconds: copy.ageSeconds)
+            // And whether the cards to be swapped after Demon Mode can be (CardSwap.swift).
+            if copy.ageSeconds <= Int(exportStaleAfter) { driver.cardSwap.note(export, catalog: cardCatalog) }
+        }
         // A rewrite of the battle under way lists the perks it has taken: the bar's count is
         // set beside it. (With --upgrades the export has been read already; this is then a no-op.)
         if copy.why == .rewrite, exportBelongs(export, battleBegan: nil, tier: nil, wave: driver.waveNow) {
@@ -208,11 +212,39 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
     }
 }
 
+/// What a battle's start copy may say of the cards the battle has. The game writes no export as a
+/// battle starts, so the copy is of what came before it, and the cards change only between
+/// battles: at the main menu, by the player or by the capture.
+enum StartCopyCards: Sendable {
+    /// Started by RETRY on the box the last battle ended on: the cards are that battle's.
+    case asBefore
+    /// A battle the capture set up or met: the copy counts when it is of that battle.
+    case ifOfThisBattle
+    /// Started from the main menu, a moment ago: no export has been written since.
+    case notKnown
+}
+
+/// Whether a start copy is gone by for the cards in use (Demon Mode's watch, the card swap). Until
+/// 2026-12-25 it always was, when under six minutes old. An export written at the main menu or
+/// in the battle before then said the card preset before the one the battle was started with, and
+/// the watch was off until the game next wrote one: in out/2026-12-24T18-42-05 it said Farm with
+/// the battle on Rush, Second Wind fired at 18:44:13, and the watch came on at 18:44:58 (the same
+/// in the runs of 2026-12-23 11:39 and 2026-12-24 19:24). With the cards not known the watch is
+/// on, as it is with no export at all, and the screen decides.
+func startCopySaysCards(_ export: GameExport, _ cards: StartCopyCards, wave: Int?) -> Bool {
+    switch cards {
+    case .asBefore: return true
+    case .notKnown: return false
+    case .ifOfThisBattle: return wave != nil && exportBelongs(export, battleBegan: nil, tier: nil, wave: wave)
+    }
+}
+
 /// A battle has started or ended: the export is copied as it stands. Only the thread that works
 /// the game calls this. It never stops a capture: whatever goes wrong is said and passed over.
-func keepExport(_ why: ExportCopyReason) {
+/// `cards` is for a start copy (`StartCopyCards`).
+func keepExport(_ why: ExportCopyReason, cards: StartCopyCards = .ifOfThisBattle) {
     guard !outDir.isEmpty else { return }
-    report(runExportKeeper().keep(why, battle: driver.battles), why: why, battle: driver.battles)
+    report(runExportKeeper().keep(why, battle: driver.battles), why: why, battle: driver.battles, cards: cards)
 }
 
 /// On every look: a copy when the game has rewritten its export.

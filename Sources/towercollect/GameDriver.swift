@@ -1229,7 +1229,9 @@ func restartBattle() -> Bool {
     print(timePrefix(stamp()) + paint("↻ \(by) \(by == "RETRY" ? "tapped" : "is next"): battle \(driver.battles) of this run is starting.", .bold, .cyan))
     // (By HOME, the click on BATTLE is `pauseAtOnce`'s, and so is the news of it.)
     if by == "RETRY" || by == "Tournament" { recordEvent("battleStarted", ["by": by, "battle": driver.battles]) }
-    keepExport(.start)
+    // (By RETRY the cards are the last battle's. From the main menu they may be others, and the
+    // export there is was written before: `StartCopyCards`.)
+    keepExport(.start, cards: by == "RETRY" ? .asBefore : .notKnown)
     // The new battle's counts start again, and so do the things counted by the battle: before
     // the set-up, whose WAVE INFO row carries the battle's context (a tournament's, or not).
     driver.gems.newBattle()
