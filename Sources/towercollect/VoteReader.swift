@@ -936,12 +936,28 @@ struct Reading: Sendable {
     var complete: Bool { complete(bossHealthKept: bossPerkKept.withLock { $0 }) }
 
     /// The same with the Boss health perk's figure given (`cellsAgree`): for a finished run's rows.
-    func complete(bossHealthKept: Double?) -> Bool {
+    /// `bossHeld: false` leaves the Boss's health out of what is held (`bossAloneMisfits`).
+    func complete(bossHealthKept: Double?, bossHeld: Bool = true) -> Bool {
         // Every row has five cells and every cell reads as the panel writes it: a percentage for
         // the chance, and a number with an optional K M B T q suffix for the rest.
         guard panelOpen, unsettled.isEmpty, spawnRate != nil, countersStand else { return false }
         for name in enemyNames where !rowIsWellFormed(enemies[name] ?? []) { return false }
-        return chancesTotalFits && (!crossChecksEnabled || cellsAgree(bossHealthKept: bossHealthKept))
+        return chancesTotalFits && (!crossChecksEnabled || cellsAgree(bossHealthKept: bossHealthKept, bossHeld: bossHeld))
+    }
+
+    /// Whether the reading is incomplete for the Boss's health and for nothing else: every cell
+    /// well-formed, every other check passed, and the Boss no multiple of Basic the battle's perks
+    /// allow. The panel is then right and the perk's figure is not. A level of the Improve
+    /// Trade-off Perks lab that finishes while a battle runs raises the perks the battle holds at
+    /// once (the Boss health one by half the lab's bonus): on 2026-12-25 at 13:34 the lab went from
+    /// level 8 to 9, "Boss health -72.8%" became -73.1%, and the Boss went from 43.52 to 42.97
+    /// times Basic at wave 4753 (out/2026-12-25T05-07-30). The list of perks was not read again
+    /// until the next perk was taken, and 37 waves running were left to the vote and written
+    /// incomplete. See `BossMisfits`.
+    var bossAloneMisfits: Bool { bossAloneMisfits(bossHealthKept: bossPerkKept.withLock { $0 }) }
+
+    func bossAloneMisfits(bossHealthKept kept: Double?) -> Bool {
+        !complete(bossHealthKept: kept) && complete(bossHealthKept: kept, bossHeld: false)
     }
 
     /// Both skip counters read, or a panel that shows neither (`skipsNotShown`) and none read.
@@ -985,7 +1001,7 @@ struct Reading: Sendable {
 
     /// The same, with `bossHealthKept` the part of the Boss's health the battle's "Boss health
     /// -X%" perk leaves (`bossPerkKept`), when the game's list of perks has it.
-    func cellsAgree(bossHealthKept: Double?) -> Bool {
+    func cellsAgree(bossHealthKept: Double?, bossHeld: Bool = true) -> Bool {
         func cell(_ name: String, _ column: Int) -> String? {
             guard let values = enemies[name], values.count > column else { return nil }
             return values[column]
@@ -1040,7 +1056,7 @@ struct Reading: Sendable {
             guard let own = range("Ray", 2), let base = range("Basic", 2), base.low > 0 else { return false }
             return 2 * base.low * (1 - 1e-6) < own.high && 2 * base.high * (1 + 1e-6) > own.low
         }
-        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && (multiple("Boss", [20, 160], roughly: [5.93, 47.44]) || bossUnderPerk())
+        return rayAttackFits() && multiple("Tank", [5]) && multiple("Saboteur", [20]) && (!bossHeld || multiple("Boss", [20, 160], roughly: [5.93, 47.44]) || bossUnderPerk())
             && multiple("Protector", [0.6]) && multiple("Vampire", [2])
             && massFractionsOfSaboteur.allSatisfy { massFraction($0.name, $0.fraction) }
     }

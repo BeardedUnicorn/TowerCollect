@@ -245,6 +245,31 @@ extension SharedStateTests {
         return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: context.makeImage()!, words: words)
     }
 
+    /// The Wave Info lane's request (two waves running with the Boss alone amiss) makes the list due
+    /// once, in the battle it was made in.
+    @Test func theLanesRequestMakesTheListOfPerksDue() {
+        let was = driver.perks, battles = driver.battles, perkList = options.perkList
+        defer {
+            _ = pipeline.wantsPerkList(in: -2)
+            (driver.perks, driver.battles, options.perkList) = (was, battles, perkList)
+        }
+        (driver.perks, driver.battles, options.perkList) = (PerkWatch(), 2, true)
+        answerPerkListRequest()
+        #expect(!driver.perks.listDue)
+        // One left over from the battle before is dropped, not answered.
+        pipeline.askForPerkList(of: 1)
+        answerPerkListRequest()
+        #expect(!driver.perks.listDue)
+        pipeline.askForPerkList(of: 2)
+        answerPerkListRequest()
+        #expect(driver.perks.listDue)
+        // A list that would not close is not opened again for it.
+        (driver.perks.listDue, driver.perks.listGivenUp) = (false, true)
+        pipeline.askForPerkList(of: 2)
+        answerPerkListRequest()
+        #expect(!driver.perks.listDue)
+    }
+
     /// The list read once with the Boss health perk and once without it: the perk stays the
     /// battle's, and its figure with it, until a new battle.
     @Test func aReadThatMissesTheBossPerkDoesNotForgetIt() throws {

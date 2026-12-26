@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-25
 
+- **[reading.md](reading.md), "Every reading incomplete after a perk".** Until 2026-12-25 the Boss health perk's figure was read
+  only when a perk was taken. On 2026-12-25 at 13:34 the Improve Trade-off Perks lab went from level 8 to 9 in a Tier 7 battle
+  (`out/2026-12-25T05-07-30`): "Boss health -72.8%" became -73.1%, and waves 4753 to 4826, 37 rows, were read by the vote in
+  five to twelve seconds each and written incomplete, until perk 58 had the list read again.
 - **[remote.md](remote.md), "The Mac app".** Until 2026-12-25 the run's controls gave the upgrade preset by its name alone, on the Mac
   and on the phone: why it was the one in use, which perks it bans and ranks, and whether the tool had set them, were only in the log
   and in the `upgradePreset` and `perksSet` events.

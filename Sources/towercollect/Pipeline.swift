@@ -240,6 +240,37 @@ struct SecondLooks: Sendable {
     }
 }
 
+/// When the list of perks is asked for again because the Boss's health has stopped fitting the
+/// Boss health perk as the list last gave it (`Reading.bossAloneMisfits`). Two waves running read
+/// so, with no complete reading between, ask once: one such reading can be a digit misread, two of
+/// different waves are the perk. (Two and not more: a lean battle reads a wave in fifty.) The list
+/// is not asked for again within a hundred waves unless its figure has changed since, so a misfit
+/// the list does not cure costs one film and no more.
+struct BossMisfits: Sendable {
+    static let wavesRunning = 2
+    static let notAgainWithin = 100
+    private var battle: Int? = nil
+    /// The trip last counted as a misfit: a wave looked at twice is one wave.
+    private var counted: Int? = nil
+    private var running = 0
+    private var asked: (wave: Int, kept: Double?)? = nil
+
+    /// A reading of `trip`, of `wave`: whether the list is to be asked for now. `kept` is the
+    /// perk's figure as held when it was read.
+    mutating func read(trip: Int, battle: Int, wave: Int, misfits: Bool, complete: Bool, kept: Double?) -> Bool {
+        if battle != self.battle { self = BossMisfits(); self.battle = battle }
+        if complete { running = 0; counted = nil; return false }
+        // Incomplete for something else: it says nothing of the Boss either way.
+        guard misfits else { return false }
+        if counted != trip { running += 1; counted = trip }
+        guard running >= Self.wavesRunning else { return false }
+        if let asked = asked, asked.kept == kept, abs(wave - asked.wave) < Self.notAgainWithin { return false }
+        asked = (wave, kept)
+        running = 0
+        return true
+    }
+}
+
 final class ReadPipeline: @unchecked Sendable {
     let waveLane = Lane("wave info reader")
     let statsLane = Lane("stats reader")
@@ -255,6 +286,9 @@ final class ReadPipeline: @unchecked Sendable {
     private let frameWanted = Atomic<Int>(-1)
     /// When it asks. Only the Wave Info lane touches it.
     private var secondLooks = SecondLooks()
+    /// The battle whose list of perks the Wave Info lane wants read again, or -1 (`BossMisfits`).
+    private let perkListWanted = Atomic<Int>(-1)
+    private var bossMisfits = BossMisfits()
 
     /// Screenshots handed over and not yet read.
     var behind: Int { waveLane.waiting + statsLane.waiting }
@@ -315,6 +349,13 @@ final class ReadPipeline: @unchecked Sendable {
     func wantsAnotherFrame(of trip: Int) -> Bool {
         frameWanted.compareExchange(expected: trip, desired: -1, ordering: .relaxed).exchanged
     }
+
+    /// Whether the Wave Info lane has asked for this battle's list of perks to be read again.
+    /// Asking clears the request; one left over from another battle is cleared and not answered.
+    func wantsPerkList(in battle: Int) -> Bool {
+        perkListWanted.exchange(-1, ordering: .relaxed) == battle
+    }
+    func askForPerkList(of battle: Int) { perkListWanted.store(battle, ordering: .relaxed) }
 
     /// The driver is leaving STATS for WAVE INFO, and is back. The time away goes into the wave's row.
     func visitBegins(_ trip: Int) { writer.async { visitBegan(trip) } }
@@ -409,6 +450,13 @@ final class ReadPipeline: @unchecked Sendable {
                 print(timePrefix(job.capturedAt) + warning("WAVE INFO has not read completely for \(SecondLooks.incompleteAtMost) waves running: it is not looked at again until a wave reads completely. A wave that turns during such a look loses its STATS count."))
             }
             if reading.panelOpen, !reading.complete, ask { frameWanted.store(trip, ordering: .relaxed) }
+            // The Boss's health alone does not fit, two waves running: the perk's figure has moved
+            // (a lab finished), and the driver reads the list again (`watchPerkBar`).
+            if let wave = reading.panelWave, !job.context.tournament,
+               bossMisfits.read(trip: trip, battle: job.battle, wave: wave, misfits: reading.bossAloneMisfits, complete: reading.complete,
+                                kept: bossPerkKept.withLock({ $0 })) {
+                askForPerkList(of: job.battle)
+            }
         }
         let read = reading
         writer.async { recordOncePerWave(read, capturedAt: job.capturedAt, path: job.path, trip: job.trip, image: job.image, readerSeconds: readerSeconds,

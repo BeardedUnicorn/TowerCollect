@@ -156,3 +156,46 @@ extension SharedStateTests {
         do { let asked = looks.read(trip: 6, battle: 2, complete: false); #expect(asked) }
     }
 }
+
+@Suite struct BossMisfitsTests {
+    /// Waves 4753 and 4755 of 2026-12-25 05:07: the second asks, and the 35 after it do not.
+    @Test func twoWavesRunningWithTheBossAloneAmissAskForTheListOnce() {
+        var misfits = BossMisfits()
+        do { let asked = misfits.read(trip: 1, battle: 2, wave: 4753, misfits: true, complete: false, kept: 0.272); #expect(!asked) }
+        // The same wave looked at again is one wave.
+        do { let asked = misfits.read(trip: 1, battle: 2, wave: 4753, misfits: true, complete: false, kept: 0.272); #expect(!asked) }
+        do { let asked = misfits.read(trip: 2, battle: 2, wave: 4755, misfits: true, complete: false, kept: 0.272); #expect(asked) }
+        for trip in 3...37 {
+            let asked = misfits.read(trip: trip, battle: 2, wave: 4755 + trip, misfits: true, complete: false, kept: 0.272)
+            #expect(!asked, "trip \(trip)")
+        }
+    }
+
+    @Test func aCompleteReadingBetweenThemIsNoRun() {
+        var misfits = BossMisfits()
+        _ = misfits.read(trip: 1, battle: 1, wave: 100, misfits: true, complete: false, kept: 0.272)
+        _ = misfits.read(trip: 2, battle: 1, wave: 101, misfits: false, complete: true, kept: 0.272)
+        do { let asked = misfits.read(trip: 3, battle: 1, wave: 102, misfits: true, complete: false, kept: 0.272); #expect(!asked) }
+        // Incomplete for something else: neither a misfit nor the end of a run of them.
+        do { let asked = misfits.read(trip: 4, battle: 1, wave: 103, misfits: false, complete: false, kept: 0.272); #expect(!asked) }
+        do { let asked = misfits.read(trip: 5, battle: 1, wave: 104, misfits: true, complete: false, kept: 0.272); #expect(asked) }
+    }
+
+    /// A list that came back with the same figure is not asked for again at once; one with another
+    /// figure, a hundred waves on, or another battle, is.
+    @Test func theListIsAskedForAgainOnlyOnceSomethingHasChanged() {
+        // Two waves more with the Boss amiss: whether either asked. (A run that has not been answered goes on.)
+        func asks(wave: Int, kept: Double?, battle: Int = 1, after first: inout BossMisfits) -> Bool {
+            let one = first.read(trip: wave, battle: battle, wave: wave, misfits: true, complete: false, kept: kept)
+            let other = first.read(trip: wave + 1, battle: battle, wave: wave + 1, misfits: true, complete: false, kept: kept)
+            return one || other
+        }
+        var misfits = BossMisfits()
+        do { let asked = asks(wave: 500, kept: 0.272, after: &misfits); #expect(asked) }
+        do { let asked = asks(wave: 510, kept: 0.272, after: &misfits); #expect(!asked) }
+        do { let asked = asks(wave: 520, kept: 0.269, after: &misfits); #expect(asked) }
+        do { let asked = asks(wave: 560, kept: 0.269, after: &misfits); #expect(!asked) }
+        do { let asked = asks(wave: 640, kept: 0.269, after: &misfits); #expect(asked) }
+        do { let asked = asks(wave: 10, kept: 0.269, battle: 2, after: &misfits); #expect(asked) }
+    }
+}

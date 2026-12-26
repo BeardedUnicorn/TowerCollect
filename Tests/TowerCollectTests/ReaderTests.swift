@@ -265,6 +265,33 @@ func waveFifteenTwentyOne() -> Reading {
         #expect(!reading.cellsAgree(bossHealthKept: 1 - 0.724))
     }
 
+    /// Wave 4753 of 2026-12-25 05:07, eight seconds after the Improve Trade-off Perks lab went from
+    /// level 8 to 9: the list had said "Boss health -72.8%" and the Boss was now 42.97 times Basic,
+    /// which is 160 x 0.2685. The panel is right, and the Boss alone does not fit.
+    @Test func aBossThatNoLongerFitsItsPerkIsTheReadingsOnlyMisfit() {
+        var reading = Reading()
+        reading.tier = 7
+        reading.panelWave = 4753
+        (reading.activeEnemies, reading.spawnRate, reading.attackSkips, reading.healthSkips) = (28, 49, 1313, 1305)
+        reading.enemies = [
+            "Basic": ["36%", "12.35Q", "174.68B", "5.15", "1.84"], "Fast": ["21%", "12.35Q", "174.68B", "20.08", "1.84"],
+            "Tank": ["20%", "61.76Q", "174.68B", "3.09", "8.94"], "Ranged": ["19%", "12.35Q", "524.06B", "6.18", "1.84"],
+            "Boss": ["0%", "530.64Q", "174.68B", "3.09", "22.79"], "Protector": ["4%", "7.41Q", "174.68B", "2.06", "3.68"],
+            "Vampire": ["33%", "24.70Q", "174.68B", "2.06", "350.60"], "Scatter": ["33%", "24.70Q", "87.34B", "3.09", "350.60"],
+            "Ray": ["33%", "12.35Q", "349.37B", "2.06", "876.50"], "Saboteur": ["0%", "247.04Q", "0.00", "10.82", "1753.00"],
+            "Commander": ["0%", "247.04Q", "0.00", "1.03", "1753.00"], "Overcharge": ["0%", "247.04Q", "469.93", "1.03", "1753.00"],
+        ]
+        let before = bossHealthKept(in: ["Boss health - 72.8%, but boss speed +50%"]), after = bossHealthKept(in: ["Boss health - 73.1%, but boss speed +50%"])
+        #expect(!reading.complete(bossHealthKept: before))
+        #expect(reading.bossAloneMisfits(bossHealthKept: before))
+        // By the figure the list gave six minutes later, it is complete and no misfit.
+        #expect(reading.complete(bossHealthKept: after))
+        #expect(!reading.bossAloneMisfits(bossHealthKept: after))
+        // A reading wrong somewhere else as well is not the Boss's alone.
+        reading.enemies["Tank"]![1] = "61.26Q"
+        #expect(!reading.bossAloneMisfits(bossHealthKept: before))
+    }
+
     /// In 14 rows of 2026-12-14 to 2026-12-20 the bar read 777 at wave 414 and 8862 at wave 2911.
     @Test func aBarWaveFarFromThePanelsIsNotTaken() {
         var reading = waveThree()

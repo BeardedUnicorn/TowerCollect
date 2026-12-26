@@ -449,6 +449,9 @@ on it. A minute of nothing known still ends the run, as before.
 - **Every reading incomplete after a perk:** the Boss health perk changes the Boss's share of Basic's health, and its
   figure is read from the list of perks. Since 2026-12-22 a list read without that row does not take the figure
   away (a perk never leaves a battle), and the share is held to what the written figures can stand for, not to 1%.
+  The figure itself can move in a battle: a level of the Improve Trade-off Perks lab that finishes raises the perks the
+  battle holds at once. Since 2026-12-25, when two waves running read complete but for the Boss's health, the list of
+  perks is read again (the film of it, as after a perk; not again within a hundred waves unless the figure has changed).
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **A panel with no skip counters.** A Dissonant run without Utility (game build 1326, 2026-12-17)
   showed no Enemy Attack Level Skip or Enemy Health Level Skip row in WAVE INFO's footer. Since

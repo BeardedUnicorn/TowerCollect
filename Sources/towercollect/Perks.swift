@@ -651,6 +651,15 @@ func perkCatalog() -> PerkCatalog {
     return driver.perks.catalog ?? PerkCatalog(perks: [])
 }
 
+/// The Wave Info lane's word that the Boss's health no longer fits the Boss health perk as the
+/// list last gave it (`BossMisfits`): the list is made due, to be read as it is after a perk. It
+/// is the same film of the list, and nothing else is tapped for it. Since 2026-12-25.
+func answerPerkListRequest() {
+    guard pipeline.wantsPerkList(in: driver.battles), options.perkList, !driver.perks.listGivenUp, !driver.perks.listDue else { return }
+    driver.perks.listDue = true
+    print(timePrefix(stamp()) + paint("✦ The Boss's health on WAVE INFO no longer fits the Boss health perk as it was listed: the list of perks is read again.", .bold, .cyan))
+}
+
 /// A new wave's STATS screenshot (or the one after, when a new number waits to be seen twice):
 /// reads the bar behind the modal, and records the perk when its second number has moved.
 func watchPerkBar(in image: CGImage) {
@@ -658,6 +667,7 @@ func watchPerkBar(in image: CGImage) {
     let words = perkBarWords(in: image)
     // A tournament has no perks: the bar is its heat (Tournament.swift).
     if driver.tournament.isTournament { watchHeatBar(words, wave: wave); return }
+    answerPerkListRequest()
     if perkWaiting(in: words) {
         // With Auto Pick Perks off: the perk waits for the player (see `offerPerkChoice`).
         driver.perks.choiceDue = true
