@@ -274,6 +274,51 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
     }
 }
 
+/// Ten and a hundred levels a tap: how many a tap is for, and how what it bought is counted.
+@Suite struct BuyStepTests {
+    private let damage = sdkTable.named("Damage")!
+
+    @Test func manyLevelsAreBoughtByTheHundredThenTheTenThenTheOne() {
+        #expect([0, 1, 29, 30, 199, 200, 5000].map(buyStep) == [1, 1, 1, 10, 10, 100, 100])
+        #expect(tapsToBuy(29, steps: true) == (29, 0))
+        #expect(tapsToBuy(345, steps: true) == (3 + 4 + 5, 3))
+        #expect(tapsToBuy(1000, steps: true) == (10, 2))
+        #expect(tapsToBuy(345, steps: false) == (345, 0))
+        // Never more levels than are wanted, whatever is left of them.
+        for levels in 0...1200 { #expect(buyStep(levels) <= max(1, levels)) }
+    }
+
+    @Test func aCardsPriceAtAHundredSaysWhereTheStatStandsAndHowManyTapsBought() throws {
+        // Two neighbouring levels x1 writes the same: the price of ten tells them apart.
+        let row = try #require((1000..<3000).first { shownCash(damage.prices[$0]) == shownCash(damage.prices[$0 + 1]) && damage.prices[$0] > 1e6 })
+        let single = shownCash(damage.prices[row]), ten = shownCash(damage.cost(gained: row + 1, levels: 10)!)
+        #expect(gainedAtStep(ten, damage, counted: row, single: single, step: 10) == row + 1)
+        #expect(gainedAtStep(shownCash(damage.cost(gained: row, levels: 10)!), damage, counted: row, single: single, step: 10) == row)
+        // One level's price is not ten's, and a level x1 writes another way is not looked at.
+        #expect(gainedAtStep(single, damage, counted: row, single: single, step: 10) == nil)
+        #expect(gainedAtStep(shownCash(damage.cost(gained: row + 8, levels: 10)!), damage, counted: row, single: single, step: 10) == nil)
+        for bought in [0, 1, 7] {
+            let price = shownCash(damage.cost(gained: 500 + bought * 100, levels: 100)!)
+            #expect(tapsShowing(price, damage, from: 500, step: 100, sent: 7) == bought)
+        }
+        // Past the last whole hundred there is no such price.
+        #expect(tapsShowing(shownCash(damage.prices[5950]), damage, from: 5850, step: 100, sent: 1) == nil)
+    }
+
+    @Test func tapsForAHundredAreCountedWholeByTheCash() {
+        // $36.00B on hand: its last digit is $10M, more than one level's price, and less than a hundred's.
+        let cash = 36_000_000_000.0, start = 2000
+        var count = BuyCount(damage, start: start, cash: cash)
+        count.tapped(3, step: 100)
+        #expect(count.taps == 3 && count.sent == 300)
+        #expect(count.saw(gained: nil, cash: shownCash(cash - damage.cost(gained: start, levels: 200)!), step: 100) == 200)
+        #expect(count.byCash && count.levels == 200)
+        #expect(count.saw(gained: start + 300, cash: nil, step: 100) == 100)
+        // Never more than the taps were for.
+        #expect(count.saw(gained: start + 900, cash: nil, step: 100) == 0)
+    }
+}
+
 @Suite struct BuyCountTests {
     private let recovery = sdkTable.named("Max Recovery")!
     private let damage = sdkTable.named("Damage")!
@@ -946,7 +991,9 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         // Met at wave 1, it is asked for no more: one visit, and not one at each that follows.
         #expect(result.finished[key("Health")] == 1 && result.visits == 1)
         // The one visit stood the game still for its four seconds and some for the levels it bought.
-        #expect(result.paused > 4 && abs(visitPause(levels: 35) - 7.9) < 0.1)
+        #expect(result.paused > 4 && abs(visitPause(buys: [20, 15]) - 7.9) < 0.1)
+        // At x10 and x100 the same levels are far fewer taps: 1,000 levels at a level a tap were near two minutes.
+        #expect(visitPause(buys: [1000]) < 8)
     }
 
 }

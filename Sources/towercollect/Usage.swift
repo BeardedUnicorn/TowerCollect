@@ -215,14 +215,16 @@ any app. docs/driving.md has the whole of it.
                          tab it goes without, whatever is named here. Each stat's level
                          comes from the export the game rewrites every five minutes; when it is
                          rewritten and its cash buys something of the preset, the modal is
-                         closed, the game paused, and the levels bought at the x1 multiplier.
+                         closed, the game paused, and the levels bought: many of one stat at
+                         the x100 and x10 multipliers, the rest at x1.
                          Once at the set-up too, with the starting cash. And between exports:
                          the cash at the top left is read on every look, and when it buys some
                          level of the preset a visit is made (at most every --upgrade-every waves).
   --upgrade-every <n>    Visits by the cash at least n waves shown apart (default 3; and a
                          preset's "everyWaves" wave numbers apart; 0: only when the export is written).
   --upgrade-presets <path>  Another presets file than upgrade-presets.json.
-  --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300).
+  --upgrade-taps <n>     The taps one visit to the upgrade panel may make (default 300); at x10
+                         and x100 a tap is that many levels.
   --upgrades-plan [preset]  Print the levels the game's export gives, its age, every card
                          preset with the upgrade preset it is bought by, and what the preset
                          ("auto" when none is named) would buy now. Clicks nothing.

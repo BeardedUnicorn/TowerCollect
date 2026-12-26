@@ -6,6 +6,12 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-26
+
+- **[driving.md](driving.md), "Prices" and "A visit".** Until 2026-12-26 every level was bought at the x1 multiplier, a tap each and
+  at most 300 levels a visit, and `--upgrades-replay` counted a ninth of a second paused for each level. In
+  `out/2026-12-25T23-05-28` that was 7,935 taps for 7,906 levels, about 13 of the 28 minutes the game stood paused for buying.
+
 ## 2026-12-25
 
 - **[reading.md](reading.md), "Every reading incomplete after a perk".** Until 2026-12-25 the Boss health perk's figure was read

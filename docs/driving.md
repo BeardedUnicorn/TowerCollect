@@ -370,6 +370,19 @@ TheTowerSDK's npm package: `./capture` writes `in-run-upgrades.json` from it wit
 `in-run-upgrades.ts` (`pnpm upgrades` does the same by hand), which needs node and this folder's
 packages (`pnpm install`). The table is written again after each `pnpm install`.
 
+**Ten and a hundred levels a tap.** Since 2026-12-26 a buy of thirty levels or more is made at the panel's x10, and one of two
+hundred or more at x100 first; what is left, and every smaller buy, at x1. The price of a tap is those levels' prices together:
+the game gives no discount. A stat's level is always read at x1, before the first tap and after the last, and the panel is left at
+x1. A tap at x10 or x100 is sent only on a card that the look just taken shows at that multiplier and at the price the table has
+for that many levels, and only for levels the entry wants, the cash pays for with what is held kept, and the stat has left (at the
+least as many again after it, so that the card can still show its price). What it bought is counted in whole taps, by the price and
+the cash. When the multiplier or the price is not read as it should be the buy goes on at x1 (`stepRefused` on its `upgradeBought` line,
+and a picture, `upgrade-step-refused-<time>.png`); after three such buys in a row, or at once when taps bought what they should
+not have, the rest of the battle is bought for at x1, and the log says so. An `upgradeBought` line made so has `steps` (`["x100", "x10"]`)
+and `levelsBySteps`; its `taps` are then fewer than its `levels`. The game's Max is not used: it spends all the cash, with what is held.
+Why: at x1 the taps were 13 of the 28 minutes the farm of 2026-12-25 23:05 stood paused for 7,906 levels. Tried on a painted
+panel in the tests; not yet on the game, and how long the multiplier takes to change there has not been timed.
+
 **The level is checked before every buy.** The plan is made from the levels the tool believes: the
 export's, which can be five minutes old, with what the tool has bought since. Levels bought by hand,
 or by an earlier run of the tool (`./capture` starts it again after a crash, part way through the
@@ -408,7 +421,7 @@ the preset, the game is paused from home (so no wave goes by unread), the multip
 in the margin left of the cards). Taps come in bursts, and after each the card is read again: the
 levels bought are how far its price has moved on. Far into a battle one more level does not move
 the price as it is written (two neighbouring levels are both "$1.31M"), so the cash is read too:
-what it fell by says how many levels a burst bought. At most `--upgrade-taps` (300) taps a visit, so
+what it fell by says how many levels a burst bought. At most `--upgrade-taps` (300) taps a visit (a tap at x100 is one), so
 the game is not held paused for long; what is left waits for the next. Then the game's speed is
 set again and the tool is back home on the battle screen. A battle caught at its start, or begun by RETRY, also
 buys once at the set-up with its starting cash. `events.jsonl` has an `upgradeVisit` line for each
@@ -427,7 +440,8 @@ before, or missed because the tab could not be read, is looked for again at the 
 given up after three misses in a row. Nothing is bought on a visit whose pause
 could not be read back: with the game running, cash and levels move under the count.
 
-**How far apart.** Each visit holds the game paused for some four seconds and a ninth for each level, and
+**How far apart.** Each visit holds the game paused for some four seconds and a ninth for each tap (a level each until
+2026-12-26; the figures here are from before), and
 a farm earns nothing meanwhile: 6 to 7% of the Tier 7 farms of 2026-12-14 and 17, and 20% of the Dissonant runs of the
 night of 2026-12-15. `--upgrades-replay` says how many visits a preset makes of a kept run and about how long the game
 would stand for them (since 2026-12-17), so `"everyWaves"` can be chosen by it. On those two farms visits every 30 waves

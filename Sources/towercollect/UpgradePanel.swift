@@ -12,7 +12,8 @@ import Foundation
 // two to a row in the tab's own order, and four icon tabs along the bottom (attack, defense,
 // utility, ultimate weapons). A card is a name on the left and a button on the right: the stat's
 // value over the price of what a tap buys, or a dimmed "Max". On the Max multiplier an "xN" over
-// the button says how many levels a tap buys; the tool works at x1, where the price is one level's.
+// the button says how many levels a tap buys. The tool reads levels at x1, where the price is one
+// level's, and buys many at x10 and x100 (`buyBySteps`), where it is that many levels' together.
 // Only two and a half rows show: the list scrolls.
 //
 // The multiplier button does not step: a tap opens a row of choices over the heading ("Max",
@@ -245,6 +246,11 @@ final class UpgradeState: @unchecked Sendable {
     /// since (`CardMiss`).
     var cardsFound: Set<UpgradeKey> = []
     var cardMisses: [UpgradeKey: Int] = [:]
+    /// Buys in a row that could not be made at x10 or x100 (`StepsBought.refused`), and whether the
+    /// battle is bought for at x1 alone from here on.
+    private(set) var stepRefusals = 0
+    private(set) var stepsOff = false
+    static let mostStepRefusals = 3
     /// The entry the last plan stopped at for want of cash, as it is said ("Damage, 132 more for $154.64M").
     var waiting: String? = nil
     /// What the tool has bought this run, by name.
@@ -351,11 +357,20 @@ final class UpgradeState: @unchecked Sendable {
         unavailable = []
         cardsFound = []
         cardMisses = [:]
+        (stepRefusals, stepsOff) = (0, false)
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
         turns = BracketTurns()
         choose(from: export)
+    }
+
+    /// How a buy at x10 or x100 went. One whose taps did what they should not have ends them for the battle at
+    /// once; one that was never begun (the multiplier or the price not read as it should be) is tried again at
+    /// the next buy, and ends them after three in a row, as one misread price says little.
+    func stepsWent(refused: Bool, taps wrong: Bool) {
+        stepRefusals = refused ? stepRefusals + 1 : 0
+        if wrong || stepRefusals >= Self.mostStepRefusals { stepsOff = true }
     }
 
     /// A new battle: the levels start again from the workshop's. `kind` is what the tool started,
@@ -370,6 +385,7 @@ final class UpgradeState: @unchecked Sendable {
         unavailable = []
         cardsFound = []
         cardMisses = [:]
+        (stepRefusals, stepsOff) = (0, false)
         lastVisitWave = nil
         lastVisitTrip = nil
         infoRead = []
@@ -548,15 +564,21 @@ func showUpgradeTab(_ tab: UpgradeTab) -> (look: Look, panel: UpgradePanelView)?
     return nil
 }
 
-/// Sets the multiplier to x1: its button opens the row of choices, and x1 is picked there.
-func multiplierToX1() -> (look: Look, panel: UpgradePanelView)? {
-    for _ in 0..<6 where !stopRequested {
+/// Sets the multiplier to x1, where levels are read and bought one by one.
+func multiplierToX1() -> (look: Look, panel: UpgradePanelView)? { setPanelMultiplier("x1") }
+
+/// Sets the multiplier of the tab showing: its button opens the row of choices, and `label` ("x1",
+/// "x10", "x100") is picked there. `evenStopping`: with a stop asked for too, to leave the panel at x1.
+func setPanelMultiplier(_ label: String, evenStopping: Bool = false) -> (look: Look, panel: UpgradePanelView)? {
+    guard let across = multiplierChoiceAcross[label] else { return nil }
+    let clock = TimedScope("upgrade: the multiplier set"); defer { clock.end() }
+    for _ in 0..<6 where evenStopping || !stopRequested {
         guard let now = panelLook() else { pause(0.3); continue }
         if let choices = now.panel.choices, let down = now.panel.headingDown {
-            tapUntilChanged(pointIn(now.look.window, fx: choices["x1"] ?? multiplierChoiceAcross["x1"]!, fy: down), region: panelHeadingRegion(now.panel), label: "x1 picked", in: now.look.window, purpose: .panel)
+            tapUntilChanged(pointIn(now.look.window, fx: choices[label] ?? across, fy: down), region: panelHeadingRegion(now.panel), label: "the multiplier picked", in: now.look.window, purpose: .panel)
             continue
         }
-        if now.panel.multiplier == "x1" { return now }
+        if now.panel.multiplier == label { return now }
         guard let at = now.panel.multiplierAt else { return nil }
         tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices opened", in: now.look.window, purpose: .panel)
     }
@@ -751,9 +773,129 @@ struct BuyResult {
     /// buy's last is the next one's first: no look is made for the cash alone.
     var cashBefore: Double? = nil
     var cashAfter: Double? = nil
+    /// The multipliers the buy was made at beside x1 ("x100", "x10"), the levels they bought, and why
+    /// it was not made at one that was tried.
+    var steps: [String] = []
+    var levelsBySteps = 0
+    var stepRefused: String? = nil
 }
 
-/// Buys what is still wanted of one planned buy at x1. Before any tap the stat's level is checked.
+/// What the part of a buy made at x10 and x100 came to (`buyBySteps`).
+struct StepsBought {
+    /// The multipliers tapped at.
+    var steps: [String] = []
+    /// Why no more was bought at a multiplier that was tried.
+    var refused: String? = nil
+    /// Taps went out and what they bought could not be told on the spot: the x1 price says.
+    var unsettled = false
+    /// The multiplier was changed, and is x1 again.
+    var changed = false
+    var backAtX1 = true
+}
+
+/// The stat's card on a look made now at x`step`, its price read: three tries. Nil when the look does not
+/// itself say that tab and that multiplier. The card is never searched for here, as `cardAgain` does:
+/// a search brings the tab back at x1 (`showUpgradeTab`), and a tap there is another number of levels.
+private func cardAtStep(_ info: UpgradeInfo, step: Int, table: UpgradeTable) -> (look: Look, card: UpgradeCard)? {
+    for attempt in 0..<3 where !stopRequested {
+        if attempt > 0 { pause(0.3) }
+        guard let now = panelLook(), now.panel.tab == info.key.tab, now.panel.multiplier == "x\(step)" else { continue }
+        if let card = now.panel.cards.first(where: { cardUpgrade($0, tab: info.key.tab, table: table)?.key == info.key }), card.price != nil || card.maxed { return (now.look, card) }
+        // (A card the cash no longer pays for is greyed, and read off the whole window: `cardAgain`.)
+        if attempt == 0, let whole = cardInWholeLook(info, table: table, tab: info.key.tab), whole.look.upgradePanel.multiplier == "x\(step)",
+           whole.card.price != nil || whole.card.maxed { return whole }
+    }
+    return nil
+}
+
+/// Buys the tens and hundreds of a buy at x100 and x10, and sets the panel to x1 again, on every way
+/// out. What is left (under thirty levels, or all of it when a multiplier could not be used) is the
+/// caller's to buy at x1. `card` is the stat's at x1, its level already checked.
+///
+/// A tap is sent only on a card that a look has just shown at that multiplier, at the price the table has
+/// for that many levels from where the stat stands; and only for levels that are still wanted, that the
+/// cash pays for with `held` kept, and that the stat has left. So what the game does with a tap at x100
+/// that the cash or the stat's last level does not cover is never put to the test. After each burst the
+/// levels are counted in whole taps, by the price the card shows then, and by the cash where the price
+/// does not say. A count that is not settled that way ends the steps, and the x1 price settles it.
+private func buyBySteps(_ info: UpgradeInfo, card single: UpgradeCard, state: UpgradeState, tally: inout BuyCount, wanted: inout Int, taps: inout Int,
+                        cashLeft: inout Double?, held: Double, allowance: Double) -> StepsBought {
+    var out = StepsBought()
+    /// The levels that may be bought now.
+    func fits() -> Int {
+        levelsWithinReserve(info, gained: tally.start + tally.levels, wanted: min(wanted - tally.levels, info.maxLevel - state.levels.level(info.key)),
+                            cash: cashLeft, held: held, allowance: allowance - tally.cost)
+    }
+    var last = Int.max
+    steps: while !stopRequested, !out.unsettled, out.refused == nil, taps > 0, cashLeft != nil, let price = single.price {
+        let step = buyStep(fits())
+        guard step > 1, step < last else { break }
+        last = step
+        out.changed = true
+        guard setPanelMultiplier("x\(step)") != nil, let first = cardAtStep(info, step: step, table: state.table) else {
+            if !stopRequested { out.refused = "its card was not seen at x\(step)" }
+            break
+        }
+        // Where the stat stands: as counted, or, before anything is bought, a neighbour that x1 writes the same.
+        let counted = tally.start + tally.levels
+        guard let shown = first.card.price, let gained = tally.sent == 0 ? gainedAtStep(shown, info, counted: counted, single: price, step: step)
+                : showsPrice(shown, info, gained: counted, step: step) ? counted : nil else {
+            out.refused = "its price at x\(step), " + (first.card.price.map { "$\(abbreviated($0))" } ?? "Max") + ", is not that of \(step) levels"
+            break
+        }
+        if gained > counted {
+            state.levels.saw(info.key, gained: gained)
+            wanted -= gained - counted
+            tally = BuyCount(info, start: gained, cash: tally.cashAtStart)
+        }
+        var (seen, card) = first
+        var burstSize = 1, misses = 0
+        while !stopRequested {
+            // As many levels again are left to the stat after the last tap: with fewer, what the card writes at
+            // this multiplier is not known, and the tap could not be counted by it. The next one down has those.
+            let room = info.maxLevel - state.levels.level(info.key) - step
+            let size = min(burstSize, min(fits(), room) / step, taps)
+            guard size > 0 else { break }
+            let row = tally.start + tally.levels
+            let cost = info.cost(gained: row, levels: size * step) ?? 0
+            let cardRegion = CGRect(x: max(0, card.across - 0.15), y: max(0, 1 - card.down - 0.05), width: 0.3, height: 0.1)
+            burst(pointIn(seen.window, fx: card.across, fy: card.down), count: size, purpose: .upgrade)
+            taps -= size
+            tally.tapped(size, step: step)
+            if out.steps.last != "x\(step)" { out.steps.append("x\(step)") }
+            _ = waitUntilStill("the card after a burst", region: cardRegion, frames: 3, deadline: 0.3, in: seen.window)
+            let after = cardAtStep(info, step: step, table: state.table)
+            let cash = after?.look.upgradePanel.cash
+            let bought = after?.card.price.flatMap { tapsShowing($0, info, from: row, step: step, sent: size) }
+            let got = tally.saw(gained: bought.map { row + $0 * step }, cash: cash, step: step)
+            if got > 0 { state.levels.bought(info.key, levels: got, at: Date()) }
+            cashLeft = cash ?? cashLeft.map { $0 - cost }
+            guard let after = after, bought != nil || got == size * step else {
+                out.unsettled = true
+                break steps
+            }
+            (seen, card) = after
+            // Every tap counted, and by the cash alone: the price did not say where the stat stands, so the next
+            // tap has nothing to be held to.
+            guard bought != nil else { break }
+            if got > 0 {
+                (misses, burstSize) = (0, 10)
+            } else {
+                misses += 1
+                burstSize = 1
+                if misses >= 2 {
+                    out.refused = "a tap at x\(step) bought nothing"
+                    break
+                }
+            }
+        }
+    }
+    if out.refused != nil, !outDir.isEmpty, let shot = look() { keepPicture(shot.image, to: "\(outDir)/upgrade-step-refused-\(captureStamp().name).png") }
+    if out.changed { out.backAtX1 = setPanelMultiplier("x1", evenStopping: true) != nil }
+    return out
+}
+
+/// Buys what is still wanted of one planned buy. Before any tap the stat's level is checked.
 /// With `checkInfo` (the first buy of a stat in a visit) its card's info pop-up is opened by a tap
 /// on its name, and the level it says ("Current Level 2009") is the stat's: it is logged with the
 /// wave, and the pop-up closed before anything is bought. Otherwise, or when the pop-up does not
@@ -762,6 +904,9 @@ struct BuyResult {
 /// the levels still short of the buy's aim are bought (`levelsStillWanted`); a card whose price
 /// cannot be read, or (with no level from its info) is no price the table has near the level, is
 /// not bought at all.
+///
+/// Thirty levels and more are bought at x10 and x100 first (`buyBySteps`, since 2026-12-26), and the
+/// rest at x1.
 ///
 /// Taps come in bursts (one first, then up to ten), and after each the card is read again: the
 /// levels bought are how far its price has moved on in the table from where the buy began (or
@@ -850,7 +995,7 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
     }
     let levelNow = state.levels.level(info.key)
     result.levelBefore = levelNow
-    let wanted = levelsStillWanted(buy, levelNow: levelNow)
+    var wanted = levelsStillWanted(buy, levelNow: levelNow)
     guard wanted > 0 else {
         result.alreadyThere = true
         result.note = "its \(result.levelByInfo == nil ? "card" : "info") says level \(levelNow): already at the \(buy.aim) this buy was for"
@@ -882,14 +1027,54 @@ func buyLevels(_ info: UpgradeInfo, buy: PlannedBuy, state: UpgradeState, taps: 
         return result
     }
     /// Takes a look's count into the levels and the result. Gives the levels newly counted.
-    func counted(gained: Int?, cash: Double?) -> Int {
-        let got = tally.saw(gained: gained, cash: cash)
+    func counted(gained: Int?, cash: Double?, step: Int = 1) -> Int {
+        let got = tally.saw(gained: gained, cash: cash, step: step)
         if got > 0 { state.levels.bought(info.key, levels: got, at: Date()) }
         result.levels = tally.levels
         result.cost = tally.cost
         result.taps = tally.taps
         if tally.levels > 0 { result.countedBy = tally.byCash ? "cash" : "price" }
         return got
+    }
+    if !state.stepsOff, cashAtStart != nil, buyStep(fits()) > 1 {
+        let bought = buyBySteps(info, card: card, state: state, tally: &tally, wanted: &wanted, taps: &taps, cashLeft: &cashLeft, held: held, allowance: allowance)
+        _ = counted(gained: nil, cash: nil)
+        result.steps = bought.steps
+        result.stepRefused = bought.refused
+        if cashLeft != nil, !bought.steps.isEmpty { result.cashAfter = cashLeft }
+        var wrong = false
+        if bought.changed {
+            // At x1 again: the card's price says where the stat stands, whatever was counted on the way.
+            let back = bought.backAtX1 ? cardAgain(info, table: state.table) : nil
+            if let (look, again) = back {
+                let before = tally.levels
+                (seen, card) = (look, again)
+                result.priceAfter = again.price
+                let cash = look.upgradePanel.cash
+                if let cash = cash { (cashLeft, result.cashAfter) = (cash, cash) }
+                if bought.unsettled {
+                    // A tap was for ten levels at the least, so the stat stands whole tens on, or the taps did
+                    // something else: then it is looked for as far on as they could have taken it, and the
+                    // multiplier is not trusted again this battle. (Taps the game missed are whole tens too.)
+                    let from = tally.start + before, most = tally.sent - before
+                    let tens = again.price.flatMap { price in stride(from: 0, through: most, by: 10).first { showsPrice(price, info, gained: from + $0, step: 1) } }
+                    let now = again.maxed ? info.maxLevel - state.levels.workshopLevel(info.key)
+                        : tens.map { from + $0 } ?? again.price.flatMap { gainedShowing($0, info, from: from, within: most + 10) }
+                    wrong = !again.maxed && again.price != nil && tens == nil
+                    _ = counted(gained: now, cash: wrong ? nil : cash, step: 10)
+                }
+            }
+            if back == nil || (bought.unsettled && card.price == nil && !card.maxed) {
+                state.stepsWent(refused: true, taps: bought.unsettled)
+                result.levelsBySteps = tally.levels
+                result.note = stopRequested ? "the run was stopped after \(tally.taps) tap\(tally.taps == 1 ? "" : "s")"
+                    : bought.backAtX1 ? "its card could not be read at x1 after the taps at \(bought.steps.joined(separator: " and "))" : "the multiplier would not go back to x1"
+                return result
+            }
+        }
+        result.levelsBySteps = tally.levels
+        state.stepsWent(refused: bought.refused != nil, taps: wrong)
+        if state.stepsOff { say(warning("Upgrades are bought at x1 for the rest of this battle: " + (bought.refused ?? "\(info.name)'s taps did not buy what they should have") + ".")) }
     }
     while tally.levels < wanted, taps > 0, !stopRequested, !card.maxed {
         let fit = fits()
@@ -986,7 +1171,7 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
     // The cash the panel showed last: the game is paused, so what one buy leaves is what the next has.
     var cashKnown: Double? = now.panel.cash
     let kind = state.kind
-    let buys = visitOrder(plan.buys, startingOn: now.panel.tab, taps: taps)
+    let buys = visitOrder(plan.buys, startingOn: now.panel.tab, taps: taps, steps: !state.stepsOff)
     for (place, buy) in buys.enumerated() where !stopRequested && taps > 0 {
         guard let info = state.table[buy.key] else { continue }
         // The kind of battle became known on the way (a tab read DISABLED): the plan was made by
@@ -1017,6 +1202,8 @@ func buyPlanned(_ state: UpgradeState, wave: Int) -> (levels: Int, cost: Double,
         if let price = result.priceAfter { line["priceAfter"] = price }
         if let price = result.priceAfterRefused { line["priceAfterRefused"] = price }
         if let by = result.countedBy { line["countedBy"] = by }
+        if !result.steps.isEmpty { (line["steps"], line["levelsBySteps"]) = (result.steps, result.levelsBySteps) }
+        if let why = result.stepRefused { line["stepRefused"] = why }
         if let note = result.note { line["note"] = note }
         line["aim"] = buy.aim
         line["held"] = plan.held
@@ -1140,8 +1327,9 @@ func buyDuringRun(_ state: UpgradeState, why: String, ifAffordable: Bool = false
 /// so the cash the plan was made with pays for them in any order. When the taps a visit may send
 /// (`--upgrade-taps`) would not cover the plan, it is kept in the preset's order: the taps go to
 /// what the preset puts first. Buys of one stat keep their order (a lower aim first).
-func visitOrder(_ buys: [PlannedBuy], startingOn tab: UpgradeTab?, taps: Int) -> [PlannedBuy] {
-    guard buys.reduce(0, { $0 + $1.levels }) <= taps else { return buys }
+/// `steps`: many levels are bought at x10 and x100, in fewer taps (`tapsToBuy`).
+func visitOrder(_ buys: [PlannedBuy], startingOn tab: UpgradeTab?, taps: Int, steps: Bool = false) -> [PlannedBuy] {
+    guard buys.reduce(0, { $0 + tapsToBuy($1.levels, steps: steps).taps }) <= taps else { return buys }
     func rank(_ key: UpgradeKey) -> Int {
         let tabRank = key.tab == tab ? 0 : 1 + (UpgradeTab.allCases.firstIndex(of: key.tab) ?? 0)
         return tabRank * 10_000 + key.index

@@ -1,10 +1,110 @@
 // The one door between the tool and the game (GameIO.swift): a loop that works the game, run
 // against a run of screens a test gives, and held to what it taps. No game, and no waiting.
 
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
 @testable import towercollect
+
+/// The upgrade panel of a paused battle that sells Damage, for a test: the kept picture of the Attack tab
+/// with its cash, its multiplier and Damage's price painted over by what the test's game has now. The tool
+/// reads the picture as it reads the game's, so what is tried is the whole of a buy.
+private final class PanelGame: @unchecked Sendable {
+    let info: UpgradeInfo
+    var gained: Int
+    var cash: Double
+    var label = "x1"
+    var choosing = false
+    /// Levels bought by each tap on the card, and taps the game would not take at that multiplier.
+    var bought: [Int] = []
+    var refusedTaps = 0
+    /// A panel that stays at x1 whatever is picked; the price it writes at another multiplier than x1, as a share
+    /// of the right one; and what is done after a burst on the card.
+    var stuckAtX1 = false
+    var priceShare = 1.0
+    var afterBurst: ((PanelGame) -> Void)? = nil
+    private let base: CGImage
+    private var drawn: Look? = nil
+
+    init(_ info: UpgradeInfo, gained: Int, cash: Double) throws {
+        (self.info, self.gained, self.cash) = (info, gained, cash)
+        base = try #require(loadImage("\(testFixtures)/upgrade-panel-attack.png"))
+    }
+
+    var step: Int { Int(label.dropFirst()) ?? 1 }
+    private var price: Double? { info.cost(gained: gained, levels: step) }
+
+    func rule(_ tap: TapRecord?) -> Look {
+        if let tap = tap, let across = tap.across, let down = tap.down {
+            drawn = nil
+            if choosing, abs(down - 0.638) < 0.02 {
+                let places = multiplierChoiceAcross.merging([label: 0.826]) { first, _ in first }
+                let picked = places.min { abs($0.value - across) < abs($1.value - across) }!.key
+                if !stuckAtX1 { label = picked }
+                choosing = false
+            } else if abs(down - 0.638) < 0.02, across > 0.75 {
+                choosing = true
+            } else if abs(across - 0.397) < 0.05, abs(down - 0.745) < 0.03 {
+                for _ in 0..<tap.count {
+                    if let price = price, price <= cash { (cash, gained) = (cash - price, gained + step); bought.append(step) } else { refusedTaps += 1 }
+                }
+                afterBurst?(self)
+            }
+        }
+        if let drawn = drawn { return drawn }
+        let look = draw()
+        drawn = look
+        return look
+    }
+
+    private func draw() -> Look {
+        let width = base.width, height = base.height
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(base, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // Places in the picture's pixels, from its top left.
+        func paint(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) {
+            context.setFillColor(CGColor(red: red, green: green, blue: blue, alpha: 1))
+            context.fill(CGRect(x: x, y: CGFloat(height) - y - h, width: w, height: h))
+        }
+        func write(_ text: String, x: CGFloat, y: CGFloat, size: CGFloat, centred: Bool = true) {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: NSColor.white]))
+            let wide = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            context.textPosition = CGPoint(x: centred ? x - wide / 2 : x, y: CGFloat(height) - y - size * 0.36)
+            CTLineDraw(line, context)
+        }
+        func money(_ value: Double) -> String {
+            guard value >= 1000 else { return "$ \(Int(value))" }
+            let unit = Int(log10(value) / 3), cut = shownCash(value) / pow(1000, Double(unit))
+            return "$ " + String(format: "%.2f", cut) + ["", "K", "M", "B", "T"][unit]
+        }
+        func button(_ text: String, x: CGFloat) {
+            paint(x - 58, 1188, 116, 50, 0.04, 0.08, 0.18)
+            write(text, x: x, y: 1213, size: 32)
+        }
+        paint(20, 90, 215, 70, 0.08, 0.09, 0.12)
+        write(money(cash), x: 33, y: 125, size: 44, centred: false)
+        paint(405, 1397, 208, 40, 0.10, 0.11, 0.33)
+        write(gained >= info.maxLevel ? "Max" : price.map { money(step == 1 ? $0 : $0 * priceShare) } ?? "", x: 509, y: 1416, size: 34)
+        if choosing {
+            paint(0, 1166, 1284, 92, 0.29, 0.60, 0.77)
+            for (text, across) in multiplierChoiceAcross { button(text, x: CGFloat(across) * 1284) }
+        }
+        button(label, x: 1061)
+        let image = context.makeImage()!
+        return Look(window: GameWindow(id: 1, bounds: CGRect(x: 0, y: 0, width: 642, height: 951), pid: 1), image: image, words: recognise(image))
+    }
+
+    /// `levels` of Damage bought by the driver's own loop.
+    func buy(_ levels: Int, state: UpgradeState, taps: Int = 300, held: Double = 0) -> (result: BuyResult, taps: [TapRecord], left: Int) {
+        var left = taps
+        let buy = PlannedBuy(key: info.key, name: info.name, levels: levels, cost: info.cost(gained: gained, levels: levels) ?? .infinity,
+                             fromLevel: gained, fromGained: gained, aim: gained + levels)
+        let run = withScriptedGame(ScriptedGame(rule: { self.rule($0) })) { buyLevels(info, buy: buy, state: state, taps: &left, infoAllowed: false, held: held) }
+        return (run.result, run.taps.filter { $0.purpose == .upgrade }, left)
+    }
+}
 
 /// Words by their text and where their middle is (across, and UP from the bottom, as the
 /// recogniser gives them).
@@ -737,6 +837,88 @@ extension SharedStateTests {
         // With more cash held back than there is, no level fits: nothing is clicked on the card.
         let none = bought(taps: 3, held: 1e30)
         #expect(none.taps.filter { $0.purpose == .upgrade }.isEmpty && none.left == 3 && none.result.levels == 0)
+    }
+
+    // MARK: Buying by tens and hundreds
+
+    private func buying(_ body: (UpgradeInfo, UpgradeState) throws -> Void) throws {
+        recogniser.replace()
+        let was = options
+        defer { options = was; recogniser.replace() }
+        try body(try #require(damageTable.upgrades.first), UpgradeState(table: damageTable, presets: [:], asked: "auto", exportPath: nil))
+    }
+
+    @Test func manyLevelsAreBoughtByTheHundredAndTheTenAndCountedAsTheGameHasThem() throws {
+        try buying { info, state in
+            let game = try PanelGame(info, gained: 100, cash: 900e6)
+            let run = game.buy(345, state: state)
+            #expect(game.bought == [100, 100, 100, 10, 10, 10, 10, 1, 1, 1, 1, 1] && game.refusedTaps == 0)
+            #expect(run.result.levels == 345 && game.gained == 445 && state.levels.gained(info.key) == 445)
+            #expect(run.result.steps == ["x100", "x10"] && run.result.levelsBySteps == 340 && run.result.stepRefused == nil)
+            #expect(run.result.taps == 12 && run.left == 288 && run.result.cost == info.cost(gained: 100, levels: 345))
+            // What the record says is read at x1, where the panel is left.
+            #expect(game.label == "x1" && run.result.priceAfter == shownCash(info.prices[445]) && !state.stepsOff)
+        }
+    }
+
+    @Test func aHundredThatWouldTakeTheHeldCashIsNotTapped() throws {
+        try buying { info, state in
+            // The cash over what is held pays for 236 levels of the 400.
+            let held = 1e6, game = try PanelGame(info, gained: 100, cash: held + info.cost(gained: 100, levels: 236)! + 5_000)
+            let run = game.buy(400, state: state, held: held)
+            #expect(game.cash >= held && game.refusedTaps == 0)
+            #expect(run.result.levels == game.gained - 100 && (230...236).contains(run.result.levels) && run.result.steps == ["x100", "x10"])
+        }
+    }
+
+    @Test func aStatIsBoughtToItsLastLevelWithNoTapPastIt() throws {
+        try buying { info, state in
+            let game = try PanelGame(info, gained: 5745, cash: 990e9)
+            state.levels.saw(info.key, gained: 5745)
+            let run = game.buy(255, state: state)
+            // Each multiplier stops while the card can still show its price: 155 left, then 15.
+            #expect(game.bought == [100] + Array(repeating: 10, count: 14) + Array(repeating: 1, count: 15) && game.refusedTaps == 0)
+            #expect(run.result.levels == 255 && game.gained == info.maxLevel && run.result.stepRefused == nil && run.left == 270)
+        }
+    }
+
+    @Test func aVisitsTapsAreCountedWhateverTheMultiplier() throws {
+        try buying { info, state in
+            let game = try PanelGame(info, gained: 100, cash: 900e6)
+            let run = game.buy(345, state: state, taps: 5)
+            #expect(game.bought == [100, 100, 100, 10, 10] && run.left == 0 && run.result.levels == 320 && game.label == "x1")
+        }
+    }
+
+    @Test func aPanelThatDoesNotShowTheMultiplierOrItsPriceIsBoughtFromAtX1() throws {
+        try buying { info, state in
+            for wrong in [{ (game: PanelGame) in game.stuckAtX1 = true }, { $0.priceShare = 0.9 }] {
+                let fresh = UpgradeState(table: damageTable, presets: [:], asked: "auto", exportPath: nil)
+                let game = try PanelGame(info, gained: 100, cash: 900e6)
+                wrong(game)
+                let run = game.buy(32, state: fresh)
+                #expect(game.bought.allSatisfy { $0 == 1 } && run.result.levels == 32 && game.gained == 132)
+                #expect(run.result.steps.isEmpty && run.result.stepRefused != nil && !fresh.stepsOff && game.label == "x1")
+            }
+            // Three buys in a row that could not be made so: the battle's others are not tried.
+            for _ in 0..<3 { state.stepsWent(refused: true, taps: false) }
+            #expect(state.stepsOff)
+            state.newBattle()
+            #expect(!state.stepsOff)
+            state.stepsWent(refused: false, taps: true)
+            #expect(state.stepsOff)
+        }
+    }
+
+    @Test func aPanelThatGoesBackToX1InABuyIsNotCountedAsTenATap() throws {
+        try buying { info, state in
+            let game = try PanelGame(info, gained: 100, cash: 900e6)
+            var fell = false
+            game.afterBurst = { if !fell { (fell, $0.label) = (true, "x1") } }
+            let run = game.buy(45, state: state)
+            #expect(game.bought.first == 10 && game.bought.dropFirst().allSatisfy { $0 == 1 })
+            #expect(run.result.levels == game.gained - 100 && run.result.levels == 45 && state.levels.gained(info.key) == 145)
+        }
     }
 }
 }

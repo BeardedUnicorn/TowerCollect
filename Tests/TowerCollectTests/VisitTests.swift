@@ -52,6 +52,13 @@ import Testing
         #expect(visitOrder(plan, startingOn: .attack, taps: 300).map(\.name) == ["Interest", "Damage"])
     }
 
+    // At x10 and x100 the same two buys are four taps.
+    @Test func levelsBoughtByTheHundredAreCountedByTheirTaps() {
+        let plan = [buy(.utility, 2, "Interest", levels: 200), buy(.attack, 0, "Damage", levels: 200)]
+        #expect(visitOrder(plan, startingOn: .attack, taps: 300, steps: true).map(\.name) == ["Damage", "Interest"])
+        #expect(visitOrder(plan, startingOn: .attack, taps: 3, steps: true).map(\.name) == ["Interest", "Damage"])
+    }
+
     @Test func theOrderSpendsWhatThePlanDoes() {
         let plan = [buy(.attack, 4, "Range", levels: 7), buy(.defense, 0, "Health", levels: 11), buy(.attack, 0, "Damage", levels: 13)]
         let order = visitOrder(plan, startingOn: .utility, taps: 300)

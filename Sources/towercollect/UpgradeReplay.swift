@@ -81,10 +81,17 @@ struct ReplayResult: Sendable {
     var paused = 0.0
 }
 
-/// How long a visit that buys `levels` levels holds the game paused, in seconds: four to get there and
-/// back, and a ninth for each level. (From the 858 visits of the Tier 7 farms of 2026-12-14 and
-/// 2026-12-17: 4.3 s at two to five levels, 5.1 at 13, 7.8 at 35.)
-func visitPause(levels: Int) -> Double { 4 + Double(levels) / 9 }
+/// How long a visit holds the game paused, in seconds, by the levels of each buy it makes: four to get
+/// there and back, and a ninth for each tap. (From the 858 visits of the Tier 7 farms of 2026-12-14 and
+/// 2026-12-17, at a level a tap: 4.3 s at two to five levels, 5.1 at 13, 7.8 at 35.) Since 2026-12-26 many
+/// levels are bought at x10 and x100 (`buyStep`): fewer taps, and 0.6 s for each change of the
+/// multiplier, which is an estimate and has not been timed.
+func visitPause(buys: [Int]) -> Double {
+    buys.reduce(4.0) { seconds, levels in
+        let (taps, changes) = tapsToBuy(levels, steps: true)
+        return seconds + Double(taps) / 9 + 0.6 * Double(changes)
+    }
+}
 
 /// The waves a replay reports: a few on the way, and the last.
 func replayCheckpoints(lastWave: Int) -> [Int] {
@@ -166,7 +173,7 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
         if lastVisit.map({ wave - $0 >= every }) ?? true {
             let reserve = interestStat.flatMap { stat in table.interest.map { $0.reserve(level: run.workshopLevel(stat.key) + (gained[stat.key] ?? 0), labs: run.labs) } }
             let plan = planPurchases(preset, table: table, levels: levels, wave: wave, cash: cash, unavailable: table.keys(on: run.kind.disabledTab), interest: reserve, turns: turns)
-            var bought = 0
+            var bought: [Int] = []
             for buy in plan.buys {
                 guard let info = table[buy.key] else { continue }
                 // The card says the stat's level, free levels since the export and all.
@@ -181,14 +188,14 @@ func replayPreset(_ preset: UpgradePreset, run: ReplayRun, table: UpgradeTable, 
                 gained[buy.key, default: 0] += count
                 // (After the export of the same wave, as in a battle: at its very time they were taken to be in it.)
                 levels.bought(buy.key, levels: count, at: moment.addingTimeInterval(0.001))
-                bought += count
+                bought.append(count)
             }
             if !plan.buys.isEmpty {
                 lastVisit = wave
                 result.visits += 1
-                result.paused += visitPause(levels: bought)
+                result.paused += visitPause(buys: bought)
             }
-            if bought > 0 { turns = plan.turns }
+            if !bought.isEmpty { turns = plan.turns }
         }
         // A level of either skip is 0.05% of a chance, and the first is there at level 0.
         if let skip = healthSkip, run.eligible.contains(skip.key) || run.workshopLevel(skip.key) > 0 {

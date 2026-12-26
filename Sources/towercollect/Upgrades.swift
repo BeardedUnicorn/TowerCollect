@@ -263,14 +263,17 @@ func gainedShowing(_ price: Double, _ info: UpgradeInfo, from expected: Int, wit
 /// alone, a first tap there bought nothing, and the visit was given up with the cash unspent
 /// (2026-12-02: four visits of ten, each with $38M to $108M in hand, each having bought two
 /// levels it did not count). The cash is written the same way but falls by the whole price.
-func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAfter: Double, atMost: Int) -> Int {
+///
+/// `step`: the levels one tap buys (`buyStep`). Only whole taps are counted, so at x100 it is the
+/// price of a hundred levels that is held against the cash's last digit, and not one level's.
+func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAfter: Double, atMost: Int, step: Int = 1) -> Int {
     let spent = cashBefore - cashAfter
-    guard spent > 0, atMost > 0, let one = info.cost(gained: gained, levels: 1), one > 0 else { return 0 }
+    guard spent > 0, step > 0, atMost >= step, let one = info.cost(gained: gained, levels: step), one > 0 else { return 0 }
     // The cash's last written digit: a hundredth of its unit.
-    let step = pow(1000, floor(log10(max(cashBefore, 1)) / 3)) / 100
-    guard one >= 2 * step else { return 0 }
+    let digit = pow(1000, floor(log10(max(cashBefore, 1)) / 3)) / 100
+    guard one >= 2 * digit else { return 0 }
     var best = 0, miss = Double.infinity
-    for levels in 1...atMost {
+    for levels in stride(from: step, through: atMost, by: step) {
         guard let cost = info.cost(gained: gained, levels: levels) else { break }
         if abs(cost - spent) < miss {
             best = levels
@@ -278,6 +281,52 @@ func levelsPaidFor(_ info: UpgradeInfo, gained: Int, cashBefore: Double, cashAft
         }
     }
     return miss < one / 2 ? best : 0
+}
+
+// MARK: - Ten and a hundred levels a tap
+//
+// The panel's multiplier makes a tap buy 10 or 100 levels at the price of those levels together: there
+// is no discount (the wiki's "Buy multiplier"). It saves time only, and the game stands paused for all
+// of a buy: at x1 a level took about a tenth of a second (2,624 visits of 2026-12-20 to 12-26), 13 of the
+// 28 minutes paused in the farm of 2026-12-25 23:05, and the multiplier takes some time to change and to
+// change back. The game's "Max" is not used: it spends all the cash there is, the held cash with it.
+
+/// How many levels a tap should buy with `levels` still to buy: 100, 10 or 1. It is asked with levels that
+/// are wanted, that the cash pays for and that the stat has left, so a tap never buys past any of them.
+/// (Set by the taps saved against an estimated 0.6 s for each change of the multiplier.)
+func buyStep(_ levels: Int) -> Int { levels >= 200 ? 100 : levels >= 30 ? 10 : 1 }
+
+/// The taps a buy of `levels` takes, and the changes of the multiplier, there and back; at x1
+/// throughout when `steps` is false.
+func tapsToBuy(_ levels: Int, steps: Bool) -> (taps: Int, changes: Int) {
+    var left = max(0, levels), taps = 0, changes = 0
+    while steps, buyStep(left) > 1 {
+        let step = buyStep(left)
+        taps += left / step
+        left %= step
+        changes += 1
+    }
+    return (taps + left, changes > 0 ? changes + 1 : 0)
+}
+
+/// Whether a card's price is what `step` levels cost with `gained` gained, as the game writes it.
+func showsPrice(_ price: Double, _ info: UpgradeInfo, gained: Int, step: Int) -> Bool {
+    guard let cost = info.cost(gained: gained, levels: step) else { return false }
+    return abs(shownCash(cost) - price) <= price * 1e-9
+}
+
+/// How many of `sent` taps at `step` levels each bought, by the price the card shows after them: only
+/// whole taps are looked for. Nil when it is the price after no such count of them.
+func tapsShowing(_ price: Double, _ info: UpgradeInfo, from gained: Int, step: Int, sent: Int) -> Int? {
+    (0...max(0, sent)).first { showsPrice(price, info, gained: gained + $0 * step, step: step) }
+}
+
+/// The levels gained that a card's price at `step` says, where its price at x1 (`single`) is written the
+/// same for a level or two: `gained` as counted, or a neighbour after it. Nil when it is neither's price.
+func gainedAtStep(_ price: Double, _ info: UpgradeInfo, counted gained: Int, single: Double, step: Int) -> Int? {
+    (gained..<gained + 10).first { row in
+        (row == gained || (info.prices.indices.contains(row) && shownCash(info.prices[row]) == single)) && showsPrice(price, info, gained: row, step: step)
+    }
 }
 
 /// What a buy of one upgrade has counted: the levels it began at, the taps sent, and the levels
@@ -295,6 +344,8 @@ struct BuyCount: Sendable {
     /// The cash on the panel when it began.
     let cashAtStart: Double?
     private(set) var taps = 0
+    /// The levels those taps were for: one each at x1, and ten or a hundred each at x10 and x100.
+    private(set) var sent = 0
     private(set) var levels = 0
     /// Whether the cash, and not the card's price, gave the last levels counted.
     private(set) var byCash = false
@@ -305,7 +356,10 @@ struct BuyCount: Sendable {
         cashAtStart = cash
     }
 
-    mutating func tapped(_ count: Int) { taps += max(0, count) }
+    mutating func tapped(_ count: Int, step: Int = 1) {
+        taps += max(0, count)
+        sent += max(0, count) * step
+    }
 
     /// A look after taps. `gained` is what the card says the stat has gained now (its price's
     /// row, or its last level when it shows Max), nil when the card could not be read; `cash`
@@ -313,11 +367,12 @@ struct BuyCount: Sendable {
     ///
     /// The cash is asked where the card says less than the taps sent: a price far into a battle
     /// does not move for a level or two (see `levelsPaidFor`), and a card may not be read at all.
-    mutating func saw(gained: Int?, cash: Double?) -> Int {
+    /// `step`: the levels each tap of the buy so far was for, at the least.
+    mutating func saw(gained: Int?, cash: Double?, step: Int = 1) -> Int {
         var total = levels
-        if let gained = gained { total = max(total, min(taps, gained - start)) }
-        if total < taps, let had = cashAtStart, let has = cash {
-            let paid = levelsPaidFor(info, gained: start, cashBefore: had, cashAfter: has, atMost: taps)
+        if let gained = gained { total = max(total, min(sent, gained - start)) }
+        if total < sent, let had = cashAtStart, let has = cash {
+            let paid = levelsPaidFor(info, gained: start, cashBefore: had, cashAfter: has, atMost: sent, step: step)
             if paid > total {
                 total = paid
                 byCash = true
