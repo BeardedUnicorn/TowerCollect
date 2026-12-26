@@ -198,8 +198,9 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
         case "exportSaved":
             // The game's export, copied in this battle, says whether it is a Dissonant run. The
             // first word stands: a copy made as the next battle starts comes before that
-            // battle's first wave, and is not of this one.
-            guard kindSaid != true else { return }
+            // battle's first wave, and is not of this one. Nor is this battle's own start copy,
+            // when the export was written before it began (`startCopyIsFromBefore`).
+            guard kindSaid != true, !startCopyIsFromBefore(facts) else { return }
             if let tab = facts.texts["dissonant"] { (dissonant, kindSaid) = (tab, true) }
             else if facts.flags["dissonant"] == false { (dissonant, kindSaid) = (nil, true) }
         case "roundStats":
@@ -208,6 +209,18 @@ struct BattleSummary: Sendable, Identifiable, Codable, Equatable {
         default:
             break
         }
+    }
+
+    /// Whether a copy of the export is this battle's start copy of an export written before the
+    /// battle began: what it says is of the main menu or of the battle before. The game writes no
+    /// export as a battle starts, and the copy's line comes after the battle's first row, so it
+    /// was this battle's first word: the Dissonant run of 2026-12-19 13:19 (Attack, Tier 6, eight
+    /// hours) was listed as a usual battle on a start copy 211 s old that said "dissonant": false,
+    /// with a hundred copies after it that said Attack. Only for a battle seen from its start: one
+    /// met part way began before its first row, and an export from before that row is its own.
+    func startCopyIsFromBefore(_ facts: EventFacts) -> Bool {
+        guard facts.texts["why"] == "start", firstWave <= 10, let at = facts.at, let age = facts.numbers["ageSeconds"] else { return false }
+        return at.addingTimeInterval(-age) < began
     }
 
     /// The wave the battle got to: where it ended, or the last wave read.

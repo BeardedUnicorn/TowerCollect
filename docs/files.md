@@ -40,7 +40,9 @@ copied), `cardPreset` and `bytes`. An export whose bytes are those of the last c
 again; at a battle's start or end that is recorded as `exportUnchanged`, naming the copy that
 stands for it. The game does not write its export when a battle starts, so a `start` copy is up to
 five minutes old and may be of the battle before (`ageSeconds` says how old; the first `rewrite`
-copy is the first written during the battle). If no export is found the run says so once
+copy is the first written during the battle). Since 2026-12-25 a `start` copy written before a
+battle seen from its start does not say, in the history, whether that battle is a Dissonant run:
+the first copy written in the battle does. If no export is found the run says so once
 (`exportMissing`) and carries on. `run.json` has the same at the run's start, as `export`:
 `cardPreset`, `exportedAt`, `ageSeconds`. An export is 0.4 to 0.9 MB, so a run adds about 5 to
 10 MB an hour: 20 to 60 MB for four to six hours. Like everything in `out/`, the copies are a

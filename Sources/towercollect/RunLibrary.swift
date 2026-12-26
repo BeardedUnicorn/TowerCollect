@@ -40,6 +40,9 @@ struct FolderDigest: Codable, Sendable, Equatable {
     /// How its health.csv was read for its battles' health by the wave (`healthReading`): nil in a digest
     /// kept before 2026-12-21, whose battles have no health, or the next battle's at their end.
     var healthReadAs: Int? = nil
+    /// How its export copies were read for its battles' kinds (`kindReading`): nil in a digest kept
+    /// before 2026-12-25, where a start copy from before a battle could say its kind.
+    var kindReadAs: Int? = nil
 }
 
 /// A run: one folder, or several that carry on from one another.
@@ -262,6 +265,43 @@ private func jsonLines(_ path: String, having pieces: [String]? = nil) -> [[Stri
 /// one file read again, and not its folder whole. (2: a battle's health ends with it, since 2026-12-21.)
 let healthReading = 2
 
+/// How the export copies' lines are read for a battle's kind now: raised when they come to be read
+/// otherwise, so that a digest kept has those lines read again, and not its folder whole. (1: a
+/// start copy written before the battle began says nothing of it, since 2026-12-25.)
+let kindReading = 1
+
+/// What a copy of the game's export says of the kind of battle it was kept in: whether it is a
+/// Dissonant run, and the tab it goes without. The first word stands (`BattleSummary.take`).
+/// `copiesRead` counts the copies opened for a battle whose lines do not say.
+private func takeKind(_ object: [String: Any], _ facts: EventFacts, in path: String, of battle: inout BattleSummary, copiesRead: inout Int) {
+    guard battle.kindSaid != true, !battle.startCopyIsFromBefore(facts) else { return }
+    if object["dissonant"] == nil {
+        // A copy kept before the event said the battle's kind (2026-12-13): the copy
+        // itself says it. One is read for a battle, and the digest is kept.
+        // (Three at the most: an older game's export never says, and each is 380 kB.)
+        guard copiesRead < 3, let file = object["file"] as? String else { return }
+        copiesRead += 1
+        guard let said = readGameExport("\(path)/\(file)")?.battleKindSaid else { return }
+        (battle.dissonant, battle.kindSaid) = (said.isEmpty ? nil : said, true)
+    } else {
+        battle.take(facts)
+    }
+}
+
+/// Each battle's kind again, off the folder's export copies alone: for a digest kept with them
+/// read otherwise (`kindReading`).
+func kindsRead(_ path: String, of battles: [BattleSummary]) -> [BattleSummary] {
+    var battles = battles
+    for index in battles.indices { (battles[index].dissonant, battles[index].kindSaid) = (nil, nil) }
+    var copiesRead: [Int: Int] = [:]
+    for object in jsonLines("\(path)/events.jsonl", having: [#""kind":"exportSaved""#]) where object["kind"] as? String == "exportSaved" {
+        let facts = EventFacts(kind: "exportSaved", fields: object)
+        guard let at = facts.at, let index = battles.lastIndex(where: { $0.began <= at }) ?? battles.indices.first else { continue }
+        takeKind(object, facts, in: path, of: &battles[index], copiesRead: &copiesRead[index, default: 0])
+    }
+    return battles
+}
+
 /// When each battle that ended in a folder did, as the tool stamped it.
 private func endStamps(_ path: String) -> [String] {
     jsonLines("\(path)/events.jsonl", having: [#""kind":"battleEnded""#]).filter { $0["kind"] as? String == "battleEnded" }.compactMap { $0["at"] as? String }.sorted()
@@ -400,24 +440,14 @@ func digestFolder(_ path: String) -> FolderDigest? {
             if let at = facts.at, let first = battles.first, at <= first.began { digest.startSeen = true }
             if battles.isEmpty { digest.startSeen = true }
         case "exportSaved":
-            guard let at = facts.at, let index = battle(at: at), battles[index].kindSaid != true else { continue }
-            if object["dissonant"] == nil {
-                // A copy kept before the event said the battle's kind (2026-12-13): the copy
-                // itself says it. One is read for a battle, and the digest is kept.
-                // (Three at the most: an older game's export never says, and each is 380 kB.)
-                guard copiesRead[index, default: 0] < 3, let file = object["file"] as? String else { continue }
-                copiesRead[index, default: 0] += 1
-                guard let said = readGameExport("\(path)/\(file)")?.battleKindSaid else { continue }
-                (battles[index].dissonant, battles[index].kindSaid) = (said.isEmpty ? nil : said, true)
-            } else {
-                battles[index].take(facts)
-            }
+            guard let at = facts.at, let index = battle(at: at) else { continue }
+            takeKind(object, facts, in: path, of: &battles[index], copiesRead: &copiesRead[index, default: 0])
         default:
             guard let at = facts.at, let index = battle(at: at) else { continue }
             battles[index].take(facts)
         }
     }
-    (digest.battles, digest.healthReadAs) = (healthByWave(path, of: battles), healthReading)
+    (digest.battles, digest.healthReadAs, digest.kindReadAs) = (healthByWave(path, of: battles), healthReading, kindReading)
     return digest
 }
 
@@ -481,6 +511,13 @@ private func readFolders(under root: String, live: String?, liveDigest: FolderDi
             var entry = entry
             if entry.digest.healthReadAs != healthReading {
                 (entry.digest.battles, entry.digest.healthReadAs) = (healthByWave(path, of: entry.digest.battles), healthReading)
+                read += 1
+            }
+            // And one kept before 2026-12-25 may have a battle's kind from a start copy written before it: its
+            // export copies' lines are read again, where a battle was seen from its start (no other can have).
+            if entry.digest.kindReadAs != kindReading {
+                if entry.digest.battles.contains(where: { $0.firstWave <= 10 }) { entry.digest.battles = kindsRead(path, of: entry.digest.battles) }
+                entry.digest.kindReadAs = kindReading
                 read += 1
             }
             found.append(entry.digest)

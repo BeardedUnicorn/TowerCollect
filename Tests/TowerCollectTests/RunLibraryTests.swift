@@ -179,6 +179,59 @@ final class MadeUpRuns {
         #expect(battles.map { RemoteBattle($0).dissonant } == ["Utility", nil, "Attack"])
     }
 
+    /// The Dissonant run of 2026-12-19 13:19 (Attack): its start copy was of the export written at the
+    /// main menu 211 s before, said "dissonant": false, and was the battle's first word.
+    @Test func aStartCopyWrittenBeforeTheBattleDoesNotSayItsKind() {
+        let runs = MadeUpRuns()
+        // Rows at 10:00:10 to 10:00:50, waves 1 to 5.
+        let seen = runs.folder(at: 36000, waves: Array(1...5), events: [
+            runs.event(36012, "exportSaved", #""why":"start","battle":1,"file":"exports/a.json","ageSeconds":211,"dissonant":false"#),
+            runs.event(36030, "exportSaved", #""why":"rewrite","battle":1,"file":"exports/b.json","ageSeconds":2,"dissonant":"Attack""#),
+            runs.event(36040, "exportSaved", #""why":"rewrite","battle":1,"file":"exports/c.json","ageSeconds":3,"dissonant":"Attack""#),
+        ])
+        #expect(digestFolder("\(runs.root)/\(seen)")?.battles.map { $0.dissonant } == ["Attack"])
+        // Met part way, a start copy from before its first row is the battle's own.
+        let met = runs.folder(at: 40000, waves: [3675, 3676], events: [
+            runs.event(40012, "exportSaved", #""why":"start","battle":1,"file":"exports/a.json","ageSeconds":211,"dissonant":"Utility""#),
+        ])
+        #expect(digestFolder("\(runs.root)/\(met)")?.battles.map { $0.dissonant } == ["Utility"])
+        // And one written since the battle's first row stands, whatever it is called.
+        let written = runs.folder(at: 50000, waves: Array(1...5), events: [
+            runs.event(50030, "exportSaved", #""why":"start","battle":1,"file":"exports/a.json","ageSeconds":5,"dissonant":"Defense""#),
+            runs.event(50040, "exportSaved", #""why":"rewrite","battle":1,"file":"exports/b.json","ageSeconds":2,"dissonant":false"#),
+        ])
+        #expect(digestFolder("\(runs.root)/\(written)")?.battles.map { $0.dissonant } == ["Defense"])
+    }
+
+    /// A digest kept before 2026-12-25 has such a battle as a usual one: its export copies' lines are
+    /// read again, and no other file of the folder.
+    @Test func aDigestKeptWithKindsReadOtherwiseHasItsExportCopiesReadAgain() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: Array(1...5), events: [
+            runs.event(36012, "exportSaved", #""why":"start","battle":1,"file":"exports/a.json","ageSeconds":211,"dissonant":false"#),
+            runs.event(36030, "exportSaved", #""why":"rewrite","battle":1,"file":"exports/b.json","ageSeconds":2,"dissonant":"Attack""#),
+        ]), cache = runs.root + "-cache"
+        defer { try? FileManager.default.removeItem(atPath: cache) }
+        _ = folderDigests(under: runs.root, except: nil, cacheFolder: cache)
+        // The cache as it was left before: the battle's kind said, and not Dissonant.
+        let kept = "\(cache)/\(try #require(try FileManager.default.contentsOfDirectory(atPath: cache).first))"
+        func asBefore(_ value: Any) -> Any {
+            if let object = value as? [String: Any] { return object.filter { !["dissonant", "kindReadAs"].contains($0.key) }.mapValues(asBefore) }
+            return (value as? [Any])?.map(asBefore) ?? value
+        }
+        let old = asBefore(try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: kept))))
+        try JSONSerialization.data(withJSONObject: old).write(to: URL(fileURLWithPath: kept))
+        // The rows blanked with their size and date as they were: a folder read again would have no battle.
+        let rows = "\(runs.root)/\(name)/readings.jsonl"
+        let attributes = try FileManager.default.attributesOfItem(atPath: rows)
+        try String(repeating: " ", count: (attributes[.size] as? NSNumber)?.intValue ?? 0).write(toFile: rows, atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: attributes[.modificationDate] as Any], ofItemAtPath: rows)
+        for _ in 1...2 {
+            let battle = try #require(folderDigests(under: runs.root, except: nil, cacheFolder: cache).first?.battles.first)
+            #expect(battle.lastWave == 5 && battle.dissonant == "Attack" && battle.kindSaid == true)
+        }
+    }
+
     /// A long time with no row (the Mac asleep, the game left paused) is told apart from the rest.
     @Test func aBattleKeepsItsCardPresetAndItsCourseByTheWave() throws {
         let runs = MadeUpRuns()

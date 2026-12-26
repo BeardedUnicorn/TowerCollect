@@ -16,6 +16,9 @@ written) stays in `files.md`, beside the file.
   the battle had, the one copied as the battle started too. Written at the main menu before a switch of the card preset, it said
   the preset before: in `out/2026-12-24T18-42-05` it said Farm with the battle on Rush, Second Wind fired at 18:44:13 and the
   watch came on at 18:44:58, with the next export (the same in the runs of 2026-12-23 11:39 and 2026-12-24 19:24).
+- **[files.md](files.md), "The account a battle was played with".** Until 2026-12-25 the first copy of the export kept in a battle
+  said whether it was a Dissonant run, its `start` copy too. The Dissonant run of 2026-12-19 13:19 (Attack, Tier 6, eight hours)
+  was listed as a usual battle on a start copy 211 s old, with a hundred copies after it that said Attack.
 - **[remote.md](remote.md), "The Mac app".** Until 2026-12-25 the run's controls gave the upgrade preset by its name alone, on the Mac
   and on the phone: why it was the one in use, which perks it bans and ranks, and whether the tool had set them, were only in the log
   and in the `upgradePreset` and `perksSet` events.
