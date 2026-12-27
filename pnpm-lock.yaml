@@ -176,8 +176,8 @@ importers:
   .:
     dependencies:
       '@beardedunicorn/thetowersdk':
-        specifier: ^6.5.0
-        version: 6.5.0
+        specifier: ^6.7.0
+        version: 6.7.0
     devDependencies:
       tsx:
         specifier: ^4.23.15
@@ -375,8 +375,8 @@ packages:
     resolution: {integrity: sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q==}
     engines: {node: '>=6.9.0'}
 
-  '@beardedunicorn/thetowersdk@6.5.0':
-    resolution: {integrity: sha512-GTL55kKq/sT2zKfGvydykvs4ueVYqzDAzQVLZGJZSAJELePXlrn14q17aZ/rLScAbF8TKh52fCVJT3RXwyAeuw==}
+  '@beardedunicorn/thetowersdk@6.7.0':
+    resolution: {integrity: sha512-+Suc286mE5KeWn5hkC0jMmXGbVn3GwUPl6x1YZK0M1UuP6vDQThZVTJyRjHhtjofVoRauKSI/wT+1e+t8vRBfQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -2026,7 +2026,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@beardedunicorn/thetowersdk@6.5.0':
+  '@beardedunicorn/thetowersdk@6.7.0':
     dependencies:
       zod: 4.6.7
 
