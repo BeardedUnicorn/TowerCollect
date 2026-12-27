@@ -727,7 +727,7 @@ struct DemonWatch: Sendable {
         if !tournament, let wave = wave, let boss = nextBossWave(after: due?.wave ?? wave), wave >= boss - 1 {
             return .tap("boss due at wave \(boss)")
         }
-        guard healthReadable else { return due == nil ? .hold : .tap("its button is enabled (the health bar cannot be read)") }
+        guard healthReadable else { return due == nil ? .hold : .tap("the health bar cannot be read, and its button is enabled") }
         guard let health = health, let current = panelAmount(health.current), let max = panelAmount(health.max), max > 0 else {
             let since = healthUnreadSince ?? now
             healthUnreadSince = since

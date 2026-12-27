@@ -95,6 +95,8 @@ import Testing
             ("secondWind", ["count": 1]), ("secondWind", ["count": 2, "beforeWatching": true]),
             ("demonMode", ["count": 1, "byTool": true]), ("demonMode", ["count": 1, "beforeWatching": true]),
             ("demonModeTap", ["tapped": true, "buttonAfter": "active"]), ("demonModeTap", ["tapped": false]),
+            ("demonModeTap", ["tapped": true, "buttonAfter": "none", "reason": "boss due at wave 32"]),
+            ("nukeTap", ["buttonAfter": "none", "reason": "health 41% (7.17B / 17.08B)"]), ("nukeTap", ["buttonAfter": "ready"]), ("shieldHold", ["tap": "Nuke"]),
             ("demonModeWaiting", [:]), ("demonModeOff", ["missing": ["Second Wind", "Demon Mode"]]), ("demonModeUnconfirmed", [:]),
             ("relaunched", ["reason": "recognition", "count": 2]), ("relaunched", ["reason": "stalled"]), ("relaunched", ["reason": "crash"]),
             ("presetNotSet", ["what": "card", "preset": "Push", "why": cardSwitchSaid(.unknown(["Farm", "Dissonant"]), "Push").message ?? ""]),
@@ -109,6 +111,22 @@ import Testing
         #expect(gameEvent("floatingGem", [:])?.text.hasPrefix("◆ ") == true)
         #expect(gameEvent("heatBar", ["next": 90])?.text.hasPrefix("🔥 ") == true)
         #expect(gameEvent("perkWaiting", [:])?.text.hasPrefix("✦ ") == true)
+    }
+
+    /// Until 2026-12-26 a tap of Demon Mode said nothing of why, and Nuke's and a tap held for the shield were not said.
+    @Test func aTapOfDemonModeOrNukeSaysWhyAndATapHeldForTheShieldSaysThatItWaits() {
+        let tap = { (reason: String, after: String) in gameEvent("demonModeTap", ["tapped": true, "buttonAfter": after, "reason": reason, "wave": 31]) }
+        #expect(tap("boss due at wave 32", "none")?.text == "😈 Demon Mode tapped: boss due at wave 32")
+        #expect(tap("boss due at wave 32", "none")?.wave == 31)
+        // The figures behind it are in the run's log.
+        #expect(tap("one hit would end it (33.12B / 16.61B, a hit at wave 33 is 6.64e+10)", "none")?.text == "😈 Demon Mode tapped: one hit would end it")
+        #expect(tap("health 36% (23.65B / 64.15B)", "enabled")?.text == "😈 Demon Mode tapped: health 36%. Its button still shows")
+        // A run recorded before the reason was kept.
+        #expect(gameEvent("demonModeTap", ["tapped": true, "buttonAfter": "active"])?.text == "😈 Demon Mode tapped")
+        #expect(gameEvent("nukeTap", ["buttonAfter": "none", "reason": "one hit would end it (105.49B / 17.63B, a hit at wave 43 is 1.17e+11)", "title": "Tier15-Wave43"])?.text == "☢️ Nuke tapped: one hit would end it")
+        #expect(gameEvent("nukeTap", ["buttonAfter": "ready", "reason": "health 41% (7.17B / 17.08B)"])?.text == "☢️ Nuke tapped: health 41%. Its button still shows")
+        #expect(gameEvent("shieldHold", ["tap": "Nuke", "wave": 43])?.text == "🛡️ Nuke waits: the Energy Shield is ready to take the next hit")
+        #expect(gameEvent("shieldHold", ["tap": demonModeName])?.text == "🛡️ Demon Mode waits: the Energy Shield is ready to take the next hit")
     }
 
     @Test func theRepliesWorkedOutFromWhatWasFoundAreSentencesForAToast() {

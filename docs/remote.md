@@ -373,7 +373,7 @@ newest there is a line to draw of. Every battle that fits is taken, and one too 
   marked on its line there. Beside it are its largest lasting jumps in the figure chosen: three stretches set against the three before,
   further apart than its stretches usually are. A jump picked, or a range dragged over (its first wave against its last), is split among its
   causes, and the parts add up to the difference. Below them is what else happened between the two, with no amount: the other perks, the
-  in-run levels, the game's speed set, a card swapped, Demon Mode, Second Wind, a pause. Esc takes the waves away, and then the pin.
+  in-run levels, the game's speed set, a card swapped, Demon Mode, Second Wind, Nuke (since 2026-12-26), a pause. Esc takes the waves away, and then the pin.
   Past battles are drawn in grey, and the newest and those picked in colour with their day at the line's end (since 2026-12-21).
 - **Battle by battle.** The wave each reached (hollow: not seen to end), and its coins an hour, cells an hour or total health at one wave,
   chosen on a slider; it starts at the furthest wave that half of them got to.

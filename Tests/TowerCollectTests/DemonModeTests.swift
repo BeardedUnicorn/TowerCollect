@@ -654,7 +654,7 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
     // Held for a health it cannot see, the battle could be lost with Demon Mode unused.
     @Test func aBarThatCannotBeReadDoesNotHoldItBack() {
         var none = armed()
-        #expect(none.look(button: .enabled, health: nil, knownMax: nil, healthReadable: false, at: at) == .tap("its button is enabled (the health bar cannot be read)"))
+        #expect(none.look(button: .enabled, health: nil, knownMax: nil, healthReadable: false, at: at) == .tap("the health bar cannot be read, and its button is enabled"))
         var unread = armed()
         #expect(unread.look(button: .enabled, health: nil, knownMax: "10.00B", healthReadable: true, at: at) == .hold)
         #expect(unread.look(button: .enabled, health: nil, knownMax: "10.00B", healthReadable: true, at: at.addingTimeInterval(2)) == .hold)

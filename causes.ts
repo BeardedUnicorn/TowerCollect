@@ -211,13 +211,15 @@ export function saidOf(line: Line): string | null {
     case 'cardSwapUndone': return line.done ? `${line.in} card put back for ${line.out}` : null
     case 'demonMode': return 'Demon Mode'
     case 'secondWind': return 'Second Wind'
+    // (A tap its button was still there after was not taken, and is made once more.)
+    case 'nukeTap': return line.buttonAfter === 'ready' ? null : 'Nuke'
     case 'playerPause': return line.paused ? `Paused for ${Math.round(line.pausedSeconds ?? line.seconds)} s` : null
     case 'slept': return `The Mac slept for ${Math.max(1, Math.round(line.seconds / 60))} min`
     case 'surrendered': return 'The battle was ended for a command'
     default: return null
   }
 }
-const heard = /"kind":"(gameExport|upgradeInfo|gameSpeedRaised|speedSet|cardSwap|cardSwapUndone|demonMode|secondWind|playerPause|slept|surrendered|battleEnded)"/
+const heard = /"kind":"(gameExport|upgradeInfo|gameSpeedRaised|speedSet|cardSwap|cardSwapUndone|demonMode|secondWind|nukeTap|playerPause|slept|surrendered|battleEnded)"/
 
 /** The account the battle was played with: the first copy of the export the game wrote in it, else any. */
 function accountOf(out: string, asked: CausesAsked): Root | null {

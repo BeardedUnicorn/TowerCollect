@@ -79,7 +79,7 @@ async function madeUpCauses(run: string, id: number): Promise<CausesSaid> {
     ] : null,
     worth: { total: { name: 'Health', at: battle.course.map(([wave]): [number, number, number] => [wave, level(wave), 1 + (wave / waves) ** 2]) } },
     deathWave: [], levels: battle.course.map(([wave]) => ({ wave, set: { Health: level(wave), 'Defense Absolute': 900 + Math.round(wave * 0.8), 'Health Regen': 300 + Math.round(wave / 2) } })),
-    happened: [{ wave: Math.round(waves * 0.61), said: 'Second Wind' }, { wave: Math.round(waves * 0.62), said: 'Demon Mode' }],
+    happened: [{ wave: Math.round(waves * 0.61), said: 'Second Wind' }, { wave: Math.round(waves * 0.62), said: 'Demon Mode' }, { wave: Math.round(waves * 0.63), said: 'Nuke' }],
   } };
 }
 
@@ -168,6 +168,13 @@ const sceneOf: Record<MacState, string> = {
   away: 'running', back: 'back', tournament: 'tournament', down: 'running', noagent: 'running', toasts: 'toasts',
 };
 
+/// What the tool says of Demon Mode, Nuke and the Energy Shield (`gameEvent`): the sample's battle had none of them.
+const madeUpTaps: DashPanels['events'] = [
+  { kind: 'game', wave: 319, text: '☢️ Nuke tapped: health 41%' },
+  { kind: 'game', wave: 317, text: '🛡️ Nuke waits: the Energy Shield is ready to take the next hit' },
+  { kind: 'game', wave: 311, text: '😈 Demon Mode tapped: boss due at wave 312' },
+];
+
 /// The panels in a state: with no wave read yet, as a capture has them while it gets ready; and with some waves
 /// read incompletely, where the recogniser fails.
 export function panelsOf(state: MacState, panels: DashPanels): DashPanels {
@@ -175,6 +182,7 @@ export function panelsOf(state: MacState, panels: DashPanels): DashPanels {
     const wave = panels.thisWave;
     return { ...panels, thisWave: { ...wave, chances: wave.chances.map((chance) => ({ ...chance, text: '?', lit: false })), elites: '?', fleets: '?', speed: '?', rate: '?', skips: 'atk ? · hp ?', active: undefined }, lastWaves: { ...panels.lastWaves, rows: [] } };
   }
+  if (state === 'running') return { ...panels, events: [...madeUpTaps, ...panels.events] };
   if (state !== 'failing') return panels;
   return { ...panels, lastWaves: { ...panels.lastWaves, rows: panels.lastWaves.rows.map((row, at) => (at === 1 || at === 4 ? { ...row, tail: [{ t: '  ✗ incomplete', c: 'bad' }] } : row)) } };
 }

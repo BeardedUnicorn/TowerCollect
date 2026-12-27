@@ -204,6 +204,8 @@ test('what an event says is in a few words, and most say nothing', () => {
   assert.equal(saidOf({ kind: 'gameSpeedRaised', from: 5, to: 6 }), 'Game speed set from ×5 to ×6');
   assert.equal(saidOf({ kind: 'cardSwap', done: true, in: 'Land Mine Stun', out: 'Cash' }), 'Land Mine Stun card put in for Cash');
   assert.equal(saidOf({ kind: 'cardSwap', done: false, in: 'Land Mine Stun', out: 'Cash' }), null);
+  assert.equal(saidOf({ kind: 'nukeTap', buttonAfter: 'none' }), 'Nuke');
+  assert.equal(saidOf({ kind: 'nukeTap', buttonAfter: 'ready' }), null);
   assert.equal(saidOf({ kind: 'gameExport' }), null);
   assert.deepEqual(levelsIn({ attackLevels: [6000, 99], utilityLevels: [1, 2, 149] }), { Damage: 6000, 'Attack Speed': 99, 'Cash Bonus': 1, 'Cash / Wave': 2, 'Coins / Kill Bonus': 149 });
 });
@@ -224,14 +226,14 @@ test('a battle carried over two folders is read as one, up to its end and not in
       [event('2026-12-20T10-09-00-000', 'gameExport', { wave: 90, perksPicked: [{ perk: 3, wave: 60 }], defenseLevels: [100] })],
       ['2026-12-20T10-05-00-000,7,49,16B,1B,16000000000,1000000000,glyph,', '2026-12-20T10-06-00-000,7,60,9B,99B,9000000000,99000000000,glyph,max changed on one reader']);
     folder('b', [sweep('2026-12-20T10-15-00-000', 150, '4.00M', 15), sweep('2026-12-20T10-25-00-000', 1, '100', 1)],
-      [event('2026-12-20T10-14-00-000', 'gameExport', { wave: 140, perksPicked: [{ perk: 3, wave: 60 }, { perk: 41, wave: 120 }], defenseLevels: [120] }), event('2026-12-20T10-15-30-000', 'demonMode', { wave: 151 }), event('2026-12-20T10-16-00-000', 'battleEnded', { wave: 155 })],
+      [event('2026-12-20T10-14-00-000', 'gameExport', { wave: 140, perksPicked: [{ perk: 3, wave: 60 }, { perk: 41, wave: 120 }], defenseLevels: [120] }), event('2026-12-20T10-15-30-000', 'demonMode', { wave: 151 }), event('2026-12-20T10-15-50-000', 'nukeTap', { wave: 153, buttonAfter: 'none' }), event('2026-12-20T10-16-00-000', 'battleEnded', { wave: 155 })],
       ['2026-12-20T10-15-00-000,7,149,8B,1B,8000000000,1000000000,glyph,', '2026-12-20T10-16-20-000,7,155,2M,2M,2000000,2000000,glyph,']);
     const asked: CausesAsked = { run: 'a', battle: 1, folders: ['a', 'b'], began: timeOf('2026-12-20T10-00-30'), lastAt: timeOf('2026-12-20T10-16-00'), from: timeOf('2026-12-20T10-00-00'), to: timeOf('2026-12-20T10-20-00'), lastWave: 155, tier: 7 };
     const causes = causesOf(out, asked);
     assert.deepEqual(causes.points.map((point) => [point.wave, point.coins, point.seconds, point.elites]), [[50, 1e6, 300, 6], [100, 2e6, 600, 6], [150, 4e6, 900, 6]]);
     assert.deepEqual(causes.perks?.map((perk) => [perk.perk, perk.wave]), [[3, 60], [41, 120]]);
     assert.deepEqual(causes.levels, [{ wave: 90, set: { Health: 100 } }, { wave: 140, set: { Health: 120 } }]);
-    assert.deepEqual(causes.happened, [{ wave: 151, said: 'Demon Mode' }]);
+    assert.deepEqual(causes.happened, [{ wave: 151, said: 'Demon Mode' }, { wave: 153, said: 'Nuke' }]);
     // The bar showed the next battle's health while the tile still had the last wave of this one.
     assert.deepEqual(causes.health, [{ wave: 49, total: 1e9, last: 16e9, lowest: 16e9 }, { wave: 149, total: 1e9, last: 8e9, lowest: 8e9 }]);
     // No export of it at all: the perks are not known, and not said to be none.

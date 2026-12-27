@@ -24,6 +24,8 @@ written) stays in `files.md`, beside the file.
   ahead, and a boss that would end the tower before Second Wind was left to it, as on Tier 12.
 - **[driving.md](driving.md), "With an Energy Shield charge ready".** Until 2026-12-26 Demon Mode and Nuke were tapped for a hit that
   would end the tower whether or not the Energy Shield was there to take it.
+- **[driving.md](driving.md), "With an Energy Shield charge ready"** (what the apps say)**.** Until 2026-12-26 Events said that Demon Mode
+  was tapped and not why, and said nothing of Nuke or of a tap held for the shield; Why it changed left Nuke out.
 - **[remote.md](remote.md), "Performance".** Until 2026-12-26 What changed said nothing of the bots, the guardian's chips and the Extra Orbs'
   range: the Golden Bot's six levels since 2026-12-05 were changes of nothing.
 

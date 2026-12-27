@@ -195,6 +195,13 @@ func titleWave(_ title: String?) -> Int? {
     title.flatMap { firstMatch(#"Wave\s*(\d+)"#, in: $0) }.flatMap { Int($0[1]) }
 }
 
+/// Why Demon Mode or Nuke was tapped, as an event says it: ": boss due at wave 32". The figures the reason
+/// was worked out from stand in brackets after it, and are left to the run's log. Nothing where none was kept.
+private func tapReasonSaid(_ fields: [String: Any]) -> String {
+    guard let reason = (fields["reason"] as? String)?.components(separatedBy: " (").first, !reason.isEmpty else { return "" }
+    return ": " + reason
+}
+
 /// What the dashboard says of an event, or nil for one it leaves to the files: the screen
 /// changing and a look for gems that found none are most of the lines and none of the news.
 func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
@@ -282,7 +289,12 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the capture" : ""), wave: wave)
     case "demonModeTap":
         guard fields["tapped"] as? Bool == true else { return GameEvent(text: "😈 No Demon Mode button on three looks: given up for this Second Wind", wave: wave, kind: .warning) }
-        return GameEvent(text: "😈 Demon Mode tapped" + ((fields["buttonAfter"] as? String).map { " (the button then showed \($0))" } ?? ""), wave: wave)
+        return GameEvent(text: "😈 Demon Mode tapped" + tapReasonSaid(fields) + (fields["buttonAfter"] as? String == "enabled" ? ". Its button still shows" : ""), wave: wave)
+    case "nukeTap":
+        return GameEvent(text: "☢️ Nuke tapped" + tapReasonSaid(fields) + (fields["buttonAfter"] as? String == "ready" ? ". Its button still shows" : ""), wave: wave)
+    case "shieldHold":
+        guard let what = fields["tap"] as? String else { return nil }
+        return GameEvent(text: "🛡️ \(what) waits: the Energy Shield is ready to take the next hit", wave: wave)
     case "demonModeWaiting":
         return GameEvent(text: "😈 Demon Mode is due; its button is disabled, and is tapped once enabled", wave: wave)
     case "demonModeOff":
