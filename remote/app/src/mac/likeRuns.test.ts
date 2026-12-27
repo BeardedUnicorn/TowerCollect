@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
-import type { Build, BuildAt } from '@towercollect/protocol/builds';
+import type { Build, BuildAt, PartKind } from '@towercollect/protocol/builds';
 import { alike, battlesPlayed, beforeAndAfter, buildSaid, changeSaid, changesAmong, choicesOf, isFilter, like, pointsOf, settled, usualWave, valueAt, type Filter } from './likeRuns';
 
 const hour = 3_600_000;
@@ -102,7 +102,7 @@ describe('what changed, before and after', () => {
   });
 
   it('says each kind of change in a few words', () => {
-    const said = (kind: 'card' | 'workshop' | 'relic' | 'lab' | 'weapon' | 'module', what: string, from: number, to: number) => changeSaid({ key: '', kind, what, from, to });
+    const said = (kind: PartKind, what: string, from: number, to: number) => changeSaid({ key: '', kind, what, from, to });
     expect(said('card', 'Cash', 0, 7)).toBe('Cash card in, level 7');
     expect(said('card', 'Cash', 7, 0)).toBe('Cash card out');
     expect(said('workshop', 'Utility/Coins / Kill Bonus', 148, 149)).toBe('Workshop Coins / Kill Bonus 148 → 149');
@@ -110,6 +110,11 @@ describe('what changed, before and after', () => {
     expect(said('relic', 'BotRange/Magnet', 0, 1)).toBe('Magnet relic, +1m bot range');
     expect(said('lab', 'Labs Speed', 56, 57)).toBe('Labs Speed lab 56 → 57');
     expect(said('weapon', 'Black Hole unlocked', 0, 1)).toBe('Black Hole unlocked');
+    expect(said('bot', 'Golden Bot/Cooldown', 5, 6)).toBe('Golden Bot Cooldown 5 → 6');
+    expect(said('bot', 'Bot Bot/in use', 0, 1)).toBe('Bot Bot in');
+    expect(said('guardian', 'Fetch/Find Chance', 15, 25)).toBe('Fetch chip Find Chance 15 → 25');
+    expect(said('guardian', 'Summon/in use', 1, 0)).toBe('Summon chip out');
+    expect(said('setting', 'Extra Orb range', 6, 7.21)).toBe('Extra Orb range 6 → 7.21');
     expect(buildSaid(build({ 'workshop/Enhancement/Health': 2 }))).toEqual({ cards: 1, cardLevels: 6, workshop: 3300, relics: 1, coinRelics: 0.05 });
   });
 

@@ -3,7 +3,7 @@
 // such a change beside those after it. (Performance.tsx draws it.)
 
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
-import { buildChanges, buildOf, type Build, type BuildAt, type BuildChange } from '@towercollect/protocol/builds';
+import { buildChanges, buildOf, inUse, type Build, type BuildAt, type BuildChange } from '@towercollect/protocol/builds';
 import { longestStretch, shortestStretch, stepsOf, type Causes } from '@towercollect/protocol/causes';
 import { count } from '../blocks/format';
 import { killed, kindOfBattle, leagues, median, reached, tabOf, type Kind, type Tab } from './runs';
@@ -191,6 +191,14 @@ export function changeSaid({ kind, what, from, to }: BuildChange): string {
       return to === 0 ? `${name.join('/')} relic gone` : `${name.join('/')} relic, ${relicAdds(stat, to - from)}`;
     }
     case 'module': return from === 0 ? `${what} module in, level ${to}` : to === 0 ? `${what} module out` : `${what} module ${step}`;
+    case 'bot': case 'guardian': {
+      const at = what.lastIndexOf('/');
+      const its = what.slice(0, at), stat = what.slice(at + 1);
+      const named = kind === 'guardian' ? `${its} chip` : its;
+      return stat === inUse ? `${named} ${to === 0 ? 'out' : 'in'}` : `${named} ${stat} ${step}`;
+    }
+    // (A measure and not a level: `count` would round it.)
+    case 'setting': return `${what} ${from} → ${to}`;
     case 'weapon': if (what.endsWith(' unlocked')) return what; break;
     case 'lab': break;
   }

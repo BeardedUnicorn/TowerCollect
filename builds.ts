@@ -1,8 +1,8 @@
 /**
  * What each battle was played with, from the copies of the game's export that every run keeps
  * (`out/<run>/exports`), as one line of JSON for the agent (`machine.ts` `builds`): the cards in use, the
- * Workshop's levels, the relics held, the labs, the weapons' stats and the modules worn. `changes.ts` says
- * what was raised in the account, and by which day; this says which battle was played with what, so that
+ * Workshop's levels, the relics held, the labs, the weapons' stats, the modules worn, the bots, the guardian's
+ * chips and how far out the Extra Orbs go. `changes.ts` says what was raised in the account, and by which day; this says which battle was played with what, so that
  * like battles can be set beside each other by it (the Mac app's Performance).
  *
  * One copy is read for a battle: the first the game wrote in it. The copy made as a battle starts is up to
@@ -16,11 +16,20 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { findBotByName, findGuardianDefinition, getBotPlusStatNames, getBotStatNames, getGuardianStatNames } from '@beardedunicorn/thetowersdk/data'
 import { decodePlayerInfoSaveBytes } from '@beardedunicorn/thetowersdk/node'
-import { readCardsFromSaveRoot, readModulesFromSaveRoot, readRelicsFromSaveRoot, readWorkshopFromSaveRoot, WORKSHOP_ENHANCEMENT_IMPORT_CATALOG } from '@beardedunicorn/thetowersdk/save'
+import {
+  readBotsFromSaveRoot,
+  readCardsFromSaveRoot,
+  readGuardiansFromSaveRoot,
+  readModulesFromSaveRoot,
+  readRelicsFromSaveRoot,
+  readWorkshopFromSaveRoot,
+  WORKSHOP_ENHANCEMENT_IMPORT_CATALOG,
+} from '@beardedunicorn/thetowersdk/save'
 
 import { levelsOf } from './changes.ts'
-import { buildSteps, type Build, type BuildAt } from './remote/protocol/builds.ts'
+import { buildSteps, inUse, type Build, type BuildAt } from './remote/protocol/builds.ts'
 
 type Root = Record<string, unknown>
 
@@ -43,6 +52,26 @@ export function buildIn(root: Root): Build {
   for (const module of readModulesFromSaveRoot(root)?.equipped ?? []) {
     if (module.mappedName) put(`module/${module.mappedName} (${module.rarityLabel}${module.role === 'assist' ? ', assist' : ''})`, module.level)
   }
+  // The bots and the guardian's chips that are in use, by their stats (since 2026-12-26). `in use` is a thing of
+  // its own: a bot just bought has every stat at nought. (The SDK's reader puts a bot's levels, which the save
+  // has in another order, into the order of its stats; a chip's are saved in that order.)
+  for (const bot of readBotsFromSaveRoot(root)?.bots ?? []) {
+    const known = bot.name ? findBotByName(bot.name) : null
+    if (!bot.active || !known) continue
+    put(`bot/${bot.name}/${inUse}`, 1)
+    getBotStatNames(known).forEach((stat, index) => put(`bot/${bot.name}/${stat}`, bot.statLevels[index]))
+    if (bot.plusUnlocked) put(`bot/${bot.name}/${getBotPlusStatNames(known)[0] ?? 'Bot+'}`, bot.plusLevel)
+  }
+  // (Out of a guild the guardian does not come into a battle, whatever chips it holds.)
+  const guardian = readGuardiansFromSaveRoot(root)
+  for (const chip of guardian?.activeInBattle === false ? [] : guardian?.equippedChips ?? []) {
+    const known = findGuardianDefinition(chip.label)
+    put(`guardian/${chip.label}/${inUse}`, 1)
+    if (known) getGuardianStatNames(known).forEach((stat, index) => put(`guardian/${chip.label}/${stat}`, chip.statLevels[index]))
+  }
+  // How far out the Extra Orbs are set to go, in the save's own measure: what that is in metres is not known.
+  const orbs = root.innerOrbDistance
+  put('setting/Extra Orb range', typeof orbs === 'number' ? Number(orbs.toFixed(2)) : null)
   return build
 }
 

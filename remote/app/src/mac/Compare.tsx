@@ -16,7 +16,7 @@ import { WaveGraph, type Lit, type Waves } from './WaveGraph';
 
 /// The two runs' colours, wherever they are drawn. (Blue and orange are told apart by every kind of colour sight.)
 export const sideColours = { a: '#8fb4ff', b: '#ffa65c' } as const;
-const partNames: Record<PartKind, string> = { card: 'Cards', workshop: 'Workshop', relic: 'Relics', lab: 'Labs', weapon: 'Weapons', module: 'Modules' };
+const partNames: Record<PartKind, string> = { card: 'Cards', workshop: 'Workshop', relic: 'Relics', lab: 'Labs', weapon: 'Weapons', module: 'Modules', bot: 'Bots', guardian: 'Guardian', setting: 'Settings' };
 
 const lengthOfBattle = (battle: BattleSummary) => gameLength(battle.realTime) ?? Math.max(0, battle.lastAt - battle.began);
 /// The longest of a run's battles, by the waves it got to.

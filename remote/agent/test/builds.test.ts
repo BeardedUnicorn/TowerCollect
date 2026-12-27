@@ -54,3 +54,34 @@ test("a battle's build is the first made in it, by the run's folders and the tim
 test('an export that says little is a build of nothing', () => {
   assert.deepEqual(buildIn({}), {});
 });
+
+const chips = [0, 1, 2].flatMap(() => [0, 0, 0]);
+
+test('a bot, a chip and the Extra Orbs are named by their stats, in the order the save has them in', () => {
+  const preset = (active: boolean, levels: number[]) => [{ unlocked: active, active, levels, selectedLevels: levels, plusUnlocked: false, plusLevel: 0 }];
+  // As the export of 2026-12-26 has them: the Golden Bot's levels are saved as Bonus, Range, Cooldown, Duration.
+  const build = buildIn({
+    currentBotPreset: 0,
+    flameBotPresets: preset(true, [0, 0, 0, 0]), thunderBotPresets: preset(false, [0, 0, 0, 0]), goldenBotPresets: preset(true, [6, 5, 1, 2]),
+    amplifyBotPresets: preset(false, [0, 0, 0, 0]), botBotPresets: preset(false, [0, 0, 0, 0]),
+    guardianUnlocked: true, inGuild: true, guardianChipSlot: [0, 6, -1], guardianChipUnlocked: Array.from({ length: 9 }, () => true),
+    guardianChipLevel: [19, 3, 1, ...chips, 0, 0, 0, 0, 0, 0, 50, 25, 18, 23, 16, 0, 0, 0, 0],
+    innerOrbDistance: 7.21399975,
+  });
+  const only = Object.fromEntries(Object.entries(build).filter(([key]) => /^(bot|guardian|setting)\//.test(key)));
+  assert.deepEqual(only, {
+    'bot/Flame Bot/in use': 1,
+    'bot/Golden Bot/in use': 1, 'bot/Golden Bot/Duration': 2, 'bot/Golden Bot/Cooldown': 1, 'bot/Golden Bot/Bonus': 6, 'bot/Golden Bot/Range': 5,
+    'guardian/Bounty/in use': 1, 'guardian/Bounty/Multiplier': 19, 'guardian/Bounty/Cooldown': 3, 'guardian/Bounty/Targets': 1,
+    'guardian/Fetch/in use': 1, 'guardian/Fetch/Cooldown': 50, 'guardian/Fetch/Find Chance': 25, 'guardian/Fetch/Double Find Chance': 18,
+    'setting/Extra Orb range': 7.21,
+  });
+});
+
+test('a chip taken out is one change, and its stats are not each said to fall to nought', () => {
+  const before = { 'guardian/Fetch/in use': 1, 'guardian/Fetch/Cooldown': 50, 'bot/Golden Bot/in use': 1, 'bot/Golden Bot/Bonus': 5 };
+  const after = { 'guardian/Scout/in use': 1, 'guardian/Scout/Cooldown': 3, 'bot/Golden Bot/in use': 1, 'bot/Golden Bot/Bonus': 6 };
+  assert.deepEqual(buildChanges(before, after).map(({ kind, what, from, to }) => [kind, what, from, to]), [
+    ['bot', 'Golden Bot/Bonus', 5, 6], ['guardian', 'Fetch/in use', 1, 0], ['guardian', 'Scout/in use', 0, 1],
+  ]);
+});

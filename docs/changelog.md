@@ -19,6 +19,8 @@ written) stays in `files.md`, beside the file.
 - **[driving.md](driving.md), "A card swapped from a wave on".** Until 2026-12-26 a card was swapped in a battle only after Demon Mode.
 - **[remote.md](remote.md), "Next moves"** (milestones)**.** Until 2026-12-26 no milestone was said anywhere: Tier 12's wave 750 and its
   15 stones stood three waves past the best of 747.
+- **[remote.md](remote.md), "Performance".** Until 2026-12-26 What changed said nothing of the bots, the guardian's chips and the Extra Orbs'
+  range: the Golden Bot's six levels since 2026-12-05 were changes of nothing.
 
 ## 2026-12-25
 

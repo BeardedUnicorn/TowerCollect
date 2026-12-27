@@ -204,7 +204,7 @@ function madeUpChanges(): ChangesAt[] {
 }
 
 /// What each of the past runs was played with: the Workshop a little higher from one to the next, and now and
-/// then a card, a relic, a lab or a weapon's stat.
+/// then a card, a relic, a lab, a weapon's stat, a bot's, a chip or the Extra Orbs' range.
 function madeUpBuilds(): BuildStep[] {
   return buildSteps(pastRuns.map((run, index) => {
     const build: Build = {
@@ -212,6 +212,7 @@ function madeUpBuilds(): BuildStep[] {
       'workshop/Defense/Health': 1800 + index * 40, 'workshop/Attack/Damage': 2000 + Math.floor(index / 3) * 100, 'workshop/Utility/Coins / Kill Bonus': 149,
       'relic/CoinBonus/Silver Badge': 0.05, 'relic/TowerHealth/Iron Heart': 0.05, ...(index >= 26 ? { 'relic/CoinBonus/Rainfall': 0.05 } : {}),
       'lab/Golden Tower Duration': index < 18 ? 18 : 19, 'weapon/Death Wave Cooldown': index < 33 ? 2 : 3, 'module/Nano Intercept (Legendary)': 100,
+      'bot/Golden Bot/in use': 1, 'bot/Golden Bot/Bonus': index < 20 ? 5 : 6, [`guardian/${index < 31 ? 'Attack' : 'Scout'}/in use`]: 1, 'setting/Extra Orb range': index < 24 ? 6 : 7.21,
     };
     return { folder: run.id, at: run.started + 5 * 60_000, build };
   }));

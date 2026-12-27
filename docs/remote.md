@@ -378,7 +378,9 @@ newest there is a line to draw of. Every battle that fits is taken, and one too 
 - **Battle by battle.** The wave each reached (hollow: not seen to end), and its coins an hour, cells an hour or total health at one wave,
   chosen on a slider; it starts at the furthest wave that half of them got to.
 - **What changed.** What was other from one of these battles to the next: the cards in use, the Workshop's levels, the relics, the labs,
-  the weapons' stats and the modules worn. With one picked, the battles before it and those from it on are drawn in two colours, and the
+  the weapons' stats and the modules worn, and since 2026-12-26 the bots in use, the guardian's chips and how far out the Extra
+  Orbs are set (in the save's own measure: what it is in metres is not known). A battle's build is read from one export, the first the game wrote in it,
+  so what is set during a battle shows from the next one. With one picked, the battles before it and those from it on are drawn in two colours, and the
   middle one of the five nearest on each side that got to the wave is set beside the other (three at least to a figure), with what else had
   changed between them. That is before and after, not cause.
 

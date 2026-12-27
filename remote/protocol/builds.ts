@@ -1,13 +1,16 @@
 // What each battle was played with: the cards in use, the Workshop's levels, the relics held, the labs,
-// the weapons' stats and the modules worn, as `builds.ts` (at the root) reads them from the copies of the
-// game's export that every run keeps. This Mac's alone: it goes to no database. The Mac app's Performance
+// the weapons' stats, the modules worn, the bots, the guardian's chips and the Extra Orbs' range, as
+// `builds.ts` (at the root) reads them from the copies of the game's export that every run keeps. This Mac's alone: it goes to no database. The Mac app's Performance
 // sets like battles beside each other and says what was different between them.
 
 import type { BattleSummary, RunSummary } from './protocol.ts';
 
-export type PartKind = 'card' | 'workshop' | 'relic' | 'lab' | 'weapon' | 'module';
+export type PartKind = 'card' | 'workshop' | 'relic' | 'lab' | 'weapon' | 'module' | 'bot' | 'guardian' | 'setting';
 /// The kinds in the order they are listed.
-export const partKinds: PartKind[] = ['card', 'workshop', 'relic', 'lab', 'weapon', 'module'];
+export const partKinds: PartKind[] = ['card', 'workshop', 'relic', 'lab', 'weapon', 'module', 'bot', 'guardian', 'setting'];
+
+/// What a bot or a chip of the guardian's has beside its stats, at 1: it is in use ("bot/Golden Bot/in use").
+export const inUse = 'in use';
 
 /// A build: each thing by its kind and name ("card/Cells", "workshop/Defense/Health", "relic/CoinBonus/Silver
 /// Badge"), with its level, or for a relic what it adds. What is not there is at nought: a card that is
@@ -77,10 +80,13 @@ const partOf = (key: string): { kind: PartKind; what: string } => {
   return { kind: key.slice(0, at) as PartKind, what: key.slice(at + 1) };
 };
 
-/// What is other in `after` than in `before`, by kind (`partKinds`) and then by name.
+/// What is other in `after` than in `before`, by kind (`partKinds`) and then by name. A bot or a chip put in or
+/// taken out is one change, and its stats are not each said to go from or to nought with it.
 export function buildChanges(before: Build, after: Build): BuildChange[] {
+  const other = (key: string) => (before[key] ?? 0) !== (after[key] ?? 0);
+  const itsUse = (key: string) => key.slice(0, key.lastIndexOf('/') + 1) + inUse;
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((key) => (before[key] ?? 0) !== (after[key] ?? 0))
+    .filter((key) => other(key) && (!/^(bot|guardian)\//.test(key) || key === itsUse(key) || !other(itsUse(key))))
     .map((key) => ({ key, ...partOf(key), from: before[key] ?? 0, to: after[key] ?? 0 }))
     .sort((a, b) => partKinds.indexOf(a.kind) - partKinds.indexOf(b.kind) || a.what.localeCompare(b.what));
 }

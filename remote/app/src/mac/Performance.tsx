@@ -45,7 +45,7 @@ const Shade = ({ ramp }: { ramp: Ramp }) => <i className="perf-shade" style={{ b
 const measures = ['coins', 'cells', 'total', 'current', 'margin'] as const;
 type AtWave = 'coins' | 'cells' | 'total';
 const atWaveNames: Record<AtWave, string> = { coins: 'Coins / hour', cells: 'Cells / hour', total: 'Total health' };
-const kindNames: Record<PartKind, string> = { card: 'Cards', workshop: 'Workshop', relic: 'Relics', lab: 'Labs', weapon: 'Weapons', module: 'Modules' };
+const kindNames: Record<PartKind, string> = { card: 'Cards', workshop: 'Workshop', relic: 'Relics', lab: 'Labs', weapon: 'Weapons', module: 'Modules', bot: 'Bots', guardian: 'Guardian', setting: 'Settings' };
 const times = (value: number) => `${Number(value >= 10 ? value.toFixed(0) : value.toFixed(1))}×`;
 
 /// A row of choices of which one is taken, or any of them.
