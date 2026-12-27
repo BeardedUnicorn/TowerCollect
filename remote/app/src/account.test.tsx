@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { boostNews, forPhones, labNews, type Account } from '@towercollect/protocol/account';
-import { DissonantWorth, Labs, labsStand, left, Moves, NextMoves, Unlocks } from './account';
+import { DissonantWorth, Labs, labsStand, left, Milestones, Moves, NextMoves, Unlocks } from './account';
 import { comingUp, dayAhead, toDoNow } from './upcoming';
 import { GoalCard, goalWhen } from './GoalCard';
 import { goalForPhones, goalStanding } from '@towercollect/protocol/plans';
@@ -173,6 +173,19 @@ test('what opens next has its price and what is short of it, on the Mac alone, a
   rerender(<NextMoves account={forPhones(moves)} />);
   expect(container.textContent).toContain('1,750 stones, not in hand yet');
   expect(container.textContent).not.toContain('short');
+});
+
+test('a milestone says what it pays and how far the best wave is from it, on a phone too', () => {
+  const near: Account = { ...planned, nextLabs: account.nextLabs, milestones: [{ tier: 6, wave: 1500, best: 1622, reward: '40 Gems', reached: true }, { tier: 12, wave: 750, best: 747, reward: '15 Stones' }, { tier: 16, wave: 10, best: 0, reward: '1b Coins' }] };
+  const { container } = render(<NextMoves account={forPhones(near)} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Next moves/ }));
+  const said = container.textContent!;
+  expect(said).toContain('Tier 6, wave 1,50040 Gemsreached: claim it in the gameto claim');
+  expect(said).toContain('Tier 12, wave 75015 Stonesyour best is 747, 3 short99%');
+  expect(said).toContain('no wave reached on this tier yet');
+  expect(said).toContain('Whether a run would get that far is not worked out');
+  // An agent of before says nothing of them.
+  expect(render(<Milestones account={account} />).container.textContent).toBe('');
 });
 
 test('a lab done, and a slot that stands idle, are told with what is worth most there and its payback', () => {

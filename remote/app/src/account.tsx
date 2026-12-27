@@ -277,7 +277,31 @@ function WeaponLevels({ account }: { account: Account }) {
   );
 }
 
-/// The next moves and the unlocks, folded, for a screen with the run in hand on it.
+/// The tiers' milestones nearest to be had: what each pays, and how far the best wave is from it. None of it says
+/// that a run would get there: nobody has worked that out.
+export function Milestones({ account }: { account: Account }) {
+  const milestones = account.milestones ?? [];
+  if (milestones.length === 0) return null;
+  return (
+    <>
+      <ul>
+        {milestones.map((each) => (
+          <li key={`${each.tier} ${each.wave}`}>
+            <div>
+              <b>Tier {each.tier}, wave {count(each.wave)}</b>
+              <small>{each.reward}</small>
+              <small>{each.reached ? 'reached: claim it in the game' : each.best > 0 ? `your best is ${count(each.best)}, ${count(each.wave - each.best)} short` : 'no wave reached on this tier yet'}</small>
+            </div>
+            <span>{each.reached ? 'to claim' : `${Math.floor((100 * each.best) / each.wave)}%`}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="note">Those that pay stones come first. Whether a run would get that far is not worked out.</p>
+    </>
+  );
+}
+
+/// The next moves, the unlocks and the milestones, folded, for a screen with the run in hand on it.
 export function NextMoves({ account, standing, saving }: { account: Account | null | undefined; standing?: TournamentStanding | null; saving?: Saving }) {
   const moves = movesOf(account);
   if (!account || !moves) return null;
@@ -285,7 +309,7 @@ export function NextMoves({ account, standing, saving }: { account: Account | nu
   const first = moves.soon.find((lab) => !slotOf(account, lab.name)) ?? moves.soon[0] ?? moves.slow[0];
   return (
     <Fold cards label="Next moves" hint={first ? `${first.name} ${first.level}` : moves.buys[0]?.name}>
-      <Moves account={account} saving={saving}>{(account.unlocks ?? []).length > 0 && <><h4>To unlock</h4><Unlocks account={account} standing={standing} saving={saving} /></>}</Moves>
+      <Moves account={account} saving={saving}>{(account.unlocks ?? []).length > 0 && <><h4>To unlock</h4><Unlocks account={account} standing={standing} saving={saving} /></>}{(account.milestones ?? []).length > 0 && <><h4>Milestones</h4><Milestones account={account} /></>}</Moves>
     </Fold>
   );
 }

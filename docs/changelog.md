@@ -11,6 +11,14 @@ written) stays in `files.md`, beside the file.
 - **[driving.md](driving.md), "Prices" and "A visit".** Until 2026-12-26 every level was bought at the x1 multiplier, a tap each and
   at most 300 levels a visit, and `--upgrades-replay` counted a ninth of a second paused for each level. In
   `out/2026-12-25T23-05-28` that was 7,935 taps for 7,906 levels, about 13 of the 28 minutes the game stood paused for buying.
+- **[driving.md](driving.md), "Prices"** (ten and a hundred levels a tap)**.** For the rest of that day a choice of the multiplier was
+  tapped wherever its label was read, its row still sliding in: 46 of 178 such taps in `out/2026-12-26T13-13-28`, `T17-21-21` and
+  `T18-02-58` were off every resting place. Ten buys found the panel one multiplier too low (x10 for x100, x5 for x10) and were made at
+  x1, and after three in a row so was the rest of the battle. The first of those farms stood paused about 13 minutes for buying from wave
+  2,000 on; farms before it, 1 to 2.
+- **[driving.md](driving.md), "A card swapped from a wave on".** Until 2026-12-26 a card was swapped in a battle only after Demon Mode.
+- **[remote.md](remote.md), "Next moves"** (milestones)**.** Until 2026-12-26 no milestone was said anywhere: Tier 12's wave 750 and its
+  15 stones stood three waves past the best of 747.
 
 ## 2026-12-25
 

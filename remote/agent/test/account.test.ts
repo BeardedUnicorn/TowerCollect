@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { LAB_RESEARCH_SLUG_TO_INDEX } from '@beardedunicorn/thetowersdk';
 import { labDurationDaysToReachLevel } from '@beardedunicorn/thetowersdk/mechanics';
 import { planSpendingFromSave } from '@beardedunicorn/thetowersdk/save';
-import { accountOf, buyOf, nextLabsOf, planOf, topTierOf, unrankedOf } from '../../../account.ts';
+import { accountOf, buyOf, milestonesOf, nextLabsOf, planOf, topTierOf, unrankedOf } from '../../../account.ts';
 
 const at = Date.parse('2026-12-17T17:00:00.000Z'), hour = 3_600_000;
 const levels = (given: Record<number, number>) => Array.from({ length: 260 }, (_, index) => given[index] ?? 0);
@@ -51,6 +51,34 @@ test('a Dissonant run is worth what it gets past the best wave, and nothing at w
   assert.equal(of('defense').wave, 0);
   // Only tiers a Dissonant run was made on.
   assert.deepEqual([...new Set(dissonant.map((each) => each.tier))], [7]);
+});
+
+test('the milestones nearest to be had are said: those to claim, those that pay stones, then the rest', () => {
+  const best = waves({ 1: 5000, 2: 5000, 3: 5000, 4: 5000, 5: 5000, 6: 5000, 7: 5000, 8: 5000, 9: 1823, 10: 5000, 11: 858, 12: 747, 13: 317 });
+  // How many of a tier's 23 are claimed, from the first: up to the best wave, and all of Tiers 1 to 8 and 10.
+  const upTo: Record<number, number> = { 9: 20, 11: 17, 12: 16, 13: 14 };
+  const claimedOf = (count: (tier: number) => number) => ({ ...root(), highestWaveThisTier: best, milestonesRewardClaimed: Array.from({ length: 25 * 23 }, (_, index) => index >= 23 && index % 23 < count(Math.floor(index / 23))) });
+  const near = milestonesOf(claimedOf((tier) => upTo[tier] ?? 23), 13);
+  assert.deepEqual(near, [
+    { tier: 12, wave: 750, best: 747, reward: '15 Stones' },
+    { tier: 11, wave: 1000, best: 858, reward: '10 Stones' },
+    { tier: 13, wave: 400, best: 317, reward: '20 Stones' },
+    { tier: 9, wave: 2000, best: 1823, reward: '85 Gems' },
+  ]);
+  // One reached and not claimed comes before all of them, and a tier past the highest unlocked is not said.
+  const first = milestonesOf(claimedOf((tier) => (tier === 9 ? 19 : upTo[tier] ?? 23)), 12);
+  assert.deepEqual([first[0].tier, first[0].wave, first[0].reached], [9, 1500, true]);
+  assert.ok(first.every((each) => each.tier <= 12));
+  // A next one that pays no stones, with stones after it: both are looked at.
+  const both = milestonesOf(claimedOf((tier) => (tier === 11 ? 18 : upTo[tier] ?? 23)), 11);
+  assert.deepEqual(both.filter((each) => each.tier === 11).map((each) => [each.wave, each.reward]), [[1500, '15 Stones'], [1250, '80 Gems']]);
+  assert.ok(milestonesOf(claimedOf(() => 0), 13).length <= 5);
+});
+
+test('an export that says nothing of the milestones, or has another number of them, has none said', () => {
+  assert.deepEqual(milestonesOf(root(), 12), []);
+  assert.deepEqual(milestonesOf({ ...root(), milestonesRewardClaimed: Array.from({ length: 25 * 24 }, () => false) }, 12), []);
+  assert.deepEqual(milestonesOf({ ...root(), milestonesRewardClaimed: Array.from({ length: 25 * 23 }, () => false) }, undefined), []);
 });
 
 test('a buy is priced without a lab that is in a slot and paid for, and a milestone claimed is not asked for', () => {

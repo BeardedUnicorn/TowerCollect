@@ -486,7 +486,7 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(throws: UpgradeError("preset Farm, buy entry 1 has a key that means nothing: fromwave (an entry has: brackets, fromWave, gain, notes, stat, to, why)")) {
             try parse(#"{ "Farm": { "buy": [ { "stat": "Health", "to": 5, "fromwave": 50 } ] } }"#)
         }
-        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: afterDemonMode, bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, notes, perks, tournament, why)")) {
+        #expect(throws: UpgradeError("preset Farm has a key that means nothing: keepcash (a preset has: afterDemonMode, bracketMinutes, buy, cardPresets, cards, dissonant, everyWaves, freeHorizonWaves, keepCash, lateSwap, notes, perks, tournament, why)")) {
             try parse(#"{ "Farm": { "keepcash": 5, "buy": [] } }"#)
         }
         // A key that starts with _ is a note, here as at the top.
@@ -1125,6 +1125,30 @@ private func words(_ list: [(String, Double, Double, Double, Double)]) -> [Word]
         #expect(panel.cash == 42.21e6)
         #expect(panel.cards.map(\.name) == ["Damage"])
         #expect(panel.cards.first?.price == 42.17e6 && panel.cards.first?.count == 543)
+    }
+
+    @Test func aChoiceStillSlidingInIsNotTapped() {
+        // The places of 2026-12-26: read there on the way in, and tapped, each picked the choice at its right.
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.555, "Max": 0.453]) == nil)
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.443], before: [["x100": 0.555]]) == nil)
+        #expect(multiplierChoicePlace("x10", read: ["x10": 0.660]) == nil)
+        #expect(multiplierChoicePlace("x10", read: ["x10": 0.547], before: [["x10": 0.660]]) == nil)
+        // Two looks close together on the way are not a row at rest.
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.548], before: [["x100": 0.555]]) == nil)
+        // Arrived, it is tapped where it was read.
+        #expect(multiplierChoicePlace("x10", read: ["x10": 0.508], before: [["x10": 0.547]]) == 0.508)
+    }
+
+    @Test func aChoiceNotReadIsTappedWhereItRestsOnlyWithTheOthersAtTheirPlaces() {
+        #expect(multiplierChoicePlace("x5", read: ["Max": 0.302, "x100": 0.404, "x10": 0.506, "x1": 0.718]) == 0.612)
+        #expect(multiplierChoicePlace("x5", read: ["Max": 0.341, "x100": 0.443, "x10": 0.545]) == nil)
+        #expect(multiplierChoicePlace("x5", read: [:]) == nil && multiplierChoicePlace("x7", read: ["x7": 0.5]) == nil)
+    }
+
+    @Test func onAWindowOfAnotherShapeTheRowIsTappedWhereThreeLooksHaveIt() {
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.450], before: [["x100": 0.452]]) == nil)
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.450], before: [["x100": 0.555], ["x100": 0.452], ["x100": 0.450]]) == 0.450)
+        #expect(multiplierChoicePlace("x100", read: ["x100": 0.450], before: [["x100": 0.450], ["Max": 0.350]]) == nil)
     }
 
     @Test func aCardHalfUnderTheHeadingIsNotTaken() {

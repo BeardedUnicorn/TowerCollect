@@ -17,7 +17,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { getTournamentRewardsForLeague, MILESTONE_WAVES, TIER_UNLOCK_REQUIREMENT_ROWS, TOURNAMENT_PROMOTION_RULES } from '@beardedunicorn/thetowersdk/data'
+import { getTournamentRewardsForLeague, MILESTONE_REWARD_ROWS, MILESTONE_WAVES, TIER_UNLOCK_REQUIREMENT_ROWS, TOURNAMENT_PROMOTION_RULES } from '@beardedunicorn/thetowersdk/data'
 import { dissonantBoostOfType, labCoinCostToReachLevel, labDurationDaysToReachLevel, ultimateWeaponStats, ultimateWeaponStoneCost } from '@beardedunicorn/thetowersdk/mechanics'
 import { decodePlayerInfoSaveBytes, findToolExport } from '@beardedunicorn/thetowersdk/node'
 import {
@@ -40,7 +40,7 @@ import {
   UW_SAVE_SLOT_WEAPON_NAMES,
 } from '@beardedunicorn/thetowersdk/save'
 
-import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountLeague, type AccountNextLab, type AccountPlannedLab, type AccountUnlock, type AccountUnranked, type AccountWeapon } from './remote/protocol/account.ts'
+import { forPhones, slowDays, type Account, type AccountBuy, type AccountDissonant, type AccountLab, type AccountLeague, type AccountMilestone, type AccountNextLab, type AccountPlannedLab, type AccountUnlock, type AccountUnranked, type AccountWeapon } from './remote/protocol/account.ts'
 
 /** The tabs as a start names them, and as the SDK does. */
 const tabs = [['attack', 'attack'], ['defense', 'defense'], ['utility', 'utility'], ['weapons', 'uw']] as const
@@ -119,6 +119,8 @@ export function accountOf(root: Record<string, unknown>, timeZone?: string): Acc
   if (unlocks.length > 0) account.unlocks = unlocks
   const weapons = weaponsOf(root)
   if (weapons.length > 0) account.weapons = weapons
+  const milestones = milestonesOf(root, account.topTier)
+  if (milestones.length > 0) account.milestones = milestones
   const leagues = leaguesOf(root)
   if (leagues.length > 0) account.leagues = leagues
   const kept = made?.boostPolicy
@@ -293,6 +295,36 @@ function weaponsOf(root: Record<string, unknown>): AccountWeapon[] {
     })
     return stats.length > 0 ? [{ name, stats }] : []
   })
+}
+
+/** The most milestones that are said. */
+const mostMilestones = 5
+
+/** The milestones nearest to be had: of each tier unlocked (`top` the highest) the next one not claimed, and the next
+ * that pays stones where that is another. First those the best wave has reached and that only wait to be claimed,
+ * then those that pay stones, then the rest; and in each the one the best wave is nearest to, by its share of the way.
+ *
+ * Stones come before the rest because they are what the next Ultimate Weapon waits for. On 2026-12-26 Tier 12's
+ * wave 750 (15 Stones) stood three waves past the best of 747, and nothing here said so. Whether a run would get
+ * there is not worked out: the share of the way says nothing of how much harder the last of it is. */
+export function milestonesOf(root: Record<string, unknown>, top: number | undefined): AccountMilestone[] {
+  const read = readMilestonesFromSaveRoot(root)
+  // (With another number of rewards to a tier than TheTowerSDK's table has, a slot is not known to be its wave.)
+  if (!read || read.slotsPerTier !== MILESTONE_WAVES.length || top == null) return []
+  const bests = new Map((readTierRecordsFromSaveRoot(root)?.tiers ?? []).map((each) => [each.tier, each.highestWave ?? 0]))
+  const found: Array<AccountMilestone & { stones: boolean }> = []
+  for (let tier = 1; tier <= top; tier++) {
+    const has = read.tiers.find((each) => each.tier === tier)?.claimedSlots ?? []
+    const best = bests.get(tier) ?? 0
+    const open = MILESTONE_WAVES.filter((_, slot) => !has.includes(slot)).flatMap((wave) => {
+      const rewards = MILESTONE_REWARD_ROWS.filter((row) => row.tier === tier && row.track === 'standard' && row.wave === wave).map((row) => row.reward)
+      if (rewards.length === 0) return []
+      return [{ tier, wave, best, reward: rewards.join(' and '), stones: rewards.some((each) => / Stones$/.test(each)), ...(best >= wave ? { reached: true as const } : {}) }]
+    })
+    found.push(...new Set([open[0], open.find((each) => each.stones)].filter((each) => each !== undefined)))
+  }
+  const place = (each: (typeof found)[number]) => (each.reached ? 0 : each.stones ? 1 : 2)
+  return found.sort((a, b) => place(a) - place(b) || b.best / b.wave - a.best / a.wave || a.tier - b.tier).slice(0, mostMilestones).map(({ stones: _stones, ...each }) => each)
 }
 
 /** The league played in and those of the last results: who goes up and down in each, and what each rank is paid. */

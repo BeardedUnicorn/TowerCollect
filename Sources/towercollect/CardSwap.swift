@@ -1,10 +1,15 @@
-// A card swapped in the middle of a battle, once Demon Mode has fired: what says that one may be, the
-// way to the Cards screen and back with a battle in hand, the swap, and the card put back after.
+// A card swapped in the middle of a battle, once Demon Mode has fired or from a wave on: what says that one
+// may be, the way to the Cards screen and back with a battle in hand, the swap, and the card put back after.
 //
 // Asked for by an upgrade preset ("afterDemonMode"), and off without it. The player's plan for the end
 // of a tournament (2026-12-16): the Cash card multiplies what is earned, which is worth its slot only
 // while there is something to buy; Land Mine Stun may hold the last waves off a little longer. That it
 // does is the community's advice, and has not been measured here.
+//
+// Since 2026-12-26 a preset may ask for it by a wave instead ("lateSwap"), for a farm, whose cards have no
+// Demon Mode. The Tier 7 farm of that day's 06:16 had $19 billion unspent at wave 3,871: Cash earned for nothing in
+// the waves that pay the most coins. By a wave, and not by the list being bought: a list that ends by
+// taking everything to its maximum never is (Health Regen wanted $69 billion more at wave 3,684 that evening).
 //
 // The game lets a card be changed in a battle unless it is one of the ten with a padlock (Second
 // Wind, Demon Mode, Nuke, ...), and lets none be changed while a boss or a fleet enemy is alive
@@ -134,13 +139,18 @@ func leaveBattleCards() -> (gone: Bool, by: BattleCardsWay?) {
 /// The cards with a padlock: not put in or taken out while a battle runs (the wiki's Cards page).
 let lockedCards = ["Enemy Balance", "Plasma Cannon", "Intro Sprint", "Energy Net", "Super Tower", "Second Wind", "Demon Mode", "Energy Shield", "Wave Accelerator", "Nuke"]
 
-/// One card for another: an upgrade preset's "afterDemonMode".
+/// One card for another: an upgrade preset's "afterDemonMode" or its "lateSwap".
 struct CardSwapOrder: Sendable, Equatable {
     var out: String
     var put: String
     /// How many waves after Demon Mode it is made. Demon Mode lasted seven to eight in the four battles
     /// kept (level 2), and while nothing can hurt the tower the card that earns is the better one.
     var waves = 5
+    /// The wave it is made from, whatever Demon Mode does ("lateSwap"). Nil: after Demon Mode.
+    var fromWave: Int? = nil
+
+    /// When it is made, as the log says it.
+    var when: String { fromWave.map { "from wave \($0)" } ?? "after Demon Mode" }
 
     /// Why it cannot be made in any battle, or nil. Without the catalog the names are taken as written.
     func refusal(_ catalog: CardCatalog?) -> String? {
@@ -154,7 +164,7 @@ struct CardSwapOrder: Sendable, Equatable {
 }
 
 /// The swap the battle's upgrade preset asks for.
-var cardSwapOrder: CardSwapOrder? { driver.upgrades?.preset?.afterDemonMode }
+var cardSwapOrder: CardSwapOrder? { driver.upgrades?.preset.flatMap { $0.afterDemonMode ?? $0.lateSwap } }
 
 // MARK: - When
 
@@ -175,7 +185,8 @@ struct CardSwapWatch: Sendable {
 
     /// The wave the tool tapped Demon Mode at; the player's own tap is known by its count alone.
     var tapWave: Int? = nil
-    /// The wave it is counted from, set once the STATS count says that Demon Mode fired.
+    /// The wave it is counted from: Demon Mode's, set once the STATS count says that it fired; or, for a swap
+    /// asked for from a wave, the first one it was due at.
     private(set) var firedAt: Int? = nil
     /// The cards in use, by the game's export: nil while not known.
     private(set) var active: [String: Bool]? = nil
@@ -199,7 +210,7 @@ struct CardSwapWatch: Sendable {
     /// Why the cards in use rule it out, by the export.
     func ruledOut(_ order: CardSwapOrder) -> String? {
         guard let active = active else { return nil }
-        if active[demonModeName] == false { return "\(demonModeName) is not among the cards in use" }
+        if order.fromWave == nil, active[demonModeName] == false { return "\(demonModeName) is not among the cards in use" }
         if owned[order.put] == false { return "\(order.put) is not owned" }
         if active[order.put] == true { return "\(order.put) is in use already" }
         if active[order.out] == false { return "\(order.out) is not among the cards in use" }
@@ -222,7 +233,12 @@ struct CardSwapWatch: Sendable {
         if standing != nil, !halfWay { return off("the cards are swapped already") }
         if !halfWay, let why = ruledOut(order) { return off(why) }
         guard let wave = wave, !waiting else { return .hold }
-        if !halfWay {
+        if !halfWay, let from = order.fromWave {
+            guard wave >= from else { return .hold }
+            if firedAt == nil { firedAt = wave }
+            // (Once: no wait follows in which more is earned.)
+            if bought == 0 { return .buy }
+        } else if !halfWay {
             guard fired else { return .hold }
             let since = firedAt ?? tapWave ?? wave
             firedAt = since
@@ -237,8 +253,8 @@ struct CardSwapWatch: Sendable {
 
     /// What to say at the battle's end of a swap asked for and not made, when nothing has been said.
     func leftUndone(_ order: CardSwapOrder?) -> String? {
-        guard order != nil, !done, offSaid == nil else { return nil }
-        return firedAt == nil ? "Demon Mode was not seen to fire" : tries > 0 ? "it did not take" : "no moment came with no boss alive"
+        guard let order = order, !done, offSaid == nil else { return nil }
+        return firedAt == nil ? order.fromWave.map { "the battle did not get to wave \($0)" } ?? "Demon Mode was not seen to fire" : tries > 0 ? "it did not take" : "no moment came with no boss alive"
     }
 }
 
@@ -444,7 +460,8 @@ func cardSwapDuty(at tile: Int? = nil) -> Bool {
     let waiting = demonGuardOn || driver.demon.wantsSlow || driver.demon.slowedFrom != nil
     let fired = (driver.demon.counts.count(demonModeName) ?? 0) > 0, standing = cardsSwapped()
     // (Looked for only once it matters; a battle screen that gives no picture may have one.)
-    let boss = (fired || standing != nil) && (findWindow(owner: options.app).flatMap { picture(of: $0) }.flatMap { Pixels($0) }.map(bossBarShown) ?? true)
+    let near = order.fromWave.map { (wave ?? 0) >= $0 } ?? fired
+    let boss = (near || standing != nil) && (findWindow(owner: options.app).flatMap { picture(of: $0) }.flatMap { Pixels($0) }.map(bossBarShown) ?? true)
     switch driver.cardSwap.step(order, fired: fired, waiting: waiting, wave: wave, boss: boss, standing: standing) {
     case .hold:
         return false
@@ -454,7 +471,7 @@ func cardSwapDuty(at tile: Int? = nil) -> Bool {
     case .buy:
         driver.cardSwap.bought += 1
         guard let state = buyingUpgrades else { return false }
-        buyDuringRun(state, why: "demon mode", ifAffordable: true, returnTo: .home)
+        buyDuringRun(state, why: order.fromWave == nil ? "demon mode" : "card swap", ifAffordable: true, returnTo: .home)
         return true
     case .swap:
         guard let catalog = cardCatalog ?? cardCatalogInATest else {
@@ -469,7 +486,7 @@ func cardSwapDuty(at tile: Int? = nil) -> Bool {
 
 private func saySwapOff(_ order: CardSwapOrder, _ why: String) {
     recordEvent("cardSwapOff", ["out": order.out, "in": order.put, "why": why, "wave": driver.waveNow ?? 0])
-    print(timePrefix(stamp()) + paint("Cards: \(order.out) is not swapped for \(order.put) after Demon Mode: \(why).", .dim))
+    print(timePrefix(stamp()) + paint("Cards: \(order.out) is not swapped for \(order.put) \(order.when): \(why).", .dim))
 }
 
 /// A battle has ended: a swap asked for, not made, and not spoken of is said to be so.
@@ -505,7 +522,7 @@ func makeCardSwap(_ order: CardSwapOrder, catalog: CardCatalog, wave: Int?) {
     var fields: [String: Any] = ["done": result.end == .swapped, "end": result.end.rawValue, "out": order.out, "in": order.put,
                                  "wave": wave ?? 0, "tries": driver.cardSwap.tries, "pausedSeconds": (resumed.pausedSeconds * 10).rounded() / 10]
     if let preset = result.preset { fields["preset"] = preset }
-    if let fired = driver.cardSwap.firedAt { fields["demonModeWave"] = fired }
+    if let from = order.fromWave { fields["fromWave"] = from } else if let fired = driver.cardSwap.firedAt { fields["demonModeWave"] = fired }
     if let why = result.why { fields["why"] = why }
     if let file = file { fields["file"] = file }
     recordEvent("cardSwap", fields)

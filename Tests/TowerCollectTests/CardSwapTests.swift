@@ -98,6 +98,7 @@ extension SharedStateTests {
 // MARK: - When
 
 private let order = CardSwapOrder(out: "Cash", put: "Land Mine Stun")
+private let late = CardSwapOrder(out: "Cash", put: "Land Mine Stun", fromWave: 3000)
 
 @Suite struct CardSwapStepTests {
     /// One moment, with everything as it is when the swap may be made.
@@ -191,6 +192,39 @@ private let order = CardSwapOrder(out: "Cash", put: "Land Mine Stun")
         #expect(step(&watch, fired: false) == .off(why))
         #expect(step(&watch) == .hold && step(&watch, wave: 1500) == .hold)
         #expect(watch.leftUndone(order) == nil)
+    }
+
+    // A farm's cards have no Demon Mode: the wave alone says when.
+    @Test func aLateSwapIsMadeFromItsWaveOnWithNoDemonModeAmongTheCards() {
+        var watch = CardSwapWatch()
+        watch.note(export(active: ["Cash", "Coins"]), catalog: cards32)
+        #expect(step(&watch, late, fired: false, wave: nil) == .hold && step(&watch, late, fired: false, wave: 2999) == .hold && watch.firedAt == nil)
+        // Demon Mode firing earlier is nothing to it.
+        #expect(step(&watch, late, wave: 1500) == .hold)
+        #expect(step(&watch, late, fired: false, wave: 3000) == .buy && watch.firedAt == 3000)
+        watch.bought = 1
+        #expect(step(&watch, late, fired: false, wave: 3000, boss: true) == .hold)
+        #expect(step(&watch, late, fired: false, wave: 3001) == .swap)
+        watch.done = true
+        #expect(step(&watch, late, fired: false, wave: 3002) == .hold && watch.leftUndone(late) == nil)
+    }
+
+    @Test func aLateSwapLeftHalfMadeIsFinishedByTheToolStartedAgain() {
+        var watch = CardSwapWatch()
+        let half = CardsSwapped(preset: "Farm", out: "Cash", put: "Land Mine Stun", whole: false, wave: 3001)
+        #expect(step(&watch, late, fired: false, wave: 3002, standing: half) == .swap)
+        // And one that is whole is not made a second time.
+        var whole = half, again = CardSwapWatch()
+        whole.whole = true
+        #expect(step(&again, late, fired: false, wave: 3002, standing: whole) == .off("the cards are swapped already"))
+    }
+
+    @Test func aFarmThatEndsBeforeTheWaveOfItsSwapSaysSo() {
+        var watch = CardSwapWatch()
+        #expect(step(&watch, late, fired: false, wave: 2400) == .hold)
+        #expect(watch.leftUndone(late) == "the battle did not get to wave 3000")
+        #expect(step(&watch, late, fired: false, wave: 3010) == .buy)
+        #expect(watch.leftUndone(late) == "no moment came with no boss alive")
     }
 
     @Test func aBattleWhereDemonModeNeverFiredSaysSoAtItsEnd() {
@@ -464,6 +498,38 @@ extension SharedStateTests {
         }
     }
 
+    @Test func aFarmsLateSwapIsMadeAtItsWaveAndPutBackBeforeTheNextFarm() throws {
+        try withFile {
+            options = Options()
+            (options.stats, options.gameSpeed, options.gems, speedStep) = (true, 5, false, nil)
+            let state = UpgradeState(table: UpgradeTable(upgrades: []), presets: [:], asked: "auto", exportPath: nil)
+            state.preset = UpgradePreset(name: "Farm", lateSwap: late)
+            state.cardPreset = "Farm"
+            (driver.upgrades, driver.buying, driver.cardSwap, driver.demon) = (state, false, CardSwapWatch(), DemonWatch())
+            let key = lastPanelKey
+            defer { lastPanelKey = key }
+            let game = FakeBattle(had, slots: 4)
+            func duty(at wave: Int) -> (result: Bool, taps: [TapRecord], looks: Int) {
+                lastPanelKey = "Tier7-Wave\(wave)"
+                return withScriptedGame(ScriptedGame(rule: game.answer)) { cardSwapDuty() }
+            }
+            let early = duty(at: 2999)
+            #expect(!early.result && early.taps.isEmpty && driver.cardSwap.bought == 0)
+            // The visit to the panel first (upgrades are not bought here), then the swap, once the boss is gone.
+            game.boss = true
+            for _ in 0..<2 { let run = duty(at: 3000); #expect(!run.result && run.taps.isEmpty) }
+            #expect(driver.cardSwap.bought == 1)
+            game.boss = false
+            #expect(duty(at: 3001).result && game.inUse == swapped && game.speed == 5 && game.place == .battle)
+            #expect(cardsSwapped() == CardsSwapped(preset: "Farm", out: "Cash", put: "Land Mine Stun", whole: true, wave: 3001))
+            let again = duty(at: 3002)
+            #expect(!again.result && again.taps.isEmpty)
+            (game.place, game.cards.atCards) = (.mainMenu, false)
+            let next = withScriptedGame(ScriptedGame(rule: game.answer)) { prepareCards(dissonant: nil) }
+            #expect(next.result && game.inUse == had && cardsSwapped() == nil)
+        }
+    }
+
     // 2026-12-16 16:25: due at wave 1,006, with no second over at home until 1,011.
     @Test func atTheTurnOfTheWaveItIsDueAtTheSwapIsMadeBeforeTheWaveIsFilmed() throws {
         try withFile {
@@ -610,6 +676,17 @@ extension SharedStateTests {
         #expect(try preset(#"{ "out": "Cash", "in": "Land Mine Stun" }"#) == CardSwapOrder(out: "Cash", put: "Land Mine Stun", waves: 5))
         #expect(try preset(#"{ "out": "cash", "in": "land mine stun", "waves": 3, "why": "a try" }"#) == CardSwapOrder(out: "Cash", put: "Land Mine Stun", waves: 3))
         #expect(try parsePresets(Data(#"{ "Farm": { "buy": [] } }"#.utf8), table: table, cards: cards32)["Farm"]?.afterDemonMode == nil)
+    }
+
+    @Test func aLateSwapSaysItsWaveAndStandsAlone() throws {
+        func farm(_ body: String) throws -> UpgradePreset? { try parsePresets(Data("{ \"Farm\": { \(body), \"buy\": [] } }".utf8), table: table, cards: cards32)["Farm"] }
+        func said(_ body: String) -> String { do { _ = try farm(body); return "" } catch { return "\(error)" } }
+        let cards = #""out": "cash", "in": "Land Mine Stun""#
+        #expect(try farm("\"lateSwap\": { \(cards), \"wave\": 3000 }")?.lateSwap == late)
+        for wrong in ["", ", \"wave\": 0", ", \"wave\": 10.5"] { #expect(said("\"lateSwap\": { \(cards)\(wrong) }").contains("lateSwap's \"wave\" is the wave")) }
+        #expect(said("\"lateSwap\": { \(cards), \"waves\": 5 }").contains("lateSwap has the card to take out"))
+        #expect(said(#""lateSwap": { "out": "Cash", "in": "Nuke", "wave": 3000 }"#).contains("lateSwap: Nuke is a locked card"))
+        #expect(said("\"lateSwap\": { \(cards), \"wave\": 3000 }, \"afterDemonMode\": { \(cards) }").contains("only one of them may be there"))
     }
 
     @Test func whatTheGameWouldNotDoIsRefusedWhenTheFileIsRead() {

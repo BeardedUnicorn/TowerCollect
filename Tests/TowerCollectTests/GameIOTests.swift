@@ -24,6 +24,11 @@ private final class PanelGame: @unchecked Sendable {
     var stuckAtX1 = false
     var priceShare = 1.0
     var afterBurst: ((PanelGame) -> Void)? = nil
+    /// How far right of its place the row of choices is drawn, picture by picture, as it slides in. A tap lands on
+    /// the row as it rests: by then it has arrived. And what was picked.
+    var slide: [Double] = []
+    var picked: [String] = []
+    private var sliding: [Double] = []
     private let base: CGImage
     private var drawn: Look? = nil
 
@@ -41,10 +46,12 @@ private final class PanelGame: @unchecked Sendable {
             if choosing, abs(down - 0.638) < 0.02 {
                 let places = multiplierChoiceAcross.merging([label: 0.826]) { first, _ in first }
                 let picked = places.min { abs($0.value - across) < abs($1.value - across) }!.key
+                self.picked.append(picked)
                 if !stuckAtX1 { label = picked }
                 choosing = false
             } else if abs(down - 0.638) < 0.02, across > 0.75 {
                 choosing = true
+                sliding = slide
             } else if abs(across - 0.397) < 0.05, abs(down - 0.745) < 0.03 {
                 for _ in 0..<tap.count {
                     if let price = price, price <= cash { (cash, gained) = (cash - price, gained + step); bought.append(step) } else { refusedTaps += 1 }
@@ -52,13 +59,13 @@ private final class PanelGame: @unchecked Sendable {
                 afterBurst?(self)
             }
         }
-        if let drawn = drawn { return drawn }
-        let look = draw()
-        drawn = look
+        if let drawn = drawn, sliding.isEmpty { return drawn }
+        let look = draw(slid: sliding.first ?? 0)
+        if sliding.isEmpty { drawn = look } else { sliding.removeFirst() }
         return look
     }
 
-    private func draw() -> Look {
+    private func draw(slid: Double) -> Look {
         let width = base.width, height = base.height
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -89,7 +96,8 @@ private final class PanelGame: @unchecked Sendable {
         write(gained >= info.maxLevel ? "Max" : price.map { money(step == 1 ? $0 : $0 * priceShare) } ?? "", x: 509, y: 1416, size: 34)
         if choosing {
             paint(0, 1166, 1284, 92, 0.29, 0.60, 0.77)
-            for (text, across) in multiplierChoiceAcross { button(text, x: CGFloat(across) * 1284) }
+            // (What has not come out from behind the one in use is not seen.)
+            for (text, across) in multiplierChoiceAcross where slid == 0 || across + slid < 0.74 { button(text, x: CGFloat(across + slid) * 1284) }
         }
         button(label, x: 1061)
         let image = context.makeImage()!
@@ -861,6 +869,17 @@ extension SharedStateTests {
         }
     }
 
+    /// 2026-12-26, 16:52 to 18:12: x100 was tapped where it was read on its way in, and the panel went to x10.
+    @Test func aRowOfChoicesStillSlidingInIsWaitedForAndTheRightOneIsPicked() throws {
+        try buying { info, state in
+            let game = try PanelGame(info, gained: 100, cash: 900e6)
+            game.slide = stride(from: 0.151, to: 0.03, by: -0.012).map { $0 }
+            let run = game.buy(345, state: state)
+            #expect(game.picked == ["x100", "x10", "x1"])
+            #expect(run.result.levels == 345 && run.result.steps == ["x100", "x10"] && run.result.stepRefused == nil && game.label == "x1")
+        }
+    }
+
     @Test func aHundredThatWouldTakeTheHeldCashIsNotTapped() throws {
         try buying { info, state in
             // The cash over what is held pays for 236 levels of the 400.
@@ -899,6 +918,7 @@ extension SharedStateTests {
                 let run = game.buy(32, state: fresh)
                 #expect(game.bought.allSatisfy { $0 == 1 } && run.result.levels == 32 && game.gained == 132)
                 #expect(run.result.steps.isEmpty && run.result.stepRefused != nil && !fresh.stepsOff && game.label == "x1")
+                if game.stuckAtX1 { #expect(run.result.stepRefused == "its card was not seen at x10: the panel stood at x1") }
             }
             // Three buys in a row that could not be made so: the battle's others are not tried.
             for _ in 0..<3 { state.stepsWent(refused: true, taps: false) }

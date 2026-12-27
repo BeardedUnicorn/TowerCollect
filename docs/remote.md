@@ -136,6 +136,10 @@ shown to be one's own, by the link in an email, before it is let in.
   **To unlock** has the next ultimate weapon (stones) and what each Workshop tab opens next (coins), with what is short of each. What a
   Workshop unlock would add nobody has worked out, and it is not called advice. Under them are the stones for the next level of each stat of the
   weapons owned, and on the Mac about how many tournaments the next weapon is away, at what the last four paid (both since 2026-12-21).
+  **Milestones** (since 2026-12-26) has up to five rewards of the tiers' milestones not claimed yet, with what each pays and how far the
+  best wave is from it: of each tier unlocked the next one, and the next that pays stones where that is another. First those that
+  are reached and only wait to be claimed, then those that pay stones, then the rest, each by the share of the way the best wave has
+  gone. The premium passes' are not said, and neither is whether a run would get there: nobody has worked that out.
   Wherever a lab is named to be begun (the plan, Upcoming, the alerts), it is said that research cannot be undone (since 2026-12-21). Where the game's build is newer than any the
   SDK was checked against, that is said, with a word to check a price in the game first.
   What is in hand (coins, cells and stones; gems, medals, bits and keys too since 2026-12-21) is shown on the Mac alone: `forPhones` takes them out of what goes to the database.

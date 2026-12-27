@@ -56,8 +56,8 @@ Options:
                          With a battle showing: wait for no boss to be alive (five minutes at the
                          most), pause, take the first card out of the preset in use and put the
                          second in, and set the game going again. For trying the swap a preset's
-                         "afterDemonMode" makes; it is undone by the two the other way round. Not
-                         beside a capture that is working the game.
+                         "afterDemonMode" or "lateSwap" makes; it is undone by the two the other way
+                         round. Not beside a capture that is working the game.
   --history-json [dir]   Print every run under out/ (or <dir>) as one line of JSON, the
                          oldest first, and exit. The agent reads the run history this way.
   --catalog-json         Print what the game's latest export says of the card presets (the

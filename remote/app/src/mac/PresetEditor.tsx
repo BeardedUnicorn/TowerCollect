@@ -175,7 +175,7 @@ function Settings({ name, preset, cards, onField }: { name: string; preset: Fiel
   const others = listOf(preset.cardPresets);
   const known = [...new Set([...cards, ...others])].filter((each) => each.trim().toLowerCase() !== name.trim().toLowerCase());
   const whole = (key: string) => (typeof preset[key] === 'number' ? preset[key] : null);
-  const swap = preset.afterDemonMode as Fields | undefined, set = preset.cards as Fields | undefined;
+  const swap = preset.afterDemonMode as Fields | undefined, late = preset.lateSwap as Fields | undefined, set = preset.cards as Fields | undefined;
   const without = typeof preset.dissonant === 'string' ? preset.dissonant.trim().toLowerCase() : null;
   return (
     <Panel title="Settings">
@@ -196,10 +196,11 @@ function Settings({ name, preset, cards, onField }: { name: string; preset: Fiel
         <Setting label="Cash never spent" hint="A number, or as the game writes it: 1.00M"><WordField label="cash never spent" value={String(preset.keepCash ?? 0)} onChange={(next) => onField('keepCash', next === '' ? 0 : /^\d+(\.\d+)?$/.test(next) ? Number(next) : next)} /></Setting>
         <Setting label="Take turns" hint="Minutes of the battle's cash to each stat; empty: strictly in order"><WordField none="off" label="minutes of cash to a turn" value={preset.bracketMinutes === undefined ? '' : String(preset.bracketMinutes)} onChange={(next) => { const minutes = Number(next); if (next === '') onField('bracketMinutes', undefined); else if (minutes > 0) onField('bracketMinutes', minutes); }} /></Setting>
       </div>
-      {(swap || set) && (
+      {(swap || late || set) && (
         <ul className="kept-as-is" aria-label="kept as it is in the file">
           {set && <li><b>Cards</b>{listOf(set.equip).length} for {String(set.preset ?? '')}: {listOf(set.equip).join(', ')}</li>}
           {swap && <li><b>After Demon Mode</b>{String(swap.out ?? '')} out, {String(swap.in ?? '')} in</li>}
+          {late && <li><b>From wave {typeof late.wave === 'number' ? late.wave.toLocaleString('en-US') : '?'}</b>{String(late.out ?? '')} out, {String(late.in ?? '')} in</li>}
           <li className="note">Changed in the file only: the editor keeps them as they are.</li>
         </ul>
       )}

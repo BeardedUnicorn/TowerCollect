@@ -3,7 +3,7 @@
 // in the dashboard's side column, under the run in hand, and nothing said what follows a lab.
 
 import { Fragment, useEffect, useState } from 'react';
-import { hasMoves, LabSlots, left, Moves, Unlocks } from '../account';
+import { hasMoves, LabSlots, left, Milestones, Moves, Unlocks } from '../account';
 import { useRemote } from '../remote';
 import { startOn } from '../screens/Start';
 import { situation } from '../standing';
@@ -82,6 +82,7 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
             {plans.known && <div><h3 className="mac-section">Saving for</h3><GoalCard goal={plans.goal} actions={actions} online={online} /></div>}
             {hasMoves(account) && <div><h3 className="mac-section">Next moves</h3><Moves account={account} now={now} saving={saving} /></div>}
             {(account.unlocks ?? []).length > 0 && <div><h3 className="mac-section">To unlock</h3><section className="card labs" aria-label="what opens next"><Unlocks account={account} standing={standing} saving={saving} /></section></div>}
+            {(account.milestones ?? []).length > 0 && <div><h3 className="mac-section">Milestones</h3><section className="card labs" aria-label="the milestones nearest to be had"><Milestones account={account} /></section></div>}
           </div>
         )}
       </div>

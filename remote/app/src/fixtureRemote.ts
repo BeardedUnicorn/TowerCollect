@@ -64,6 +64,11 @@ const madeUpCatalog: Catalog = {
       { kind: 'workshop', currency: 'coins', name: 'Wall Health, Wall Rebuild', price: 500e6, covered: true },
       { kind: 'workshop', currency: 'coins', name: 'Rend Armor Chance, Rend Armor Mult', price: 500e9, covered: false },
     ],
+    milestones: [
+      { tier: 12, wave: 750, best: 747, reward: '15 Stones' },
+      { tier: 11, wave: 1000, best: 858, reward: '10 Stones' },
+      { tier: 9, wave: 2000, best: 1823, reward: '85 Gems' },
+    ],
     sdkBehind: true,
     nextBuys: [{ name: 'Coin Bonus enhancement 0 → 1', coins: 55e9, gain: 2.5e9, paybackDays: 22, paybackDaysAtMost: 44, covered: true, afterLab: 'Workshop Enhancements', first: ['more than 50B spent on other Utility enhancements'] }],
     boosts: { slots: [2, 3, 3, 2, 3].map((boost, index) => ({ slot: index + 1, boost })), cellsADay: 65_280, earned: 79_521, earnedLow: 38_305, leanSlots: [2, 2, 3, 2, 2].map((boost, index) => ({ slot: index + 1, boost })) },

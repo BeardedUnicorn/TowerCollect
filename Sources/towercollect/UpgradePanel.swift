@@ -42,6 +42,24 @@ let listDragAcross = 0.06
 /// The multiplier choices' places across, when the recogniser misses one ("x5" was not read).
 let multiplierChoiceAcross: [String: Double] = ["Max": 0.302, "x100": 0.404, "x10": 0.506, "x5": 0.612, "x1": 0.718]
 
+/// Where the choice `label` may be tapped, by the places just read and those of the looks before; nil while
+/// the row may still be moving.
+///
+/// The row slides in from the right, and by the time a tap goes out it has arrived: tapped where it was read
+/// on its way, x100 picked x10, and x10 picked x5. On 2026-12-26 x100 was read at 0.555 and 0.443 and x10 at
+/// 0.660 and 0.547, 46 of that day's 178 taps on a choice were off every resting place, and ten buys went a
+/// level a tap for it. So a choice is tapped only where it rests; or, on a window of another shape, where
+/// three looks running have it in the same place (two may fall close together, with the row still on its
+/// way). One that was not read is tapped where it rests when those that were read are at theirs.
+func multiplierChoicePlace(_ label: String, read: [String: Double], before: [[String: Double]] = []) -> Double? {
+    guard let rest = multiplierChoiceAcross[label] else { return nil }
+    func rests(_ choice: String, at across: Double) -> Bool { multiplierChoiceAcross[choice].map { abs($0 - across) <= 0.02 } ?? false }
+    guard let across = read[label] else { return !read.isEmpty && read.allSatisfy { rests($0.key, at: $0.value) } ? rest : nil }
+    if rests(label, at: across) { return across }
+    let last = before.suffix(2)
+    return last.count == 2 && last.allSatisfy { look in look[label].map { abs($0 - across) <= 0.01 } ?? false } ? across : nil
+}
+
 /// The Latin letter for a Cyrillic one that looks the same, and x for the multiplication sign.
 func latin(_ text: String) -> String {
     let swaps: [Character: Character] = ["А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X",
@@ -568,18 +586,30 @@ func showUpgradeTab(_ tab: UpgradeTab) -> (look: Look, panel: UpgradePanelView)?
 func multiplierToX1() -> (look: Look, panel: UpgradePanelView)? { setPanelMultiplier("x1") }
 
 /// Sets the multiplier of the tab showing: its button opens the row of choices, and `label` ("x1",
-/// "x10", "x100") is picked there. `evenStopping`: with a stop asked for too, to leave the panel at x1.
+/// "x10", "x100") is picked there, once the row stands still (`multiplierChoicePlace`). Six taps at the most, and
+/// the looks that only wait for the row are counted apart. `evenStopping`: with a stop asked for too, to leave
+/// the panel at x1.
 func setPanelMultiplier(_ label: String, evenStopping: Bool = false) -> (look: Look, panel: UpgradePanelView)? {
-    guard let across = multiplierChoiceAcross[label] else { return nil }
+    guard multiplierChoiceAcross[label] != nil else { return nil }
     let clock = TimedScope("upgrade: the multiplier set"); defer { clock.end() }
-    for _ in 0..<6 where evenStopping || !stopRequested {
+    var taps = 0, before: [[String: Double]] = []
+    for _ in 0..<24 where taps < 6 && (evenStopping || !stopRequested) {
         guard let now = panelLook() else { pause(0.3); continue }
         if let choices = now.panel.choices, let down = now.panel.headingDown {
-            tapUntilChanged(pointIn(now.look.window, fx: choices[label] ?? across, fy: down), region: panelHeadingRegion(now.panel), label: "the multiplier picked", in: now.look.window, purpose: .panel)
+            guard let across = multiplierChoicePlace(label, read: choices, before: before) else {
+                before.append(choices)
+                pause(0.15)
+                continue
+            }
+            before = []
+            taps += 1
+            tapUntilChanged(pointIn(now.look.window, fx: across, fy: down), region: panelHeadingRegion(now.panel), label: "the multiplier picked", in: now.look.window, purpose: .panel)
             continue
         }
         if now.panel.multiplier == label { return now }
         guard let at = now.panel.multiplierAt else { return nil }
+        before = []
+        taps += 1
         tapUntilChanged(pointIn(now.look.window, fx: at.across, fy: at.down), region: panelHeadingRegion(now.panel), label: "the multiplier choices opened", in: now.look.window, purpose: .panel)
     }
     return nil
@@ -833,7 +863,11 @@ private func buyBySteps(_ info: UpgradeInfo, card single: UpgradeCard, state: Up
         last = step
         out.changed = true
         guard setPanelMultiplier("x\(step)") != nil, let first = cardAtStep(info, step: step, table: state.table) else {
-            if !stopRequested { out.refused = "its card was not seen at x\(step)" }
+            if !stopRequested {
+                // (Which one the panel stood at instead is what told, on 2026-12-26, that the taps went one choice too far.)
+                let stood = panelLook()?.panel.multiplier.flatMap { $0 == "x\(step)" ? nil : $0 }
+                out.refused = "its card was not seen at x\(step)" + (stood.map { ": the panel stood at \($0)" } ?? "")
+            }
             break
         }
         // Where the stat stands: as counted, or, before anything is bought, a neighbour that x1 writes the same.

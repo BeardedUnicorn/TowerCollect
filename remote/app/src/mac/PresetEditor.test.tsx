@@ -39,6 +39,16 @@ describe('the file', () => {
   });
 });
 
+describe('a card swapped in the battle', () => {
+  it('is shown with the wave it is made from, and kept as it is in the file', async () => {
+    const late = text.replace('"Farm": {', '"Farm": {\n    "lateSwap": { "out": "Cash", "in": "Land Mine Stun", "wave": 3000 },');
+    const desk = { ...aDesk(), read: vi.fn(async () => ({ text: late, stamp: 'before', stats, perks: [], capturing: false })) };
+    render(<Editor desk={desk} />);
+    const kept = await screen.findByRole('list', { name: 'kept as it is in the file' });
+    expect(kept.textContent).toContain('From wave 3,000Cash out, Land Mine Stun in');
+  });
+});
+
 describe('a preset\'s perks', () => {
   it('are written without touching the rest, and go with the last of them', () => {
     const ranked = setPerks(file, 'Farm', 'rank', ['Orbs +1']);

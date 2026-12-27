@@ -898,6 +898,8 @@ struct UpgradePreset: Sendable, Equatable {
     var tournament = false
     /// The card swapped in its battles once Demon Mode has fired, when it says (CardSwap.swift).
     var afterDemonMode: CardSwapOrder? = nil
+    /// The card swapped in its battles from a wave on, when it says: one of the two, never both.
+    var lateSwap: CardSwapOrder? = nil
     /// The perks never offered in its battles and the order the game picks them in, when it says
     /// (PerkLoadout.swift).
     var perks: PerkSet? = nil
@@ -936,7 +938,7 @@ func presetNameKey(_ name: String) -> String { name.trimmingCharacters(in: .whit
 
 /// The keys a preset and one of its buy entries may have. Any other is refused: a key misspelt
 /// ("fromwave") would otherwise be passed over, and the entry bought from wave 0.
-private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "tournament", "cards", "afterDemonMode", "perks", "notes", "why"]
+private let presetKeys: Set<String> = ["freeHorizonWaves", "keepCash", "everyWaves", "bracketMinutes", "buy", "cardPresets", "dissonant", "tournament", "cards", "afterDemonMode", "lateSwap", "perks", "notes", "why"]
 private let presetEntryKeys: Set<String> = ["stat", "to", "gain", "brackets", "fromWave", "notes", "why"]
 private func unknownKeys(_ object: [String: Any], known: Set<String>) -> [String] {
     object.keys.filter { !known.contains($0) && !$0.hasPrefix("_") && !$0.hasPrefix("$") }.sorted()
@@ -1011,6 +1013,11 @@ func parsePresets(_ data: Data, table: UpgradeTable, cards: CardCatalog? = nil, 
             preset.cards = try parseCardSet(set, preset: name, catalog: cards)
         }
         if let swap = body["afterDemonMode"] { preset.afterDemonMode = try parseCardSwap(swap, preset: name, catalog: cards) }
+        if let swap = body["lateSwap"] {
+            preset.lateSwap = try parseCardSwap(swap, preset: name, catalog: cards, late: true)
+            // (One swap a battle is what is kept, and put back.)
+            if preset.afterDemonMode != nil { throw UpgradeError("preset \(name) has both afterDemonMode and lateSwap: one card is swapped in a battle, so only one of them may be there") }
+        }
         if let set = body["perks"] { preset.perks = try parsePerkSet(set, preset: name, catalog: perks) }
         for answering in preset.dissonant == nil ? [name] + preset.cardPresets : [] {
             let key = presetNameKey(answering)
@@ -1111,19 +1118,25 @@ private func parsePerkSet(_ value: Any, preset name: String, catalog: PerkCatalo
     return set
 }
 
-/// "afterDemonMode": the card taken out, the card put in, and how many waves after Demon Mode.
-private func parseCardSwap(_ value: Any, preset name: String, catalog: CardCatalog?) throws -> CardSwapOrder {
-    guard let body = value as? [String: Any], unknownKeys(body, known: ["out", "in", "waves", "notes", "why"]).isEmpty,
+/// "afterDemonMode": the card taken out, the card put in, and how many waves after Demon Mode. `late`: "lateSwap",
+/// the two cards and the wave it is made from, which it has to say.
+private func parseCardSwap(_ value: Any, preset name: String, catalog: CardCatalog?, late: Bool = false) throws -> CardSwapOrder {
+    let key = late ? "lateSwap" : "afterDemonMode"
+    guard let body = value as? [String: Any], unknownKeys(body, known: ["out", "in", late ? "wave" : "waves", "notes", "why"]).isEmpty,
           let out = (body["out"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !out.isEmpty,
           let put = (body["in"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !put.isEmpty else {
-        throw UpgradeError("preset \(name): afterDemonMode has the card to take out (\"out\"), the card to put in (\"in\") and, if wanted, how many waves after (\"waves\")")
+        throw UpgradeError("preset \(name): \(key) has the card to take out (\"out\"), the card to put in (\"in\") and" + (late ? " the wave it is made from (\"wave\")" : ", if wanted, how many waves after (\"waves\")"))
     }
     var order = CardSwapOrder(out: out, put: put)
+    if late {
+        guard let from = number(body["wave"]), from >= 1, from == from.rounded() else { throw UpgradeError("preset \(name): lateSwap's \"wave\" is the wave the swap is made from, a whole number of 1 or more") }
+        order.fromWave = Int(from)
+    }
     if let waves = body["waves"] {
         guard let count = number(waves), count >= 0, count == count.rounded() else { throw UpgradeError("preset \(name): afterDemonMode's \"waves\" is a whole number of waves, 0 or more") }
         order.waves = Int(count)
     }
-    if let why = order.refusal(catalog) { throw UpgradeError("preset \(name): afterDemonMode: \(why)") }
+    if let why = order.refusal(catalog) { throw UpgradeError("preset \(name): \(key): \(why)") }
     if let catalog = catalog {
         order.out = catalog.index(of: out).flatMap(catalog.name(of:)) ?? out
         order.put = catalog.index(of: put).flatMap(catalog.name(of:)) ?? put

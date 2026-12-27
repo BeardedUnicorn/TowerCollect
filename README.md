@@ -15,8 +15,8 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-â
   the tower's health falls under half, when a live boss would end it in one hit, or where bosses come
   every 9 waves at the wave before the next boss, with the game at x1 meanwhile (`--demon-on-second-wind`);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
-- swap one card for another once Demon Mode has fired, and put it back after the battle, where that
-  preset asks for it (`"afterDemonMode"`).
+- swap one card for another once Demon Mode has fired or from a wave on, and put it back after the
+  battle, where that preset asks for it (`"afterDemonMode"`, `"lateSwap"`).
 
 The Mac app shows the run as it goes on a dashboard, with every run before it, and starts and
 steers it; an Android companion app does so from a phone

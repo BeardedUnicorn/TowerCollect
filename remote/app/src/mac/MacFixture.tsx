@@ -227,7 +227,7 @@ let madeUpPresets = JSON.stringify({
   _about: 'A sample.',
   Farm: {
     notes: 'Tier 7 farm. The cheap rows of every stat first, so that free levels land on dearer ones; then the two Enemy Level Skips together.',
-    freeHorizonWaves: 100, everyWaves: 12, keepCash: 0, cardPresets: ['DISSONANT'],
+    freeHorizonWaves: 100, everyWaves: 12, keepCash: 0, cardPresets: ['DISSONANT'], lateSwap: { out: 'Cash', in: 'Land Mine Stun', wave: 3000 },
     buy: [
       { stat: 'Critical Factor', to: 'max', why: "20 levels for $1.5K; maxed, its share of free attack levels goes to Damage and Super Crit" }, { stat: 'Bounce Shot Range', to: 'max', why: '8 levels for $674' },
       ...[50, 100, 200, 300, 400, 600, 800, 1000].flatMap((gain) => [{ stat: 'Health', gain, ...(gain === 50 ? { why: 'the first cheap rows' } : {}) }, { stat: 'Damage', gain }, { stat: 'Enemy Health Level Skip', gain: gain / 2 }]),

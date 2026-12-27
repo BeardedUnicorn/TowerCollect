@@ -284,8 +284,8 @@ controls: the perks of the preset in use, and whether they were set as it has th
 tool in this run ([remote.md](remote.md), "The Mac app").
 `./capture --perks-set "Dissonant Utility"` sets those of that preset and starts nothing.
 
-A preset may also have one card swapped for another once Demon Mode has fired (`"afterDemonMode"`): see
-"A card swapped after Demon Mode".
+A preset may also have one card swapped for another in the battle, once Demon Mode has fired (`"afterDemonMode"`) or from a wave
+on (`"lateSwap"`, since 2026-12-26); not both: see "A card swapped after Demon Mode" and "A card swapped from a wave on".
 
 A preset named on the command line that is not in the file ends the run before it starts, and so
 does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys
@@ -377,11 +377,16 @@ x1. A tap at x10 or x100 is sent only on a card that the look just taken shows a
 for that many levels, and only for levels the entry wants, the cash pays for with what is held kept, and the stat has left (at the
 least as many again after it, so that the card can still show its price). What it bought is counted in whole taps, by the price and
 the cash. When the multiplier or the price is not read as it should be the buy goes on at x1 (`stepRefused` on its `upgradeBought` line,
-and a picture, `upgrade-step-refused-<time>.png`); after three such buys in a row, or at once when taps bought what they should
+with the multiplier the panel stood at in its place, and a picture, `upgrade-step-refused-<time>.png`); after three such buys in a row, or at once when taps bought what they should
 not have, the rest of the battle is bought for at x1, and the log says so. An `upgradeBought` line made so has `steps` (`["x100", "x10"]`)
 and `levelsBySteps`; its `taps` are then fewer than its `levels`. The game's Max is not used: it spends all the cash, with what is held.
-Why: at x1 the taps were 13 of the 28 minutes the farm of 2026-12-25 23:05 stood paused for 7,906 levels. Tried on a painted
-panel in the tests; not yet on the game, and how long the multiplier takes to change there has not been timed.
+Why: at x1 the taps were 13 of the 28 minutes the farm of 2026-12-25 23:05 stood paused for 7,906 levels. On the game since the
+farm of 2026-12-26 13:13: 51 buys that day were made so, and ten were refused.
+A choice of the multiplier is tapped only once its row stands still. The row slides in from the right, and a label read on its way
+is not where it will be when the tap lands: x100, which rests at 0.404 across, was read and tapped at 0.555 and at 0.443, and the
+panel went to x10. So a choice is tapped where it was read when that is its resting place, or when three looks running have it in the
+same place (a window of another shape); one that was not read, at its resting place, when the others are at theirs. This has been
+tried on a painted panel whose row slides, and not yet on the game.
 
 **The level is checked before every buy.** The plan is made from the levels the tool believes: the
 export's, which can be five minutes old, with what the tool has bought since. Levels bought by hand,
@@ -1011,8 +1016,30 @@ yourself since are left as they are.
 
 The swap and its undoing were made on the game by `--card-swap` on 2026-12-16 (Tier 7, the Tournament
 preset). In the tournament of 15:09 that day it was made after Demon Mode (tapped at wave 920, swapped at 927, the
-battle lost at 936), and not put back: OK led to the ranking, and the tool stopped there. The card put back
-by itself after a tournament has not been seen yet.
+battle lost at 936), and not put back: OK led to the ranking, and the tool stopped there. In the tournaments of 2026-12-18,
+12-22 and 12-25 it was made (16 to 21 s paused) and the card put back by itself after each (`cardSwapUndone`).
+
+## A card swapped from a wave on
+
+Since 2026-12-26. The same swap for a farm, whose cards have no Demon Mode to wait for:
+
+```json
+"Farm": { "lateSwap": { "out": "Cash", "in": "Land Mine Stun", "wave": 3000 }, "buy": [] }
+```
+
+From that wave on the upgrade preset buys once what the cash covers, and the swap is made at the first moment no boss is
+alive. All else is as above: the locked cards refused, three tries, the swap written down, and the card put back when the
+battle has ended, so that a farm with auto-restart goes on from the main menu and not by RETRY. `cardSwap` has `fromWave` in
+place of `demonModeWave`. A battle that ends before the wave says so (`cardSwapOff`). A preset has one of the two keys, never both.
+
+It is for the waves in which the cash buys nothing that counts: the farm of 2026-12-26 06:16 had $19 billion unspent at wave
+3,871, and waves past 3,000 paid 26 to 31 billion coins an hour where the whole battle paid 17. It goes by a wave and not by the
+list being bought, for a list that ends by taking everything to its maximum never is. What is taken out earns no more
+cash, so such an ending is bought more slowly after it.
+
+**Not known: whether it gets a farm further.** Seven of the last eight Tier 7 farms to 2026-12-26 ended by a Vampire, and
+Land Mine Stun is the community's advice against them for a tower with no Wall. Those farms ended anywhere from wave 4,495 to
+4,935 without it, so a few farms with it and a few without show only a large gain. It has not been made on the game.
 
 ## A battle lost behind the modal
 

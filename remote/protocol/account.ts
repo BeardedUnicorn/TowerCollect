@@ -84,6 +84,11 @@ export interface AccountBoosts {
   earnedLow?: number; leanSlots?: Array<{ slot: number; boost: number }>;
 }
 
+/// A reward of a tier's milestones not claimed yet, of those every account has (a premium pass's are not said): the
+/// wave it is for, the best wave reached on the tier, and what it is, in TheTowerSDK's words ("15 Stones").
+/// `reached`: the best wave is there already, and it only waits to be claimed in the game.
+export interface AccountMilestone { tier: number; wave: number; best: number; reward: string; reached?: true }
+
 /// An ultimate weapon the account has, and what the next level of each of its stats costs in stones.
 export interface AccountWeapon { name: string; stats: Array<{ name: string; level: number; stones: number }> }
 
@@ -119,6 +124,8 @@ export interface Account {
   labPlan?: AccountPlannedLab[];
   unlocks?: AccountUnlock[];
   weapons?: AccountWeapon[];
+  /// The milestones nearest to be had (since 2026-12-26): those to claim, then those that pay stones, then the rest.
+  milestones?: AccountMilestone[];
   leagues?: AccountLeague[];
   unranked?: AccountUnranked[];
   /// The game is of a build newer than any TheTowerSDK was checked against: its prices may have changed.
