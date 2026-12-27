@@ -66,6 +66,9 @@ func tellShieldHold(_ what: String, health: HealthRead?) {
     var fields: [String: Any] = ["tap": what]
     if let wave = wave { fields["wave"] = wave }
     if let health = health { fields["health"] = "\(health.current) / \(health.max)" }
+    // Whether the charge is kept for a fatal hit (the Vault's Energy Shield Restriction): without it
+    // a small hit can spend it before the one the tap was held for.
+    if let saves = driver.lifeSaves { fields["restricted"] = saves.shieldOnlyFatal }
     recordEvent("shieldHold", fields)
     print(timePrefix(stamp()) + paint("🛡️ One hit would end the tower at wave \(wave.map(String.init) ?? "?"), and the Energy Shield is ready to take it: \(what) waits until that charge is spent.", .bold, .magenta))
 }

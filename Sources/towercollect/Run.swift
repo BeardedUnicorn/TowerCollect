@@ -411,7 +411,8 @@ func runStats() -> Never {
         + (options.noHealthTrace ? " and written once a wave" : ", and every change written"))
     if options.gems { print("  " + paint("gems", .dim) + "       the ad gem and floating gems are taken from the battle screen as they show") }
     print("  " + paint("counts", .dim) + "     Second Wind and Demon Mode are read on each wave's film of STATS, and each time either fires is recorded with its wave"
-        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from the battle screen, and tapped once the tower is under half its health, or, on Tier 14 and up, at the wave before the next boss" : ""))
+        + (options.demonOnSecondWind ? "; when Second Wind fires Demon Mode's button is watched from the battle screen, and tapped once the tower is under half its health, or, on Tier 14 and up, at the wave before the next boss" : "")
+        + (options.barrageOnBoss ? "; Missile Barrage's button is tapped at the first boss alive whose hit would end the tower" : ""))
     print("  " + paint("perks", .dim) + "      the bar is read each wave: a perk taken is recorded with its wave"
         + (options.perkList ? "; the game's list of perks is filmed after each" : " (which ones is not read: the perk list is off)")
         + ". In a tournament the bar is the heat's: each step is recorded" + (options.perkList ? ", and the heat modal read" : ""))
@@ -437,6 +438,7 @@ func runStats() -> Never {
             if driver.demon.slowedFrom != nil { driver.speedOwed = true }
             driver.demon.newBattle()
             driver.nuke.newBattle()
+            driver.barrage.newBattle()
             driver.cardSwap = CardSwapWatch()
             pipeline.battleBegins()
             driver.coinMultiplier.newBattle()

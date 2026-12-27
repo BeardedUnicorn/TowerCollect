@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-26
 
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
+  known only as the one beside Nuke's, and stood ready through every battle kept. The life saves were taken to come in the game's default
+  order (the Energy Shield before Second Wind, Demon Mode and Nuke by hand) whatever the account's Vault said, and of the Counts rows
+  only Second Wind and Demon Mode were read each wave: Death Defy, Hits Absorbed By Energy Shield and Nuke were in the sweeps alone.
 - **[driving.md](driving.md), "Prices" and "A visit".** Until 2026-12-26 every level was bought at the x1 multiplier, a tap each and
   at most 300 levels a visit, and `--upgrades-replay` counted a ninth of a second paused for each level. In
   `out/2026-12-25T23-05-28` that was 7,935 taps for 7,906 levels, about 13 of the 28 minutes the game stood paused for buying.

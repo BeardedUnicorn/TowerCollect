@@ -609,6 +609,49 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         #expect(bossFrame(&unread, "26.58B", "6.00B", boss: true, wave: 36) == .hold)
     }
 
+    // The Vault's Smart Demon Mode Automation turns Demon Mode on at the killing blow (LifeSaves.swift).
+    // Not seen on an account: the player's has no Vault upgrade (2026-12-26).
+    @Test func withSmartDemonModeAutomationOwnedNothingIsTappedWatchedOrHeldFor() {
+        var watch = DemonWatch()
+        watch.leftToGame = true
+        watch.defense = 0.691
+        watch.sawAttack(AttackSighting(wave: 45, attack: 60.40e9))
+        _ = bossFrame(&watch, "39.15B", "6.95B", boss: true, wave: 45)
+        watch.sawAttack(AttackSighting(wave: 54, attack: 90.90e9))
+        // A boss that would end the tower, and then Second Wind with the tower under half: neither taps.
+        #expect(bossFrame(&watch, "24.30B", "6.95B", boss: true) == .hold)
+        _ = watch.saw(sighting(0, 0, wave: 54))
+        _ = watch.saw(sighting(1, 0, wave: 55))
+        #expect(!watch.armed && !watch.wantsSlow && !watch.waitingForSecondWind)
+        #expect(watch.look(button: .enabled, health: bar("1.00B", "6.95B"), knownMax: "6.95B", healthReadable: true, at: at, wave: 55) == .hold)
+        // Second Wind is still counted: Nuke's watch goes by it.
+        #expect(watch.secondWindFired)
+        // It is the account's, not the battle's.
+        watch.newBattle()
+        #expect(watch.leftToGame)
+        // Without it the same frames tap.
+        var usual = DemonWatch()
+        _ = usual.saw(sighting(0, 0, wave: 54))
+        _ = usual.saw(sighting(1, 0, wave: 55))
+        if case .tap = usual.look(button: .enabled, health: bar("1.00B", "6.95B"), knownMax: "6.95B", healthReadable: true, at: at, wave: 55) {} else { Issue.record("not tapped without the automation") }
+    }
+
+    @Test func theOtherLifeSavesCountsRiseAsEventsAndMakeNothingDue() {
+        var watch = DemonWatch()
+        let first = watch.saw(CountsSighting(secondWind: 0, demonMode: 0, tier: 15, wave: 30, deathDefy: 0, shieldHits: 1, nuke: 0))
+        // A count the battle's first reading already shows fired before the tool was watching.
+        #expect(first.map(\.name) == ["Hits Absorbed By Energy Shield"] && first.first?.beforeWatching == true)
+        let next = watch.saw(CountsSighting(secondWind: 0, demonMode: 0, tier: 15, wave: 31, deathDefy: 1, shieldHits: 2, nuke: 1))
+        #expect(next.map(\.name) == ["Death Defy", "Hits Absorbed By Energy Shield", "Nuke"])
+        #expect(next.allSatisfy { $0.wave == 31 && $0.since == 30 && !$0.beforeWatching })
+        #expect(watch.due == nil && !watch.armed)
+        #expect(countEvents["Death Defy"] == "deathDefy" && countEvents["Hits Absorbed By Energy Shield"] == "energyShieldHit" && countEvents["Nuke"] == "nuke")
+        // A reading with none of the five rows is no sighting; one with any of them is.
+        #expect(CountsSighting(counts: ["Waves Skipped": "12"], tier: 15, wave: 31) == nil)
+        #expect(CountsSighting(counts: ["Nuke": "1", "Second Wind": "2"], tier: 15, wave: 31)
+            == CountsSighting(secondWind: 2, demonMode: nil, tier: 15, wave: 31, deathDefy: nil, shieldHits: nil, nuke: 1))
+    }
+
     @Test func aBossAfterDemonModeIsSpentIsLeftAlone() {
         var watch = DemonWatch()
         watch.defense = 0.691

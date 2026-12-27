@@ -50,9 +50,10 @@ fi
 
 # The cards (which card preset has Second Wind and Demon Mode) and the battle conditions (the rows of
 # a tournament's heat) come from the SDK the same way, by names.ts. Without them, Demon Mode is
-# tapped by what the screen shows alone, and the heat is recorded as read.
+# tapped by what the screen shows alone, and the heat is recorded as read. The life saves (their
+# order in the export, the Vault's automations, the Missile Barrage lab) are written with them.
 names_new=0
-for catalog in "$here/cards.json" "$here/battle-conditions.json"; do
+for catalog in "$here/cards.json" "$here/battle-conditions.json" "$here/life-saves.json"; do
     if [ ! -f "$catalog" ] || [ "$here/names.ts" -nt "$catalog" ] || [ "$here/node_modules/.modules.yaml" -nt "$catalog" ]; then names_new=1; fi
 done
 if [ "$names_new" = 1 ]; then

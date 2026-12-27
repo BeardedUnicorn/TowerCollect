@@ -124,7 +124,9 @@ func countsRowsPlaced(_ words: [Word], below: Double) -> [(row: StatsRow, label:
     for placed in statsRowsPlaced(words) where Double(1 - placed.label.box.midY) > below {
         let text = placed.row.label.trimmingCharacters(in: .whitespaces).lowercased()
         let distances = countsNames.map { editDistance(text, $0.lowercased()) }
-        guard let best = distances.min(), best <= 2, distances.filter({ $0 == best }).count == 1, let index = distances.firstIndex(of: best),
+        // (One letter for a name as short as "Nuke": two would take "Orbs" a section down half way to it.)
+        guard let best = distances.min(), distances.filter({ $0 == best }).count == 1, let index = distances.firstIndex(of: best),
+              best <= min(2, max(1, countsNames[index].count * 3 / 10)),
               !rows.contains(where: { $0.row.label == countsNames[index] }) else { continue }
         rows.append((StatsRow(section: "Counts", label: countsNames[index], value: placed.row.value), placed.label))
     }
@@ -346,10 +348,8 @@ extension ReadPipeline {
         statsLane.async {
             guard let image = self.unpark(job.image, parkedAt: job.parkedAt) else { return }
             var reading = timed("readUtility") { readUtility(image, title: job.title) }
-            // Second Wind and Demon Mode, for the driver (DemonMode.swift).
-            if !reading.counts.isEmpty {
-                let sighting = CountsSighting(secondWind: reading.counts[secondWindName].flatMap { Int($0) }, demonMode: reading.counts[demonModeName].flatMap { Int($0) },
-                                              tier: reading.tier, wave: reading.wave)
+            // The life saves' counts, for the driver (DemonMode.swift).
+            if let sighting = CountsSighting(counts: reading.counts, tier: reading.tier, wave: reading.wave) {
                 countsSightings.withLock { $0.append(sighting) }
             }
             utilityState.watch.check(&reading)

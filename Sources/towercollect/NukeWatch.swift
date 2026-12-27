@@ -130,9 +130,17 @@ struct NukeWatch: Sendable {
     private(set) var heldForShield = false
     var shieldHold = ShieldHold()
 
-    mutating func newBattle() { self = NukeWatch() }
+    /// The Vault's Smart Nuke Automation is owned (LifeSaves.swift): the game presses Nuke itself at
+    /// the killing blow, and nothing here taps it. The account's, so a new battle keeps it.
+    var leftToGame = false
 
-    var over: Bool { used || taps >= 2 }
+    mutating func newBattle() {
+        let left = leftToGame
+        self = NukeWatch()
+        leftToGame = left
+    }
+
+    var over: Bool { used || taps >= 2 || leftToGame }
 
     /// One picture at home. `ready` is whether the yellow frame was found; `demon` what Demon Mode's
     /// watch knows (Second Wind fired, Demon Mode spent, the card preset without Demon Mode); `hit`
@@ -219,6 +227,7 @@ func nukeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window:
     if let health = health { fields["health"] = "\(health.current) / \(health.max)" }
     if kept { fields["file"] = file }
     if keptAfter { fields["fileAfter"] = fileAfter }
+    if let saves = driver.lifeSaves { fields["restricted"] = saves.shieldOnlyFatal }
     recordEvent("nukeTap", fields)
     print(timePrefix(stamp()) + paint("☢️ Nuke tapped at wave \(wave.map(String.init) ?? "?"), \(reason): the button showed "
         + (stillReady ? "ready still" : "no frame it knows") + " after the tap.", .bold, .yellow))

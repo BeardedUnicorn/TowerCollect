@@ -59,6 +59,8 @@ enum TapPurpose: String, Sendable {
     case demon
     /// Nuke's button.
     case nuke
+    /// Missile Barrage's button.
+    case barrage
     /// The game's speed, stepped by its minus and plus.
     case speed
     /// A list dragged, or scrolled by the wheel.

@@ -182,9 +182,18 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         // button on every frame.
         var pixels: Pixels? = nil
         func framePixels() -> Pixels? { if pixels == nil { pixels = Pixels(image) }; return pixels }
+        // Whether a boss is alive (its bar shows): asked of the picture once a frame at the most,
+        // for Demon Mode's watch and Missile Barrage's.
+        var bossSeen: Bool? = nil
+        func bossAlive() -> Bool {
+            if let seen = bossSeen { return seen }
+            let seen = framePixels().map(bossBarShown) ?? false
+            bossSeen = seen
+            return seen
+        }
         var threatened = false
         if let health = health, alive {
-            threatened = demonBossThreat(health, pixels: framePixels)
+            threatened = demonBossThreat(health, bossAlive: bossAlive)
             noteDemonHealth(health, at: now)
         }
         if demonWatchOn || threatened, let pixels = framePixels() {
@@ -194,6 +203,9 @@ func watchHome(for seconds: Double) -> HomeOutcome {
         }
         // Nuke, once Second Wind has fired and Demon Mode is spent: its button on every frame (NukeWatch.swift).
         if alive, nukeWatchOn, let pixels = framePixels() { nukeFrame(image, pixels: pixels, health: health, in: window, at: now) }
+        // Missile Barrage, at a boss whose hit would end the tower (MissileBarrage.swift). After Demon
+        // Mode's own tap for that boss, which is the one that saves the tower.
+        if alive, barrageWatchOn { barrageFrame(image, pixels: framePixels, health: health, bossAlive: bossAlive, in: window) }
         // The tile: read when its part of the picture has changed, or half a second on.
         var tileRead: Bool? = nil
         if let region = tileRegion() {

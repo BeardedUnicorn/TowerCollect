@@ -205,8 +205,14 @@ any app. docs/driving.md has the whole of it.
                          Demon Mode, by the game's export. With the Nuke card in use, its button is
                          tapped after Demon Mode is over, with the tower under half its health or a
                          boss alive that would end it.
+  --barrage-on-boss      Tap Missile Barrage's button (a lab's ability, once a battle) at the
+                         first boss alive whose hit would end the tower, once the Defense % has
+                         been read and an earlier boss was outlasted. Off unless asked for: it
+                         has not been seen in a battle yet. Off where the game's export says the
+                         lab is not researched.
   --find-demon <path>    Say where Demon Mode's button is in a picture, or each picture of a
-                         folder, and whether it is enabled.
+                         folder, and whether it is enabled; and Nuke's and Missile Barrage's
+                         where they show ready.
   --upgrades <preset|auto>
                          On by default as auto (--no-upgrades: off). Buy in-run upgrades by a
                          preset of upgrade-presets.json ("auto": the one named like the card

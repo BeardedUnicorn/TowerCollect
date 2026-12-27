@@ -14,6 +14,8 @@ STATS tab, and it works the game while it records (all of it on unless a `--no-â
 - record each time Second Wind and Demon Mode fire, and once Second Wind has, tap Demon Mode when
   the tower's health falls under half, when a live boss would end it in one hit, or on Tier 14 and
   up at the wave before the next boss, with the game at x1 meanwhile (`--demon-on-second-wind`);
+- tap Missile Barrage at the first boss that would end the tower in one hit (`--barrage-on-boss`,
+  off unless asked for);
 - buy in-run upgrades by a preset of your own (`--upgrades`).
 - swap one card for another once Demon Mode has fired or from a wave on, and put it back after the
   battle, where that preset asks for it (`"afterDemonMode"`, `"lateSwap"`).

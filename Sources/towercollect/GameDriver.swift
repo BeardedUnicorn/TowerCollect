@@ -1221,6 +1221,7 @@ func restartBattle() -> Bool {
     // Before the new battle's export is read: it says the new battle's cards.
     driver.demon.newBattle()
     driver.nuke.newBattle()
+    driver.barrage.newBattle()
     driver.cardSwap = CardSwapWatch()
     driver.coinMultiplier.newBattle()
     driver.towerStats.newBattle()

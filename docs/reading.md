@@ -167,7 +167,8 @@ The Utility section's six rows (Recovery Packages, the three Free … Upgrade ro
 Levels Skipped, Enemy Health Levels Skipped) are read with every wave: what happens across one
 skipped wave or one boss wave cannot be seen every 75 waves. Each wave's film of STATS stops a
 moment with Utility's heading at the top of the list's view, Counts under it, and that frame is
-read for them. The counts are those of the wave's first seconds (`utilityCapturedAt` says when),
+read for them. (Of Counts, the five life saves' rows are read there: Second Wind and Demon Mode, and
+since 2026-12-26 Death Defy, Hits Absorbed By Energy Shield and Nuke.) The counts are those of the wave's first seconds (`utilityCapturedAt` says when),
 where `stats` is the count as the wave ended.
 
 - **Reading.** The six labels are found by the text recogniser and held to the six names (a

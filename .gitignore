@@ -11,6 +11,7 @@ perks.json
 # The card and battle-condition catalogs, written from TheTowerSDK by names.ts.
 cards.json
 battle-conditions.json
+life-saves.json
 # A player's own in-run upgrade presets (upgrade-presets.example.json shows the form).
 upgrade-presets.json
 # in-run-upgrades.ts's packages.

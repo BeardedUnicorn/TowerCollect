@@ -186,6 +186,10 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         recordEvent("exportSaved", copy.fields)
         // The copy, parsed once for both that ask (it was parsed twice: 380 kB each time).
         guard let export = readGameExport("\(outDir)/\(copy.file)") else { break }
+        // The labs are the account's, whichever battle the copy is of (MissileBarrage.swift).
+        noteBarrageLab(export)
+        // And so are the Vault's automations and the order of the life saves (LifeSaves.swift).
+        noteLifeSaves(export, ageSeconds: copy.ageSeconds)
         // A start copy is the export as it stood before the battle: of the cards it says only what
         // `startCopySaysCards` lets by.
         if copy.why != .start || startCopySaysCards(export, cards, wave: driver.waveNow) {

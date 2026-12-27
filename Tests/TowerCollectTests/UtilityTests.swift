@@ -272,8 +272,9 @@ extension SharedStateTests {
         #expect(read.texts == ["Recovery Packages": "0", "Free Attack Upgrade": "1", "Free Defense Upgrade": "0", "Free Utility Upgrade": "1",
                                "Enemy Attack Levels Skipped": "0", "Enemy Health Levels Skipped": "0"])
         #expect(read.complete && read.suspect.isEmpty && read.found == 6)
-        // Under Utility, Counts: Second Wind and Demon Mode, read the same way.
-        #expect(read.counts == ["Second Wind": "0", "Demon Mode": "0"])
+        // Under Utility, Counts: the five life saves, read the same way (Second Wind and Demon Mode
+        // alone until 2026-12-26).
+        #expect(read.counts == ["Death Defy": "0", "Hits Absorbed By Energy Shield": "0", "Nuke": "0", "Second Wind": "0", "Demon Mode": "0"])
         // The first row is 628 pixels down a screenshot of 1902, and rows are 52.7 apart.
         let first = try #require(read.firstRowY)
         #expect(abs(first - 628.0 / 1902) < 0.004)

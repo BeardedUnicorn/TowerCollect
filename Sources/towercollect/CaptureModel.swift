@@ -282,9 +282,19 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         if fields["heat"] != nil { parts.append("Heat: " + (changed.isEmpty ? "no change" : changed.joined(separator: "; "))) }
         if fields["overheat"] != nil { parts.append("Overheat: " + rows("overheat", "wave").map { $0.replacingOccurrences(of: #" (\d+)$"#, with: " from wave $1", options: .regularExpression) }.joined(separator: "; ")) }
         return GameEvent(text: "🔥 " + (parts.isEmpty ? "The heat modal: nothing read" : parts.joined(separator: ". ")), wave: wave, kind: fields["closed"] as? Bool == false ? .warning : .game)
-    case "secondWind", "demonMode":
+    case "deathDefy":
+        return GameEvent(text: "🍀 Death Defy turned a hit away (\(ordinal(fields["count"] as? Int ?? 1)) this battle)", wave: wave)
+    case "energyShieldHit":
+        return GameEvent(text: "🛡️ The Energy Shield took a hit (\(ordinal(fields["count"] as? Int ?? 1)) this battle)", wave: wave)
+    case "lifeSaves":
+        // The usual account's says nothing: only an order of the player's own, or a button the game presses.
+        var parts: [String] = []
+        if fields["orderIsDefault"] as? Bool == false, let order = fields["order"] as? [String] { parts.append("taken in the order " + order.joined(separator: ", ")) }
+        if let owned = fields["automations"] as? [String], !owned.isEmpty { parts.append("the game presses for " + owned.joined(separator: " and ")) }
+        return parts.isEmpty ? nil : GameEvent(text: "Life saves: " + parts.joined(separator: "; "), wave: wave)
+    case "secondWind", "demonMode", "nuke":
         let count = fields["count"] as? Int ?? 1
-        let name = kind == "secondWind" ? "💨 Second Wind" : "😈 Demon Mode"
+        let name = kind == "secondWind" ? "💨 Second Wind" : kind == "nuke" ? "☢️ Nuke" : "😈 Demon Mode"
         if fields["beforeWatching"] as? Bool == true { return GameEvent(text: "\(name) had fired before the capture was watching (\(count))", wave: wave) }
         return GameEvent(text: "\(name) fired (\(ordinal(count)) this battle)" + (fields["byTool"] as? Bool == true ? ", tapped by the capture" : ""), wave: wave)
     case "demonModeTap":
@@ -292,6 +302,10 @@ func gameEvent(_ kind: String, _ fields: [String: Any]) -> GameEvent? {
         return GameEvent(text: "😈 Demon Mode tapped" + tapReasonSaid(fields) + (fields["buttonAfter"] as? String == "enabled" ? ". Its button still shows" : ""), wave: wave)
     case "nukeTap":
         return GameEvent(text: "☢️ Nuke tapped" + tapReasonSaid(fields) + (fields["buttonAfter"] as? String == "ready" ? ". Its button still shows" : ""), wave: wave)
+    case "barrageTap":
+        return GameEvent(text: "🚀 Missile Barrage tapped" + tapReasonSaid(fields) + (fields["buttonAfter"] as? String == "ready" ? ". Its button still shows" : ""), wave: wave)
+    case "barrageOff":
+        return GameEvent(text: "Missile Barrage at a boss is off: its lab is not researched", wave: wave)
     case "shieldHold":
         guard let what = fields["tap"] as? String else { return nil }
         return GameEvent(text: "🛡️ \(what) waits: the Energy Shield is ready to take the next hit", wave: wave)

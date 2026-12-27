@@ -431,6 +431,14 @@ struct GameExport: Sendable {
     var cardsOwned: [Bool] = []
     /// Whether each card's mastery is unlocked, by the same index (`CardMasteryUnlocked`).
     var cardsMastery: [Bool] = []
+    /// The order the life saves are taken in, by the game's ids (`LifeSavingOrder`, since game v29;
+    /// LifeSaves.swift). Nil from an export that does not say.
+    var lifeSavingOrder: [Int]? = nil
+    /// The Vault's Energy Shield Restriction (`EnergyShieldRestrictionToggle`): a charge goes only
+    /// on a hit that would be fatal.
+    var shieldOnlyFatal: Bool? = nil
+    /// The Vault's upgrades bought, level by id (`Vault.UpgradesLevel`).
+    var vaultLevels: [Int: Int] = [:]
     /// When the export says it was written ("2026-12-04T01:30:20.821Z").
     var exportedAt: String? = nil
     /// The perks picked this battle, in the order they were picked, each with its wave.
@@ -591,6 +599,9 @@ func parseGameExport(_ root: [String: Any], path: String, writtenAt: Date) -> Ga
     if let levels = field(root, "CardLevel") as? [Any] { export.cardLevels = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let mastery = field(root, "CardMasteryUnlocked") as? [Any] { export.cardsMastery = mastery.map { flag($0) ?? false } }
     if let labs = field(root, "ResearchLevel") as? [Any] { export.researchLevels = labs.map { number($0).map { Int($0) } ?? 0 } }
+    if let order = field(root, "LifeSavingOrder") as? [Any] { export.lifeSavingOrder = order.compactMap { number($0).map { Int($0) } } }
+    export.shieldOnlyFatal = flag(field(root, "EnergyShieldRestrictionToggle"))
+    if let vault = field(root, "Vault") as? [String: Any] { export.vaultLevels = vaultLevels(vault) }
     export.perkChoices = perkChoicesOf(root, labs: export.researchLevels)
     if let levels = field(root, "EnhancementUtilityLevel") as? [Any] { export.utilityEnhancements = levels.map { number($0).map { Int($0) } ?? 0 } }
     if let names = field(root, "WorkshopPresetName") as? [Any] {

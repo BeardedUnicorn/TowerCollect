@@ -1,5 +1,5 @@
 /**
- * Writes two small catalogs from TheTowerSDK, which the tool names what it reads by:
+ * Writes three small catalogs from TheTowerSDK, which the tool names what it reads by:
  *
  * - `cards.json`: each card's index in the save's card arrays (`CardActive`, `CardLevel`,
  *   `SlotPresetCardInt`) and its name. The tool looks up Second Wind and Demon Mode there, to
@@ -11,9 +11,12 @@
  *   these, so a misread letter does not make a new condition. With them, `bossSpacing`: how many
  *   waves apart the bosses come, by the tier (the first is Tier 0, which there is not). Tier 14 and
  *   up have the condition More Bosses, and each of them up to 18 a spacing of its own.
+ * - `life-saves.json`: the life saves' names by the ids the export's `LifeSavingOrder` is written
+ *   in, the Vault's ids of the automations, the ordering and the shield's restriction, and the
+ *   research indices of the Missile Barrage labs.
  *
  * The tool is Swift and reads no TypeScript: like perks.ts, `./capture` runs this through `tsx`
- * when a catalog is missing or older than this file or the installed SDK, and both are kept out
+ * when a catalog is missing or older than this file or the installed SDK, and all are kept out
  * of git.
  *
  *   pnpm names [folder]
@@ -23,9 +26,9 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { CARD_TEMPLATE_MAP, CARDS_ASSET_TABLE, TIER_BATTLE_CONDITION_DEFINITIONS, TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, type CardTemplate } from '@beardedunicorn/thetowersdk/data'
+import { CARD_TEMPLATE_MAP, CARDS_ASSET_TABLE, LAB_RESEARCH_SLUG_TO_INDEX, TIER_BATTLE_CONDITION_DEFINITIONS, TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, VAULT_V29_HARMONY, type CardTemplate } from '@beardedunicorn/thetowersdk/data'
 import { BOSS_WAVE_INTERVAL_BY_TIER } from '@beardedunicorn/thetowersdk/mechanics'
-import { findCardCatalogFromSaveIndex } from '@beardedunicorn/thetowersdk/save'
+import { findCardCatalogFromSaveIndex, LIFE_SAVING_EFFECT_NAMES_BY_ID } from '@beardedunicorn/thetowersdk/save'
 
 // (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -54,7 +57,29 @@ for (const definition of [...TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, ...TIER_BA
 }
 writeFileSync(path.join(folder, 'battle-conditions.json'), `${JSON.stringify({ source, conditions: names, bossSpacing: BOSS_WAVE_INTERVAL_BY_TIER })}\n`)
 
-process.stdout.write(`wrote ${cards.length} cards and ${names.length} battle conditions to ${folder}\n`)
+// The life saves, as the export's LifeSavingOrder numbers them ("DeathDefy" written as the game's
+// list writes it, "Death Defy"); the Vault's ids of the upgrades that bear on them (its Cards
+// category); and the research indices of the labs the tool asks after (LifeSaves.swift,
+// MissileBarrage.swift).
+const order: Record<string, string> = {}
+for (const [id, name] of Object.entries(LIFE_SAVING_EFFECT_NAMES_BY_ID)) order[id] = name.replace(/([a-z])([A-Z])/g, '$1 $2')
+const vaultWanted = {
+  demonAuto: 'Demon Mode Automation', smartDemon: 'Smart Demon Mode Automation', nukeAuto: 'Nuke Automation', smartNuke: 'Smart Nuke Automation',
+  ordering: 'Life Saving Ordering', shieldRestriction: 'Energy Shield Restriction',
+}
+const vault: Record<string, number> = {}
+for (const [key, name] of Object.entries(vaultWanted)) {
+  const upgrade = VAULT_V29_HARMONY.upgrades.find((each) => each.category === 'Cards' && each.name === name)
+  if (upgrade) vault[key] = upgrade.vaultId
+}
+const labs: Record<string, number> = {}
+for (const [key, slug] of Object.entries({ missileBarrage: 'missile_barrage', rechargeMissileBarrage: 'recharge_missile_barrage' })) {
+  const index = (LAB_RESEARCH_SLUG_TO_INDEX as Record<string, number>)[slug]
+  if (index !== undefined) labs[key] = index
+}
+writeFileSync(path.join(folder, 'life-saves.json'), `${JSON.stringify({ source, order, vault, labs })}\n`)
+
+process.stdout.write(`wrote ${cards.length} cards, ${names.length} battle conditions and ${Object.keys(order).length} life saves to ${folder}\n`)
 
 /**
  * A card's effect at each level. The template's text has a bare `x` where the value goes ("by x",

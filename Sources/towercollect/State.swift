@@ -511,6 +511,10 @@ final class Driver: @unchecked Sendable {
     var demon = DemonWatch()
     /// Nuke's button, once Demon Mode is over (NukeWatch.swift).
     var nuke = NukeWatch()
+    /// Missile Barrage's button, at a boss whose hit would end the tower (MissileBarrage.swift).
+    var barrage = BarrageWatch()
+    /// What the game's export last said of the life saves (LifeSaves.swift). The account's, not a battle's.
+    var lifeSaves: LifeSaves? = nil
     /// Set when ROUND STATS would not open or close at a battle's end: it is not tried again this run.
     var roundStatsGivenUp = false
     /// When the search for the Total Enemies section last failed during the run.

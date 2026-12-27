@@ -804,7 +804,8 @@ screen: 300 times the damage and no damage taken for 180 to 300 seconds. Each fi
 unless its lab makes it recharge (every 300 to 2,000 waves); in a tournament both stop after a limit.
 
 **When each fires.** The STATS tab counts both, in its Counts section, and the frame each wave's
-film holds on the Utility section has Counts under it: the two rows are read there by the
+film holds on the Utility section has Counts under it: the two rows (and, since 2026-12-26, the three above them: Death Defy,
+Hits Absorbed By Energy Shield and Nuke, see "The order of the life saves") are read there by the
 same rules as Utility's (glyph by glyph, or two readings of the recogniser that agree), and
 written in the wave's row as `counts`. Each time a count rises is a
 `secondWind` or `demonMode` line in `events.jsonl` and a line of the log ("💨 Second Wind fired at
@@ -914,6 +915,36 @@ most. Only the yellow frame is tapped: the button was looked at through two Tier
 tapped (out/2026-12-24T19-42-47: at wave 43, as Demon Mode ended, with 105.49B held against a hit of 117B; the
 battle ended at wave 46, 24 seconds later). Once Nuke is spent its button is gone and Missile Barrage's stands
 first. What it shows during an Intro Sprint, or with the Recharge Nuke lab, has not been seen.
+
+**Missile Barrage** (since 2026-12-26, `MissileBarrage.swift`, with `--barrage-on-boss`; off unless asked for). Missile
+Barrage is a lab's ability, not a card: once a battle, by hand, it launches 20 missiles at the same time (25 to 50 with the
+Missile Barrage Quantity lab, and again after 1,500 to 200 waves with Recharge Missile Barrage). Its button is the pale
+green frame with three missiles in it, second of the row with Nuke in the card preset and first without. It is tapped at
+the first boss that threatens: a boss alive (the Boss Stats bar shows) whose one hit, worked out as above, is as much as
+the tower holds, once the Defense % has been read and an earlier boss was outlasted. It is no life save, so it waits for
+none of them and is not held for the Energy Shield; in a tournament the rule is the same. Where the game's export says the
+lab is not researched it is off, and said once (`barrageOff`). A picture is kept before and after the tap
+(`barrage-<time>.png`, `barrage-after-<time>.png`) and `barrageTap` says why it was tapped and what the button showed
+after; two taps at the most. Only that frame is tapped. Not seen in a battle: nothing had pressed the button in any run
+kept, so what it shows once pressed, during an Intro Sprint or with the recharge lab is not known, nor what 20 missiles do
+to a Tier 15 boss. That is in rows each wave's film already reads: Damage / Smart Missiles and Enemies Destroyed By /
+Smart Missiles, in the sweeps either side of the tap. `--find-demon` says where the button is in a kept picture.
+
+**The order of the life saves** (since 2026-12-26, `LifeSaves.swift`). The game answers a hit that would end the tower
+with the first of these that can: Death Defy (a chance), the Energy Shield (which takes any hit, not only a fatal one),
+Second Wind, and then Demon Mode and Nuke, those two only with the Vault's Smart Demon Mode Automation and Smart Nuke
+Automation. The Vault's Life Saving Ordering puts them in another order, and its Energy Shield Restriction keeps a charge
+for a hit that would be fatal. The game's export says all of it (`LifeSavingOrder`, `EnergyShieldRestrictionToggle`, the
+Vault's levels), named by `life-saves.json` (written by `./capture` from TheTowerSDK, with `names.ts`), and each export
+that is recent enough to say the cards in use is read for it: a `lifeSaves` line when it is first known and when it has
+changed. With a Smart automation owned the game presses that button itself at the killing blow, so the tool leaves it
+alone: no tap, no watch, no game slowed and no wave let by for Demon Mode, and no tap of Nuke. Second Wind is still
+counted, and Nuke by hand still follows a Demon Mode the game turned on. The plain automations press as soon as the button
+is charged, and the watch then finds it spent. The order moves no tap: with a shield charge ready some save takes the hit
+wherever the shield stands. The other three saves' counts are read with Second Wind's each wave (Death Defy, Hits Absorbed
+By Energy Shield, Nuke), and each rise is a `deathDefy`, `energyShieldHit` or `nuke` line. Not seen on an account: the
+player's export of 2026-12-26 has the default order, the restriction off and nothing bought in the Vault, so the tool
+does today what it did before, and how a bought upgrade is written is taken from TheTowerSDK's reader.
 
 **Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and on every tier but 14 (whose
 next boss is waited for), the button is tapped as soon as Second Wind is seen if one hit, worked out the same

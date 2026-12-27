@@ -79,6 +79,19 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
                    knownMax: "16.05B", hit: hit.map { (wave: 45, takes: $0) }, speed: 5, at: at.addingTimeInterval(seconds))
     }
 
+    // The Vault's Smart Nuke Automation presses Nuke at the killing blow (LifeSaves.swift). Not seen
+    // on an account: the player's has no Vault upgrade (2026-12-26).
+    @Test func withSmartNukeAutomationOwnedTheButtonIsLeftToTheGameInEveryBattle() {
+        var watch = NukeWatch()
+        watch.leftToGame = true
+        #expect(watch.over)
+        #expect(look(&watch, after: 0) == .hold && look(&watch, after: 121) == .hold)
+        watch.newBattle()
+        #expect(watch.leftToGame && watch.over)
+        watch.leftToGame = false
+        #expect(!watch.over)
+    }
+
     @Test func nukeWaitsForDemonModeToBeOver() {
         var watch = NukeWatch()
         // Demon Mode spent by a tap that was not the tool's, the tower still low under its shield: 600 of

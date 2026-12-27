@@ -30,6 +30,11 @@ struct CountsSighting: Sendable, Equatable {
     var demonMode: Int?
     var tier: Int?
     var wave: Int?
+    /// The other life saves' rows, which stand just above those two (since 2026-12-26): Death Defy,
+    /// Hits Absorbed By Energy Shield, Nuke. Recorded as they rise; none of them makes anything due.
+    var deathDefy: Int? = nil
+    var shieldHits: Int? = nil
+    var nuke: Int? = nil
 }
 
 /// From the reading lanes to the driver: the counts each Utility frame and film read, in order.
@@ -99,8 +104,24 @@ struct CountsWatch: Sendable, Equatable {
 
 let secondWindName = "Second Wind"
 let demonModeName = "Demon Mode"
-/// The two rows of the Counts section read beside Utility.
-let countsNames = [secondWindName, demonModeName]
+let deathDefyName = "Death Defy"
+let shieldHitsName = "Hits Absorbed By Energy Shield"
+let nukeName = "Nuke"
+/// The rows of the Counts section read beside Utility, in the list's order: the five life saves.
+/// (Second Wind and Demon Mode alone until 2026-12-26.)
+let countsNames = [deathDefyName, shieldHitsName, nukeName, secondWindName, demonModeName]
+/// What a rise of each is called in events.jsonl.
+let countEvents = [secondWindName: "secondWind", demonModeName: "demonMode", deathDefyName: "deathDefy", shieldHitsName: "energyShieldHit", nukeName: "nuke"]
+
+extension CountsSighting {
+    /// The sighting a reading's Counts rows make, by their names, or nil when it has none of them.
+    init?(counts: [String: String], tier: Int?, wave: Int?) {
+        func count(_ name: String) -> Int? { counts[name].flatMap { Int($0) } }
+        guard countsNames.contains(where: { counts[$0] != nil }) else { return nil }
+        self.init(secondWind: count(secondWindName), demonMode: count(demonModeName), tier: tier, wave: wave,
+                  deathDefy: count(deathDefyName), shieldHits: count(shieldHitsName), nuke: count(nukeName))
+    }
+}
 
 /// "1st", "2nd", "3rd", "4th".
 func ordinal(_ n: Int) -> String {
@@ -229,7 +250,11 @@ func findDemonIn(_ path: String) {
         let began = Date()
         let button = findDemonButton(pixels)
         if button != nil { found += 1 }
+        // Its neighbours in the row, Nuke's and Missile Barrage's, when they show ready.
+        let nuke = findNukeButton(pixels), barrage = findBarrageButton(pixels)
         print((file as NSString).lastPathComponent + "  " + (button.map { String(format: "%@ at %.3f, %.3f (%d of frame)", $0.state.rawValue, $0.x, $0.y, $0.frame) } ?? "no Demon Mode button")
+            + (nuke.map { String(format: "; Nuke ready at %.3f, %.3f", $0.x, $0.y) } ?? "")
+            + (barrage.map { String(format: "; Missile Barrage ready at %.3f, %.3f", $0.x, $0.y) } ?? "")
             + String(format: "  %.0f ms", Date().timeIntervalSince(began) * 1000))
     }
     if files.count > 1 { print("\(found) of \(files.count) pictures show the button.") }
@@ -357,6 +382,31 @@ let demonDangerOverhealSeconds = 60.0
 let demonDangerSeconds = 10.0
 let demonDangerWaves = 8
 
+/// What one hit of the wave's enemies takes, a boss's among them: the attack off WAVE INFO less the
+/// Defense %, where it is known, and a little over.
+func hitTaken(attack: Double, defense: Double?) -> Double {
+    attack * (1 - min(max(defense ?? 0, 0), 1)) * demonHitMargin
+}
+
+/// A battle's bosses against what the tower holds: whether one alive would end it with one hit, and
+/// whether an earlier one was outlasted. Demon Mode's watch asks it, and Missile Barrage's
+/// (MissileBarrage.swift), each of its own.
+struct BossHits: Sendable, Equatable {
+    /// A boss was alive this battle with the tower holding more than its hit. Until one was, a boss
+    /// that would end the tower says nothing: in the battles of 2026-12-15 with a most of 10 every boss
+    /// would have from wave 10, none came near, and they went on for 1,500 waves.
+    private(set) var outlasted = false
+
+    /// One frame: whether a boss is alive whose hit is as much as the tower holds. `believed` is
+    /// whether such a boss counts yet. The picture is asked (`alive`) only where the answer matters.
+    mutating func ends(hit: Double, holds current: Double, believed: Bool, alive: () -> Bool) -> Bool {
+        let ends = hit >= current
+        guard ends ? believed : !outlasted, alive() else { return false }
+        if !ends { outlasted = true }
+        return ends
+    }
+}
+
 /// What one picture of the watch comes to.
 enum DemonStep: Sendable, Equatable {
     /// Nothing to do yet.
@@ -377,6 +427,10 @@ struct DemonWatch: Sendable {
     /// while it is not known: the screen then decides.
     var cards: (secondWind: Bool, demonMode: Bool)? = nil
     var offSaid = false
+    /// The Vault's Smart Demon Mode Automation is owned (LifeSaves.swift): the game turns Demon Mode
+    /// on itself at the killing blow, and nothing here taps it, watches for it or holds a wave for it.
+    /// The account's, so a new battle keeps it.
+    var leftToGame = false
     /// Demon Mode is due: why, the wave it fell due at, and the Second Wind count that made it.
     var due: (why: String, wave: Int?, secondWind: Int)? = nil
     var taps = 0
@@ -409,10 +463,9 @@ struct DemonWatch: Sendable {
     private(set) var attack: AttackSighting? = nil
     /// The tower's Defense %, from 0 to 1, off its upgrade card. Nil while it has not been read.
     var defense: Double? = nil
-    /// A boss was alive this battle with the tower holding more than its hit. Until one was, a boss
-    /// that would end the tower says nothing: in the battles of 2026-12-15 with a most of 10 every boss
-    /// would have from wave 10, none came near, and they went on for 1,500 waves.
-    private(set) var bossOutlasted = false
+    /// The battle's bosses against what the tower holds (`BossHits`).
+    private var bossHits = BossHits()
+    var bossOutlasted: Bool { bossHits.outlasted }
     /// The last frame showed a boss alive, one hit of which would end the tower.
     private(set) var bossThreat = false
     private var bossGivenUp = false
@@ -450,18 +503,15 @@ struct DemonWatch: Sendable {
 
     /// What one hit of the wave's enemies takes, a boss's among them: the attack less the Defense %,
     /// where it is known, and a little over.
-    var hit: Double? { attack.map { $0.attack * (1 - min(max(defense ?? 0, 0), 1)) * demonHitMargin } }
+    var hit: Double? { attack.map { hitTaken(attack: $0.attack, defense: defense) } }
 
     /// One frame at home, before `noteHealth`: whether a boss is alive and one hit of it would end the
     /// tower. Before Second Wind that counts only with the Defense % known and an earlier boss outlasted.
     mutating func noteBoss(alive: () -> Bool, _ read: HealthRead, knownMax: String?) -> Bool {
         bossThreat = false
-        guard !isOff, !spent, taps < 2, !bossGivenUp, let hit = hit, let current = panelAmount(read.current), current > 0,
+        guard !isOff, !leftToGame, !spent, taps < 2, !bossGivenUp, let hit = hit, let current = panelAmount(read.current), current > 0,
               read.max == knownMax || read.max == lastBarMax else { return false }
-        let ends = hit >= current
-        // The picture is asked only where the answer matters.
-        guard ends ? due != nil || (defense != nil && bossOutlasted) : !bossOutlasted, alive() else { return false }
-        if ends { bossThreat = true } else { bossOutlasted = true }
+        bossThreat = bossHits.ends(hit: hit, holds: current, believed: due != nil || (defense != nil && bossHits.outlasted), alive: alive)
         return bossThreat
     }
 
@@ -499,10 +549,10 @@ struct DemonWatch: Sendable {
     /// (no tap, its count not above 0). The Counts rows are then read every second wave however
     /// short the waves are (`utilityVisitDue`): read only at the sweeps, a Second Wind was seen
     /// eleven waves after the one before it, and Demon Mode came half a minute late (2026-12-05).
-    var waitingForSecondWind: Bool { !isOff && due == nil && taps == 0 && (counts.count(demonModeName) ?? 0) == 0 }
+    var waitingForSecondWind: Bool { !isOff && !leftToGame && due == nil && taps == 0 && (counts.count(demonModeName) ?? 0) == 0 }
 
     /// Demon Mode is due and has a tap left: the health is watched until it is tapped.
-    var armed: Bool { !isOff && due != nil && taps < 2 }
+    var armed: Bool { !isOff && !leftToGame && due != nil && taps < 2 }
 
     /// Demon Mode has been used this battle, by the tool or by hand.
     private var spent: Bool { used || (counts.count(demonModeName) ?? 0) > 0 }
@@ -511,7 +561,7 @@ struct DemonWatch: Sendable {
     /// stays closed, and the bar and the button are read on every frame, Second Wind seen or not
     /// (only a film reads its count, and none is made). Overheal that comes back does not end it: on
     /// 2026-12-08 the tower held twice its most and the battle was over eleven seconds later.
-    var guarding: Bool { guardSet && !isOff && !spent && taps < 2 }
+    var guarding: Bool { guardSet && !isOff && !leftToGame && !spent && taps < 2 }
 
     /// Whether the game is to go at x1 for the watch: Second Wind has fired, and Demon Mode is there
     /// to answer it. (A second Second Wind with Demon Mode spent would slow the rest of the battle
@@ -594,13 +644,20 @@ struct DemonWatch: Sendable {
         return now.timeIntervalSince(danger) <= demonDangerSeconds
     }
 
-    mutating func newBattle() { self = DemonWatch() }
+    mutating func newBattle() {
+        let left = leftToGame
+        self = DemonWatch()
+        leftToGame = left
+    }
 
     /// The counts a screenshot read: the rises they make, in order. Each rise of Second Wind
     /// makes Demon Mode due; so does the battle's first reading showing Second Wind with Demon
     /// Mode at 0 (it fired before the tool was watching, and Demon Mode is still there to use).
     mutating func saw(_ sighting: CountsSighting) -> [CountRise] {
         var rises: [CountRise] = []
+        for (name, count) in [(deathDefyName, sighting.deathDefy), (shieldHitsName, sighting.shieldHits), (nukeName, sighting.nuke)] {
+            if let count = count, let rise = counts.saw(name, count: count, wave: sighting.wave) { rises.append(rise) }
+        }
         if let count = sighting.demonMode, let rise = counts.saw(demonModeName, count: count, wave: sighting.wave) { rises.append(rise) }
         if let count = sighting.secondWind, let rise = counts.saw(secondWindName, count: count, wave: sighting.wave) {
             rises.append(rise)
@@ -807,7 +864,7 @@ func takeCounts() {
         if let wave = sighting.wave, let now = driver.wave, wave > now + 5 { continue }
         let tappedBefore = driver.demon.tapUnconfirmed != nil
         let rises = driver.demon.saw(sighting)
-        for rise in rises { recordRise(rise, byTool: rise.name == demonModeName && tappedBefore) }
+        for rise in rises { recordRise(rise, byTool: rise.name == demonModeName ? tappedBefore : rise.name == nukeName && driver.nuke.taps > 0) }
         if rises.contains(where: { $0.name == demonModeName && !$0.beforeWatching }) {
             driver.demon.tapUnconfirmed = nil
         } else if let readings = driver.demon.tapUnconfirmed, sighting.demonMode != nil {
@@ -823,20 +880,25 @@ func takeCounts() {
     }
 }
 
-/// A rise of Second Wind's or Demon Mode's count: said, and written to events.jsonl.
+/// A rise of a life save's count: said, and written to events.jsonl.
 func recordRise(_ rise: CountRise, byTool: Bool) {
     var fields: [String: Any] = ["count": rise.count]
     if let wave = rise.wave { fields["wave"] = wave }
     if let since = rise.since { fields["since"] = since }
     if rise.beforeWatching { fields["beforeWatching"] = true }
-    if rise.name == demonModeName { fields["byTool"] = byTool }
-    recordEvent(rise.name == secondWindName ? "secondWind" : "demonMode", fields)
-    countRises.append((driver.battles, rise))
+    let pressed = rise.name == demonModeName || rise.name == nukeName
+    if pressed { fields["byTool"] = byTool }
+    recordEvent(countEvents[rise.name] ?? "demonMode", fields)
+    // The closing lines list the three that fire once or twice a battle; Death Defy and the shield's
+    // hits can come every wave or two, and are in the events.
+    if rise.name != deathDefyName, rise.name != shieldHitsName { countRises.append((driver.battles, rise)) }
+    let said = [secondWindName: "💨 Second Wind fired ", demonModeName: "😈 Demon Mode fired ", deathDefyName: "🍀 Death Defy turned a hit away ",
+                shieldHitsName: "🛡️ The Energy Shield took a hit ", nukeName: "☢️ Nuke fired "]
     let when = rise.beforeWatching ? "before the capture was watching (\(rise.count) by wave \(rise.wave.map(String.init) ?? "?"))"
         : "at wave \(rise.wave.map(String.init) ?? "?")" + (rise.since.map { $0 != rise.wave && $0 + 1 != rise.wave ? " (after wave \($0))" : "" } ?? "")
             + " (\(ordinal(rise.count)) this battle)"
-    print(timePrefix(stamp()) + paint((rise.name == secondWindName ? "💨 Second Wind fired " : "😈 Demon Mode fired ") + when
-        + (rise.name == demonModeName && byTool ? ", tapped by the capture" : ""), .bold, .magenta))
+    print(timePrefix(stamp()) + paint((said[rise.name] ?? "\(rise.name) ") + when
+        + (pressed && byTool ? ", tapped by the capture" : ""), .bold, .magenta))
 }
 
 /// The closing lines' account of the triggers, by battle.
@@ -848,7 +910,7 @@ func countRisesLine() -> String? {
             "\(entry.rise.name) " + (entry.rise.beforeWatching ? "before wave \(entry.rise.wave.map(String.init) ?? "?")" : "at wave \(entry.rise.wave.map(String.init) ?? "?")")
         }.joined(separator: ", ")
     }
-    return "Second Wind and Demon Mode: " + parts.joined(separator: "; ") + "."
+    return (countRises.contains { $0.rise.name == nukeName } ? "Second Wind, Demon Mode and Nuke: " : "Second Wind and Demon Mode: ") + parts.joined(separator: "; ") + "."
 }
 
 /// What the game's export says of the cards in use: whether the card preset has Second Wind and
@@ -933,10 +995,16 @@ func demonDangerLetsBy(tile: Int?, at now: Date = Date()) -> Bool {
 
 /// Whether a boss is alive that one hit of which would end the tower (`DemonWatch.noteBoss`): asked of
 /// each frame at home with the tower alive, before its health is noted.
-func demonBossThreat(_ health: HealthRead, pixels: () -> Pixels?) -> Bool {
+func demonBossThreat(_ health: HealthRead, bossAlive: () -> Bool) -> Bool {
     guard options.demonOnSecondWind else { return false }
-    if let card = driver.towerStats.latest["Defense %"]?.value, card.unit == "%" { driver.demon.defense = card.number / 100 }
-    return driver.demon.noteBoss(alive: { pixels().map(bossBarShown) ?? false }, health, knownMax: healthTrack.accepted?.text)
+    if let defense = defenseRead() { driver.demon.defense = defense }
+    return driver.demon.noteBoss(alive: bossAlive, health, knownMax: healthTrack.accepted?.text)
+}
+
+/// The tower's Defense %, from 0 to 1, off its upgrade card as last read. Nil while it has not been.
+func defenseRead() -> Double? {
+    guard let card = driver.towerStats.latest["Defense %"]?.value, card.unit == "%" else { return nil }
+    return card.number / 100
 }
 
 /// One reading of the bar at home, with --demon-on-second-wind: the guard's beginning and a Second
@@ -1080,6 +1148,7 @@ private func tapDemonMode(_ button: DemonButton, in window: GameWindow, picture 
     if let count = driver.demon.counts.count(demonModeName) { fields["demonModeCount"] = count }
     if kept { fields["file"] = file }
     if keptAfter { fields["fileAfter"] = fileAfter }
+    if let saves = driver.lifeSaves { fields["restricted"] = saves.shieldOnlyFatal }
     recordEvent("demonModeTap", fields)
     print(timePrefix(stamp()) + paint("😈 Demon Mode tapped at wave \(wave.map(String.init) ?? "?"), \(reason)"
         + (waited.map { String(format: ", %.0fs after Second Wind was seen", $0) } ?? "") + ": the button showed "

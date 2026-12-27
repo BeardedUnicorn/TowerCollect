@@ -934,11 +934,8 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     if let wave = made.wave { gaps["wavesCountedTo"] = wave }
     if let wave = sweep.wave { gaps["sweepWave"] = wave }
     if let skipped = named.sections["Counts"]?["Waves Skipped"] { gaps["wavesSkipped"] = skipped }
-    // Second Wind and Demon Mode, as each wave's film reads them (DemonMode.swift).
-    let counts = named.sections["Counts"] ?? [:]
-    if counts[secondWindName] != nil || counts[demonModeName] != nil {
-        let sighting = CountsSighting(secondWind: counts[secondWindName].flatMap { Int($0) }, demonMode: counts[demonModeName].flatMap { Int($0) },
-                                      tier: titleTierWave(made.title).tier, wave: sweep.wave ?? made.wave)
+    // The life saves' counts, as each wave's film reads them (DemonMode.swift).
+    if let sighting = CountsSighting(counts: named.sections["Counts"] ?? [:], tier: titleTierWave(made.title).tier, wave: sweep.wave ?? made.wave) {
         countsSightings.withLock { $0.append(sighting) }
     }
     // How the pass went down the list, and over how many screenshots (frames, when filmed).

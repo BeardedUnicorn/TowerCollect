@@ -88,6 +88,7 @@ struct Options: Sendable {
     var captureCheck = false
     var gems = false
     var demonOnSecondWind = false
+    var barrageOnBoss = false
     var battleWatch = false
     var statsSurvey = false
     var findGem: String? = nil
@@ -380,6 +381,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
         case "--no-setup": options.noSetup = true
         case "--gems": options.gems = true
         case "--demon-on-second-wind": options.demonOnSecondWind = true
+        case "--barrage-on-boss": options.barrageOnBoss = true
         case "--auto-start": options.autoStart = true
         case "--dissonant":
             options.dissonant = "keep"
@@ -509,7 +511,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     // One that works the game does nothing where the game is not driven, and its refusal names
     // what stopped the driving: --no-stats, or the first one-off mode given.
     let notDriving = arguments.first { $0 == "--no-stats" || oneOff.contains($0) } ?? "--no-stats"
-    for flag in ["--no-setup", "--speed", "--gems", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind"] where given.contains(flag) && !options.stats {
+    for flag in ["--no-setup", "--speed", "--gems", "--no-tower-stats-pass", "--auto-start", "--auto-restart", "--upgrades", "--perk-list", "--demon-on-second-wind", "--barrage-on-boss"] where given.contains(flag) && !options.stats {
         throw OptionError("\(flag) does not go with \(notDriving)")
     }
     // Starting a battle is followed by the set-up: it is what pauses the new battle and finds STATS.
