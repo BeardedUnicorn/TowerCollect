@@ -407,6 +407,14 @@ frame, and every change goes to `health.csv`: the trace is always on, but for th
 seconds of each wave the modal is open for its film. `--no-health-trace` writes the bar once a
 wave instead.
 
+## The Energy Shield
+
+Since 2026-12-26 the bar beside the shield at the top left of the battle screen, under the gems, is read on the frames in which
+Demon Mode or Nuke is watched for (`EnergyShield.swift`). It is upright and fills from its foot, in blue while the shield charges, and it
+turns pale once a charge is ready: a bar that looks full may still be blue. A card preset without the Energy Shield has neither shield nor
+bar. It goes by colour alone, and only a bar pale from end to end is a charge ready. What it is for is in
+[driving.md](driving.md), "With an Energy Shield charge ready".
+
 ## Round stats
 
 When a battle ends on its GAME STATS box, the tool (unless `--no-stats`) taps MORE STATS, which opens

@@ -887,6 +887,17 @@ that hit and Demon Mode follows it. On Tier 12 that day it was tapped at wave 59
 with nothing after it, and the tower died that wave; the run with Second Wind at 702 and Demon Mode at 703
 reached 747. One run each way.
 
+**With an Energy Shield charge ready** (since 2026-12-26, `EnergyShield.swift`). The Energy Shield card takes one hit
+whole, whatever its size, and comes before Second Wind, Demon Mode and Nuke. So out of a tournament, while its charge is
+ready, neither Demon Mode nor Nuke is tapped only because one hit, or a boss's, would end the tower. The first frame
+that does not show the charge ready taps as before. A health under half, the wave before a boss and a bar that cannot be
+read tap whatever the shield shows. The charge is read off the battle screen ([reading.md](reading.md), "The Energy
+Shield"); one that is hidden or not made out counts as not ready. Of the 16 taps for one hit whose picture was kept, two had a
+charge in hand, both on Tier 15 on 2026-12-24: Demon Mode at wave 33 and Nuke at wave 43. A hold is a `shieldHold` line, once for each charge,
+and `demonModeTap` and `nukeTap` say what the bar showed (`shield`: ready, recharging or none). One charge takes one hit: where a
+second lands before the next frame, the tower is gone with the button unused. How often that is has not been seen: the rule was tried on
+kept pictures and made-up battles, and in no live one.
+
 **Nuke** (since 2026-12-24, `NukeWatch.swift`). With the Nuke card in the card preset its button is the first of
 the row over the stat panels, a yellow frame, and Missile Barrage's and Demon Mode's stand one place to the
 right. Demon Mode comes first, by the rules above. Nuke is tapped after it: once Second Wind has fired, Demon

@@ -280,6 +280,42 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         #expect(DemonWatch().bossesEvery == 9)
     }
 
+    // MARK: The Energy Shield
+
+    // 2026-12-24, Tier 15: tapped at wave 33 with 32.15B held, a hit of 66.4B and a charge ready.
+    @Test func aHitTheEnergyShieldWouldTakeDoesNotSpendDemonMode() {
+        var watch = onTier15()
+        watch.sawAttack(AttackSighting(wave: 29, attack: 63.2e9))
+        func look(_ current: String, _ shield: ShieldState?, wave: Int = 29, tournament: Bool = false) -> DemonStep {
+            watch.look(button: .enabled, health: bar(current, "16.26B"), knownMax: "16.26B", healthReadable: true, at: at, wave: wave, tournament: tournament, shield: shield)
+        }
+        #expect(look("32.15B", .ready) == .hold && watch.heldForShield)
+        // Spent, or not to be seen: tapped at that frame.
+        for shield in [.recharging, nil] as [ShieldState?] {
+            if case .tap = look("32.15B", shield) {} else { Issue.record("not tapped") }
+            #expect(!watch.heldForShield)
+        }
+        // Under half its health, and at the wave before a boss, it is tapped all the same.
+        #expect(look("3.00B", .ready) == .tap("health 18% (3.00B / 16.26B)"))
+        #expect(look("32.15B", .ready, wave: 31) == .tap("boss due at wave 32"))
+    }
+
+    @Test func aBossWhoseHitTheEnergyShieldWouldTakeIsWaitedForButNotInATournament() {
+        for tournament in [false, true] {
+            var watch = DemonWatch()
+            watch.defense = 0.691
+            watch.sawAttack(AttackSighting(wave: 45, attack: 60.40e9))
+            _ = bossFrame(&watch, "39.15B", "6.95B", boss: true, wave: 45)
+            watch.sawAttack(AttackSighting(wave: 54, attack: 90.90e9))
+            let threat = watch.noteBoss(alive: { true }, bar("24.30B", "6.95B"), knownMax: "6.95B")
+            #expect(threat)
+            let ready = watch.look(button: .enabled, health: bar("24.30B", "6.95B"), knownMax: "6.95B", healthReadable: true, at: at, wave: 54, tournament: tournament, shield: .ready)
+            #expect((ready == .hold) == !tournament && watch.heldForShield == !tournament)
+            let spent = watch.look(button: .enabled, health: bar("24.30B", "6.95B"), knownMax: "6.95B", healthReadable: true, at: at, wave: 54, tournament: tournament, shield: .recharging)
+            #expect(spent != .hold)
+        }
+    }
+
     @Test func aNewBattleForgetsTheBossWaves() {
         var watch = armedAt(55, bosses: [36, 45, 54])
         watch.newBattle()

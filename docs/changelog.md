@@ -22,6 +22,8 @@ written) stays in `files.md`, beside the file.
 - **[driving.md](driving.md), "At the wave before a boss" and "A boss that would end the tower".** Until 2026-12-26 nine waves was
   the only spacing of bosses known, and was put down to "Tier 14 and up". Tier 15 has a boss every 8 waves, so there none was met
   ahead, and a boss that would end the tower before Second Wind was left to it, as on Tier 12.
+- **[driving.md](driving.md), "With an Energy Shield charge ready".** Until 2026-12-26 Demon Mode and Nuke were tapped for a hit that
+  would end the tower whether or not the Energy Shield was there to take it.
 - **[remote.md](remote.md), "Performance".** Until 2026-12-26 What changed said nothing of the bots, the guardian's chips and the Extra Orbs'
   range: the Golden Bot's six levels since 2026-12-05 were changes of nothing.
 

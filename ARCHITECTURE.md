@@ -221,6 +221,7 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `CardLoadout.swift` | The cards of a Dissonant run: the Cards screen's list read, the run's card preset made up for the tab it goes without, and the preset gone back to after. Also the cards any other preset names, put in when asked (`--cards-set`). |
 | `NukeWatch.swift` | Nuke: its yellow button found on the battle screen, Demon Mode told over by the ring its button shows, and the tap once the tower is about to fall again. |
 | `PerkLoadout.swift` | The perks banned and the Auto Pick ranking an upgrade preset asks for (`"perks"`): the main menu's PERKS box read, what is to be changed worked out, and set before a battle; `--perks-set`. |
+| `EnergyShield.swift` | Whether the Energy Shield has a charge ready, off the bar at the top left of the battle screen: a tap that only one hit asks for waits while it has. |
 | `CardSwap.swift` | A card swapped in a battle after Demon Mode (`"afterDemonMode"`) or from a wave on (`"lateSwap"`): whether a boss is alive, the Cards screen of a battle, the swap, and the card put back after; `--card-swap`, `--cards-probe`. |
 | `Upgrades.swift` | `--upgrades`: the export, each stat's level, presets, and what to buy. |
 | `UpgradePanel.swift` | `--upgrades`: the upgrade panel read and worked, and its probes. |

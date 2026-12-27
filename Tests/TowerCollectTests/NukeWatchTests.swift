@@ -126,6 +126,21 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
         #expect(look(&watch, after: 204, ready: false) == .hold)
     }
 
+    // Tier 15, wave 43 (out/2026-12-24T19-42-47): tapped with 105.49B held, a hit of 117B and a charge ready.
+    @Test func aHitTheEnergyShieldWouldTakeDoesNotSpendNuke() {
+        var watch = NukeWatch()
+        func see(_ seconds: Double, _ current: String, _ shield: ShieldState?) -> NukeStep {
+            watch.look(ready: true, secondWind: true, demonSpent: true, demonOff: false, health: bar(current, "17.63B"), knownMax: "17.63B",
+                       hit: (wave: 43, takes: 117e9), speed: 5, shield: shield, at: at.addingTimeInterval(seconds))
+        }
+        _ = see(0, "105.49B", .ready)
+        #expect(see(200, "105.49B", .ready) == .hold && watch.heldForShield)
+        // Under half, the shield does not hold it.
+        #expect(see(201, "3.00B", .ready) == .tap("health 17% (3.00B / 17.63B)"))
+        #expect(see(202, "105.49B", .recharging) == .tap("one hit would end it (105.49B / 17.63B, a hit at wave 43 is 1.17e+11)"))
+        #expect(!watch.heldForShield)
+    }
+
     @Test func aMostTheBattleDoesNotAgreeOnIsBelievedTheSecondTime() {
         var watch = NukeWatch()
         _ = look(&watch, after: 0)

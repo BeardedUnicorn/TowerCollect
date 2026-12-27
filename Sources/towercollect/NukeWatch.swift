@@ -126,6 +126,10 @@ struct NukeWatch: Sendable {
     /// A reading under half whose most the battle's readings do not agree on yet (as Demon Mode's `lastDip`).
     private var lastDip: String? = nil
 
+    /// A look held a tap that one hit asked for, because the Energy Shield is ready to take it.
+    private(set) var heldForShield = false
+    var shieldHold = ShieldHold()
+
     mutating func newBattle() { self = NukeWatch() }
 
     var over: Bool { used || taps >= 2 }
@@ -133,9 +137,11 @@ struct NukeWatch: Sendable {
     /// One picture at home. `ready` is whether the yellow frame was found; `demon` what Demon Mode's
     /// watch knows (Second Wind fired, Demon Mode spent, the card preset without Demon Mode); `hit`
     /// what one hit of the wave's enemies takes (`DemonWatch.hit`); `speed` what the game goes at.
+    /// `shield` is the Energy Shield's charge: with one ready no one hit ends the tower, and that rule waits.
     /// `demonRunning` is whether Demon Mode's horns show, nil where its button's place is not known.
     mutating func look(ready: Bool, secondWind: Bool, demonSpent: Bool, demonOff: Bool, demonRunning: Bool? = nil, demonLevel: Int? = nil,
-                       health: HealthRead?, knownMax: String?, hit: (wave: Int, takes: Double)? = nil, speed: Double, at now: Date) -> NukeStep {
+                       health: HealthRead?, knownMax: String?, hit: (wave: Int, takes: Double)? = nil, speed: Double, shield: ShieldState? = nil, at now: Date) -> NukeStep {
+        heldForShield = false
         guard !over, secondWind, demonSpent || demonOff else { return .hold }
         if demonSpent, let running = demonRunning {
             if running { ringGoneSince = nil; return .hold }
@@ -153,7 +159,9 @@ struct NukeWatch: Sendable {
         // One hit is as much as the tower holds, overheal and all: on Tier 15 it stood at seven times its
         // most (123.54B / 17.59B at wave 45, out/2026-12-24T19-24-30) and was gone at the next look. No
         // health under half is ever shown there.
-        let oneHit = (hit?.takes ?? 0) >= current
+        let wouldEnd = (hit?.takes ?? 0) >= current
+        heldForShield = wouldEnd && shield == .ready
+        let oneHit = wouldEnd && shield != .ready
         // Under half for certain, as Demon Mode's rule has it (the bar cuts its figures to two decimals).
         let digit = lastDigit(of: health.current)
         guard oneHit || (digit > 0 ? current + digit <= most * demonHealthPart : current < most * demonHealthPart) else {
@@ -187,10 +195,12 @@ var nukeWatchOn: Bool {
 /// `NukeWatch.look` says. A picture before the tap and one after are kept, and `nukeTap` says what
 /// each showed and why it was tapped.
 func nukeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window: GameWindow, at now: Date) {
-    let button = findNukeButton(pixels)
+    let button = findNukeButton(pixels), shield = energyShield(pixels)
     let hit = driver.demon.hit.flatMap { takes in driver.demon.attack.map { (wave: $0.wave, takes: takes) } }
     let step = driver.nuke.look(ready: button != nil, secondWind: driver.demon.secondWindFired, demonSpent: driver.demon.isSpent, demonOff: driver.demon.isOff,
-                                demonRunning: driver.nuke.demonButton.map { demonHornsShown(pixels, at: $0) }, demonLevel: demonModeLevel, health: health, knownMax: healthTrack.accepted?.text, hit: hit, speed: options.gameSpeed, at: now)
+                                demonRunning: driver.nuke.demonButton.map { demonHornsShown(pixels, at: $0) }, demonLevel: demonModeLevel, health: health, knownMax: healthTrack.accepted?.text, hit: hit, speed: options.gameSpeed,
+                                shield: driver.tournament.isTournament ? nil : shield, at: now)
+    if driver.nuke.shieldHold.noted(held: driver.nuke.heldForShield && step == .hold, shield: shield) { tellShieldHold("Nuke", health: health) }
     guard case .tap(let reason) = step, let button = button else { return }
     let wave = driver.waveNow
     let stampName = captureStamp().name
@@ -204,7 +214,7 @@ func nukeFrame(_ image: CGImage, pixels: Pixels, health: HealthRead?, in window:
     let stillReady = after.flatMap { Pixels($0) }.flatMap(findNukeButton) != nil
     let keptAfter = after.map { keepPicture($0, to: "\(outDir)/\(fileAfter)") } ?? false
     driver.nuke.tapped(stillReady: stillReady)
-    var fields: [String: Any] = ["reason": reason, "buttonAfter": stillReady ? "ready" : "none", "taps": driver.nuke.taps]
+    var fields: [String: Any] = ["reason": reason, "buttonAfter": stillReady ? "ready" : "none", "taps": driver.nuke.taps, "shield": shield?.rawValue ?? "none"]
     if let wave = wave { fields["wave"] = wave }
     if let health = health { fields["health"] = "\(health.current) / \(health.max)" }
     if kept { fields["file"] = file }

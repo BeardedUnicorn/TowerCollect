@@ -200,7 +200,8 @@ any app. docs/driving.md has the whole of it.
                          STATS rises, read with Utility each wave), watch Demon Mode's button
                          from the battle screen and tap it once it is enabled and the health is
                          under half, or (Tier 14 and up, whose bosses come every 9 waves or
-                         closer, outside a tournament) at the wave before the next boss. Off for a battle whose card preset has no Second Wind or no
+                         closer, outside a tournament) at the wave before the next boss. A hit
+                         that a ready Energy Shield would take does not count. Off for a battle whose card preset has no Second Wind or no
                          Demon Mode, by the game's export. With the Nuke card in use, its button is
                          tapped after Demon Mode is over, with the tower under half its health or a
                          boss alive that would end it.
