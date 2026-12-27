@@ -297,13 +297,19 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // button are read on every frame at home (`demonModeFrame`, Home.swift). Health comes back quickly (lifesteal, recovery packages), so a dip may
 // show on a few frames only.
 //
-// Where bosses come every 9 waves (Tier 14 and up: WAVE INFO shows Boss 100% at 9, 18, 27 ...),
+// Where bosses come every 9 waves (Tier 14: WAVE INFO shows Boss 100% at 9, 18, 27 ...),
 // a boss takes the whole overheal buffer in one hit, and the tower never shows a health under
 // half before it dies: in the nine T14 battles of 2026-12-06 to 11 Demon Mode never fired, and on
 // 2026-12-11 it was tapped at "health 0% (0 / 7.26B)". So there it is also tapped as the wave
 // before the next boss begins: at level 1 it lasts 180 s, about five T14 waves, and the boss's hit
-// falls inside it. Tournaments and other tiers keep the health rule alone (a T7 farm dies to
+// falls inside it. Tournaments and the tiers under 14 keep the health rule alone (a T7 farm dies to
 // Ranged and Basic, and its tap at 48% on 2026-12-09 fired Demon Mode).
+//
+// Tier 15 and up have bosses closer still: every 8 waves, then 7, 6, and 5 from Tier 18 (More Bosses, the
+// SDK's table and the wiki's; the five T15 battles of 2026-12-23 and 24 had them at 8, 16, 24 ... 48).
+// Until 2026-12-26 nine was the only spacing known here, so no boss of theirs was ever met ahead, and they
+// were held for Second Wind as Tier 12 is. The spacing is the tier's by the table (`bossesEvery`), and not
+// worked out from the bosses seen: 10, 20 and 30 are steps of five as well.
 //
 // A tournament is lost as its Intro Sprint ends (2026-12-16, from the five tournaments kept). The
 // game lets nobody turn Demon Mode on during the sprint, and Second Wind fired within about a wave
@@ -327,10 +333,12 @@ func cardInUse(_ name: String, active: [Bool], catalog: CardCatalog?) -> Bool? {
 // the tower's Defense %: with 69.10% the hits on the bar were 0.31 and 0.32 of it in four runs of
 // Tier 14 and of tournaments (the second hit of an enemy is 4% more). On the runs kept it would have
 // come first at the boss that took Second Wind, or a later one that ended the battle.
-// Since 2026-12-24, before Second Wind and out of a tournament that is so only where the bosses seen
-// come every 9 waves (`bossesOffTheSpacing`): elsewhere Second Wind takes the hit, and Demon Mode follows it.
+// Since 2026-12-24, before Second Wind and out of a tournament that is so only where bosses come every 9
+// waves or closer (`bossesOffTheSpacing`; Tier 15 and up since 2026-12-26): elsewhere Second Wind takes the
+// hit, and Demon Mode follows it.
 
-/// The boss spacing for which Demon Mode is tapped ahead of the next boss.
+/// Tier 14's boss spacing, the widest for which Demon Mode is tapped ahead of the next boss; what a battle's
+/// is taken to be where the tier or the table is not known.
 let demonBossSpacing = 9
 
 /// The part of the tower's health under which Demon Mode is tapped.
@@ -389,6 +397,8 @@ struct DemonWatch: Sendable {
     /// A Second Wind the battle had spent before the tool was watching, seen while Demon Mode's own
     /// count was not read: Demon Mode falls due once a reading says it is still at 0.
     private(set) var spentBeforeWatching: (wave: Int?, count: Int)? = nil
+    /// How many waves apart this battle's bosses come, by its tier (`takeCounts`).
+    var bossesEvery = demonBossSpacing
     /// The last wave WAVE INFO was read for, and what one hit of its Basic enemies is.
     private(set) var attack: AttackSighting? = nil
     /// The tower's Defense %, from 0 to 1, off its upgrade card. Nil while it has not been read.
@@ -459,22 +469,23 @@ struct DemonWatch: Sendable {
     mutating func sawBoss(wave: Int) { bossWaves.insert(wave) }
 
     /// The boss Demon Mode is to meet: the first wave after `after` that the battle's bosses fall
-    /// on, when they come every `demonBossSpacing` waves. That takes the last three boss waves seen
+    /// on, when they come every nine waves or closer (`bossesEvery`). That takes the last three boss waves seen
     /// to be whole steps of the spacing apart (so one misread Chance cannot set it). A step may be
     /// more than one: Wave Skip jumps boss waves (the Rush run of 2026-12-11 skipped W63 and W90,
     /// and saw bosses at 54, 72, 81), and the panel can miss one. Nil otherwise.
     func nextBossWave(after: Int) -> Int? {
         let last = Array(bossWaves.sorted().suffix(3))
         let steps = zip(last, last.dropFirst()).map { $1 - $0 }
-        guard last.count == 3, steps.allSatisfy({ $0 > 0 && $0 % demonBossSpacing == 0 }) else { return nil }
+        guard bossesEvery > 0, bossesEvery <= demonBossSpacing, last.count == 3,
+              steps.allSatisfy({ $0 > 0 && $0 % bossesEvery == 0 }) else { return nil }
         var next = last[2]
-        while next <= after { next += demonBossSpacing }
+        while next <= after { next += bossesEvery }
         return next
     }
 
-    /// Bosses seen on WAVE INFO this battle, and one of them off the nine-wave step: a tier whose
-    /// bosses come every ten waves, where a climb lasts hundreds of waves past Demon Mode.
-    var bossesOffTheSpacing: Bool { bossWaves.contains { $0 % demonBossSpacing != 0 } }
+    /// A tier whose bosses come every ten waves, where a climb lasts hundreds of waves past Demon Mode:
+    /// by the table, or by a boss seen on WAVE INFO off the battle's step.
+    var bossesOffTheSpacing: Bool { bossesEvery > demonBossSpacing || bossWaves.contains { $0 % bossesEvery != 0 } }
 
     var isOff: Bool { cards.map { !$0.secondWind || !$0.demonMode } ?? false }
 
@@ -645,12 +656,13 @@ struct DemonWatch: Sendable {
     /// way to read the bar, or none read for three seconds, it is tapped once enabled, as before
     /// the watch: held for a health it cannot see, the battle could be lost with it unused.
     ///
-    /// Outside a tournament, with the battle's bosses every `demonBossSpacing` waves, it is also
+    /// Outside a tournament, with the battle's bosses every nine waves or closer (`bossesEvery`), it is also
     /// tapped once `wave` is the wave before the next boss after the one Second Wind was seen at
     /// (`due.wave`): whichever comes first. A tournament's guard (`guarding`) and a boss that would end
     /// the tower (`bossThreat`) are answered as Second Wind is. With Second Wind seen, outside a
-    /// tournament and with no such bosses, it is tapped
-    /// too when one hit (`hit`) is as much as the tower holds, overheal and all. A tower
+    /// tournament, it is tapped too when one hit (`hit`) is as much as the tower holds, overheal and all;
+    /// but not on Tier 14, whose next boss is what it waits for. (On Tier 15 the Basics end the tower as
+    /// well.) A tower
     /// at 0 is dead, and nothing is tapped: the eight taps at 0 of 2026-12-11 to 16 left the button
     /// as it was, the battle over.
     mutating func look(button: DemonButtonState?, health: HealthRead?, knownMax: String?, healthReadable: Bool, at now: Date,
@@ -694,7 +706,7 @@ struct DemonWatch: Sendable {
             buttonMissingSince = nil
         }
         if bossThreat, let health = health, let attack = attack {
-            // Before Second Wind, out of a tournament, on a tier whose bosses do not come every nine
+            // Before Second Wind, out of a tournament, on a tier whose bosses come further apart than nine
             // waves: held for Second Wind (since 2026-12-24). On Tier 12 that day it was tapped at wave
             // 590 for a boss, Second Wind fired at wave 710 with nothing left to follow it, and the tower
             // died that wave (out/2026-12-24T13-33-14); the run before, with Second Wind at 702 and
@@ -713,7 +725,8 @@ struct DemonWatch: Sendable {
         }
         healthUnreadSince = nil
         let fraction = current / max
-        let oneHit = !tournament && due != nil && nextBossWave(after: due?.wave ?? wave ?? 0) == nil && (hit ?? 0) >= current
+        let waitsForBoss = bossesEvery == demonBossSpacing && nextBossWave(after: due?.wave ?? wave ?? 0) != nil
+        let oneHit = !tournament && due != nil && !waitsForBoss && (hit ?? 0) >= current
         // Under half for certain. The bar cuts its figures to two decimals: the tower's health is
         // under the figure shown plus one in its last place, and its most at least the figure
         // shown. Taken as shown, exactly half was under it whenever the most's last digit was odd
@@ -762,6 +775,10 @@ func takeCounts() {
         let all = held
         held = []
         return all
+    }
+    // How far apart the bosses come, by the battle's tier. A tournament's are the league's, and stay as they were.
+    if !driver.tournament.isTournament, let tier = titleTierWave(lastPanelKey).tier {
+        driver.demon.bossesEvery = battleConditions.bossesEvery(tier: tier) ?? demonBossSpacing
     }
     // The boss waves WAVE INFO showed, for the watch's timing (a wave of the last battle's, read
     // after this one began, is left out as the counts are).

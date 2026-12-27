@@ -881,8 +881,8 @@ read, and that the tower held more than the hit of an earlier boss. In the Tier 
 with a most of 2 at wave 10, every boss would have ended the tower from the first, and none came near
 it for 1,500 waves. On the runs kept the rule comes at Tier 14's bosses of waves 45 to 81, mostly the one
 that took Second Wind, and never in a tournament, where a boss's hit was about a tenth of the most.
-Since 2026-12-24, before Second Wind and out of a tournament, it is tapped for a boss only where the bosses
-WAVE INFO has shown come every 9 waves (Tier 14 and up): on a tier with a boss every 10, Second Wind takes
+Since 2026-12-24, before Second Wind and out of a tournament, it is tapped for a boss only where bosses
+come every 9 waves or closer (Tier 14, and since 2026-12-26 Tier 15 and up): on a tier with a boss every 10, Second Wind takes
 that hit and Demon Mode follows it. On Tier 12 that day it was tapped at wave 590, Second Wind fired at 710
 with nothing after it, and the tower died that wave; the run with Second Wind at 702 and Demon Mode at 703
 reached 747. One run each way.
@@ -903,8 +903,8 @@ tapped (out/2026-12-24T19-42-47: at wave 43, as Demon Mode ended, with 105.49B h
 battle ended at wave 46, 24 seconds later). Once Nuke is spent its button is gone and Missile Barrage's stands
 first. What it shows during an Intro Sprint, or with the Recharge Nuke lab, has not been seen.
 
-**Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and where bosses do not
-come every 9 waves, the button is tapped as soon as Second Wind is seen if one hit, worked out the same
+**Where any hit would end the tower** (since 2026-12-16). Outside a tournament, and on every tier but 14 (whose
+next boss is waited for), the button is tapped as soon as Second Wind is seen if one hit, worked out the same
 way, is as much as the tower holds. In those battles the most was 10 at the end and an attack 1.73B or more: the bar went from
 full to 0 and never showed under half. Where the Defense % has not been read the whole attack is taken.
 
@@ -912,17 +912,21 @@ full to 0 and never showed under half. Where the Defense % has not been read the
 `demonModeButton` lines, forty a battle at the most (since 2026-12-16). A Second Wind that only the
 first film after the tap counts does not make Demon Mode due again.
 
-**At the wave before a boss.** Where the battle's bosses come every 9 waves (Tier 14 and up: WAVE
-INFO shows Boss 100% at waves 9, 18, 27 ...), the button is also tapped, enabled, once the wave
+**At the wave before a boss.** On Tier 14 and up, whose bosses come every 9 waves or closer (WAVE
+INFO shows Boss 100% at waves 9, 18, 27 ... on Tier 14), the button is also tapped, enabled, once the wave
 before the next boss begins; whichever of the two comes first. A T14 boss lands one hit and dies
 to Thorns, and that hit takes the whole overheal buffer at once, so the health never shows under
 half before the tower dies: in the nine T14 battles of 2026-12-06 to 11 Demon Mode never fired,
 and on 2026-12-11 it was tapped at "health 0% (0 / 7.26B)". At level 1 Demon Mode lasts 180 s,
 about five T14 waves, so tapped a wave ahead the boss's hit falls inside it. The next boss is the
 first wave after the one Second Wind was seen at that the boss waves fall on, counted from the
-last three boss waves the panel showed, which must be whole steps of 9 apart (one misread Chance
+last three boss waves the panel showed, which must be whole steps of the tier's spacing apart (one misread Chance
 does not set it; a boss wave Wave Skip jumped or the panel missed is stepped over: the Rush run of
 2026-12-11 saw bosses at 54, 72 and 81). The tap's `reason` is "boss due at wave N".
+The spacing is the tier's, from TheTowerSDK (`bossSpacing` in `battle-conditions.json`): 9 on Tier 14, 8 on 15,
+7 on 16, 6 on 17, 5 from 18 (since 2026-12-26). It is not worked out from the waves seen, as bosses at 10, 20 and 30 are
+steps of 5 too. Where the tier or the list is not known it is taken to be 9. On Tier 15, unlike Tier 14, one hit that would
+end the tower still taps with a boss ahead, as the Basics end it there too.
 Tournaments, and tiers whose bosses come every 10 waves, keep the health rule alone: a T7 farm
 dies to Ranged and Basic, where the tap at 48% fired Demon Mode (2026-12-09).
 

@@ -8,7 +8,9 @@
  *   its value put in (the Cards and Perks view shows the equipped cards by them).
  * - `battle-conditions.json`: the names of the battle conditions (tournament heat and tier
  *   conditions) as the game writes them. The rows of the TOURNAMENT HEAT modal are folded onto
- *   these, so a misread letter does not make a new condition.
+ *   these, so a misread letter does not make a new condition. With them, `bossSpacing`: how many
+ *   waves apart the bosses come, by the tier (the first is Tier 0, which there is not). Tier 14 and
+ *   up have the condition More Bosses, and each of them up to 18 a spacing of its own.
  *
  * The tool is Swift and reads no TypeScript: like perks.ts, `./capture` runs this through `tsx`
  * when a catalog is missing or older than this file or the installed SDK, and both are kept out
@@ -22,6 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { CARD_TEMPLATE_MAP, CARDS_ASSET_TABLE, TIER_BATTLE_CONDITION_DEFINITIONS, TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, type CardTemplate } from '@beardedunicorn/thetowersdk/data'
+import { BOSS_WAVE_INTERVAL_BY_TIER } from '@beardedunicorn/thetowersdk/mechanics'
 import { findCardCatalogFromSaveIndex } from '@beardedunicorn/thetowersdk/save'
 
 // (fileURLToPath: a URL's pathname keeps "%20" for a space, and a folder with one was not found.)
@@ -49,7 +52,7 @@ const names: string[] = []
 for (const definition of [...TOURNAMENT_BATTLE_CONDITION_DEFINITIONS, ...TIER_BATTLE_CONDITION_DEFINITIONS]) {
   if (!names.includes(definition.name)) names.push(definition.name)
 }
-writeFileSync(path.join(folder, 'battle-conditions.json'), `${JSON.stringify({ source, conditions: names })}\n`)
+writeFileSync(path.join(folder, 'battle-conditions.json'), `${JSON.stringify({ source, conditions: names, bossSpacing: BOSS_WAVE_INTERVAL_BY_TIER })}\n`)
 
 process.stdout.write(`wrote ${cards.length} cards and ${names.length} battle conditions to ${folder}\n`)
 

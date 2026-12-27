@@ -19,6 +19,9 @@ written) stays in `files.md`, beside the file.
 - **[driving.md](driving.md), "A card swapped from a wave on".** Until 2026-12-26 a card was swapped in a battle only after Demon Mode.
 - **[remote.md](remote.md), "Next moves"** (milestones)**.** Until 2026-12-26 no milestone was said anywhere: Tier 12's wave 750 and its
   15 stones stood three waves past the best of 747.
+- **[driving.md](driving.md), "At the wave before a boss" and "A boss that would end the tower".** Until 2026-12-26 nine waves was
+  the only spacing of bosses known, and was put down to "Tier 14 and up". Tier 15 has a boss every 8 waves, so there none was met
+  ahead, and a boss that would end the tower before Second Wind was left to it, as on Tier 12.
 - **[remote.md](remote.md), "Performance".** Until 2026-12-26 What changed said nothing of the bots, the guardian's chips and the Extra Orbs'
   range: the Golden Bot's six levels since 2026-12-05 were changes of nothing.
 

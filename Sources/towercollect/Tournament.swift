@@ -123,11 +123,20 @@ func heatReadDue() -> Bool {
 /// TheTowerSDK by names.ts). A row of the heat modal is folded onto the nearest by its letters.
 struct BattleConditionCatalog: Sendable {
     var names: [String]
+    /// How many waves apart the bosses come, by the tier; empty in a file written before 2026-12-26.
+    var bossSpacing: [Int]
     private var letters: [String]
 
-    init(names: [String]) {
+    init(names: [String], bossSpacing: [Int] = []) {
         self.names = names
+        self.bossSpacing = bossSpacing
         letters = names.map { PerkText($0).letters }
+    }
+
+    /// How many waves apart a tier's bosses come. Nil where the file does not say.
+    func bossesEvery(tier: Int) -> Int? {
+        guard tier > 0, tier < bossSpacing.count, bossSpacing[tier] > 0 else { return nil }
+        return bossSpacing[tier]
     }
 
     /// The condition a text names, by its letters (as perks are matched), or nil when none is
@@ -153,7 +162,7 @@ func parseBattleConditions(_ data: Data) throws -> BattleConditionCatalog {
     guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let names = root["conditions"] as? [String] else {
         throw PerkError("The list of battle conditions is not in the form the capture knows")
     }
-    return BattleConditionCatalog(names: names)
+    return BattleConditionCatalog(names: names, bossSpacing: root["bossSpacing"] as? [Int] ?? [])
 }
 
 /// The catalog, loaded once. Without it (no battle-conditions.json) the heat is recorded as read.

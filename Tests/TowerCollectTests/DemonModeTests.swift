@@ -210,6 +210,76 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         #expect(noWave.look(button: .enabled, health: full, knownMax: "7.00B", healthReadable: true, at: at) == .hold)
     }
 
+    // MARK: The spacing of the tier
+
+    /// Tier 15 (bosses at 8, 16, 24 in the five battles of 2026-12-23 and 24), Second Wind seen at wave 29.
+    private func onTier15() -> DemonWatch {
+        var watch = armedAt(29, bosses: [8, 16, 24])
+        watch.bossesEvery = 8
+        return watch
+    }
+
+    @Test func onTier15TheBossEightWavesOnIsMetAhead() {
+        var watch = onTier15()
+        #expect(watch.nextBossWave(after: 29) == 32)
+        let full = bar("40.00B", "16.00B")
+        #expect(watch.look(button: .enabled, health: full, knownMax: "16.00B", healthReadable: true, at: at, wave: 30) == .hold)
+        #expect(watch.look(button: .enabled, health: full, knownMax: "16.00B", healthReadable: true, at: at, wave: 31) == .tap("boss due at wave 32"))
+        // Tiers 16, 17, 18 and up.
+        for (every, bosses, next) in [(7, [14, 21, 28], 35), (6, [12, 18, 24], 30), (5, [15, 20, 25], 30)] {
+            var other = armedAt(29, bosses: bosses)
+            other.bossesEvery = every
+            #expect(other.nextBossWave(after: 29) == next)
+        }
+        // A tournament keeps the health rule alone.
+        var tournament = onTier15()
+        #expect(tournament.look(button: .enabled, health: full, knownMax: "16.00B", healthReadable: true, at: at, wave: 31, tournament: true) == .hold)
+    }
+
+    // On Tier 15 the Basics end the tower too (2026-12-23, wave 29: 15.74B held, a hit of 49.8B): the
+    // boss ahead does not make one hit wait, as it does on Tier 14.
+    @Test func onTier15OneHitStillDecidesWithABossAhead() {
+        var watch = onTier15()
+        watch.sawAttack(AttackSighting(wave: 29, attack: 47.4e9))
+        #expect(watch.look(button: .enabled, health: bar("15.74B", "15.74B"), knownMax: "15.74B", healthReadable: true, at: at, wave: 29)
+            == .tap("one hit would end it (15.74B / 15.74B, a hit at wave 29 is 4.98e+10)"))
+    }
+
+    @Test func onTier15ALiveBossThatWouldEndTheTowerIsNotLeftToSecondWind() {
+        for (every, tapped) in [(8, true), (9, false), (10, false)] {
+            var watch = DemonWatch()
+            watch.bossesEvery = every
+            watch.defense = 0.691
+            for boss in [8, 16, 24] { watch.sawBoss(wave: boss) }
+            watch.sawAttack(AttackSighting(wave: 8, attack: 10e9))
+            _ = bossFrame(&watch, "39.15B", "16.00B", boss: true, wave: 8)
+            watch.sawAttack(AttackSighting(wave: 24, attack: 90.90e9))
+            #expect((bossFrame(&watch, "24.30B", "16.00B", boss: true, wave: 24) != .hold) == tapped)
+        }
+    }
+
+    // Bosses every ten waves: none is met ahead, whatever was seen (10, 20 and 30 are steps of five too),
+    // and one before Second Wind is left to it though the waves read so far would pass for nines.
+    @Test func whereTheTableSaysTenNoBossIsMetAhead() {
+        var watch = armedAt(35, bosses: [10, 20, 30])
+        watch.bossesEvery = 10
+        #expect(watch.nextBossWave(after: 35) == nil)
+        var one = DemonWatch()
+        one.bossesEvery = 10
+        one.sawBoss(wave: 90)
+        #expect(one.bossesOffTheSpacing)
+    }
+
+    @Test func theSpacingComesFromTheTableByTheTier() throws {
+        let table = try parseBattleConditions(Data(#"{"conditions":["More Bosses"],"bossSpacing":[0,10,10,9]}"#.utf8))
+        #expect(table.bossesEvery(tier: 2) == 10 && table.bossesEvery(tier: 3) == 9)
+        #expect(table.bossesEvery(tier: 0) == nil && table.bossesEvery(tier: 4) == nil)
+        // A file written before 2026-12-26 has none, and is read as before.
+        let old = try parseBattleConditions(Data(#"{"conditions":["More Bosses"]}"#.utf8))
+        #expect(old.names == ["More Bosses"] && old.bossesEvery(tier: 15) == nil)
+        #expect(DemonWatch().bossesEvery == 9)
+    }
+
     @Test func aNewBattleForgetsTheBossWaves() {
         var watch = armedAt(55, bosses: [36, 45, 54])
         watch.newBattle()
@@ -470,7 +540,7 @@ private func demonTestLook(_ given: [(String, Double, Double)]) -> Look {
         let after = watch.noteBoss(alive: { true }, bar("33.53B", "67.06B"), knownMax: "67.06B")
         #expect(after)
         if case .tap = watch.look(button: .enabled, health: bar("33.53B", "67.06B"), knownMax: "67.06B", healthReadable: true, at: at, wave: 710) {} else { Issue.record("not tapped after Second Wind") }
-        // Bosses every nine waves (Tier 14 and up): tapped before Second Wind, as since 2026-12-16.
+        // Bosses every nine waves (Tier 14): tapped before Second Wind, as since 2026-12-16.
         var high = DemonWatch()
         high.defense = 0.691
         for boss in [36, 45, 54] { high.sawBoss(wave: boss) }
