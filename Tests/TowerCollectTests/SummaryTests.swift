@@ -31,6 +31,31 @@ import Testing
         #expect(summaryAmount(nil) == nil)
     }
 
+    /// A title misread lower makes the driver count a battle the rows do not, and every row after says both
+    /// counts. Joined number to number, each later battle had the events of the one before it.
+    @Test func anEventIsOfTheBattleItsRowsSayWhereTheTwoCountsOfBattlesPart() throws {
+        let runs = MadeUpRuns()
+        let name = runs.folder(at: 36000, waves: [])
+        let folder = "\(runs.root)/\(name)"
+        write(folder, "readings.jsonl", [
+            SummaryTests.row(10, at: 36010), SummaryTests.row(11, at: 36020),
+            // The driver has counted a second battle here; the rows have not.
+            SummaryTests.row(12, at: 36030, extra: #""driverBattle":2"#),
+            // The next battle: the rows' second, the driver's third.
+            SummaryTests.row(1, battle: 2, at: 36100, extra: #""driverBattle":3"#), SummaryTests.row(2, battle: 2, at: 36110, extra: #""driverBattle":3"#),
+        ])
+        write(folder, "events.jsonl", [
+            #"{"at":"\#(MadeUpRuns.stamp(36040))","battle":2,"kind":"battleEnded","wave":12}"#,
+            #"{"at":"\#(MadeUpRuns.stamp(36090))","battle":3,"kind":"battleStarted","by":"RETRY"}"#,
+            #"{"at":"\#(MadeUpRuns.stamp(36120))","battle":3,"kind":"battleEnded","wave":2}"#,
+        ])
+        let parts = summaryParts(folder)
+        #expect(parts.map(\.battle) == [1, 2])
+        #expect(parts[0].events.map { $0["wave"] as? Int } == [12])
+        #expect(parts[1].events.map { $0["kind"] as? String } == ["battleStarted", "battleEnded"])
+        #expect(parts[1].warnings.contains { $0.hasPrefix("events put in the rows' battles") })
+    }
+
     @Test func enemiesPerWaveSpreadsAGainOverTheWavesPassedOver() throws {
         let runs = MadeUpRuns()
         let name = runs.folder(at: 36000, waves: [])
