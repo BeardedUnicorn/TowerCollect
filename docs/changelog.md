@@ -71,6 +71,11 @@ written) stays in `files.md`, beside the file.
   and ended the run; with ROUND STATS open it waited ten minutes for a battle. After RETRY the cards of the new battle were not
   known until the game's next export, up to five minutes: a lean farm filmed every wave meanwhile.
 
+- **[dashboard.md](dashboard.md)** (enemies a wave; a run opened from History)**.** Until 2026-12-27 the enemies a count had gained
+  since the last were spread over every wave number between the two, those the Wave Skip card jumped among them: a wave after a
+  skip had half its enemies, and the figures a wave came out about a sixth low. A run opened from History began a battle only at
+  a lower wave or another tier, where History also goes by the rows' own count: the two battles of 2026-12-16 13:21 were one there.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

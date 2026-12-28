@@ -36,6 +36,7 @@ func readRun(_ folder: String) -> [(wave: WaveRecord, stats: StatsRecord?)]? {
         }
         guard let tier = object["tier"] as? Int, let waveNumber = object["panelWave"] as? Int else { continue }
         var wave = WaveRecord(tier: tier, wave: waveNumber)
+        wave.battle = object["battle"] as? Int
         let enemies = object["enemies"] as? [String: [String: String]] ?? [:]
         for (name, row) in enemies {
             if let value = chance(row["chance"]) { wave.chances[name] = value }

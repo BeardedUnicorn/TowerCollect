@@ -90,6 +90,44 @@ import Testing
         #expect(model.unreadThisBattle == 1)
     }
 
+    /// A number the Wave Skip card jumped was not played, and brought no enemies: what a count gained since the last
+    /// is the played waves' alone. (Spread over every number until 2026-12-27, one in five of them skipped.)
+    @Test func theEnemiesGainedAreOfTheWavesPlayedAndNotOfTheNumbersSkipped() {
+        let model = CaptureModel()
+        var total = 0.0
+        // Waves 1 to 3, then 5 (4 was skipped), then 8 (6 and 7 were).
+        for (wave, skipped) in [(1, 0), (2, 0), (3, 0), (5, 1), (8, 2)] {
+            total += 40
+            var record = WaveRecord(tier: 1, wave: wave)
+            record.skippedBefore = skipped
+            var stats = StatsRecord(wave: wave, atEnd: true)
+            stats.counts = ["Total Enemies": total, "Basic": total * 0.7]
+            model.record(record, stats: stats)
+        }
+        #expect(model.gains.map(\.wave) == [1, 2, 3, 5, 8])
+        #expect(model.gains.allSatisfy { $0.total == 40 })
+        #expect(model.gains.last?.parts["Basic"] == 28)
+    }
+
+    /// 2026-12-16 13:21: a battle ended at wave 1 and the next was first read at wave 2. History went by the rows'
+    /// own count and had two battles; the run opened from it went by a lower wave alone and had one.
+    @Test func aRunReadBackBeginsABattleWhereItsRowsSayALaterOne() {
+        let model = CaptureModel()
+        model.replaying = true
+        for (wave, battle) in [(1, 1), (2, 2), (3, 2)] {
+            var record = WaveRecord(tier: 7, wave: wave)
+            record.battle = battle
+            model.record(record)
+        }
+        #expect(model.battles.count == 2)
+        #expect(model.battles.map(\.firstWave) == [1, 2])
+        // Rows that do not say (a run of before 2026-12-08) are told apart by a lower wave, as ever.
+        let old = CaptureModel()
+        old.replaying = true
+        for wave in [1, 2, 3, 1, 2] { old.record(WaveRecord(tier: 7, wave: wave)) }
+        #expect(old.battles.count == 2)
+    }
+
     @Test func aWaveShownEarlyTakesItsCountLaterWithoutBecomingANewWave() {
         // The dashboard is given a wave when it is read, and again with its count when it ends,
         // by which time the next wave is already showing.
