@@ -376,7 +376,10 @@ final class RemoteLink {
         // (A run the agent's other viewer has opened is left to it.)
         if viewer.scope.run == nil, !others { runLibrary?.close() }
         model.now = live.now
-        viewer.scope.settle(battles: model.battles.count)
+        // (Not while the run opened is still being read back, four hundred steps a turn: its battles are not all
+        // there yet. A battle picked at once in a long run was let go of, or was another by the time they were; until
+        // 2026-12-27. One the run has not got is shown as its battle in hand meanwhile, `withBattle`.)
+        if !(viewer.scope.run != nil && runLibrary?.filling == true) { viewer.scope.settle(battles: model.battles.count) }
         // The agent's screen has its frames inside a line of its own; the phone's go as they are.
         let terminal = viewer.name == .terminal
         func line<Frame: Encodable>(_ frame: Frame) -> Data {

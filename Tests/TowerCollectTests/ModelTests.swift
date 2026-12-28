@@ -354,6 +354,21 @@ import Testing
         play(model, waves: 1...3)
         #expect(model.sweeps.map { $0.value("Battle Report", "Coins Earned") } == ["0"])
         #expect(model.withBattle(1) { model.latestSweep?.value("Battle Report", "Coins Earned") } == "9.00M")
+        // A pass filmed before the new battle began, and read only after it was told, is the old battle's still:
+        // its last film is read on a lane of its own, and the tower may fall a second after it.
+        let late = CaptureModel()
+        play(late, waves: 1...30)
+        let began = Date()
+        late.battleBegins(at: began)
+        var last = SweepRecord(wave: 30, sections: ["Battle Report": ["Coins Earned": "9.00M"]])
+        last.at = began.addingTimeInterval(-3)
+        late.record(last)
+        var first = SweepRecord(wave: 1, sections: ["Battle Report": ["Coins Earned": "0"]])
+        first.at = began.addingTimeInterval(20)
+        late.record(first)
+        play(late, waves: 1...3)
+        #expect(late.sweeps.map { $0.value("Battle Report", "Coins Earned") } == ["0"])
+        #expect(late.withBattle(1) { late.latestSweep?.value("Battle Report", "Coins Earned") } == "9.00M")
         // A run read back is not told: the pass is at a lower wave than the battle had reached.
         let read = CaptureModel()
         read.replaying = true

@@ -522,7 +522,12 @@ final class CaptureModel {
     var wavesBefore: Int { series[..<shownIndex].reduce(0) { $0 + $1.waves.count } }
     /// Set by a capture that has started a new battle: the next wave given is its first.
     var newBattleNext = false
-    func battleBegins() { newBattleNext = true }
+    /// When it was set: a pass filmed before that is the battle before's, however late it is read (`record`).
+    private var newBattleSince: Date? = nil
+    func battleBegins(at: Date = Date()) {
+        newBattleNext = true
+        newBattleSince = at
+    }
 
     /// Every run there is, as the link last told it (RunLibrary.swift): the strip at the top and
     /// the All runs view are drawn from it. Nil where no library is kept (a test, a plain log).
@@ -871,7 +876,12 @@ final class CaptureModel {
         // pass at a wave lower than the battle in hand has reached.
         // (Only there: a capture's passes are read from their film a little after they are made,
         // and one read late is at a lower wave than the newest without being another battle's.)
-        if newBattleNext || awaitsFirstWave || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
+        // Not one filmed before the new battle was said to begin: a battle's last film is read on its own lane, and
+        // with the tower fallen a second or two after it the pass came here once the next battle had been told. It
+        // was kept for that battle, which then began with the old one's Battle Report and coins, and had its end as
+        // its first pass (until 2026-12-27; the files, which go by the time, were right).
+        let ofTheBattleBefore = newBattleNext && !awaitsFirstWave && (sweep.at.flatMap { at in newBattleSince.map { at < $0 } } ?? false)
+        if !ofTheBattleBefore, newBattleNext || awaitsFirstWave || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
             held.sweeps.append(sweep)
             return
         }
