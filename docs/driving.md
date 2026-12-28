@@ -943,7 +943,9 @@ lab is not researched it is off, and said once (`barrageOff`). A picture is kept
 (`barrage-<time>.png`, `barrage-after-<time>.png`) and `barrageTap` says why it was tapped and what the button showed
 after; two taps at the most. Only that frame is tapped. Not seen in a battle: nothing had pressed the button in any run
 kept, so what it shows once pressed, during an Intro Sprint or with the recharge lab is not known, nor what 20 missiles do
-to a Tier 15 boss. That is in rows each wave's film already reads: Damage / Smart Missiles and Enemies Destroyed By /
+to a Tier 15 boss. Nor whether its going moves Demon Mode's button a place to the left while Demon Mode runs: Nuke's watch
+looks for Demon Mode's horns where its button was tapped, and would then take it for over (noted 2026-12-27; the first
+battle with `--barrage-on-boss`, Demon Mode and Nuke together is the one to look at). That is in rows each wave's film already reads: Damage / Smart Missiles and Enemies Destroyed By /
 Smart Missiles, in the sweeps either side of the tap. `--find-demon` says where the button is in a kept picture.
 
 **The order of the life saves** (since 2026-12-26, `LifeSaves.swift`). The game answers a hit that would end the tower

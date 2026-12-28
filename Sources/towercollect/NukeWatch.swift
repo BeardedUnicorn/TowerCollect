@@ -120,6 +120,13 @@ struct NukeWatch: Sendable {
     private var demonSpentAt: Date? = nil
     private var counted: (seconds: Double, at: Date)? = nil
     /// Where Demon Mode's button was when the tool tapped it: its horns are looked for there.
+    ///
+    /// Not seen (2026-12-27): whether they stay there. The row closes up when a button to the left goes: with Nuke
+    /// spent, Missile Barrage's stands where Nuke's did. Should Missile Barrage's go as it is pressed, with Demon
+    /// Mode running, the horns would move a place to the left, be missed here, and Demon Mode taken for over: Nuke
+    /// would be tapped while it still runs. That needs --barrage-on-boss, which no run kept has had, and what its
+    /// button shows once pressed is in no picture. Looking a place to the left as well is not done blind: Nuke's
+    /// and Missile Barrage's own buttons are drawn in white there while they are ready, and would read as horns.
     var demonButton: (x: Double, y: Double)? = nil
     /// Since when the horns have not been seen.
     private var ringGoneSince: Date? = nil
